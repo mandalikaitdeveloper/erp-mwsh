@@ -971,3 +971,84 @@ describe("useCommandOutcome", () => {
     onlineManager.setOnline(true);
   });
 });
+
+// PI3: a dialog makes one key when it opens; the slot and every request of that open use it.
+describe("useCommandOutcome with a caller key", () => {
+  const DIALOG_KEY = "6f1c2a4e-1d3b-4c5a-9e8f-0a1b2c3d4e5f";
+  const OTHER_DIALOG_KEY = "7a2d3b5f-2e4c-4d6b-8f9a-1b2c3d4e5f60";
+
+  it("claims the slot and sends the request with the caller key", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    let release: (value: Result) => void = () => undefined;
+    const execute = vi.fn<Execute>().mockImplementation(() => new Promise<Result>((resolve) => { release = resolve; }));
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    let pending: Promise<CommandOutcomeResult<Result>> | undefined;
+    await act(async () => { pending = result.current.submit({ value: 1 }, DIALOG_KEY); await Promise.resolve(); });
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    expect(result.current.pendingAttempt?.key).toBe(DIALOG_KEY);
+    await act(async () => { release({ id: 1 }); await pending; });
+    expect(execute.mock.calls).toEqual([[{ value: 1 }, DIALOG_KEY, expect.any(Function), { slug: "ship-a" }]]);
+    expect(result.current.slot.committedKey).toBe(DIALOG_KEY);
+  });
+
+  it("keeps the caller key when a confirmed rejection is followed by a changed payload", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const execute = vi.fn<Execute>()
+      .mockRejectedValueOnce(new ApiClientError(409, "Pilih cara pengelompokan", { code: "RECOMMENDATION_GROUPING_REQUIRED" }))
+      .mockResolvedValueOnce({ id: 2 });
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => { await result.current.submit({ value: 1 }, DIALOG_KEY).catch(() => undefined); });
+    expect(result.current.status).toBe("failure");
+    act(() => { expect(result.current.acknowledge(result.current.firstSendFailure!.key)).toBe(true); });
+    await act(async () => { expect(await result.current.submit({ value: 2 }, DIALOG_KEY)).toMatchObject({ sent: true }); });
+
+    expect(execute.mock.calls.map(([payload, key]) => [payload, key])).toEqual([[{ value: 1 }, DIALOG_KEY], [{ value: 2 }, DIALOG_KEY]]);
+  });
+
+  it("resends a lost answer with the caller key and the first payload", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const execute = vi.fn<Execute>()
+      .mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+      .mockResolvedValueOnce({ id: 3 });
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => { await result.current.submit({ value: 1 }, DIALOG_KEY).catch(() => undefined); });
+    expect(result.current.status).toBe("uncertain");
+    await act(async () => { expect(await result.current.resend()).toMatchObject({ sent: true }); });
+
+    expect(execute.mock.calls.map(([payload, key]) => [payload, key])).toEqual([[{ value: 1 }, DIALOG_KEY], [{ value: 1 }, DIALOG_KEY]]);
+  });
+
+  it("uses the new caller key of a new dialog open", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const execute = vi.fn<Execute>().mockResolvedValue({ id: 4 });
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => { await result.current.submit({ value: 1 }, DIALOG_KEY); });
+    await act(async () => { await result.current.submit({ value: 1 }, OTHER_DIALOG_KEY); });
+
+    expect(execute.mock.calls.map(([, key]) => key)).toEqual([DIALOG_KEY, OTHER_DIALOG_KEY]);
+  });
+
+  it("without a caller key keeps one key per payload", async () => {
+    const client = makeClient();
+    const identity = { current: "account-a" as Identity };
+    const execute = vi.fn<Execute>()
+      .mockRejectedValueOnce(new ApiClientError(409, "Pilih cara pengelompokan", { code: "RECOMMENDATION_GROUPING_REQUIRED" }))
+      .mockResolvedValueOnce({ id: 5 });
+    const { result } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+
+    await act(async () => { await result.current.submit({ value: 1 }).catch(() => undefined); });
+    act(() => { result.current.acknowledge(result.current.firstSendFailure!.key); });
+    await act(async () => { await result.current.submit({ value: 2 }); });
+
+    const [first, second] = execute.mock.calls.map(([, key]) => key);
+    expect(first).not.toBe(second);
+  });
+});

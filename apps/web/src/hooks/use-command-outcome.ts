@@ -34,6 +34,8 @@ interface MutationVariables<TPayload, TIdentity, TTarget> {
   identity: TIdentity
   /** The key the slot was claimed with: the only key this send may use. */
   key: string
+  /** The caller gave the key (one per dialog open): the payload key layer is not used. */
+  callerKey: boolean
   replay?: CommandSlotAttempt<TPayload, TIdentity, TTarget>
   /** Called right before the request goes out: from here on the command may have been committed. */
   onSend: () => void
@@ -91,7 +93,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     ApiClientError | ApiOutcomeUnknownError,
     MutationVariables<TPayload, TIdentity, TTarget>
   >({
-    mutationFn: async ({ payload, identity, key, replay, onSend }) => {
+    mutationFn: async ({ payload, identity, key, callerKey, replay, onSend }) => {
       if (!Object.is(readIdentityRef.current(), identity)) throw identityError()
       // The send may leave only while the slot still holds this command in the phase 'sending'. A send that waited
       // offline while the identity went A, B, A finds an empty slot and sends nothing (never a key the slot does not hold).
@@ -101,6 +103,12 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
       if (replay) {
         onSend()
         return options.execute(replay.payload, key, () => Object.is(readIdentityRef.current(), replay.identity), replay.target)
+      }
+
+      // A caller key stays for every send of one dialog open, also when the payload changes (PI3).
+      if (callerKey) {
+        onSend()
+        return options.execute(payload, key, () => Object.is(readIdentityRef.current(), identity), held.target)
       }
 
       return commandKey.send(payload, (sendKey) => {
@@ -161,13 +169,17 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     return typeof codes === 'function' ? codes(payload) : codes ?? []
   }
 
-  const submit = useCallback(async (payload: TPayload): Promise<CommandOutcomeResult<TResponse>> => {
+  /**
+   * `callerKey`: optional, the key a dialog made when it opened. The slot and the request use it for every send of that
+   * open. Without it, the key comes from the payload (`useCommandKey`).
+   */
+  const submit = useCallback(async (payload: TPayload, callerKey?: string): Promise<CommandOutcomeResult<TResponse>> => {
     if (inFlight.current || statusRef.current === 'uncertain' || slot.get() !== null) return { sent: false, reason: 'blocked' }
 
-    // The key comes from the payload at once and the slot is claimed before the send is queued: a send that waits
+    // The key is known at once and the slot is claimed before the send is queued: a send that waits
     // offline already holds the lock, and a hook that mounts meanwhile cannot queue the same payload with another key.
     const identity = readIdentityRef.current()
-    const key = commandKey.keyFor(payload)
+    const key = callerKey ?? commandKey.keyFor(payload)
     const claimed = slot.claim({ key, payload, identity, target: optionsRef.current.target, postReplayCodes: [...codesFor(payload)] })
     if (!claimed) return { sent: false, reason: 'blocked' }
 
@@ -179,7 +191,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     let response: TResponse
 
     try {
-      response = await mutation.mutateAsync({ payload, identity, key, onSend: () => { started = true } })
+      response = await mutation.mutateAsync({ payload, identity, key, callerKey: callerKey !== undefined, onSend: () => { started = true } })
     } catch (caught: unknown) {
       setError(caught)
       if (caught instanceof ApiOutcomeUnknownError && caught.reason === 'identity') {
@@ -236,7 +248,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     let response: TResponse
 
     try {
-      response = await mutation.mutateAsync({ payload: attempt.payload, identity: attempt.identity, key, replay: attempt, onSend: () => undefined })
+      response = await mutation.mutateAsync({ payload: attempt.payload, identity: attempt.identity, key, callerKey: false, replay: attempt, onSend: () => undefined })
     } catch (caught: unknown) {
       setError(caught)
       if (caught instanceof ApiOutcomeUnknownError && caught.reason === 'identity') {
