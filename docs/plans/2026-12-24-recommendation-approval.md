@@ -777,6 +777,7 @@ and no later `APPROVED` row blocks T23.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T62 | claude:sonnet-5-5 (Orca worker ctx_1e17df1b9057) | `635ad3cbfe` → `90cdfd41ae` | web `test:logic src/test/purchase`; web `test:ui src/test/purchase`; web `check:conventions`; web `check:arch`; web typecheck | 0 / 0 / 0 / 0 / 0 | RED 13 logic and 20 UI → GREEN 1374 logic and 1476 UI; N18 mutation red then restored; FE holder decisions for the CODE review (T67): a read-only token lands on the Draf tab, an absent `work_order_flow` counts as legacy, the whole purchase-po key root refreshes; one test append by a heredoc (process deviation); no visual check yet (owed at the live QA) |
+| build | T63 | claude:sonnet-5-5 (Orca worker ctx_898513e829e5) | `90cdfd41ae` → `2cab961a2c` | web `test:ui purchase/po/components`; web `test:logic purchase/po`; web typecheck; web `check:conventions` | 0 / 0 / 0 / 0 | RED → GREEN; 744 UI and 954 logic pass; the "Sumber" column and the Hapus Draf dialog with a required reason, `expected_version`, and the DS-M07 uncertain state; the label "Hapus Draf" kept, "Periksa Data" added; touches `po-detail.tsx`, `po-detail-actions.tsx`, `use.po.ts`, `po.service.ts`, which D9 fe also changes: expect conflicts at the staging merge of T73; visual evidence P4-R3-F12 owed at the live QA |
 
 ### Ledger — integration
 
