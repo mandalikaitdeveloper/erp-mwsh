@@ -773,6 +773,7 @@ and no later `APPROVED` row blocks T23.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T62 | claude:sonnet-5-5 (Orca worker ctx_1e17df1b9057) | `635ad3cbfe` → `90cdfd41ae` | web `test:logic src/test/purchase`; web `test:ui src/test/purchase`; web `check:conventions`; web `check:arch`; web typecheck | 0 / 0 / 0 / 0 / 0 | RED 13 logic and 20 UI → GREEN 1374 logic and 1476 UI; N18 mutation red then restored; FE holder decisions for the CODE review (T67): a read-only token lands on the Draf tab, an absent `work_order_flow` counts as legacy, the whole purchase-po key root refreshes; one test append by a heredoc (process deviation); no visual check yet (owed at the live QA) |
 
 ### Ledger — integration
 
