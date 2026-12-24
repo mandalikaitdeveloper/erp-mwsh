@@ -561,7 +561,9 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
             // One act scope: React renders only when it ends, so the button is still on when the PATCH has started.
             await act(async () => {
                 save();
-                while (cancelMock.mock.calls.length === 0) await Promise.resolve();
+                // Bounded (R7-F1): a regression that never starts the PATCH fails the assertion instead of starving the test timer.
+                for (let turn = 0; turn < 100 && cancelMock.mock.calls.length === 0; turn += 1) await Promise.resolve();
+                expect(cancelMock).toHaveBeenCalledTimes(1);
                 expect(retry).toHaveProperty("disabled", false);
                 fireEvent.click(retry);
             });
