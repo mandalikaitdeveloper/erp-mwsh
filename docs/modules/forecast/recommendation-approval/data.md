@@ -247,11 +247,12 @@ Production data stays. No reset (see the memory rule "production DB never reset"
    4. `ADD COLUMN approval_released_at timestamp(3)` as a nullable column. The migration does not fill it.
    5. `ADD COLUMN recommendation_sign_off_id` and `work_order_priority` on the allocations, with the FK, the pair CHECK, the index, and the partial unique index.
    6. `CREATE TYPE "RecommendationUnitEventType"`, `CREATE TABLE recommendation_unit_events` and `recommendation_action_requests`, with their indexes, CHECKs, and the FK of the events to the sign-off rows.
-3. **Order with `bugfix/po-cancel-allocation-unit` (BR29).** That branch merges into staging first and holds its own
-   migrations (the cancel columns and the data repair). Migrations A and B have the fixed folder names
-   `20261230000000_recommendation_enums` and `20261230000100_recommendation_approval`; they sort after the D9 migrations, so
-   `migrate deploy` runs the D9 migrations first. No folder is renamed after D9 arrives (plan review r26, SC2). This branch
-   adds no cancel column and no repair.
+3. **Order with `bugfix/po-cancel-allocation-unit` (BR29).** That branch merges into staging first and holds one
+   migration, `20261224120000_po_allocation_cancel_unit` (the cancel column and the data repair in one transaction).
+   Migrations A and B have the fixed folder names `20261230000000_recommendation_enums` and
+   `20261230000100_recommendation_approval`; they sort after the D9 migration, so `migrate deploy` runs it first. The
+   folders and `_prisma_migrations` show the order D9 → A → B (plan review r28, SE3). No folder is renamed after D9
+   arrives (plan review r26, SC2). This branch adds no cancel column and no repair.
 4. **Backfill script after the migrations (General WOs, then the release time).** The unit of a General WO is the planning
    group of its item, which only code resolves (`unitsOfWorkOrders`). A script
    `bun run --cwd apps/api recommendation:legacy-backfill` adds the General units that the rules of step 2.3 name
@@ -266,7 +267,7 @@ Production data stays. No reset (see the memory rule "production DB never reset"
    `RECOMMENDATION_NOT_RELEASED` on every endpoint of this module while the value is null. A rehearsal on a clone of
    the production dump proves both counts.
 5. **Deploy order (S1-F2).** Stop the API and the worker. Start condition: the release of `bugfix/po-cancel-allocation-unit`
-   (its two migrations and its repair) is already deployed, or it runs first in the same window. Run migration A, B, and the
+   (its one migration, which holds the repair) is already deployed, or it runs first in the same window. Run migration A, B, and the
    script. Done condition: the two post-deploy checks return 0; then start the API and the worker (plan review r26, SC5).
    The old build cannot write a sign-off or approve a WO between the snapshot and the start. After the start, the old
    endpoints check the legacy set and answer 409 for any unit outside it. Two post-deploy checks must return 0: (1) the

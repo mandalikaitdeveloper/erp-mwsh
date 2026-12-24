@@ -479,7 +479,7 @@ An allocation stores `allocated_qty` and `cancelled_qty` in the unit of the item
 own branch `bugfix/po-cancel-allocation-unit` (user 2026-12-24, README BR29): the conversion, the cancel dialog, the
 check order of the cancel, the data repair, the manual bound, and the close. That branch merges into staging first, and
 this branch merges `staging` into itself with a merge commit before the integration tasks (plan review r26, SC3). Its
-migrations sort before the migrations of this branch (`20261230000000_recommendation_enums` and `20261230000100_recommendation_approval`). The
+one migration (`20261224120000_po_allocation_cancel_unit`) sorts before the migrations of this branch (`20261230000000_recommendation_enums` and `20261230000100_recommendation_approval`). The
 BR16 floor (allocated − cancelled), the revision checks, and the readers of this module read `cancelled_qty` in the
 item unit and depend on that fix. The revise check reads the PO line open quantity in the line unit, and the floor
 reads the allocation in the item unit, so each check uses one unit (AC23f).
