@@ -105,3 +105,7 @@ refresh, and redirect flows stay unchanged, and a call without `beforeSend` beha
 
 The r3 fixes keep that check inside the refresh-succeeded branch, so a refused refresh still calls `onAuthFail()`. The sent state
 of a command attempt moves into the page slot (`use-command-attempt-slot.ts`, optional `left` field).
+
+The r4 fixes make the owner guard (`beforeSend`) and the slot `left` state opt-in (`ownerGuard`, only the Recommendation signed
+commands). Every other caller of `useCommandOutcome` and `apiFetch` keeps the plain guard and the same number of guard calls.
+Scan after r4: `security-quality: PASS (71 changed files, 1 security scope(s))` (the count did not change).
