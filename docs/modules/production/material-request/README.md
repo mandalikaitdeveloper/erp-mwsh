@@ -5,11 +5,12 @@ Owner modules: backend `apps/api/src/modules/application/production/`, contract 
 Base path: `/api/app/production/material-request` (`ARC` confirms)
 Plans: none yet
 
-This file needs three documents that are not in `staging` yet:
+This file needs four documents that are not in `staging` yet:
 
 - P1, the production request: branch `feature/production-request`, `docs/modules/production/request/README.md`. "P1 BRn" below points to it.
 - P3, the production result: branch `feature/production-result`, `docs/modules/production/result/README.md`. "P3 BRn" below points to it.
 - P0b, the recipe rules BR56–BR77: branch `feature/production-recipe-data`, `docs/modules/production/recipe/README.md`.
+- The rework of returned and half-made goods: branch `feature/production-rework`, `docs/modules/production/rework/README.md`. "Rework BRn" below points to it. Its source pieces are goods from "Gudang Return".
 
 ## Purpose
 
@@ -166,13 +167,13 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | A material request has one GP, one source Warehouse, and one production day. The day is today or later. One day can have several material requests | user 2026-12-23 (Q1); workbook (oil and packaging at different times) | service, form | planned |
 | BR2 | The source has the mark "Gudang Utama RM" for RM items, and "Gudang Utama FG" for FG components. GP must have a supply route from it. Without the mark or the route, a save is refused with a message that says what to set | P1 BR22, BR52; supply BR1, BR9 | service | planned |
-| BR3 | The proposal counts the production requests of that day and GP with the status "Diterima" or "Sedang Diproduksi" (P3 BR2). It leaves out each other status, and requests of another day. The Kebutuhan includes an approved Bahan pengganti (P3 BR35) | user 2026-12-23 (Q1); P1 BR25; P3 BR2, BR35 | service | planned |
+| BR3 | The proposal counts the production requests of that day and GP with the status "Diterima" or "Sedang Diproduksi" (P3 BR2). It leaves out each other status, and requests of another day. The Kebutuhan includes an approved Bahan pengganti (P3 BR35). From Gudang FG, the proposal also has the source pieces of the Rework requests of that day (Rework BR8) | user 2026-12-23 (Q1); P1 BR25; P3 BR2, BR35 | service | planned |
 | BR4 | An item with "Tidak dilacak stok" is not in the proposal and cannot be added | P1 BR17 | service | planned |
-| BR5 | The Usulan of an item is the sum of its Kekurangan on that day, minus its Dalam proses by BR35. It is rounded up to the Kelipatan permintaan. It is never above the Tersedia of the source | user 2026-12-23 (Q4, Q5); SAP practice | service | planned |
+| BR5 | The Usulan of an item is the sum of its Kekurangan on that day, minus its Dalam proses by BR35. It is rounded up to the Kelipatan permintaan, but source pieces are not. It is never above the Tersedia of the source. For source pieces, the free RETURN of their origin counts as Tersedia (Rework BR8) | user 2026-12-23 (Q4, Q5); SAP practice | service | planned |
 | BR6 | An item without a Kelipatan permintaan has no rounding. The Kelipatan is above 0 | user 2026-12-23 (Q5) | service, DB constraint | planned |
 | BR7 | An item with a Kekurangan and no Tersedia at the source shows in the form with "Stok habis" and cannot be asked | user 2026-12-23 (Q4) | service, form | planned |
-| BR8 | The maker can change each quantity. It is above 0. It is at most the Tersedia of the source plus what this request has already reserved there. An FG quantity is a whole number | user 2026-12-23 (Q4, Q5); `transfer-item.shared.ts` (`resolveItemLines`) | service, form | planned |
-| BR9 | The maker can add an item of the source that has no Kekurangan. The line gets the mark "Di luar kebutuhan". A material request can have only such lines | workbook (4 of 61 lines); user 2026-12-23 (A2) | service, form | planned |
+| BR8 | The maker can change each quantity. It is above 0. It is at most the Tersedia of the source plus what this request has already reserved there. An FG quantity is a whole number. Source pieces are at most their Kekurangan (Rework BR8) | user 2026-12-23 (Q4, Q5); `transfer-item.shared.ts` (`resolveItemLines`) | service, form | planned |
+| BR9 | The maker can add an item of the source that has no Kekurangan. The line gets the mark "Di luar kebutuhan". A material request can have only such lines. Source pieces cannot be added this way (Rework BR8) | workbook (4 of 61 lines); user 2026-12-23 (A2) | service, form | planned |
 | BR10 | The request form shows the maker the Tersedia of the source for the items of the request, also without access to that Warehouse | derived from Q4; changes P1 BR24 for this form; user 2026-12-23 (A3) | service | planned |
 | BR11 | A save asks GM at once. The status is "Menunggu Dikirim". It reserves each Jumlah diminta at the source, all lines or none. The system gives the number | item-stock BR50; P1 W5 | service | planned |
 | BR12 | Before the send, the maker can change the lines or cancel with a reason. A change sets the reservation again. A cancel releases it and is final | item-stock BR52; user 2026-12-23 (A4) | service | planned |
@@ -183,7 +184,7 @@ Out of scope:
 | BR17 | A send and a receipt need no approval of another person. The approval switches of the transfer do not apply | user 2026-12-23 (Q3) | service | planned |
 | BR18 | The user who sent goods cannot receive them | derived from Q3; S14 | service | planned |
 | BR19 | Sent goods leave the source and are "Dalam perjalanan". They become stock of GP only at the receipt | transfer BR10, BR14, BR19 | service | planned |
-| BR20 | At the receipt, the staff of GP counts each line, from 0 to the sent quantity. A counted quantity goes to the stock of GP at once | user 2026-12-23 (Q3); transfer BR12, BR14 | service, form | planned |
+| BR20 | At the receipt, the staff of GP counts each line, from 0 to the sent quantity. A counted quantity goes to the stock of GP at once. Source pieces go to "Gudang Return" of GP (Rework BR9) | user 2026-12-23 (Q3); transfer BR12, BR14 | service, form | planned |
 | BR21 | A missing quantity stays "Dalam perjalanan", and the document shows "Ada Selisih". It ends with a later receipt, a return to the sender that the sender confirms, or a loss. Each of them takes at most the free difference. A return or loss that is withdrawn, or a loss that is refused, makes its quantity free again and moves no stock | user 2026-12-23 (Q3); transfer BR12, BR15, BR16, AC36 | service | planned |
 | BR22 | A loss needs a reason and the approval of another person, who did not record the loss and did not count the goods | transfer BR17; user 2026-12-23 (A7) | service | planned |
 | BR23 | A document is "Selesai" when each line has no open difference. A finished or cancelled document does not change | transfer BR18; S13 | service | planned |
@@ -397,6 +398,10 @@ Ready: 2026-12-23, Epheyy (SA) — the Definition of Ready holds (`feature-disco
 Change after the Ready (2026-12-24, approved by the user): this file follows the decisions of P3.
 - Changed: BR3, the term Sisa bibit, A12, one workbook finding, and the P3 line in "For `ARC`". AC44 is new. No other example changed.
 - More examples stand in P3: AC14 and AC53 (Sisa bibit), and AC36 (an approved Bahan pengganti).
+
+Change after the Ready (2026-12-25, approved by the user with the Ready of the rework): a material request from Gudang FG can bring the source pieces of a rework.
+- Changed: BR3, BR5, BR8, BR9, and BR20. No example changed.
+- The examples stand in the rework file: Rework AC9 to AC11, AC18, and AC31.
 
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 38 rules, 43 examples, and 10 abuse cases. AC42, AC43, and two sentences of BR21 came after the Ready. They repeat how the transfer settles a difference today. Each user answer (Q1–Q10) is in the docs. Each example with a screen stands in the `Elements` table of that screen. The permission matrix has no empty cell. The repo check scripts and the design board did not run, because Bun is not installed here.

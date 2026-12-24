@@ -175,6 +175,7 @@ Batal @muted | Buat Permintaan @primary
 | Mark "Stok habis" | On a line with no Tersedia. The line has no checkbox and no field | – | `…:write` | AC4, AC40 |
 | "Tambah Bahan" | Combobox with server search: SKU and name of the items of the source type. It leaves out "Tidak dilacak stok" and the items of the table. It shows no quantity | pick → load that line (ARC) | `…:write` | AC7, AC8, AC12 |
 | Mark "Di luar kebutuhan" | On a line with a Kekurangan of 0 | – | `…:write` | AC7 |
+| Line with "Return" | The source pieces of a Rework from Gudang FG, with their origin. Its elements stand in `docs/modules/production/rework/ui.md` (branch `feature/production-rework`) | – | `…:write` | Rework AC9 |
 | "Buat Permintaan" | GP, source, day, the ticked lines with their quantities, and one idempotency key per open page | save → `POST` (ARC), then open the request | `…:write` | AC2, AC3, AC7, AC10, AC41 |
 | "Batal" | – | back to the list; asks "Buang perubahan?" after a change | `…:write` | – |
 
