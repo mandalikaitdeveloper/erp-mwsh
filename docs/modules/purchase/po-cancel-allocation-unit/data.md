@@ -193,7 +193,14 @@ predecessor cutoff (every migration folder that sorts before it), the runbook, t
    4. When it succeeds, deploy the new API, the new worker, and the new web together, then open the traffic
       ([api.md](api.md#contract-changes)).
 7. **Merge rule (L138).** After a merge of `staging` into this branch, rename the migration when its name sorts before the
-   newest `staging` migration, and keep it before `20261230000000`. Rename it before the merge of this branch, never after
-   a deploy. After a rename, run again every check that takes `<D9 migration folder>`: the T5 checksum check, the T13
-   migration test (its predecessor cutoff now includes the new `staging` migration), and the T23 rehearsal. Then write the
-   new name in the plan (N2, Execution Context) and in the release note (DC7, DD5).
+   newest `staging` migration, and keep it before `20261230000000`. A rename is allowed only before the first deploy to
+   the staging server; after that deploy the name is fixed (DE3). The track dev and test databases of T5 already hold
+   the old name, and the renamed folder would run `ADD COLUMN cancelled_line_qty` again on them and fail. So after a
+   rename, do these steps in order:
+   1. The orchestrator recreates the track dev and test databases empty.
+   2. It runs `migrate deploy` on them with every predecessor migration and `<D9 migration folder>` under the new name.
+   3. Run again every check that takes `<D9 migration folder>`: the T5 checksum check (now under the new name), the T13
+      migration test (its predecessor cutoff now includes the new `staging` migration), and the T23 rehearsal on a new
+      clone of the production dump.
+   4. Write the new name in the plan (N2, Execution Context) and in the release note (DC7, DD5).
+   Never run the renamed folder on a database that holds the old name.

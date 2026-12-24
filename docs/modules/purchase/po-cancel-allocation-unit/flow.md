@@ -60,8 +60,8 @@ conversion. The fix has eleven parts.
    today, which is in the item unit. A conversion of that rounded value back to the line unit loses the residue of a
    stepwise cancel. So the PO detail adds `active_line_qty` per allocation: 0 for a closed allocation, else
    `max(0, floor2(L(a)) − cancelled_line_qty)`. It is sent in the PO-level map
-   `cancel_capacity[<item slug>].allocations[<work_order_id>]`, because the item and allocation objects are `.strict()`
-   (H06, L034, DC1). `distributeAllocationFirst` and the bucket label read it, so the bucket and the room are in one unit.
+   `cancel_capacity[<item slug>].allocations[<work_order_id>]`, because the item object is `.strict()` and its
+   allocation entries are a plain `z.object()` that strips a new key (H06, L034, DC1, DE1). `distributeAllocationFirst` and the bucket label read it, so the bucket and the room are in one unit.
    `active_qty` stays in the item unit.
 5. **The check order (G4, BR11).** The route checks the permission before the body (`po.route.ts:102`). The service checks
    the version before the status. Today the status check (`po.service.ts:1586-1590`, 422) runs before the version check
@@ -89,7 +89,9 @@ conversion. The fix has eleven parts.
     answer of `resolveDetail` (`po.service.ts:186-187`), before any write. So a holder of another category gets 403 on an
     old PO too (AB4).
 11. **The stale tab (BR16, DC1, DD2–DD4, L544).** A dialog of the old web sends the allocation `cancel_qty` in the item
-    unit, and on a line with an allocation it always sends allocation entries (it fills them from `active_qty`). The new
+    unit, and on a line with an allocation it always fills allocation entries (from `active_qty`). It parses the body with
+    `RequestPurchaseOrderSchema` before the PATCH (`cancel-dialog.tsx:163-177`): a body with a zero entry fails the
+    minimum 0.01 in the browser and sends no PATCH; a body with every entry above 0 reaches the server (DE2). The new
     dialog sends `cancel_unit: "LINE"` on each cancellation. After the category permission and the BR15 refusal, and before
     the version check and any write, the server refuses a cancellation that holds allocation entries and no marker: 422
     "Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan." with one detail on the path `["root"]`, so
