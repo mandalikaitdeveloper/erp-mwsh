@@ -186,7 +186,8 @@ Each rule has a database constraint (D13). A rule that no CHECK or unique index 
   `allocated_qty`, and that `cancelled_qty` is that value rounded half up to 2 decimals, or `allocated_qty` when they
   are equal. A close of the line is the exception (BR29, Q-R23a): each closed allocation stores
   `cancelled_qty = allocated_qty`, and `cancelled_line_qty` adds its largest-remainder share of the allocation part at 2
-  decimals (ties by `created_at`, then `id`), so the exact value can be above `allocated_qty` by less than 0.01 line unit.
+  decimals (ties by `created_at`, then `id`), so the exact value can be above `allocated_qty` by less than 0.01 line
+  unit ([flow.md](flow.md#po-cancel-and-the-allocation-unit-a24), part 8).
   No reader derives `cancelled_qty` again from `cancelled_line_qty`: `active_line_qty` gives 0 for a closed allocation,
   the manual part of the PO cancel and the amend reads the sum of `cancelled_line_qty`, the amend cut reads the larger
   of the stored `cancelled_qty` and the rounded-up exact cancel, and migration C and the rehearsal read data from before
