@@ -597,8 +597,8 @@ Notes (only decisions a skill template cannot show):
   (ARC holder, `docs/team.md`), `approved_on = 2026-12-25`, `change_reason = "D9: allocation cancel in the item unit
   (bugfix/po-cancel-allocation-unit)"`, with the map of T14; the PR carries the label `golden-fixture-approved`
 - Merge order: this branch into `staging` before `feature/recommendation-approval-v3` (user 2026-12-24)
-- Contract SHA: `PENDING` (the T5 commit with the T6 change: the lock, with the migration checksums matched)
-- Fork SHA (track worktrees start here): `PENDING` (equals the contract SHA, O4, P1-R3-F6)
+- Contract SHA: `fb904f107c` (T5 with T6: schema, migration `20261224120000_po_allocation_cancel_unit` checksum `f26351414ae65ee2…` matched on `flamboyan_pocancel` and `flamboyan_pocancel_test`, shared contract, setup.ts)
+- Fork SHA (track worktrees start here): `fb904f107c` (equals the contract SHA, O4, P1-R3-F6); worktrees `../ERP-FLAMBOYAN-po-cancel-allocation-unit-be` and `-fe`
 - Base commit: `72f15a9da9`
 - D9 migration folder (N2): `20261224120000_po_allocation_cancel_unit` (planned; a rename before the merge updates this line)
 - Base check (orchestrator, 2026-12-25): `origin/staging` = `72f15a9da9` is an ancestor of HEAD. The orchestrator wrote
@@ -633,6 +633,7 @@ this table and the review tables; each track appends only to its own table.
 | self-review ARC | T4 | claude:opus | 53fae2cb0c → the commit of this row | `feature-plan/references/plan-checks.md`; the PS sweep (finding ids, Coverage matrix) | 0 | Recorded late, in the approval commit: T4 asks for it before the start bundle. The checks ran on the approved text: each endpoint change has a consumer (`cancel_capacity` of GET `/:slug` and `cancel_unit` of PATCH `/:slug/cancel` → the cancel dialog, T17); BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task (0 missing); all 157 r1–r7 finding ids appear in the plan notes (N10, N11, N13–N16, N19) |
 | approval | T4 | user | 53fae2cb0c → the commit of this row | start bundle (AskUserQuestion, 2026-12-25); `bun run check:workflow` | 0 | The user approved the docs and the plan ("Setujui, mode 1 Full"), mode `1`, golden fixtures G1–G20 ("Setujui G1–G20"; `approved_by` Mikael, `approved_on` 2026-12-25), the finish "Push + draft PR, tanpa issue", the executors (Opus until 2026-12-26 10:00 UTC, then Sonnet), and the CODE review cap `none` (Execution Context). PRD row `planned / ARC` (N1, T4). The orchestrator ran the base check (`origin/staging` `72f15a9da9` is an ancestor of HEAD) and set the environment per track |
 | exception | plan gate | claude:opus-5-5 (orchestrator) | `3846455a96` | `bun run check:plan-gate` | 1 | user decision 2026-12-25 ("Pengecualian tercatat"): the commits `8ce02d1`, `f481239`, and `141cb6f` changed only `apps/api/docs/postman/erp-flamboyan.postman_collection.json` (documentation, no code) before the approval, because the orchestrator dispatches allowed it; history is not rewritten (the review records cite the SHAs); branch-finish §1 reports this check red with this row as the accepted exception, and the PR body names it; lesson L655 |
+| hand-off | T7 | claude:opus-5-5 (orchestrator, ARC) | `fb904f107c` | contract SHA = Fork SHA; next BE (Mikael) and FE (Mikael); ARC stops until T16 and T19 | – | orchestrator check: commit exists, tree clean, `shasum -a 256` of the migration = `_prisma_migrations.checksum` on both databases (finished, not rolled back), no `DROP INDEX`, shared `po.schema.test.ts` 135 pass; worker gaps: the repair ran on 0 allocations (T13 tests seeded rows), the RED run of the new shared tests against the old schema was refused by the permission layer |
 
 ### Ledger review-design
 
