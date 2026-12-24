@@ -597,7 +597,7 @@ Notes (only decisions a skill template cannot show):
   (ARC holder, `docs/team.md`), `approved_on = 2026-12-25`, `change_reason = "D9: allocation cancel in the item unit
   (bugfix/po-cancel-allocation-unit)"`, with the map of T14; the PR carries the label `golden-fixture-approved`
 - Merge order: this branch into `staging` before `feature/recommendation-approval-v3` (user 2026-12-24)
-- Contract SHA: `fb904f107c` (T5 with T6: schema, migration `20261224120000_po_allocation_cancel_unit` checksum `f26351414ae65ee2…` matched on `flamboyan_pocancel` and `flamboyan_pocancel_test`, shared contract, setup.ts)
+- Contract SHA: `fb904f107c` (T5 with T6: schema, migration `20261224120000_po_allocation_cancel_unit` checksum `f26351414ae65ee2…` matched (changed by the CODE review fixes of T16: final checksum `e8cdd553a467ae42…`, matched on both track databases after their recreation) on `flamboyan_pocancel` and `flamboyan_pocancel_test`, shared contract, setup.ts)
 - Fork SHA (track worktrees start here): `fb904f107c` (equals the contract SHA, O4, P1-R3-F6); worktrees `../ERP-FLAMBOYAN-po-cancel-allocation-unit-be` and `-fe`
 - Base commit: `72f15a9da9`
 - D9 migration folder (N2): `20261224120000_po_allocation_cancel_unit` (planned; a rename before the merge updates this line)
@@ -684,6 +684,7 @@ this table and the review tables; each track appends only to its own table.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| merge | T20 | orchestrator (ARC) | `3c1a7aa130` → `2095348cb4` (merge `c383b226e1`, be), `d84a164b3c` (merge `fb12daf3f8`, fe) | `git merge --no-ff` (no `-m`, no conflict); API typecheck; API build; web typecheck | 0 / 0 / 0 / 0 | integration SHA `d84a164b3c`; the last track hand-off recorded; PRD row `built / ARC` |
 
 ### Ledger review-code-be
 
