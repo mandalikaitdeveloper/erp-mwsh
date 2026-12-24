@@ -493,6 +493,41 @@ export const deriveActiveLineQty = (
     return rest > 0n ? new Prisma.Decimal(rest.toString()).div(100) : new Prisma.Decimal(0);
 };
 
+/** A non-negative exact value rounded half up to 2 decimals (half_up2). */
+const halfUp2 = (value: Ratio): Prisma.Decimal => new Prisma.Decimal(((value.n * 200n + value.d) / (2n * value.d)).toString()).div(100);
+
+/**
+ * D9 (BR2, BR3, BR4, BR14): the partial cancel of one allocation. `cancelQty` is in the PO line unit. It refuses a closed
+ * allocation (stored `cancelled_qty` = `allocated_qty`). It adds `cancelQty` to `cancelled_line_qty` and converts the new
+ * total exactly with the frozen line ratio (factor 1 without one). It refuses an exact total above `allocated_qty`; else
+ * it stores half_up2 of the exact total, or `allocated_qty` when the two are equal. The rounding never feeds the next cancel.
+ */
+export const applyPartialAllocationCancel = (
+    allocation: { allocated_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal; cancelled_line_qty: Prisma.Decimal },
+    cancelQty: Prisma.Decimal,
+    ratio: RatioText | null,
+    workOrderId: number,
+): { cancelledLineQty: Prisma.Decimal; cancelledQty: Prisma.Decimal } => {
+    const allocated = parseRatio(allocation.allocated_qty.toFixed());
+    if (compareRatio(parseRatio(allocation.cancelled_qty.toFixed()), allocated) >= 0) {
+        throw new ValidationError(`Alokasi Work Order ${workOrderId} sudah ditutup; tidak ada sisa untuk dibatalkan`);
+    }
+    const cancelledLineQty = allocation.cancelled_line_qty.plus(cancelQty);
+    const exact = ratio === null ? parseRatio(cancelledLineQty.toFixed()) : quantityInItemUnit(cancelledLineQty.toFixed(), ratio);
+    const bound = compareRatio(exact, allocated);
+    if (bound > 0) throw new ValidationError(`Pembatalan alokasi melebihi nilai alokasi Work Order ${workOrderId}`);
+    return { cancelledLineQty, cancelledQty: bound === 0 ? allocation.allocated_qty : halfUp2(exact) };
+};
+
+/**
+ * D9 (BR6, PY3, Q-R23b): the manual part that a line still holds, in the PO line unit:
+ * `manual_qty − (cancelled_qty − Σ cancelled_line_qty)`. A negative manual part (old data) counts as 0.
+ */
+export const manualCancelCapacity = (
+    line: { manual_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal },
+    cancelledLineTotal: Prisma.Decimal,
+): Prisma.Decimal => Prisma.Decimal.max(line.manual_qty.minus(line.cancelled_qty.minus(cancelledLineTotal)), new Prisma.Decimal(0));
+
 // Amounts are estimates until approval locks the rate.
 export const isRateLocked = (status: PurchaseOrderStatus): boolean => status !== "DRAFT" && status !== "PENDING_APPROVAL";
 
