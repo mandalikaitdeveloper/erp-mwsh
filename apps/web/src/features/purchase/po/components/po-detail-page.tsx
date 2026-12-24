@@ -6,6 +6,7 @@ import { PurchaseOrderCapabilityGuard, purchaseOrderCapabilityAuth, resolvePurch
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { useAuthScope } from "@/features/auth/auth-scope";
+import { ApiClientError } from "@/lib/api";
 import { purchaseOrderCommandIdentity, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "../use.po-command";
 import { useEffect, useRef, useState } from "react";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -21,7 +22,7 @@ const attemptTitle = (phase: string) => phase === "failed"
 
 export function PurchaseOrderDetailPage() {
     const { slug } = useParams({ from: "/(application)/purchase/po/$slug/" });
-    const { data, isLoading, isFetching, isError, refetch } = usePurchaseOrderDetail(slug);
+    const { data, isLoading, isFetching, isError, error, refetch } = usePurchaseOrderDetail(slug);
     const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
     const scope = useAuthScope();
     const queryClient = useQueryClient();
@@ -42,6 +43,11 @@ export function PurchaseOrderDetailPage() {
     const editor = activeEditor?.kind ?? null;
     const openEditor = (kind: PurchaseOrderCommand["kind"]) => setEditorState({ identity, kind, token: ++nextEditorToken.current });
     const current = attempt !== null && attempt.identity === purchaseOrderCommandIdentity(scope, slug) && attempt.target.slug === slug ? attempt : null;
+    // F2-R2-F1: a failed read of the PO while the cancel dialog is open keeps the dialog and its sent rows; the dialog offers
+    // "Muat Ulang Data". A refused read (401, 403, 404) is a loss of access: the page leaves the dialog as before.
+    const accessLost = error instanceof ApiClientError && [401, 403, 404].includes(error.status);
+    const keepCancelDialog = editor === "cancel" && data !== undefined && isError && !accessLost;
+    const readFailed = isError && !keepCancelDialog;
     useEffect(() => { setAccessChecked(null); }, [current?.key]);
     useEffect(() => { if (capability.status === "allowed") setAccessChecked(null); }, [capability.status]);
     useEffect(() => {
@@ -53,7 +59,7 @@ export function PurchaseOrderDetailPage() {
             slot.release(attempt.key);
         }
     }, [attempt, scope, slug, slot.release]);
-    useEffect(() => { if (current && (isError || capability.status === "denied")) setEditorState((previous) => previous?.identity === identity ? null : previous); }, [current, isError, capability.status, identity]);
+    useEffect(() => { if (current && (readFailed || capability.status === "denied")) setEditorState((previous) => previous?.identity === identity ? null : previous); }, [current, readFailed, capability.status, identity]);
     const checkAccess = async () => {
         const checkedKey = current?.key;
         const response = await refetch();
@@ -71,7 +77,7 @@ export function PurchaseOrderDetailPage() {
         } finally { retrying.current.delete(identity); }
     };
 
-    if (current && (isLoading || isError || !data || capability.status !== "allowed")) {
+    if (current && (isLoading || readFailed || !data || capability.status !== "allowed")) {
         const changed = !isLoading && !isFetching && !isError && data && capability.status === "denied" && accessChecked === current.key;
         return <MutationOutcomeNotice title={changed ? "Akses Anda berubah. Muat ulang halaman untuk melihat PO ini." : attemptTitle(current.phase)}
             actionLabel={changed ? "Muat Ulang Halaman" : "Periksa Akses"} disabled={isLoading || isFetching}
@@ -79,7 +85,7 @@ export function PurchaseOrderDetailPage() {
     }
 
     if (isLoading) return <p className="text-sm text-muted-foreground">Memuat PO...</p>;
-    if (isError || !data) {
+    if (readFailed || !data) {
         if (savedRefreshFailed) return <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />;
         return (
             <div className="flex flex-col items-start gap-3">
@@ -94,8 +100,8 @@ export function PurchaseOrderDetailPage() {
         <PurchaseOrderCapabilityGuard category={data.category} capability="read">
             <div className="flex w-full flex-col gap-5">
                 {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />}
-                {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" ? "order" : current.target.kind))} onAction={() => openEditor(current.target.kind)} />}
-                <PurchaseOrderDetail po={data} slot={slot} editor={editor} onEditorChange={(next, closing) => {
+                {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" || current.target.kind === "cancel" ? "order" : current.target.kind))} onAction={() => openEditor(current.target.kind)} />}
+                <PurchaseOrderDetail po={data} slot={slot} editor={editor} readFailure={keepCancelDialog} onEditorChange={(next, closing) => {
                     if (currentIdentity.current !== identity) return;
                     if (next !== null) return openEditor(next);
                     setEditorState((previous) => previous?.identity === identity && previous.token === activeEditor?.token && (closing === undefined || previous.kind === closing) ? null : previous);

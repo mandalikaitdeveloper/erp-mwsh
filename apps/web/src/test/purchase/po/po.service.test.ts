@@ -398,17 +398,18 @@ describe("purchasePoService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/po-a/amend", { method: "PATCH", json: body, isCurrent: undefined, throwOnUnknownOutcome: true });
     });
 
-    test("cancelPurchaseOrder() PATCHes /purchase/po/:slug/cancel", async () => {
+    test("cancelPurchaseOrder() PATCHes /purchase/po/:slug/cancel with the outcome flag (T17, DS-M07, DD7)", async () => {
         apiFetchMock.mockResolvedValue(po({ status: "PARTIALLY_RECEIVED" }) as never);
-        await poService.cancelPurchaseOrder("po-a", {
+        const body = {
             expected_version: 3,
             reason: "Batal",
-            cancellations: [{ item_slug: "item-1", cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 }],
-        });
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/po-a/cancel",
-            expect.objectContaining({ method: "PATCH", json: expect.any(Object) }),
-        );
+            cancellations: [{ item_slug: "item-1", cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5, cancel_unit: "LINE" as const }],
+        };
+        const isCurrent = () => true;
+        await poService.cancelPurchaseOrder("po a", body, isCurrent);
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po%20a/cancel", { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true }],
+        ]);
     });
 });
 
