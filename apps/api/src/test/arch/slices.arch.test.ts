@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { test, expect } from "bun:test";
 import { checkS1, findCrossFeatureImports, applyAllowedEdges, S1_SOURCE_GLOB, type SourceFile } from "./cross-feature-imports.js";
-import { S1_ALLOWED_EDGES } from "./s1-allowed-edges.js";
+import { S1_ALLOWED_EDGES, S1_BASE_COVERED_IMPORTS, S1_BASE_EDGES, S1_EDGE_SEGMENTS, edgeId } from "./s1-allowed-edges.js";
 import { S1_BASELINE } from "./s1-baseline.js";
 
 // S1 (A02): a file of one top-level feature must not import a file of another top-level feature.
@@ -20,14 +20,27 @@ test("S1: modules do not import across top-level features", async () => {
     expect(checkS1(await scanFiles(), S1_BASELINE, S1_ALLOWED_EDGES).violations).toEqual([]);
 });
 
-// The count grows by the covered imports of the recommendation approval tasks until T15 splits the edge list (N1):
-// T14 adds two (po.service.ts → recommendation-legacy-guard.shared.js and recommendation-stage.shared.js, edge E2).
-test("S1 allow list holds the six edges of ADR 0030 and covers 32 imports", async () => {
+// The edge list has a base (E1–E6 of ADR 0030, with the covered-import count measured after recommendation approval
+// T10–T14) and one segment per backend track (recommendation approval N16). A track that adds an edge, or adds or removes
+// a covered import through any edge, changes only its own segment file in the same commit.
+test("S1 base list holds the six edges of ADR 0030", () => {
+    expect(S1_BASE_EDGES.map(edgeId)).toEqual(["E1", "E2", "E3", "E4", "E5", "E6"]);
+});
+
+test("S1 segments: one per backend track, and every edge id is unique and well formed", () => {
+    expect(S1_EDGE_SEGMENTS.map((segment) => segment.track)).toEqual(["be-core", "be-approve", "be-legacy"]);
+    const ids = [...S1_BASE_EDGES, ...S1_EDGE_SEGMENTS.flatMap((segment) => segment.edges)].map(edgeId);
+    for (const id of ids) expect(id).toMatch(/^E\d+$/);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(S1_ALLOWED_EDGES.map(edgeId)).toEqual(ids);
+});
+
+test("S1 covered imports equal the base count plus the change of each segment", async () => {
     const hits = findCrossFeatureImports(await scanFiles());
     const { remaining } = applyAllowedEdges(hits, S1_ALLOWED_EDGES);
+    const segmentChange = S1_EDGE_SEGMENTS.reduce((sum, segment) => sum + segment.coveredImportChange, 0);
 
-    expect(S1_ALLOWED_EDGES.map((edge) => edge.reason.slice(0, 2))).toEqual(["E1", "E2", "E3", "E4", "E5", "E6"]);
-    expect(hits.length - remaining.length).toBe(32);
+    expect(hits.length - remaining.length).toBe(S1_BASE_COVERED_IMPORTS + segmentChange);
     expect(remaining).toHaveLength(S1_BASELINE.length);
 });
 
