@@ -78,7 +78,10 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
     apiFetchMock.mockReset();
-    grantedPermissions = new Set([PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.fragranceWrite]);
+    grantedPermissions = new Set([
+        PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.fragranceWrite,
+        PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead,
+    ]);
     getDefaultStore().set(notificationAtom, { title: "", message: "" });
 });
 
@@ -113,31 +116,61 @@ describe("RmSupplierCompareDialog", () => {
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
 
-    test("hides Tambah ke PO without the configured create permission", async () => {
+    const fragranceSuppliers = () =>
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+    const renderFragrance = () =>
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+
+    test("R37: Given no read key and no write key, then Tambah ke PO is disabled with 'Perlu akses baca PO Fragrance' (read first)", async () => {
         grantedPermissions.clear();
-        apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
-            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            return Promise.reject(new Error(`Unexpected request: ${path}`));
-        });
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
-        expect(await screen.findByText("Supplier A")).toBeDefined();
-        expect(screen.queryByRole("button", { name: /tambah ke po/i })).toBeNull();
+        fragranceSuppliers();
+        renderFragrance();
+        const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect((add as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getAllByText(/^Perlu akses/)).toHaveLength(1);
+        expect(screen.getByText("Perlu akses baca PO Fragrance")).toBeTruthy();
     });
-    test("keeps Tambah ke PO visible with create permission but without PO read", async () => {
+    test("R37: Given the write key without the read key, then Tambah ke PO is disabled with the read reason, and a click sends no add request", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
-        apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
-            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            return Promise.reject(new Error(`Unexpected request: ${path}`));
-        });
-
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
-
-        expect(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" })).toBeDefined();
+        fragranceSuppliers();
+        renderFragrance();
+        const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect((add as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Perlu akses baca PO Fragrance")).toBeTruthy();
+        fireEvent.click(add);
+        expect(addCalls()).toHaveLength(0);
+    });
+    test("R37: Given the read key without the write key, then Tambah ke PO is disabled with 'Perlu akses tulis PO Fragrance'", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceRead]);
+        fragranceSuppliers();
+        renderFragrance();
+        const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect((add as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Perlu akses tulis PO Fragrance")).toBeTruthy();
+        expect(screen.queryByText("Perlu akses baca PO Fragrance")).toBeNull();
+    });
+    test("R37: Given the read key and the write key, then Tambah ke PO is enabled and shows no access reason", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceWrite]);
+        fragranceSuppliers();
+        renderFragrance();
+        const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect((add as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.queryByText(/^Perlu akses/)).toBeNull();
+    });
+    test("R37: Given a missing access key and the release hint together, then one reason shows: the access reason", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceRead]);
+        fragranceSuppliers();
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} addBlockedReason="Menunggu rilis (TTD approver)" />, { wrapper });
+        await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect(screen.getByText("Perlu akses tulis PO Fragrance")).toBeTruthy();
+        expect(screen.queryByText("Menunggu rilis (TTD approver)")).toBeNull();
     });
     test("disables Tambah ke PO with the release hint while the unit is not released (AC46)", async () => {
-        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceRead]);
         apiFetchMock.mockImplementation((path) => {
             if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
@@ -148,20 +181,6 @@ describe("RmSupplierCompareDialog", () => {
         const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
         expect((add as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText("Menunggu rilis (TTD approver)")).toBeTruthy();
-    });
-    test("notifies a fragrance creator without PO read using plain draft text", async () => {
-        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
-        apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
-            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.resolve(fullDraftPoFixture);
-            return Promise.reject(new Error(`Unexpected request: ${path}`));
-        });
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
-
-        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
-
-        await waitFor(() => expect(getDefaultStore().get(notificationAtom).message).toBe(`Draft ${fullDraftPoFixture.po_number ?? fullDraftPoFixture.slug} berhasil dibuat`));
     });
     test("audit #5: a quantity above the Work Order remainder blocks Tambah ke PO and says why", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
@@ -356,11 +375,12 @@ describe("RmSupplierCompareDialog", () => {
         expect(sent[2]?.idempotency_key).toBe(sent[1]?.idempotency_key);
     });
 
-    test("a reader without the draft capability still compares suppliers, but cannot add (G)", async () => {
+    test("a reader without the draft capability still compares suppliers, but cannot add: disabled with the write reason (G, R37)", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
         render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} canDraft={false} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText("Supplier A")).toBeDefined();
-        expect(screen.queryByRole("button", { name: /tambah ke po/i })).toBeNull();
+        expect((screen.getByRole("button", { name: "Tambah ke PO Supplier A" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Perlu akses tulis PO Lokal")).toBeTruthy();
     });
 
     test("the Work Order refresh from the page also blocks Tambah ke PO", async () => {

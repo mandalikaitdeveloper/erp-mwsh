@@ -91,7 +91,8 @@ describe("the closed legacy unit on the four old actions (PJ2, AC56, P4-R8-F5)",
     });
 
     test("Tambah ke PO shows the closed text, not the 'draft changed' text or the review hint, and sends one request", async () => {
-        granted = new Set([PERMISSIONS.purchase.localWrite]);
+        // "Tambah ke PO" needs the read key and the write key of the category (R37).
+        granted = new Set([PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.localRead]);
         apiFetchMock.mockImplementation((path) => {
             if (String(path).endsWith("/suppliers")) {
                 return Promise.resolve({ ...itemFields("rm-a", "RM A", "RM-A"), suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });

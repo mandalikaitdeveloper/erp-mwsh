@@ -43,6 +43,7 @@ import type {
     ResponsePurchaseRmCandidateLockedRateDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { candidatesNeedLiveRate, formatCandidateUnitPrice, lockStatusLabel, rateForRow, resolveRate } from "../candidates.totals";
 import { candidateUnitName } from "../candidates.source";
 import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
@@ -108,6 +109,11 @@ export function RmSupplierCompareDialog({
     const { has } = usePermissions();
     const canCreate = canDraft ?? has(createPerm);
     const canReadPo = has(poPermission(scope, "read"));
+    // One reason, read key first, then write key (ui.md → Route guard of the tab, R37, S4-R4-F5). The release hint of the
+    // caller comes after: the user cannot act on it before the access is fixed.
+    const categoryLabel = PURCHASE_ORDER_CATEGORY_LABELS[scope];
+    const accessReason = !canReadPo ? `Perlu akses baca PO ${categoryLabel}` : !canCreate ? `Perlu akses tulis PO ${categoryLabel}` : null;
+    const blockedReason = accessReason ?? addBlockedReason;
     const { data, isLoading, isError, isFetching: quotesRefreshing, refetch } = useRmCandidateSuppliers(
         scope,
         workOrderStatus === "DRAFT" ? null : itemId,
@@ -173,11 +179,12 @@ export function RmSupplierCompareDialog({
             const po = await addToPo.mutateAsync({ itemId, body });
             setNotification({
                 title: "Bahan baku ditambahkan ke draf PO",
-                message: canReadPo ? (
+                // The add needs the read key (R37), so the link to the draft always opens for this user.
+                message: (
                     <Link to="/purchase/po/$slug" params={{ slug: po.slug }} className="underline">
                         Lihat draft {formatPoNumberLabel(po)}
                     </Link>
-                ) : `${formatPoNumberLabel(po)} berhasil dibuat`,
+                ),
             });
             onOpenChange(false);
             onAdded?.(po);
@@ -279,7 +286,7 @@ export function RmSupplierCompareDialog({
                                 </div>
                                 {conflicted && <p role="status" className="text-xs text-warning">Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.</p>}
                                 {refreshIncomplete && <CandidateRefreshAlert onRetry={() => onRefresh?.()} />}
-                                {addBlockedReason && <p role="status" className="text-xs text-muted-foreground">{addBlockedReason}</p>}
+                                {blockedReason && <p role="status" className="text-xs text-muted-foreground">{blockedReason}</p>}
                                 {activePo && <ActivePoNote activePo={activePo} />}
                                 {remainingQty !== undefined && (
                                     <p className={overRemaining ? "text-xs text-destructive" : "text-[10px] text-muted-foreground"}>
@@ -366,27 +373,25 @@ export function RmSupplierCompareDialog({
                                                         )}
                                                     </TableCell>
                                                     <TableCell className="text-right">
-                                                        {canCreate && (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="success"
-                                                                aria-label={`Tambah ke PO ${supplier.supplier_name}`}
-                                                                disabled={
-                                                                    addBlockedReason !== null ||
-                                                                    pendingSupplier === supplier.supplier_slug ||
-                                                                    confirmationBlocked ||
-                                                                    qty <= 0 ||
-                                                                    overRemaining ||
-                                                                    blockedByActivePo(supplier.supplier_slug) ||
-                                                                    (supplier.currency !== "IDR" && rate == null)
-                                                                }
-                                                                onClick={() => void handleAddToPo(supplier, choice)}
-                                                            >
-                                                                {pendingSupplier === supplier.supplier_slug
-                                                                    ? "Menambahkan..."
-                                                                    : "Tambah ke PO"}
-                                                            </Button>
-                                                        )}
+                                                        <Button
+                                                            size="sm"
+                                                            variant="success"
+                                                            aria-label={`Tambah ke PO ${supplier.supplier_name}`}
+                                                            disabled={
+                                                                blockedReason !== null ||
+                                                                pendingSupplier === supplier.supplier_slug ||
+                                                                confirmationBlocked ||
+                                                                qty <= 0 ||
+                                                                overRemaining ||
+                                                                blockedByActivePo(supplier.supplier_slug) ||
+                                                                (supplier.currency !== "IDR" && rate == null)
+                                                            }
+                                                            onClick={() => void handleAddToPo(supplier, choice)}
+                                                        >
+                                                            {pendingSupplier === supplier.supplier_slug
+                                                                ? "Menambahkan..."
+                                                                : "Tambah ke PO"}
+                                                        </Button>
                                                     </TableCell>
                                                 </TableRow>
                                             );
