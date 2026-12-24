@@ -23,7 +23,6 @@ import type {
 import type { z } from "zod";
 import { forecastRmQueries, forecastRmKeys, getCurrentPeriod, normalizeForecastRmQuery } from "./rm.queries";
 import * as forecastRmService from "./rm.service";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 
@@ -489,9 +488,11 @@ export function useActionForecastRmWorkOrder() {
     // "perlu diorder" candidates on the purchase PO page — that card reads a
     // different query, so it must be invalidated too or it stays stale.
     const queryClient = useQueryClient();
+    // The save and the reset also change the content, fingerprint, and totals of the Recommendation unit (T19 extension,
+    // BR14b). The shared helper refreshes the candidates too.
     const workOrderInvalidate = () => {
         invalidate();
-        void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+        void invalidateRecommendationQueries(queryClient);
     };
     const onError = (err: ApiClientError) => setError({ message: err.message || "Gagal memproses Workorder" });
 

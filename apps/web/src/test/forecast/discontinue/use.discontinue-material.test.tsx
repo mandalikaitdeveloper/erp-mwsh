@@ -31,6 +31,11 @@ import {
     useActionDiscontinueWorkOrderSave,
     useDiscontinueMaterials,
 } from "@/features/forecast/discontinue/use.discontinue-material";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "../recommendation/recommendation-reads";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ITEM_A = "2d7b8c90-3e4f-4051-8c1d-2e3f4a5b6c7d";
@@ -202,6 +207,36 @@ describe("useActionDiscontinueWorkOrderSave effects", () => {
 
         expect(result.current.firstSendFailure?.error).toBeInstanceOf(ApiClientError);
         expect(qc.invalidateQueries).not.toHaveBeenCalled();
+    });
+});
+
+// The Discontinue WO save writes the WOs of the Discontinue unit: its content, fingerprint, totals, and Sheet counts
+// (sign-off-content.shared.ts:119-127, BR14b; T19 extension).
+describe("useActionDiscontinueWorkOrderSave refreshes the Recommendation reads (T19 extension)", () => {
+    it("a confirmed save fetches the unit, history, Sheet list, and totals again", async () => {
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+        saveMock().mockResolvedValueOnce(saved);
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await act(async () => { await result.current.submit({ month: 11, year: 2026 }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a confirmed failure fetches no Recommendation read again", async () => {
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+        saveMock().mockRejectedValueOnce(confirmed422());
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await submitQuietly(() => result.current.submit({ month: 11, year: 2026 }));
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 });
 
