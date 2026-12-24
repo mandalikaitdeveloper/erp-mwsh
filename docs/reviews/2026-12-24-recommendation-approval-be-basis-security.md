@@ -146,4 +146,5 @@ None.
 - `bun run --cwd apps/api test` on `43ed746b55`: exit 1, 13562 pass, 3 fail (all three from the be-basis gates).
   Fixed in `9390b29ee6` (setup, plus one assertion change approved by the orchestrator, msg_82f57ebf6b29, PI1).
 - `NODE_ENV=test bun test --serial --isolate src/test/forecast/rm/rm-reset-work-order-eligibility.test.ts src/test/purchase/po/candidates/candidates.item-candidates.test.ts`: exit 0, 41 pass.
+- `bun run --cwd apps/api test` on `9390b29ee6`: exit 0, 13566 pass, 0 fail, 853 files.
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`: exit 0.
