@@ -274,7 +274,7 @@ categories for the totals.
 | 422 | `RECOMMENDATION_NOT_EMPTY` | Confirm empty on a unit with a WO above 0 (AC20) | planned |
 | 422 | `RECOMMENDATION_RATE_MISSING` | Approve a unit with a non-IDR supplier line and no valid rate snapshot ([flow.md](flow.md#draft-po-fields)) | planned |
 | 422 | `RECOMMENDATION_BATCH_TOO_LARGE` | More than 2000 WOs in a request of several units (AB11, AC54). A request of one unit has no WO bound. The count runs on the data read under the unit locks (AC54b). A replay of a stored key answers its first result before this check, and again after the locks (AC16i). A request error: the screen shows it in the dialog | planned |
-| 422 | `WORK_ORDER_BELOW_ALLOCATED` | A WO quantity below the sum of (allocated − cancelled), on save (BR16, AC23b) | planned |
+| 422 | `WORK_ORDER_BELOW_ALLOCATED` | A WO quantity below the sum of (allocated − cancelled), on save (BR16, AC23b). The error detail names the field `work_order_quantity`, so the Work Order dialog shows the message at the quantity field (ui.md → AC23b; `work-order-dialog.tsx:87-95` maps only that field, plan review r19, PV5) | planned |
 | 429 | `RATE_LIMIT_EXCEEDED` | The per-actor limit of preview and approve. The existing shared limiter sends this code (`middleware/rate.limit.ts:163`) with the header `Retry-After`; no new code (plan review r11, PN3) | planned |
 
 In a multi-unit request the unit causes (`LEGACY`, `WRONG_STAGE`, `SIGN_OFF_STALE`, `RM_PERIOD_FINALIZED`,

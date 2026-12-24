@@ -187,7 +187,10 @@ locks in ascending id. A write that moves no WO (the group stays, or no WO exist
 
 1. Read, without a lock, the planning group of the item now and the new one, and the set of months in which the item has
    a WO. The affected units are the origin and the destination unit of each of those months. For a supplier write, read
-   the items that prefer the supplier, and do this for each of them.
+   the items that prefer the supplier, and do this for each of them. When the planning group does not change (for
+   example a preferred supplier change inside one group), the set of affected units is empty, and step 2 takes no unit
+   lock. The supplier lock and the re-read after the item lock ([Lock order](#lock-order), the Submit and Approve rows)
+   still cover the preferred supplier change (plan review r19, PV1).
 2. Take the unit locks of all affected units (EXCLUSIVE, ascending key, one set-based query). Then take the supplier row
    lock (supplier write only), then the item row locks.
 3. Read the planning group and the set of months of the item again (for a supplier write: the item set too). When the group or the set differs from step 1, the
@@ -237,7 +240,7 @@ that takes a lock out of this order.
 | Reject and confirm empty | 2, 7 (confirm empty) | The stage and the WO count |
 | Revise | 2 (one unit), 3 and 4 `FOR SHARE` for the POs linked to the unit, 7 | The open quantity of each linked line. Receipts and cancels take the PO row, so they wait for the read |
 | Priority and WO writers | 2 SHARED, 5 (General WO writer), 7 | The writer gate stage |
-| Planning group move (item save, supplier `source` change, delete, or restore; PD1) | 1 (the supplier write already takes it, the item save takes it when it changes the preferred supplier), 2 EXCLUSIVE (every affected unit, one set-based query), 3 (the supplier row, supplier write only), then 5 (the item rows). A read of the group, the item set, and the month set after the item lock; a change answers 409 `RECOMMENDATION_LOCK_SET_CHANGED` | The stages of all affected units, the WOs that the move may carry, and the empty confirmation ([WO writer guards](#wo-writer-guards)). The General WO writer takes 2 SHARED, then 5, then 7, and reads the group again after 5 |
+| Planning group move (item save, supplier `source` change, delete, or restore; PD1) | 1 (the supplier write already takes it, the item save takes it when it changes the preferred supplier), 2 EXCLUSIVE (every affected unit, one set-based query; none when the group does not change, step 1), 3 (the supplier row, supplier write only), then 5 (the item rows). A read of the group, the item set, and the month set after the item lock; a change answers 409 `RECOMMENDATION_LOCK_SET_CHANGED` | The stages of all affected units, the WOs that the move may carry, and the empty confirmation ([WO writer guards](#wo-writer-guards)). The General WO writer takes 2 SHARED, then 5, then 7, and reads the group again after 5 |
 | Draft PO create | 1, 2 SHARED, 3, 5, 7 (existing) | The allocation gate |
 | Draft PO replace | 1, 2 SHARED, 3, 4, 5, 7 | See below. Lock 3 is the supplier of the draft and the supplier of the request |
 | Draft PO delete | 1, 2 SHARED, 3, 4, 7 | See below |
