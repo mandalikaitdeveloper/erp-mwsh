@@ -336,9 +336,38 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
 
             expect(page.result.current.attempt).toMatchObject({ key: DIALOG_KEY, phase: "uncertain", payload: stored?.payload });
             const dialogB = renderHook(() => useHook({ slot: page.result.current, units: UNITS }), { wrapper });
+            // R5-F1: the stored result is a lost answer, not an access error, so the replacement dialog can offer Kirim Ulang.
+            expect(dialogB.result.current.status).toBe("uncertain");
+            expect(dialogB.result.current.canResend).toBe(true);
             await act(async () => { expect(await dialogB.result.current.resend()).toEqual({ sent: true, response: replayedResponse }); });
             expect(service.mock.calls.map(([sent]) => (sent as { idempotency_key: string }).idempotency_key)).toEqual([DIALOG_KEY, DIALOG_KEY, DIALOG_KEY]);
             expect(page.result.current.attempt).toBeNull();
+            dialogB.unmount();
+        });
+
+        // R5-F1: an identity change (here the unit) after the refusal still blocks: the next form for another unit gets no resend.
+        test("a replacement dialog for another unit gets no Kirim Ulang after an owner refusal", async () => {
+            let refreshed: () => void = () => undefined;
+            service
+                .mockRejectedValueOnce(lost())
+                .mockImplementationOnce(async (_body: unknown, guard: (() => boolean) & { beforeSend?: () => boolean }) => {
+                    await new Promise<void>((resolve) => { refreshed = resolve; });
+                    if (guard.beforeSend && !guard.beforeSend()) throw new ApiOutcomeUnknownError("identity", new Error("identity changed"));
+                    return replayedResponse;
+                });
+            const page = renderHook(() => useRecommendationCommandSlot(), { wrapper });
+            const slot: RecommendationCommandSlot = page.result.current;
+            const dialogA = renderHook(() => useHook({ slot, units: UNITS }), { wrapper });
+            await act(async () => { await dialogA.result.current.submit(body, DIALOG_KEY).catch(() => undefined); });
+            let pending: Promise<unknown> | undefined;
+            await act(async () => { pending = dialogA.result.current.resend(); await Promise.resolve(); });
+            await waitFor(() => expect(service).toHaveBeenCalledTimes(2));
+            dialogA.unmount();
+            await act(async () => { refreshed(); await pending?.catch(() => undefined); });
+
+            const dialogB = renderHook(() => useHook({ slot: page.result.current, units: [{ unit: UNIT_B, lifecycle_id: LIFECYCLE_ID }] }), { wrapper });
+            await waitFor(() => expect(page.result.current.attempt).toBeNull());
+            expect(dialogB.result.current.canResend).toBe(false);
             dialogB.unmount();
         });
 

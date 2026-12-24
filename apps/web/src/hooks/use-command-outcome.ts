@@ -313,9 +313,12 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
       if (caught instanceof ApiOutcomeUnknownError && caught.reason === 'identity') {
         if (refusalRef.current === 'owner' && Object.is(sessionOf(readIdentityRef.current()), sessionOf(attempt.identity))) {
           // Only the owner guard refused (the form is gone), and the session is the same: the first result is still unknown.
-          // The attempt stays with its key and payload, so the next form resends it (R4-F2).
+          // The attempt stays with its key and payload, so the next form resends it (R4-F2). It is stored as a lost answer,
+          // not as the identity error: that one reads as an access error and would block the resend (R5-F1).
+          const lostAnswer = new ApiOutcomeUnknownError('network', caught.cause)
+          setError(lostAnswer)
           setStatus('uncertain')
-          slot.markUncertain(key, caught)
+          slot.markUncertain(key, lostAnswer)
         } else {
           slot.release(key)
           commandKey.reset()
