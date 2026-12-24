@@ -697,6 +697,7 @@ this table and the review tables; each track appends only to its own table.
 | review-CODE | T19 r3 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `084c8bcc69` | `codex exec -s read-only` | 0 | APPROVED (0 high, 0 medium, 2 low; round 2: 5 of 5 fixed); the lows are fixed next and a one-slice delta round covers the head; record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-fe-r3.md` |
 | fix | T19 r3 | claude:sonnet-5-5 (Orca worker ctx_e99b5f4fd5ff, dispatch ctx_751f759a324a) | `084c8bcc69` → `be0e7d94af`, `ca12e6c227` | web `test:logic src/test/purchase`; web `test:ui src/test/purchase`; web typecheck; web `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | 2 lows fixed; RED 1 UI → GREEN 1293 logic and 1486 UI tests; 1 mutation red then restored; security PASS (21 files) |
 | review-CODE | T19 r4 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `ca12e6c227` | `codex exec -s read-only` | 0 | REVISE (1 medium on the new "Coba lagi" path: a stale bound and version after a successful retry); record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-fe-r4.md` |
+| decision | review loop | user (2026-12-25, "Lewati ronde low-only") | – | – | – | After a per-track CODE review is APPROVED (no high, no medium), its lows are fixed without another per-track round; the T19 hand-off SHA is the head after those fixes, and the branch CODE review (T27) covers it. A round with a medium still gets its next round |
 
 ### Ledger verify
 
