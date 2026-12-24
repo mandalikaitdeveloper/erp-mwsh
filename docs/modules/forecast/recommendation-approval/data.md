@@ -227,7 +227,7 @@ Each rule has a database constraint (D13). A rule that no CHECK or unique index 
 The unit fingerprint of the new flow is the SHA-256 of JSON tuples (L267), built the same way as in
 `sign-off-content.shared.ts`. The WO tuple adds `priority` as a fifth field (BR9: a Priority change after submit
 makes the sign-off stale). A unit of the old flow keeps the four-field tuple, so no old sign-off turns stale.
-The helper chooses the tuple by `flow`. Free text is never joined with a delimiter. The fingerprint guards the
+The helper chooses the tuple by `flow`. It also chooses the content read by `flow`: the Trash filter of the Prodev and Discontinue content applies to a unit of the new flow only, and a legacy unit keeps the read of today (README BR3, plan review r22, PY1). Free text is never joined with a delimiter. The fingerprint guards the
 content. The approve compares three values: the request fingerprint, the fingerprint of the content now, and the
 fingerprint on the active MAKER row (BR7). The reject compares only the first two (BR13). The sign-off id and the
 idempotency key guard the identity of the submission (BR12).
