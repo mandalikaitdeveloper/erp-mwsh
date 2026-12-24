@@ -10,6 +10,7 @@ import {
   PurchaseOrderSource,
   PurchaseOrderStatus,
   PurchaseReceiptType,
+  RM_WORK_ORDER_PRIORITY,
   SupplierCurrency,
   PurchaseOrderChargeTypeEnumSchema,
   PurchaseChargeBilledByEnumSchema,
@@ -683,6 +684,17 @@ export const ResponsePurchaseOrderSchema = z.object({
     manual_reason: z.string().nullable(),
     wo_open_qty: z.number().nonnegative().nullable(),
   }).strict()).nullable(),
+  // recommendation-approval, detail-only, additive (H06, L034): true when a line holds a Recommendation allocation, so
+  // the draft delete needs a reason (BR17). The line schema is strict, so the per-line source (BR22) is a PO-level map
+  // keyed by the line slug: the Priority snapshot of the allocation and the source units with their WO ids.
+  has_recommendation_lines: z.boolean().optional(),
+  recommendation_lines: z.record(z.string(), z.object({
+    priority: z.enum(RM_WORK_ORDER_PRIORITY),
+    source_units: z.array(z.object({
+      label: z.string(),
+      work_order_ids: z.array(z.number().int().positive()).min(1),
+    })).min(1),
+  })).optional(),
   // Detail-only: flag changes of AMENDED rows (BR17); [] when none, null on list.
   amend_choice_changes: z.array(z.object({
     change_created_at: zDate,

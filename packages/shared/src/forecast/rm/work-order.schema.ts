@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { RMWorkOrderChangeType, RMWorkOrderStatus } from "../../enums.js";
+import { RM_WORK_ORDER_PRIORITY, RMWorkOrderChangeType, RMWorkOrderStatus } from "../../enums.js";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
 
@@ -52,11 +52,14 @@ export const ResponseRmWorkOrderHistorySchema = z.object({
   id: z.string(),
   work_order_id: z.number().int().positive().nullable(),
   type: RMWorkOrderChangeTypeSchema,
+  // `priority`: the two values of a PRIORITY_UPDATED row (recommendation-approval data.md → RMWorkOrderChange).
   before: z.object({
     quantity: z.number().nullable().optional(), status: z.enum(RMWorkOrderStatus).optional(),
     version: z.number().int().nonnegative().optional(), reason: z.string().nullable().optional(),
+    priority: z.enum(RM_WORK_ORDER_PRIORITY).optional(),
   }).nullable(),
   after: z.object({
+    priority: z.enum(RM_WORK_ORDER_PRIORITY).optional(),
     quantity: z.number().nullable().optional(), status: z.enum(RMWorkOrderStatus).optional(),
     version: z.number().int().nonnegative().optional(), approved_by: z.string().nullable().optional(),
     approved_at: z.string().nullable().optional(), deleted: z.boolean().optional(),
