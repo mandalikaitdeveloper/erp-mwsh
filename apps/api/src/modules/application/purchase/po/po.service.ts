@@ -19,7 +19,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { ALLOCATION_GATE, assertWorkOrderUnits, lockUnitsOfWorkOrderIds, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, findUnitLockedLineIds, lineItemIdentity, purchasableItemWhere, purchasableItemSelect, toPurchasableItem, resolveLineRatio, orderedEqualsManualPlusAllocated, type PurchasableItem, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, findUnitLockedLineIds, lineItemIdentity, purchasableItemWhere, purchasableItemSelect, toPurchasableItem, resolveLineRatio, orderedEqualsManualPlusAllocated, deriveActiveLineQty, type PurchasableItem, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { purchaseOrderNumberSeries } from "../internal/purchase-order-number.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
@@ -27,6 +27,14 @@ import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
+/** D9 (BR8): the stable allocation order of the PO detail and the cancel: `created_at`, then `id`. */
+const ALLOCATION_STABLE_ORDER: Prisma.POWorkOrderAllocationOrderByWithRelationInput[] = [{ created_at: "asc" }, { id: "asc" }];
+/**
+ * D9 (BR13): the cancel room of one PO line in the line unit. With a coverage row: open − active Incoming − received but
+ * not counted (`arrivalRoomQty`). Without one: ordered − cancelled. Never below 0. The detail and the cancel read this one rule.
+ */
+const lineCancelRoomQty = (coverage: SupplierCoverageRow | undefined, line: { ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal }): Prisma.Decimal =>
+    coverage ? arrivalRoomQty(coverage) : Prisma.Decimal.max(line.ordered_qty.minus(line.cancelled_qty), new Prisma.Decimal(0));
 export const assertDraftPaymentTermsMutable = async (
     tx: Prisma.TransactionClient,
     poId: string,
@@ -126,6 +134,7 @@ export async function resolveDetail(
                     item: { select: { id: true, sku: true, name: true, type: true, deleted_at: true, unit: { select: { id: true, name: true } } } },
                     unit: { select: { id: true, name: true } },
                     allocations: {
+                        orderBy: ALLOCATION_STABLE_ORDER,
                         include: {
                             work_order: {
                                 select: {
@@ -343,6 +352,14 @@ export async function resolveDetail(
         receipts: receiptSummaries,
         qc: summarizeSupplierCoverage(coverageRows),
         item_quantities: Object.fromEntries(po.items.map((item) => [item.slug, toItemQuantities(coverageByItemId.get(item.id))])),
+        // D9 (BR5, BR13, BR14): from the rows already loaded, no extra query (D04). BR3 above leaves item lines only.
+        cancel_capacity: Object.fromEntries(po.items.map((item) => {
+            const ratio = item.item_unit_ratio_n === null || item.item_unit_ratio_d === null ? null : { n: item.item_unit_ratio_n.toFixed(), d: item.item_unit_ratio_d.toFixed() };
+            return [item.slug, {
+                room_qty: toNumber(lineCancelRoomQty(coverageByItemId.get(item.id), item)),
+                allocations: Object.fromEntries(item.allocations.map((allocation) => [String(allocation.work_order_id), toNumber(deriveActiveLineQty(allocation, ratio))])),
+            }];
+        })),
         reject_followups: await loadRejectFollowups(db, po, actor),
         // S12e BR22: an old AMENDED entry reads the SKU and unit snapshots of this PO's own lines (AB7).
         timeline: mapPurchaseOrderTimeline(po.changes, new Map(detailItems.map((line) => [line.slug, { sku: line.item.sku, unit_name: line.unit.name }]))),
@@ -1644,10 +1661,7 @@ export const cancelPurchaseOrder = async (
 
             // Supplier open quantity minus what active Incoming documents reserve and what QC received but did not
             // count yet (receipt flow BR5): both still become coverage, so a cancel cannot take them.
-            const coverage = coverageByItem.get(item.id);
-            const outstanding = coverage
-                ? arrivalRoomQty(coverage)
-                : Prisma.Decimal.max(item.ordered_qty.minus(item.cancelled_qty), new Prisma.Decimal(0));
+            const outstanding = lineCancelRoomQty(coverageByItem.get(item.id), item);
             if (
                 new Prisma.Decimal(cancellation.cancel_qty).greaterThan(
                     outstanding,

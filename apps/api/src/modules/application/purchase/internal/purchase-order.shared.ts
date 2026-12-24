@@ -473,6 +473,26 @@ export const orderedEqualsManualPlusAllocated = (
     return compareRatio(quantityInItemUnit(orderedQty, ratio), addRatios(quantityInItemUnit(manualQty, ratio), allocated)) === 0;
 };
 
+/** The whole cents of a non-negative exact value, rounded down (floor2 in cents). */
+const floorCents = (value: Ratio): bigint => (value.n * 100n) / value.d;
+
+/**
+ * D9 (BR5, BR14): the quantity in the PO line unit that a partial cancel can still take from one allocation. A closed
+ * allocation (stored `cancelled_qty` = `allocated_qty`) gives 0. Else max(0, floor2(allocated_qty × d / n) − cancelled_line_qty),
+ * in exact fraction math. A line without a ratio uses factor 1. Derived, never stored.
+ */
+export const deriveActiveLineQty = (
+    allocation: { allocated_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal; cancelled_line_qty: Prisma.Decimal },
+    ratio: RatioText | null,
+): Prisma.Decimal => {
+    const allocated = parseRatio(allocation.allocated_qty.toFixed());
+    if (compareRatio(parseRatio(allocation.cancelled_qty.toFixed()), allocated) >= 0) return new Prisma.Decimal(0);
+    // The inverse ratio d/n moves the item-unit quantity into the line unit.
+    const lineValue = ratio === null ? allocated : quantityInItemUnit(allocation.allocated_qty.toFixed(), { n: ratio.d, d: ratio.n });
+    const rest = floorCents(lineValue) - floorCents(parseRatio(allocation.cancelled_line_qty.toFixed()));
+    return rest > 0n ? new Prisma.Decimal(rest.toString()).div(100) : new Prisma.Decimal(0);
+};
+
 // Amounts are estimates until approval locks the rate.
 export const isRateLocked = (status: PurchaseOrderStatus): boolean => status !== "DRAFT" && status !== "PENDING_APPROVAL";
 
@@ -762,6 +782,9 @@ export type LockedPurchaseOrderItemRow = {
     manual_qty: Prisma.Decimal;
     manual_reason: string | null;
     unit_price: Prisma.Decimal;
+    // D9 (P1-R1-F4): the frozen line ratio (item unit per line unit); null on an old `rm_id` row.
+    item_unit_ratio_n: Prisma.Decimal | null;
+    item_unit_ratio_d: Prisma.Decimal | null;
 };
 
 const PURCHASE_ORDER_COLUMNS = `
@@ -839,7 +862,8 @@ export async function lockAllocatedWorkOrders(
 }
 
 const PURCHASE_ORDER_ITEM_COLUMNS = `
-    id, slug, po_id, rm_id, item_id, unit_id, ordered_qty, cancelled_qty, manual_qty, manual_reason, unit_price
+    id, slug, po_id, rm_id, item_id, unit_id, ordered_qty, cancelled_qty, manual_qty, manual_reason, unit_price,
+    item_unit_ratio_n, item_unit_ratio_d
 `;
 
 export async function lockPurchaseOrderItems(

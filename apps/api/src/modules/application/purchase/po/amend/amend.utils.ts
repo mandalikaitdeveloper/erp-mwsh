@@ -111,6 +111,8 @@ export type AmendQtyAllocation = {
     workOrderId: number;
     allocated: Prisma.Decimal;
     cancelled: Prisma.Decimal;
+    // D9 (BR2): the running total of the allocation cancels in the PO line unit (BR10 reads it in T11).
+    cancelledLine: Prisma.Decimal;
 };
 
 export type AmendQtyPlan = {
