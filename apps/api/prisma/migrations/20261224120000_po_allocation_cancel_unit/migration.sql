@@ -39,7 +39,8 @@ CREATE INDEX "po_allocation_cancel_repairs_po_item_id_idx" ON "po_allocation_can
 
 CREATE INDEX "po_allocation_cancel_repairs_work_order_id_idx" ON "po_allocation_cancel_repairs"("work_order_id");
 
--- A ratio below 1 is possible, so the two item-unit values have no order between them. One row per updated allocation: the
+-- old_cancelled_qty holds the old stored value, which the old writer kept in the PO line unit; new_cancelled_qty holds the
+-- repaired value in the item unit. A ratio below 1 is possible, so the two values have no order between them. One row per updated allocation: the
 -- conversion keeps cancelled_line_qty (old = new), the replay of a closed line can change both columns.
 ALTER TABLE "po_allocation_cancel_repairs" ADD CONSTRAINT "po_allocation_cancel_repairs_qty_check"
   CHECK ("old_cancelled_qty" >= 0 AND "new_cancelled_qty" >= 0 AND "old_cancelled_line_qty" >= 0 AND "new_cancelled_line_qty" >= 0);
