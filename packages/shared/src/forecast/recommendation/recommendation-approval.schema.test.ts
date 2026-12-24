@@ -101,4 +101,19 @@ describe("approve and preview responses (api.md → Request and response shape)"
     expect(parsed.skipped[0]?.rows).toEqual([...rows]);
     expect(ok(ResponseRecommendationApprovePreviewSchema, { ...parsed, skipped: [{ ...parsed.skipped[0], rows: [{ ...rows[0], cause: "UNKNOWN" }] }] })).toBe(false);
   });
+
+  test("a preview unit skipped with SUPPLIER_MISSING needs at least one item row (api.md:189-191, B1-R1-F1)", () => {
+    const base = {
+      unit_count: 1, work_order_count: 1, merge_po_count: 0, separate_po_count: 0, grouping_required: false, empty_unit_count: 0,
+      min_buy_notes: [],
+    };
+    const row = { item_id: ITEM, sku: "RM-5", name: "RM 5", cause: "NO_PREFERRED_SUPPLIER" } as const;
+    const skip = (extra: object) => ({ ...base, skipped: [{ unit: ffo, label: "FFO Januari 2027", cause: "SUPPLIER_MISSING", ...extra }] });
+
+    expect(ok(ResponseRecommendationApprovePreviewSchema, skip({}))).toBe(false);
+    expect(ok(ResponseRecommendationApprovePreviewSchema, skip({ rows: [] }))).toBe(false);
+    expect(ok(ResponseRecommendationApprovePreviewSchema, skip({ rows: [row] }))).toBe(true);
+    // No other cause changes: rows stay optional.
+    expect(ok(ResponseRecommendationApprovePreviewSchema, { ...base, skipped: [{ unit: ffo, label: "FFO Januari 2027", cause: "LEGACY" }] })).toBe(true);
+  });
 });

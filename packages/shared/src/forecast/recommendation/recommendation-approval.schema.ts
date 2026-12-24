@@ -112,6 +112,10 @@ export const ResponseRecommendationApprovePreviewSchema = z.object({
     current_stage: RecommendationApprovalStageSchema.nullable().optional(),
     // Set with the cause SUPPLIER_MISSING: the item rows and their cause codes (api.md → Request and response shape, AC5).
     rows: z.array(RecommendationItemRowSchema).optional(),
+  }).refine((entry) => entry.cause !== "SUPPLIER_MISSING" || (entry.rows?.length ?? 0) > 0, {
+    // The user needs the item rows to know which item to fix (api.md → Request and response shape).
+    message: "rows is required with at least one item when the cause is SUPPLIER_MISSING",
+    path: ["rows"],
   })),
   // Information only: a line quantity under min_buy (BR10).
   min_buy_notes: z.array(z.object({
