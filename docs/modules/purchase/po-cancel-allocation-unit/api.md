@@ -152,14 +152,19 @@ Compatibility in both directions, proven by the shared contract test (T5):
 - Old dialog in a stale tab, new API: the old dialog fills the buckets from `active_qty` (item unit), keeps zero entries,
   requires the split to add up to `cancel_qty`, and sends no `cancel_unit` (`cancel-dialog.tsx:39-49`, `:59-83`,
   `:154-171`). Before `cancel.mutate` it runs `RequestPurchaseOrderSchema.parse` on the body (`:163-177`). So on a line
-  with an allocation it never sends an empty split. Its bodies get these results (DE2):
-  - A line with an allocation, every entry above 0: the PATCH goes out and gets 422 with the reload message in the form
-    `root`; nothing changes (BR16). Example: the checkbox close on the AC8 line sends `cancel_qty: 2`, one entry
-    `min(100, 2) = 2` (it reads 100 PCS as ROLL), and `manual_cancel_qty: 0` (AC36 (1)).
-  - A line with an allocation and a zero entry: the local parse fails on the minimum 0.01 and the dialog shows the error
-    in its form `root`; no PATCH goes out. Example: the checkbox close of the last 0.01 ROLL after AC7 (3) fills the
-    closed allocation with 0 (`active_qty` 0) and the manual bucket with 0.01. The same body sent straight to the API
-    gets 400 from the shared schema, as on staging today.
+  with an allocation it never sends an empty split. It sends a PATCH only when the local parse passes (DE2, DF2). Its
+  bodies get these results:
+  - A line with an allocation, and the body passes the local parse: the PATCH goes out and gets 422 with the reload
+    message in the form `root`; nothing changes (BR16). Example: the checkbox close on the AC8 line sends
+    `cancel_qty: 2`, one entry `min(100, 2) = 2` (it reads 100 PCS as ROLL), and `manual_cancel_qty: 0` (AC36 (1)).
+  - The local parse fails, so the dialog shows the error in its form `root` and no PATCH goes out. This happens in two
+    cases:
+    - A zero entry fails the minimum 0.01. Example: the checkbox close of the last 0.01 ROLL after AC7 (3) fills the
+      closed allocation with 0 (`active_qty` 0) and the manual bucket with 0.01.
+    - The float sum of the buckets gives a `cancel_qty` with more than 2 decimals (`cancel-dialog.tsx:123-127`;
+      `PurchaseQuantitySchema`, `po.schema.ts:27-28`). Example: on the AC32 line, the entry 0.10 and the manual 0.20
+      give `cancel_qty` 0.30000000000000004.
+    The same bodies sent straight to the API get 400 from the shared schema, as on staging today.
   - A line without an allocation (no entries, manual only, close or partial): the marker check does not apply, and the
     cancel works as before, because the manual value is in the line unit in both versions (AC36 (2)).
 - New dialog: it sends `cancel_unit: "LINE"` on every cancellation and the empty split for a close. The server also accepts

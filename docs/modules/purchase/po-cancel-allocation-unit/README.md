@@ -1,6 +1,6 @@
 # Purchase — PO cancel: the unit of the allocation cancel
 
-Status: designed (design 2026-12-24, revised after DESIGN review r1, r2, r3, r4, and r5); every item is `planned (docs/plans/2026-12-24-po-cancel-allocation-unit.md)`
+Status: designed (design 2026-12-24, revised after DESIGN review r1, r2, r3, r4, r5, and r6); every item is `planned (docs/plans/2026-12-24-po-cancel-allocation-unit.md)`
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Owner modules: backend `apps/api/src/modules/application/purchase/po/` and `purchase/internal/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
@@ -175,7 +175,7 @@ service test), AC25 (migration test).
 | AB7 | Cancel against amend | A cancel and an amend of one PO run at the same time | They run one after the other under the PO row lock. The second writer answers by its own check order: a cancel answers 409 `STALE_PURCHASE_ORDER_VERSION`; an amend answers 409 when the PO is still amendable and 422 (status) after a cancel that ended the PO in `CANCELLED`. The loser writes nothing | D12, D14, BR11 | race test | planned |
 | AB8 | Duplicate entries | One body repeats an `item_slug` in `cancellations[]`, or repeats a `work_order_id` in one `allocation_cancellations[]`, so one row would be checked twice against the same start value | 400 from the shared schema (`po.schema.ts:147-176`, `:210-225`) before the service runs; nothing changes. A regression: the staging schema already refuses both | BR3, BR6 | route test | planned |
 | AB9 | Close against a new Incoming | A close of 100 PCS waits for the PO row lock while another transaction, which holds that lock, inserts an active Incoming of 60 PCS and commits without a change of the PO version | The cancel reads the cancel room after the lock: room 40, so 422 with the close message, and nothing changes. (The Incoming insert checks its FK to the PO with `FOR KEY SHARE`, so it cannot commit from a third connection while the PO row is held `FOR UPDATE`; the test inserts it in the blocker transaction) | BR13, D12 | race test | planned |
-| AB10 | Stale tab after the deploy | A browser tab that still runs the old cancel dialog sends allocation buckets in the item unit, which the new API would read as line units | The old dialog fills the buckets from `active_qty`, so on a line with an allocation it always sends allocation entries and never the empty split. The old dialog runs `RequestPurchaseOrderSchema.parse` before the PATCH (`cancel-dialog.tsx:163-177`). A body with every entry above 0 and no marker goes out and gets 422 with the reload message in the form root before any write (AC36 (1), for example the checkbox close of AC8: one entry `min(100, 2) = 2`). A body with a zero entry fails the local parse (minimum 0.01): the dialog shows the error in its form root and sends no PATCH, for example the checkbox close of the last 0.01 ROLL after AC7 (3). Only a direct API call with that body gets 400 from the shared schema, as on staging (DE2). On a line without an allocation the old manual-only bodies keep working (AC36 (2)). API control: on a copy of the AC8 line, a close of 2 ROLL with the empty split and no marker answers 200, stores the line `cancelled_qty` 2 ROLL and the allocation `cancelled_qty` `1 × 100 = 100 PCS`, and leaves a reservation of 0 PCS, so the marker check never refuses every close | BR16, BR9, H06 | route test | planned |
+| AB10 | Stale tab after the deploy | A browser tab that still runs the old cancel dialog sends allocation buckets in the item unit, which the new API would read as line units | The old dialog fills the buckets from `active_qty`, so on a line with an allocation its form always holds allocation entries and never the empty split. It runs `RequestPurchaseOrderSchema.parse` before the PATCH (`cancel-dialog.tsx:163-177`) and sends the PATCH only when the parse passes. A body that passes the parse and holds no marker gets 422 with the reload message in the form root before any write (AC36 (1), for example the checkbox close of AC8: one entry `min(100, 2) = 2`). The parse fails in the browser in two cases: the dialog shows the error in its form root and sends no PATCH. (a) A zero entry (minimum 0.01), for example the checkbox close of the last 0.01 ROLL after AC7 (3). (b) A `cancel_qty` with more than 2 decimals from the float sum of the buckets (`cancel-dialog.tsx:123-127`, `po.schema.ts:27-28`), for example the entry 0.10 and the manual 0.20 of AC32, which give 0.30000000000000004. Only a direct API call with such a body gets 400 from the shared schema, as on staging (DE2, DF2). On a line without an allocation the old manual-only bodies keep working (AC36 (2)). API control: on a copy of the AC8 line, a close of 2 ROLL with the empty split and no marker answers 200, stores the line `cancelled_qty` 2 ROLL and the allocation `cancelled_qty` `1 × 100 = 100 PCS`, and leaves a reservation of 0 PCS, so the marker check never refuses every close | BR16, BR9, H06 | route test | planned |
 
 ## SOP decisions
 
@@ -275,6 +275,12 @@ service test), AC25 (migration test).
 - A rename of the D9 migration is allowed only before the first deploy to the staging server. After a rename, the
   orchestrator recreates the track dev and test databases empty and redeploys; the renamed folder never runs on a database
   that holds the old name (DE3; data.md → Merge rule).
+
+### Design decisions (ARC, the orchestrator of this branch, 2026-12-25, review r6)
+
+- The old dialog sends a PATCH only when its local parse passes. The parse fails in the browser on a zero entry (AC7 (3))
+  and on a `cancel_qty` with more than 2 decimals from the float sum of the buckets (AC32: 0.30000000000000004). Only a
+  body that passes the parse reaches the BR16 check (DF2; AB10, api.md, flow.md).
 
 ### Design decisions (ARC, this branch, 2026-12-24)
 
