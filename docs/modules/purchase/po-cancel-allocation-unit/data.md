@@ -43,13 +43,17 @@ erDiagram
 | Prisma model (table) | Change | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `POWorkOrderAllocation` (`po_work_order_allocations`) | `cancelled_qty` keeps its name and scale; its unit is the item unit, like `allocated_qty` (BR1). New column `cancelled_line_qty numeric(18,2)` NOT NULL default 0: the running total of the allocation cancels in the PO line unit (BR2). The PO cancel adds to it and derives `cancelled_qty` from it (BR4). A close stores `cancelled_qty = allocated_qty` on a closed allocation and adds its share to `cancelled_line_qty` (BR7) | New CHECK `po_work_order_allocations_cancelled_line_check`: `cancelled_line_qty >= 0`. The existing CHECK `po_work_order_allocations_quantity_check` (`cancelled_qty <= allocated_qty`) stays and still holds. The upper bound of a partial cancel lives in the service (Data rules) | none new | planned |
-| `POAllocationCancelRepair` (`po_allocation_cancel_repairs`) | New. One row per allocation that the repair migration changed (BR12). A snapshot with **no foreign key** (R30): `allocation_id varchar(36)`, `work_order_id int`, `po_item_id varchar(36)` (copies of the ids), `old_cancelled_qty numeric(18,2)`, `new_cancelled_qty numeric(18,2)`, `ratio_n`, `ratio_d` (copies of the line ratio), `repaired_at timestamp(3)` | Unique `(allocation_id)`: the repair runs once. CHECK `old_cancelled_qty >= 0` and `new_cancelled_qty >= 0` (a ratio below 1 is possible, so no order between the two values) | `@@index([po_item_id])`, `@@index([work_order_id])` | planned |
+| `POAllocationCancelRepair` (`po_allocation_cancel_repairs`) | New. One row per allocation whose `cancelled_qty` the migration changed (BR12). A snapshot with **no foreign key** (R30): `allocation_id varchar(36)`, `work_order_id int`, `po_item_id varchar(36)` (copies of the ids), `old_cancelled_qty numeric(18,2)`, `new_cancelled_qty numeric(18,2)`, `ratio_n`, `ratio_d` (copies of the line ratio), `repaired_at timestamp(3)` | Unique `(allocation_id)`: the repair runs once. CHECK `old_cancelled_qty >= 0` and `new_cancelled_qty >= 0` (a ratio below 1 is possible, so no order between the two values) | `@@index([po_item_id])`, `@@index([work_order_id])` | planned |
 
 Facts that are **derived, not stored**:
 
-- `active_line_qty` of an allocation (BR5, A31): `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`, with the
-  exact helpers of `@erp/shared/lib/unit-ratio` and factor 1 for a line without a ratio. The PO detail read computes it.
+- Closed allocation (BR14): `cancelled_qty = allocated_qty`. No flag is stored.
+- `active_line_qty` of an allocation (BR5, A31): 0 when closed, else `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`,
+  with the exact helpers of `@erp/shared/lib/unit-ratio` and factor 1 for a line without a ratio. The PO detail read computes it.
 - `active_qty` of an allocation stays `allocated_qty − cancelled_qty`, in the item unit (`po.service.ts:255`).
+- `cancel_room_qty` of a line (BR13): `arrivalRoomQty(coverage)` (`coverage.ts:247-248`), or `ordered_qty − cancelled_qty`
+  without a coverage row, as the cancel reads it (`po.service.ts:1647-1650`).
+- The manual part of a line (BR6): `manual_qty − (cancelled_qty − Σ cancelled_line_qty)`, floor 0. Only the server computes it.
 
 ## Normalization
 
@@ -62,66 +66,103 @@ Facts that are **derived, not stored**:
 
 | Model | Strategy | Retention | Reason |
 |---|---|---|---|
-| `POAllocationCancelRepair` | never delete | forever | The audit of the one-time repair (BR12). No FK, so it never blocks the delete of an allocation (an amend cut to 0, `amend.service.ts:512`) |
-| `POWorkOrderAllocation` | unchanged | – | Hard delete with its draft or by an amend cut to 0, as today |
+| `POAllocationCancelRepair` | never delete | forever | The audit of the one-time repair (BR12). No FK, so it never blocks the delete of an allocation (draft delete, `deleted-draft.service.ts:152`; draft replace, `po.service.ts:1928`; amend cut to 0, `amend.service.ts:511`) |
+| `POWorkOrderAllocation` | unchanged | – | Hard delete with its draft, by a draft replace, or by an amend cut to 0, as today |
 
 ## Data rules
 
-- **Running cancel total (R28).** `cancelled_line_qty` is in the PO line unit. The PO cancel is the only writer that adds
-  to it. It runs under the PO row lock and the WO row locks, and writes `cancelled_line_qty` and `cancelled_qty` in one
-  statement. After a partial cancel the exact value `cancelled_line_qty × n / d` is at most `allocated_qty`, and
-  `cancelled_qty` is that value rounded half up to 2 decimals, or `allocated_qty` when the two are equal (BR3, BR4).
-- **Close (RA1, RB1).** A closed allocation stores `cancelled_qty = allocated_qty`. Its `cancelled_line_qty` can exceed
-  the line equivalent of `allocated_qty` by at most 0.01 line unit. A partly filled allocation of a close keeps the rule
-  of the partial cancel: its share is rounded down, so its exact value stays at or below `allocated_qty`
-  ([flow.md](flow.md#po-cancel-and-the-allocation-unit) part 8).
-- **Readers.** No reader derives `cancelled_qty` again from `cancelled_line_qty`. `active_line_qty` gives 0 for a closed
-  allocation. The manual part of the cancel and of the amend reads `Σ cancelled_line_qty` of the line. The amend cut reads
-  the larger of the stored `cancelled_qty` and the rounded-up exact cancel, never below 0 (BR10). The repair migration and
-  the rehearsal read data from before the first close.
-- **Writers.** The writers of `po_work_order_allocations` are the draft create and replace (`po.service.ts`), the amend
-  (`amend.service.ts:498-512`), the cancel, and the draft delete. Only the cancel writes `cancelled_qty` and
-  `cancelled_line_qty`. A new allocation starts with both at 0. The plan lists each writer (CodeGraph) and proves it.
+- **Running cancel total (R28).** `cancelled_line_qty` is in the PO line unit. At runtime the PO cancel is the only writer
+  that adds to it. It runs under the PO row lock and the WO row locks, and writes `cancelled_line_qty` and `cancelled_qty` of
+  every changed allocation in one batch `UPDATE ... FROM (VALUES ...)` with parameters (`Prisma.sql`, `Prisma.join`) and the
+  UTC time, as the cancel does today (`po.service.ts:1709-1720`). After a partial cancel the exact value
+  `cancelled_line_qty × n / d` is at most `allocated_qty`, and `cancelled_qty` is that value rounded half up to 2 decimals,
+  or `allocated_qty` when the two are equal (BR3, BR4).
+- **Closed allocation (BR14).** `cancelled_qty = allocated_qty` closes the allocation. A partial cancel that rounds up to
+  `allocated_qty` also closes it (AC7 (3)). A closed allocation takes no later cancel or amend cut. Its `cancelled_line_qty`
+  can be below its line equivalent (a rounding close) or above it by at most 0.01 line unit (a close share).
+- **Close (RA1, RB1).** A closed allocation of a close stores `cancelled_qty = allocated_qty`. A partly filled allocation of
+  a close keeps the rule of the partial cancel: its share is rounded down, so its exact value stays at or below
+  `allocated_qty` ([flow.md](flow.md#close-storage-rule-ra1--rb1)).
 - **Fixtures (L137, L144).** The repair table has no FK, so `resetDatabase()` deletes it in any order. Grep
   `po_work_order_allocations` and `cancelled_qty` in `scripts/`, the seeds, and the test fixtures before the
-  migration task. Known fixtures that write the allocation `cancelled_qty`: `apps/api/src/test/purchase/po/po-item-qc.fixture.ts`,
-  `apps/api/src/test/purchase/po/candidates/prodev-source.fixture.ts`.
+  migration task. Known writers outside the modules: `apps/api/scripts/reset-purchase-v15.ts:13` (delete),
+  `apps/api/src/test/purchase/po/po-item-qc.fixture.ts`, `apps/api/src/test/purchase/po/candidates/prodev-source.fixture.ts`.
+
+### Readers
+
+Each reader uses the stored `cancelled_qty` as an item-unit value next to `allocated_qty`. "Compute" uses it in a quantity;
+"copy" only passes the stored value on. A reader that filters `allocated_qty > cancelled_qty` already skips a closed allocation.
+
+| Reader | Path | Kind | Closed allocation (BR14) |
+|---|---|---|---|
+| `fetchReservedByWorkOrder` (the WO reservation, the WO floor proof on staging) | `purchase/po/po.service.ts:960-979` | compute | adds 0 |
+| `assertWorkOrderCommitment` (the WO cap on submit and approve) | `purchase/po/po.service.ts:1300-1314` | compute | adds 0 |
+| Kandidat WO remainder | `purchase/po/candidates/candidates.open-work-orders.shared.ts:27` | compute | adds 0 |
+| Forecast RM open PO per WO | `forecast/rm/internal/rm-open-po.shared.ts:128-134`, `:284-297` | compute | filtered out |
+| Recommendation stage read (staging file) | `forecast/internal/sign-off/recommendation-stage.shared.ts:203` | compute | filtered out |
+| Prodev source lines | `purchase/po/prodev-source/prodev-source.service.ts:34` | compute | filtered out |
+| `resolveDetail` and `mapPurchaseOrderDetail` (`active_qty`, `active_line_qty`) | `po.service.ts:128-139`, `:248-258`; `purchase-order.mapper.shared.ts:295-303` | compute + copy | 0 and 0 |
+| Amend cut | `purchase/po/amend/amend.service.ts:320-355`, `amend.utils.ts:148-186` | compute | capacity 0 |
+| PO cancel | `po.service.ts:1600-1692` | compute | partial refused, close skips it |
+| Deleted draft snapshot (the whole allocation row, also the new column) | `purchase/po/deleted-draft/deleted-draft.service.ts:90-108` | copy | – |
+
+Line readers that read only the line `cancelled_qty` (`lib/purchase-coverage/coverage.ts`, `purchase/tracking/*`) do not
+change. Every response built by `resolveDetail` carries `active_line_qty` and `cancel_room_qty` (api.md → Contract changes).
+
+### Writers
+
+| Writer | Path | Columns |
+|---|---|---|
+| Create allocations (draft create, replace, add to draft) | `purchase/internal/purchase-order-lines.shared.ts:93` | inserts rows; `cancelled_qty` and `cancelled_line_qty` take the default 0 |
+| Draft replace delete | `po.service.ts:1928` | deletes rows |
+| Draft delete | `deleted-draft.service.ts:152` | deletes rows |
+| Amend | `amend.service.ts:505-511` | `allocated_qty`; deletes rows cut to 0 |
+| PO cancel (runtime, the only writer of the two cancel columns) | `po.service.ts:1709-1720` | `cancelled_qty`, `cancelled_line_qty` in one batch UPDATE |
+| Migration (one time) | `<ts>_po_allocation_cancel_unit` | adds `cancelled_line_qty`, copies, repairs `cancelled_qty`, inserts audit rows |
+| Test reset | `apps/api/src/test/setup.ts:88`, `scripts/reset-purchase-v15.ts:13` | deletes rows |
 
 ## Migration notes
 
-Production data stays: `migrate deploy` only, never a reset. Two migrations, both data-preserving. Their timestamps sort
-after `20261223100000_qc_internal_delivery_note_repair` (the newest on the base `72f15a9da9`) and so after
-`20261214140000_po_qc_item_key`, which adds the ratio columns (R29). The migrations of `feature/recommendation-approval-v3`
-sort after both (merge order, user 2026-12-24).
+Production data stays: `migrate deploy` only, never a reset. **One** migration, `<ts>_po_allocation_cancel_unit`, in one
+transaction (Prisma runs each migration file in one transaction on PostgreSQL). Its timestamp sorts after
+`20261223100000_qc_internal_delivery_note_repair` (the newest on the base `72f15a9da9`), so after
+`20261214140000_po_qc_item_key`, and before `20261230000000`, the first migration of `feature/recommendation-approval-v3`
+(merge order, user 2026-12-24). Planned name: `20261224120000_po_allocation_cancel_unit`.
 
-1. **Migration 1, `<ts1>_po_allocation_cancel_line_qty`, one transaction.**
+1. **Column and backfill.**
    1. `ADD COLUMN cancelled_line_qty numeric(18,2) NOT NULL DEFAULT 0` on `po_work_order_allocations`.
-   2. `UPDATE ... SET cancelled_line_qty = cancelled_qty` for every row. The old writer was the only writer, and it
-      stored each cancel as sent, in the line unit, so the stored `cancelled_qty` of every row is its running total in
-      the line unit (R28).
-   3. `ADD CONSTRAINT po_work_order_allocations_cancelled_line_check CHECK (cancelled_line_qty >= 0)`. It accepts
-      every old row, because the old CHECK holds `cancelled_qty >= 0` (L548).
-   4. `CREATE TABLE po_allocation_cancel_repairs` with its unique index, its two indexes, and its CHECK, no FK (R30).
-2. **Migration 2, `<ts2>_po_allocation_cancel_repair`, own file, after migration 1, one transaction (BR12, Q40).**
-   1. Select every allocation whose PO line has a ratio (`item_unit_ratio_n` and `_d` not null) with `n / d` other than
-      1 and `cancelled_line_qty > 0`. Lock the rows (`FOR UPDATE`).
+   2. `UPDATE ... SET cancelled_line_qty = cancelled_qty` for every row. The old writer was the only writer, and it stored
+      each cancel as sent, in the line unit, so the stored `cancelled_qty` of every row is its running total in the line
+      unit (R28).
+   3. `ADD CONSTRAINT po_work_order_allocations_cancelled_line_check CHECK (cancelled_line_qty >= 0)`. It accepts every old
+      row, because the old CHECK holds `cancelled_qty >= 0` (L548).
+2. **Audit table.** `CREATE TABLE po_allocation_cancel_repairs` with its unique index, its two indexes, and its CHECK, no FK (R30).
+3. **Repair (BR12, Q40).**
+   1. Select every allocation whose PO line has a ratio (`item_unit_ratio_n` and `_d` not null) with `n / d` other than 1
+      and `cancelled_line_qty > 0` (the eligible rows). Lock them (`FOR UPDATE`).
    2. For each, compute the exact value `cancelled_line_qty * n / d`. When any exact value is above `allocated_qty`,
-      `RAISE EXCEPTION` with the allocation ids, and change nothing. Otherwise the new `cancelled_qty` is the exact value
-      rounded half up to 2 decimals, and it is `allocated_qty` when the two are equal (BR4).
-   3. Insert one `po_allocation_cancel_repairs` row per allocation (ids, old value, new value, ratio, time), update
-      `cancelled_qty` (`cancelled_line_qty` stays: it holds the old running total), and `RAISE NOTICE` with the row
-      count.
-   4. A line without a ratio (an old RM line) or with the ratio 1/1 (a line of the item migration,
-      `stage-item-keys.ts:85`) is not touched. On a database where no such line exists, migration 2 finds 0 rows and
-      ends normally. The name of migration 2 sorts after migration 1 and after `20261214140000_po_qc_item_key`; a
-      migration test asserts both orders. No step tests for a missing column.
-3. **Runs once.** Both run before the new API starts. Until then every stored `cancelled_qty` is in the unconverted
-   form, because the old writer was the only writer, so no row is converted twice.
-4. **Rehearsal** on a clone of a production dump (never on a server) after the item release 1 migrations: the row count
-   of migration 2, the sum of the allocation `cancelled_qty` before and after, no allocation with `cancelled_qty` above
-   `allocated_qty`, and the lines with a negative manual part (`manual_qty − (cancelled_qty − Σ cancelled_line_qty) < 0`,
-   Q-R23b): count and list each PO slug and line. No stored value changes for those lines.
-5. **Deploy order.** Stop the API and the worker, run `migrate deploy` (migrations 1 and 2), start the new API. Deploy the
-   API and the web together ([api.md](api.md#contract-changes)).
-6. **Merge rule (L138).** After a merge of `staging` into this branch, rename an unmerged migration whose name sorts
-   before the newest `staging` migration.
+      `RAISE EXCEPTION` with the allocation ids. The transaction then rolls back the column, the backfill, and the table too.
+   3. Otherwise the new `cancelled_qty` is the exact value rounded half up to 2 decimals, and `allocated_qty` when the two are
+      equal (BR4). Update `cancelled_qty` only where the new value differs from the old one, and insert one audit row for
+      each such row. `cancelled_line_qty` keeps the old running total.
+   4. `RAISE NOTICE` with two counts: the eligible rows and the changed rows (= the audit rows).
+   5. A line without a ratio (an old RM line) or with the ratio 1/1 (a line of the item migration,
+      `stage-item-keys.ts:85`) is not eligible. A line with a negative manual part (Q-R23b) is repaired like every other
+      line; its manual part is not touched. On a database without eligible rows the repair finds 0 rows and ends normally.
+4. **Runs once.** It runs before the new API starts. Until then every stored `cancelled_qty` is in the unconverted form,
+   because the old writer was the only writer, so no row is converted twice.
+5. **Rehearsal** on a clone of a production dump (never on a server) after the item release 1 migrations: the eligible
+   count, the changed count, the audit count, the sum of the allocation `cancelled_qty` before and after, no allocation
+   with `cancelled_qty` above `allocated_qty`, and the lines with a negative manual part
+   (`manual_qty − (cancelled_qty − Σ cancelled_line_qty) < 0`, Q-R23b): count and list each PO slug and line. That list is
+   a read-only report: it changes no manual part.
+6. **Deploy order and failure.**
+   1. Stop the API and the worker. No writer of the allocation table runs until step 4.
+   2. Run `migrate deploy`.
+   3. When it fails, the one transaction leaves the database as it was before (no column, no table, no change). Keep the
+      API and the worker stopped, fix the cause (the raise lists the allocation ids), and run step 2 again. The old API
+      may start again on the unchanged database only when the release is called off.
+   4. When it succeeds, deploy the new API, the new worker, and the new web together, then open the traffic
+      ([api.md](api.md#contract-changes)).
+7. **Merge rule (L138).** After a merge of `staging` into this branch, rename the migration when its name sorts before the
+   newest `staging` migration, and keep it before `20261230000000`.
