@@ -91,9 +91,11 @@ conversion. The fix has eleven parts.
 11. **The stale tab (BR16, DC1, DD2–DD4, L544).** A dialog of the old web sends the allocation `cancel_qty` in the item
     unit, and on a line with an allocation it always fills allocation entries (from `active_qty`). It parses the body with
     `RequestPurchaseOrderSchema` before the PATCH (`cancel-dialog.tsx:163-177`) and sends the PATCH only when the parse
-    passes. The parse fails in the browser, with no PATCH, on a zero entry (minimum 0.01, AC7 (3)) and on a `cancel_qty`
-    with more than 2 decimals from the float sum of the buckets (AC32: 0.10 + 0.20 = 0.30000000000000004,
-    `cancel-dialog.tsx:123-127`, `po.schema.ts:27-28`). A body that passes the parse reaches the server (DE2, DF2). The new
+    passes. `PurchaseQuantitySchema` (`po.schema.ts:27-28`) applies to the line `cancel_qty` and to each allocation entry,
+    so an entry of 0, or any entry or total with more than 2 decimals after the float math of the dialog, fails in the
+    browser with no PATCH (DG1). Examples: the zero entry of AC7 (3); the AC32 total 0.10 + 0.20 = 0.30000000000000004
+    (`cancel-dialog.tsx:123-127`); the "Batalkan sisa" entry 0.30 − 0.10 = 0.19999999999999998 (`:64-67`). A body that
+    passes the parse reaches the server (DE2, DF2). The new
     dialog sends `cancel_unit: "LINE"` on each cancellation. After the category permission and the BR15 refusal, and before
     the version check and any write, the server refuses a cancellation that holds allocation entries and no marker: 422
     "Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan." with one detail on the path `["root"]`, so
