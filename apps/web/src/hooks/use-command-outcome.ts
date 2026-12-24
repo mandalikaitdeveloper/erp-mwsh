@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
-import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from '@/lib/api'
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode, type IdentityGuard } from '@/lib/api'
 import { classifyMutationOutcome } from '@/lib/mutation-outcome'
 import { refetchQueryTargetsFresh } from '@/lib/query-refresh'
 import { useCommandKey } from '@/hooks/use-command-key'
@@ -11,12 +11,13 @@ export type CommandOutcomeStatus = 'idle' | 'saving' | 'success' | 'failure' | '
 type KeyGetter = readonly QueryKey[] | (() => readonly QueryKey[])
 
 interface UseCommandOutcomeOptions<TPayload, TResponse, TIdentity, TTarget> {
-  execute: (payload: TPayload, key: string, isCurrent: () => boolean, target: TTarget) => Promise<TResponse>
+  execute: (payload: TPayload, key: string, isCurrent: IdentityGuard, target: TTarget) => Promise<TResponse>
   readIdentity: () => TIdentity
   /**
    * The part of the identity that the answer check compares (the session: actor and act-as). The whole identity is
-   * checked before the send. Defaults to the whole identity. A change outside this part while the send runs never drops
-   * the answer of that send.
+   * checked before every send, also before the automatic resend after a token refresh (`isCurrent.beforeSend`).
+   * Defaults to the whole identity. A change outside this part, after the request left, never drops the answer of
+   * that request. A send that still waits (offline) has not left: any change of the identity drops it.
    */
   sessionOf?: (identity: TIdentity) => unknown
   /** The attempt slot of the page. Every change of the attempt is a compare-and-set on its key. */
@@ -83,11 +84,18 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const sessionOfRef = useRef(options.sessionOf)
   sessionOfRef.current = options.sessionOf
   const sessionOf = useCallback((identity: TIdentity): unknown => (sessionOfRef.current ? sessionOfRef.current(identity) : identity), [])
-  // The answer of a send counts while the session that sent it is still current.
-  const sameSession = useCallback(
-    (identity: TIdentity) => () => Object.is(sessionOf(readIdentityRef.current()), sessionOf(identity)),
+  // The guard of a send. Called as a function it checks the session: the answer of a request that left counts while the
+  // session that sent it is current. `beforeSend` checks the whole identity: the transport calls it before it sends
+  // again after a token refresh (S1-R2-F3).
+  const guardFor = useCallback(
+    (identity: TIdentity): IdentityGuard =>
+      Object.assign(() => Object.is(sessionOf(readIdentityRef.current()), sessionOf(identity)), {
+        beforeSend: () => Object.is(readIdentityRef.current(), identity),
+      }),
     [sessionOf],
   )
+  // The key of the attempt whose request has left. A queued send (offline) has not left yet.
+  const leftKeyRef = useRef<string | null>(null)
   const optionsRef = useRef(options)
   optionsRef.current = options
   // The slot callbacks read a ref, so the slot of an earlier render is as current as the latest one.
@@ -107,7 +115,11 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     ApiClientError | ApiOutcomeUnknownError,
     MutationVariables<TPayload, TIdentity, TTarget>
   >({
-    mutationFn: async ({ payload, identity, key, callerKey, replay, onSend }) => {
+    mutationFn: async ({ payload, identity, key, callerKey, replay, onSend: markStarted }) => {
+      const onSend = () => {
+        leftKeyRef.current = key
+        markStarted()
+      }
       if (!Object.is(readIdentityRef.current(), identity)) throw identityError()
       // The send may leave only while the slot still holds this command in the phase 'sending'. A send that waited
       // offline while the identity went A, B, A finds an empty slot and sends nothing (never a key the slot does not hold).
@@ -116,20 +128,20 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
 
       if (replay) {
         onSend()
-        return options.execute(replay.payload, key, sameSession(replay.identity), replay.target)
+        return options.execute(replay.payload, key, guardFor(replay.identity), replay.target)
       }
 
       // A caller key stays for every send of one dialog open, also when the payload changes (PI3).
       if (callerKey) {
         onSend()
-        return options.execute(payload, key, sameSession(identity), held.target)
+        return options.execute(payload, key, guardFor(identity), held.target)
       }
 
       return commandKey.send(payload, (sendKey) => {
         // The key layer must give back the claimed key: no new key is ever computed here.
         if (sendKey !== key) throw identityError()
         onSend()
-        return options.execute(payload, key, sameSession(identity), held.target)
+        return options.execute(payload, key, guardFor(identity), held.target)
       })
     },
     retry: 0,
@@ -171,11 +183,11 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const ownedSession = owned ? sessionOf(owned.identity) : undefined
   const currentSession = sessionOf(currentIdentity)
 
-  // A change of the identity drops the attempt: its key and payload belong to the identity that started it. While its
-  // send runs, only a session change drops it; the answer of that send settles a change of the other parts.
+  // A change of the identity drops the attempt: its key and payload belong to the identity that started it. Once its
+  // request has left, only a session change drops it; the answer of that request settles a change of the other parts.
   useEffect(() => {
     if (ownedKey === undefined || Object.is(currentIdentity, ownedIdentity)) return
-    if (ownedSending && Object.is(currentSession, ownedSession)) return
+    if (ownedSending && leftKeyRef.current === ownedKey && Object.is(currentSession, ownedSession)) return
 
     slot.release(ownedKey)
     commandKey.reset()
@@ -195,6 +207,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const submit = useCallback(async (payload: TPayload, callerKey?: string): Promise<CommandOutcomeResult<TResponse>> => {
     if (inFlight.current || statusRef.current === 'uncertain' || slot.get() !== null) return { sent: false, reason: 'blocked' }
 
+    leftKeyRef.current = null
     // The key is known at once and the slot is claimed before the send is queued: a send that waits
     // offline already holds the lock, and a hook that mounts meanwhile cannot queue the same payload with another key.
     const identity = readIdentityRef.current()
@@ -258,6 +271,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
       setStatus('uncertain')
       return { sent: false, reason: 'identity-changed' }
     }
+    leftKeyRef.current = null
     if (!slot.markSending(key)) return { sent: false, reason: 'blocked' }
 
     inFlight.current = true

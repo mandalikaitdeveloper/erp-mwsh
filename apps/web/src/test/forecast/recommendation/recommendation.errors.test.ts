@@ -73,13 +73,16 @@ describe("recommendationErrorMessage", () => {
         [409, "STALE_RM_WORK_ORDER", "priority", "Data WO sudah berubah. Muat ulang data."],
         [403, "ACT_AS_BLOCKED", "approve", "Aksi ini tidak bisa dilakukan saat act-as"],
         [403, "FORBIDDEN", "reject", "Anda tidak punya akses"],
+        // S1-R2-F4: the two general codes of api.md → Errors.
+        [400, "VALIDATION_ERROR", "submit", "Data tidak valid. Periksa isian, lalu coba lagi."],
+        [404, "NOT_FOUND", "submit", "Unit tidak ditemukan. Muat ulang data."],
     ] as const)("maps %s %s of %s to its own text, never the server message", (status, code, action, text) => {
         expect(recommendationErrorMessage(apiError(status, code), action)).toBe(text);
     });
 
     it("keeps the server message only for another answer below 500", () => {
         expect(recommendationErrorMessage(apiError(409, "SOMETHING_NEW"), "revise")).toBe("server SOMETHING_NEW");
-        expect(recommendationErrorMessage(apiError(404, "NOT_FOUND"), "submit")).toBe("server NOT_FOUND");
+        expect(recommendationErrorMessage(apiError(404, "ROUTE_MISSING"), "submit")).toBe("server ROUTE_MISSING");
     });
 
     it("shows the generic text for a status of 500 or more, an empty message, or no answer", () => {

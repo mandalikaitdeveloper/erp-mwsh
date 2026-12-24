@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 
@@ -135,6 +135,19 @@ describe("useActionRecommendationPriority", () => {
         await act(async () => { await result.current.mutateAsync(body); });
         expect(service.setWorkOrderPriority.mock.calls).toEqual([[body]]);
         expect(invalidate.mock.calls).toEqual(LIST_PREFIX_INVALIDATIONS);
+    });
+
+    // S1-R2-F1: the WO history of Forecast RM reads the PRIORITY_UPDATED event (api.md:219), so an open history refetches.
+    test("a saved Priority fetches an active Forecast RM WO history read again", async () => {
+        service.setWorkOrderPriority.mockResolvedValueOnce({ updated_count: 1, rows: [{ work_order_id: 7, version: 3 }] });
+        const history = vi.fn().mockResolvedValue({ items: [] });
+        const observer = new QueryObserver(client, { queryKey: ["forecast-rm", "history", "rm-1", { page: 1 }], queryFn: history });
+        const stop = observer.subscribe(() => undefined);
+        await waitFor(() => expect(history).toHaveBeenCalledTimes(1));
+        const { result } = renderHook(() => useActionRecommendationPriority(), { wrapper });
+        await act(async () => { await result.current.mutateAsync(body); });
+        await waitFor(() => expect(history).toHaveBeenCalledTimes(2));
+        stop();
     });
 
     test("a saved Priority keeps the Forecast RM settings, the model history, and the Prodev BOM fresh", async () => {

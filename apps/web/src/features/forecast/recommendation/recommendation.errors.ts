@@ -66,6 +66,10 @@ const RECOMMENDATION_LOCKED = "RECOMMENDATION_LOCKED";
 // The approve in a finalized period answers this existing code (api.md → Errors, rm-work-order.shared.ts:77).
 const RM_PERIOD_FINALIZED = "RM_PERIOD_FINALIZED";
 
+// The general codes of api.md → Errors (rows 267 and 271). A 400 with the one-month detail keeps its own text below.
+const VALIDATION_ERROR = "VALIDATION_ERROR";
+const NOT_FOUND = "NOT_FOUND";
+
 const GENERIC_MESSAGE = "Gagal memproses Rekomendasi";
 
 /** The text of each documented code that the five signed actions and the Priority write can answer (api.md → Errors). */
@@ -90,6 +94,8 @@ function codeMessage(code: string | undefined, action: RecommendationErrorAction
         case RECOMMENDATION_LOCKED: return "Unit sedang terkunci. Tunggu keputusan Manager SC atau Mulai Revisi dulu.";
         case STALE_RM_WORK_ORDER: return "Data WO sudah berubah. Muat ulang data.";
         case ACT_AS_BLOCKED: return "Aksi ini tidak bisa dilakukan saat act-as";
+        case VALIDATION_ERROR: return "Data tidak valid. Periksa isian, lalu coba lagi.";
+        case NOT_FOUND: return "Unit tidak ditemukan. Muat ulang data.";
         default: return null;
     }
 }
@@ -103,9 +109,10 @@ export function recommendationErrorMessage(error: unknown, action: Recommendatio
     if (!(error instanceof ApiClientError)) return GENERIC_MESSAGE;
     if (error.status === 413) return "Permintaan terlalu besar. Kurangi jumlah unit.";
     if (error.status === 429) return "Terlalu sering. Coba lagi sebentar.";
+    // The one-month refusal is a VALIDATION_ERROR too, so its own text comes before the code text.
+    if (error.status === 400 && isOneMonthRefusal(error)) return "Pilih unit dalam satu bulan";
     const known = codeMessage(apiErrorCode(error), action);
     if (known !== null) return known;
-    if (error.status === 400 && isOneMonthRefusal(error)) return "Pilih unit dalam satu bulan";
     if (error.status === 403) return "Anda tidak punya akses";
     if (error.status >= 500) return GENERIC_MESSAGE;
     return error.message.trim() || GENERIC_MESSAGE;

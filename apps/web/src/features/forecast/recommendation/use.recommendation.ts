@@ -57,12 +57,14 @@ export function useRecommendationUnits(query: RecommendationUnitsSheetQuery | nu
 
 /**
  * The factory prefixes of the three Recommendation lists that show a WO, its Priority, or its unit stage: the Forecast RM
- * list and its Work Order panel, the Prodev Recommendation table, and the Discontinue material table (ui.md:35). Other
+ * list, its Work Order panel, and its WO history, the Prodev Recommendation table, and the Discontinue material table (ui.md:35). Other
  * reads of those modules (settings, model history, BOM, loss) stay valid.
  */
 export const RECOMMENDATION_LIST_PREFIXES: readonly QueryKey[] = [
     [...forecastRmKeys.all, "list"],
     [...forecastRmKeys.all, "workorders"],
+    // The WO history of Forecast RM reads the PRIORITY_UPDATED event (api.md:219, ui.md:143).
+    [...forecastRmKeys.all, "history"],
     [PRODEV_KEY, "recommendation"],
     [DISCONTINUE_KEY, "materials"],
 ];

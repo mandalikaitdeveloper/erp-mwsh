@@ -159,12 +159,19 @@ describe("candidate Work Order approval and correction hooks", () => {
     });
 });
 
+const RECOMMENDATION_READS_CALLS = [
+    [{ queryKey: ["forecast.recommendation"], type: "all" }],
+    [{ queryKey: ["purchase.po.recommendation-approval"] }],
+];
+
 // The Kandidat WO writers change the WO stage, the quantity, and the history of a Recommendation unit (BR16, BR22).
 describe("Recommendation reads after a Kandidat WO writer (T20)", () => {
     const addBody = { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" as const, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 };
     const writers = [
         {
             name: "add-to-draft",
+            // S2-R2-F2: the exact calls, both arguments. The Recommendation reads come last, after the old list.
+            calls: [[{ queryKey: ["purchase-po-candidates"], type: "all" }], [{ queryKey: ["purchase-po"], type: "all" }], ...RECOMMENDATION_READS_CALLS],
             answer: { ...fullDraftPoFixture, category: "FRAGRANCE" },
             mount: (client: QueryClient) => {
                 const result = mountWith(client, () => useActionAddRmCandidateToPo("FRAGRANCE", true));
@@ -173,6 +180,7 @@ describe("Recommendation reads after a Kandidat WO writer (T20)", () => {
         },
         {
             name: "approve",
+            calls: [[{ queryKey: ["purchase-po-candidates"], type: "all" }], [{ queryKey: ["forecast-rm"], type: "all" }], ...RECOMMENDATION_READS_CALLS],
             answer: { id: 1, version: 2, status: "APPROVED", quantity: 10, approved_by: "a@b.c", approved_at: null },
             mount: (client: QueryClient) => {
                 const result = mountWith(client, () => useActionApproveCandidateWorkOrder("LOCAL"));
@@ -181,6 +189,7 @@ describe("Recommendation reads after a Kandidat WO writer (T20)", () => {
         },
         {
             name: "correction",
+            calls: [[{ queryKey: ["purchase-po-candidates"], type: "all" }], [{ queryKey: ["forecast-rm"], type: "all" }], ...RECOMMENDATION_READS_CALLS],
             answer: { quantity: 12, reason: null, version: 1, updated_by: "a@b.c", updated_at: null },
             mount: (client: QueryClient) => {
                 const result = mountWith(client, () => useFormCandidateCorrection("FRAGRANCE"));
@@ -189,6 +198,7 @@ describe("Recommendation reads after a Kandidat WO writer (T20)", () => {
         },
         {
             name: "correction delete",
+            calls: [[{ queryKey: ["purchase-po-candidates"], type: "all" }], [{ queryKey: ["forecast-rm"], type: "all" }], ...RECOMMENDATION_READS_CALLS],
             answer: { message: "Usulan koreksi dihapus" },
             mount: (client: QueryClient) => {
                 const result = mountWith(client, () => useActionDeleteCandidateCorrection("LOCAL"));
@@ -212,6 +222,17 @@ describe("Recommendation reads after a Kandidat WO writer (T20)", () => {
 
         await expectRecommendationReadsFetchedAgain(reads);
         reads.stop();
+    });
+
+    test.each(writers)("$name invalidates exactly its old list plus the Recommendation reads", async ({ answer, mount, calls }) => {
+        const client = newClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const send = mount(client);
+        apiFetchMock.mockResolvedValueOnce(answer);
+
+        await act(async () => { await send(); });
+
+        expect(invalidate.mock.calls).toEqual(calls);
     });
 
     test.each(writers)("a refused $name fetches no Recommendation read again", async ({ mount }) => {

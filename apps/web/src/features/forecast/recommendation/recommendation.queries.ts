@@ -25,14 +25,15 @@ export const recommendationKeys = {
     units: (query: RecommendationUnitsSheetQuery) => [...recommendationKeys.all, "units", query] as const,
 };
 
-// No feature staleTime: the reads keep the default of the query client (ui.md:470-476 sets none).
+// staleTime 0 on every read: each mount and window focus reads fresh data. A writer outside this feature (an import whose
+// job ends after the user left the wizard) then never leaves a stale unit on screen (S2-R2-F1).
 export const recommendationQueries = {
     unit: (query: QueryRecommendationUnitDTO) =>
-        queryOptions({ queryKey: recommendationKeys.unit(query), queryFn: () => recommendationService.unit(query) }),
+        queryOptions({ queryKey: recommendationKeys.unit(query), queryFn: () => recommendationService.unit(query), staleTime: 0 }),
     draftPos: (query: QueryRecommendationDraftPosDTO) =>
-        queryOptions({ queryKey: recommendationKeys.draftPos(query), queryFn: () => recommendationService.draftPos(query) }),
+        queryOptions({ queryKey: recommendationKeys.draftPos(query), queryFn: () => recommendationService.draftPos(query), staleTime: 0 }),
     history: (query: QueryRecommendationHistoryDTO) =>
-        queryOptions({ queryKey: recommendationKeys.history(query), queryFn: () => recommendationService.history(query) }),
+        queryOptions({ queryKey: recommendationKeys.history(query), queryFn: () => recommendationService.history(query), staleTime: 0 }),
     // Keyset pages: the server filters per tab before the limit and returns `next_cursor` (null at the end).
     units: (query: RecommendationUnitsSheetQuery) =>
         infiniteQueryOptions({
@@ -44,6 +45,7 @@ export const recommendationQueries = {
                 limit: RECOMMENDATION_UNITS_PAGE_SIZE,
             }),
             getNextPageParam: (lastPage) => lastPage.next_cursor,
+            staleTime: 0,
         }),
 };
 
@@ -56,9 +58,20 @@ export const recommendationQueries = {
 export async function invalidateRecommendationReads(queryClient: QueryClient): Promise<void> {
     await Promise.all([
         queryClient.invalidateQueries({ queryKey: recommendationKeys.all, type: "all" }),
-        // Only an active preview is read again: an inactive preview is a POST, and its next open reads again (staleTime 0).
-        queryClient.invalidateQueries({ queryKey: recommendationApprovalKeys.all }),
+        refreshApprovePreview(queryClient),
     ]);
+}
+
+/**
+ * Cancels a preview request that started before the commit, then marks the previews stale. While the cache holds no data,
+ * TanStack Query reuses a running request, so the invalidation alone would show the old response (S1-R2-F2). The cancel
+ * reverts the state: the old response never fills the cache. Only an active preview is read again: an inactive preview is
+ * a POST, and its next open reads again (staleTime 0).
+ */
+function refreshApprovePreview(queryClient: QueryClient): Promise<void> {
+    const filters = { queryKey: recommendationApprovalKeys.all };
+    void queryClient.cancelQueries(filters);
+    return queryClient.invalidateQueries(filters);
 }
 
 /**

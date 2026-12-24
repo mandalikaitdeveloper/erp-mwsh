@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { RequestRecommendationApprovePreviewDTO } from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
 import {
     rejectOtherCommand,
@@ -17,8 +17,15 @@ import * as approvalService from "./recommendation-approval.service";
 export function useRecommendationApprovalPreview(body: RequestRecommendationApprovePreviewDTO | null) {
     const options = recommendationApprovalQueries.preview(body ?? { units: [] });
     const query = useQuery({ ...options, queryFn: body === null ? skipToken : options.queryFn });
+    const queryClient = useQueryClient();
     const { refetch } = query;
-    const refresh = useCallback(() => (body === null ? Promise.resolve(null) : refetch()), [body, refetch]);
+    const { queryKey } = options;
+    // While the cache holds no data, a refetch reuses the running request (TanStack Query), so cancel it first (S1-R2-F2).
+    const refresh = useCallback(async () => {
+        if (body === null) return null;
+        await queryClient.cancelQueries({ queryKey, exact: true });
+        return refetch();
+    }, [body, queryClient, queryKey, refetch]);
     return { ...query, refresh };
 }
 

@@ -23,6 +23,8 @@ export const LIST_PREFIX_INVALIDATIONS = [
     ...RECOMMENDATION_READS_INVALIDATIONS,
     [{ queryKey: ["forecast-rm", "list"], type: "all" }],
     [{ queryKey: ["forecast-rm", "workorders"], type: "all" }],
+    // S1-R2-F1: the WO history of Forecast RM shows the PRIORITY_UPDATED event (api.md:219, ui.md:143).
+    [{ queryKey: ["forecast-rm", "history"], type: "all" }],
     [{ queryKey: ["prodev", "recommendation"], type: "all" }],
     [{ queryKey: ["forecast.discontinue", "materials"], type: "all" }],
 ];
@@ -59,7 +61,7 @@ export interface SignedCommandCase<TBody, TResponse> {
     /** The stored first result that a resend of the same key answers: `replayed: true` (ui.md:35, S1-R1-F7). */
     replayedResponse: TResponse;
     /** A refusal that the server raises only after its replay check for this action (S1-R1-F3). */
-    postReplayRefusal?: { status: number; code: string };
+    postReplayRefusal?: { status: number; code: string; /** The body that makes the server raise it (default: `body`). */ body?: TBody };
 }
 
 export const DIALOG_KEY = "5a4f9d7b-0c1e-4ab2-9d3e-546f708192a3";
@@ -133,7 +135,7 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             test(`a resend refused with ${refusal.code} is acknowledged and releases the slot`, async () => {
                 service.mockRejectedValueOnce(lost()).mockRejectedValueOnce(rejection(refusal.status, refusal.code));
                 const { result } = setup();
-                await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY).catch(() => undefined); });
+                await act(async () => { await result.current.outcome.submit(refusal.body ?? body, DIALOG_KEY).catch(() => undefined); });
                 await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
                 expect(result.current.outcome.postReplayRejection?.key).toBe(DIALOG_KEY);
                 expect(result.current.outcome.canResend).toBe(false);
@@ -167,14 +169,48 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             expect(invalidate.mock.calls).toEqual(expect.arrayContaining(RECOMMENDATION_READS_INVALIDATIONS));
         });
 
-        test("a session change before the 201 is processed still drops the answer", async () => {
-            service.mockResolvedValueOnce(response);
+        // S1-R2-F5: hold the answer, change the session, then let the answer arrive.
+        test("a session change before the 201 is processed drops the answer: no result and no refresh", async () => {
+            let answer: (value: TResponse) => void = () => undefined;
+            service.mockImplementationOnce((_body: unknown, isCurrent: () => boolean) => new Promise<TResponse>((resolve, reject) => {
+                answer = (value) => (isCurrent() ? resolve(value) : reject(new ApiOutcomeUnknownError("identity", new Error("identity changed"))));
+            }));
+            const invalidate = vi.spyOn(client, "invalidateQueries");
             const { result } = setup();
-            await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY); });
-            const isCurrent = service.mock.calls[0]![1] as () => boolean;
-            expect(isCurrent()).toBe(true);
+            let pending: Promise<CommandOutcomeResult<TResponse>> | undefined;
+            await act(async () => { pending = result.current.outcome.submit(body, DIALOG_KEY); await Promise.resolve(); });
+            await waitFor(() => expect(service).toHaveBeenCalledTimes(1));
+
             act(() => { store.set(currentUserAtom, user("b")); });
-            expect(isCurrent()).toBe(false);
+            let sent: CommandOutcomeResult<TResponse> | undefined;
+            let failure: unknown;
+            await act(async () => { answer(response); sent = await pending?.catch((error: unknown) => { failure = error; return undefined; }); });
+
+            expect(sent).toBeUndefined();
+            expect(failure).toBeInstanceOf(ApiOutcomeUnknownError);
+            expect(result.current.outcome.status).toBe("uncertain");
+            expect(result.current.slot.attempt).toBeNull();
+            expect(invalidate).not.toHaveBeenCalled();
+        });
+
+        // S1-R2-F3: the answer check reads the session; the check before a send reads the whole identity.
+        test("the guard has a before-send check of the whole identity next to the session check of the answer", async () => {
+            service.mockImplementationOnce(() => new Promise(() => undefined));
+            const { result, rerender } = setup();
+            await act(async () => { void result.current.outcome.submit(body, DIALOG_KEY); await Promise.resolve(); });
+            await waitFor(() => expect(service).toHaveBeenCalledTimes(1));
+            const guard = service.mock.calls[0]![1] as (() => boolean) & { beforeSend?: () => boolean };
+            expect(guard()).toBe(true);
+            expect(guard.beforeSend?.()).toBe(true);
+
+            rerender({ units: [{ unit: UNIT_B, lifecycle_id: LIFECYCLE_ID }] });
+            expect(guard()).toBe(true);
+            expect(guard.beforeSend?.()).toBe(false);
+
+            rerender({ units: UNITS });
+            act(() => { store.set(currentUserAtom, user("b")); });
+            expect(guard()).toBe(false);
+            expect(guard.beforeSend?.()).toBe(false);
         });
 
         test("an unreadable 2xx answer gives the uncertain state", async () => {
@@ -224,6 +260,24 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             await act(async () => { await pending?.catch(() => undefined); });
             expect(service).not.toHaveBeenCalled();
         });
+
+        // S1-R2-F3: a send that still waits offline is not a request that left. Any change of the identity ends it, also A, B, A.
+        test.each(identityChanges.filter(([label]) => label === "the unit" || label === "the lifecycle id"))(
+            "a change of %s and back while the send waits offline sends nothing",
+            async (_label, change) => {
+                onlineManager.setOnline(false);
+                const { result, rerender } = setup();
+                let pending: Promise<unknown> | undefined;
+                await act(async () => { pending = result.current.outcome.submit(body, DIALOG_KEY); await Promise.resolve(); });
+                await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+                act(() => change(rerender));
+                act(() => rerender({ units: UNITS }));
+                onlineManager.setOnline(true);
+                await act(async () => { await pending?.catch(() => undefined); });
+                expect(service).not.toHaveBeenCalled();
+                expect(result.current.slot.attempt).toBeNull();
+            },
+        );
 
         test("a dialog that unmounts while the request runs leaves the outcome in the mounted slot", async () => {
             let fail: (error: unknown) => void = () => undefined;

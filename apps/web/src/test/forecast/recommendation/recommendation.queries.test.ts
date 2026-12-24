@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const units = vi.fn();
 const unit = vi.fn();
+const preview = vi.fn();
+vi.mock("@/features/purchase/po/recommendation-approval/recommendation-approval.service", () => ({
+    preview: (...args: unknown[]) => preview(...args),
+    approve: vi.fn(),
+}));
 vi.mock("@/features/forecast/recommendation/recommendation.service", () => ({
     unit: (...args: unknown[]) => unit(...args),
     draftPos: vi.fn(),
@@ -14,7 +19,7 @@ import {
     invalidateRecommendationQueries, invalidateRecommendationReads, RECOMMENDATION_KEY, RECOMMENDATION_UNITS_PAGE_SIZE, recommendationKeys, recommendationQueries,
 } from "@/features/forecast/recommendation/recommendation.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
-import { RECOMMENDATION_APPROVAL_KEY } from "@/features/purchase/po/recommendation-approval/recommendation-approval.queries";
+import { RECOMMENDATION_APPROVAL_KEY, recommendationApprovalQueries } from "@/features/purchase/po/recommendation-approval/recommendation-approval.queries";
 import { UNIT, unitResponse } from "./fixtures";
 
 const SHEET = { months: [{ month: 3, year: 2027 }], filter: "READY" as const };
@@ -23,6 +28,7 @@ const page = (next_cursor: string | null) => ({ units: [], next_cursor, counts: 
 beforeEach(() => {
     units.mockReset();
     unit.mockReset();
+    preview.mockReset();
 });
 
 describe("recommendation query keys", () => {
@@ -41,11 +47,25 @@ describe("recommendation query keys", () => {
         );
     });
 
-    it("keeps the default staleTime of the query client on every read (ui.md → List loading mode)", () => {
-        expect(recommendationQueries.unit(UNIT)).not.toHaveProperty("staleTime");
-        expect(recommendationQueries.units(SHEET)).not.toHaveProperty("staleTime");
-        expect(recommendationQueries.draftPos({ ...UNIT, page: 1, take: 20 })).not.toHaveProperty("staleTime");
-        expect(recommendationQueries.history({ ...UNIT, page: 1, take: 20 })).not.toHaveProperty("staleTime");
+    // S2-R2-F1: a user who leaves the import wizard before its job ends sees current data when a screen opens.
+    it("reads fresh data on every mount and window focus (staleTime 0)", () => {
+        expect(recommendationQueries.unit(UNIT).staleTime).toBe(0);
+        expect(recommendationQueries.units(SHEET).staleTime).toBe(0);
+        expect(recommendationQueries.draftPos({ ...UNIT, page: 1, take: 20 }).staleTime).toBe(0);
+        expect(recommendationQueries.history({ ...UNIT, page: 1, take: 20 }).staleTime).toBe(0);
+    });
+
+    it("an unchanged default query client reads a unit again on the next mount", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 15 * 60 * 1000 } } });
+        unit.mockResolvedValue(unitResponse);
+        const first = new QueryObserver(client, recommendationQueries.unit(UNIT));
+        const stopFirst = first.subscribe(() => undefined);
+        await vi.waitFor(() => expect(first.getCurrentResult().isSuccess).toBe(true));
+        stopFirst();
+        const second = new QueryObserver(client, recommendationQueries.unit(UNIT));
+        const stopSecond = second.subscribe(() => undefined);
+        await vi.waitFor(() => expect(unit).toHaveBeenCalledTimes(2));
+        stopSecond();
     });
 });
 
@@ -86,6 +106,29 @@ describe("invalidateRecommendationQueries", () => {
         await helper(client);
 
         await vi.waitFor(() => expect(unit).toHaveBeenCalledTimes(2));
+        stop();
+    });
+});
+
+// S1-R2-F2: TanStack Query reuses a running request while the cache holds no data, so the helper cancels it first.
+describe("a commit while the first Setujui preview request runs", () => {
+    const scope = { units: [{ mode: "EMPTY" as const, unit: UNIT, fingerprint: "a".repeat(64), lifecycle_id: null }] };
+
+    it("discards the response of that request and reads the preview again", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        let answerFirst: (value: unknown) => void = () => undefined;
+        preview.mockReturnValueOnce(new Promise((resolve) => { answerFirst = resolve; })).mockResolvedValueOnce({ unit_count: 2 });
+        const observer = new QueryObserver(client, recommendationApprovalQueries.preview(scope));
+        const shown: unknown[] = [];
+        const stop = observer.subscribe((result) => shown.push(result.data));
+        await vi.waitFor(() => expect(preview).toHaveBeenCalledTimes(1));
+
+        await invalidateRecommendationReads(client);
+        answerFirst({ unit_count: 1 });
+
+        await vi.waitFor(() => expect(observer.getCurrentResult().data).toEqual({ unit_count: 2 }));
+        expect(preview).toHaveBeenCalledTimes(2);
+        expect(shown).not.toContainEqual({ unit_count: 1 });
         stop();
     });
 });

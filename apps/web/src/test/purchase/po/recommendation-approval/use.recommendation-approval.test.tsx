@@ -42,9 +42,12 @@ beforeEach(() => {
     submitService.mockReset();
 });
 
+// S1-R2-F6: the server raises NOT_EMPTY for an EMPTY entry whose WO now has a quantity above 0 (flow.md:295-303).
+const emptyUnits = [{ mode: "EMPTY" as const, unit: UNIT, fingerprint: FINGERPRINT, lifecycle_id: null }];
+
 describeSignedCommand({
     name: "approve", service: service.approve, response: approveResponse, refreshesCandidates: true, replayedResponse: replayedOf(approveResponse),
-    postReplayRefusal: { status: 422, code: "RECOMMENDATION_NOT_EMPTY" },
+    postReplayRefusal: { status: 422, code: "RECOMMENDATION_NOT_EMPTY", body: { units: emptyUnits } },
     body: { units },
     useHook: useActionRecommendationApprove,
 });
@@ -125,6 +128,18 @@ describe("useRecommendationApprovalPreview", () => {
         await act(async () => { await result.current.refresh(); });
         expect(service.preview).toHaveBeenCalledTimes(2);
         await waitFor(() => expect(result.current.data).toEqual(preview(2)));
+    });
+
+    // S1-R2-F2: the first read still runs, so the cache holds no data and TanStack Query would reuse that request.
+    test("Perbarui Pratinjau while the first request runs discards it and sends a new request", async () => {
+        let answerFirst: (value: unknown) => void = () => undefined;
+        service.preview.mockReturnValueOnce(new Promise((resolve) => { answerFirst = resolve; })).mockResolvedValueOnce(preview(2));
+        const { result } = renderHook(() => useRecommendationApprovalPreview({ units }), { wrapper });
+        await waitFor(() => expect(service.preview).toHaveBeenCalledTimes(1));
+        await act(async () => { await result.current.refresh(); });
+        await act(async () => { answerFirst(preview(1)); });
+        await waitFor(() => expect(result.current.data).toEqual(preview(2)));
+        expect(service.preview).toHaveBeenCalledTimes(2);
     });
 
     test("a scope that the dialog read before is read again, never shown from the cache", async () => {
