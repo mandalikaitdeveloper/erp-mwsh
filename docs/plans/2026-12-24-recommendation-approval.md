@@ -764,6 +764,7 @@ and no later `APPROVED` row blocks T23.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T47 | claude:sonnet-5-5 (Orca worker ctx_b897965821f3) | `635ad3cbfe` → `3f419295b2` | T47 Verification (440 tests, arch included); 293 regression tests; API typecheck; `check:conventions` | 0 / 0 / 0 / 0 | RED → GREEN; mutations M1–M5 all caught; three old tests changed from 422 to 409 `RECOMMENDATION_FLOW_UNIT` (the row asks for the guard); open for the CODE review (T51): the old endpoints have no 503 (tested as 200 with a null release), D09 proved by call count, the guard helper exists twice (ARC may move it into the be-basis gate) |
 
 ### Ledger — fe-recommendation
 
