@@ -50,6 +50,14 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("forecast:rm:buffer")).id).toBe("forecast-rm-buffer");
     });
 
+    test("places the two Recommendation approval keys in their own scope (api.md → Keys)", () => {
+        const submit = classifyPermission(permission("forecast:rm:submit"));
+        const approve = classifyPermission(permission("forecast:rm:approve"));
+        expect(submit).toMatchObject({ id: "forecast-rm-recommendation-approval", module: "forecast", family: "rm", breadcrumb: ["Forecast", "Persetujuan Rekomendasi RM"] });
+        expect(approve.id).toBe("forecast-rm-recommendation-approval");
+        expect(classifyPermission(permission("forecast:rm:read")).id).toBe("forecast-operational");
+    });
+
     test("classifies the ten item issuance keys into the FG and RM issuance scopes (BR14)", () => {
         const actions = ["read", "write", "lock", "export", "import"];
         for (const action of actions) {

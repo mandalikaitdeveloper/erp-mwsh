@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, expect, test, vi, beforeEach } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { apiFetch } from "@/lib/api";
@@ -16,6 +16,11 @@ import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { ApiClientError } from "@/lib/api";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: vi.fn() }));
 const apiFetchMock = vi.mocked(apiFetch);
@@ -151,5 +156,95 @@ describe("candidate Work Order approval and correction hooks", () => {
             expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(true);
             expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(true);
         });
+    });
+});
+
+const RECOMMENDATION_READS_CALLS = [
+    [{ queryKey: ["forecast.recommendation"], type: "all" }],
+    [{ queryKey: ["purchase.po.recommendation-approval"] }],
+];
+
+// The Kandidat WO writers change the WO stage, the quantity, and the history of a Recommendation unit (BR16, BR22).
+describe("Recommendation reads after a Kandidat WO writer (T20)", () => {
+    const addBody = { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" as const, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 };
+    const writers = [
+        {
+            name: "add-to-draft",
+            // S2-R2-F2: the exact calls, both arguments. The Recommendation reads come last, after the old list.
+            calls: [[{ queryKey: ["purchase-po-candidates"], type: "all" }], [{ queryKey: ["purchase-po"], type: "all" }], ...RECOMMENDATION_READS_CALLS],
+            answer: { ...fullDraftPoFixture, category: "FRAGRANCE" },
+            mount: (client: QueryClient) => {
+                const result = mountWith(client, () => useActionAddRmCandidateToPo("FRAGRANCE", true));
+                return () => result.current.mutateAsync({ itemId: ITEM_ID, body: addBody });
+            },
+        },
+        {
+            name: "approve",
+            calls: [[{ queryKey: ["purchase-po-candidates"], type: "all" }], [{ queryKey: ["forecast-rm"], type: "all" }], ...RECOMMENDATION_READS_CALLS],
+            answer: { id: 1, version: 2, status: "APPROVED", quantity: 10, approved_by: "a@b.c", approved_at: null },
+            mount: (client: QueryClient) => {
+                const result = mountWith(client, () => useActionApproveCandidateWorkOrder("LOCAL"));
+                return () => result.current.mutateAsync({ itemId: ITEM_ID, body: { work_order_id: 1, expected_version: 1, month: 8, year: 2026 } });
+            },
+        },
+        {
+            name: "correction",
+            calls: [[{ queryKey: ["purchase-po-candidates"], type: "all" }], [{ queryKey: ["forecast-rm"], type: "all" }], ...RECOMMENDATION_READS_CALLS],
+            answer: { quantity: 12, reason: null, version: 1, updated_by: "a@b.c", updated_at: null },
+            mount: (client: QueryClient) => {
+                const result = mountWith(client, () => useFormCandidateCorrection("FRAGRANCE"));
+                return () => result.current.mutateAsync({ itemId: ITEM_ID, body: { month: 8, year: 2026, quantity: 12, expected_version: 0 } });
+            },
+        },
+        {
+            name: "correction delete",
+            calls: [[{ queryKey: ["purchase-po-candidates"], type: "all" }], [{ queryKey: ["forecast-rm"], type: "all" }], ...RECOMMENDATION_READS_CALLS],
+            answer: { message: "Usulan koreksi dihapus" },
+            mount: (client: QueryClient) => {
+                const result = mountWith(client, () => useActionDeleteCandidateCorrection("LOCAL"));
+                return () => result.current.mutateAsync({ itemId: ITEM_ID, body: { month: 8, year: 2026, expected_version: 1 } });
+            },
+        },
+    ];
+    function mountWith<T>(client: QueryClient, hook: () => T): { current: T } {
+        return renderHook(hook, { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> }).result;
+    }
+    const newClient = () => new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+
+    test.each(writers)("$name fetches the stage, blockers, totals, and history again", async ({ answer, mount }) => {
+        const client = newClient();
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+        const send = mount(client);
+        apiFetchMock.mockResolvedValueOnce(answer);
+
+        await act(async () => { await send(); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    test.each(writers)("$name invalidates exactly its old list plus the Recommendation reads", async ({ answer, mount, calls }) => {
+        const client = newClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        const send = mount(client);
+        apiFetchMock.mockResolvedValueOnce(answer);
+
+        await act(async () => { await send(); });
+
+        expect(invalidate.mock.calls).toEqual(calls);
+    });
+
+    test.each(writers)("a refused $name fetches no Recommendation read again", async ({ mount }) => {
+        const client = newClient();
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+        const send = mount(client);
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
+
+        await act(async () => { await send().catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 });

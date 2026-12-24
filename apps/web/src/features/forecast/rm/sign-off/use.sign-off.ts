@@ -8,6 +8,7 @@ import type {
 } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { ApiClientError } from "@/lib/api";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { RM_SIGN_OFF_KEY, rmSignOffQueries } from "./sign-off.queries";
 import * as signOffService from "./sign-off.service";
@@ -34,8 +35,10 @@ export function useActionSignOffMutation<TRequest>(
         onSuccess: () => {
             setNotif({ title: "Tanda Tangan", message: successMessage });
             void qc.invalidateQueries({ queryKey: [rootKey], type: "all" });
-            // A stage change shows or hides Work Orders and the unit rows of the candidates (BR24).
+            // A stage change shows or hides Work Orders and the unit rows of the candidates (BR24), and moves the stage
+            // and the blockers of the Recommendation unit (T19, PD1).
             void qc.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+            void invalidateRecommendationReads(qc);
         },
         onError: (error) => {
             if (isSignOffStale(error)) return;

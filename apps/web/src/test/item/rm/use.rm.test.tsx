@@ -10,6 +10,15 @@ import { useRmItems, useFormRmItem, useActionRmItem } from "@/features/item/rm/u
 import { itemRmQueries, ITEM_RM_KEY } from "@/features/item/rm/rm.queries";
 import * as rmService from "@/features/item/rm/rm.service";
 import { itemRow } from "../fixtures";
+import {
+    RECOMMENDATION_INVALIDATIONS,
+    expectConfirmedEmptyBefore,
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    expectRestoredUnitDraft,
+    observeRecommendationReads,
+    restoreIntoConfirmedEmpty,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 vi.mock("@/features/item/rm/rm.service", () => ({
     list: vi.fn(),
@@ -41,7 +50,7 @@ function setup<T>(useHook: () => T) {
     const wrapper = ({ children }: { children: ReactNode }) => (
         <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
     );
-    return { ...renderHook(useHook, { wrapper }), store, invalidate };
+    return { ...renderHook(useHook, { wrapper }), client, store, invalidate };
 }
 
 describe("RM item query factory", () => {
@@ -79,6 +88,7 @@ describe("useFormRmItem", () => {
             [{ queryKey: ["item.rm"], type: "all" }],
             [{ queryKey: ["item.category"], type: "all" }],
             [{ queryKey: ["master.unit"], type: "all" }],
+            ...RECOMMENDATION_INVALIDATIONS,
         ]);
     });
 
@@ -95,6 +105,7 @@ describe("useFormRmItem", () => {
             [{ queryKey: ["item.rm"], type: "all" }],
             [{ queryKey: ["item.category"], type: "all" }],
             [{ queryKey: ["master.unit"], type: "all" }],
+            ...RECOMMENDATION_INVALIDATIONS,
         ]);
     });
 });
@@ -143,7 +154,7 @@ describe("refreshAfterSave of the RM form (DS-M07 refresh failure)", () => {
 });
 
 describe("useActionRmItem", () => {
-    it("trash calls the service once with the id, toasts the SKU, and invalidates only RM and category keys", async () => {
+    it("trash calls the service once with the id, toasts the SKU, and invalidates the RM, category, and Recommendation keys", async () => {
         vi.mocked(rmService.trash).mockResolvedValueOnce(itemRow());
         const { result, store, invalidate } = setup(() => useActionRmItem());
 
@@ -154,6 +165,7 @@ describe("useActionRmItem", () => {
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: ["item.rm"], type: "all" }],
             [{ queryKey: ["item.category"], type: "all" }],
+            ...RECOMMENDATION_INVALIDATIONS,
         ]);
     });
 
@@ -287,5 +299,60 @@ describe("useActionRmItem", () => {
 
         expect(store.get(errorAtom)).toMatchObject({ message: "Sampah belum dikosongkan. Coba lagi." });
         expect(invalidate).not.toHaveBeenCalled();
+    });
+});
+
+describe("RM writers refresh the Recommendation reads (T19, BR14b, BR22)", () => {
+    it("an RM update fetches the unit, history, Sheet list, and Kandidat totals again", async () => {
+        const body = { name: "Fixative", category: "Bahan", unit: "ROLL", status: "ACTIVE" as const, min_stock: 5, is_others: false, version: 2 };
+        vi.mocked(rmService.update).mockResolvedValueOnce({ id: ITEM_ID, sku: "FO-NEW" } as never);
+        const { result, client } = setup(() => useFormRmItem());
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await result.current.update.mutateAsync({ id: ITEM_ID, body }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it.each([
+        ["trash", () => vi.mocked(rmService.trash).mockResolvedValueOnce(itemRow())],
+        ["restore", () => vi.mocked(rmService.restore).mockResolvedValueOnce(itemRow())],
+    ] as const)("a successful RM %s fetches the unit with its fingerprint, the totals, and the Sheet list again", async (action, arrange) => {
+        arrange();
+        const { result, client } = setup(() => useActionRmItem());
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await result.current[action].mutateAsync({ id: ITEM_ID, sku: "FO-NEW" }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it.each(["trash", "restore"] as const)("a failed RM %s fetches no Recommendation read again", async (action) => {
+        vi.mocked(rmService[action]).mockRejectedValueOnce(new ApiClientError(409, "Konflik", { success: false, code: "CONFLICT" }));
+        const { result, client } = setup(() => useActionRmItem());
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await expect(result.current[action].mutateAsync({ id: ITEM_ID, sku: "FO-NEW" })).rejects.toThrow(); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("an RM restore that brings back a WO above 0 turns a CONFIRMED_EMPTY unit into DRAFT, with done one lower (P1-R6-F3)", async () => {
+        vi.mocked(rmService.restore).mockResolvedValueOnce(itemRow());
+        const { result, client } = setup(() => useActionRmItem());
+        const reads = observeRecommendationReads(client, restoreIntoConfirmedEmpty);
+        await reads.ready();
+        await expectConfirmedEmptyBefore(reads);
+
+        await act(async () => { await result.current.restore.mutateAsync({ id: ITEM_ID, sku: "FO-NEW" }); });
+
+        await expectRestoredUnitDraft(reads);
+        reads.stop();
     });
 });

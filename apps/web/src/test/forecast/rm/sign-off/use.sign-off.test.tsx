@@ -15,6 +15,12 @@ import * as signOffService from "@/features/forecast/rm/sign-off/sign-off.servic
 import { RM_SIGN_OFF_KEY } from "@/features/forecast/rm/sign-off/sign-off.queries";
 import { useActionRmRevokeSignOff, useActionRmSignOff, useRmSignOff } from "@/features/forecast/rm/sign-off/use.sign-off";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+    RECOMMENDATION_READS_INVALIDATIONS,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 function makeWrapper() {
     const store = createStore();
@@ -111,5 +117,81 @@ describe("RM sign-off action hooks", () => {
 
         expect(store.get(errorAtom).message).toBe("Belum ada Work Order untuk ditandatangani");
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [RM_SIGN_OFF_KEY], type: "all" });
+    });
+});
+
+// A legacy sign or revoke moves the stage and the blockers of the Recommendation unit (BR24, PD1).
+describe("RM legacy sign-off refreshes the Recommendation reads (T19)", () => {
+    it("an RM sign fetches the unit stage and blockers, history, Sheet list, and totals again", async () => {
+        vi.mocked(signOffService.signRm).mockResolvedValueOnce({ ...view, status: "VALID" });
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        const { result } = renderHook(() => useActionRmSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...rmQuery, fingerprint: FINGERPRINT }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("an RM revoke fetches the Recommendation reads again", async () => {
+        vi.mocked(signOffService.revokeRm).mockResolvedValueOnce(view);
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        const { result } = renderHook(() => useActionRmRevokeSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync(rmQuery); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a stale RM sign fetches no Recommendation read again", async () => {
+        vi.mocked(signOffService.signRm).mockRejectedValueOnce(new ApiClientError(409, "stale", { code: "SIGN_OFF_STALE" }));
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        const { result } = renderHook(() => useActionRmSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...rmQuery, fingerprint: FINGERPRINT }).catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
+    });
+
+    // S2-R1-F3: the exact lists. A success keeps the old calls and adds the Recommendation reads; a refusal keeps the old calls only.
+    it("an RM sign keeps the sign-off and Kandidat WO calls and adds the Recommendation reads", async () => {
+        vi.mocked(signOffService.signRm).mockResolvedValueOnce({ ...view, status: "VALID" });
+        const { wrapper, qc } = makeWrapper();
+
+        const { result } = renderHook(() => useActionRmSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...rmQuery, fingerprint: FINGERPRINT }); });
+
+        expect(vi.mocked(qc.invalidateQueries).mock.calls).toEqual([
+            [{ queryKey: [RM_SIGN_OFF_KEY], type: "all" }],
+            [{ queryKey: ["purchase-po-candidates"], type: "all" }],
+            ...RECOMMENDATION_READS_INVALIDATIONS,
+        ]);
+    });
+
+    it("a non-stale refusal keeps the sign-off and Kandidat WO calls and fetches no Recommendation read again", async () => {
+        vi.mocked(signOffService.signRm).mockRejectedValueOnce(new ApiClientError(422, "x", { code: "SIGN_OFF_NO_WORK_ORDER" }));
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+        vi.mocked(qc.invalidateQueries).mockClear();
+
+        const { result } = renderHook(() => useActionRmSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...rmQuery, fingerprint: FINGERPRINT }).catch(() => undefined); });
+
+        expect(vi.mocked(qc.invalidateQueries).mock.calls).toEqual([
+            [{ queryKey: [RM_SIGN_OFF_KEY], type: "all" }],
+            [{ queryKey: ["purchase-po-candidates"], type: "all" }],
+        ]);
+        await waitFor(() => expect(reads.reads.candidates).toHaveBeenCalledTimes(2));
+        for (const read of [reads.reads.unit, reads.reads.draftPos, reads.reads.history, reads.reads.units]) expect(read).toHaveBeenCalledTimes(1);
+        reads.stop();
     });
 });

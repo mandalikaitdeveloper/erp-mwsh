@@ -34,6 +34,7 @@ import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import { candidatesKeys } from "./candidates/candidates.queries";
 import { useDebounce } from "@/shared/hooks";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -47,6 +48,8 @@ const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQ
         queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: [...forecastRmKeys.all, "workorders"], type: "all" }),
+        // A PO write changes a blocker, the totals, or the history of a Recommendation unit (BR16, BR22).
+        invalidateRecommendationReads(queryClient),
     ]);
 };
 

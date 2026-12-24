@@ -24,7 +24,12 @@ import { notificationAtom } from "@/shared/store";
 import { useIncomingDecide, useIncomingSamplingPlans } from "@/features/qc/incoming/use.incoming-decide";
 import { testUser } from "../../purchase/tracking/render-with-store";
 import { wireIncoming } from "../qc.fixtures";
-import { FG_STOCK_KEYS, invalidatedKeys, keySet, PURCHASE_KEYS, RM_STOCK_KEYS } from "../qc.render";
+import { FG_STOCK_KEYS, filterSet, invalidatedFilters, PURCHASE_KEYS, RECOMMENDATION_FILTERS, RM_STOCK_FILTERS } from "../qc.render";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 import { DETAIL, LISTS, UUID, signedIn } from "./render-incoming-hook";
 
 afterEach(() => {
@@ -238,7 +243,9 @@ it("T24.2 successful replay refreshes the detail, lists and stock and reports a 
     expect(result.current.attempt).toBeNull();
     await waitFor(() => expect(result.current.saved).toBe("failed"));
     expect(store.get(notificationAtom)).toEqual({ title: "Cek kualitas LOT-0012 tersimpan", message: "" });
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
+    expect(invalidatedFilters(invalidate)).toEqual(filterSet([
+        LISTS, { queryKey: DETAIL, refetchType: "none" }, ["qc.issue"], ["qc.penyerahan"], ...RM_STOCK_FILTERS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS, ...RECOMMENDATION_FILTERS,
+    ]));
 });
 
 const final: FinalCommand = {
@@ -258,7 +265,37 @@ it("a final decision shares the attempt of the page: a lost answer resends the s
     expect(incomingDecisionService.decide).not.toHaveBeenCalled();
     expect(store.get(notificationAtom)).toEqual({ title: "Keputusan akhir LOT-0012 tersimpan", message: "" });
     // The goods left for an RM or FG warehouse with a new Penyerahan, and the PO has a new "Tindak Lanjut REJECT".
-    expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ["qc.issue"], ["qc.penyerahan"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS]));
+    expect(invalidatedFilters(invalidate)).toEqual(filterSet([
+        LISTS, { queryKey: DETAIL, refetchType: "none" }, ["qc.issue"], ["qc.penyerahan"], ...RM_STOCK_FILTERS, ...FG_STOCK_KEYS, ...PURCHASE_KEYS, ...RECOMMENDATION_FILTERS,
+    ]));
+});
+// A quality check and a final decision change the received and rejected quantity of the PO (BR16, BR22).
+it.each<[string, CheckCommand | FinalCommand, typeof incomingDecisionService.decide | typeof incomingDecisionService.decideFinal]>([
+    ["a quality check", decision, incomingDecisionService.decide],
+    ["a final decision", final, incomingDecisionService.decideFinal],
+])("%s fetches the Recommendation stage, blockers, totals, and history again (T20)", async (_name, command) => {
+    const { result, client } = mountDecide();
+    const reads = observeRecommendationReads(client);
+    await reads.ready();
+
+    await act(async () => { await result.current.submit(command); });
+
+    await expectRecommendationReadsFetchedAgain(reads);
+    reads.stop();
+});
+it.each<[string, CheckCommand | FinalCommand, typeof incomingDecisionService.decide | typeof incomingDecisionService.decideFinal]>([
+    ["a quality check", decision, incomingDecisionService.decide],
+    ["a final decision", final, incomingDecisionService.decideFinal],
+])("a refused %s fetches no Recommendation read again (T20)", async (_name, command, send) => {
+    const { result, client } = mountDecide();
+    const reads = observeRecommendationReads(client);
+    await reads.ready();
+    vi.mocked(send).mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR" }));
+
+    await act(async () => { await result.current.submit(command).catch(() => undefined); });
+
+    expectRecommendationReadsNotFetchedAgain(reads);
+    reads.stop();
 });
 const rejectWhole: CheckCommand = { ...decision, decision_items: [{ lot_slug: "lot-1", expected_lot_version: 2, result: "REJECT_LOT" }], photos: [] };
 it.each<[string, CheckCommand | FinalCommand]>([

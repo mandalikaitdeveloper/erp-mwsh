@@ -13,6 +13,13 @@ vi.mock("@/features/master/exchange-rate/exchange-rate.service", () => serviceMo
 
 import { useActionRefreshExchangeRates, useExchangeRates } from "@/features/master/exchange-rate/use.exchange-rate";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
+import {
+    blockerCleared,
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    expectUnitBlockers,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 const setup = () => {
     const queryClient = new QueryClient();
@@ -49,6 +56,36 @@ describe("useActionRefreshExchangeRates", () => {
         await waitFor(() => expect(result.current.isError).toBe(true));
         expect(store.get(errorAtom)).toMatchObject({ message: "Too many requests" });
         expect(queryClient.getQueryData(exchangeRateQueries.rates().queryKey)).toBeUndefined();
+    });
+
+    test("a rate refresh fetches the Recommendation unit again, so RATE_MISSING goes away, with history, Sheet list, and totals (T19, BR24)", async () => {
+        serviceMock.refreshRates.mockReset();
+        serviceMock.refreshRates.mockResolvedValue(fresh);
+        const { queryClient, wrapper } = setup();
+        const reads = observeRecommendationReads(queryClient, blockerCleared("RATE_MISSING"));
+        await reads.ready();
+        await expectUnitBlockers(reads, ["RATE_MISSING"]);
+        const { result } = renderHook(() => useActionRefreshExchangeRates(), { wrapper });
+
+        await act(async () => { await result.current.mutateAsync(); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        await expectUnitBlockers(reads, []);
+        reads.stop();
+    });
+
+    test("a failed rate refresh fetches no Recommendation read again", async () => {
+        serviceMock.refreshRates.mockReset();
+        serviceMock.refreshRates.mockRejectedValue(new ApiClientError(503, "Bank Indonesia tidak menjawab"));
+        const { queryClient, wrapper } = setup();
+        const reads = observeRecommendationReads(queryClient);
+        await reads.ready();
+        const { result } = renderHook(() => useActionRefreshExchangeRates(), { wrapper });
+
+        await act(async () => { await result.current.mutateAsync().catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 });
 

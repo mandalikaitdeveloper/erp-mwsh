@@ -17,6 +17,7 @@ import { printHtmlInHost } from "@/lib/utils/print-host";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import { discontinueSignOffQueries } from "./sign-off/sign-off.queries";
 import { DISCONTINUE_KEY, discontinueQueries } from "./discontinue.queries";
 import { renderDiscontinuePrintHtml } from "./discontinue-print";
@@ -60,9 +61,11 @@ export function useActionDiscontinueWorkOrderSave(suppliedSlot?: WorkOrderSaveSl
         execute: (body, key, isCurrent) => discontinueService.saveWorkOrders({ ...body, idempotency_key: key }, isCurrent),
         checkQueryKeys: [[DISCONTINUE_KEY]],
         onCommit: () => {
-            // The saved Work Orders show in the PO Candidate list.
+            // The saved Work Orders show in the PO Candidate list and change the content, fingerprint, and totals of the
+            // Discontinue Recommendation unit (T19 extension, BR14b).
             void qc.invalidateQueries({ queryKey: [DISCONTINUE_KEY], type: "all" });
             void qc.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+            void invalidateRecommendationReads(qc);
         },
     });
 }
