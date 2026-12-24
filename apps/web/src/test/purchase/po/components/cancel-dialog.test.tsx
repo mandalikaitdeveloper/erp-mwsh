@@ -63,18 +63,18 @@ let store: ReturnType<typeof createStore>;
 let client: QueryClient;
 const onOpenChange = vi.fn();
 
-function Harness({ po }: { po: ResponsePurchaseOrderDTO }) {
+function Harness({ po, readFailure }: { po: ResponsePurchaseOrderDTO; readFailure?: boolean }) {
     const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
     const [open, setOpen] = useState(true);
     return open
-        ? <CancelDialog open onOpenChange={(next) => { onOpenChange(next); setOpen(next); }} po={po} slot={slot} />
+        ? <CancelDialog open onOpenChange={(next) => { onOpenChange(next); setOpen(next); }} po={po} slot={slot} readFailure={readFailure} />
         : <p>Dialog tertutup</p>;
 }
 
-function renderDialog(po: ResponsePurchaseOrderDTO) {
+function renderDialog(po: ResponsePurchaseOrderDTO, readFailure?: boolean) {
     client.setQueryDefaults(purchasePoKeys.detail(po.slug), { queryFn: () => detailMock(po.slug) });
     client.setQueryData(purchasePoKeys.detail(po.slug), po);
-    return render(<Provider store={store}><QueryClientProvider client={client}><Harness po={po} /></QueryClientProvider></Provider>);
+    return render(<Provider store={store}><QueryClientProvider client={client}><Harness po={po} readFailure={readFailure} /></QueryClientProvider></Provider>);
 }
 
 const reason = (text = "Kurangi") => fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: text } });
@@ -518,6 +518,53 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         expect(detailMock).toHaveBeenCalledTimes(1);
         expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
+
+    // R5-F1 (DS-M07, AC23): a retry read and a save never overlap.
+    describe("Coba lagi and the save", () => {
+        const newest = () => detailOf({
+            version: 4,
+            items: [line({ qty: 2, open: 1, cancelled: 1, allocations: [{ work_order_id: 41, allocated_qty: 100, cancelled_qty: 100, active_qty: 0 }] })],
+            capacity: { "poi-a": { room_qty: 1, allocations: { "41": 0 } } },
+        });
+
+        test("while the retry read runs, the save and the inputs are locked and a click on save sends nothing", async () => {
+            let resolveRead!: (po: ResponsePurchaseOrderDTO) => void;
+            detailMock.mockReturnValueOnce(new Promise<ResponsePurchaseOrderDTO>((resolve) => { resolveRead = resolve; }));
+            renderDialog(ac8(), true);
+            reason();
+            type("Batal alokasi WO 41", "1");
+            fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
+            await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
+            expect(screen.getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", true);
+            expect(screen.getByLabelText("Catatan pembatalan").closest("fieldset")?.disabled).toBe(true);
+            await saveAndSettle();
+            expect(cancelMock).not.toHaveBeenCalled();
+            await act(async () => { resolveRead(newest()); await Promise.resolve(); });
+            expect(await screen.findByText("Open 1 ROLL")).toBeDefined();
+            expect(screen.getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", false);
+            expect(cancelMock).not.toHaveBeenCalled();
+        });
+
+        test("while a save runs, Coba lagi is off and starts no read; a lost answer keeps the submitted quantities for Kirim Ulang", async () => {
+            let rejectSave!: (error: unknown) => void;
+            cancelMock.mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject; })).mockResolvedValueOnce(ac8());
+            renderDialog(ac8(), true);
+            reason();
+            type("Batal alokasi WO 41", "1");
+            save();
+            await waitFor(() => expect(cancelMock).toHaveBeenCalledTimes(1));
+            const retry = screen.getByRole("button", { name: "Coba lagi" });
+            expect(retry).toHaveProperty("disabled", true);
+            fireEvent.click(retry);
+            expect(detailMock).not.toHaveBeenCalled();
+            await act(async () => { rejectSave(lost()); await Promise.resolve(); });
+            expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+            expect(valueOf("Jumlah dibatalkan")).toBe("1");
+            fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+            await waitFor(() => expect(cancelMock).toHaveBeenCalledTimes(2));
+            expect(sentBodies()[1]).toEqual(sentBodies()[0]);
+        });
     });
 
     test("AC23: closing an uncertain cancel asks first", async () => {

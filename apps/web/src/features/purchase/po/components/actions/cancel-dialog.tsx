@@ -103,12 +103,18 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     };
     // "Coba lagi" after a failed background read: a good read becomes the view like the 409 recovery does (new bounds, new
     // version, inputs reset), so the dialog never offers a stale bound (R4-F1). A failed read keeps the message.
+    // A retry read and a save never overlap (R5-F1): the read resets the inputs, so a save that started meanwhile would
+    // send quantities that the dialog no longer shows. The ref guards the handlers, the state locks the controls.
     const [retryingRead, setRetryingRead] = useState(false);
+    const retrying = useRef(false);
     const retryRead = async () => {
+        if (retrying.current || cancel.isSaving || uncertain) return;
+        retrying.current = true;
         setRetryingRead(true);
         try {
             adopt(await cancel.refreshDetail());
         } catch { /* The page still reports the failed read. */ } finally {
+            retrying.current = false;
             setRetryingRead(false);
         }
     };
@@ -161,7 +167,7 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
         onOpenChange(false);
     };
     const submit = form.handleSubmit(async (values) => {
-        if (cancel.isSaving || uncertain || isStale || isReloading) return;
+        if (cancel.isSaving || uncertain || isStale || isReloading || retrying.current) return;
         if (values.cancellations.every((entry) => toCents(entry.cancel_qty) === 0)) {
             return form.setError("root", { type: "validation", message: "Pilih minimal satu baris untuk dibatalkan" });
         }
@@ -219,12 +225,12 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                     <Alert variant="destructive">
                         <AlertDescription className="flex items-center justify-between gap-2">
                             <span>Gagal memuat PO.</span>
-                            <Button type="button" size="sm" variant="outline" disabled={retryingRead} onClick={() => void retryRead()}>Coba lagi</Button>
+                            <Button type="button" size="sm" variant="outline" disabled={retryingRead || cancel.isSaving} onClick={() => void retryRead()}>Coba lagi</Button>
                         </AlertDescription>
                     </Alert>
                 )}
                 <Form methods={form} onSubmit={submit} noValidate className="flex flex-col gap-4">
-                    <fieldset disabled={uncertain || cancel.isSaving} className="flex min-w-0 flex-col gap-4 border-0 p-0">
+                    <fieldset disabled={uncertain || cancel.isSaving || retryingRead} className="flex min-w-0 flex-col gap-4 border-0 p-0">
                         <TextareaForm name="reason" control={form.control} label="Catatan pembatalan" placeholder="Catatan pembatalan..."
                             error={form.formState.errors.reason} maxLength={500} />
                         {form.formState.errors.root && <p role="alert" className="text-xs text-destructive">{form.formState.errors.root.message}</p>}
@@ -246,7 +252,7 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                             {uncertain ? "Tutup" : "Batal"}
                         </Button>
                         {uncertain ? cancel.canResend && <Button type="button" size="sm" disabled={cancel.isSaving} onClick={() => void resend()}>Kirim Ulang</Button> : (
-                            <Button type="submit" size="sm" variant="success" disabled={cancel.isSaving || isReloading || isStale}>
+                            <Button type="submit" size="sm" variant="success" disabled={cancel.isSaving || isReloading || isStale || retryingRead}>
                                 {cancel.isSaving ? "Memproses..." : "Simpan Pembatalan"}
                             </Button>
                         )}
