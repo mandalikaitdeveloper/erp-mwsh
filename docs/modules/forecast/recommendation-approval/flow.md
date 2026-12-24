@@ -219,7 +219,9 @@ The global order of every transaction in this change is:
 2. Unit advisory locks (namespace `recommendation_unit`, ascending key, `lockUnits`). EXCLUSIVE for the actions of
    this change, SHARED for the existing writers.
 3. Supplier rows `FOR UPDATE`, ascending id (`po.service.ts:1142-1163` locks the supplier before the items on every path).
-4. PO rows, ascending id (`lockPurchaseOrder` is supplier first, then the PO).
+4. PO rows, ascending id, after the supplier row. The two `lockPurchaseOrder` helpers (Purchase, `purchase-order.shared.ts:777-786`;
+   QC, `incoming-arrival.shared.ts:36-43`) take both rows in one `FOR UPDATE OF po, supplier` statement, so the plan audits the
+   order they take and makes each one lock the supplier first (plan review r9, P2-R9-F1).
 5. Item rows `FOR UPDATE`, ascending id.
 6. Warehouse and FG rows, then the period rows `FOR SHARE`.
 7. WO rows `FOR UPDATE`, ascending id.
@@ -245,7 +247,7 @@ that takes a lock out of this order.
 (`po.service.ts:1806`), and a delete takes the PO lock first (`deleted-draft.service.ts:125`) with no unit lock. Both
 change: they read the WO ids of the existing allocations of the PO without a lock, take the unit locks (SHARED) of the
 old and the new WOs, then lock the supplier (lock 3, ascending id) and the PO (lock 4, supplier first as
-`lockPurchaseOrder` does), then read the allocations again. When the second read holds a WO outside the
+item 4 requires), then read the allocations again. When the second read holds a WO outside the
 locked units, the transaction rolls back and answers 409 `STALE_PURCHASE_ORDER_VERSION`. The unit lock before the PO
 lock matches the order of `createDraft`. The unit locks of one transaction come from one set-based query in ascending key
 (`recommendation-stage.shared.ts:90-94` runs one advisory query per unit today), so two transactions with
