@@ -35,7 +35,7 @@ Entry per role:
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/production/request` | Tabs "Perlu Tindakan Saya", "Semua", and "Jadwal" | `production:request:read` | Buat Permintaan (`…:write`) | planned |
+| `/production/request` | Tabs "Perlu Tindakan Saya", "Semua", and "Jadwal". P3 adds the tab "Sisa Racikan" | `production:request:read` | Buat Permintaan (`…:write`) | planned |
 | `/production/request/new` | Create one request | `…:read` and `…:write` | Buat Permintaan (`…:write`) | planned |
 | `/production/request/$slug` | One request: materials, decision, changes, history | `…:read` | by status, see "Actions per status" | planned |
 | `/production/request/$slug/edit` | Change a request before its acceptance | `…:read` and `…:write` | Simpan (`…:write`) | planned |
@@ -47,7 +47,7 @@ Entry per role:
 | Screen | Decision | Rules |
 |---|---|---|
 | List | List report. "Buat Permintaan" stands beside the title and is the one primary action. No CSV and no print: the scope has none | DS-F01, F02, B01; README Out of scope |
-| Tabs | "Perlu Tindakan Saya (n)", "Semua", and "Jadwal". The menu item opens the first tab when its count is above 0, otherwise "Semua" | README Q10; ux-flow `ui.md` (slice 2) |
+| Tabs | "Perlu Tindakan Saya (n)", "Semua", and "Jadwal". The fourth tab, "Sisa Racikan", belongs to P3 (its `ui.md`, "Leftover tab"). The menu item opens the first tab when its count is above 0, otherwise "Semua" | README Q10; ux-flow `ui.md` (slice 2) |
 | Jadwal | A tab of the list, not a page of its own. It shows one week, one group per day, and each request of the day. It has no pager, because a week holds about 50 requests | README BR46; workbook (2 to 13 per day) |
 | New and edit | Object page, not a side panel, because the material table is long and the user reads it before the save | DS-F03, F04, B02, O05 |
 | Materials | The table calculates again after each change of a field. It never waits for the save, because the shortage decides the quantity | README BR10, BR18, BR21 |
@@ -72,7 +72,7 @@ Task: a maker plans, an acceptor finds the requests that wait, and a reader look
 
 ```wireframe
 Sidebar @sidebar | Permintaan Produksi (2) | Buat Permintaan @primary
-Perlu Tindakan Saya (2) | Semua (48) | Jadwal
+Perlu Tindakan Saya (2) | Semua (48) | Jadwal | Sisa Racikan
 Cari nomor, SKU, atau nama produk | Status: Semua | Jenis: Semua | Tanggal Produksi | Gudang: Semua | Bahan: Semua
 Permintaan produksi (48) | Muat Ulang @muted | Kolom @muted
 Nomor | Produk | Jenis | Jumlah | Tanggal Produksi | Gudang | Bahan | Catatan | Status @table
@@ -102,7 +102,7 @@ A request of a Warehouse outside the user's scope is not in the list and not in 
 Task: GP and Admin Produksi see what the team makes on each day of the week.
 
 ```wireframe
-Perlu Tindakan Saya (2) | Semua (48) | Jadwal
+Perlu Tindakan Saya (2) | Semua (48) | Jadwal | Sisa Racikan
 Minggu Sebelumnya @muted | 21 sampai 27 Des 2026 | Minggu Berikutnya @muted | Minggu Ini @muted | Gudang: Semua
 Senin, 21 Des 2026 | 10 permintaan | 409 menit, hanya Produksi biasa
 Nomor | Produk | Jenis | Jumlah | Menit | Bahan | Catatan | Status @table
@@ -321,7 +321,7 @@ A maker and an acceptor also hold the read key. A user who holds several keys ge
 
 | Key | Values | Default |
 |---|---|---|
-| `view` | `my_tasks`, `schedule` | empty (Semua) |
+| `view` | `my_tasks`, `schedule`, or `leftover_mix` of P3 | empty (Semua) |
 | `search` | text | empty |
 | `status` | one of the 4 statuses, or of the 4 of P3 | empty (Semua) |
 | `type` | one of the 3 types | empty (Semua) |

@@ -177,7 +177,7 @@ Out of scope:
 - **The material request to GM, and rounding to full packs.** P2.
 - **The issue of materials, and a replacement after the acceptance with its BA.** P3 (Q5, Q18).
 - **The good, rework, and rejected quantity.** P3.
-- **The stock of leftover mix.** P4.
+- **The leftover mix: its ml, its source, and the tab "Sisa Racikan".** P4, in the document of P3 (P3 BR48 to BR59).
 - **The stock of the goods that a rework repairs.** The rework part of P12.
 - **A capacity limit.** P5.
 - **A forecast that creates requests.** The user types each request.
@@ -213,7 +213,7 @@ Out of scope:
 | BR24 | The stock quantity of GM shows only to a user who may read the stock of GM. Another user sees the status only, also in the reason of BR16. Each request reader sees the GP quantities of the request, because its scope is GP. The form of a material request is an exception (P2 BR10) | access-scope; ASSUMPTION A12 | service | planned |
 | BR25 | A saved request has the status "Menunggu Diterima" and reserves nothing | user 2026-12-23 (Q8) | service | planned |
 | BR26 | A user who created the request, or changed it before its acceptance, cannot accept or return it | user 2026-12-23 (Q1); S14 | service | planned |
-| BR27 | The acceptance calculates the lines from the recipe of that moment and copies them into the request. A later change of the recipe does not change an accepted request. Only an approved Bahan pengganti changes its lines (P3 BR35) | recipe BR9; ERPNext practice | service | planned |
+| BR27 | The acceptance calculates the lines from the recipe of that moment and copies them into the request. A later change of the recipe does not change an accepted request. Only an approved Bahan pengganti changes its lines (P3 BR35). A Sisa racik also keeps the oil, its ml per piece, and its ratio, without a Kebutuhan (P3 BR50) | recipe BR9; ERPNext practice | service | planned |
 | BR28 | The acceptance is refused when the recipe result differs from what the acceptor saw. The page then shows the new lines | D12; coverage C6 | service | planned |
 | BR29 | The acceptance puts the request into the Urutan stok. Each tracked item reserves the smaller of its Kebutuhan and its Jatah GP. All items of all changed requests are saved in one step, or nothing | user 2026-12-23 (Q8); ADR 0025 (changed: partial) | service | planned |
 | BR30 | The Urutan stok is the production date, the nearest first. On one date, the request with the earlier first acceptance comes first. An accepted request never lacks an item at GP while an accepted request behind it, without a start of production, holds that item. A started request keeps its reservation (P3 BR5). This holds after each acceptance, new date, new quantity, cancel, and change of the stock at GP. It also holds after an undo of the start, a finish, a reopening, and an approved Bahan pengganti (P3). For a daily-return item, it holds only between requests of one date (BR54) | user 2026-12-23 (Q13, Q17) and 2026-12-24 (Q19); ASSUMPTION A15 | service | planned |
@@ -459,6 +459,9 @@ Change after the Ready (2026-12-24, approved by the user with the Ready of P3): 
 - Also changed: W9, AC20, AC37, A10, A15, and the note below the States. No rule or example is new, and no number in an example changed.
 - The examples stand in P3: AC5 (BR35), AC6 (BR30), AC24 and AC52 (BR43), AC36 (BR27, BR37), AC39 (BR13, BR16, BR33), and AC46 (BR45).
 
+Change after the Ready (2026-12-24, approved by the user with the Ready of P4): the leftover mix stands in the document of P3.
+- Changed: BR27, one line of "Out of scope", and OQ3. In `ui.md`, the list gets the tab "Sisa Racikan" of P3. No example changed.
+
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass, repeated after the changes of Q17 to Q19. 55 rules, 68 examples, and 11 abuse cases. Each user answer (Q1–Q19) is in the docs. Each AC with a screen of this feature stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
 - **What is new for ERP:** a reservation that moves from one document to another (BR30), a partial reservation (BR29), and requests that give way after an opname (BR42, A18). The three need one decision record. The stock of a daily-return item also belongs to a production date (BR54), which the stock balance does not know.
@@ -473,7 +476,7 @@ SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session)
 
 These do not stop the design. OQ1 (print) and OQ2 (time for rework) are answered: Q15 and Q16.
 
-- OQ3: The overfill of 10 ml and 2 ml (open question of P0b). — owner: production team, blocks: the numbers of the need, not the rules
+- OQ3: The overfill of 10 ml and 2 ml (open question of P0b). In December, 9 of 9 runs of 10 ml prepared 10.0 ml per piece, not 10.5. — owner: production team, blocks: the numbers of the need, not the rules
 - OQ4: Does the empty 10 ml atomizer get its own SKU before the item release? The release plan makes one item of the empty and the finished `A10M-CHA`, `A10M-GOR`, `A10M-HOL`, `A10M-HOL-EX`, `A10M-NO1`, `A10M-ONL`, and `A10M-UNS` (release Q34, runbook step 1a). For production they are two goods. The release script can give the RM another SKU (release AC5, example `A10M-GOR-AT`). — owner: user with `ARC`, blocks: a correct need for these products (W10), not the rules
 - OQ5: "Bisa dibuat sekarang" is 0 until the oil of the day is at GP (W11). Does the team also need the number of pieces that GP and GM cover together? — owner: user, blocks: nothing. Without an answer, the page shows the number for GP only
 
