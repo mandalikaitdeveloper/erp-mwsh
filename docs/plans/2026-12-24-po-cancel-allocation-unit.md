@@ -690,6 +690,7 @@ this table and the review tables; each track appends only to its own table.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | review-CODE | T16 r1 | codex:gpt-6.2-sol high (CLI, 3 slices) | `2234931bbc` | `codex exec -s read-only` | 0 | REVISE (1 high design: the repair reopens a reservation on a closed line; 1 medium: double rounding in SQL; 13 low); user decision Q-D9-2 "Terapkan aturan close", docs `0bf53d7ec4`; record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-be-r1.md` |
+| fix | T16 r1 | claude:sonnet-5-5 (Orca worker ctx_f9f9ceb61a0b) | `2234931bbc` → `06cc4cfada`, `ebf0b1e1b3` | `test:migration`; serial PO folder; tracking flag, `forecast/rm`, golden, arch; API typecheck; `check:conventions`; `check:security`; `check:golden` | 0 / 0 / 0 / 0 / 0 / 0 / 0 | the migration replays the close rule on closed lines (Q-D9-2; open quantity from the coverage CTE in SQL), rounds half up in whole cents, writes `repaired_at` in UTC; new checksum `07f1eaf824…`; lesson L656 (D9 branch); `test:migration` 1442 pass; orchestrator recreated `flamboyan_pocancel` and `_test`, `migrate deploy` 0 on both, checksum matches, cancel suites 47 pass; G9 runner and G12 step changed: user confirmation of the golden change is owed at the PR |
 
 ### Ledger review-code-fe
 
