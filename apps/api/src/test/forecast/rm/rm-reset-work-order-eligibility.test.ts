@@ -16,6 +16,7 @@ import {
 import type { RequestUser } from "../../../types/index.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
+import { cleanupUnitFixtures, markLegacyUnitsOf } from "../sign-off/sign-off.fixtures.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 
 // BE-SEC-04, BR11: while FG Forecast is active, an Others RM outside every BOM-eligible recipe is not in Forecast RM.
@@ -32,6 +33,7 @@ const fixture = itemPlanningFixture("RMRWEI-");
 const SYSTEM_USER: RequestUser = { id: "rm-reset-wo", role: "system", perms: [], email: "rm-reset-wo-eligibility@test.local", is_system: true };
 
 async function cleanup(): Promise<void> {
+    await cleanupUnitFixtures();
     await cleanupLegacyRows();
 }
 
@@ -236,7 +238,9 @@ const WORK_ORDER_WRITES: WorkOrderWrite[] = [
     },
     {
         name: "approveItemWorkOrder",
-        seed: async (id) => { await seedWorkOrder(id); },
+        // A legacy unit (recommendation approval BR20): the old stage gate answers it, so a DRAFT unit is 422 as before.
+        // A unit without the legacy row is a new-flow unit, and approve per row answers 409 RECOMMENDATION_FLOW_UNIT.
+        seed: async (id) => { await markLegacyUnitsOf([(await seedWorkOrder(id)).id]); },
         run: async (id) => {
             const order = await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: id } });
             return approveItemWorkOrder(id, { ...PERIOD, work_order_id: order.id, expected_version: order.version }, SYSTEM_USER, ACTOR_EMAIL);
