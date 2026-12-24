@@ -8,6 +8,7 @@ import {
   recommendationFingerprint,
   recommendationIdempotencyKey,
   RecommendationApprovalStageSchema,
+  RecommendationItemRowSchema,
   RecommendationUnitCauseSchema,
   RecommendationUnitRefSchema,
   RecommendationUnitSchema,
@@ -109,6 +110,8 @@ export const ResponseRecommendationApprovePreviewSchema = z.object({
     label: z.string(),
     cause: RecommendationUnitCauseSchema,
     current_stage: RecommendationApprovalStageSchema.nullable().optional(),
+    // Set with the cause SUPPLIER_MISSING: the item rows and their cause codes (api.md → Request and response shape, AC5).
+    rows: z.array(RecommendationItemRowSchema).optional(),
   })),
   // Information only: a line quantity under min_buy (BR10).
   min_buy_notes: z.array(z.object({
