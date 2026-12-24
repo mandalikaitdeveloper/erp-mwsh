@@ -131,7 +131,7 @@ A failed signature image shows the name and time without the image (pattern of
 
 ### Table columns and row actions (three screens)
 
-Floorplan: the existing list report. Changes only: one column, one filter, two menu items.
+Floorplan: the existing list report. Changes only: one column, one filter, two menu items, and one row type of the WO history dialog (plan review r5, P1-R5-F3).
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
@@ -139,6 +139,7 @@ Floorplan: the existing list report. Changes only: one column, one filter, two m
 | Filter "Priority" | – | filter → the same list endpoint with `priority` | read key | AC3 |
 | Row menu "Atur Priority" | the row's WO | `PATCH /api/app/forecast/recommendation/work-orders/priority` | `forecast:rm:submit` | AC3 |
 | Selection menu "Aksi" → "Atur Priority" | the selected rows that have a WO, at most 500 | same endpoint | `forecast:rm:submit` | AC3 |
+| WO history dialog (`work-order-history-dialog.tsx`), a `PRIORITY_UPDATED` row | the badge "Priority Diubah" and the line "Priority: <before> → <after>", each value Priority or Non-Priority (`before.priority`, `after.priority`) | read → `GET /api/app/forecast/rm/workorder/:item_id/history` (api.md → Changed behavior) | read key | – |
 | Row menu "Reset" (General) and "Hapus" (Prodev, Discontinue) | the row's WO. Disabled with the reason "WO sudah punya alokasi PO" when `has_allocation` is true (BR16) | the existing WO reset or discard endpoints (409 on the server, AC23c) | `forecast:rm:workorder-write` or `prodev:manage` | AC23c, AC52 |
 
 The two menu items are disabled with the reason "Rekomendasi sudah diajukan" when the unit stage is not
