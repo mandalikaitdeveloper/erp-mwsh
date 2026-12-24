@@ -3,4 +3,7 @@
 // edge, in the same commit as the import (known: T47 through E1 and E2; T48 when its imports change the total).
 import type { S1EdgeSegment } from "./s1-allowed-edges.js";
 
-export const S1_EDGES_BE_LEGACY: S1EdgeSegment = { track: "be-legacy", edges: [], coveredImportChange: 0 };
+// T47: `candidates.service.ts` adds three imports through E2 (purchase/po/ → forecast/internal/sign-off/): the legacy closing
+// guard (`recommendation-legacy-guard.shared`), the change-row unit identity (`recommendation-unit-identity.shared`), and the
+// `SignOffUnit` type (`sign-off-content.shared`). No new edge: all three fall under E2. The Forecast RM service stays inside the forecast module.
+export const S1_EDGES_BE_LEGACY: S1EdgeSegment = { track: "be-legacy", edges: [], coveredImportChange: 3 };

@@ -814,7 +814,9 @@ describe("candidate Work Order approval and correction", () => {
       const correction = await raceBehindItemLock(rm.id, async (tx) => {
         await tx.rMWorkOrder.create({ data: { item_id: rm.id, item_type: "RM", month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
       }, async () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT"));
-      expect(correction.status).toBe(422);
+      // T47: the unit of 9/2026 has no legacy row, so it is a unit of the new flow: 409 RECOMMENDATION_FLOW_UNIT (BR21), not the old 422.
+      expect(correction.status).toBe(409);
+      expect(((await correction.json()) as { code: string }).code).toBe("RECOMMENDATION_FLOW_UNIT");
       expect(await prisma.rMRecommendationCorrection.count({ where: { item_id: rm.id, month: 9, year: 2026 } })).toBe(0);
       expect((await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: rm.id, month: 9, year: 2026 } })).status).toBe("DRAFT");
     } finally {
@@ -825,9 +827,9 @@ describe("candidate Work Order approval and correction", () => {
   test("correction save and delete work with a DRAFT Work Order in a DIAJUKAN unit, stop once it is APPROVED, and a DRAFT unit refuses them (BR29)", async () => {
     const { body, rm } = await draftFields(ITEM_ID.fragrance);
     const path = `/api/app/purchase/po/candidates/fragrance/${ITEM_ID.fragrance}/correction`;
-    // Period 9/2026 has no Work Order and no maker sign-off: the unit is DRAFT, so the correction is refused.
-    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(422);
-    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(422);
+    // Period 9/2026 has no legacy row: the unit is a unit of the new flow, so the old correction is refused with 409 (T47, BR21).
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(409);
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(409);
     expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
 
     expect((await post(`/api/app/purchase/po/candidates/fragrance/${ITEM_ID.fragrance}/work-order/approve`, fragranceApproveToken, body)).status).toBe(200);

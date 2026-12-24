@@ -53,10 +53,14 @@ import { assertWorkOrderPeriodOpen, mapWorkOrder } from "./internal/rm-work-orde
 import { lockWritableItem, type WritableItem } from "./internal/rm-write-eligibility.shared.js";
 import {
     WRITER_GATE,
+    assertLockedWorkOrderUnits,
     assertWorkOrderUnits,
     lockUnitsOfItemPeriod,
     lockUnitsOfWorkOrderId,
+    type LockedWorkOrderUnits,
 } from "../internal/sign-off/recommendation-gate.shared.js";
+import { assertLegacyUnitsOpen } from "../internal/sign-off/recommendation-legacy-guard.shared.js";
+import type { SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
 import {
     approveWorkOrderWithClient,
     deleteCorrectionWithClient,
@@ -434,6 +438,18 @@ const assertBucketPermission = (actor: RequestUser, bucket: ItemPurchaseBucket, 
 };
 
 /**
+ * The closure guard of an old per-unit endpoint (recommendation approval BR21, BR27, AC27c, AC28), run after the unit lock and
+ * the item lock. The lock set is checked first (409 STALE_RM_WORK_ORDER when the unit of a WO moved since the lock), then only
+ * an unfinished legacy unit passes: 409 RECOMMENDATION_FLOW_UNIT for a new-flow unit, 409 RECOMMENDATION_LEGACY_CLOSED for a
+ * finished one. A WO without a unit (an item in no group) has nothing to check and keeps its old answer.
+ */
+const assertLegacyUnitsOpenAfterLock = async (tx: Prisma.TransactionClient, locked: LockedWorkOrderUnits | null): Promise<void> => {
+    if (!locked) return;
+    const current = await assertLockedWorkOrderUnits(tx, locked.refs, locked.units);
+    await assertLegacyUnitsOpen(tx, current.filter((unit): unit is SignOffUnit => unit !== null));
+};
+
+/**
  * Approves the GENERAL Work Order of an item from the Recommendation (BR13, wo-signature BR12, BR25). The rules are the
  * ones of the Purchase candidate approve: `approveWorkOrderWithClient` runs on the item owner. The unit lock comes before
  * the item row lock; the bucket key is checked after the lock, in the same transaction. A PRODEV or DISCONTINUE item Work
@@ -448,12 +464,15 @@ export const approveItemWorkOrder = async (
     prisma.$transaction(async (tx) => {
         const locked = await lockUnitsOfWorkOrderId(tx, body.work_order_id);
         const item = await lockWritableItem(tx, itemId);
+        // S05: the month and the year join the match, as in `approveWorkOrderWithClient`, so a WO of another period answers the
+        // same 404 as an id that does not exist, before any unit answer.
         const general = await tx.rMWorkOrder.findFirst({
-            where: { id: body.work_order_id, item_id: item.id, ...GENERAL_WORK_ORDER_WHERE },
+            where: { id: body.work_order_id, item_id: item.id, month: body.month, year: body.year, ...GENERAL_WORK_ORDER_WHERE },
             select: { id: true },
         });
         if (!general) throw new NotFoundError("Workorder tidak ditemukan");
         assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-approve");
+        await assertLegacyUnitsOpenAfterLock(tx, locked);
         return ResponsePurchaseRmCandidateWorkOrderSchema.parse(
             await approveWorkOrderWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked),
         );
@@ -470,6 +489,7 @@ export const saveItemCorrection = async (
         const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
         const item = await lockWritableItem(tx, itemId);
         assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-correction");
+        await assertLegacyUnitsOpenAfterLock(tx, locked);
         return saveCorrectionWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked);
     });
 
@@ -483,6 +503,7 @@ export const deleteItemCorrection = async (
         const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
         const item = await lockWritableItem(tx, itemId);
         assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-correction");
+        await assertLegacyUnitsOpenAfterLock(tx, locked);
         await deleteCorrectionWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked);
     });
     return { message: "Usulan koreksi dihapus" };

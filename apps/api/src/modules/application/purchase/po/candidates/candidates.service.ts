@@ -29,8 +29,11 @@ import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRat
 import { loadProdevProjectionLabels, workOrderSourceOf } from "../../internal/prodev-projection.shared.js";
 
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
-import { lockUnitsOfItemPeriod, lockUnitsOfWorkOrderId } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { assertLockedWorkOrderUnits, lockUnitsOfItemPeriod, lockUnitsOfWorkOrderId, type LockedWorkOrderUnits } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { assertLegacyUnitsOpen, resolveUnitFlows, type UnitFlowState } from "../../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
+import { changeRowUnitIdentityOf } from "../../../forecast/internal/sign-off/recommendation-unit-identity.shared.js";
 import { findLegacyWorkOrderIds, loadStages, lockUnits, stageOf, unitKeyOf, unitsOfWorkOrders } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
+import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { MAX_CANDIDATES } from "./candidates.open-work-orders.shared.js";
 import { findVisibleOpenWorkOrders } from "./candidates.units.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -121,6 +124,18 @@ const matchesSupplierWhere = (
   where: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
 ): boolean => supplier.is_fragrance === where.is_fragrance && (where.source === undefined || supplier.source === where.source);
 
+/**
+ * The closure guard of an old per-unit endpoint (BR21, BR27, AC27c, AC28), run after the unit lock and the item lock. The
+ * lock set is checked first (409 STALE_RM_WORK_ORDER when the unit of a WO moved since the lock), then only an unfinished
+ * legacy unit passes: 409 RECOMMENDATION_FLOW_UNIT for a new-flow unit, 409 RECOMMENDATION_LEGACY_CLOSED for a finished one.
+ * A WO without a unit (an item in no group) has nothing to check and keeps its old answer.
+ */
+const assertLegacyUnitsOpenAfterLock = async (tx: Prisma.TransactionClient, locked: LockedWorkOrderUnits | null): Promise<void> => {
+  if (!locked) return;
+  const current = await assertLockedWorkOrderUnits(tx, locked.refs, locked.units);
+  await assertLegacyUnitsOpen(tx, current.filter((unit): unit is SignOffUnit => unit !== null));
+};
+
 export const approveWorkOrder = async (
   category: CandidateCategory,
   itemId: string,
@@ -135,6 +150,11 @@ export const approveWorkOrder = async (
     // The unit lock comes before the item row lock (flow.md → Concurrency).
     const locked = await lockUnitsOfWorkOrderId(tx, body.work_order_id);
     const item = await assertCandidateScope(tx, itemId, supplierWhereFor(category), "UPDATE");
+    // S05: the unit lock read the WO by id alone. A WO that is not of this item and period answers the same 404 as an id that
+    // does not exist, before any unit answer.
+    const own = await tx.rMWorkOrder.findFirst({ where: { id: body.work_order_id, item_id: item.itemId, month: body.month, year: body.year }, select: { id: true } });
+    if (!own) throw new NotFoundError("Workorder tidak ditemukan");
+    await assertLegacyUnitsOpenAfterLock(tx, locked);
     const approved = await approveWorkOrderWithClient(tx, { id: item.itemId, itemType: item.itemType }, body, actorEmail, locked);
     return ResponsePurchaseRmCandidateWorkOrderSchema.parse(approved);
   });
@@ -211,12 +231,25 @@ export const approveWorkOrdersBulk = async (
     const legacy = await findLegacyWorkOrderIds(tx, locked.map((row) => row.id));
     const stages = await loadStages(tx, unitsNow.filter((unit, index) => unit && !legacy.has(lockedRefs[index]!.id)));
     const unitNowById = new Map(lockedRefs.map((row, index) => [row.id, unitsNow[index] ?? null]));
-    const stageBlock = (workOrderId: number): "STALE_RM_WORK_ORDER" | "RECOMMENDATION_NOT_SUBMITTED" | null => {
-      if (legacy.has(workOrderId)) return null;
+    // BR21, BR27: the flow of every unit of the request in one read (D09), under the unit locks.
+    const distinctUnits = [...new Map(unitsNow.filter((unit): unit is SignOffUnit => unit !== null).map((unit) => [unitKeyOf(unit), unit])).values()];
+    const unitFlows = distinctUnits.length === 0 ? new Map<string, UnitFlowState>() : await resolveUnitFlows(tx, distinctUnits);
+    // The unit moved since the unit lock (a group change): the lock no longer covers it, so the row fails and the client retries.
+    const unitMoved = (workOrderId: number): boolean => {
       const unit = unitNowById.get(workOrderId) ?? null;
-      // The unit moved since the unit lock (a group change): the lock no longer covers it, so the row fails and the client retries.
-      if ((unit ? unitKeyOf(unit) : null) !== (lockedUnitKey.get(workOrderId) ?? null)) return "STALE_RM_WORK_ORDER";
-      return stageOf(stages, unit) === "DIAJUKAN" ? null : "RECOMMENDATION_NOT_SUBMITTED";
+      return (unit ? unitKeyOf(unit) : null) !== (lockedUnitKey.get(workOrderId) ?? null);
+    };
+    const closureBlock = (workOrderId: number): "RECOMMENDATION_FLOW_UNIT" | "RECOMMENDATION_LEGACY_CLOSED" | null => {
+      const unit = unitNowById.get(workOrderId) ?? null;
+      if (!unit) return null;
+      const state = unitFlows.get(unitKeyOf(unit));
+      if (!state || state.flow !== "LEGACY") return "RECOMMENDATION_FLOW_UNIT";
+      return state.finished ? "RECOMMENDATION_LEGACY_CLOSED" : null;
+    };
+    // BR25, BR30: only a DIAJUKAN unit approves; a legacy WO passes.
+    const stageBlock = (workOrderId: number): "RECOMMENDATION_NOT_SUBMITTED" | null => {
+      if (legacy.has(workOrderId)) return null;
+      return stageOf(stages, unitNowById.get(workOrderId) ?? null) === "DIAJUKAN" ? null : "RECOMMENDATION_NOT_SUBMITTED";
     };
 
     // Classify in the order of flow.md; null means the row may be written.
@@ -224,6 +257,9 @@ export const approveWorkOrdersBulk = async (
       const current = lockedById.get(row.work_order_id);
       if (!current) return "NOT_FOUND";
       if (finalized.has(workOrderPeriodKey(current.item_id, current.month, current.year))) return "RM_PERIOD_FINALIZED";
+      if (unitMoved(current.id)) return "STALE_RM_WORK_ORDER";
+      const closed = closureBlock(current.id);
+      if (closed) return closed;
       const blocked = stageBlock(current.id);
       if (blocked) return blocked;
       if (current.version !== row.expected_version) return "STALE_RM_WORK_ORDER";
@@ -254,6 +290,8 @@ export const approveWorkOrdersBulk = async (
         const before = lockedById.get(row.id)!;
         return {
           item_id: row.item_id, item_type: row.item_type, month: row.month, year: row.year, work_order_id: row.id, type: "APPROVED" as const,
+          // A29: the unit that holds the WO now (the unit locks and the identity check above make it the unit at the write).
+          ...changeRowUnitIdentityOf(unitNowById.get(row.id) ?? null),
           before: { quantity: before.quantity.toNumber(), status: before.status, version: before.version },
           after: {
             quantity: row.quantity.toNumber(), status: row.status, version: row.version,
@@ -291,6 +329,7 @@ export const saveCorrection = async (
   return prisma.$transaction(async (tx) => {
     const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
     const item = await assertCandidateScope(tx, itemId, supplierWhereFor(category), "UPDATE");
+    await assertLegacyUnitsOpenAfterLock(tx, locked);
     return saveCorrectionWithClient(tx, { id: item.itemId, itemType: item.itemType }, body, actorEmail, locked);
   });
 };
@@ -306,6 +345,7 @@ export const deleteCorrection = async (
   await prisma.$transaction(async (tx) => {
     const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
     const item = await assertCandidateScope(tx, itemId, supplierWhereFor(category), "UPDATE");
+    await assertLegacyUnitsOpenAfterLock(tx, locked);
     await deleteCorrectionWithClient(tx, { id: item.itemId, itemType: item.itemType }, body, actorEmail, locked);
   });
   return { message: "Usulan koreksi dihapus" };
