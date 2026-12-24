@@ -377,6 +377,28 @@ describe("useCommandOutcome", () => {
     expect(result.current.canResend).toBe(false);
   });
 
+  // R4-F2: the owner guard before a resend is opt-in. A caller that does not opt in behaves as before T22.
+  it("a caller that does not opt in gets the plain identity guard and its slot never records a left state", async () => {
+    const client = makeClient();
+    let release: (value: Result) => void = () => undefined;
+    const execute = vi.fn<Execute>().mockImplementation(() => new Promise<Result>((resolve) => { release = resolve; }));
+    const identity = { current: "account-a" as Identity };
+    const { result, unmount } = renderHook(() => useOutcomeHarness({ execute, identity }), { wrapper: makeWrapper(client) });
+    let submitted: Promise<unknown> | undefined;
+    await act(async () => { submitted = result.current.submit({ value: 1 }); await Promise.resolve(); });
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+
+    const guard = execute.mock.calls[0]![2] as (() => boolean) & { beforeSend?: () => boolean };
+    expect(guard.beforeSend).toBeUndefined();
+    expect(result.current.slot.attempt).not.toHaveProperty("left");
+    // The plain guard is the identity check of the sending render, also after the hook unmounts.
+    unmount();
+    expect(guard()).toBe(true);
+    identity.current = "account-b";
+    expect(guard()).toBe(false);
+    await act(async () => { release({ id: 1 }); await submitted?.catch(() => undefined); });
+  });
+
   it("H2: a submit reference captured before an uncertain result sends nothing afterwards", async () => {
     const client = makeClient();
     const identity = { current: "account-a" as Identity };

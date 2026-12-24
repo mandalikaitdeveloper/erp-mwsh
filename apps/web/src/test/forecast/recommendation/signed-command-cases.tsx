@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from "vitest";
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { onlineManager, QueryClient, QueryClientProvider, QueryObserver, type QueryKey } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
-import type { ReactNode } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
@@ -308,6 +308,89 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             expect(invalidate).not.toHaveBeenCalled();
             expect(page.result.current.attempt).toBeNull();
             dialogB.unmount();
+        });
+
+        // R4-F2: a resend that only the owner guard refuses (the form is gone, session and target are the same) is not a lost command.
+        test("a resend that the owner guard refuses because the form unmounted keeps the same attempt, and the next form resends it", async () => {
+            let refreshed: () => void = () => undefined;
+            service
+                .mockRejectedValueOnce(lost())
+                .mockImplementationOnce(async (_body: unknown, guard: (() => boolean) & { beforeSend?: () => boolean }) => {
+                    await new Promise<void>((resolve) => { refreshed = resolve; });
+                    if (guard.beforeSend && !guard.beforeSend()) throw new ApiOutcomeUnknownError("identity", new Error("identity changed"));
+                    return replayedResponse;
+                })
+                .mockResolvedValueOnce(replayedResponse);
+            const page = renderHook(() => useRecommendationCommandSlot(), { wrapper });
+            const slot: RecommendationCommandSlot = page.result.current;
+            const dialogA = renderHook(() => useHook({ slot, units: UNITS }), { wrapper });
+            await act(async () => { await dialogA.result.current.submit(body, DIALOG_KEY).catch(() => undefined); });
+            const stored = page.result.current.attempt;
+            expect(stored).toMatchObject({ key: DIALOG_KEY, phase: "uncertain" });
+
+            let pending: Promise<unknown> | undefined;
+            await act(async () => { pending = dialogA.result.current.resend(); await Promise.resolve(); });
+            await waitFor(() => expect(service).toHaveBeenCalledTimes(2));
+            dialogA.unmount();
+            await act(async () => { refreshed(); await pending?.catch(() => undefined); });
+
+            expect(page.result.current.attempt).toMatchObject({ key: DIALOG_KEY, phase: "uncertain", payload: stored?.payload });
+            const dialogB = renderHook(() => useHook({ slot: page.result.current, units: UNITS }), { wrapper });
+            await act(async () => { expect(await dialogB.result.current.resend()).toEqual({ sent: true, response: replayedResponse }); });
+            expect(service.mock.calls.map(([sent]) => (sent as { idempotency_key: string }).idempotency_key)).toEqual([DIALOG_KEY, DIALOG_KEY, DIALOG_KEY]);
+            expect(page.result.current.attempt).toBeNull();
+            dialogB.unmount();
+        });
+
+        test("a resend that a session change refuses still ends the attempt", async () => {
+            let refreshed: () => void = () => undefined;
+            service
+                .mockRejectedValueOnce(lost())
+                .mockImplementationOnce(async (_body: unknown, guard: (() => boolean) & { beforeSend?: () => boolean }) => {
+                    await new Promise<void>((resolve) => { refreshed = resolve; });
+                    if (guard.beforeSend && !guard.beforeSend()) throw new ApiOutcomeUnknownError("identity", new Error("identity changed"));
+                    return replayedResponse;
+                });
+            const { result } = setup();
+            await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY).catch(() => undefined); });
+            let pending: Promise<unknown> | undefined;
+            await act(async () => { pending = result.current.outcome.resend(); await Promise.resolve(); });
+            await waitFor(() => expect(service).toHaveBeenCalledTimes(2));
+            act(() => { store.set(currentUserAtom, user("b")); });
+            await act(async () => { refreshed(); await pending?.catch(() => undefined); });
+            expect(result.current.slot.attempt).toBeNull();
+        });
+
+        // R4-F1: React replaces dialog A by dialog B in one commit. The layout cleanup of A runs there, the passive one later.
+        test("the owner guard of dialog A is closed in the commit that replaces A by B, before any passive cleanup", async () => {
+            service.mockImplementationOnce(() => new Promise(() => undefined));
+            const page = renderHook(() => useRecommendationCommandSlot(), { wrapper });
+            const slot: RecommendationCommandSlot = page.result.current;
+            let submitA: () => Promise<unknown> = async () => undefined;
+            let seenByB: boolean | null = null;
+            function DialogA() {
+                const outcome = useHook({ slot, units: UNITS });
+                submitA = () => outcome.submit(body, DIALOG_KEY);
+                return null;
+            }
+            function DialogB() {
+                useHook({ slot, units: UNITS });
+                // The layout effect of B runs in the same commit, after the layout cleanup of A and before the passive cleanup of A.
+                useLayoutEffect(() => {
+                    const guard = service.mock.calls[0]![1] as (() => boolean) & { beforeSend?: () => boolean };
+                    seenByB = guard.beforeSend?.() ?? null;
+                }, []);
+                return null;
+            }
+            const Host = ({ which }: { which: "A" | "B" }) => (which === "A" ? <DialogA key="a" /> : <DialogB key="b" />);
+            const view = render(<Host which="A" />, { wrapper });
+            await act(async () => { void submitA(); await Promise.resolve(); });
+            await waitFor(() => expect(service).toHaveBeenCalledTimes(1));
+
+            view.rerender(<Host which="B" />);
+
+            expect(seenByB).toBe(false);
+            view.unmount();
         });
 
         test("a dialog that unmounts while the request runs leaves the outcome in the mounted slot", async () => {

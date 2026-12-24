@@ -184,6 +184,7 @@ export function useActionRecommendationCommand<TResponse>(kind: RecommendationCo
         execute,
         readIdentity: () => commandIdentity(authScopeFromStore(store), options.units),
         sessionOf: commandSession,
+        ownerGuard: true,
         slot: options.slot,
         target: { kind },
         ownsAttempt,

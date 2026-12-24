@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query'
 import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode, type IdentityGuard } from '@/lib/api'
 import { classifyMutationOutcome } from '@/lib/mutation-outcome'
@@ -20,6 +20,12 @@ interface UseCommandOutcomeOptions<TPayload, TResponse, TIdentity, TTarget> {
    * that request. A send that still waits (offline) has not left: any change of the identity drops it.
    */
   sessionOf?: (identity: TIdentity) => unknown
+  /**
+   * Opt-in. The guard of every send then carries `beforeSend`, which the transport calls before the automatic resend after
+   * a token refresh. It needs the hook still mounted, the attempt still in the slot, and the identity unchanged. The slot
+   * also records when the request has left (`left`). Without it, the guard and the slot behave as before.
+   */
+  ownerGuard?: boolean
   /** The attempt slot of the page. Every change of the attempt is a compare-and-set on its key. */
   slot: CommandAttemptSlot<TPayload, TIdentity, TTarget>
   /** What a new attempt of this hook is for (a shipment, a PO line, ...). The slot stores it with the attempt. */
@@ -85,24 +91,34 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   sessionOfRef.current = options.sessionOf
   const sessionOf = useCallback((identity: TIdentity): unknown => (sessionOfRef.current ? sessionOfRef.current(identity) : identity), [])
   // False once the dialog of this hook is gone: its identity ref is then stale, so its guard no longer vouches for a send.
+  // A layout effect, so the cleanup runs in the commit that replaces the dialog, before any passive cleanup (R4-F1).
   const mountedRef = useRef(true)
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true
     return () => { mountedRef.current = false }
   }, [])
+  // Why the last `beforeSend` refused: the owner is gone (the dialog unmounted or the slot moved on), or the identity changed.
+  const refusalRef = useRef<'owner' | 'identity' | null>(null)
   // The guard of a send. Called as a function it checks the session: the answer of a request that left counts while the
-  // session that sent it is current. `beforeSend` is the check before a new send: the transport calls it before it sends
-  // again after a token refresh (S1-R2-F3). It needs the dialog still mounted, the attempt still in the slot of the page,
-  // and the whole identity unchanged (S1-R3-F2).
+  // session that sent it is current. With `ownerGuard`, `beforeSend` is the check before a new send: the transport calls it
+  // before it sends again after a token refresh (S1-R2-F3, S1-R3-F2). Without it, the guard is the plain identity check.
   const guardFor = useCallback(
-    (identity: TIdentity, key: string): IdentityGuard =>
-      Object.assign(() => Object.is(sessionOf(readIdentityRef.current()), sessionOf(identity)), {
+    (identity: TIdentity, key: string): IdentityGuard => {
+      const answerCheck = () => Object.is(sessionOf(readIdentityRef.current()), sessionOf(identity))
+      if (!optionsRef.current.ownerGuard) return answerCheck
+      return Object.assign(answerCheck, {
         beforeSend: () => {
+          if (!Object.is(readIdentityRef.current(), identity)) {
+            refusalRef.current = 'identity'
+            return false
+          }
           const held = optionsRef.current.slot.get()
-          return mountedRef.current && held !== null && held.key === key && held.phase === 'sending' &&
-            Object.is(readIdentityRef.current(), identity)
+          const owned = mountedRef.current && held !== null && held.key === key && held.phase === 'sending'
+          if (!owned) refusalRef.current = 'owner'
+          return owned
         },
-      }),
+      })
+    },
     [sessionOf],
   )
   const optionsRef = useRef(options)
@@ -126,8 +142,8 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   >({
     mutationFn: async ({ payload, identity, key, callerKey, replay, onSend: markStarted }) => {
       const onSend = () => {
-        // The sent state lives in the slot of the page, so a hook that mounts later reads it too.
-        slot.markLeft(key)
+        // The sent state lives in the slot of the page, so a hook that mounts later reads it too (opt-in).
+        if (optionsRef.current.ownerGuard) slot.markLeft(key)
         markStarted()
       }
       if (!Object.is(readIdentityRef.current(), identity)) throw identityError()
@@ -217,6 +233,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const submit = useCallback(async (payload: TPayload, callerKey?: string): Promise<CommandOutcomeResult<TResponse>> => {
     if (inFlight.current || statusRef.current === 'uncertain' || slot.get() !== null) return { sent: false, reason: 'blocked' }
 
+    refusalRef.current = null
     // The key is known at once and the slot is claimed before the send is queued: a send that waits
     // offline already holds the lock, and a hook that mounts meanwhile cannot queue the same payload with another key.
     const identity = readIdentityRef.current()
@@ -280,6 +297,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
       setStatus('uncertain')
       return { sent: false, reason: 'identity-changed' }
     }
+    refusalRef.current = null
     if (!slot.markSending(key)) return { sent: false, reason: 'blocked' }
 
     inFlight.current = true
@@ -293,9 +311,16 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     } catch (caught: unknown) {
       setError(caught)
       if (caught instanceof ApiOutcomeUnknownError && caught.reason === 'identity') {
-        slot.release(key)
-        commandKey.reset()
-        setStatus('uncertain')
+        if (refusalRef.current === 'owner' && Object.is(sessionOf(readIdentityRef.current()), sessionOf(attempt.identity))) {
+          // Only the owner guard refused (the form is gone), and the session is the same: the first result is still unknown.
+          // The attempt stays with its key and payload, so the next form resends it (R4-F2).
+          setStatus('uncertain')
+          slot.markUncertain(key, caught)
+        } else {
+          slot.release(key)
+          commandKey.reset()
+          setStatus('uncertain')
+        }
       } else if (caught instanceof ApiClientError && attempt.postReplayCodes.includes(apiErrorCode(caught) ?? '')) {
         // The rejection stays in the slot until the sheet that is mounted has shown it (`acknowledge`).
         setStatus('failure')
@@ -318,7 +343,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     inFlight.current = false
     afterCommit()
     return { sent: true, response }
-  }, [afterCommit, commandKey.reset, mutation.mutateAsync, setStatus, slot.block, slot.get, slot.markSending, slot.markUncertain, slot.recordResendRejection, slot.release])
+  }, [afterCommit, commandKey.reset, mutation.mutateAsync, setStatus, sessionOf, slot.block, slot.get, slot.markSending, slot.markUncertain, slot.recordResendRejection, slot.release])
 
   // "Periksa Data" reads its own targets and never reports to the page as a saved refresh.
   const checkData = useCallback(async (): Promise<boolean> => {

@@ -107,6 +107,20 @@ describe("apiFetch mutation outcome option", () => {
     expect(error).toMatchObject({ status: 401 });
   });
 
+  // R4-F3: a guard without beforeSend is called exactly as often as before T22 (four times on this path).
+  it("calls the guard of a caller without beforeSend once per check point on a refreshed resend", async () => {
+    setAuthBridge(makeBridge({ getToken: () => "access-token" }));
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(401, { success: false, code: "UNAUTHORIZED", message: "Token kedaluwarsa" }))
+      .mockResolvedValueOnce(jsonResponse(200, { status: "success", data: { id: 1 } }));
+    const isCurrent = vi.fn(() => true);
+
+    await expect(apiFetch("/tracking", { isCurrent })).resolves.toEqual({ id: 1 });
+
+    // After the 401 answer, after the refresh, after the resend, and after the body read.
+    expect(isCurrent).toHaveBeenCalledTimes(4);
+  });
+
   it("resends after a refresh when the before-send check of the guard holds", async () => {
     setAuthBridge(makeBridge({ getToken: () => "access-token" }));
     const fetchMock = vi.spyOn(globalThis, "fetch")
