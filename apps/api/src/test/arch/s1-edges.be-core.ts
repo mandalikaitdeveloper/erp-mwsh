@@ -3,4 +3,5 @@
 // edge, in the same commit as the import (known: T24 through E1, T25 E8, T26 E9).
 import type { S1EdgeSegment } from "./s1-allowed-edges.js";
 
-export const S1_EDGES_BE_CORE: S1EdgeSegment = { track: "be-core", edges: [], coveredImportChange: 0 };
+// T24: `prodev/work-order/work-order.service.ts` imports the unit identity helper through E1 (+1 covered import, P2-R5-F3).
+export const S1_EDGES_BE_CORE: S1EdgeSegment = { track: "be-core", edges: [], coveredImportChange: 1 };
