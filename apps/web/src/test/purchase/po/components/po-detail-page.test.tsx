@@ -459,3 +459,42 @@ test("an old reload answer that ends after the dialog closed and opened again do
     expect(consoleError).not.toHaveBeenCalled();
     consoleError.mockRestore();
 });
+
+// F2-R2-F1 (BR11, AC23, AC34): a failed GET after a 409 keeps the dialog and its sent rows; "Muat Ulang Data" retries.
+test.each(["first send", "resend"] as const)("a 409 on the %s with a failed reload keeps the dialog, and Muat Ulang Data shows the result", async (stage) => {
+    detail.mockResolvedValue(cancellable);
+    if (stage === "resend") cancel.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    cancel.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    if (stage === "first send") {
+        detail.mockResolvedValue(cancelledPo);
+        detail.mockRejectedValueOnce(new Error("offline"));
+        await openAndCancelAll();
+    } else {
+        await openAndCancelAll();
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        detail.mockResolvedValue(cancelledPo);
+        detail.mockRejectedValueOnce(new Error("offline"));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    }
+    expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+    const dialog = screen.getByRole("dialog", { name: "Batalkan Sisa PO" });
+    expect(screen.queryByText("Gagal memuat PO.")).toBeNull();
+    expect(within(dialog).getByText("Open 10 kg")).toBeDefined();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Muat Ulang Data" }));
+    expect(await within(dialog).findByText("Dibatalkan 10 kg")).toBeDefined();
+    expect(screen.queryByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeNull();
+});
+
+test("a 409 whose reload is refused (403) still leaves the dialog: the access-loss handling stays", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    detail.mockRejectedValue(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await openAndCancelAll();
+    // The page takes the dialog away and asks for an access check instead (the attempt stays in the slot).
+    expect(await screen.findByRole("button", { name: "Periksa Akses" })).toBeDefined();
+    expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
+});

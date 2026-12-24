@@ -63,13 +63,10 @@ export function useActionPurchaseOrderCommand(options: {
         void queryClient.invalidateQueries({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" });
     }, [queryClient]);
     // The one reload of the cancel after 409 (P2-R1-F5): a read that started before the write never counts as the reload.
-    // A 409 proves that the PO changed, so the other reads of it are stale too (FD05, F2-R1-F3).
     const refreshDetail = useCallback(async (): Promise<ResponsePurchaseOrderDTO> => {
         await queryClient.cancelQueries({ queryKey: purchasePoKeys.detail(options.slug), exact: true });
-        const latest = await queryClient.query({ ...poQueries.detail(options.slug), staleTime: 0 });
-        markOtherReadsStale();
-        return latest;
-    }, [queryClient, options.slug, markOtherReadsStale]);
+        return queryClient.query({ ...poQueries.detail(options.slug), staleTime: 0 });
+    }, [queryClient, options.slug]);
     // The reload that the last 409 started. The dialog takes it once and applies its answer (F2-R1-F1): one GET per 409.
     const conflictRefresh = useRef<Promise<ResponsePurchaseOrderDTO> | null>(null);
     const takeConflictRefresh = useCallback((): Promise<ResponsePurchaseOrderDTO> | null => {
@@ -85,6 +82,9 @@ export function useActionPurchaseOrderCommand(options: {
                 case "submit": return poService.submitPurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
                 case "cancel": return poService.cancelPurchaseOrder(options.slug, command.body, isCurrent).catch((error: unknown) => {
                     if (error instanceof ApiClientError && error.status === 409) {
+                        // The stale code proves that the PO changed: the other reads of it are stale at once, whatever the GET gives
+                        // (FD05, F2-R1-F3, F2-R2-F2).
+                        markOtherReadsStale();
                         const refresh = refreshDetail();
                         conflictRefresh.current = refresh;
                         void refresh.catch(() => undefined);

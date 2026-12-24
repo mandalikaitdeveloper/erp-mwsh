@@ -17,7 +17,7 @@ export const toCents = (value: number): number => Math.round(value * 100);
 export const sumQuantities = (values: readonly number[]): number => values.reduce((sum, value) => sum + toCents(value), 0) / 100;
 
 // A form row may hold 0 in its total and in each bucket; the converter drops them before the shared request schema.
-const FormQuantitySchema = z.number().finite().min(0).max(1_000_000_000).refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
+const FormQuantitySchema = z.number("Qty tidak valid").finite("Qty tidak valid").min(0, "Qty tidak boleh negatif").max(1_000_000_000, "Qty terlalu besar").refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 const CancelFormRowSchema = PurchaseOrderCancellationSchema.extend({
     cancel_qty: FormQuantitySchema,
     allocation_cancellations: z.array(z.object({ work_order_id: z.number().int().positive(), cancel_qty: FormQuantitySchema })),
@@ -25,12 +25,15 @@ const CancelFormRowSchema = PurchaseOrderCancellationSchema.extend({
     manual_cancel_qty: FormQuantitySchema,
 });
 
-/** The message of a typed quantity with more than two decimals, or null (BR9, DS-O04). */
-export const decimalsMessage = (value: number): string | null => hasMaxDecimals(2)(value) ? null : "Maksimal 2 angka desimal";
+/** The message of a typed quantity that the form quantity schema refuses (below 0, over two decimals), or null (BR9, DS-O04). */
+export const quantityMessage = (value: number): string | null => {
+    const parsed = FormQuantitySchema.safeParse(value);
+    return parsed.success ? null : parsed.error.issues[0]?.message ?? "Qty tidak valid";
+};
 
-/** True when every typed value of the row has at most two decimals; a row with another value is never a close (BR9). */
-export const rowHasValidDecimals = (row: { cancel_qty: number; manual_cancel_qty: number; allocation_cancellations: ReadonlyArray<{ cancel_qty: number }> }): boolean =>
-    [row.cancel_qty, row.manual_cancel_qty, ...row.allocation_cancellations.map((entry) => entry.cancel_qty)].every((value) => decimalsMessage(value) === null);
+/** True when every typed value of the row passes the form quantity schema; a row with another value is never a close (BR9). */
+export const rowHasValidQuantities = (row: { cancel_qty: number; manual_cancel_qty: number; allocation_cancellations: ReadonlyArray<{ cancel_qty: number }> }): boolean =>
+    [row.cancel_qty, row.manual_cancel_qty, ...row.allocation_cancellations.map((entry) => entry.cancel_qty)].every((value) => quantityMessage(value) === null);
 
 // `reason` and `expected_version` keep the rules of the shared request schema; only the rows are form-specific.
 export const CancelFormSchema = RequestPurchaseOrderSchema.pick({ expected_version: true, reason: true }).required().extend({

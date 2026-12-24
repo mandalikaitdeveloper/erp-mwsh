@@ -350,6 +350,20 @@ describe("cancel command outcome", () => {
         expect(client.getQueryData(detailKey)).toEqual({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
     });
 
+    // F2-R2-F2 (BR11, FD05): the stale code itself proves that the PO changed; the stale marks do not wait for the GET.
+    test.each(["first send", "resend"] as const)("a 409 on the %s marks the other reads stale although the detail read fails", async (stage) => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockRejectedValue(new Error("offline"));
+        if (stage === "resend") cancel.mockRejectedValueOnce(lost());
+        cancel.mockRejectedValueOnce(rejection(409, "STALE_PURCHASE_ORDER_VERSION"));
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        if (stage === "resend") await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]);
+        await expect(result.current.outcome.takeConflictRefresh()).rejects.toThrow("offline");
+    });
+
     test("the conflict refresh of a 409 is handed over once, so the dialog reads it and never fetches again", async () => {
         seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
         detail.mockResolvedValue({ slug: "po-a", version: 4, items: itemsOf(0, 2) });

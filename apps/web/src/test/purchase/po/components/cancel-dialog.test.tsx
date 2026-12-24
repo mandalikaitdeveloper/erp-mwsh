@@ -296,6 +296,38 @@ describe("cancel room (T17, BR13, DC6)", () => {
         expect(screen.queryByText("Qty alokasi melebihi sisa WO #41 (1 ROLL)")).toBeNull();
     });
 
+    // F1-R2-F1 (BR7, BR9, RA3): the WO room bounds a partial cancel only. A close that fits the line bound sends the empty split.
+    test("a close with a bucket above its WO room is still a close and sends the empty split", async () => {
+        cancelMock.mockResolvedValue(ac8());
+        renderDialog(ac8());
+        reason();
+        type("Batal alokasi WO 41", "2");
+        expect(screen.queryByText(/Qty alokasi melebihi sisa WO/)).toBeNull();
+        expect(screen.getByRole("checkbox", { name: "Batalkan sisa" }).getAttribute("aria-checked")).toBe("true");
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 2, [], 0)] }]));
+    });
+
+    // F1-R2-F3 (BR9, DS-O04): a negative value is never part of a close; its input shows an Indonesian message.
+    test("a negative bucket keeps the close off, shows its message at the input, and sends nothing", async () => {
+        const two = (work_order_id: number) => ({ work_order_id, allocated_qty: 100, cancelled_qty: 0, active_qty: 100 });
+        const po = detailOf({
+            items: [line({ qty: 2, open: 2, allocations: [two(41), two(42)] })],
+            capacity: { "poi-a": { room_qty: 2, allocations: { "41": 1, "42": 1 } } },
+        });
+        cancelMock.mockResolvedValue(po);
+        renderDialog(po);
+        reason();
+        type("Batal alokasi WO 41", "1");
+        type("Batal alokasi WO 42", "-0.01");
+        type("Manual", "1.01");
+        expect(valueOf("Jumlah dibatalkan")).toBe("2");
+        expect(screen.getByText("Qty tidak boleh negatif")).toBeDefined();
+        expect(screen.getByRole("checkbox", { name: "Batalkan sisa" }).getAttribute("aria-checked")).toBe("false");
+        await saveAndSettle();
+        expect(cancelMock).not.toHaveBeenCalled();
+    });
+
     // F1-R1-F5 (DS-B01): the save action of the dialog is the success variant.
     test("the save action uses the success variant", () => {
         renderDialog(ac8());
@@ -442,6 +474,31 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         expect(within(sentLine()).getByText("WO #41 (12/2026) · dibatalkan 100 PCS · sisa 0 ROLL")).toBeDefined();
         expect(within(sentLine()).getByText("Open 1 ROLL")).toBeDefined();
         expect(within(sentLine()).getByLabelText("Manual")).toBeDefined();
+    });
+
+    // F1-R2-F2 (AC23, BR4, AC7 (2)): every allocation of the sent line shows its result, also a quantity rounded to 0.
+    test("AC23: Periksa Data shows an allocation whose cancelled quantity rounded to 0", async () => {
+        const seed = { qty: 3, unitName: "unit", itemUnitName: "KG", ratio: { n: "1", d: "300" } };
+        const before = detailOf({
+            items: [line({ ...seed, open: 3, allocations: [{ work_order_id: 41, allocated_qty: 0.01, cancelled_qty: 0, active_qty: 0.01 }] })],
+            capacity: { "poi-a": { room_qty: 3, allocations: { "41": 3 } } },
+        });
+        const reloaded = detailOf({
+            version: 4,
+            items: [line({ ...seed, open: 2, cancelled: 1, allocations: [{ work_order_id: 41, allocated_qty: 0.01, cancelled_qty: 0, active_qty: 0.01 }] })],
+            capacity: { "poi-a": { room_qty: 2, allocations: { "41": 2 } } },
+        });
+        cancelMock.mockRejectedValueOnce(lost());
+        detailMock.mockResolvedValue(reloaded);
+        renderDialog(before);
+        reason();
+        type("Batal alokasi WO 41", "1");
+        save();
+        await screen.findByText("Status penyimpanan belum pasti");
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        const sentLine = () => screen.getByText("SHR-10 · Sachet Shrink 10").closest("[data-cancel-line]") as HTMLElement;
+        expect(await within(sentLine()).findByText("Dibatalkan 1 unit")).toBeDefined();
+        expect(within(sentLine()).getByText("WO #41 (12/2026) · dibatalkan 0 KG · sisa 2 unit")).toBeDefined();
     });
 
     test("AC23: Periksa Data reloads the PO and keeps the uncertain state", async () => {

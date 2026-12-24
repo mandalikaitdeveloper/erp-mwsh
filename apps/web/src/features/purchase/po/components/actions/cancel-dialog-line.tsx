@@ -9,9 +9,9 @@ import {
     canCancelRemainder,
     cancelBuckets,
     cancelLineLimit,
-    decimalsMessage,
     lineCancelRoom,
-    rowHasValidDecimals,
+    quantityMessage,
+    rowHasValidQuantities,
     toCents,
     type CancelBucket,
     type CancelFormValues,
@@ -32,30 +32,37 @@ export function cancelLimitMessage(po: ResponsePurchaseOrderDTO, line: PurchaseO
     return limit.kind === "room" ? `Qty pembatalan melebihi sisa yang bisa dibatalkan (${bound})` : `Qty pembatalan melebihi Open (${bound})`;
 }
 
-/** The field message of one allocation bucket: more than two decimals, or above the room of its WO (BR3, BR9). */
-export function cancelBucketMessage(bucket: CancelBucket, value: number, unit: string): string | null {
-    const decimals = decimalsMessage(value);
-    if (decimals) return decimals;
+/** A row whose total is the whole open quantity is a close: it sends the empty split (BR9, RA3). */
+const isClose = (line: PurchaseOrderLine, row: CancelFormRow): boolean => toCents(row.cancel_qty) === toCents(line.open_qty);
+
+/**
+ * The field message of one allocation bucket: a value the form quantity schema refuses (below 0, over two decimals), or above
+ * the room of its WO. The WO room bounds a partial cancel only (BR7); a close does not send the bucket (BR9, RA3).
+ */
+export function cancelBucketMessage(bucket: CancelBucket, value: number, unit: string, close: boolean): string | null {
+    const invalid = quantityMessage(value);
+    if (invalid) return invalid;
+    if (close) return null;
     return toCents(value) > toCents(bucket.room) ? `Qty alokasi melebihi sisa WO #${bucket.work_order_id} (${formatQuantityWithUnit(bucket.room, unit)})` : null;
 }
 
 /** True when the row has a value that the dialog blocks: a total, a bucket, or the Manual value out of its bound. */
 export function cancelRowBlocked(po: ResponsePurchaseOrderDTO, line: PurchaseOrderLine, row: CancelFormRow): boolean {
     const unit = line.unit.name;
+    const close = isClose(line, row);
     return cancelLimitMessage(po, line, row.cancel_qty) !== null
-        || decimalsMessage(row.manual_cancel_qty) !== null
-        || cancelBuckets(po, line).some((bucket, index) => cancelBucketMessage(bucket, row.allocation_cancellations[index]?.cancel_qty ?? 0, unit) !== null);
+        || quantityMessage(row.manual_cancel_qty) !== null
+        || cancelBuckets(po, line).some((bucket, index) => cancelBucketMessage(bucket, row.allocation_cancellations[index]?.cancel_qty ?? 0, unit, close) !== null);
 }
 
 /** What the server saved for a line: its cancelled quantity, and per allocation the item-unit quantity and the room (AC23). */
 function CancelledSummary({ po, line }: { po: ResponsePurchaseOrderDTO; line: PurchaseOrderLine }) {
     const rooms = po.cancel_capacity?.[line.slug]?.allocations;
-    // A line that is still open lists only the allocations that were cancelled; the buckets below show the others.
-    const allocations = line.open_qty > 0 ? line.allocations.filter((allocation) => allocation.cancelled_qty > 0) : line.allocations;
+    // Every allocation shows its result from the newest detail, also a quantity that rounded to 0 (AC7 (2), BR4).
     return (
         <div className="mt-2 flex flex-col gap-1 text-xs text-muted-foreground">
             <p>Dibatalkan {formatQuantityWithUnit(line.cancelled_qty, line.unit.name)}</p>
-            {allocations.map((allocation) => {
+            {line.allocations.map((allocation) => {
                 const room = rooms?.[String(allocation.work_order_id)];
                 return (
                     <p key={allocation.work_order_id}>
@@ -87,7 +94,8 @@ export function CancelDialogLine({ po, line, index, row, control, saved, onRemai
     const remainder = canCancelRemainder(po, line);
     const buckets = cancelBuckets(po, line);
     const totalMessage = cancelLimitMessage(po, line, row.cancel_qty);
-    const manualMessage = decimalsMessage(row.manual_cancel_qty);
+    const manualMessage = quantityMessage(row.manual_cancel_qty);
+    const close = isClose(line, row);
     return (
         <div data-cancel-line={line.slug} className="rounded-md border border-border p-3">
             <p className="text-sm font-semibold">{[lineSku(line), lineItemName(line)].join(" · ")}</p>
@@ -101,7 +109,7 @@ export function CancelDialogLine({ po, line, index, row, control, saved, onRemai
                     {room !== null && (
                         <Label className="mt-2 flex items-center gap-2 text-xs">
                             <Checkbox
-                                checked={remainder && toCents(row.cancel_qty) === toCents(line.open_qty) && rowHasValidDecimals(row)}
+                                checked={remainder && close && rowHasValidQuantities(row)}
                                 disabled={!remainder}
                                 onCheckedChange={(checked) => onRemainder(checked === true)}
                             />
@@ -121,7 +129,7 @@ export function CancelDialogLine({ po, line, index, row, control, saved, onRemai
                             <p className="text-[10px] font-semibold uppercase text-muted-foreground">Alokasi Work Order (dibatalkan lebih dulu)</p>
                         )}
                         {buckets.map((bucket, bucketIndex) => {
-                            const message = cancelBucketMessage(bucket, row.allocation_cancellations[bucketIndex]?.cancel_qty ?? 0, unit);
+                            const message = cancelBucketMessage(bucket, row.allocation_cancellations[bucketIndex]?.cancel_qty ?? 0, unit, close);
                             return (
                                 <div key={bucket.work_order_id} className="max-w-56">
                                     <InputForm
