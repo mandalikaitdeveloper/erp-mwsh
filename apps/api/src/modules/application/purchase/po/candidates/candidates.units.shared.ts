@@ -4,16 +4,18 @@ import type { RequestUser } from "../../../../../types/index.js";
 import { approverKeysFor } from "../../../forecast/internal/sign-off/sign-off.approver.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import {
-  computeUnitStages, findLegacyWorkOrderIds, findWorkOrderIdsWithPoAllocation, unitKeyOf, unitsOfWorkOrders, type UnitStage, type UnitState,
+  computeRecommendationStates, findLegacyWorkOrderIds, findWorkOrderIdsWithPoAllocation, unitKeyOf, unitsOfWorkOrders, type RecommendationUnitState,
 } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
+import { resolveUnitFlows, type UnitFlowState } from "../../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
 import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
-import { MAX_CANDIDATES, findOpenWorkOrderIds } from "./candidates.open-work-orders.shared.js";
+import { MAX_CANDIDATES, findOpenWorkOrderIds, type CandidateBucket } from "./candidates.open-work-orders.shared.js";
 
 /**
- * Unit view of the candidates list and the approvers response (BR24, BR30). A Work Order is visible when its unit is
- * DIAJUKAN or DIRILIS, or when it is legacy. Everything else is hidden: the list drops it, and the approvers response
- * carries no name, signature, or approval for it. The unit entries (`units[]`) carry label, stage, and WO count for a
- * DRAFT unit, and the sign hints only for DIAJUKAN and DIRILIS.
+ * Unit view of the candidates list and the approvers response (BR24, BR30). Only the unfinished legacy units are read here
+ * (BR21, BR27): a Work Order of a unit of the new flow or of a finished legacy unit is never visible, and its unit has no
+ * entry. A Work Order is visible when its unit is DIAJUKAN or DIRILIS, or when it is legacy (BR30). Everything else is hidden:
+ * the list drops it, and the approvers response carries no name, signature, or approval for it. The unit entries (`units[]`)
+ * carry label, stage, and WO count for a DRAFT unit, and the sign hints only for DIAJUKAN and DIRILIS.
  */
 const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"] as const;
 const GROUP_LABEL = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" } as const;
@@ -42,14 +44,20 @@ const naturalKeyOf = (unit: SignOffUnit): string =>
 const canAct = (actor: RequestUser, unit: SignOffUnit): boolean =>
   actor.is_system || approverKeysFor(unit).some((key) => actor.perms.includes(key));
 
+/** Reads the state of units without a lock. A service passes the snapshot reader of the be-basis track (one read-only RepeatableRead transaction). */
+export type UnitStateReader = (units: readonly SignOffUnit[]) => Promise<Map<string, RecommendationUnitState>>;
+
 /**
- * Classifies the open Work Orders of a bucket: the visible ids, and one entry per unit that has an open Work Order.
+ * Classifies the open Work Orders of a bucket: the visible ids, and one entry per unfinished legacy unit that has an open Work
+ * Order (BR21, BR27). A Work Order of a unit of the new flow or of a finished legacy unit is never visible. A Work Order that
+ * is in no unit (an item with no planning group) stays in the old rules.
  * Batched: the number of queries does not depend on the number of units (D09).
  */
 export const classifyOpenWorkOrders = async (
   db: Prisma.TransactionClient,
   openIds: readonly number[],
   actor: RequestUser,
+  readStates: UnitStateReader = (units) => computeRecommendationStates(db, units),
 ): Promise<OpenWorkOrderUnits> => {
   if (openIds.length === 0) return { visibleIds: [], releasedIds: new Set(), units: [] };
   // Item Work Orders only (BR4): an old RM Work Order (`rm_id`) is not a candidate and cannot be allocated (S9a BR1).
@@ -62,19 +70,28 @@ export const classifyOpenWorkOrders = async (
   const legacy = await findLegacyWorkOrderIds(db, refs.map((ref) => ref.id));
   const distinct = new Map<string, SignOffUnit>();
   for (const unit of unitOfRef) if (unit) distinct.set(unitKeyOf(unit), unit);
-  const states = await computeUnitStages(db, [...distinct.values()]);
-  const stageByKey = new Map<string, UnitStage>([...states].map(([key, state]) => [key, state.stage]));
+  const allStates = distinct.size === 0 ? new Map<string, RecommendationUnitState>() : await readStates([...distinct.values()]);
+  // BR21, BR27: only an unfinished legacy unit is read here. The closing guard reads the allocations of the legacy units in one query.
+  const legacyUnits = [...distinct.values()].filter((unit) => allStates.get(unitKeyOf(unit))?.flow === "LEGACY");
+  const flows = legacyUnits.length === 0 ? new Map<string, UnitFlowState>() : await resolveUnitFlows(db, legacyUnits);
+  const states = new Map([...allStates].filter(([key, state]) => state.flow === "LEGACY" && flows.get(key)?.finished === false));
 
   const visible = new Set<number>();
   const releasedIds = new Set<number>();
   refs.forEach((ref, index) => {
     const unit = unitOfRef[index];
-    const stage = unit ? stageByKey.get(unitKeyOf(unit)) ?? "DRAFT" : "DRAFT";
+    const state = unit ? allStates.get(unitKeyOf(unit)) : undefined;
+    // A unit of the new flow or a finished legacy unit gives no row.
+    if (unit && !states.has(unitKeyOf(unit))) return;
+    const stage = state?.stage ?? "DRAFT";
     if (legacy.has(ref.id) || stage !== "DRAFT") visible.add(ref.id);
     if (legacy.has(ref.id) || stage === "DIRILIS") releasedIds.add(ref.id);
   });
 
-  const projectionIds = [...distinct.values()].flatMap((unit) => (unit.scope === "PRODEV" ? [unit.projectionId] : []));
+  const projectionIds = [...states.keys()].flatMap((key) => {
+    const unit = distinct.get(key);
+    return unit?.scope === "PRODEV" ? [unit.projectionId] : [];
+  });
   const labels = await loadProdevProjectionLabels(db, projectionIds);
   const prodevNames = new Map([...labels].map(([id, label]) => [id, label.name]));
 
@@ -85,8 +102,8 @@ export const classifyOpenWorkOrders = async (
   );
   const allocated = await findWorkOrderIdsWithPoAllocation(db, [...states.values()].filter((state) => state.stage === "DIRILIS").flatMap((state) => state.workOrderIds));
 
-  const units = [...distinct].map(([key, unit]): ResponseApproversUnitDTO => {
-    const state = states.get(key) as UnitState;
+  const units = [...states].map(([key, state]): ResponseApproversUnitDTO => {
+    const unit = distinct.get(key) as SignOffUnit;
     const base = { kind: unit.scope, key: naturalKeyOf(unit), label: labelOf(unit, prodevNames), wo_count: state.workOrderIds.length };
     if (state.stage === "DRAFT") return { ...base, stage: "DRAFT" };
     const approvedCount = state.workOrderIds.filter((id) => approved.has(id)).length;
@@ -112,22 +129,24 @@ const MAX_PAGES = 20;
  * The open Work Orders of a bucket after the BR24 filter, capped at MAX_CANDIDATES visible ids (D10). The open ids are read
  * in pages of MAX_CANDIDATES in list order, and each page is classified in a batch, until the visible cap, the end, or
  * MAX_PAGES. So hidden Work Orders of DRAFT units never push a released or legacy Work Order past the cap. `units` holds
- * every unit seen in the scanned pages. The loop is per page, never per row.
+ * every unfinished legacy unit seen in the scanned pages. The loop is per page, never per row. `excludeIds` are Work Orders that
+ * another read already owns (the totals of the new flow), so they never take a page of this scan.
  */
 export const findVisibleOpenWorkOrders = async (
   db: Prisma.TransactionClient,
-  bucket: { isFragrance: boolean; source: "LOCAL" | "IMPORT" | null },
+  bucket: CandidateBucket,
   month: number,
   year: number,
   actor: RequestUser,
+  options: { readStates?: UnitStateReader; excludeIds?: readonly number[] } = {},
 ): Promise<OpenWorkOrderUnits> => {
   const visibleIds: number[] = [];
   const releasedIds = new Set<number>();
   const units = new Map<string, ResponseApproversUnitDTO>();
   for (let page = 0; page < MAX_PAGES && visibleIds.length < MAX_CANDIDATES; page += 1) {
-    const open = await findOpenWorkOrderIds(db, bucket, month, year, page * MAX_CANDIDATES);
+    const open = await findOpenWorkOrderIds(db, bucket, month, year, page * MAX_CANDIDATES, options.excludeIds);
     if (open.length === 0) break;
-    const classified = await classifyOpenWorkOrders(db, open.map((row) => row.id), actor);
+    const classified = await classifyOpenWorkOrders(db, open.map((row) => row.id), actor, options.readStates);
     visibleIds.push(...classified.visibleIds.slice(0, MAX_CANDIDATES - visibleIds.length));
     for (const id of classified.releasedIds) releasedIds.add(id);
     for (const unit of classified.units) units.set(unit.key, unit);

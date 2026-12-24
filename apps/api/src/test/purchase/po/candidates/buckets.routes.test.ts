@@ -11,6 +11,7 @@ import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { poItemFixture } from "../po-item.fixture.js";
 
 // S4-1 (T12): the candidate routes on item Work Orders. The paths take `:item_id` (BR4, BR18); the items of this file have
@@ -74,14 +75,16 @@ const clean = async () => {
   await fixture.cleanup();
 };
 beforeAll(async () => {
-  fragranceToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read"], is_system: false, email: actor });
-  generalToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:import:read"], is_system: false, email: actor });
+  // T48 (AC28b): `GET candidates/<category>` needs a candidate key of the category or a forecast key; the read key alone is 403.
+  // These list tokens hold the read key and the candidate-approve key of their categories, as a legacy Purchase reader does.
+  fragranceToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:candidate-approve"], is_system: false, email: actor });
+  generalToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:import:read", "purchase:po:local:candidate-approve", "purchase:po:import:candidate-approve"], is_system: false, email: actor });
   emptyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: actor });
   fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: actor });
-  fragranceReadOnlyToken = fragranceToken;
+  fragranceReadOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read"], is_system: false, email: actor });
   fragranceCreateOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:write"], is_system: false, email: actor });
-  localToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: actor });
-  importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read"], is_system: false, email: actor });
+  localToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:candidate-approve"], is_system: false, email: actor });
+  importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read", "purchase:po:import:candidate-approve"], is_system: false, email: actor });
   localCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write"], is_system: false, email: actor });
   importCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read", "purchase:po:import:write"], is_system: false, email: actor });
 });
@@ -473,6 +476,8 @@ describe("fragrance candidate scoped workflow", () => {
     expect(response.status).toBe(201);
   });
 });
+// T48: the totals read answers 503 before the release (N9).
+useApprovalRelease();
 beforeEach(async () => {
   await clean();
   const workOrderIds: number[] = [];
@@ -524,7 +529,11 @@ describe("candidate bucket permissions", () => {
     await prisma.pOWorkOrderAllocation.create({
       data: { work_order_id: workOrder.id, po_item_id: `${prefix}candidate-visibility-item`, allocated_qty: workOrder.quantity, created_by: actor },
     });
-    const workOrderResponse = await app.request(path, { headers: auth(fragranceToken) });
+    // T48 (AC28d): the allocation finishes the only legacy unit of the category, so the candidate key gets 403 and a forecast key
+    // reads the list, where the fully allocated legacy Work Order keeps its old drop.
+    expect((await app.request(path, { headers: auth(fragranceToken) })).status).toBe(403);
+    const forecastToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:submit"], is_system: false, email: actor });
+    const workOrderResponse = await app.request(path, { headers: auth(forecastToken) });
     expect(workOrderResponse.status).toBe(200);
     expect(BucketEnvelopeSchema.parse(await workOrderResponse.json()).data.map((row) => row.item?.id)).not.toContain(ITEM_ID.fragrance);
   });
@@ -564,10 +573,11 @@ describe("candidate bucket permissions", () => {
     expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(fragranceToken) })).status).toBe(403);
   });
   test("each category read key is isolated from both other candidate buckets", async () => {
-    expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(localToken) })).status).toBe(200);
+    // The period of the fixture: a category with no unfinished legacy unit answers 403 to a candidate key (AC28d).
+    expect((await app.request("/api/app/purchase/po/candidates/general/local?month=8&year=2026", { headers: auth(localToken) })).status).toBe(200);
     expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(localToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(localToken) })).status).toBe(403);
-    expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(importToken) })).status).toBe(200);
+    expect((await app.request("/api/app/purchase/po/candidates/general/import?month=8&year=2026", { headers: auth(importToken) })).status).toBe(200);
     expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(importToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(importToken) })).status).toBe(403);
   });

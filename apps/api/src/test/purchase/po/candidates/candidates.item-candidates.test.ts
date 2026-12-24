@@ -9,6 +9,7 @@ import { approveWorkOrdersBulk, listCandidates } from "../../../../modules/appli
 import { PO_ITEM_ACTOR, poItemFixture } from "../po-item.fixture.js";
 import { cleanupSignOff, cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupLegacyWorkOrders, seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 // S4-1 plan T12 (BR4, BR5, BR10, BR18; AC5, AC6, AC10, AB3): Kandidat WO reads item Work Orders and names the item
@@ -49,6 +50,8 @@ beforeAll(async () => {
   readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: PO_ITEM_ACTOR });
 });
 afterAll(async () => { setSystemTime(); await cleanup(); });
+// T48: the totals read answers 503 before the release (N9). Every test of this file reads a released state.
+useApprovalRelease();
 beforeEach(async () => {
   setSystemTime(NOW);
   await cleanup();
