@@ -89,9 +89,13 @@ describe("20261123170808_recommendation_sign_off", () => {
           AND conname LIKE ANY (ARRAY['recommendation_sign_offs_%', 'rm_work_orders_approval_%'])
         ORDER BY conname`,
     );
+    // Recommendation approval migration B adds the end note, empty confirmation, and maker link CHECKs.
     expect(rows.map((row) => row.conname)).toEqual([
+      "recommendation_sign_offs_empty_confirmation_check",
       "recommendation_sign_offs_end_check",
+      "recommendation_sign_offs_end_note_check",
       "recommendation_sign_offs_end_reason_role_check",
+      "recommendation_sign_offs_maker_link_check",
       "recommendation_sign_offs_month_check",
       "recommendation_sign_offs_scope_shape_check",
       "recommendation_sign_offs_year_check",

@@ -7,7 +7,7 @@ import { cleanupProdev, createRmItem } from "../../../prodev/prodev.fixtures.js"
 import { seedProjection } from "../../../prodev/prodev.seed.js";
 import { cleanupLegacyWorkOrders, seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
 import {
-  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, releaseUnitsOf, submitUnitsOf, cleanupUnitFixtures, type SignerFixture,
+  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, markLegacyUnitsOf, releaseUnitsOf, submitUnitsOf, cleanupUnitFixtures, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupActivity, dataOf, getJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 
@@ -49,6 +49,8 @@ async function ffoWorkOrder(options: { approver?: SignerFixture } = {}) {
   counter += 1;
   const item = await createItemRm(`UI${counter}`, "FFO");
   const wo = await createWorkOrder(item.id, 100);
+  // The old stages answer a legacy unit only (recommendation approval BR20, T10): also the DRAFT unit without a sign-off.
+  await markLegacyUnitsOf([wo.id]);
   const listed = options.approver ? await approve(wo.id, options.approver) : wo;
   return Object.assign(listed, { itemWorkOrderId: listed.id });
 }

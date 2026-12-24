@@ -12,6 +12,7 @@ import { addToDraft } from "../../../modules/application/purchase/po/candidates/
 import type { RequestUser } from "../../../types/index.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -45,6 +46,11 @@ async function seedUnit(approver: Awaited<ReturnType<typeof createSigner>>, appr
 }
 
 describe("stage (BR21, A8)", () => {
+  // The old stages DRAFT, DIAJUKAN, DIRILIS answer a legacy unit only (recommendation approval BR20, T10).
+  beforeEach(async () => {
+    await markLegacyUnits([FFO]);
+  });
+
   test("DRAFT without a maker row, DIAJUKAN after the maker sign, DIRILIS after the approver sign", async () => {
     const maker = await createSigner("MakerA", { signature: true });
     const approver = await createSigner("ApproverC", { signature: true });
