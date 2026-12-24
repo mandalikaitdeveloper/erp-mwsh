@@ -742,6 +742,8 @@ and no later `APPROVED` row blocks T23.
 | fix | T22 r4 | claude:sonnet-5-5 (Orca worker ctx_29c75311595e, dispatch ctx_afe2e3a9d98a) | `53f9c3d4df` → `771e820f04`, `b22fbe6e4e` | full web `test:logic`; full web `test:ui`; web typecheck; web `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | 3 of 3 fixed; owner guard opt-in (`ownerGuard`, Recommendation signed commands only), a regression test for a non-opt-in caller; RED 12 fail → GREEN 7510 logic and 6497 UI tests; security PASS (71 files) |
 | review-CODE | T22 r5 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `b22fbe6e4e` | `codex exec -s read-only` | 0 | REVISE (1 medium: an unmount refusal reads as an access error, so the replacement dialog cannot resend); record `docs/reviews/2026-12-24-recommendation-approval-code-fe-basis-r5.md` |
 | fix | T22 r5 | claude:sonnet-5-5 (Orca worker ctx_29c75311595e, dispatch ctx_625ba2aab2e4) | `b22fbe6e4e` → `e1285e5026` | full web `test:logic`; full web `test:ui`; web typecheck; web `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | R5-F1 fixed inside the `ownerGuard` opt-in; RED 5 → GREEN 7515 logic and 6497 UI tests; one earlier UI run had 6 timeouts in three QC files (pass alone and on the full rerun: a load flake to check at O7); security PASS (71 files) |
+| review-CODE | T22 r6 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `e1285e5026` | `codex exec -s read-only` | 0 | APPROVED (no finding); record `docs/reviews/2026-12-24-recommendation-approval-code-fe-basis-r6.md` |
+| hand-off | T22 | orchestrator (FE track settled) | `e1285e5026` | – | – | fe-basis READY, not merged; the reviewed head SHA for T23 is `e1285e5026` (LF1) |
 
 ### Ledger — be-core
 
