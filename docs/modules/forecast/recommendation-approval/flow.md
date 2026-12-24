@@ -513,12 +513,32 @@ this branch (Q40, BR29, D9). The change has eight parts:
    before any write. A negative value (old data) counts as 0, so a cancel charged to the allocations still works. No
    stored value changes; the rehearsal on a production dump counts and lists these lines.
 8. **The close (Q-R23a).** A cancel whose `cancel_qty` takes the whole open remainder of the line closes the line. The
-   server splits it across the allocations by the exact conversion of part 2, allocation first in the order of the PO
-   response, without the rounded bound `active_line_qty`, and the sent split must still add up to `cancel_qty`
-   (part 3). So a line can always be closed. Example: a line of 0.02 unit at 3/2 kg per unit with three allocations of
-   0.01 kg has `active_line_qty` 0 on each; the close of 0.02 unit cancels each allocation to its `allocated_qty`. A
-   partial cancel of 0.01 unit on the same line is refused: in an allocation bucket by part 2 (exact 0.015 kg > 0.01 kg),
-   in the manual bucket by part 7 (manual part 0).
+   server splits it across the allocations by the exact conversion of part 2, allocation first, without the rounded
+   bound `active_line_qty`. So a line can always be closed.
+   - **Order.** The stable allocation order is `created_at`, then `id`. The PO read (`resolveDetail`) and the cancel
+     (`cancelPurchaseOrder`) both read the allocations in this order, so a partial cancel and a close charge the same
+     WO first.
+   - **Payload.** The request may send an empty split (`allocation_cancellations: []`, `manual_cancel_qty: 0`), and
+     the server derives the split. A non-empty split must still add up to `cancel_qty` (part 3). The web dialog sends
+     the empty split for a close, never the whole close on the manual bucket. It keeps zero buckets in the form and
+     leaves each zero allocation entry out of the body, so the schema minimum of 0.01 per entry stays.
+   - **Storage.** The allocation part is the exact line remainder of the allocations, rounded half up to 2 decimals
+     and at most `cancel_qty`; the manual part takes the rest. Each closed allocation stores
+     `cancelled_qty = allocated_qty`, so its `active_qty` and `active_line_qty` are 0. Its `cancelled_line_qty` adds its
+     share of the allocation part at 2 decimals: the largest-remainder method over the exact line remainders, ties in
+     the stable order, so the shares add up exactly to the allocation part. For a closed allocation `cancelled_qty` is
+     not derived from `cancelled_line_qty`, and the bound of part 2 applies to a partial cancel only.
+   - **Readers.** No reader derives `cancelled_qty` of a closed allocation again from `cancelled_line_qty`.
+     `active_line_qty` (part 4) gives 0, because the share is at least `floor2` of the exact remainder. The manual
+     part of part 7 reads the sum of `cancelled_line_qty`, which grows by the allocation part. The amend cut reads the
+     larger of the stored `cancelled_qty` and the rounded-up exact cancel, so a closed allocation takes no cut. Migration
+     C and the rehearsal run on data from before the first close.
+
+   Example: a line of 0.02 unit at 3/2 kg per unit with three allocations of 0.01 kg has `active_line_qty` 0 on each.
+   The close of 0.02 unit stores `cancelled_qty` 0.01 kg on each allocation and `cancelled_line_qty` 0.01, 0.01, 0.00
+   unit in the stable order (each exact remainder is 0.00666…). A partial cancel of 0.01 unit on the same line is
+   refused: in an allocation bucket by part 2 (exact 0.015 kg > 0.01 kg), in the manual bucket by part 7 (manual
+   part 0).
 
 Example 1: an allocation of 200 PCS on a line of 2 ROLL, ratio 100 PCS per ROLL. A cancel of 1 ROLL stores
 `cancelled_line_qty` 1 and `cancelled_qty` 100 PCS, and a second cancel of 1 ROLL stores 2 and 200 PCS (AC23f). The old
