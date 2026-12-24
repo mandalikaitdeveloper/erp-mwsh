@@ -717,3 +717,4 @@ Lesson ids on staging differ from main for these lessons:
 | L653 | 2026-12-22 | frontend | In a shared field component, build the error id with React.useId, never from the field name. | useId, aria-describedby, error-id, DatePickerForm, duplicate-id, a11y, form | active |
 | L654 | 2026-12-22 | frontend | In a UI test, wait until a SelectForm with loading options is enabled before you click it. | flaky, SelectForm, isLoading, disabled, combobox, findByRole, waitFor, CI, vitest | active |
 | L655 | 2026-12-23 | tooling | Before a cli Codex review from an Orca session, set CODEX_HOME to the account the user chose, and print it. | codex, codex_home, account, quota, usage-limit, orca, cli, reviewer | active |
+| L656 | 2026-12-24 | backend | After the row lock, compare each request id with the unit-lock ids. A new id answers 409 STALE. | lock set, unlocked read, row lock, gate, stale, STALE_RM_WORK_ORDER, D14, race, read then lock, visible | active |

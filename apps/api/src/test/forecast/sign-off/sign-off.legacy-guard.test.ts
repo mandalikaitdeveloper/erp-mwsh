@@ -18,8 +18,9 @@ import { cleanupRecommendationFlow, createFlowWorkOrder } from "./recommendation
 
 // T13 (be-basis): the legacy closing guard of the four old sign-off functions (README BR20, BR27, AC27c, AC45;
 // flow.md → Cutover, Legacy closing). A unit without a legacy row is a new-flow unit: 409 RECOMMENDATION_FLOW_UNIT. A legacy
-// unit is finished when every WO has sum(allocated − cancelled) equal to its quantity (a WO of quantity 0 and a unit without
-// a WO count as finished): 409 RECOMMENDATION_LEGACY_CLOSED. Only an unfinished legacy unit reaches the old checks.
+// unit is finished when every WO has sum(allocated − cancelled) at least equal to its quantity (an over-allocation counts as
+// full; a WO of quantity 0 and a unit without a WO count as finished): 409 RECOMMENDATION_LEGACY_CLOSED. Only an unfinished
+// legacy unit reaches the old checks.
 // The General units of this file are in 2049, far from the periods of the other files.
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -181,6 +182,17 @@ describe("resolveUnitFlows: the finished rule (BR27)", () => {
     expect((await resolveUnitFlows(prisma, [seeded.unit])).get(unitKeyOf(seeded.unit))).toEqual({ flow: "LEGACY", finished: true });
   });
 
+  test("B2-R1-F2: Given a net allocation above the WO quantity (12 of 10), then the legacy unit is finished and the old maker sign answers 409 RECOMMENDATION_LEGACY_CLOSED", async () => {
+    const people = await signers();
+    const seeded = await seedUnit("DISCONTINUE");
+    await markLegacyUnits([seeded.unit]);
+    await allocate(seeded, 12);
+
+    expect((await resolveUnitFlows(prisma, [seeded.unit])).get(unitKeyOf(seeded.unit))).toEqual({ flow: "LEGACY", finished: true });
+    await expect(makerSign(seeded.unit, people)).rejects.toMatchObject(LEGACY_CLOSED);
+    expect(await activeRows(seeded.unit)).toHaveLength(0);
+  });
+
   test("Given an allocation that is fully cancelled, then the quantity is open again and the unit is not finished", async () => {
     const seeded = await seedUnit("DISCONTINUE");
     await markLegacyUnits([seeded.unit]);
@@ -297,5 +309,45 @@ describe("routes through app.request() (AC45, AC27c)", () => {
       expect(closed.status).toBe(409);
       expect(await codeOf(closed)).toBe("RECOMMENDATION_LEGACY_CLOSED");
     });
+  }
+
+  // B2-R1-F6 (api.md:327): the three-unit matrix (new flow, finished legacy, open legacy) runs through every other old route.
+  const APPROVER_PERMS = [PERMISSIONS.purchase.fragranceCandidateApprove, PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.importCandidateApprove];
+  type OtherRoute = { name: string; suffix: string; actor: "maker" | "approver"; prepare: (unit: SignOffUnit, people: Signers) => Promise<void>; status: number; revoke: boolean };
+  const OTHER_ROUTES: OtherRoute[] = [
+    { name: "maker revoke", suffix: "/revoke", actor: "maker", prepare: makerSign, status: 200, revoke: true },
+    { name: "approver sign", suffix: "/approver", actor: "approver", prepare: makerSign, status: 201, revoke: false },
+    {
+      name: "approver revoke", suffix: "/approver/revoke", actor: "approver", status: 200, revoke: true,
+      prepare: async (unit, people) => { await makerSign(unit, people); await approverSign(unit, people); },
+    },
+  ];
+  for (const route of ROUTES) {
+    for (const other of OTHER_ROUTES) {
+      test(`${route.scope} ${other.name}: 409 RECOMMENDATION_FLOW_UNIT for a new-flow unit, ${other.status} for an unfinished legacy unit, 409 RECOMMENDATION_LEGACY_CLOSED for a finished one`, async () => {
+        const people = await signers();
+        const token = other.actor === "maker" ? await tokenFor(people.maker, route.perms) : await tokenFor(people.approver, APPROVER_PERMS);
+        const seeded = await seedUnit(route.scope);
+        const url = `${route.path(seeded.unit)}${other.suffix}`;
+        // A sign body carries the fingerprint, which changes when the unit gets its legacy row: read it before each call.
+        const bodyOf = async () => (other.revoke ? route.body(seeded.unit) : { ...route.body(seeded.unit), fingerprint: await fingerprint(seeded.unit) });
+
+        const flowUnit = await postJson(url, await bodyOf(), token);
+        expect(flowUnit.status).toBe(409);
+        expect(await codeOf(flowUnit)).toBe("RECOMMENDATION_FLOW_UNIT");
+        expect(await activeRows(seeded.unit)).toHaveLength(0);
+
+        await markLegacyUnits([seeded.unit]);
+        await other.prepare(seeded.unit, people);
+        expect((await postJson(url, await bodyOf(), token)).status).toBe(other.status);
+
+        const before = (await activeRows(seeded.unit)).map((row) => row.id);
+        await allocate(seeded, 10);
+        const closed = await postJson(url, await bodyOf(), token);
+        expect(closed.status).toBe(409);
+        expect(await codeOf(closed)).toBe("RECOMMENDATION_LEGACY_CLOSED");
+        expect((await activeRows(seeded.unit)).map((row) => row.id)).toEqual(before);
+      });
+    }
   }
 });

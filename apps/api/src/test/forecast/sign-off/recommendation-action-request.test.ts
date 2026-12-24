@@ -2,11 +2,12 @@ import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { ValidationError } from "../../../lib/errors.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../lib/locks.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { computeRecommendationState, lockUnits, unitKeyOf } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import {
-  actionRequestKey, recommendationActionRequests, runRecommendationAction, type ActionRequestKey,
+  actionRequestKey, recommendationActionRequests, runRecommendationAction, type ActionRequestKey, type RecommendationActionOutcome,
 } from "../../../modules/application/forecast/internal/sign-off/recommendation-action-request.shared.js";
 import { holdLock, waitForLockWaiters, waitUntil } from "../../fixtures/race.js";
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
@@ -83,14 +84,20 @@ describe("check order (flow.md → Replay and idempotency)", () => {
     expect(runs).toBe(0);
   });
 
-  test("Given an upper-case key, then the lookup, the stored row, and a lower-case resend use one form (L469)", async () => {
+  test("Given an upper-case key, then the helper lower-cases it once, and the lookup, the stored row, and a lower-case resend use one form (L469)", async () => {
     const unit = discontinueUnit(3, YEAR);
-    const idempotencyKey = randomUUID();
+    // A fixed key with capitals. The uuid column accepts both cases, so the helper value is asserted before any database access (B2-R1-F4).
+    const upperKey = "8B3C1D2E-0F6A-4B7C-9D8E-1A2B3C4D5E6F";
+    const lowerKey = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
+    const upperRequest = keyFor(ACTOR_A, upperKey, [unit]);
+    expect(upperRequest.key).toBe(lowerKey);
+    expect(keyFor(ACTOR_A, lowerKey, [unit]).key).toBe(lowerKey);
 
-    await action(keyFor(ACTOR_A, idempotencyKey.toUpperCase(), [unit]), [unit], (tx) => writeMarker(tx, unit, "upper"));
-    const again = await action(keyFor(ACTOR_A, idempotencyKey, [unit]), [unit], (tx) => writeMarker(tx, unit, "lower"));
+    await action(upperRequest, [unit], (tx) => writeMarker(tx, unit, "upper"));
+    const again = await action(keyFor(ACTOR_A, lowerKey, [unit]), [unit], (tx) => writeMarker(tx, unit, "lower"));
 
     expect(again).toMatchObject({ replayed: true, result: { marker: "upper" } });
+    expect((await keyRows(upperRequest)).map((row) => row.idempotency_key)).toEqual([lowerKey]);
   });
 
   test("Given a run that fails, then no key row is stored and its writes roll back; the same key runs again", async () => {
@@ -225,8 +232,15 @@ describe("key again under the locks (check 4) and the P2002 read-back (L393)", (
     release.open();
     const outcomes = await Promise.all([a, b]);
 
+    const winner = outcomes.find((outcome) => !outcome.replayed) as RecommendationActionOutcome<Result>;
+    const replay = outcomes.find((outcome) => outcome.replayed) as RecommendationActionOutcome<Result>;
+    const rows = await keyRows(key);
+
     expect(outcomes.map((outcome) => outcome.replayed).sort()).toEqual([false, true]);
-    expect(await keyRows(key)).toHaveLength(1);
+    // The two runs return different `unit` values: the replay must equal the winner result and the stored JSON (B2-R1-F5).
+    expect(replay.result).toEqual(winner.result);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.result).toEqual(winner.result);
     expect((await markerRows(unitA)).length + (await markerRows(unitB)).length).toBe(1);
   });
 });
@@ -305,6 +319,48 @@ describe("EMPTY_ENDED recovery under the locks (S1-F5, AC16l)", () => {
     expect(ended).toEqual([e1!.id]);
     expect(seen).toEqual([{ stage: "DRAFT", lifecycleId: e1!.id, latestEnd: "EMPTY_ENDED" }]);
     expect(await prisma.recommendationSignOff.findUniqueOrThrow({ where: { id: e1!.id } })).toMatchObject({ end_reason: "EMPTY_ENDED", ended_by: ACTOR_A.email });
+  });
+
+  test("B2-R1-F1: Given a stale empty confirmation and a WO bound that fails, then 422 and no EMPTY_ENDED row is written (check 4 before the recovery)", async () => {
+    const unit = discontinueUnit(6, YEAR + 1);
+    const { approver: e1 } = await setRecommendationStage(unit, "CONFIRMED_EMPTY");
+    await createWorkOrder((await createItemRm("T12BD", "NONE")).id, 5, { source: "DISCONTINUE", period: periodOf(unit) });
+    const key = keyFor(ACTOR_A, randomUUID(), [unit]);
+    let runs = 0;
+    let boundCalls = 0;
+
+    await expect(runRecommendationAction(prisma, {
+      request: key,
+      lock: { units: [unit], supplierCategory: false, actorEmail: ACTOR_A.email },
+      parse,
+      // The bound of a request of several units (flow.md check 4); the stand-in refuses with the code of AC54b.
+      assertBound: async () => { boundCalls += 1; throw new ValidationError("Terlalu banyak Work Order", undefined, 422, "RECOMMENDATION_BATCH_TOO_LARGE"); },
+      run: async () => { runs += 1; return { unit: unitKeyOf(unit), marker: "never" }; },
+    })).rejects.toMatchObject({ statusCode: 422, code: "RECOMMENDATION_BATCH_TOO_LARGE" });
+
+    expect(boundCalls).toBe(1);
+    expect(runs).toBe(0);
+    expect((await prisma.recommendationSignOff.findUniqueOrThrow({ where: { id: e1!.id } })).ended_at).toBeNull();
+    expect(await prisma.recommendationSignOff.count({ where: { scope: unit.scope, month: unit.month, year: unit.year, end_reason: "EMPTY_ENDED" } })).toBe(0);
+    expect(await keyRows(key)).toHaveLength(0);
+  });
+
+  test("B2-R1-F1: Given a stored key, then the replay answers before the bound runs (check 1 before check 4)", async () => {
+    const unit = discontinueUnit(7, YEAR + 1);
+    const key = keyFor(ACTOR_A, randomUUID(), [unit]);
+    await action(key, [unit], async () => ({ unit: unitKeyOf(unit), marker: "stored" }));
+    let boundCalls = 0;
+
+    const again = await runRecommendationAction(prisma, {
+      request: key,
+      lock: { units: [unit], supplierCategory: false, actorEmail: ACTOR_A.email },
+      parse,
+      assertBound: async () => { boundCalls += 1; throw new ValidationError("Terlalu banyak Work Order", undefined, 422, "RECOMMENDATION_BATCH_TOO_LARGE"); },
+      run: async () => ({ unit: unitKeyOf(unit), marker: "again" }),
+    });
+
+    expect(again).toMatchObject({ replayed: true, result: { marker: "stored" } });
+    expect(boundCalls).toBe(0);
   });
 
   test("Given a replay of a stored key, then the recovery does not run (a replay writes nothing)", async () => {

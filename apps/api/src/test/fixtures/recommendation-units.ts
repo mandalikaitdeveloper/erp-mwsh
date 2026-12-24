@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { POWorkOrderAllocation, RecommendationSignOff } from "@prisma/client";
 import prisma from "../../config/prisma.js";
+import { computeRecommendationState } from "../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { loadUnitContent, type SignOffUnit } from "../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 
 // Unit fixtures of the recommendation approval tracks (T10). Every helper writes direct rows, never through an endpoint.
@@ -32,21 +33,24 @@ export async function deleteSignOffRows(where: Prisma.RecommendationSignOffWhere
 
 // --- Legacy units ---
 
-const legacyUnits = new Map<string, SignOffUnit>();
+const legacyUnitIds = new Set<string>();
 
-/** Marks the units as legacy (one row per unit; a repeat adds nothing). */
+/**
+ * Marks the units as legacy (one row per unit; a repeat adds nothing). It records the ids of the rows it created, never
+ * a row that existed before the call (B1-R1-F6).
+ */
 export async function markLegacyUnits(units: SignOffUnit[]): Promise<void> {
   if (units.length === 0) return;
-  await prisma.recommendationLegacyUnit.createMany({ data: units.map(unitShape), skipDuplicates: true });
-  for (const unit of units) legacyUnits.set(JSON.stringify(unitShape(unit)), unit);
+  const created = await prisma.recommendationLegacyUnit.createManyAndReturn({ data: units.map(unitShape), skipDuplicates: true, select: { id: true } });
+  for (const row of created) legacyUnitIds.add(row.id);
 }
 
-/** Deletes the legacy rows that `markLegacyUnits` wrote. A PRODEV row restricts its Projection: run it before the Projection delete. */
+/** Deletes the legacy rows that `markLegacyUnits` created. A PRODEV row restricts its Projection: run it before the Projection delete. */
 export async function cleanupLegacyUnits(): Promise<void> {
-  const units = [...legacyUnits.values()];
-  legacyUnits.clear();
-  if (units.length === 0) return;
-  await prisma.recommendationLegacyUnit.deleteMany({ where: { OR: units.map(unitShape) } });
+  const ids = [...legacyUnitIds];
+  legacyUnitIds.clear();
+  if (ids.length === 0) return;
+  await prisma.recommendationLegacyUnit.deleteMany({ where: { id: { in: ids } } });
 }
 
 // --- Stages of a new-flow unit ---
@@ -77,19 +81,44 @@ const STAGE_APPROVER: StageSigner = { accountId: "recommendation-stage-approver"
 const stageSignOffIds = new Set<string>();
 const stageAllocationIds = new Set<string>();
 
+/** The ids of the WOs of the unit with a quantity above 0 (the WOs that a submit locks and an approve signs). */
+async function positiveWorkOrderIds(unit: SignOffUnit): Promise<number[]> {
+  const { workOrderIds } = await loadUnitContent(prisma, unit);
+  const rows = await prisma.rMWorkOrder.findMany({ where: { id: { in: workOrderIds }, quantity: { gt: 0 } }, select: { id: true } });
+  return rows.map((row) => row.id);
+}
+
 /**
  * Puts a unit of the new flow in a stage (flow.md → Stage computation). It deletes the legacy row of the unit, ends its
- * active rows with REVOKED, then writes the rows of the stage. DRAFT writes nothing more.
+ * active rows with REVOKED, then writes the rows of the stage. It builds reachable states only (B1-R1-F3, B1-R1-F5):
+ * - WAITING_APPROVAL and APPROVED need a WO above 0 in the unit (a submit of an empty unit is not possible). APPROVED sets
+ *   the status and the approval snapshot of every positive WO; a WO of quantity 0 stays DRAFT.
+ * - DRAFT needs a unit whose actual stage is DRAFT after the call: a unit whose latest row ended with REJECTED or REVISED
+ *   reads REVISION_REQUIRED, so the fixture refuses it.
  */
 export async function setRecommendationStage(unit: SignOffUnit, stage: RecommendationStage, options: StageOptions = {}): Promise<StageResult> {
   const shape = unitShape(unit);
   if (stage === "REVISION_REQUIRED" && !options.allocations?.length) throw new Error("REVISION_REQUIRED needs at least one allocation");
+  const positiveIds = stage === "WAITING_APPROVAL" || stage === "APPROVED" ? await positiveWorkOrderIds(unit) : [];
+  if ((stage === "WAITING_APPROVAL" || stage === "APPROVED") && positiveIds.length === 0) {
+    throw new Error(`${stage} needs a WO above 0 in the unit (a submit of a unit without one is not reachable)`);
+  }
   await prisma.recommendationLegacyUnit.deleteMany({ where: shape });
   await prisma.recommendationSignOff.updateMany({
     where: { ...shape, ended_at: null },
     data: { ended_at: new Date(), ended_by: STAGE_FIXTURE_ACTOR, end_reason: "REVOKED" },
   });
-  if (stage === "DRAFT") return { maker: null, approver: null, allocations: [] };
+  if (stage === "DRAFT") {
+    const actual = (await computeRecommendationState(prisma, unit)).approvalStage;
+    if (actual !== "DRAFT") throw new Error(`DRAFT is not reachable for this unit: its stage is ${actual} (the latest row ended with REJECTED or REVISED)`);
+    return { maker: null, approver: null, allocations: [] };
+  }
+  if (stage === "APPROVED") {
+    await prisma.rMWorkOrder.updateMany({
+      where: { id: { in: positiveIds }, status: { not: "APPROVED" } },
+      data: { status: "APPROVED", approved_by: STAGE_FIXTURE_ACTOR, approved_at: new Date(), approved_by_name: STAGE_APPROVER.name, version: { increment: 1 } },
+    });
+  }
 
   const fingerprint = options.fingerprint ?? (await loadUnitContent(prisma, unit)).fingerprint;
   const insert = async (role: "MAKER" | "APPROVER", signer: StageSigner, row: StageRow = {}, extra: Pick<Prisma.RecommendationSignOffUncheckedCreateInput, "is_empty_confirmation" | "maker_sign_off_id"> = {}) => {

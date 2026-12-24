@@ -325,4 +325,71 @@ describe("T14: the allocation gate seam", () => {
     expect(await outcome).toBe("RECOMMENDATION_LEGACY_CLOSED");
     expect(await allocations(wo.id)).toBe(1);
   });
+
+  test("B3-R1-F1: a WO that becomes visible after the unit read and before the row lock answers 409 STALE_RM_WORK_ORDER, and nothing is written", async () => {
+    const { rm, supplierSlug } = await approvedWorkOrder("TG8");
+    const supplier = await prisma.supplier.findUniqueOrThrow({ where: { slug: supplierSlug }, select: { id: true } });
+    const unitId = await unitOf(rm.id);
+    let lateWorkOrderId = 0;
+    // The holder inserts an APPROVED WO (not visible to others yet) and holds the supplier row: the create reads the units
+    // (it sees no WO), then waits on the supplier row. The commit makes the WO visible before the create locks it.
+    const hold = await holdLock(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM suppliers WHERE id = ${supplier.id} FOR UPDATE`;
+      const late = await tx.rMWorkOrder.create({ data: { item_id: rm.id, item_type: "RM", month: 9, year: PERIOD.year, quantity: 100, status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), created_by: EMAIL } });
+      lateWorkOrderId = late.id;
+    });
+    const outcome = createDraft(draftBody(supplierSlug, rm, unitId, lateWorkOrderId), system, undefined, EMAIL).then(() => "ok", (error: { code?: string }) => error.code ?? "error");
+    try {
+      await waitForLockWaiters(1);
+    } finally {
+      await hold.release();
+    }
+
+    expect(await outcome).toBe("STALE_RM_WORK_ORDER");
+    expect(await allocations(lateWorkOrderId)).toBe(0);
+    expect(await prisma.purchaseOrder.count({ where: { supplier: { slug: supplierSlug } } })).toBe(0);
+  });
+
+  test("B3-R1-F2 (S05): a line of item A that names a WO of item B answers the pairing refusal, not a unit code (create)", async () => {
+    const a = await approvedWorkOrder("TG9A");
+    const b = await approvedWorkOrder("TG9B");
+
+    // The unit of WO B is a new-flow unit: before the fix this answered 409 RECOMMENDATION_FLOW_UNIT for unit B.
+    const error = await createDraft(draftBody(a.supplierSlug, a.rm, await unitOf(a.rm.id), b.wo.id), system, undefined, EMAIL).then(() => null, (thrown: Error & { code?: string }) => thrown);
+
+    expect(error?.message).toContain(`Work Order ${b.wo.id} bukan untuk item`);
+    expect(error?.code).not.toBe("RECOMMENDATION_FLOW_UNIT");
+    expect(await prisma.purchaseOrder.count({ where: { supplier: { slug: a.supplierSlug } } })).toBe(0);
+  });
+
+  test("B3-R1-F2 (S05): the same pairing refusal comes before the new-flow unit code of another month (replace)", async () => {
+    const a = await approvedWorkOrder("TG10A");
+    // WO B is of another item and another month: its unit has no legacy row (a new-flow unit).
+    const b = await approvedWorkOrder("TG10B", { month: 9, year: PERIOD.year });
+    await releaseUnitsOf([a.wo.id]);
+    const unitId = await unitOf(a.rm.id);
+    const draft = await createDraft(draftBody(a.supplierSlug, a.rm, unitId, a.wo.id), system, undefined, EMAIL);
+    const before = await storedRows(draft.slug);
+    const body = replaceOf(a.supplierSlug, a.rm.id, draft.version, [{ unitId, orderedQty: 30, allocations: [{ workOrderId: b.wo.id, qty: 30 }] }]);
+
+    const error = await replaceDraft(draft.slug, body, system, undefined, EMAIL).then(() => null, (thrown: Error & { code?: string }) => thrown);
+
+    expect(error?.message).toContain(`Work Order ${b.wo.id} bukan untuk item`);
+    expect(error?.code).not.toBe("RECOMMENDATION_FLOW_UNIT");
+    expect(await storedRows(draft.slug)).toEqual(before);
+  });
+
+  test("B3-R1-F6 (PI1): lowering a full legacy allocation on the same line (30 → 20 PCS) succeeds and stores 20", async () => {
+    const { rm, wo, supplierSlug } = await approvedWorkOrder("TG11");
+    await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { quantity: 30 } });
+    await releaseUnitsOf([wo.id]);
+    const unitId = await unitOf(rm.id);
+    const draft = await createDraft(draftBody(supplierSlug, rm, unitId, wo.id), system, undefined, EMAIL);
+    // 30 of 30 are allocated: the legacy unit is finished (BR27), so a new allocation would answer 409.
+    expect(await storedRows(draft.slug)).toEqual([[unitId, wo.id, 30]]);
+
+    await replaceDraft(draft.slug, replaceOf(supplierSlug, rm.id, draft.version, [{ unitId, orderedQty: 20, allocations: [{ workOrderId: wo.id, qty: 20 }] }]), system, undefined, EMAIL);
+
+    expect(await storedRows(draft.slug)).toEqual([[unitId, wo.id, 20]]);
+  });
 });

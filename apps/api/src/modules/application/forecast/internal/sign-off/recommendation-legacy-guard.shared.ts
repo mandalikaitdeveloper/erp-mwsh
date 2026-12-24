@@ -6,7 +6,8 @@ import { loadUnitContents, unitKeyOf, type SignOffUnit } from "./sign-off-conten
 /**
  * Legacy closing guard of the old endpoints (docs/modules/forecast/recommendation-approval/flow.md → Cutover, Legacy closing;
  * README BR20, BR27). A unit without a legacy row is a new-flow unit. A legacy unit is finished when every WO of its
- * content has sum(allocated − cancelled) equal to its quantity: a WO of quantity 0 and a unit without a WO count as finished.
+ * content has sum(allocated − cancelled) at least equal to its quantity (an over-allocation counts as full): a WO of
+ * quantity 0 and a unit without a WO count as finished.
  * Nothing stores the status; each request computes it under the unit lock, before its write.
  */
 export type UnitFlowState = { flow: RecommendationFlowDTO; finished: boolean };

@@ -1,5 +1,5 @@
 import {
-    Prisma, type RecommendationSignOff, type RecommendationSignOffEndReason, type RecommendationSignOffRole,
+    Prisma, type PrismaClient, type RecommendationSignOff,type RecommendationSignOffEndReason, type RecommendationSignOffRole,
 } from "@prisma/client";
 import type { RecommendationStageDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { RecommendationApprovalStageDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
@@ -146,8 +146,26 @@ export const computeRecommendationStates = async (
     }));
 };
 
+/**
+ * The unlocked reader: runs `computeRecommendationStates` in one read-only `RepeatableRead` transaction, so the content,
+ * the active rows, and the latest rows come from one snapshot (BR4, BR14b, B1-R1-F2). Without it, a writer that commits
+ * between two statements (a WO fill that ends an empty confirmation) gives a state that never existed.
+ * EVERY caller that reads a stage without the unit locks must use this wrapper (the read endpoints and the Trash filter).
+ * A caller that holds the unit locks keeps passing its own transaction to `computeRecommendationStates`.
+ */
+export const computeRecommendationStatesSnapshot = async (
+    db: Pick<PrismaClient, "$transaction">,
+    units: readonly SignOffUnit[],
+): Promise<Map<string, RecommendationUnitState>> => {
+    if (units.length === 0) return new Map();
+    return db.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        return computeRecommendationStates(tx, units);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+};
+
 /** Computes the state of one unit in both flows (the batch reader with one unit). */
-export const computeRecommendationState = async (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<RecommendationUnitState> =>
+export const computeRecommendationState =async (db: Prisma.TransactionClient, unit: SignOffUnit): Promise<RecommendationUnitState> =>
     (await computeRecommendationStates(db, [unit])).get(unitKeyOf(unit)) as RecommendationUnitState;
 
 /**

@@ -27,6 +27,20 @@ test("S1 base list holds the six edges of ADR 0030", () => {
     expect(S1_BASE_EDGES.map(edgeId)).toEqual(["E1", "E2", "E3", "E4", "E5", "E6"]);
 });
 
+// B3-R1-F5: the ids alone do not show a widened edge (E2 from `purchase/po/` to `purchase/` keeps the same covered count),
+// so the test fixes the `from` and `to` pair of each base edge.
+test("S1 base list keeps the from and to pair of each edge E1 to E6", () => {
+    const A = "src/modules/application";
+    expect(S1_BASE_EDGES.map((edge) => [edgeId(edge), edge.from, edge.to])).toEqual([
+        ["E1", `${A}/prodev/`, `${A}/forecast/internal/sign-off/`],
+        ["E2", `${A}/purchase/po/`, `${A}/forecast/internal/sign-off/`],
+        ["E3", `${A}/purchase/po/candidates/`, `${A}/forecast/rm/internal/rm-work-order.shared.js`],
+        ["E4", `${A}/purchase/tracking/`, `${A}/qc/incoming/internal/`],
+        ["E5", `${A}/qc/incoming/`, `${A}/purchase/internal/reject-followup.shared.js`],
+        ["E6", `${A}/prodev/`, `${A}/item/item-create.shared.js`],
+    ]);
+});
+
 test("S1 segments: one per backend track, and every edge id is unique and well formed", () => {
     expect(S1_EDGE_SEGMENTS.map((segment) => segment.track)).toEqual(["be-core", "be-approve", "be-legacy"]);
     const ids = [...S1_BASE_EDGES, ...S1_EDGE_SEGMENTS.flatMap((segment) => segment.edges)].map(edgeId);

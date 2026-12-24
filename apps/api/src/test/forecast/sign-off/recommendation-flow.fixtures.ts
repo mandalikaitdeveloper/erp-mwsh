@@ -49,18 +49,21 @@ export async function createFlowWorkOrder(options: {
   });
 }
 
+/** The quantity of the one allocation of a REVISION_REQUIRED unit; the PO line holds exactly this quantity (open_qty 0, B1-R1-F4). */
+export const REVISION_ALLOCATION_QTY = 10;
+
 /**
  * Puts a new-flow Discontinue unit in REVISION_REQUIRED (the stage fixture needs an allocation): a candidate item, an
- * APPROVED WO of the unit, and a PO line whose filler allocation belongs to a General WO of a far period.
+ * APPROVED WO of the unit, and a PO line of exactly the allocated quantity with one allocation, the one of the APPROVER
+ * row. A revise keeps that allocation; no second allocation sits on the line.
  */
 export async function revisionRequiredUnit(unit: DiscontinueUnit, key: string, options: { signedAt?: Date } = {}) {
   const supplier = await createSupplier(key, "LOCAL");
   const item = await createCandidateItem(key.toUpperCase(), supplier.id);
   const wo = await createFlowWorkOrder({ itemId: item.id, quantity: 30, month: unit.month, year: unit.year, status: "APPROVED" });
-  const filler = await createFlowWorkOrder({ itemId: item.id, quantity: 5, month: 1, year: 2099, source: "GENERAL", status: "APPROVED" });
-  const { item: line } = await createPoLine({ key, supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: filler.id, qty: 5 }] });
+  const { item: line } = await createPoLine({ key, supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [], orderedQty: REVISION_ALLOCATION_QTY });
   const stage = await setRecommendationStage(unit, "REVISION_REQUIRED", {
-    allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: 10 }],
+    allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: REVISION_ALLOCATION_QTY }],
     ...(options.signedAt ? { makerRow: { signedAt: options.signedAt }, approverRow: { signedAt: options.signedAt } } : {}),
   });
   return { ...stage, wo, item, supplier, line };

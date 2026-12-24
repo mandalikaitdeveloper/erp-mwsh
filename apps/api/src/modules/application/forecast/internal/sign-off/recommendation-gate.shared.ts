@@ -83,8 +83,33 @@ export const lockWorkOrderUnits = async (
 const keyOrNull = (unit: SignOffUnit | null): string | null => (unit ? unitKeyOf(unit) : null);
 
 /**
- * Reads the stage after the row locks and applies the gate. When the unit of a WO moved since the locks (a planning group
- * change), the unit locks no longer cover it: the call fails with 409 STALE_RM_WORK_ORDER and the client retries.
+ * The lock-set check of every gate (D14), run after the row locks. It reads the unit of each ref again and returns the
+ * current units in the order of `refs`. Two changes since the unit locks make the call fail with 409 STALE_RM_WORK_ORDER,
+ * and the client retries: the unit of a WO moved (a planning group change), or a WO of the request has no ref because it
+ * became visible after the unit read (B3-R1-F1). `requestedIds` is every WO id of the request. A WO that does not exist is
+ * not stale: the caller refuses it with its own check.
+ */
+export const assertLockedWorkOrderUnits = async (
+    tx: Prisma.TransactionClient,
+    refs: readonly WorkOrderRef[],
+    lockedUnits: ReadonlyArray<SignOffUnit | null>,
+    requestedIds: readonly number[] = [],
+): Promise<Array<SignOffUnit | null>> => {
+    if (requestedIds.length > 0) {
+        const known = new Set(refs.flatMap((ref) => (ref.id === undefined ? [] : [ref.id])));
+        const visible = await tx.rMWorkOrder.findMany({ where: { id: { in: [...new Set(requestedIds)] } }, select: { id: true } });
+        if (visible.some((row) => !known.has(row.id))) throw new ConflictError(messages.changed, "STALE_RM_WORK_ORDER");
+    }
+    const current = await unitsOfWorkOrders(tx, refs);
+    if (current.some((unit, index) => keyOrNull(unit) !== keyOrNull(lockedUnits[index] ?? null))) {
+        throw new ConflictError(messages.changed, "STALE_RM_WORK_ORDER");
+    }
+    return current;
+};
+
+/**
+ * Reads the stage after the row locks and applies the gate. When the lock set is stale (`assertLockedWorkOrderUnits`),
+ * the call fails with 409 STALE_RM_WORK_ORDER and the client retries.
  * `skipLegacy` lets a legacy WO pass the gate (BR30): the approve and allocation gates use it, the writer gates do not.
  */
 export const assertWorkOrderUnits = async (
@@ -94,10 +119,7 @@ export const assertWorkOrderUnits = async (
     gate: StageGate,
     options: { skipLegacy?: boolean } = {},
 ): Promise<void> => {
-    const current = await unitsOfWorkOrders(tx, refs);
-    if (current.some((unit, index) => keyOrNull(unit) !== keyOrNull(lockedUnits[index] ?? null))) {
-        throw new ConflictError(messages.changed, "STALE_RM_WORK_ORDER");
-    }
+    const current = await assertLockedWorkOrderUnits(tx, refs, lockedUnits);
     const legacy = options.skipLegacy
         ? await findLegacyWorkOrderIds(tx, refs.flatMap((ref) => (ref.id === undefined ? [] : [ref.id])))
         : new Set<number>();

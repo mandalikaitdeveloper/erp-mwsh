@@ -1,12 +1,13 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { computeRecommendationState } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { APPROVAL_RELEASED_AT, useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import {
   cleanupLegacyUnits, cleanupRecommendationStages, markLegacyUnits, setRecommendationStage, unitShape,
 } from "../../fixtures/recommendation-units.js";
 import { cleanupPurchaseProdev, createCandidateItem, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
-import { OTHER_MONTH, PERIOD, cleanupSignOff, cleanupUnitFixtures, createItemRm, createWorkOrder, markLegacyUnitsOf, submitUnitsOf } from "./sign-off.fixtures.js";
+import { PERIOD, cleanupSignOff, cleanupUnitFixtures, createItemRm, createWorkOrder, markLegacyUnitsOf, submitUnitsOf } from "./sign-off.fixtures.js";
 
 // T10 (be-basis): the shared fixtures of the recommendation approval tracks. Before T11 no service reads the new rows,
 // so these tests assert the stored rows of each fixture (N9, N17, N5, BR20).
@@ -24,15 +25,25 @@ async function cleanup() {
 beforeEach(cleanup);
 afterAll(cleanup);
 
-/** A PO line of an RM item and an APPROVED WO of that item. The line holds a filler allocation of another month (quantity above 0). */
-async function poLineWithWorkOrder(key: string, priority: "PRIORITY" | "NON_PRIORITY" = "NON_PRIORITY") {
+/**
+ * A PO line of an RM item and an APPROVED WO of that item. The line holds no allocation yet: its quantity is `orderedQty`
+ * (no manual part), the quantity of the one allocation that the test adds (B1-R1-F4).
+ */
+async function poLineWithWorkOrder(key: string, orderedQty: number, priority: "PRIORITY" | "NON_PRIORITY" = "NON_PRIORITY") {
   const supplier = await createSupplier(key, "LOCAL");
   const item = await createCandidateItem(key.toUpperCase(), supplier.id);
   const approved = { item_id: item.id, item_type: "RM" as const, status: "APPROVED" as const, approved_by: "fx@test.local", approved_at: new Date(), created_by: "fx@test.local" };
   const wo = await prisma.rMWorkOrder.create({ data: { ...approved, ...PERIOD, quantity: 30, priority } });
-  const filler = await prisma.rMWorkOrder.create({ data: { ...approved, ...OTHER_MONTH, quantity: 5 } });
-  const { item: line } = await createPoLine({ key, supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: filler.id, qty: 5 }] });
+  const { item: line } = await createPoLine({ key, supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [], orderedQty });
   return { wo, line };
+}
+
+/** A DRAFT WO above 0 in the unit of `unit` (a General WO of an item of the group, or a Discontinue WO): the submit of the unit is reachable. */
+async function positiveWorkOrderIn(unit: SignOffUnit, key: string, quantity = 10) {
+  const kind = unit.scope === "DISCONTINUE" ? "NONE" : unit.scope === "RM_GROUP" && unit.group !== "TESTER" ? unit.group : null;
+  if (kind === null) throw new Error("positiveWorkOrderIn does not build this unit");
+  const rm = await createItemRm(key, kind);
+  return createWorkOrder(rm.id, quantity, { period: { month: unit.month, year: unit.year }, source: unit.scope === "DISCONTINUE" ? "DISCONTINUE" : "GENERAL" });
 }
 
 const releaseValue = async () => (await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).approval_released_at;
@@ -66,6 +77,17 @@ describe("legacy unit fixture (BR20)", () => {
     expect(await legacyRows(DISCONTINUE)).toHaveLength(0);
   });
 
+  test("B1-R1-F6: Given a legacy row that exists before markLegacyUnits, then the cleanup keeps it and removes only the rows that the helper created", async () => {
+    await prisma.recommendationLegacyUnit.create({ data: unitShape(LOCAL) });
+    await markLegacyUnits([LOCAL, DISCONTINUE]);
+
+    await cleanupLegacyUnits();
+
+    expect(await legacyRows(LOCAL)).toHaveLength(1);
+    expect(await legacyRows(DISCONTINUE)).toHaveLength(0);
+    await prisma.recommendationLegacyUnit.deleteMany({ where: unitShape(LOCAL) });
+  });
+
   test("Given submitUnitsOf, then the unit holds the legacy row and the old MAKER row (the old stage DIAJUKAN)", async () => {
     const rm = await createItemRm("FXL1", "FP_LOCAL");
     const wo = await createWorkOrder(rm.id, 10);
@@ -89,6 +111,7 @@ describe("legacy unit fixture (BR20)", () => {
 
 describe("stage fixtures of a new-flow unit (N17)", () => {
   test("Given a legacy unit with an active row, when the fixture sets DRAFT, then the unit has no legacy row and no active row", async () => {
+    await positiveWorkOrderIn(LOCAL, "FXS0");
     await markLegacyUnits([LOCAL]);
     await setRecommendationStage(LOCAL, "WAITING_APPROVAL");
 
@@ -100,6 +123,7 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
 
   test("Given WAITING_APPROVAL with signed_at and seq, then one active MAKER row holds both values", async () => {
     const signedAt = new Date("2037-07-03T04:05:06.000Z");
+    await positiveWorkOrderIn(LOCAL, "FXS1");
 
     const stage = await setRecommendationStage(LOCAL, "WAITING_APPROVAL", { makerRow: { signedAt, seq: 9_000_000_001n } });
 
@@ -112,6 +136,7 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
   });
 
   test("Given APPROVED, then an active MAKER row and an active APPROVER row that links it, with the greater seq", async () => {
+    await positiveWorkOrderIn(LOCAL, "FXS2");
     const stage = await setRecommendationStage(LOCAL, "APPROVED", { maker: WOSG_SIGNER });
 
     const [maker, approver] = await signOffRows(LOCAL);
@@ -131,7 +156,7 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
   });
 
   test("Given REVISION_REQUIRED, then both rows end with REVISED, the WO is DRAFT, and it holds an allocation of the APPROVER row", async () => {
-    const { wo, line } = await poLineWithWorkOrder("fxrev", "PRIORITY");
+    const { wo, line } = await poLineWithWorkOrder("fxrev", 20, "PRIORITY");
 
     const stage = await setRecommendationStage(LOCAL, "REVISION_REQUIRED", { allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: 20 }] });
 
@@ -151,7 +176,40 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
     await expect(setRecommendationStage(LOCAL, "REVISION_REQUIRED")).rejects.toThrow("allocation");
   });
 
+  test("B1-R1-F3: Given a unit with no WO above 0, then WAITING_APPROVAL and APPROVED refuse (a submit of it is not reachable)", async () => {
+    await expect(setRecommendationStage(LOCAL, "WAITING_APPROVAL")).rejects.toThrow("needs a WO above 0");
+    await positiveWorkOrderIn(LOCAL, "FXR1", 0);
+
+    await expect(setRecommendationStage(LOCAL, "APPROVED")).rejects.toThrow("needs a WO above 0");
+    expect(await signOffRows(LOCAL)).toHaveLength(0);
+  });
+
+  test("B1-R1-F3: Given APPROVED, then every WO above 0 is APPROVED with the approval snapshot, a WO of quantity 0 stays DRAFT, and the unit reads APPROVED", async () => {
+    const positive = await positiveWorkOrderIn(DISCONTINUE, "FXR2", 10);
+    const zero = await positiveWorkOrderIn(DISCONTINUE, "FXR3", 0);
+
+    await setRecommendationStage(DISCONTINUE, "APPROVED");
+
+    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: positive.id } })).toMatchObject({ status: "APPROVED", approved_by: expect.any(String), approved_by_name: expect.any(String) });
+    expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: positive.id } })).approved_at).not.toBeNull();
+    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: zero.id } })).toMatchObject({ status: "DRAFT", approved_by: null, approved_at: null });
+    expect(await computeRecommendationState(prisma, DISCONTINUE)).toMatchObject({ flow: "RECOMMENDATION", approvalStage: "APPROVED" });
+  });
+
+  test("B1-R1-F5: Given a unit whose latest row ended with REVISED, then the DRAFT fixture refuses; a new unit and a revoked unit read DRAFT", async () => {
+    const { wo, line } = await poLineWithWorkOrder("fxdr", 10);
+    await setRecommendationStage(LOCAL, "REVISION_REQUIRED", { allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: 10 }] });
+    expect((await computeRecommendationState(prisma, LOCAL)).approvalStage).toBe("REVISION_REQUIRED");
+
+    await expect(setRecommendationStage(LOCAL, "DRAFT")).rejects.toThrow("DRAFT is not reachable");
+
+    await setRecommendationStage(IMPORT, "DRAFT");
+    expect((await computeRecommendationState(prisma, IMPORT)).approvalStage).toBe("DRAFT");
+  });
+
   test("Given every stage fixture, when the cleanup runs, then no row of the fixtures is left", async () => {
+    await positiveWorkOrderIn(LOCAL, "FXC1");
+    await positiveWorkOrderIn(DISCONTINUE, "FXC2");
     await setRecommendationStage(LOCAL, "APPROVED");
     await setRecommendationStage(IMPORT, "CONFIRMED_EMPTY");
     await setRecommendationStage(DISCONTINUE, "WAITING_APPROVAL");
@@ -166,7 +224,8 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
 
 describe("delete order of the fixture cleanups (N5)", () => {
   test("Given @wosg.test sign-off rows held by a unit event and an allocation, then cleanupSignOff deletes them without a Restrict error", async () => {
-    const { wo, line } = await poLineWithWorkOrder("fxdel");
+    const { wo, line } = await poLineWithWorkOrder("fxdel", 5);
+    await positiveWorkOrderIn(LOCAL, "FXD1");
     const { approver } = await setRecommendationStage(LOCAL, "APPROVED", { maker: WOSG_SIGNER, approver: { ...WOSG_SIGNER, accountId: "wosg-stage-approver", email: "stage.approver@wosg.test" } });
     await prisma.pOWorkOrderAllocation.create({ data: { work_order_id: wo.id, po_item_id: line.id, allocated_qty: 5, created_by: "fx@test.local", recommendation_sign_off_id: approver!.id, work_order_priority: "NON_PRIORITY" } });
     await prisma.recommendationUnitEvent.create({

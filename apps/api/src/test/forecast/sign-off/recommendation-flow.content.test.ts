@@ -1,9 +1,10 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import {
-  correctionTuple, fingerprintOf, loadUnitContent, workOrderTuple, type SignOffUnit,
+  correctionTuple, fingerprintOf, loadUnitContent, type SignOffUnit,
 } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { assertUnitStage, computeUnitStage, lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { APPROVE_GATE, WRITER_GATE } from "../../../modules/application/forecast/internal/sign-off/recommendation-gate.shared.js";
@@ -27,6 +28,17 @@ const prodevUnit = (projectionId: string): SignOffUnit => ({ scope: "PRODEV", pr
 
 beforeEach(cleanupRecommendationFlow);
 afterAll(cleanupRecommendationFlow);
+
+/**
+ * The fingerprint of a legacy unit as the version before the migration wrote it (B1-R1-F7): the SHA-256 hex of
+ * `[<tuple>,<tuple>]`, each tuple the JSON text `["wo",<id>,"<item id>","<quantity with two decimals>"]` (four fields, no
+ * priority), sorted by that text. It does not use `workOrderTuple` or `fingerprintOf`, so a change of either cannot move
+ * the input and the result of a compatibility test together.
+ */
+const legacyFingerprint = (...orders: Array<[id: number, itemId: string, quantity: number]>): string => {
+  const lines = orders.map(([id, itemId, quantity]) => `["wo",${id},"${itemId}","${quantity.toFixed(2)}"]`).sort();
+  return createHash("sha256").update(`[${lines.join(",")}]`).digest("hex");
+};
 
 const fingerprint = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
 const setPriority = (workOrderId: number, priority: "PRIORITY" | "NON_PRIORITY") =>
@@ -66,7 +78,7 @@ describe("fingerprint by flow (data.md → Fingerprint, BR9)", () => {
     const before = await fingerprint(unit);
     await setPriority(wo.id, "PRIORITY");
 
-    expect(before).toBe(fingerprintOf([workOrderTuple(wo.id, item.id, 10)]));
+    expect(before).toBe(legacyFingerprint([wo.id, item.id, 10]));
     expect(await fingerprint(unit)).toBe(before);
   });
 });
@@ -118,7 +130,7 @@ describe("legacy content read stays as the base read (PY1, N18)", () => {
     await trashItem(trashed.id);
     const unit = prodevUnit(projection.id);
     // The base read (four-field tuples, no Trash filter for Prodev) includes the WO of the item in Trash.
-    const base = fingerprintOf([workOrderTuple(woTrashed.id, trashed.id, 100), workOrderTuple(woLive.id, live.id, 50)]);
+    const base = legacyFingerprint([woTrashed.id, trashed.id, 100], [woLive.id, live.id, 50]);
     await signLegacyUnit(unit, base, "DIRILIS");
 
     const state = await computeUnitStage(prisma, unit);
@@ -135,7 +147,7 @@ describe("legacy content read stays as the base read (PY1, N18)", () => {
     const woTrashed = await createWorkOrder(trashed.id, 20, { source: "DISCONTINUE", period: periodOf(unit), status: "APPROVED" });
     const woLive = await createWorkOrder(live.id, 30, { source: "DISCONTINUE", period: periodOf(unit) });
     await trashItem(trashed.id);
-    const base = fingerprintOf([workOrderTuple(woTrashed.id, trashed.id, 20), workOrderTuple(woLive.id, live.id, 30)]);
+    const base = legacyFingerprint([woTrashed.id, trashed.id, 20], [woLive.id, live.id, 30]);
     await signLegacyUnit(unit, base, "DIAJUKAN");
 
     const state = await computeUnitStage(prisma, unit);
@@ -157,7 +169,7 @@ describe("legacy content read stays as the base read (PY1, N18)", () => {
       const woLive = await createFlowWorkOrder({ itemId: live.id, quantity: 25, ...unit, status: liveStatus });
       await openAllocation("t11apr", live.id, supplier.id, woLive.id);
       await trashItem(trashed.id);
-      const base = fingerprintOf([workOrderTuple(woTrashed.id, trashed.id, 15), workOrderTuple(woLive.id, live.id, 25)]);
+      const base = legacyFingerprint([woTrashed.id, trashed.id, 15], [woLive.id, live.id, 25]);
       await signLegacyUnit(unit, base, "DIAJUKAN");
       const signer = await createSigner("ApproverT11");
       return { base, actor: { id: signer.accountId, email: signer.email, perms: [PERMISSIONS.purchase.localCandidateApprove], is_system: false } };
@@ -219,7 +231,7 @@ describe("gates by flow (api.md → Changed behavior, BR3, BR21)", () => {
     await createWorkOrder(item.id, 5, { source: "DISCONTINUE", period: periodOf(draft) });
     const wo = await createWorkOrder(item.id, 6, { source: "DISCONTINUE", period: periodOf(submitted) });
     await markLegacyUnits([draft]);
-    await signLegacyUnit(submitted, fingerprintOf([workOrderTuple(wo.id, item.id, 6)]), "DIAJUKAN");
+    await signLegacyUnit(submitted, legacyFingerprint([wo.id, item.id, 6]), "DIAJUKAN");
 
     await gate(draft, WRITER_GATE);
     await expect(gate(submitted, WRITER_GATE)).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_LOCKED" });
@@ -244,7 +256,7 @@ describe("gates by flow (api.md → Changed behavior, BR3, BR21)", () => {
     await createWorkOrder(item.id, 5, { source: "DISCONTINUE", period: periodOf(draft) });
     const wo = await createWorkOrder(item.id, 6, { source: "DISCONTINUE", period: periodOf(submitted) });
     await markLegacyUnits([draft]);
-    await signLegacyUnit(submitted, fingerprintOf([workOrderTuple(wo.id, item.id, 6)]), "DIAJUKAN");
+    await signLegacyUnit(submitted, legacyFingerprint([wo.id, item.id, 6]), "DIAJUKAN");
 
     await gate(submitted, APPROVE_GATE);
     await expect(gate(draft, APPROVE_GATE)).rejects.toMatchObject({ statusCode: 422, code: "RECOMMENDATION_NOT_SUBMITTED" });
@@ -286,11 +298,15 @@ describe("lockUnits (flow.md → Lock order, PD2, L153)", () => {
   test("Given a holder of the middle key, then a lock of three keys in any order holds the first key, waits on the middle key, and never takes the last key", async () => {
     const hold = await holdLock((tx) => lockUnits(tx, [middle], "EXCLUSIVE"));
     const waiting = prisma.$transaction((tx) => lockUnits(tx, [last, middle, first], "EXCLUSIVE"), { timeout: 30_000, maxWait: 10_000 });
-    await waitForLockWaiters(1);
-
-    const locks = await advisoryLocks([first, middle, last]);
-    await hold.release();
-    await waiting;
+    let locks: Awaited<ReturnType<typeof advisoryLocks>>;
+    try {
+      await waitForLockWaiters(1);
+      locks = await advisoryLocks([first, middle, last]);
+    } finally {
+      // A timeout of the waiter wait or a failed inspection must not leave the holder open until its own timeout (B1-R1-F8).
+      await hold.release();
+      await waiting;
+    }
 
     expect(locks).toEqual([
       { key: keyOf(first), granted: 1, waiting: 0 },

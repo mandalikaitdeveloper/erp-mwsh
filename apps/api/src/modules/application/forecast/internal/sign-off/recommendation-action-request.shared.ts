@@ -66,9 +66,11 @@ const ACTION_TRANSACTION = { maxWait: 10_000, timeout: 60_000 } as const;
  * 1–2. The key lookup without a lock: a stored row replays its first result (`replayed: true`) or answers 409.
  * 3. In one transaction, the first locks (`lockRecommendationActionUnits`).
  * 4. The key lookup again under the locks: a parallel first request of the same key may have committed while this one
- *    waited. A replay here writes nothing.
- * Then the shared EMPTY_ENDED recovery of the locked units (S1-F5), then `run` (the bound, stage, id, and content checks
- * and the writes, checks 4–7), then the store of the first result, all in the same transaction. A throw rolls back
+ *    waited. A replay here writes nothing. Then `assertBound`, the bound that reads the database (the WO total of a
+ *    request of several units, 422 RECOMMENDATION_BATCH_TOO_LARGE). It runs before any write, so a refused request
+ *    leaves no EMPTY_ENDED row (B2-R1-F1).
+ * Then the shared EMPTY_ENDED recovery of the locked units (S1-F5), then `run` (the stage, id, and content checks
+ * and the writes, checks 5–7), then the store of the first result, all in the same transaction. A throw rolls back
  * every write and stores no key row, so a retry with the same key runs again.
  * Two first requests with one key that lock no common unit meet at the unique index: the loser gets P2002, its
  * transaction rolls back, and it reads the winner row: the same hash replays, another hash answers 409 (L393).
@@ -80,11 +82,13 @@ export const runRecommendationAction = async <T extends Prisma.InputJsonValue>(
         lock: RecommendationActionLock;
         /** Reads a stored result back into the response type (a replay returns it). */
         parse: (stored: unknown) => T;
+        /** Check 4 bound: runs under the unit locks, after the second key lookup and before the recovery. Throws to refuse. */
+        assertBound?: (tx: Prisma.TransactionClient) => Promise<void>;
         run: (tx: Prisma.TransactionClient, context: RecommendationActionContext) => Promise<T>;
         transaction?: { maxWait?: number; timeout?: number };
     },
 ): Promise<RecommendationActionOutcome<T>> => {
-    const { request, lock, parse, run } = options;
+    const { request, lock, parse, run, assertBound } = options;
     const stored = await recommendationActionRequests.find(db, request, parse);
     if (stored) return { result: stored.result, replayed: true };
     try {
@@ -92,6 +96,7 @@ export const runRecommendationAction = async <T extends Prisma.InputJsonValue>(
             await lockRecommendationActionUnits(tx, lock);
             const storedUnderLock = await recommendationActionRequests.find(tx, request, parse);
             if (storedUnderLock) return { result: storedUnderLock.result, replayed: true };
+            await assertBound?.(tx);
             const endedEmptyConfirmationIds = await endStaleEmptyConfirmations(tx, lock.units, lock.actorEmail);
             const result = await run(tx, { endedEmptyConfirmationIds });
             await recommendationActionRequests.insert(tx, request, result);
