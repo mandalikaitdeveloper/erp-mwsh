@@ -241,5 +241,25 @@ Coverage: Seluruh plan dan empat slice ronde 12 beserta disposisinya. Pemeriksaa
 Limitations: Review statis memakai checkout dan delta yang diberikan. SHA dan posisi sesi tidak diverifikasi secara independen karena pemeriksaannya memerlukan Git. Tidak ada file yang diubah. Git, tes, gate, mutasi, dan rehearsal tidak dijalankan.
 ## Dispositions (orchestrator, 2026-12-24)
 
-Pending: the medium count no longer falls (five rounds without a high). The orchestrator asks the user whether to continue
-the PLAN loop or to carry the open findings into the task Verifications and the per-track CODE review.
+The medium count no longer falls (five rounds without a high). The orchestrator asked the user; the user chose
+"Keep going until APPROVED" (2026-12-24). The loop continues.
+Rule: every finding is ACCEPTED, the low findings included. Duplicates share one fix.
+
+Directions:
+- PP1 Mutation checks outside the own track (P1-R13-F1, P2-R13-F3, P3-R13-F1, P4-R13-F4): one rule in N18. A mutation of
+  another track's production code or of a migration SQL runs only in a scratch copy outside the repo
+  (`/tmp/recommendation-revision/mutation/<task>/`, a detached worktree or a copied SQL file that the migration test runner
+  reads through an explicit path argument or env variable), is never committed, and is recorded in the ledger with its
+  RED output and its revert. Name, per task (T44, T49, T75, T77, T80), the file it mutates and how the runner reads the copy.
+- PP2 Contract placement (P1-R13-F2, P2-R13-F1): T6 Files put each field in the schema of api.md (Forecast RM and Prodev
+  lists for `work_order_priority` and `has_allocation`; PO detail for `has_recommendation_lines`, `recommendation_lines`,
+  `allocations[].active_line_qty`); the response tests assert the parsed output keeps each new field, not only parse success.
+- PP3 Build order (P1-R13-F4): run the API build (`dist/rpc.d.ts`) on `<branch>` after each backend merge, before the web
+  typecheck of T72 and T73 (`worktree-env.md:45-50`).
+- PP4 Fixtures that reach the branch (P1-R13-F3, P4-R13-F1, P2-R13-F2, P3-R13-F2, P3-R13-F3, P4-R13-F2, P4-R13-F3, and the
+  low findings): active signatures with `user_signature_id` set for the approvers box proofs; the second PATCH reads its
+  version while the first holds the WO row lock (held-lock order); the AC23h bound case with an exact value above and a
+  rounded value equal (1.00 kg, ratio 1/3, 3.01 ROLL); the rate limit case with two actors on one IP (one blocked, one
+  not); a category-filtered WO gets NOT_FOUND in the bulk legacy case; T56 asserts item, `quantity`, and `min_buy` in the
+  dialog (ui.md:193).
+- PS Rerun the sweep with every check of round 3.
