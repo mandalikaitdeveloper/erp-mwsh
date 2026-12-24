@@ -7,6 +7,7 @@ QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-production-request.md`.
 
 Status of every item in this file: planned. This file holds the requirements of `SA`. `ARC` adds the endpoints; "(ARC)" marks each one.
 In this file, "request" is a Permintaan Produksi. The examples use the fixture of the README.
+The rework file is `docs/modules/production/rework/ui.md` (branch `feature/production-rework`). It holds the elements of a Rework that this file names.
 
 ## Screen flow
 
@@ -35,7 +36,7 @@ Entry per role:
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/production/request` | Tabs "Perlu Tindakan Saya", "Semua", and "Jadwal". P3 adds the tab "Sisa Racikan" | `production:request:read` | Buat Permintaan (`…:write`) | planned |
+| `/production/request` | Tabs "Perlu Tindakan Saya", "Semua", and "Jadwal". P3 adds the tab "Sisa Racikan". The rework file adds the buttons "Buat Rework" and "Rework per Hari" | `production:request:read` | Buat Permintaan (`…:write`) | planned |
 | `/production/request/new` | Create one request | `…:read` and `…:write` | Buat Permintaan (`…:write`) | planned |
 | `/production/request/$slug` | One request: materials, decision, changes, history | `…:read` | by status, see "Actions per status" | planned |
 | `/production/request/$slug/edit` | Change a request before its acceptance | `…:read` and `…:write` | Simpan (`…:write`) | planned |
@@ -46,13 +47,13 @@ Entry per role:
 
 | Screen | Decision | Rules |
 |---|---|---|
-| List | List report. "Buat Permintaan" stands beside the title and is the one primary action. No CSV and no print: the scope has none | DS-F01, F02, B01; README Out of scope |
+| List | List report. "Buat Permintaan" stands beside the title and is the one primary action. The two buttons of the rework file are outline buttons. No CSV and no print: the scope has none | DS-F01, F02, B01; README Out of scope |
 | Tabs | "Perlu Tindakan Saya (n)", "Semua", and "Jadwal". The fourth tab, "Sisa Racikan", belongs to P3 (its `ui.md`, "Leftover tab"). The menu item opens the first tab when its count is above 0, otherwise "Semua" | README Q10; ux-flow `ui.md` (slice 2) |
 | Jadwal | A tab of the list, not a page of its own. It shows one week, one group per day, and each request of the day. It has no pager, because a week holds about 50 requests | README BR46; workbook (2 to 13 per day) |
 | New and edit | Object page, not a side panel, because the material table is long and the user reads it before the save | DS-F03, F04, B02, O05 |
 | Materials | The table calculates again after each change of a field. It never waits for the save, because the shortage decides the quantity | README BR10, BR18, BR21 |
 | Recipe option | A radio group above the table, one per set. The proposal has a short reason. After a choice of the maker, the group keeps that choice and still shows the proposal | DS-O02; README BR14–BR16 |
-| Rework | The table gets a checkbox per line. The other two types have no checkbox, so nobody can leave out a line by mistake | DS-O03; README BR7 |
+| Rework | The table gets a checkbox per line. The source pieces stand first, without a checkbox (rework file). The other two types have no checkbox, so nobody can leave out a line by mistake | DS-O03; README BR7 |
 | "Jatah Stok" | The column shows the stock that this request gets, not the stock on hand. A helper text explains it, because the number can differ from "Stok RM". The text also says that oil counts per day | README BR19, BR30, BR54 |
 | Name of GM | Each text shows the name of the marked Warehouse, for example "Gudang Manukan". The code holds no name | README BR18, BR22, BR52 |
 | Document | Object page in display mode. "Kembalikan" and "Terima" stand in the footer, because the acceptor reads the materials first. The other actions stand in the header | DS-B02, B03; floorplans.md |
@@ -140,7 +141,7 @@ Batal @muted | Buat Permintaan @primary
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | "Produk" | Combobox with server search: SKU and name of live FG items with a recipe. An FG with the status Discontinue has the pill "Discontinue" | pick; lookup (ARC) | `…:write` | AC1, AC2, AC6 |
-| "Jenis" | Radio group with a short text per type: "Semua bahan resep", "Tanpa minyak dan alkohol", "Hanya bahan yang Anda centang" | pick | `…:write` | AC2, AC8, AC9, AC10 |
+| "Jenis" | Radio group with a short text per type: "Semua bahan resep", "Tanpa minyak dan alkohol", "Hanya bahan yang Anda centang". A Rework also asks for the "Asal" (rework file) | pick | `…:write` | AC2, AC8, AC9, AC10 |
 | "Jumlah" | Whole number with the unit of the FG | type | `…:write` | AC2, AC3, AC4 |
 | "Tanggal Produksi" | Production date. Default today (WIB). The calendar disables past days | pick | `…:write` | AC2, AC5 |
 | "Gudang Produksi" | The user's live STANDARD Warehouses. Filled in when there is only one | pick; lookup (ARC) | `…:write` | AC2, AC7 |

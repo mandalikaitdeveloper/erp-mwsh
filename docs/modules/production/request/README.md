@@ -8,6 +8,7 @@ Plans: none yet
 This file needs the recipe rules BR56–BR77 (P0b). They are on the branch `feature/production-recipe-data`, in `docs/modules/production/recipe/README.md`, and not in `staging` yet. "P0b BRn" below points to them.
 It also needs the mark and the return of oil from the material request (P2). They are on the branch `feature/production-material-request`, in `docs/modules/production/material-request/README.md`. "P2 BRn" below points to them.
 The start of production, the result, and the BA for a replacement belong to P3. They are on the branch `feature/production-result`, in `docs/modules/production/result/README.md`. "P3 BRn" below points to them.
+The source pieces of a rework, their test, and the pages for many reworks belong to the rework file. It is on the branch `feature/production-rework`, in `docs/modules/production/rework/README.md`. "Rework BRn" below points to it.
 
 ## Purpose
 
@@ -147,7 +148,7 @@ Reuse the second person, the return, and the tab "Perlu Tindakan Saya" from the 
 |---|---|
 | Produksi biasa | All lines, with one option of each set |
 | Sisa racik | All lines except oil and alcohol, with one option of each set |
-| Rework | Only the lines that Admin Produksi ticks |
+| Rework | Only the lines that Admin Produksi ticks. The source pieces come from "Gudang Return" (Rework BR5) |
 
 ## Actors and permissions
 
@@ -178,7 +179,7 @@ Out of scope:
 - **The issue of materials, and a replacement after the acceptance with its BA.** P3 (Q5, Q18).
 - **The good, rework, and rejected quantity.** P3.
 - **The leftover mix: its ml, its source, and the tab "Sisa Racikan".** P4, in the document of P3 (P3 BR48 to BR59).
-- **The stock of the goods that a rework repairs.** The rework part of P12.
+- **The goods that a rework repairs, their test, and half-made goods.** The rework part of P12, in the rework file.
 - **A capacity limit.** P5.
 - **A forecast that creates requests.** The user types each request.
 - **Import of the old tabs.** The parallel run starts with new requests.
@@ -193,7 +194,7 @@ Out of scope:
 | BR4 | A new or changed production date is today or later (WIB) | user 2026-12-23 (A4) | service, form | planned |
 | BR5 | The FG is live and has Others off. It has a recipe without a line "tidak valid". An FG with the status Discontinue is allowed, and the form shows this status | recipe BR11; Forecast Discontinue; user 2026-12-23 (A9) | service, form | planned |
 | BR6 | GP is a live STANDARD Warehouse in the scope of the maker | item-stock BR51; user 2026-12-23 (A1) | service, form | planned |
-| BR7 | The Jenis decides which recipe lines count (table in Terms). A Rework has at least one ticked line | user 2026-12-23 (Q6); workbook (3 of 3 rework); user 2026-12-23 (A5, A6) | service, form | planned |
+| BR7 | The Jenis decides which recipe lines count (table in Terms). A Rework has at least one ticked line. Its source pieces do not count as one (Rework BR5) | user 2026-12-23 (Q6); workbook (3 of 3 rework); user 2026-12-23 (A5, A6) | service, form | planned |
 | BR8 | A request has an optional note. Each reader sees it in the list and in the request | workbook (employee perfume, stress test) | contract, page | planned |
 | BR9 | The server gives the document number at the first save: `PP-YYYYMM-NNNNN`, with the month of the save (WIB). `PP` stands for Permintaan Produksi. A cancelled request keeps its number | S10; `stock-document-number.ts`; ASSUMPTION A3 | service, DB constraint | planned |
 | BR10 | The system calculates the Kebutuhan of each counted line from the quantity and the recipe (recipe BR8, P0b BR58). No user types a material quantity | roadmap P1; user 2026-12-23 (Q6) | service | planned |
@@ -216,7 +217,7 @@ Out of scope:
 | BR27 | The acceptance calculates the lines from the recipe of that moment and copies them into the request. A later change of the recipe does not change an accepted request. Only an approved Bahan pengganti changes its lines (P3 BR35). A Sisa racik also keeps the oil, its ml per piece, and its ratio, without a Kebutuhan (P3 BR50) | recipe BR9; ERPNext practice | service | planned |
 | BR28 | The acceptance is refused when the recipe result differs from what the acceptor saw. The page then shows the new lines | D12; coverage C6 | service | planned |
 | BR29 | The acceptance puts the request into the Urutan stok. Each tracked item reserves the smaller of its Kebutuhan and its Jatah GP. All items of all changed requests are saved in one step, or nothing | user 2026-12-23 (Q8); ADR 0025 (changed: partial) | service | planned |
-| BR30 | The Urutan stok is the production date, the nearest first. On one date, the request with the earlier first acceptance comes first. An accepted request never lacks an item at GP while an accepted request behind it, without a start of production, holds that item. A started request keeps its reservation (P3 BR5). This holds after each acceptance, new date, new quantity, cancel, and change of the stock at GP. It also holds after an undo of the start, a finish, a reopening, and an approved Bahan pengganti (P3). For a daily-return item, it holds only between requests of one date (BR54) | user 2026-12-23 (Q13, Q17) and 2026-12-24 (Q19); ASSUMPTION A15 | service | planned |
+| BR30 | The Urutan stok is the production date, the nearest first. On one date, the request with the earlier first acceptance comes first. An accepted request never lacks an item at GP while an accepted request behind it, without a start of production, holds that item. A started request keeps its reservation (P3 BR5). From its test on, a Rework keeps its source pieces (Rework BR17). This holds after each acceptance, new date, new quantity, cancel, and change of the stock at GP. It also holds after an undo of the start, a finish, a reopening, and an approved Bahan pengganti (P3). For a daily-return item, it holds only between requests of one date (BR54) | user 2026-12-23 (Q13, Q17) and 2026-12-24 (Q19); ASSUMPTION A15 | service | planned |
 | BR31 | The acceptor can return a waiting request with a reason. It gets the status "Dikembalikan" | stock-opname BR18, BR19; derived from Q1 | service | planned |
 | BR32 | Before the acceptance, a maker can change every field except the number. A save sets the status to "Menunggu Diterima" | derived from Q1, Q4 | service | planned |
 | BR33 | After the acceptance, a maker can change only the date and the quantity, each with a reason. The start of production ends this (P3 BR2). A Bahan pengganti changes the materials, with an approved BA (P3 BR32 to BR36) | user 2026-12-23 (Q4, A10) | service, form | planned |
@@ -231,14 +232,14 @@ Out of scope:
 | BR42 | When an opname lowers the stock at GP, BR30 uses the new stock. The last request in the Urutan stok loses first. The reservations of other documents stay, and requests share only the rest. For a daily-return item, see BR55 | derived from BR30; ASSUMPTION A18; differs from item-stock BR61 (For `ARC`) | service | planned |
 | BR43 | No other document can take the stock that a request has reserved. There are two exceptions. One is the return of a daily-return item (P2 BR27). The other is a production that uses more than it reserved (P3 BR22). A request never takes the reservation of a transfer or a BA | item-stock BR53; user 2026-12-23 (Q17) and 2026-12-24 (Q19) | service | planned |
 | BR44 | The tab "Semua" is paged with 25 requests per page. It has a search on number and FG, and filters for status, Jenis, date, GP, and "Bahan kurang" | user 2026-12-23 (Q10); filters derived | service, page | planned |
-| BR45 | The first tab "Perlu Tindakan Saya" holds each request or new quantity that the user may accept now. It also holds each returned request, returned new quantity, and request "Lewat jadwal" that the user created. P3 BR43 adds the rows of the production. The menu item shows its count as a badge. Count 0 shows no badge | user 2026-12-23 (Q10); ux-flow BR16, BR17; user 2026-12-23 (A8); ASSUMPTION A17 | service, page | planned |
+| BR45 | The first tab "Perlu Tindakan Saya" holds each request or new quantity that the user may accept now. It also holds each returned request, returned new quantity, and request "Lewat jadwal" that the user created. P3 BR43 adds the rows of the production, and Rework BR31 the rows of the QC tester. The menu item shows its count as a badge. Count 0 shows no badge | user 2026-12-23 (Q10); ux-flow BR16, BR17; user 2026-12-23 (A8); ASSUMPTION A17 | service, page | planned |
 | BR46 | The tab "Jadwal" shows the requests of one week, Monday to Sunday, grouped by production date. It opens each past and each later week. It leaves out cancelled requests | user 2026-12-23 (Q10); `JADWAL PRODUKSI` | service, page | planned |
 | BR47 | The planned minutes of a request of the Jenis Produksi biasa are quantity × seconds per piece of its FG size ÷ 60. The page rounds them half-up to whole minutes. A Sisa racik and a Rework have no planned minutes and show "–" | user 2026-12-23 (Q11, Q16); `DAY` tabs | service, page | planned |
 | BR48 | An FG size has an optional time: the seconds that the team needs to make one piece. It is above 0, with at most 2 decimals. The first values are 2 ml 3.52, 10 ml 6.34, 15 ml 5.87, and 100, 110, and 120 ml 15.84 | user 2026-12-23 (Q11); `DB` tab; ASSUMPTION A11 | DB constraint, migration | planned |
 | BR49 | "Jadwal" shows the total minutes of each day: the sum of the exact minutes, then rounded half-up. A shown total above 480 has the mark "Lewat 480 menit". On a day with a Sisa racik or a Rework, the total says that it counts Produksi biasa only. It never refuses anything | user 2026-12-23 (Q11, Q16) | page | planned |
 | BR50 | A request of Produksi biasa whose size has no time shows "–". The day total leaves it out and says how many of these requests have no time | derived from BR48 | page | planned |
 | BR51 | A request shows its history: each save, acceptance, return, change, and cancel, with the user, the time, the old and new values, and the reason. A loss of stock is a line too, with the item, the quantity, and the cause: the number of the other request (also after P3 BR22), the return, or the opname, or the new date of the request itself | S02, S14; derived from Q13 | service, page | planned |
-| BR52 | For an FG component, the Warehouse with the mark "Gudang Utama FG" takes the place of GM in BR14, BR15, BR18, BR20, BR22, and BR24. The status shows the name of that Warehouse | supply BR9; user 2026-12-23 (A14) | service, page | planned |
+| BR52 | For an FG component, the Warehouse with the mark "Gudang Utama FG" takes the place of GM in BR14, BR15, BR18, BR20, BR22, and BR24. The status shows the name of that Warehouse. The source pieces of a Rework come from it too, with RETURN of their origin in place of GOOD (Rework BR6) | supply BR9; user 2026-12-23 (A14); user 2026-12-24 (Rework Q1) | service, page | planned |
 | BR53 | Before a user confirms an acceptance, a new date, or the acceptance of a new quantity, the page names each accepted request that would lose stock, with its date, the item, and the quantity. For a new date, it also names the stock that the request itself loses | derived from Q13, Q17 | service, page | planned |
 | BR54 | The stock of a daily-return item at GP counts only for requests of the production date for which it was asked (P2 BR25). The Urutan stok, the Jatah GP, and the reservation of such an item hold inside that date. This includes a request "Lewat jadwal", until its oil goes back or it gets a new date | user 2026-12-23 (Q17) | service | planned |
 | BR55 | A stock change at GP can name no production date, for example an opname. For a daily-return item, a decrease takes the free stock first and then the reservations, each from the last date in the Urutan stok. An increase counts for the day of its posting | derived from BR42, BR54; ASSUMPTION A19 | service | planned |
@@ -414,7 +415,7 @@ Settled in P0b and used here: the merged recipe list, one option per piece and p
 - Q13: Which request gets the stock at GP first? → A: the one with the nearest production date. A request for Wednesday that is accepted first by mistake must not break Tuesday. The user leaves the details to the recommendation of `SA` → BR30, BR34, BR40, BR42, BR53
 - Q14: Is the mark of GM fixed? → A: no, it must be configurable, for example when a Warehouse moves (user). ERP can do this today (supply BR10) → BR22
 - Q15: Is the `DAY` tab printed? → A: not as far as the user knows. The team keeps a PDF or a screenshot, because the tabs have almost no log. The user asked for the opinion of `SA` → ASSUMPTION A16
-- Q16: Does the time per piece hold for rework and leftover mix? → A: not for now, because they are no routine (user) → BR47, BR49
+- Q16: Does the time per piece hold for rework and leftover mix? → A: not for now, because they are no routine (user) → BR47, BR49. The user confirmed it for a rework on 2026-12-25 (Rework Q16)
 - Q17: Does the leftover oil of a day stay at GP for the next day? → A: no, it goes back to GM each day, as today (user, P2 Q2). The user approved the change of this file for it → BR34, BR43, BR54, BR55. The order of Q13 holds for each other item
 
 ### Session 2026-12-24 (decisions of P3)
@@ -426,7 +427,7 @@ Confirmed by the user on 2026-12-23 (they were assumptions before the Ready stop
 - A1: the maker chooses GP in the request, because no mark for a production Warehouse exists. The form fills it in when the user has one Warehouse only.
 - A4: a production date is never in the past. A leftover request that is added after the mixing gets the date of that day.
 - A5: oil and alcohol are the RM items of the category "Fragrance Oil". The RM export of 2026-12-22 has 28 of them, `FO-ALK` included.
-- A6: a Rework always uses at least one material.
+- A6: a Rework always uses at least one material. The user confirmed it again on 2026-12-24, also for sealed returns (Rework Q9).
 - A7: the cancel of an accepted request needs a reason, but no acceptance by GP.
 - A8: there is no bell notification. The tab "Perlu Tindakan Saya" and its badge tell the acceptor and the maker.
 - A9: an FG with the status Discontinue can be requested, to use up its materials. The form shows the status.
@@ -461,6 +462,11 @@ Change after the Ready (2026-12-24, approved by the user with the Ready of P3): 
 
 Change after the Ready (2026-12-24, approved by the user with the Ready of P4): the leftover mix stands in the document of P3.
 - Changed: BR27, one line of "Out of scope", and OQ3. In `ui.md`, the list gets the tab "Sisa Racikan" of P3. No example changed.
+
+Change after the Ready (2026-12-25, approved by the user with the Ready of the rework): the source pieces of a rework.
+- Changed: BR7, BR30, BR45, BR52, the table of the Jenis, one line of "Out of scope", Q16, and A6. No example changed.
+- The examples stand in the rework file: Rework AC1 (BR7), AC5 and AC6 (BR52), AC37 (BR30), and AC38 (BR45).
+- In `ui.md`, the list gets the buttons "Buat Rework" and "Rework per Hari", and a Rework gets the field "Asal".
 
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass, repeated after the changes of Q17 to Q19. 55 rules, 68 examples, and 11 abuse cases. Each user answer (Q1–Q19) is in the docs. Each AC with a screen of this feature stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
