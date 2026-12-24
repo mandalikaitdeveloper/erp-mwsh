@@ -16,7 +16,9 @@ import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { createItemsAndAllocationsBatch } from "../internal/purchase-order-lines.shared.js";
 import type { PaginatedResponse, RequestUser } from "../../../../types/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
-import { ALLOCATION_GATE, assertWorkOrderUnits, lockUnitsOfWorkOrderIds, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { ALLOCATION_GATE, lockUnitsOfWorkOrderIds, stageMessages, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { assertLegacyUnitsOpen } from "../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
+import { assertUnitStage, findLegacyWorkOrderIds, unitKeyOf, unitsOfWorkOrders } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, findUnitLockedLineIds, lineItemIdentity, purchasableItemWhere, purchasableItemSelect, toPurchasableItem, resolveLineRatio, orderedEqualsManualPlusAllocated, type PurchasableItem, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
@@ -1398,11 +1400,78 @@ async function syncMasterPrices(
         WHERE s.id = v.id
     `);
 }
-type DraftBody = { items: ReadonlyArray<{ allocations?: ReadonlyArray<{ work_order_id: number }> }> };
+type DraftBody = {
+    items: ReadonlyArray<{ item_id: string; unit_id: number; allocations?: ReadonlyArray<{ work_order_id: number; allocated_qty: number | string }> }>;
+};
 const allocationWorkOrderIds = (body: DraftBody): number[] => body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id));
-// BR28, BR30: an allocation needs a DIRILIS unit (or a legacy WO). Read after the WO row locks.
-const assertAllocationStage = async (tx: Prisma.TransactionClient, locked: LockedWorkOrderUnits | null): Promise<void> => {
-    if (locked) await assertWorkOrderUnits(tx, locked.refs, locked.units, ALLOCATION_GATE, { skipLegacy: true });
+
+/** One allocation of the gate input: the line identity (item and unit), the WO, and the quantity in the item unit (A24). */
+type GateAllocation = { item_id: string | null; unit_id: number | null; work_order_id: number; allocated_qty: Prisma.Decimal };
+/** The request allocations and the stored allocations of the draft (none for a create). */
+type AllocationGateInput = { request: GateAllocation[]; stored: GateAllocation[] };
+
+const requestAllocations = (body: DraftBody): GateAllocation[] => body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => ({
+    item_id: item.item_id, unit_id: item.unit_id, work_order_id: allocation.work_order_id, allocated_qty: new Prisma.Decimal(allocation.allocated_qty),
+})));
+
+/** The stored allocations of a draft. Read after the PO row lock, so no other draft write changes them. */
+const readStoredAllocations = async (tx: Prisma.TransactionClient, poId: string): Promise<GateAllocation[]> =>
+    (await tx.pOWorkOrderAllocation.findMany({
+        where: { po_item: { po_id: poId } },
+        select: { work_order_id: true, allocated_qty: true, po_item: { select: { item_id: true, unit_id: true } } },
+    })).map((row) => ({ item_id: row.po_item.item_id, unit_id: row.po_item.unit_id, work_order_id: row.work_order_id, allocated_qty: row.allocated_qty }));
+
+const sumByWorkOrder = (rows: readonly GateAllocation[]): Map<number, Prisma.Decimal> => {
+    const totals = new Map<number, Prisma.Decimal>();
+    for (const row of rows) totals.set(row.work_order_id, (totals.get(row.work_order_id) ?? new Prisma.Decimal(0)).plus(row.allocated_qty));
+    return totals;
+};
+
+/**
+ * The WOs of the target set of the gate (recommendation approval PI1). The key of a kept allocation is the line (item and
+ * unit) and the WO: one WO can sit on two lines of other units. A request allocation is a target when no stored allocation
+ * has its line and WO, or when its quantity is above the stored one. Every allocation of a WO is a target when the request
+ * total of the WO is above its stored total. So a second line for a WO, or a move of quantity between lines, is new.
+ */
+const allocationGateTargets = ({ request, stored }: AllocationGateInput): Set<number> => {
+    const lineKey = (row: GateAllocation): string => `${row.item_id}:${row.unit_id}:${row.work_order_id}`;
+    const storedByLine = new Map(stored.map((row) => [lineKey(row), row.allocated_qty]));
+    const storedTotals = sumByWorkOrder(stored);
+    const requestTotals = sumByWorkOrder(request);
+    const targets = new Set<number>();
+    for (const row of request) {
+        const kept = storedByLine.get(lineKey(row));
+        const raisedTotal = (requestTotals.get(row.work_order_id) as Prisma.Decimal).greaterThan(storedTotals.get(row.work_order_id) ?? 0);
+        if (!kept || row.allocated_qty.greaterThan(kept) || raisedTotal) targets.add(row.work_order_id);
+    }
+    return targets;
+};
+
+/**
+ * The allocation gate. Read after the WO row locks. The lock-set check runs over every locked unit: a unit that moved
+ * since the locks is 409 STALE_RM_WORK_ORDER. The closure guard (BR20, BR27: only an unfinished legacy unit) and the stage
+ * check (BR28: DIRILIS, or a legacy WO of BR30) run over the target set only, so a kept allocation is never refused for
+ * its unit (recommendation approval api.md → Changed behavior: a replace that keeps them unchanged passes).
+ */
+const assertAllocationStage = async (tx: Prisma.TransactionClient, locked: LockedWorkOrderUnits | null, input: AllocationGateInput): Promise<void> => {
+    if (!locked) return;
+    const current = await unitsOfWorkOrders(tx, locked.refs);
+    const keyOf = (unit: (typeof current)[number] | undefined): string | null => (unit ? unitKeyOf(unit) : null);
+    if (current.some((unit, index) => keyOf(unit) !== keyOf(locked.units[index]))) {
+        throw new ConflictError(stageMessages.changed, "STALE_RM_WORK_ORDER");
+    }
+    const targets = allocationGateTargets(input);
+    const targetIds: number[] = [];
+    const targetUnits: typeof current = [];
+    locked.refs.forEach((ref, index) => {
+        if (ref.id === undefined || !targets.has(ref.id)) return;
+        targetIds.push(ref.id);
+        targetUnits.push(current[index] ?? null);
+    });
+    if (targetIds.length === 0) return;
+    await assertLegacyUnitsOpen(tx, targetUnits.filter((unit): unit is NonNullable<typeof unit> => unit !== null));
+    const legacyIds = await findLegacyWorkOrderIds(tx, targetIds);
+    await assertUnitStage(tx, targetUnits.filter((_unit, index) => !legacyIds.has(targetIds[index] as number)), ALLOCATION_GATE);
 };
 // Draft write hooks of Add To PO and the manual create, run inside the draft write transaction: `assert` before
 // any write, `afterWrite` after the PO rows are written (it records the idempotency key with the same commit).
@@ -1430,12 +1499,15 @@ export const createDraft = async (
         if (lockedSupplier.deleted_at !== null) {
             throw new NotFoundError("Supplier tidak ditemukan");
         }
+        // S05: the category permission comes before the allocation gate, as in the replace, so an actor of another
+        // category gets 403 and learns nothing about the unit of a WO.
+        assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         // D14 order: supplier → RM → WO. The WOs come in id order before the candidate hook locks its WO again
         // (CODE be-s2 F1). A sent destination_warehouse_slug is deprecated and ignored (receipt flow BR7, plan N5).
         await lockWorkOrders(tx, [...new Set(body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)))], "ANY");
-        await assertAllocationStage(tx, lockedUnits);
+        // A create has no stored allocation, so every allocation is a target of the gate.
+        await assertAllocationStage(tx, lockedUnits, { request: requestAllocations(body), stored: [] });
         await candidateHooks?.assert(tx);
-        assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         const poCurrency = body.currency ?? lockedSupplier.currency;
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
             currency: poCurrency,
@@ -1812,6 +1884,8 @@ export const replaceDraft = async (
             if (po.version !== body.expected_version) {
                 stalePurchaseOrder();
             }
+            // The gate input: the stored allocations of the draft, read after the PO row lock (kept versus new, PI1).
+            const storedAllocations = await readStoredAllocations(tx, po.id);
 
             const existingItems = await tx.purchaseOrderItem.findMany({
                 where: { po_id: po.id },
@@ -1841,7 +1915,7 @@ export const replaceDraft = async (
             // before the candidate hook, which locks its chosen WO again (already held, so no new wait).
             // The hook first made a merge hold a higher WO before the lower ones (CODE be-s2 F1, D14).
             await lockAllocatedWorkOrders(tx, po.id, body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)));
-            await assertAllocationStage(tx, lockedUnits);
+            await assertAllocationStage(tx, lockedUnits, { request: requestAllocations(body), stored: storedAllocations });
             await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             const poCurrency = body.currency ?? lockedSupplier.currency;

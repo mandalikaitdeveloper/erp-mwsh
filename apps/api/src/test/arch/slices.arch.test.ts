@@ -20,12 +20,14 @@ test("S1: modules do not import across top-level features", async () => {
     expect(checkS1(await scanFiles(), S1_BASELINE, S1_ALLOWED_EDGES).violations).toEqual([]);
 });
 
-test("S1 allow list holds the six edges of ADR 0030 and covers 30 imports", async () => {
+// The count grows by the covered imports of the recommendation approval tasks until T15 splits the edge list (N1):
+// T14 adds two (po.service.ts → recommendation-legacy-guard.shared.js and recommendation-stage.shared.js, edge E2).
+test("S1 allow list holds the six edges of ADR 0030 and covers 32 imports", async () => {
     const hits = findCrossFeatureImports(await scanFiles());
     const { remaining } = applyAllowedEdges(hits, S1_ALLOWED_EDGES);
 
     expect(S1_ALLOWED_EDGES.map((edge) => edge.reason.slice(0, 2))).toEqual(["E1", "E2", "E3", "E4", "E5", "E6"]);
-    expect(hits.length - remaining.length).toBe(30);
+    expect(hits.length - remaining.length).toBe(32);
     expect(remaining).toHaveLength(S1_BASELINE.length);
 });
 

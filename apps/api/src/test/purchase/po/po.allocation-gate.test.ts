@@ -13,15 +13,18 @@ import type { RequestUser } from "../../../types/index.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import {
-  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf,
+  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, markLegacyUnitsOf, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf,
 } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { unitShape } from "../../fixtures/recommendation-units.js";
+import { itemPlanningFixture } from "../../forecast/rm/fixtures/item-planning.fixture.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 // One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
 afterAll(() => mock.restore());
 
 // BR28, BR30, AB7, AB11: every PO allocation writer (draft create, draft replace, candidates add-to-draft) needs a DIRILIS
-// unit or a legacy WO; else 422 RECOMMENDATION_NOT_RELEASED and no allocation row.
+// unit or a legacy WO; else 422 RECOMMENDATION_NOT_RELEASED and no allocation row. These cases hold legacy units
+// (recommendation approval BR20): a unit without a legacy row is a new-flow unit (T14 block below).
 const EMAIL = "wosg.alloc@wosg.test";
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: EMAIL, is_system: true };
@@ -60,6 +63,7 @@ const draftBody = (supplierSlug: string, rm: { id: string }, unitId: number, woI
 describe("add to draft (AC46)", () => {
   test("a DRAFT unit gives 422 RECOMMENDATION_NOT_RELEASED and writes no allocation", async () => {
     const { rm, wo, supplierSlug } = await approvedWorkOrder("AL1");
+    await markLegacyUnitsOf([wo.id]);
 
     await expect(addToDraft("LOCAL", rm.id, addBody(wo, supplierSlug), system, EMAIL)).rejects.toMatchObject({ statusCode: 422, code: "RECOMMENDATION_NOT_RELEASED" });
 
@@ -80,6 +84,7 @@ describe("add to draft (AC46)", () => {
 
   test("AB7 by route: add-to-draft of a non-released WO returns 422 and no allocation row is written", async () => {
     const { rm, wo, supplierSlug } = await approvedWorkOrder("AL3");
+    await markLegacyUnitsOf([wo.id]);
 
     const res = await app.request(`/api/app/purchase/po/candidates/general/local/${rm.id}/add-to-draft`, {
       method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${writeToken}` }, body: JSON.stringify(addBody(wo, supplierSlug)),
@@ -93,6 +98,7 @@ describe("add to draft (AC46)", () => {
 
   test("AC48 (BR30): a legacy WO allocates in a DRAFT unit", async () => {
     const { rm, wo, supplierSlug } = await approvedWorkOrder("AL4");
+    await markLegacyUnitsOf([wo.id]);
     const released = (await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).released_at;
     await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { approved_at: new Date(released.getTime() - 86_400_000) } });
 
@@ -105,6 +111,7 @@ describe("add to draft (AC46)", () => {
 describe("draft create and replace (AC46, AB7)", () => {
   test("draft create with a non-released WO gives 422 and no PO row; DIRILIS creates it", async () => {
     const { rm, wo, supplierSlug } = await approvedWorkOrder("AL5");
+    await markLegacyUnitsOf([wo.id]);
 
     await expect(createDraft(draftBody(supplierSlug, rm, await unitOf(rm.id), wo.id), system, undefined, EMAIL)).rejects.toMatchObject({ statusCode: 422, code: "RECOMMENDATION_NOT_RELEASED" });
     expect(await prisma.purchaseOrder.count({ where: { supplier: { slug: supplierSlug } } })).toBe(0);
@@ -120,6 +127,7 @@ describe("draft create and replace (AC46, AB7)", () => {
     await releaseUnitsOf([first.wo.id]);
     const draft = await createDraft(draftBody(first.supplierSlug, first.rm, await unitOf(first.rm.id), first.wo.id), system, undefined, EMAIL);
     const second = await prisma.rMWorkOrder.create({ data: { item_id: first.rm.id, item_type: "RM", month: 9, year: PERIOD.year, quantity: 50, status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), created_by: EMAIL } });
+    await markLegacyUnitsOf([second.id]);
     const body = {
       supplier_slug: first.supplierSlug, po_date: periodDate(15), expected_version: draft.version,
       items: [{ item_id: first.rm.id, unit_id: await unitOf(first.rm.id), ordered_qty: 80, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: first.wo.id, allocated_qty: 30 }, { work_order_id: second.id, allocated_qty: 50 }] }],
@@ -161,5 +169,160 @@ describe("AB11: allocation against approver revoke", () => {
 
     expect(await outcome).toBe("ok");
     await withdrawUnitsOf([wo.id]);
+  });
+});
+
+// T14 (recommendation approval be-basis): the allocation gate seam (README BR20, BR27, BR28, AC45; api.md → Changed
+// behavior). The gate gets the request allocations and the stored allocations of the draft. Its target set is each new
+// or raised allocation, keyed by line (item and unit) and WO, plus every allocation of a WO whose request total is above
+// its stored total. Only the targets meet the closure guard (T13) and the stage check; a kept allocation passes.
+describe("T14: the allocation gate seam", () => {
+  const FLOW_UNIT = { statusCode: 409, code: "RECOMMENDATION_FLOW_UNIT" };
+  // The same prefix as the sign-off item fixture, so `cleanupSignOff` removes the conversion and its units.
+  const conversions = itemPlanningFixture("WOSG-");
+  type Line = { unitId: number; orderedQty: number; allocations: Array<{ workOrderId: number; qty: number }> };
+  const draftOf = (supplierSlug: string, itemId: string, lines: Line[]) => ({
+    supplier_slug: supplierSlug, po_date: periodDate(15),
+    items: lines.map((line) => ({
+      item_id: itemId, unit_id: line.unitId, ordered_qty: line.orderedQty, manual_qty: 0, unit_price: 1000,
+      allocations: line.allocations.map((allocation) => ({ work_order_id: allocation.workOrderId, allocated_qty: allocation.qty })),
+    })),
+  });
+  const replaceOf = (supplierSlug: string, itemId: string, version: number, lines: Line[]) => ({ ...draftOf(supplierSlug, itemId, lines), expected_version: version });
+  /** The stored allocations of a draft, by line unit and WO, in a stable order. */
+  const storedRows = async (slug: string) => (await prisma.pOWorkOrderAllocation.findMany({
+    where: { po_item: { po: { slug } } },
+    select: { work_order_id: true, allocated_qty: true, po_item: { select: { unit_id: true } } },
+    orderBy: [{ po_item: { unit_id: "asc" } }, { work_order_id: "asc" }],
+  })).map((row) => [row.po_item.unit_id, row.work_order_id, Number(row.allocated_qty)]);
+  /** A candidate hook that records whether it ran. */
+  const recordingHooks = () => {
+    const calls: string[] = [];
+    return { calls, hooks: { assert: async () => { calls.push("assert"); }, afterWrite: async () => { calls.push("afterWrite"); } } };
+  };
+  /** Drops the legacy row of the FP_LOCAL unit of PERIOD: from now on it is a new-flow unit (README BR20). */
+  const toNewFlow = () => prisma.recommendationLegacyUnit.deleteMany({ where: unitShape(LOCAL) });
+  /** 1 BOX = 5 KG on the item of the WO (KG is the item unit), so the item can sit on two lines of different units. */
+  async function withBox(itemId: string) {
+    const conversion = await conversions.createConversion(`BOX${itemId.slice(0, 6)}`, "KG", [["KG", 5, "BOX", 1]]);
+    await prisma.item.update({ where: { id: itemId }, data: { unit_conversion_id: conversion.conversionId } });
+    return { kg: conversion.units.KG!, box: conversion.units.BOX! };
+  }
+
+  test("create: a new allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT before the candidate hook runs, and writes nothing", async () => {
+    const { rm, wo, supplierSlug } = await approvedWorkOrder("TG1");
+    const { calls, hooks } = recordingHooks();
+
+    await expect(createDraft(draftBody(supplierSlug, rm, await unitOf(rm.id), wo.id), system, hooks, EMAIL)).rejects.toMatchObject(FLOW_UNIT);
+
+    expect(calls).toEqual([]);
+    expect(await prisma.purchaseOrder.count({ where: { supplier: { slug: supplierSlug } } })).toBe(0);
+  });
+
+  test("replace: an added allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT before the candidate hook runs; the draft keeps its rows", async () => {
+    const first = await approvedWorkOrder("TG2");
+    await releaseUnitsOf([first.wo.id]);
+    const unitId = await unitOf(first.rm.id);
+    const draft = await createDraft(draftBody(first.supplierSlug, first.rm, unitId, first.wo.id), system, undefined, EMAIL);
+    // A WO of another month: its unit has no legacy row, so it is a new-flow unit.
+    const second = await prisma.rMWorkOrder.create({ data: { item_id: first.rm.id, item_type: "RM", month: 9, year: PERIOD.year, quantity: 50, status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), created_by: EMAIL } });
+    const before = await storedRows(draft.slug);
+    const { calls, hooks } = recordingHooks();
+    const body = replaceOf(first.supplierSlug, first.rm.id, draft.version, [{ unitId, orderedQty: 80, allocations: [{ workOrderId: first.wo.id, qty: 30 }, { workOrderId: second.id, qty: 50 }] }]);
+
+    await expect(replaceDraft(draft.slug, body, system, hooks, EMAIL)).rejects.toMatchObject(FLOW_UNIT);
+
+    expect(calls).toEqual([]);
+    expect(await storedRows(draft.slug)).toEqual(before);
+  });
+
+  test("replace: keeping a new-flow allocation unchanged passes the gate; raising it answers 409 RECOMMENDATION_FLOW_UNIT", async () => {
+    const { rm, wo, supplierSlug } = await approvedWorkOrder("TG3");
+    await releaseUnitsOf([wo.id]);
+    const unitId = await unitOf(rm.id);
+    const draft = await createDraft(draftBody(supplierSlug, rm, unitId, wo.id), system, undefined, EMAIL);
+    await toNewFlow();
+
+    const kept = await replaceDraft(draft.slug, replaceOf(supplierSlug, rm.id, draft.version, [{ unitId, orderedQty: 30, allocations: [{ workOrderId: wo.id, qty: 30 }] }]), system, undefined, EMAIL);
+    expect(await storedRows(draft.slug)).toEqual([[unitId, wo.id, 30]]);
+
+    const raise = replaceOf(supplierSlug, rm.id, kept.version, [{ unitId, orderedQty: 40, allocations: [{ workOrderId: wo.id, qty: 40 }] }]);
+    await expect(replaceDraft(draft.slug, raise, system, undefined, EMAIL)).rejects.toMatchObject(FLOW_UNIT);
+    expect(await storedRows(draft.slug)).toEqual([[unitId, wo.id, 30]]);
+  });
+
+  test("PI1: keeping 30 KG of new-flow WO A on line L1 and adding 30 KG of WO A on a new BOX line L2 answers 409; the draft rows stay", async () => {
+    const { rm, wo, supplierSlug } = await approvedWorkOrder("TG4");
+    const units = await withBox(rm.id);
+    await releaseUnitsOf([wo.id]);
+    const draft = await createDraft(draftOf(supplierSlug, rm.id, [{ unitId: units.kg, orderedQty: 30, allocations: [{ workOrderId: wo.id, qty: 30 }] }]), system, undefined, EMAIL);
+    await toNewFlow();
+    const before = await storedRows(draft.slug);
+
+    const body = replaceOf(supplierSlug, rm.id, draft.version, [
+      { unitId: units.kg, orderedQty: 30, allocations: [{ workOrderId: wo.id, qty: 30 }] },
+      { unitId: units.box, orderedQty: 6, allocations: [{ workOrderId: wo.id, qty: 30 }] },
+    ]);
+
+    await expect(replaceDraft(draft.slug, body, system, undefined, EMAIL)).rejects.toMatchObject(FLOW_UNIT);
+    expect(before).toEqual([[units.kg, wo.id, 30]]);
+    expect(await storedRows(draft.slug)).toEqual(before);
+  });
+
+  test("PI1: moving quantity between two lines of new-flow WO A (10 + 5 → 6 + 9, the same total) answers 409; the draft rows stay", async () => {
+    const { rm, wo, supplierSlug } = await approvedWorkOrder("TG5");
+    const units = await withBox(rm.id);
+    await releaseUnitsOf([wo.id]);
+    const draft = await createDraft(draftOf(supplierSlug, rm.id, [
+      { unitId: units.kg, orderedQty: 10, allocations: [{ workOrderId: wo.id, qty: 10 }] },
+      { unitId: units.box, orderedQty: 1, allocations: [{ workOrderId: wo.id, qty: 5 }] },
+    ]), system, undefined, EMAIL);
+    await toNewFlow();
+    const before = await storedRows(draft.slug);
+
+    const body = replaceOf(supplierSlug, rm.id, draft.version, [
+      { unitId: units.kg, orderedQty: 6, allocations: [{ workOrderId: wo.id, qty: 6 }] },
+      { unitId: units.box, orderedQty: 1.8, allocations: [{ workOrderId: wo.id, qty: 9 }] },
+    ]);
+
+    await expect(replaceDraft(draft.slug, body, system, undefined, EMAIL)).rejects.toMatchObject(FLOW_UNIT);
+    expect(before).toHaveLength(2);
+    expect(before).toEqual(expect.arrayContaining([[units.kg, wo.id, 10], [units.box, wo.id, 5]]));
+    expect(await storedRows(draft.slug)).toEqual(before);
+  });
+
+  test("S05: a token with only the write key of another category gets 403 on a create with a new-flow allocation, and the body names no unit, stage, or flow", async () => {
+    const { rm, wo, supplierSlug } = await approvedWorkOrder("TG6");
+    const importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:write"], is_system: false, email: EMAIL });
+
+    const res = await app.request("/api/app/purchase/po", {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: `Bearer ${importToken}` },
+      body: JSON.stringify({ ...draftBody(supplierSlug, rm, await unitOf(rm.id), wo.id), idempotency_key: randomUUID() }),
+    });
+
+    expect(res.status).toBe(403);
+    const text = JSON.stringify(await res.json());
+    for (const word of ["RECOMMENDATION", "FP_LOCAL", "stage", "flow", "Rekomendasi"]) expect(text).not.toContain(word);
+    expect(await prisma.purchaseOrder.count({ where: { supplier: { slug: supplierSlug } } })).toBe(0);
+  });
+
+  test("D14: the gate runs after the unit lock: a create that waits while another writer allocates the rest of a legacy WO answers 409 RECOMMENDATION_LEGACY_CLOSED", async () => {
+    const { rm, wo, supplierSlug } = await approvedWorkOrder("TG7");
+    await releaseUnitsOf([wo.id]);
+    const unitId = await unitOf(rm.id);
+    const first = await createDraft(draftBody(supplierSlug, rm, unitId, wo.id), system, undefined, EMAIL);
+    const hold = await holdLock(async (tx) => {
+      await lockUnits(tx, [LOCAL], "EXCLUSIVE");
+      // Another writer raises the stored allocation to the whole WO quantity (100): the legacy unit is then finished.
+      await tx.pOWorkOrderAllocation.updateMany({ where: { work_order_id: wo.id, po_item: { po: { slug: first.slug } } }, data: { allocated_qty: 100 } });
+    });
+    const outcome = createDraft(draftBody(supplierSlug, rm, unitId, wo.id), system, undefined, EMAIL).then(() => "ok", (error: { code?: string }) => error.code ?? "error");
+    await waitForLockWaiters(1);
+
+    await hold.release();
+
+    expect(await outcome).toBe("RECOMMENDATION_LEGACY_CLOSED");
+    expect(await allocations(wo.id)).toBe(1);
   });
 });
