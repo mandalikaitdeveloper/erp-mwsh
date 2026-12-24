@@ -114,6 +114,7 @@ Batal @muted | Buat BA @primary
 |---|---|---|---|---|
 | "Gudang" | Live STANDARD Warehouses of the user | pick; lookup (ARC) | `…:write` | AC1 |
 | "Jenis" | Selisih Vendor, Display Tester, Barang Tercampur, Pemisahan SKU, Sampel QC, Lain-lain | pick | `…:write` | AC2 |
+| "Stok" and "Asal" | Only for Barang Tercampur: "Stok Bagus" or "Gudang Return". The elements stand in `docs/modules/production/rework/ui.md` (branch `feature/production-rework`) | pick | `…:write` | Rework AC7, AC8 |
 | "Tanggal BA" | Document date. Default today (WIB). The calendar disables the days outside BR13 | pick | `…:write` | AC17 |
 | "Nomor BA Kertas" | Optional text | type | `…:write` | AC44 |
 | "Penerima Sampel" | Shows for type Sampel QC only. Required | type | `…:write` | AC14 |

@@ -144,6 +144,7 @@ lines, reservation, proof, approval, final state. Add the second person, the typ
 
 The code `GB` is reserved. P3 uses it for the BA Ganti Bahan of a production request, with the number format of BR14. That BA moves no stock, and it is not in the list of this feature.
 P3 is the production result, on the branch `feature/production-result`, in `docs/modules/production/result/README.md`.
+The rework of returned goods is on the branch `feature/production-rework`, in `docs/modules/production/rework/README.md`. "Rework BRn" points to it. RETURN is the stock of "Gudang Return".
 
 ## Actors and permissions
 
@@ -184,11 +185,11 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | A BA names one live STANDARD Warehouse. The QC Warehouse, "Dalam Perjalanan", an outlet, and a Warehouse in Trash are refused | PRD row ("per Warehouse"); item-stock BR14; user 2026-12-22 (Q19) | service, form | planned |
 | BR2 | A BA has one type of the table in Terms. The type and the Warehouse are fixed after the first save, because the number holds both | user 2026-12-22 (Q5, Q11) | service, form | planned |
-| BR3 | A BA changes GOOD stock only | item-stock BR14 | service | planned |
+| BR3 | A BA changes GOOD stock. Only a TC BA can change RETURN in place of GOOD, for FG items with their origin (Rework BR7) | item-stock BR14; user 2026-12-24 (Rework Q5) | service | planned |
 | BR4 | A BA has 1 to 100 lines. FG and RM items can stand in one BA. A quantity is above 0: whole for FG, at most 2 decimals for RM | log (two mixed BAs); `item-line.schema.ts`; stock opname | contract, service, DB constraint | planned |
 | BR5 | The approval of a baris tukar takes the quantity from the source item and adds the same quantity to the target item | log (32 pairs with equal quantities); SAP practice | service | planned |
 | BR6 | The source and the target of a baris tukar are different items with the same item unit | `BA-PRD-QC-26-12-07`; SAP practice | service, form, DB constraint | planned |
-| BR7 | One BA holds a pair of source and target once. An item can stand in several pairs, but not as source and as target in one BA | `BA-PRD-KIH-26-12-04`; ASSUMPTION A2 | service, form | planned |
+| BR7 | One BA holds a pair of source and target once. With RETURN, it holds the pair once per origin (Rework BR7). An item can stand in several pairs, but not as source and as target in one BA | `BA-PRD-KIH-26-12-04`; ASSUMPTION A2 | service, form | planned |
 | BR8 | One BA holds an item in one baris selisih only. In type V an item can repeat with another PO, in one direction | `item-line.schema.ts` (`refuseDuplicateItemLines`); BR9 | contract, form | planned |
 | BR9 | Each line of type V has a PO, or the mark "PO tidak diketahui" with a reason | user 2026-12-22 (Q8, Q9) | service, form | planned |
 | BR10 | The user gives the PO by the lot code of the Label QC, or picks it from the POs of that item. ERP refuses a lot or a PO that does not hold the item | user 2026-12-22 (Q9); lot-release BR10 | service, form | planned |
@@ -197,7 +198,7 @@ Out of scope:
 | BR13 | A BA has one document date: not after today (WIB), and not older than item-stock BR15 allows. The date never moves a stock movement | item-stock BR15; V-34 to V-36 | service, form | planned |
 | BR14 | The server gives the number at the first save: `BA-<Kode gudang>-<type>-YY-MM-NNN`. YY-MM is the month of the save (WIB). NNN starts at 001 per Warehouse, type, and month. A cancelled BA keeps its number | user 2026-12-22 (Q5, Q11); S10; final-decision BR48 | service, DB constraint | planned |
 | BR15 | Each live STANDARD Warehouse has a Kode gudang: 2 to 5 capital letters, unique. A create or an edit of the Warehouse without it is refused. The code is locked after the first BA of the Warehouse. The first codes are: Produksi (GP) `PRD`, Manukan (GM) `GRM`, Pusat SBY `SBY`, Cibubur `CBB`, Bandung `BDG`, Bali `BALI` | user 2026-12-22 (Q11, Q20); the codes stand in the numbers of today; user 2026-12-22 (Q14) | service, form, DB constraint | planned |
-| BR16 | A save reserves each outgoing quantity (Dipesan). It is refused when a quantity is above Tersedia. The message names the item and Tersedia | item-stock BR51, BR70; `HTMPIN-GOR` | service | planned |
+| BR16 | A save reserves each outgoing quantity (Dipesan). It is refused when a quantity is above Tersedia. The message names the item and Tersedia. For RETURN, the free quantity of the origin counts (Rework BR7) | item-stock BR51, BR70; `HTMPIN-GOR` | service | planned |
 | BR17 | A saved BA waits for approval ("Menunggu Persetujuan"). No stock changes before the approval, for each type | user 2026-12-22 (Q1); PRD row | service | planned |
 | BR18 | The approver can return a waiting BA with a note ("Perlu Perbaikan"). A returned BA keeps its reservation | stock-opname BR18, BR19; user 2026-12-22 (Q13) | service | planned |
 | BR19 | The maker can cancel a BA that is not approved, with a reason. The cancel releases the reservation | item-stock BR70 | service | planned |
@@ -372,6 +373,8 @@ A1, A3, A4, and A6 are confirmed (Q19, Q14, Q13, Q17). A5 and A7 are replaced (Q
 Ready: 2026-12-22, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7). The ASSUMPTION rows A2, A8, A9, A10, and A11 apply. The user answered Q22 to Q25 after the Ready stop, during the work on `ui.md`.
 
 Change after the Ready (2026-12-24, approved by the user): this file follows the decisions of P3. Changed: one row of the Mapping, one line of the scope, and the reserved code `GB`. No rule or example changed.
+
+Change after the Ready (2026-12-25, approved by the user with the Ready of the rework): returned goods can change their SKU with a BA before a rework. Changed: BR3, BR7, and BR16. No example changed. The examples stand in the rework file: Rework AC7 and AC8.
 
 SA hand-off (2026-12-22, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 37 rules, 56 examples, and 11 abuse cases. Each user answer (Q1–Q25) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
