@@ -704,6 +704,7 @@ this table and the review tables; each track appends only to its own table.
 | fix | T19 r5 | claude:sonnet-5-5 (Orca worker ctx_e99b5f4fd5ff, dispatch ctx_e11d367c030b) | `84560d3908` → `963480ae3a`, `1857aff24c` | web `test:logic src/test/purchase`; web `test:ui src/test/purchase`; web typecheck; web `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | R5-F1 fixed (retry read and save never overlap); RED 2 UI → GREEN 1293 logic and 1489 UI tests; 2 mutations red then restored; security PASS (21 files) |
 | review-CODE | T19 r6 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `1857aff24c` | `codex exec -s read-only` | 0 | REVISE (1 medium: the retry read checks the last render, not the slot phase; 1 low); record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-fe-r6.md` |
 | fix | T19 r6 | claude:sonnet-5-5 (Orca worker ctx_e99b5f4fd5ff, dispatch ctx_03d73051f6d1) | `1857aff24c` → `a4cd67f527`, `b748584be0` | web `test:logic src/test/purchase`; web `test:ui src/test/purchase`; web typecheck; web `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | R6-F1 and R6-F2 fixed; RED 1 UI → GREEN 1293 logic and 1490 UI tests; 1 mutation red then restored; security PASS (21 files) |
+| review-CODE | T19 r7 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `b748584be0` | `codex exec -s read-only` | 0 | APPROVED (0 high, 0 medium, 1 low); the low is fixed without another round (user decision); record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-fe-r7.md` |
 
 ### Ledger verify
 
