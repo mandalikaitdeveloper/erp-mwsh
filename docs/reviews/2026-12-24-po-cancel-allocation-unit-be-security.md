@@ -14,6 +14,9 @@ Remediation: none needed.
 Re-review: the source is the source of `a00589aa5d`; this record adds no code.
 `bun run check:security -- --base fb904f107c --head HEAD` on `8587640049`: exit 0, `security-quality: PASS (22 changed files, 1 security scope(s))`.
 `bun run check:golden --head a00589aa5d`: exit 0, `golden: ok (72f15a9da..a00589aa5d)`.
+Re-review: after the CODE review r1 fixes (T16, `06cc4cfada`): one production change in `apps/api/src`: the manual bound guard moved into `assertManualCancelWithinCapacity` (same condition, same 422 message, called before any write). The migration SQL changed (closed-line replay, whole-cent rounding, UTC `repaired_at`): it holds no dynamic SQL, no `EXECUTE`, and no input from a request; it runs once, offline, inside its own `BEGIN;` and `COMMIT;`, and a broken invariant raises and rolls back. No new route, permission key, request field, or response field. No new finding.
+`bun run check:security -- --base fb904f107c --head HEAD` on `06cc4cfada`: exit 0, `security-quality: PASS (25 changed files, 1 security scope(s))`.
+`bun run check:golden --head HEAD` on `06cc4cfada`: exit 0, `golden: ok (72f15a9da..HEAD)`.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open. The change adds no route, no permission key, no request field except the
