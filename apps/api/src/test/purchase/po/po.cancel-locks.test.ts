@@ -182,6 +182,8 @@ describe("AB7: a cancel and an amend of one PO with the same expected_version (h
 
         expect(result.first.status).toBe(200);
         expect(result.second.status).toBe(409);
+        // AB7 (B1-R1-F4): the losing cancel names the stale version, not another conflict.
+        expect(((await result.second.json()) as { code: string }).code).toBe("STALE_PURCHASE_ORDER_VERSION");
         // Only the amend wrote: the line and its allocation are 90, nothing is cancelled, the version 2.
         expect(await storedState(line)).toEqual({
             po: { version: 2, status: "ORDERED" },

@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import { ValidationError } from "../../lib/errors.js";
 import {
-    applyPartialAllocationCancel, deriveActiveLineQty, manualCancelCapacity, planCloseAllocationSplit,
+    applyPartialAllocationCancel, assertManualCancelWithinCapacity, deriveActiveLineQty, manualCancelCapacity, planCloseAllocationSplit,
 } from "../../modules/application/purchase/internal/purchase-order.shared.js";
 import { allocationCutCapacity, planAmendLineQuantity, type AmendQtyAllocation } from "../../modules/application/purchase/po/amend/amend.utils.js";
 import fixture from "./po-cancel-allocation-unit.json" with { type: "json" };
@@ -89,8 +89,14 @@ const runStep = (step: Step): Record<string, unknown> => {
                 };
             });
         case "manual_bound": {
-            const capacity = manualCancelCapacity({ manual_qty: dec(step.line.manual_qty), cancelled_qty: dec(step.line.cancelled_qty) }, dec(step.cancelled_line_total));
-            return { capacity: capacity.toNumber(), refused: dec(step.manual_cancel_qty).greaterThan(capacity) };
+            const line = { manual_qty: dec(step.line.manual_qty), cancelled_qty: dec(step.line.cancelled_qty) };
+            const capacity = manualCancelCapacity(line, dec(step.cancelled_line_total));
+            // The refusal is the one of the cancel (B3-R1-F4): the production validation throws, the runner never compares the numbers itself.
+            const outcome = refusal(() => {
+                assertManualCancelWithinCapacity(line, dec(step.cancelled_line_total), dec(step.manual_cancel_qty), "golden");
+                return { refused: false };
+            });
+            return { capacity: capacity.toNumber(), refused: outcome.refused };
         }
         case "amend": {
             const ratio = { n: dec(step.ratio.n), d: dec(step.ratio.d) };

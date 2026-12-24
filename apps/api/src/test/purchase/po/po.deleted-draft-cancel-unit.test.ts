@@ -81,13 +81,17 @@ describe("H06: the public snapshot of a deleted draft never holds cancelled_line
         await deleteDraft(draft.slug, { expected_version: 1, reason: "Duplikat" }, system, ACTOR);
 
         const audit = await prisma.purchaseOrderDeletionAudit.findFirstOrThrow({ where: { po_slug: draft.slug } });
-        // The stored copy keeps the value: the audit is immutable history of the whole row.
-        expect(keysOf(audit.snapshot)).toContain("cancelled_line_qty");
+        // The stored copy keeps the value on the allocation itself: the audit is immutable history of the whole row (B2-R1-F2).
+        const stored = audit.snapshot as unknown as { items: Array<{ allocations: Array<Record<string, unknown>> }> };
+        expect(stored.items[0]!.allocations[0]).toMatchObject({ cancelled_line_qty: "1", cancelled_qty: "100" });
         const response = await getAudit(audit.id);
         expect(response.status).toBe(200);
         expect(keysOf(response.body.data.snapshot)).not.toContain("cancelled_line_qty");
-        // The filter removes only that key: the item-unit value of the same allocation is still sent.
-        expect(keysOf(response.body.data.snapshot)).toContain("cancelled_qty");
+        // The filter removes only that key of the allocation: the public allocation is still there, with the item-unit value of the same row.
+        const sent = response.body.data.snapshot as { items: Array<{ allocations: Array<Record<string, unknown>> }> };
+        expect(sent.items[0]!.allocations).toHaveLength(1);
+        expect(sent.items[0]!.allocations[0]).toMatchObject({ cancelled_qty: "100" });
+        expect(sent.items[0]!.allocations[0]).not.toHaveProperty("cancelled_line_qty");
     });
 
     test("an audit row stored without the key (before the migration) reads the same as one with it, minus the key", async () => {

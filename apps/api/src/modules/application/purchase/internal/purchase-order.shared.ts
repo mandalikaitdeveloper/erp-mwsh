@@ -601,6 +601,21 @@ export const manualCancelCapacity = (
     cancelledLineTotal: Prisma.Decimal,
 ): Prisma.Decimal => Prisma.Decimal.max(line.manual_qty.minus(line.cancelled_qty.minus(cancelledLineTotal)), new Prisma.Decimal(0));
 
+/**
+ * D9 (BR6, PY3): refuses (422) a partial cancel whose `manual_cancel_qty` is above the manual part that the line still
+ * holds (`manualCancelCapacity`). The cancel calls it before any write; the golden fixtures call the same function.
+ */
+export const assertManualCancelWithinCapacity = (
+    line: { manual_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal },
+    cancelledLineTotal: Prisma.Decimal,
+    manualCancelQty: Prisma.Decimal,
+    itemSlug: string,
+): void => {
+    if (manualCancelQty.greaterThan(manualCancelCapacity(line, cancelledLineTotal))) {
+        throw new ValidationError(`Qty pembatalan manual melebihi sisa manual untuk item ${itemSlug}`);
+    }
+};
+
 // Amounts are estimates until approval locks the rate.
 export const isRateLocked = (status: PurchaseOrderStatus): boolean => status !== "DRAFT" && status !== "PENDING_APPROVAL";
 

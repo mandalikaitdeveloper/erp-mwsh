@@ -292,6 +292,20 @@ describe("BR6: the manual bound of a partial cancel (floor 0)", () => {
         expect(await storedState(po.id)).toEqual(before);
     });
 
+    test("AC10 on a ratio line (B1-R1-F2): after the AC1 cancel of 1 ROLL the manual part is 1 − (1 − 1) = 1 ROLL, so a manual cancel of 1.01 ROLL answers 422 and changes nothing", async () => {
+        const po = await seedPo([ac1Line()]);
+        const [wo] = po.woIds[0]!;
+        await cancelAs(po, [cancellation(po.items[0]!.slug, 1, [[wo!, 1]])]);
+        expect(await allocationOf(po.allocationIds[0]![0]!)).toEqual([1, 100]);
+        const before = await storedState(po.id);
+
+        const res = await patch(po.slug, bodyOf(await versionOf(po.id), [cancellation(po.items[0]!.slug, 1.01, [], 1.01)]));
+
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { code: string }).code).toBe("VALIDATION_ERROR");
+        expect(await storedState(po.id)).toEqual(before);
+    });
+
     test("AC11: after an old manual cancel of 50 (manual part −50 → 0), a partial allocation cancel of 100 works and a manual cancel of 10 answers 422", async () => {
         const fully = (): LineSeed => ({ ordered: 200, cancelled: 50, ratio: [1, 1], allocations: [{ allocated: 200 }] });
         const po = await seedPo([fully()]);

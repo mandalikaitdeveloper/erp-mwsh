@@ -372,13 +372,15 @@
         "steps": [
           { "op": "manual_bound", "line": { "manual_qty": "0", "cancelled_qty": "50" }, "cancelled_line_total": "0", "manual_cancel_qty": "0" },
           { "op": "manual_bound", "line": { "manual_qty": "0", "cancelled_qty": "50" }, "cancelled_line_total": "0", "manual_cancel_qty": "10" },
-          { "op": "close", "ratio": { "n": "1", "d": "1" }, "allocations": [{ "allocated_qty": "200", "cancelled_qty": "0", "cancelled_line_qty": "0" }], "close_qty": "150" }
+          { "op": "close", "ratio": { "n": "1", "d": "1" }, "allocations": [{ "allocated_qty": "200", "cancelled_qty": "0", "cancelled_line_qty": "0" }], "close_qty": "150" },
+          { "op": "partial", "ratio": { "n": "1", "d": "1" }, "allocation": { "allocated_qty": "200", "cancelled_qty": "0", "cancelled_line_qty": "0" }, "cancel_qty": "100" }
         ]
       },
       "intermediate": [
         { "step": "manual part 0 − (old manual cancel 50 − 0) = −50, floor 0", "value": 0, "rounding": "none" },
         { "step": "a manual cancel of 0 passes, a manual cancel of 10 is refused", "value": 10, "rounding": "none" },
-        { "step": "the close of 150 (200 − 50) does not use the manual bound: the allocation takes 150", "value": 150, "rounding": "none" }
+        { "step": "the close of 150 (200 − 50) does not use the manual bound: the allocation takes 150", "value": 150, "rounding": "none" },
+        { "step": "the partial cancel of 100 PCS on the allocation (the manual part is 0): accepted, running total 100, stored 100 × 1/1", "value": 100, "rounding": "none" }
       ],
       "expected": {
         "steps.0.capacity": { "value": 0, "precision": 2 },
@@ -388,7 +390,10 @@
         "steps.2.allocations.0.cancelled_line_qty": { "value": 150, "precision": 2 },
         "steps.2.allocations.0.cancelled_qty": { "value": 150, "precision": 2 },
         "steps.2.manual_qty": { "value": 0, "precision": 2 },
-        "steps.2.reserved_qty": { "value": 50, "precision": 2 }
+        "steps.2.reserved_qty": { "value": 50, "precision": 2 },
+        "steps.3.refused": { "value": false },
+        "steps.3.cancelled_line_qty": { "value": 100, "precision": 2 },
+        "steps.3.cancelled_qty": { "value": 100, "precision": 2 }
       },
       "approved_by": "Mikael",
       "approved_on": "2026-12-25",

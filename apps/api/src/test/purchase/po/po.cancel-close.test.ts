@@ -258,6 +258,20 @@ describe("RA1 + RB1: the storage rule of a close over many allocations", () => {
     });
 });
 
+describe("RB1: the partly filled allocation with a positive floor2 share (B1-R1-F3)", () => {
+    test("ratio 0.4 kg, allocations 0.01 and 0.03 kg, 0.01 of 0.10 unit received: the close of 0.09 stores (0.03; 0.01) and (0.06; 0.02) and leaves 0.01 kg reserved", async () => {
+        // e = 0.025 and 0.075; P = 0.09. a1 closes (R = 0.065), a2 is partly filled with f = 0.065: share floor2 = 0.06 unit, half_up2(0.06 × 0.4) = 0.02 kg.
+        // T = 0.09 − 0.06 − floor2(0.025) = 0.01 goes to a1: share 0.02 + 0.01 = 0.03 unit, cancelled_qty = allocated_qty = 0.01 kg.
+        const po = await seedPo([{ ordered: 0.1, ratio: [2, 5], received: 0.01, allocations: [{ allocated: 0.01 }, { allocated: 0.03 }] }]);
+
+        await cancelAs(po, [closeOf(po.items[0]!.slug, 0.09)]);
+
+        expect(await pairsOf(po.allocationIds[0]!)).toEqual([[0.03, 0.01], [0.06, 0.02]]);
+        expect(await lineCancelledOf(po.items[0]!.id)).toBe(0.09);
+        expect(await reservationsOf(po.woIds[0]!)).toEqual([0, 0.01]);
+    });
+});
+
 describe("BR8, BR9: the stable order and the split of a close", () => {
     test("AC16: two WOs of 100 PCS with one created_at and reversed ids: the close of 100 closes the smaller id; the detail lists it first", async () => {
         const po = await seedPo([ac16Line()]);
@@ -351,6 +365,8 @@ describe("BR14: a closed allocation is skipped by a later close", () => {
 
         await amendTo(po, 0.06);
 
+        // B1-R1-F5: the amend changes neither cancel column of any allocation, not only the reservation.
+        expect(await pairsOf(po.allocationIds[0]!)).toEqual([[0.01, 0.01], [0.01, 0.01], [0, 0.01], [0, 0]]);
         expect(await reservationsOf(po.woIds[0]!)).toEqual([0, 0, 0, 0.03]);
 
         await cancelAs(po, [closeOf(slug, 0.02)]);
