@@ -275,7 +275,7 @@ categories for the totals.
 | 422 | `RECOMMENDATION_RATE_MISSING` | Approve a unit with a non-IDR supplier line and no valid rate snapshot ([flow.md](flow.md#draft-po-fields)) | planned |
 | 422 | `RECOMMENDATION_BATCH_TOO_LARGE` | More than 2000 WOs in a request of several units (AB11, AC54). A request of one unit has no WO bound. The count runs on the data read under the unit locks (AC54b). A replay of a stored key answers its first result before this check, and again after the locks (AC16i). A request error: the screen shows it in the dialog | planned |
 | 422 | `WORK_ORDER_BELOW_ALLOCATED` | A WO quantity below the sum of (allocated − cancelled), on save (BR16, AC23b) | planned |
-| 429 | `TOO_MANY_REQUESTS` | The per-actor limit of preview and approve. Existing envelope | planned |
+| 429 | `RATE_LIMIT_EXCEEDED` | The per-actor limit of preview and approve. The existing shared limiter sends this code (`middleware/rate.limit.ts:163`) with the header `Retry-After`; no new code (plan review r11, PN3) | planned |
 
 In a multi-unit request the unit causes (`LEGACY`, `WRONG_STAGE`, `SIGN_OFF_STALE`, `RM_PERIOD_FINALIZED`,
 `SUPPLIER_MISSING`, `SUPPLIER_CHANGED`, `RATE_MISSING`, `NOT_EMPTY`, `EMPTY`) appear as `cause` of a `SKIPPED` unit, not
