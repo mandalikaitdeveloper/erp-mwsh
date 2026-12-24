@@ -538,12 +538,40 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
             await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
             expect(screen.getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", true);
             expect(screen.getByLabelText("Catatan pembatalan").closest("fieldset")?.disabled).toBe(true);
-            await saveAndSettle();
+            // R6-F2: the submit event itself (valid input), not a click on the disabled button, must send nothing.
+            await act(async () => {
+                fireEvent.submit(document.querySelector("form")!);
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
             expect(cancelMock).not.toHaveBeenCalled();
             await act(async () => { resolveRead(newest()); await Promise.resolve(); });
             expect(await screen.findByText("Open 1 ROLL")).toBeDefined();
             expect(screen.getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", false);
             expect(cancelMock).not.toHaveBeenCalled();
+        });
+
+        // R6-F1: the slot is claimed at once; the saving state renders later. A click in that gap starts no read.
+        test("a click on Coba lagi after the PATCH started and before the saving state renders starts no read", async () => {
+            let rejectSave!: (error: unknown) => void;
+            cancelMock.mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject; })).mockResolvedValueOnce(ac8());
+            renderDialog(ac8(), true);
+            reason();
+            type("Batal alokasi WO 41", "1");
+            const retry = screen.getByRole("button", { name: "Coba lagi" });
+            // One act scope: React renders only when it ends, so the button is still on when the PATCH has started.
+            await act(async () => {
+                save();
+                while (cancelMock.mock.calls.length === 0) await Promise.resolve();
+                expect(retry).toHaveProperty("disabled", false);
+                fireEvent.click(retry);
+            });
+            expect(detailMock).not.toHaveBeenCalled();
+            await act(async () => { rejectSave(lost()); await Promise.resolve(); });
+            expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+            expect(valueOf("Jumlah dibatalkan")).toBe("1");
+            fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+            await waitFor(() => expect(cancelMock).toHaveBeenCalledTimes(2));
+            expect(sentBodies()[1]).toEqual(sentBodies()[0]);
         });
 
         test("while a save runs, Coba lagi is off and starts no read; a lost answer keeps the submitted quantities for Kirim Ulang", async () => {

@@ -108,7 +108,8 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     const [retryingRead, setRetryingRead] = useState(false);
     const retrying = useRef(false);
     const retryRead = async () => {
-        if (retrying.current || cancel.isSaving || uncertain) return;
+        // The slot is claimed at once when a save starts; the saving state renders later. Read the slot, not the last render (R6-F1).
+        if (retrying.current || slot.get() !== null || cancel.isSaving || uncertain) return;
         retrying.current = true;
         setRetryingRead(true);
         try {
