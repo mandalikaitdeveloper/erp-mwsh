@@ -688,6 +688,7 @@ this table and the review tables; each track appends only to its own table.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| review-CODE | T19 r1 | codex:gpt-6.2-sol high (CLI, 2 slices) | `c945067f6a` | `codex exec -s read-only` | 0 | REVISE (4 medium, 13 low); record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-fe-r1.md`; F1-R1-F9 and F2-R1-F8 rejected (the ledger is on the plan branch) |
 
 ### Ledger verify
 
