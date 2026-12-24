@@ -24,7 +24,12 @@ const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
 const KEY = { fragrance: "purchase:po:fragrance:candidate-approve", local: "purchase:po:local:candidate-approve", import: "purchase:po:import:candidate-approve" };
 
-beforeEach(cleanupSignOff);
+// The old sign-off functions work only for an unfinished legacy unit (recommendation approval BR20, BR27): FFO and
+// FP_LOCAL are legacy units, and no test allocates a WO in full.
+beforeEach(async () => {
+  await cleanupSignOff();
+  await markLegacyUnits([FFO, LOCAL]);
+});
 afterAll(cleanupSignOff);
 
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;

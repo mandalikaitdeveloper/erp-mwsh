@@ -23,7 +23,12 @@ async function cleanup() {
   await cleanupSignOff();
   await cleanupProdev();
 }
-beforeEach(cleanup);
+// The old sign-off functions work only for an unfinished legacy unit (recommendation approval BR20, BR27): FFO and the
+// Prodev unit of `seedProdev` are legacy units.
+beforeEach(async () => {
+  await cleanup();
+  await markLegacyUnits([FFO]);
+});
 afterAll(cleanup);
 
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
@@ -127,6 +132,7 @@ describe("Prodev upsert, discard, and corrections (BR22)", () => {
     const { projection } = await seedProjection("Gate1", [{ key: "GT1", bom: [{ component: rm, quantity: 1 }] }]);
     const wo = await createProdevWorkOrder({ itemId: rm.id, projectionId: projection.id, quantity: 10 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
+    await markLegacyUnits([unit]);
     const maker = await createSigner("MakerA");
     return { rm, projection, wo, unit, maker };
   }

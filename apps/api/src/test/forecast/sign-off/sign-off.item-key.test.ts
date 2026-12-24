@@ -44,6 +44,7 @@ describe("AC5: the sign of the unit covers the item Work Order only", () => {
     const maker = await createSigner("MakerI", { signature: true });
     const item = await createItemRm("IK2", "FP_LOCAL");
     const itemWo = await createWorkOrder(item.id, 10);
+    await markLegacyUnits([LOCAL]);
     await signOff(prisma, LOCAL, (await loadUnitContent(prisma, LOCAL)).fingerprint, maker.actor);
 
     await setQuantity(itemWo.id, 11);
@@ -100,6 +101,7 @@ describe("AC24: a Prodev sign-off hashes item Work Orders (BR18)", () => {
     const { projection } = await seedProjection("Ik5", [{ key: "IK5", bom: [{ component, quantity: 1 }] }]);
     const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
+    await markLegacyUnits([unit]);
     await signOff(prisma, unit, (await loadUnitContent(prisma, unit)).fingerprint, maker.actor);
 
     await setQuantity(wo.id, 110);
