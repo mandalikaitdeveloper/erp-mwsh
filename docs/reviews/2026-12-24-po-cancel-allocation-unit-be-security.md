@@ -17,6 +17,9 @@ Re-review: the source is the source of `a00589aa5d`; this record adds no code.
 Re-review: after the CODE review r1 fixes (T16, `06cc4cfada`): one production change in `apps/api/src`: the manual bound guard moved into `assertManualCancelWithinCapacity` (same condition, same 422 message, called before any write). The migration SQL changed (closed-line replay, whole-cent rounding, UTC `repaired_at`): it holds no dynamic SQL, no `EXECUTE`, and no input from a request; it runs once, offline, inside its own `BEGIN;` and `COMMIT;`, and a broken invariant raises and rolls back. No new route, permission key, request field, or response field. No new finding.
 `bun run check:security -- --base fb904f107c --head HEAD` on `06cc4cfada`: exit 0, `security-quality: PASS (25 changed files, 1 security scope(s))`.
 `bun run check:golden --head HEAD` on `06cc4cfada`: exit 0, `golden: ok (72f15a9da..HEAD)`.
+Re-review: after the CODE review r2 fixes (T16, `b1448fd3a6`): no file under `apps/api/src` outside tests changed. The migration SQL and `schema.prisma` changed: the audit table `po_allocation_cancel_repairs` gets `old_cancelled_line_qty` and `new_cancelled_line_qty` and one audit row per updated allocation. The table is written only by the migration, has no route, no permission key, and no field in any response; the SQL still holds no dynamic SQL and no `EXECUTE`. No new finding.
+`bun run check:security -- --base fb904f107c --head HEAD` on `b1448fd3a6`: exit 0, `security-quality: PASS (26 changed files, 1 security scope(s))`.
+`bun run check:golden --head HEAD` on `b1448fd3a6`: exit 0, `golden: ok (72f15a9da..HEAD)`.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open. The change adds no route, no permission key, no request field except the
