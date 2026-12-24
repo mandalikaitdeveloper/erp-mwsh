@@ -88,7 +88,7 @@ open from the unit panel (one unit) or from the Sheet (many units).
 | `/prodev/$id`, tab `rekomendasi` | Prodev Recommendation of one Projection; the unit is the Projection and the month "Periode WO" | `prodev:read` | same keys as above (README A2) | planned |
 | `/forecast/discontinue`, tab `material` | Discontinue Recommendation of one month | `forecast:rm:read` | same keys as above | planned |
 | `/purchase/po` tab `wo` ("Kebutuhan WO", the Kandidat WO page) | Purchase totals, read only for new-flow units | `forecast:rm:submit` or `forecast:rm:approve`; the old candidate keys for legacy units while BR27 holds | none for new-flow units | planned |
-| `/purchase/po/$slug` | PO detail: the source unit of each line, the draft delete, and the cancel dialog (the unit of the allocation buckets, BR29) | `purchase:po:<category>:read` | Hapus Draft (`purchase:po:<category>:delete`); Batalkan qty (`purchase:po:<category>:order`, existing) | planned |
+| `/purchase/po/$slug` | PO detail: the source unit of each line and the draft delete (the cancel dialog changes belong to `bugfix/po-cancel-allocation-unit`, BR29) | `purchase:po:<category>:read` | Hapus Draft (`purchase:po:<category>:delete`); Batalkan qty (`purchase:po:<category>:order`, existing) | planned |
 
 ## Elements
 
@@ -356,26 +356,10 @@ Floorplan: object page (unchanged). The line table adds the column "Sumber".
 
 Messages. 400 without a reason: the field message "Alasan penghapusan wajib diisi" and the draft stays.
 
-### Cancel dialog of a PO line (touched by BR29)
+### Cancel dialog of a PO line
 
-Floorplan: the existing dialog `features/purchase/po/components/actions/cancel-dialog.tsx`. This change touches the unit
-of the allocation buckets, so the dialog is a touched write dialog (L510). The Known Deviations row of DS-M07
-(`docs/DESIGN.md:949`, "lost answer shown as a failure") names every write dialog except a short list that does not
-hold this dialog, so the row applies to it (S4-R4-F9, R37). The cancel request has no `idempotency_key`, so the outcome
-layer of FS12 does not apply. The dialog adopts DS-M07 through the version guard of the cancel (README A30), with the
-texts and controls of `docs/DESIGN.md:706-712`: on a lost answer it becomes read-only and shows the warning `Alert`
-"Status penyimpanan belum pasti" with the action "Periksa Data". The footer primary is "Kirim Ulang", and it sends the
-same body with the same `expected_version`. Closing asks "Tutup tanpa memastikan status?" with "Tutup" and "Batal".
-A resend that answers 409 `STALE_PURCHASE_ORDER_VERSION` is not a success and not a failure: the dialog reloads the PO,
-shows the cancelled quantities, and the user decides again. This also holds when the first attempt ended the PO in
-`CANCELLED`, because the cancel checks the version before the status (G4). The FS12 part stays a Known Deviation of
-this dialog (AC62).
-
-| Element | Data shown (names) | Action → endpoint | Permission | AC |
-|---|---|---|---|---|
-| Allocation bucket of a WO | `allocations[].active_line_qty` of the PO response: the remainder in the line unit, `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`, computed by the server with the line ratio `n / d` (README A31). The dialog fills the bucket in `distributeAllocationFirst` from `active_line_qty`. It never converts the rounded item-unit `active_qty`, because that loses the residue of a stepwise cancel. A line without a ratio has `active_line_qty` equal to the active quantity. The bucket label shows the line unit | – | `purchase:po:<category>:order` (existing) | AC23i, AC23l |
-| Sent values | `cancel_qty`, `allocation_cancellations[].cancel_qty`, and `manual_cancel_qty`, all in the line unit. The server converts the allocation cancel to the item unit. The body leaves out each zero allocation entry; the form keeps the zero buckets. A close (`cancel_qty` equal to the open remainder, also through "Batalkan sisa") sends `allocation_cancellations: []` and `manual_cancel_qty: 0`, and the server derives the split (BR29, Q-R23a) | `PATCH /api/app/purchase/po/:slug/cancel` (existing, `po.route.ts:102`) | `purchase:po:<category>:order` (existing) | AC23f, AC23i, AC23j |
-| Lost answer | – | DS-M07: read-only form, `Alert` "Status penyimpanan belum pasti" with "Periksa Data", footer primary "Kirim Ulang" with the same body and `expected_version`, close asks "Tutup tanpa memastikan status?"; a 409 stale version reloads the PO | `purchase:po:<category>:order` (existing) | AC62 |
+This branch does not touch the cancel dialog. Its changes (the unit of the allocation buckets, the body, and DS-M07 on a
+lost answer) belong to `bugfix/po-cancel-allocation-unit` (user 2026-12-24, README BR29).
 
 ### Print
 
@@ -494,7 +478,7 @@ All other params stay as today. The Sheet month, the Sheet tab, and the panel ta
 | Setujui | `grouping` (`MERGE` or `SEPARATE`), `idempotency_key`, the entries (`SIGNED` with the sign-off id, `EMPTY` with the unit) | **Request errors** (the status of the whole request, shown in the dialog, no result row): 409 grouping required → show the choice; 409 `IDEMPOTENCY_CONFLICT` → toast and a new key; 413 → `Alert` "Permintaan terlalu besar. Kurangi jumlah unit."; 422 `RECOMMENDATION_BATCH_TOO_LARGE` → `Alert` "Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih." with the action "Kurangi Pilihan" (back to the scope line); 429 → toast "Terlalu sering. Coba lagi sebentar."; 503 `RECOMMENDATION_NOT_RELEASED` → `Alert` "Fitur belum aktif." **Single-unit errors**: 409 `SIGN_OFF_STALE` or `RECOMMENDATION_WRONG_STAGE` → `Alert` with "Muat Ulang"; 409 `RECOMMENDATION_SUPPLIER_CHANGED` → `Alert` "Supplier berubah saat diproses. Muat ulang, lalu setujui lagi."; 422 supplier or rate → the rows in the strip. **A multi-unit run** answers 200: each skipped unit is a result row with its `cause` in the "Hasil" dialog, never an error toast | planned |
 | Konfirmasi Kosong | the units of one month (`unit`, `fingerprint`, `lifecycle_id`), `idempotency_key` | **Request errors**: 400 several months → `Alert` "Pilih unit dalam satu bulan"; 409 `IDEMPOTENCY_CONFLICT` → toast and a new key at the next open, never a unit cause; 413, 429, 503 as Setujui. **Single-unit errors**: 422 `RECOMMENDATION_NOT_EMPTY` → `Alert` "Unit ini punya WO dengan qty. Gunakan Setujui."; 409 `SIGN_OFF_STALE` or `RECOMMENDATION_WRONG_STAGE` → `Alert` with "Muat Ulang". **A multi-unit run** answers 200: each refused unit is a row of "Hasil" with its `cause` (`NOT_EMPTY`, `SIGN_OFF_STALE`, `WRONG_STAGE`, `LEGACY`) | planned |
 | Mulai Revisi | the unit, `approver_sign_off_id`, `idempotency_key` | 409 open PO → blocking list; 409 stale → toast and reload | planned |
-| Batalkan qty PO (existing cancel dialog, `PATCH .../cancel`) | the per-line `cancel_qty` in the line unit, `allocation_cancellations[]` in the line unit, `manual_cancel_qty` | 400 or 422 distribution or above the allocation → field message as today; a lost answer → "Status penyimpanan belum pasti", "Periksa Data", and "Kirim Ulang" with the same `expected_version`; 409 `STALE_PURCHASE_ORDER_VERSION` → reload the PO (README A30, AC62) | planned |
+| Batalkan qty PO (existing cancel dialog, `PATCH .../cancel`) | No change on this branch (`bugfix/po-cancel-allocation-unit`, BR29) | – | moved |
 
 Every signed dialog makes one `idempotency_key` (a UUID) when it opens and sends it with every try of that open
 (DS-M07, `frontend-forms`). "Kirim Ulang" after a lost answer keeps the key. Closing and opening the dialog makes a new

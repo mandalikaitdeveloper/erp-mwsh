@@ -71,7 +71,6 @@ erDiagram
         string work_order_priority
         decimal allocated_qty "item unit"
         decimal cancelled_qty "item unit"
-        decimal cancelled_line_qty "PO line unit, running total"
     }
 ```
 
@@ -87,8 +86,7 @@ erDiagram
 | `RMWorkOrder` (`rm_work_orders`) | New column `priority "RMWorkOrderPriority"` NOT NULL default `NON_PRIORITY` (BR2) | none new | `@@index([year, month, priority])` | planned |
 | `RMWorkOrderChange` (`rm_work_order_changes`) | New change type `PRIORITY_UPDATED`. `before` and `after` hold `{ "priority": ... }`. New nullable columns `unit_scope` (`RecommendationSignOffScope`), `unit_planning_group` (`RmPlanningGroup`), `unit_prodev_projection_id varchar(36)`: the unit that held the WO when the change happened (BR22, A29). A row from before the migration keeps all three null | CHECK `rm_work_order_changes_unit_shape_check`: all three null, or the shape of `scope_shape` (RM_GROUP has a group and no Projection, PRODEV has a Projection and no group, DISCONTINUE has neither) | `@@index([unit_scope, year, month, created_at])` | planned |
 | `POWorkOrderAllocation` (`po_work_order_allocations`) | New columns `recommendation_sign_off_id` (FK to `recommendation_sign_offs`, Restrict, null) and `work_order_priority "RMWorkOrderPriority"` (null). Null in both means the allocation came from the old flow or from a manual draft. The Priority is a snapshot of the WO at the approve (BR11) | Partial unique `(work_order_id, recommendation_sign_off_id) WHERE recommendation_sign_off_id IS NOT NULL` (BR12). CHECK: the two new columns are both null or both set. The existing `@@unique([work_order_id, po_item_id])` stays | `@@index([recommendation_sign_off_id])` | planned |
-| `POAllocationCancelRepair` (`po_allocation_cancel_repairs`) | New. One row per allocation that migration C repaired (BR29). It is a snapshot with **no foreign key** (R30): `allocation_id varchar(36)`, `work_order_id int`, `po_item_id varchar(36)` (copies of the ids at the repair), `old_cancelled_qty numeric(18,2)`, `new_cancelled_qty numeric(18,2)`, `ratio_n`, `ratio_d` (copies of the line ratio at the repair), `repaired_at`. The audit stays after the allocation row is deleted with its Draft PO | Unique `(allocation_id)`: the repair runs once. CHECK `old_cancelled_qty >= 0` and `new_cancelled_qty >= 0` (the ratio can be below 1, so no order between the two values) | `@@index([po_item_id])`, `@@index([work_order_id])` | planned |
-| `POWorkOrderAllocation` cancel values | The column `cancelled_qty` keeps its name and its scale. Its unit is the item unit, as `allocated_qty` (BR29). New column `cancelled_line_qty numeric(18,2)` NOT NULL default 0: the running total of the allocation cancels in the PO line unit. The PO cancel adds to it, converts the total with the exact line ratio, and derives `cancelled_qty` from the total (R28). Exception, the close of a line (BR29, Q-R23a): the closed allocation stores `cancelled_qty = allocated_qty`, not derived from `cancelled_line_qty`, and `cancelled_line_qty` adds the largest-remainder share at 2 decimals. Migration B adds and fills the column, and migration C repairs `cancelled_qty` | CHECK `po_work_order_allocations_cancelled_line_check`: `cancelled_line_qty >= 0`. The upper bound lives in the service: for a partial cancel the exact converted total is at most `allocated_qty`, because a conversion cannot be a CHECK on two tables (D13, a service test asserts it). A close is outside this bound and stores `allocated_qty` | none | planned |
+| `POWorkOrderAllocation` cancel values | No change on this branch. Every reader of this module reads `cancelled_qty` in the item unit, as `allocated_qty`. The cancel columns, the conversion, and the data repair belong to `bugfix/po-cancel-allocation-unit` (README BR29), which merges first | none | none | dependency |
 | `PurchaseOrderDeletionAudit` (`purchase_order_deletion_audits`) | No change. The history read no longer needs a unit column here: the delete writes `DRAFT_PO_DELETED` rows in `recommendation_unit_events` (BR22) | none | none | planned |
 
 Facts that are **derived, not stored**:
@@ -97,7 +95,6 @@ Facts that are **derived, not stored**:
 - `source_units` of a PO line (BR22): read from the allocation, its WO, and its sign-off rows.
 - The Draft POs of a unit (BR22): read from the allocations that carry the APPROVER row id. No column on the PO. The history of their creation and deletion is not derived: the event rows hold it.
 - The finished state of a legacy unit (BR27): computed from its WOs and allocations on each request. No status column.
-- `active_line_qty` of an allocation (BR29, A31): the remainder in the PO line unit, `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`. The PO read computes it. No column.
 
 The WO Priority on an allocation is **stored on purpose**: the PO line keeps the Priority of the approve, also after
 PPIC changes the WO later (BR11). It is a fact of a moment, not a derived value.
@@ -130,9 +127,8 @@ Meaning of the new `end_reason` values:
 | `RecommendationLegacyUnit` (`recommendation_legacy_units`) | `id`. The natural key (scope shape, `month`, `year`) is unique | `scope`, the group or Projection id, `month`, `year`, and `created_at` depend on the row only. No derived value is stored | BCNF |
 | `RecommendationActionRequest` (`recommendation_action_requests`) | `id`. The key `(idempotency_scope, idempotency_key)` is unique | `request_hash` and `result` depend on the row only. The scope holds the action and the actor, the same way as the other idempotency tables | BCNF |
 | `RecommendationUnitEvent` (`recommendation_unit_events`) | `id` | The unit shape, the Draft PO copy (`po_slug`, `po_number`, `supplier_name`), and `note` are facts of the moment of the event. They are stored on purpose: the PO row and the unit membership can change or disappear later (BR22) | BCNF |
-| `POAllocationCancelRepair` (`po_allocation_cancel_repairs`) | `id`. `allocation_id` is unique | The old and the new value, the ratio, the ids, and the time are facts of the repair. They are stored on purpose, because the allocation row holds only the new value afterwards and may be deleted later. The three ids are snapshots, not references | BCNF |
 
-The new columns of existing tables depend on the row key. `cancelled_line_qty` depends on the allocation: it is the running total of its cancels in the line unit, and `cancelled_qty` is derived from it and from the line ratio, but it stays stored because BR16 and the revise floor read it in many queries. `seq`, `end_note`, and `maker_sign_off_id` depend on the sign-off
+The new columns of existing tables depend on the row key. `seq`, `end_note`, and `maker_sign_off_id` depend on the sign-off
 row. The three unit columns of a WO change row depend on the change row: they are the unit at one moment, so they are
 not derived from the WO now. `is_empty_confirmation` depends on the row. `priority` depends on the WO. `work_order_priority` depends on the
 allocation: it is the WO Priority at one moment. The deletion audit gets no column.
@@ -146,8 +142,7 @@ allocation: it is the WO Priority at one moment. The deletion audit gets no colu
 | `RecommendationReleaseSetting` | never delete | Forever | One-row setting. The backfill script fills `approval_released_at` once |
 | `RecommendationActionRequest` | never delete | Forever | Audit of every signed request and its first result. The rows are small (the result holds slugs and counts) |
 | `RecommendationUnitEvent` | never delete | Forever | The trace of the Draft POs after replace, delete, or a group move (BR22). It has no FK to the PO |
-| `POAllocationCancelRepair` | never delete | Forever | The audit of the one-time repair of the allocation cancel values (BR29). It holds snapshot ids and no FK, so it never blocks the hard delete of an allocation (R30, AC23g) |
-| `POWorkOrderAllocation` | unchanged (hard delete with its Draft PO) | The `DRAFT_PO_DELETED` event rows keep the trace, and a repair audit row keeps its snapshot. A replace never drops a Recommendation allocation (BR28) | The event row is the trace after the allocation row is gone |
+| `POWorkOrderAllocation` | unchanged (hard delete with its Draft PO) | The `DRAFT_PO_DELETED` event rows keep the trace. A replace never drops a Recommendation allocation (BR28) | The event row is the trace after the allocation row is gone |
 | `PurchaseOrderDeletionAudit` | never delete | Forever | Existing |
 
 ## Data rules
@@ -179,20 +174,9 @@ Each rule has a database constraint (D13). A rule that no CHECK or unique index 
   allocation into the new flow with its old history. The order of such rows never decides a stage, because they end with
   `REVOKED` or `REPLACED_STALE`, and stage row 5 reads them as DRAFT. It decides only the lifecycle id of a unit with
   no active row, which is the id of the latest old row, and any fixed order is stable for that.
-- **Running cancel total of an allocation (R28).** `cancelled_line_qty` is in the PO line unit. The PO cancel is the
-  only writer that adds to it, and it runs under the PO row lock and the WO row locks (`po.service.ts`, the cancel
-  transaction). It writes `cancelled_line_qty` and `cancelled_qty` in one statement. After a partial cancel, a service
-  test asserts that the exact value `cancelled_line_qty × n / d` (1 for a line with no ratio) is at most
-  `allocated_qty`, and that `cancelled_qty` is that value rounded half up to 2 decimals, or `allocated_qty` when they
-  are equal. A close of the line is the exception (BR29, Q-R23a): each closed allocation stores
-  `cancelled_qty = allocated_qty`, and `cancelled_line_qty` adds its largest-remainder share of the allocation part at 2
-  decimals (ties by `created_at`, then `id`), so the exact value can be above `allocated_qty` by less than 0.01 line
-  unit ([flow.md](flow.md#po-cancel-and-the-allocation-unit-a24), part 8).
-  No reader derives `cancelled_qty` again from `cancelled_line_qty`: `active_line_qty` gives 0 for a closed allocation,
-  the manual part of the PO cancel and the amend reads the sum of `cancelled_line_qty`, the amend cut reads the larger
-  of the stored `cancelled_qty` and the rounded-up exact cancel, and migration C and the rehearsal read data from before
-  the first close. The writer audit of the plan lists every writer of `po_work_order_allocations`, and each one keeps
-  the two columns together.
+- **Allocation cancel in the item unit (dependency, BR29).** This branch reads the allocation `cancelled_qty` in the
+  item unit and writes no cancel value. The rules of the cancel columns, the conversion, and the repair live on
+  `bugfix/po-cancel-allocation-unit` ([flow.md](flow.md#po-cancel-and-the-allocation-unit-a24)).
 - **CHECK `rm_work_order_changes_unit_shape_check`.** The three unit columns are all null, or they follow the shape of
   `scope_shape`. A service rule fills them on every new change row (a helper that every WO writer calls). The plan lists
   every `rMWorkOrderChange.create` site with CodeGraph, and a service test per writer asserts the columns.
@@ -260,26 +244,11 @@ Production data stays. No reset (see the memory rule "production DB never reset"
       this (approved or allocated before `released_at`), so a unit whose maker revoked while its WOs stayed APPROVED
       (wo-signature BR23) is included. A unit that matches several rules is inserted once (`ON CONFLICT DO NOTHING`).
    4. `ADD COLUMN approval_released_at timestamp(3)` as a nullable column. The migration does not fill it.
-   5. `ADD COLUMN recommendation_sign_off_id` and `work_order_priority` on the allocations, with the FK, the pair CHECK, the index, and the partial unique index. `ADD COLUMN cancelled_line_qty numeric(18,2) NOT NULL DEFAULT 0` on the allocations, then `UPDATE ... SET cancelled_line_qty = cancelled_qty` for every row, and the CHECK `cancelled_line_qty >= 0`. Before migration C, the old writer was the only writer, and it stored each cancel as sent, in the line unit, so the stored `cancelled_qty` of every row is its running total in the line unit (R28).
-   6. `CREATE TYPE "RecommendationUnitEventType"`, `CREATE TABLE recommendation_unit_events`, `recommendation_action_requests`, and `po_allocation_cancel_repairs` (no FK, R30), with their indexes, CHECKs, and the FK of the events to the sign-off rows.
-3. **Migration C, the allocation cancel repair (BR29, Q40), own file, after B.** Data-preserving, one transaction.
-   **Order (R29).** C reads `item_unit_ratio_n` and `_d`. Migration `20261214140000_po_qc_item_key` adds both columns.
-   The name of C has a timestamp above it, so `migrate deploy` always runs C after the columns exist, also on a
-   deployment that gets item release 1 and this change in one deploy. A migration test asserts that the name of C
-   sorts after that migration. No step of C tests for a missing column.
-   1. Select every allocation whose PO line has a ratio (`item_unit_ratio_n` and `_d` not null) with `n / d` other
-      than 1 and `cancelled_line_qty > 0`. Lock the rows (`FOR UPDATE`).
-   2. For each, compute the exact value `cancelled_line_qty * n / d`. When any exact value is above `allocated_qty`,
-      `RAISE EXCEPTION` with the allocation ids and change nothing. Otherwise the new `cancelled_qty` is the exact
-      value rounded half up to 2 decimals, and it is `allocated_qty` when the two are equal (the rule of the PO cancel,
-      R28).
-   3. Insert one `po_allocation_cancel_repairs` row per allocation (ids, old value, new value, ratio), update
-      `cancelled_qty` (`cancelled_line_qty` stays, it holds the old running total), and `RAISE NOTICE` with the row count.
-   4. It runs once, before the new API starts. Until then every stored `cancelled_qty` is in the unconverted form,
-      because the old writer was the only writer, so no row is converted twice. A line without a ratio is not touched
-      (factor 1). On a deployment where no line has a ratio yet, C finds 0 rows and ends normally: the columns exist, the
-      select returns nothing. A rehearsal on a clone of the production dump checks: the row count, the sum of
-      `cancelled_qty` before and after, and that no allocation has `cancelled_qty` above `allocated_qty`.
+   5. `ADD COLUMN recommendation_sign_off_id` and `work_order_priority` on the allocations, with the FK, the pair CHECK, the index, and the partial unique index.
+   6. `CREATE TYPE "RecommendationUnitEventType"`, `CREATE TABLE recommendation_unit_events` and `recommendation_action_requests`, with their indexes, CHECKs, and the FK of the events to the sign-off rows.
+3. **Order with `bugfix/po-cancel-allocation-unit` (BR29).** That branch merges into staging first and holds its own
+   migrations (the cancel columns and the data repair). The timestamps of migrations A and B sort after them, so
+   `migrate deploy` runs them first. This branch adds no cancel column and no repair.
 4. **Backfill script after the migrations (General WOs, then the release time).** The unit of a General WO is the planning
    group of its item, which only code resolves (`unitsOfWorkOrders`). A script
    `bun run --cwd apps/api recommendation:legacy-backfill` adds the General units that the rules of step 2.3 name
@@ -293,7 +262,7 @@ Production data stays. No reset (see the memory rule "production DB never reset"
    So the release time and the complete legacy set become visible together (S1-R2-F14). The new API answers 503
    `RECOMMENDATION_NOT_RELEASED` on every endpoint of this module while the value is null. A rehearsal on a clone of
    the production dump proves both counts.
-5. **Deploy order (S1-F2).** Stop the API and the worker, run migration A, B, C, and the script, then start the new API.
+5. **Deploy order (S1-F2).** Stop the API and the worker, run migration A, B, and the script, then start the new API.
    The old build cannot write a sign-off or approve a WO between the snapshot and the start. After the start, the old
    endpoints check the legacy set and answer 409 for any unit outside it. Two post-deploy checks must return 0: (1) the
    active sign-off rows whose unit is not in `recommendation_legacy_units`; (2) the APPROVED WOs, and the WOs with an
@@ -303,6 +272,6 @@ Production data stays. No reset (see the memory rule "production DB never reset"
    scripts. Known hits: `apps/api/src/test/forecast/sign-off/sign-off.fixtures.ts:29` and `:212`, and
    `apps/api/src/test/forecast/discontinue/material-work-order.gate.test.ts:15`. The new Restrict FKs (allocation to
    sign-off, event to sign-off, approver row to maker row) mean each of them deletes unit events and allocations first,
-   then APPROVER rows, then MAKER rows. The repair audit has no FK, so it never blocks a delete.
+   then APPROVER rows, then MAKER rows.
 8. **Deploy together.** The old web build still posts the old sign and approve calls. Those calls keep working for
    legacy units. Deploy API and web together ([api.md](api.md#contract-changes)).

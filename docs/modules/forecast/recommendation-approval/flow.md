@@ -260,8 +260,8 @@ overlapping unit sets cannot lock in opposite order (plan review r1, PD2).
 and corrections. The plan task "writer audit" lists every writer with CodeGraph and puts each under the PO row lock.
 The audit is complete when a CodeGraph query for every writer of `purchase_orders`, `purchase_order_items`, and
 `po_work_order_allocations` returns only the files of this list, and each one takes the PO row lock before it writes.
-The known writers: `po.service.ts` (create, replace, cancel; the cancel keeps the running cancel total in the line unit
-and derives the item-unit value with the line ratio, A24, BR29, R28), `amend/amend.service.ts`,
+The known writers: `po.service.ts` (create, replace, cancel; the cancel stores the item-unit value by the fix of
+`bugfix/po-cancel-allocation-unit`, BR29), `amend/amend.service.ts`,
 `deleted-draft/deleted-draft.service.ts`, `purchase/internal/purchase-order-lines.shared.ts`,
 `purchase/tracking/tracking.service.ts`, `qc/incoming/internal/incoming-count-posting.shared.ts:401-435` (count
 correction) <!-- verify: the list is complete only after the audit -->. A race test runs revise against a receipt and
@@ -472,95 +472,16 @@ rows and the old drop.
 
 ## PO cancel and the allocation unit (A24)
 
-An allocation stores `allocated_qty` and `cancelled_qty` in the unit of the item. A PO line has its own unit and a
-frozen ratio `item_unit_ratio_n / item_unit_ratio_d` (the item quantity of one line unit, `schema.prisma:2171-2173`). The
-cancel of a PO line (`po.service.ts:1634-1700`) takes the allocation cancel `cancel_qty` in the line unit. Today it
-compares it with `allocated_qty` and adds it to `cancelled_qty` without a conversion. The user decided to fix this on
-this branch (Q40, BR29, D9). The change has eight parts:
-
-1. **The running total (R28).** Each allocation keeps `cancelled_line_qty`, the running total of its cancels in the line
-   unit ([data.md](data.md#data-rules)). The cancel does not convert and round each cancel on its own: that would add a
-   rounding error at every cancel. It adds the allocation `cancel_qty` to `cancelled_line_qty` first.
-2. **The conversion.** The cancel converts the new total with the exact helpers of `@erp/shared/lib/unit-ratio`
-   (`quantityInItemUnit`, `compareRatio`, 1 for a line without a ratio). It rejects the cancel when the exact converted
-   total is above `allocated_qty` (a compare of two exact ratios, never of rounded values). Otherwise it stores
-   `cancelled_line_qty` = the new total and `cancelled_qty` = the converted total rounded half up to 2 decimals. When
-   the total equals the line equivalent of the allocation, `cancelled_qty` is `allocated_qty`. The rounding of one
-   step never feeds the next step, and a rounded value never exceeds `allocated_qty` because `allocated_qty` has 2
-   decimals.
-3. `assertCancellationDistribution` keeps comparing the sums in the line unit (the item `cancel_qty` is in the line
-   unit too).
-4. **The web dialog (G2).** The cancel dialog (`cancel-dialog.tsx:54-69`) today fills the buckets from `active_qty`,
-   which is in the item unit. A conversion of that rounded value back to the line unit loses the residue of a stepwise
-   cancel. So the PO response adds `allocations[].active_line_qty` (item `allocations` of `po.service.ts:255`), the
-   remainder in the line unit: `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`, with the exact helpers of
-   part 2 and `floor2` = round down to 2 decimals (README A31). `distributeAllocationFirst` fills the buckets from
-   `active_line_qty`, so the bucket and the remainder are in one unit and the dialog never converts. The response
-   `active_qty` stays in the item unit.
-5. **The check order (G4).** The cancel checks the permission, then `expected_version`, then the status of the PO. Today the
-   status check (`po.service.ts:1586-1590`, 400) runs before the version check (`:1591`, 409). A cancel can end the PO
-   in `CANCELLED`, which is not a mutable status, so a resend of a cancel whose answer was lost would get 400 and the
-   dialog could not tell it from a refusal. With the version first, the resend gets 409 `STALE_PURCHASE_ORDER_VERSION`
-   and the dialog reloads the PO (AC62).
-6. **The data repair.** Migration C repairs every stored allocation `cancelled_qty` once ([data.md](data.md#migration-notes)).
-   The old writer stored each cancel as sent, so the stored value is the old running total in the line unit: migration B
-   copies it to `cancelled_line_qty`, and C derives `cancelled_qty` from it by the rule of part 2. It runs before the new
-   API starts, so no stored value is converted twice, and the new writer keeps both columns together. It raises when a
-   repaired value would exceed `allocated_qty`. It stores the old and the new value in `po_allocation_cancel_repairs`,
-   which holds no FK, so a later delete of the allocation is never blocked (R30).
-7. **The manual bound (PY3, Q-R23b).** A partial cancel rejects a `manual_cancel_qty` above the manual part that the
-   line still holds, `manual_qty − (cancelled_qty − Σ cancelled_line_qty)` in the line unit, with 422 `VALIDATION_ERROR`
-   before any write. A negative value (old data) counts as 0, so a cancel charged to the allocations still works. No
-   stored value changes; the rehearsal on a production dump counts and lists these lines.
-8. **The close (Q-R23a).** A cancel whose `cancel_qty` takes the whole open remainder of the line closes the line. The
-   server splits it across the allocations by the exact conversion of part 2, allocation first, without the rounded
-   bound `active_line_qty`. So a line can always be closed.
-   - **Order.** The stable allocation order is `created_at`, then `id`. The PO read (`resolveDetail`) and the cancel
-     (`cancelPurchaseOrder`) both read the allocations in this order, so a partial cancel and a close charge the same
-     WO first.
-   - **Payload.** The request may send an empty split (`allocation_cancellations: []`, `manual_cancel_qty: 0`), and
-     the server derives the split. A non-empty split must still add up to `cancel_qty` (part 3). The web dialog sends
-     the empty split for a close, never the whole close on the manual bucket. It keeps zero buckets in the form and
-     leaves each zero allocation entry out of the body, so the schema minimum of 0.01 per entry stays.
-   - **Storage.** The allocation part is the exact line remainder of all allocations, rounded half up to 2 decimals
-     and at most `cancel_qty`; the manual part takes the rest. The server walks the allocations in the stable order.
-     Each allocation whose exact line remainder fits in the part left is closed; the first one that does not fit takes
-     the exact part left, and the walk stops. Each closed allocation stores `cancelled_qty = allocated_qty`, so its
-     `active_qty` and `active_line_qty` are 0. Each allocation of the walk adds to `cancelled_line_qty` its share at 2
-     decimals: the largest-remainder method over the exact fills, ties in the stable order, so the shares add up
-     exactly to the allocation part. For a closed allocation `cancelled_qty` is not derived from `cancelled_line_qty`,
-     and the bound of part 2 applies to a partial cancel only. The allocation that the walk fills in part keeps the
-     rule of part 2.
-   - **Readers.** No reader derives `cancelled_qty` of a closed allocation again from `cancelled_line_qty`.
-     `active_line_qty` (part 4) gives 0, because the share is at least `floor2` of the exact remainder. The manual
-     part of part 7 reads the sum of `cancelled_line_qty`, which grows by the allocation part. The amend cut reads the
-     larger of the stored `cancelled_qty` and the rounded-up exact cancel, so a closed allocation takes no cut. Migration
-     C and the rehearsal run on data from before the first close.
-
-   Example: a line of 0.02 unit at 3/2 kg per unit with three allocations of 0.01 kg has `active_line_qty` 0 on each.
-   The close of 0.02 unit stores `cancelled_qty` 0.01 kg on each allocation and `cancelled_line_qty` 0.01, 0.01, 0.00
-   unit in the stable order (each exact remainder is 0.00666…). A partial cancel of 0.01 unit on the same line is
-   refused: in an allocation bucket by part 2 (exact 0.015 kg > 0.01 kg), in the manual bucket by part 7 (manual
-   part 0).
-
-Example 1: an allocation of 200 PCS on a line of 2 ROLL, ratio 100 PCS per ROLL. A cancel of 1 ROLL stores
-`cancelled_line_qty` 1 and `cancelled_qty` 100 PCS, and a second cancel of 1 ROLL stores 2 and 200 PCS (AC23f). The old
-writer stored 1 and then 2, a ROLL count in a PCS column. The floor of BR16 is 100 PCS after the first cancel. The revise
-check reads the PO line open quantity in the line unit, and the floor reads the allocation in the item unit, so each
-check uses one unit.
-
-Example 2, a fractional ratio: an allocation of 2.00 kg on a line of 3 ROLL, ratio 2/3 kg per ROLL. Three cancels of 1
-ROLL store the running totals 1, 2, 3 and `cancelled_qty` 0.67, 1.33, 2.00 (the exact values 0.666…, 1.333…, 2). The
-third cancel passes. A rounding of each cancel would store 0.67, 1.34, 2.01, and the third would fail (AC23j).
-
-Example 3, the dialog with a fractional ratio (AC23l). An allocation of 1.00 kg on a line of 3 ROLL, ratio 1/3 kg per
-ROLL. The first cancel of 2 ROLL stores `cancelled_line_qty` 2 and `cancelled_qty` 0.67. The response then holds
-`active_qty` 0.33 and `active_line_qty` 1 (`floor2(3) − 2`). A conversion of `active_qty` gives 0.99 ROLL and would
-leave 0.01 ROLL that the dialog cannot cancel. With `active_line_qty` the second cancel takes the full 1 ROLL and
-stores `cancelled_qty` 1.00. A second case: 0.01 kg on 3 units, ratio 1/300, after a cancel of 1 unit: `cancelled_qty`
-0.00 (0.0033 rounds to 0.00) and `active_line_qty` 2. A third case: totals of 2.99 ROLL give `cancelled_qty` 1.00 (0.9967
-rounds to 1.00), `active_qty` 0, and `active_line_qty` 0.01, so the 0.01 ROLL that is left stays
-cancellable in the line unit although `active_qty` is 0.
+An allocation stores `allocated_qty` and `cancelled_qty` in the unit of the item. Today the PO cancel
+(`po.service.ts:1634-1700`) adds a line-unit `cancel_qty` to `cancelled_qty` without a conversion. The fix moved to its
+own branch `bugfix/po-cancel-allocation-unit` (user 2026-12-24, README BR29): the conversion, the cancel dialog, the
+check order of the cancel, the data repair, the manual bound, and the close. That branch merges into staging first, and
+this branch rebases on it before the integration tasks. Its migrations sort before the migrations of this branch. The
+BR16 floor (allocated − cancelled), the revision checks, and the readers of this module read `cancelled_qty` in the
+item unit and depend on that fix. The revise check reads the PO line open quantity in the line unit, and the floor
+reads the allocation in the item unit, so each check uses one unit (AC23f).
+Example: an allocation of 200 PCS on a line of 2 ROLL, ratio 100 PCS per ROLL. After a cancel of 1 ROLL, the fix stores
+`cancelled_qty` 100 PCS, so the floor of BR16 is 100 PCS (AC23f).
 
 ## Cross-module calls
 
