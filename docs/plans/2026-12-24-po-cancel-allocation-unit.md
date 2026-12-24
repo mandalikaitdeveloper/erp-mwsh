@@ -111,9 +111,9 @@ One large backend task per launch. Each group ends with its Verification green, 
 Notes (only decisions a skill template cannot show):
 
 - N1 (tier and gates): Tier Full (L143, `feature-plan/SKILL.md:57`). DESIGN and PLAN review r1 ran on `7a5685d4e3`, r2 on
-  `c659acc10e`, r3 on `de2f09ea48`, r4 on `57ed383500`, r5 on `e8a9f73a5d`, r6 on `0a5737e898` (records
-  `docs/reviews/2026-12-24-po-cancel-allocation-unit-{design,plan}-r{1,2,3,4,5,6}.md`; DESIGN slice D1 APPROVED in r6, the
-  next round is delta-only);
+  `c659acc10e`, r3 on `de2f09ea48`, r4 on `57ed383500`, r5 on `e8a9f73a5d`, r6 on `0a5737e898`, r7 (delta-only) on `53222d2f04` (records
+  `docs/reviews/2026-12-24-po-cancel-allocation-unit-{design,plan}-r{1,2,3,4,5,6,7}.md`). DESIGN and PLAN review closed
+  APPROVED at r7; the r7 lows are fixed without a new round (N19). The PRD row is `designed / ARC` since `8e06af4b42`;
   the next rounds keep the Full order: DESIGN approved before the PLAN round closes (flow §2). PRD row
   (`docs/prd/README.md:24-28`), each set by ARC in the named commit: `ready / ARC` now; `designed / ARC` after DESIGN
   `APPROVED`; `designed / USER` when the start bundle is asked; `planned / ARC` in the start bundle approval commit (T4);
@@ -341,6 +341,15 @@ Notes (only decisions a skill template cannot show):
     0.30000000000000004) in the browser (README AB10, api.md, flow.md). No task changes: T9 already sends the AC8 body
     straight to the route, and no test claims a PATCH from a refused old body.
   - PS: the sweep result is in the ledger row of this revision.
+  - Review r7 (delta-only, `docs/reviews/2026-12-24-po-cancel-allocation-unit-{design,plan}-r7.md`): DESIGN and PLAN
+    APPROVED, 0 high and 0 medium. The three lows are fixed on this branch before the start bundle, with no new review
+    round (directions DG1–DG2); the CODE review and QA check them:
+    - D1-R7-F1, P2-R7-F1 (DG1): the browser refusals of the old dialog are a rule, not a closed list.
+      `PurchaseQuantitySchema` applies to the line `cancel_qty` and to each allocation entry, so an entry of 0 or any entry
+      or total with more than 2 decimals after the float math fails before the PATCH. Third example: "Batalkan sisa" fills
+      0.30 − 0.10 = 0.19999999999999998 (`cancel-dialog.tsx:64-67`) (README AB10, api.md, flow.md).
+    - P1-R7-F1 (DG2): the AB10 422 sentence needs a body with allocation entries and no marker; a body without allocation
+      entries answers 200 (AC36 (2)). T9 already states this condition, so no task changes.
 - N17 (integration cases of T21 and T22, one PO each, item lines; reservation = the WO reservation after the case):
   1. C1 (AC1, partial): 3 ROLL at 100 PCS per ROLL, an allocation of 200 PCS, a manual part of 1 ROLL. Cancel 1 ROLL with
      `allocation_cancellations` [1]. Stored 1 and 100 PCS. Reservation 100 PCS, also as the WO list `ordered_covered_qty`.
@@ -606,6 +615,8 @@ this table and the review tables; each track appends only to its own table.
 | launch | review r5 fixes | claude:opus | 7ee279e08c → 3a3f910b73 (module docs) + the plan commit of this row | Orca task_eb1d98dc0072; directions DE1–DE5 (DE5 corrected by the orchestrator, msg_289a81f0b527), PS | 0 | N16 maps every r5 finding; PS sweep: BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task; every r1–r5 finding id appears in N11, N13, N14, N15, or N16; every mutation row id is unique. The Postman entry needed no change (no old-dialog or strict claim) |
 | self-review SA | r6 README changes | claude:opus | 7835aa4f6d → da8ddf6fa9 | read AB10 and the r6 decision against `cancel-dialog.tsx:123-127`, `:163-177`, `po.schema.ts:27-28`, and `decimal.ts:3-4` | 0 | `hasMaxDecimals(2)` refuses 0.30000000000000004 (`toFixed(2)` gives 0.3), so the AC32 old body sends no PATCH; AC7 (3) refuses the zero entry; AC8 still reaches BR16 |
 | launch | review r6 fixes | claude:opus | 7835aa4f6d → da8ddf6fa9 (module docs) + the plan commit of this row | Orca task_c8edbcc28485; directions DF1–DF2, PS | 0 | N19 maps every r6 finding; PS sweep: BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task; every r1–r6 finding id appears in the plan notes; every mutation row id is unique. The Postman entry needed no change |
+| self-review SA | r7 README changes | claude:opus | bc51b79547 → 8e06af4b42 | read AB10 and the r7 decisions against `cancel-dialog.tsx:59-70`, `:123-127`, `:163-177` and `po.schema.ts:27-28`, `:147-155` | 0 | The "Batalkan sisa" walk gives 0.30 − 0.10 = 0.19999999999999998 for the second entry, which the entry schema refuses; the AB10 422 sentence names allocation entries and no marker; AC36 (2) stays 200 |
+| launch | review r7 lows | claude:opus | bc51b79547 → 8e06af4b42 (module docs, PRD row `designed / ARC`) + the plan commit of this row | Orca task_e96d55d9a702; directions DG1–DG2, PS; no new review round | 0 | N19 maps every r7 finding; PS sweep: BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task; every r1–r7 finding id appears in the plan notes; every mutation row id is unique. The Postman entry needed no change (it already names allocation entries and no `cancel_unit`) |
 
 ### Ledger review-design
 
@@ -617,6 +628,7 @@ this table and the review tables; each track appends only to its own table.
 | review-DESIGN | r4 | codex:gpt-6.2-sol | 57ed383500 → cfe58a3961 | DESIGN review, slice D1, effort high | REVISE; high 1, medium 4, low 2 (7 findings, all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-design-r4.md` |
 | review-DESIGN | r5 | codex:gpt-6.2-sol | e8a9f73a5d → 7ee279e08c | DESIGN review, slice D1, effort high | REVISE; medium 2 (2 findings, all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-design-r5.md` |
 | review-DESIGN | r6 | codex:gpt-6.2-sol | 0a5737e898 → 7835aa4f6d | DESIGN review, slice D1, effort high | APPROVED; low 1 (1 finding, ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-design-r6.md` |
+| review-DESIGN | r7 | codex:gpt-6.2-sol | 53222d2f04 → bc51b79547 | DESIGN review, slice D1, delta-only, effort high | APPROVED; low 1 (1 finding, ACCEPTED, fixed without a new round) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-design-r7.md` |
 
 ### Ledger review-plan
 
@@ -628,6 +640,7 @@ this table and the review tables; each track appends only to its own table.
 | review-PLAN | r4 | codex:gpt-6.2-sol | 57ed383500 → cfe58a3961 | PLAN review, slices P1, P2, effort high | REVISE; high 2, medium 9, low 3 (14 findings, all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-plan-r4.md` |
 | review-PLAN | r5 | codex:gpt-6.2-sol | e8a9f73a5d → 7ee279e08c | PLAN review, slices P1, P2, effort high | REVISE; high 1, medium 5, low 1 (7 findings, all ACCEPTED; DE5 text corrected by the orchestrator, msg_289a81f0b527) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-plan-r5.md` |
 | review-PLAN | r6 | codex:gpt-6.2-sol | 0a5737e898 → 7835aa4f6d | PLAN review, slices P1, P2, effort high | REVISE; medium 2, low 2 (4 findings, one shared medium; all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-plan-r6.md` |
+| review-PLAN | r7 | codex:gpt-6.2-sol | 53222d2f04 → bc51b79547 | PLAN review, slices P1, P2, delta-only, effort high | APPROVED; low 2 (2 findings, ACCEPTED, fixed without a new round) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-plan-r7.md` |
 
 ### Ledger be
 
