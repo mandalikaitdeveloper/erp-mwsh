@@ -9,6 +9,7 @@ Status of every item in this file: planned. This file holds the requirements of 
 In this file, "request" is a Permintaan Produksi, "result" is a Hasil Produksi, and "BA" is a BA Ganti Bahan. "Leftover", "source", and "ratio" have the meaning of the README Terms.
 The examples use the fixture of the README. Each UI text shows the real name of the Warehouse. The code holds no name.
 The request page and its list belong to P1 (`feature/production-request`, `docs/modules/production/request/ui.md`). This file adds elements to them.
+The rework file adds the fields "Gagal" and "Setengah Jadi", the day table, and the page "Hitung Rework": `docs/modules/production/rework/ui.md` (branch `feature/production-rework`).
 
 ## Screen flow
 
@@ -71,7 +72,7 @@ In this file, `…` stands for `production:result`.
 | Result form | Object page in edit mode, not a side panel, because it has 7 to 38 lines | DS-F04, B02, O05; workbook |
 | Order of the fields | Output, cartons, oil, then packaging. The team first counts the output, and each Terpakai follows from it | README BR10 |
 | Rejects | Two number fields per line. An empty field counts as 0, so the user types only the lines with a reject | README BR9 |
-| Terpakai | Text, not a field. "Ubah" opens a field and a required reason. In a Rework, it is a field at once, without a reason | README BR11, BR30 |
+| Terpakai | Text, not a field. "Ubah" opens a field and a required reason. In a Rework, "Ubah" needs no reason | README BR11, BR30 |
 | Oil field | A text field that accepts `18.000` or `45*400`. The result stands below it. It starts empty | README BR14, BR46, BR47 |
 | Finish | One confirmation with all effects: output below the quantity, output 0, and the requests that lose stock. There is never a second dialog | DS-M03; README BR22, BR24, BR31 |
 | Primary action | "Selesai Produksi" is the primary action of the form. "Simpan" is an outline button beside it | DS-B01, B02 |
@@ -152,8 +153,8 @@ Riwayat | waktu, pengguna, perubahan, alasan @table
 | "Terima Jumlah Baru", "Terima", "Pindah Tanggal" (P1) | Their list "Stok permintaan lain berkurang" never names a started request | – | P1 | AC6 |
 | Alert "Hitungan Beda" | The output, the counted number, the name of the receiver, and the time | – | `…:read` | AC27 |
 | "Buka Lagi" | Reason (required), version, idempotency key | `ConfirmDialog` → reopen (ARC), then open the result form | `…:write` | AC29, AC30, AC41 |
-| "Buat Permintaan untuk Sisanya" | Shows with "Selesai" and an output below the quantity | open → the new request of P1, filled with FG, Jenis, GP, and the missing quantity | `production:request:write` | AC33 |
-| Text after "Selesai" | "Hasil ini tidak bisa diubah lagi. Koreksi lewat berita acara." | – | `…:read` | AC30 |
+| "Buat Permintaan untuk Sisanya" | Shows with "Selesai" and pieces that are missing (BR31) | open → the new request of P1, filled with FG, Jenis, GP, and the missing quantity | `production:request:write` | AC33 |
+| Text after "Selesai" | "Hasil ini tidak bisa diubah lagi. Koreksi lewat berita acara." It does not show after a result with half-made pieces only (Rework BR28) | – | `…:read` | AC30 |
 
 #### Result
 
@@ -191,7 +192,7 @@ The section shows when the request has a BA.
 | Sedang Diproduksi | no | yes | yes | yes, while a BA waits | no | no | no |
 | Menunggu Gudang FG | no | no | no | no | yes | no | no |
 | Hitungan Beda | no | no | no | no | yes | no | no |
-| Selesai | no | no | no | no | no | yes, with an output below the quantity | no |
+| Selesai | no | no | no | no | only after a result with half-made pieces only (Rework BR28) | yes, with pieces that are missing (BR31) | no |
 
 A finish needs that no BA waits (BR19), so a BA never waits after it.
 The primary action is "Mulai Produksi", "Isi Hasil", or, with "Hitungan Beda", "Buka Lagi". Each other action is an outline button.
@@ -245,16 +246,16 @@ Racikan Terpakai: 260 ml, Ubah
 | "Rusak Vendor", "Rusak Produksi" | Number per line. Empty counts as 0 | type → calculate the Terpakai | `…:write` | AC1, AC9 |
 | "Terpakai" | The calculated number with its unit | – | `…:write` | AC9, AC37 |
 | "Ubah" at Terpakai | A field and "Alasan" (required). "Pakai Hitungan Sistem" goes back to the calculated number | type | `…:write` | AC10 |
-| "Terpakai" in a Rework | A field that starts empty, without a reason | type | `…:write` | AC31 |
+| "Terpakai" in a Rework | The calculated number. "Ubah" opens a field without a reason. "Pakai Hitungan Sistem" goes back | type | `…:write` | AC31 |
 | "Tambah Bahan" in a Rework | Combobox with the lines of the recipe that the request does not have | pick → new line | `…:write` | AC31 |
 | "Pcs dengan {SKU pengganti}" | Below the replaced line, for each approved BA: a field with "maksimal 109 pcs". Starts empty | type → calculate both lines | `…:write` | AC37 |
 | "Catatan" | Optional text per line | type | `…:write` | AC9 |
 | "Ganti Bahan" | – | open → the side panel | `…:write` | AC34 |
 | "Simpan" | All entries and the version. Empty fields are allowed | save → `PUT` (ARC). The page stays open | `…:write` | AC1, AC14, AC41 |
-| "Selesai Produksi" | All entries of the page, the version, and an idempotency key | `ConfirmDialog` → finish (ARC), then open the request | `…:write` | AC17, AC18, AC19, AC20, AC21, AC22, AC23, AC38, AC41, AC42 |
+| "Selesai Produksi" | All entries of the page, the version, and an idempotency key | `ConfirmDialog` → finish (ARC), then open the request | `…:write` | AC17, AC18, AC19, AC20, AC21, AC22, AC23, AC32, AC38, AC41, AC42 |
 | "Urungkan Mulai Produksi" | Reason (required), version. Refused while another request names this one as its source, and after a part of its leftover was thrown away | `ConfirmDialog` → undo (ARC), then open the request | `…:write` | AC7, AC66 |
 
-An item with "Tidak dilacak stok" has no line (AC16). The form has no field for a rejected finished product (AC11).
+An item with "Tidak dilacak stok" has no line (AC16). The form of a Produksi biasa and of a Sisa racik has no field for a rejected finished product (AC11).
 In each number field, a point separates thousands and a comma separates decimals (BR7). So `1.000` is 1,000.
 After a refused finish, the entries stay, and each short item shows its message at its line (AC21).
 Leaving the page with an unsaved entry asks "Buang perubahan?".
@@ -274,7 +275,7 @@ Batal @muted | Selesai Produksi @primary
 |---|---|---|---|---|
 | Facts | FG, output, quantity, cartons | – | `…:write` | AC19 |
 | Line "Hasil kurang …" | Shows when the output is below the quantity | – | `…:write` | AC33 |
-| Line for the output 0 | "Hasil 0 pcs. Setelah ini hasil tidak bisa dibuka lagi." Shows in place of the line above | – | `…:write` | AC25 |
+| Line for the output 0 | "Hasil 0 pcs. Setelah ini hasil tidak bisa dibuka lagi." Shows in place of the line above. It does not show with half-made pieces (Rework BR28) | – | `…:write` | AC25 |
 | List "Stok permintaan lain berkurang" | For each request that loses stock: number, date, item, quantity. Hidden when none does | load → (ARC) when the dialog opens | `…:write` | AC24, AC52 |
 | "Selesai Produksi" | as in the form | finish (ARC) | `…:write` | AC19, AC24, AC25, AC52 |
 
@@ -330,6 +331,7 @@ Nomor | Produk | Hasil | Kardus | Tanggal Produksi | Selesai Pada | Dari | Statu
 | Search | Number, FG SKU, FG name | filter → `GET` list (ARC) | `…:read` | AC44 |
 | "Status", "Tanggal Produksi" | The 3 statuses; first and last date | filter → `GET` list (ARC) | `…:read` | AC44 |
 | Pager | page, page size, total | change page → `GET` list (ARC) | `…:read` | AC44 |
+| "Hitung Rework" | – | open → the page of the rework file | `…:read` | – |
 
 Default order: "Perlu Tindakan Saya" starts with the oldest finish. "Semua" starts with the latest finish.
 The list has no column with a material, and no link to the request page (AB7).
@@ -351,7 +353,7 @@ Terima Hasil @primary
 |---|---|---|---|---|
 | Facts | FG, production date, both Warehouses, output, cartons, time of the finish | `GET` output (ARC). The answer has no material and no reject | `…:read` | AC26 |
 | "Jumlah Dihitung (pcs)" | Whole number of 0 or more. It starts empty and is required | type | `…:receive`, not a user who typed the result | AC26, AC27, AC28 |
-| "Terima Hasil" | The count, the version, and an idempotency key. Shows while the field is empty or equal to the output | save → receive (ARC). The stock of Gudang FG rises at once | same | AC26, AC32, AC41 |
+| "Terima Hasil" | The count, the version, and an idempotency key. Shows while the field is empty or equal to the output | save → receive (ARC). The stock of Gudang FG rises at once | same | AC26, AC41 |
 | "Laporkan Hitungan Beda" | The count and the version. Takes the place of "Terima Hasil" when the count differs | `ConfirmDialog` → give back (ARC) | same | AC27, AC41 |
 | Text in place of the actions | "Hasil ini harus diterima orang lain, karena Anda ikut mengisinya." | – | `…:receive` | AC28 |
 | After the receipt | The count, the name, and the time. No action | – | `…:read` | AC26, AC30 |
@@ -396,9 +398,9 @@ The leftover tab uses the keys of the P1 list: `view` = `leftover_mix`, `search`
 
 | Form | Fields | Server errors mapped | Status |
 |---|---|---|---|
-| Result form | output, cartons, use per oil, leftover, Tumpah, source with its ml, rejects per line, changed use with its reason, pieces per BA, notes | Value → the field. A source that BR53 refuses → the source field. Short stock → each line. A BA that waits, no "Gudang Utama FG", old version, opname → `Alert` above the form | planned |
+| Result form | output, cartons, use per oil, leftover, Tumpah, source with its ml, rejects per line, changed use with its reason, pieces per BA, notes | Value → the field. A source that BR53 refuses → the source field. Short stock → each line. Too few source pieces of a Rework → the source line. A BA that waits, no "Gudang Utama FG", old version, opname → `Alert` above the form | planned |
 | Ganti Bahan | replaced line or set, new item or option, pieces, reason, photo | Value → the field. Old version → `Alert` in the panel | planned |
-| Receive form | count | Value → the field. Own result, no source goods of a Rework, old version, opname → `Alert` above the form | planned |
+| Receive form | count | Value → the field. Own result, old version, opname → `Alert` above the form | planned |
 | Buang | ml, reason | Value → the field. A smaller rest after another action → the ml field, with the new rest | planned |
 | Urungkan Mulai Produksi, Buka Lagi, Tolak | reason | Empty reason → the field. Old version, opname, a request that uses this Racikan → `Alert` in the dialog | planned |
 
@@ -441,7 +443,6 @@ The leftover tab uses the keys of the P1 list: `view` = `leftover_mix`, `search`
 | Ganti Bahan | at the field | "Pilih bahan yang diganti.", "Pilih bahan pengganti.", "Isi 1 sampai 300 pcs.", "Alasan wajib diisi." |
 | An oil or an item without a stock record | at "Bahan Pengganti" | "Bibit, alkohol, dan barang yang tidak dilacak stok tidak bisa jadi pengganti." |
 | Jumlah Dihitung | at the field | "Isi jumlah yang dihitung.", "Isi bilangan bulat, minimal 0." |
-| Rework without its source goods | `Alert` above the receive form | "Barang asal rework ini belum dicatat, jadi hasilnya belum bisa diterima." |
 | Opname at GP | `Alert` above the form | "Gudang Produksi sedang opname (SO-202612-00001). Isian tetap bisa disimpan. Selesaikan produksi setelah opname." |
 | Opname at Gudang FG | `Alert` above the receive form | "Gudang FG sedang opname (SO-202612-00001). Terima hasil setelah opname selesai." |
 | Old version | `Alert` | "Hasil produksi berubah. Muat ulang, lalu periksa lagi." |
