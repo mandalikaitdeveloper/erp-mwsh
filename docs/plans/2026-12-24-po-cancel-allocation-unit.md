@@ -46,7 +46,7 @@ QA report). Team mode (`docs/team.md` `Mode: team`). In this run one holder hold
 | ARC | Mikael | T4–T7, T20, T23–T25 | Start bundle approved, `self-review ARC` row, PRD `planned / ARC`; one contract SHA (= Fork SHA) with `packages/shared gate` green and PRD `contract-locked / BE, FE`; merge SHA and PRD `built / ARC`; rehearsal counts and the recovery run; records commit with the Postman check and PRD `qa / QA` | BE (Mikael), FE (Mikael); after T25: QA (Mikael) |
 | BE | Mikael | T8–T16, T21 | `be` tasks and their mutation checkpoints in the ledger table `be`, affected tests and API typecheck green, security evidence PASS, track checkpoint `succeeded` (O6), track CODE review `APPROVED`, track branch READY | ARC (Mikael) |
 | FE | Mikael | T17–T19, T22 | `fe` tasks and their mutation checkpoints in the ledger table `fe`, affected tests and web typecheck green, security evidence PASS, track checkpoint `succeeded` (O6), track CODE review `APPROVED`, track branch READY | ARC (Mikael) |
-| QA | Mikael | T26–T31 | O7 baseline green with every `Re-review:` line matched; CODE branch review `APPROVED`; QA report PASS, no open high or medium finding, sign-off | User (end stop) |
+| QA | Mikael | T26–T31 | O7 baseline green (T26) with the newest `Re-review:` line of each evidence file matching the integration head (older lines are history, DE4, DF1); CODE branch review `APPROVED`; QA report PASS, no open high or medium finding, sign-off | User (end stop) |
 
 The full gate (`backend-verify`, `frontend-verify`) runs in T26 (O7 baseline, in the QA session, after the ARC records
 hand-off and before the CODE branch review) and again in `branch-finish` §2 only when a later commit changes code
@@ -111,8 +111,9 @@ One large backend task per launch. Each group ends with its Verification green, 
 Notes (only decisions a skill template cannot show):
 
 - N1 (tier and gates): Tier Full (L143, `feature-plan/SKILL.md:57`). DESIGN and PLAN review r1 ran on `7a5685d4e3`, r2 on
-  `c659acc10e`, r3 on `de2f09ea48`, r4 on `57ed383500`, r5 on `e8a9f73a5d` (records
-  `docs/reviews/2026-12-24-po-cancel-allocation-unit-{design,plan}-r{1,2,3,4,5}.md`);
+  `c659acc10e`, r3 on `de2f09ea48`, r4 on `57ed383500`, r5 on `e8a9f73a5d`, r6 on `0a5737e898` (records
+  `docs/reviews/2026-12-24-po-cancel-allocation-unit-{design,plan}-r{1,2,3,4,5,6}.md`; DESIGN slice D1 APPROVED in r6, the
+  next round is delta-only);
   the next rounds keep the Full order: DESIGN approved before the PLAN round closes (flow §2). PRD row
   (`docs/prd/README.md:24-28`), each set by ARC in the named commit: `ready / ARC` now; `designed / ARC` after DESIGN
   `APPROVED`; `designed / USER` when the start bundle is asked; `planned / ARC` in the start bundle approval commit (T4);
@@ -330,6 +331,15 @@ Notes (only decisions a skill template cannot show):
   - P1-R5-F4 (DE5): T9 adds the BR15 order control (404, not 422; M9-17) and the version order control (422 on
     `["root"]`, not 409; M9-18). The orchestrator corrected the DE5 text (msg_289a81f0b527): the DD4 order stays, the marker
     before the version; no design change.
+  - PS: the sweep result is in the ledger row of this revision.
+- N19 (DESIGN and PLAN review r6 findings, all ACCEPTED, directions DF1–DF2; records
+  `docs/reviews/2026-12-24-po-cancel-allocation-unit-{design,plan}-r6.md`; placed here next to the other review notes):
+  - P1-R6-F1, P2-R6-F1 (DF1): the QA done condition (Per position, row QA) now reads "the newest
+    `Re-review:` line of each evidence file matching the integration head", the same rule as T26 (DE4).
+  - D1-R6-F1, P1-R6-F2, P2-R6-F2 (DF2, low): the old dialog sends a PATCH only when its local parse passes. It refuses a
+    zero entry (AC7 (3)) and a float-sum `cancel_qty` with more than 2 decimals (AC32: 0.10 + 0.20 =
+    0.30000000000000004) in the browser (README AB10, api.md, flow.md). No task changes: T9 already sends the AC8 body
+    straight to the route, and no test claims a PATCH from a refused old body.
   - PS: the sweep result is in the ledger row of this revision.
 - N17 (integration cases of T21 and T22, one PO each, item lines; reservation = the WO reservation after the case):
   1. C1 (AC1, partial): 3 ROLL at 100 PCS per ROLL, an allocation of 200 PCS, a manual part of 1 ROLL. Cancel 1 ROLL with
@@ -594,6 +604,8 @@ this table and the review tables; each track appends only to its own table.
 | launch | review r4 fixes | claude:opus | cfe58a3961 → 141cb6f5c0 (module docs, Postman entry) + the plan commit of this row | Orca task_51278f5aac4b; directions DD1–DD10, PS | 0 | N15 maps every r4 finding; PS sweep: BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task; every r1–r4 finding id appears in N11, N13, N14, or N15; every mutation row id is unique; the Postman 200 example parses with `ResponsePurchaseOrderSchema` (scratch check, exit 0) |
 | self-review SA | r5 README changes | claude:opus | 7ee279e08c → 3a3f910b73 | read AC8, AC36, AB10, H06, and the r5 decisions against `cancel-dialog.tsx:59-83`, `:150-177` and `po.schema.ts:412-422` | 0 | The AC8 checkbox close sends one entry `min(100, 2) = 2` and gets the BR16 422 (AC36 (1)); the AC7 (3) zero entry fails the local parse and sends no PATCH (AB10); H06 names only the item object as strict |
 | launch | review r5 fixes | claude:opus | 7ee279e08c → 3a3f910b73 (module docs) + the plan commit of this row | Orca task_eb1d98dc0072; directions DE1–DE5 (DE5 corrected by the orchestrator, msg_289a81f0b527), PS | 0 | N16 maps every r5 finding; PS sweep: BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task; every r1–r5 finding id appears in N11, N13, N14, N15, or N16; every mutation row id is unique. The Postman entry needed no change (no old-dialog or strict claim) |
+| self-review SA | r6 README changes | claude:opus | 7835aa4f6d → da8ddf6fa9 | read AB10 and the r6 decision against `cancel-dialog.tsx:123-127`, `:163-177`, `po.schema.ts:27-28`, and `decimal.ts:3-4` | 0 | `hasMaxDecimals(2)` refuses 0.30000000000000004 (`toFixed(2)` gives 0.3), so the AC32 old body sends no PATCH; AC7 (3) refuses the zero entry; AC8 still reaches BR16 |
+| launch | review r6 fixes | claude:opus | 7835aa4f6d → da8ddf6fa9 (module docs) + the plan commit of this row | Orca task_c8edbcc28485; directions DF1–DF2, PS | 0 | N19 maps every r6 finding; PS sweep: BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task; every r1–r6 finding id appears in the plan notes; every mutation row id is unique. The Postman entry needed no change |
 
 ### Ledger review-design
 
@@ -604,6 +616,7 @@ this table and the review tables; each track appends only to its own table.
 | review-DESIGN | r3 | codex:gpt-6.2-sol | de2f09ea48 → 063aacca87 | DESIGN review, slice D1, effort high | REVISE; high 1, medium 5, low 1 (7 findings, all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-design-r3.md` |
 | review-DESIGN | r4 | codex:gpt-6.2-sol | 57ed383500 → cfe58a3961 | DESIGN review, slice D1, effort high | REVISE; high 1, medium 4, low 2 (7 findings, all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-design-r4.md` |
 | review-DESIGN | r5 | codex:gpt-6.2-sol | e8a9f73a5d → 7ee279e08c | DESIGN review, slice D1, effort high | REVISE; medium 2 (2 findings, all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-design-r5.md` |
+| review-DESIGN | r6 | codex:gpt-6.2-sol | 0a5737e898 → 7835aa4f6d | DESIGN review, slice D1, effort high | APPROVED; low 1 (1 finding, ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-design-r6.md` |
 
 ### Ledger review-plan
 
@@ -614,6 +627,7 @@ this table and the review tables; each track appends only to its own table.
 | review-PLAN | r3 | codex:gpt-6.2-sol | de2f09ea48 → 063aacca87 | PLAN review, slices P1, P2, effort high | REVISE; high 2, medium 13, low 6 (21 findings, all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-plan-r3.md` |
 | review-PLAN | r4 | codex:gpt-6.2-sol | 57ed383500 → cfe58a3961 | PLAN review, slices P1, P2, effort high | REVISE; high 2, medium 9, low 3 (14 findings, all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-plan-r4.md` |
 | review-PLAN | r5 | codex:gpt-6.2-sol | e8a9f73a5d → 7ee279e08c | PLAN review, slices P1, P2, effort high | REVISE; high 1, medium 5, low 1 (7 findings, all ACCEPTED; DE5 text corrected by the orchestrator, msg_289a81f0b527) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-plan-r5.md` |
+| review-PLAN | r6 | codex:gpt-6.2-sol | 0a5737e898 → 7835aa4f6d | PLAN review, slices P1, P2, effort high | REVISE; medium 2, low 2 (4 findings, one shared medium; all ACCEPTED) | `docs/reviews/2026-12-24-po-cancel-allocation-unit-plan-r6.md` |
 
 ### Ledger be
 
