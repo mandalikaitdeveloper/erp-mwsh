@@ -421,7 +421,7 @@ named in the last paragraph.
 | "Kurs belum tersedia" (`RATE_MISSING`: a non-IDR supplier and no valid rate snapshot) | – | Setujui | Admin Kurs | "Perbarui kurs" | design |
 | "Supplier berubah saat diproses — coba lagi" (`SUPPLIER_CHANGED`: a preferred supplier changed after the item lock, A23) | – | Setujui (the unit is skipped), Ajukan (409) | Manager SC for Setujui, PPIC for Ajukan | "Muat ulang, lalu ulangi" | design |
 | "Unit masih memakai alur lama" (`LEGACY`: the unit is in the legacy set, BR20) | – | Ajukan, Setujui | PPIC, Manager SC | "Selesaikan di halaman Kandidat WO" | design |
-| "Unit lama sudah selesai. Tidak ada aksi lagi." (a legacy unit with `legacy_finished = true`, BR27) | – | the old per-WO actions, sign, and revoke | Purchase, PPIC | "Tidak ada aksi" | design |
+| "Unit lama sudah selesai. Tidak ada aksi lagi." (a legacy unit with `legacy_finished = true`, BR27; also the text of a new old-action request, "Tambah ke PO" included, that answers 409 `RECOMMENDATION_LEGACY_CLOSED`: the screen then refreshes the WO and PO reads it may open and does not retry. A replay of a stored key returns its first result, [flow.md](flow.md) → Legacy closing) | – | the old per-WO actions, "Tambah ke PO", sign, and revoke | Purchase, PPIC | "Tidak ada aksi" | design |
 | "Tahap unit tidak cocok: <tahap sekarang>" (`WRONG_STAGE`, with `current_stage`) | – | Setujui, Tolak | Manager SC | "Muat ulang daftar" | design |
 | "Unit tidak kosong lagi" (`NOT_EMPTY`: a WO above 0 exists, so the empty confirmation does not fit) | – | Konfirmasi Kosong | Manager SC | "Muat ulang daftar" | design |
 | "Unit sudah disetujui" (`ALREADY_APPROVED`: a new key finds the unit approved, no Draft PO is added) | – | Setujui | Manager SC | "Lihat Draft PO" | design |
