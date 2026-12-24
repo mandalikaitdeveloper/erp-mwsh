@@ -757,7 +757,7 @@ and no later `APPROVED` row blocks T23.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
-| build | T35 | claude:sonnet-5-5 (Orca worker ctx_bad7b4aa8ab8) | `635ad3cbfe` → `f0e99d2178` | T35 Verification; arch suite; `check:conventions`; API typecheck | 0 / 0 / 0 / 0 | RED (missing modules, S1 arch) → GREEN 43 new tests; arch 131 pass; edge E7 and 6 covered imports; BE holder decisions for the CODE review (T42): the slot rule (item order sku then id, then WO id), `work_order_count` = WOs above 0 of the passing SIGNED units, `ALREADY_APPROVED` as a skip in the preview, `RM_PERIOD_FINALIZED` from WOs above 0; `unitLabelOf` repeats `labelOf` of candidates (fold later); orchestrator rerun of the folder: see the next ledger line |
+| build | T35 | claude:sonnet-5-5 (Orca worker ctx_bad7b4aa8ab8) | `635ad3cbfe` → `f0e99d2178` | T35 Verification; arch suite; `check:conventions`; API typecheck | 0 / 0 / 0 / 0 | RED (missing modules, S1 arch) → GREEN 43 new tests; arch 131 pass; edge E7 and 6 covered imports; BE holder decisions for the CODE review (T42): the slot rule (item order sku then id, then WO id), `work_order_count` = WOs above 0 of the passing SIGNED units, `ALREADY_APPROVED` as a skip in the preview, `RM_PERIOD_FINALIZED` from WOs above 0; `unitLabelOf` repeats `labelOf` of candidates (fold later); orchestrator rerun of the folder 43 pass |
 
 ### Ledger — be-legacy
 
