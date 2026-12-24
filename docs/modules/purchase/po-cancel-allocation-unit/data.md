@@ -32,6 +32,8 @@ erDiagram
         string po_item_id "snapshot, no FK"
         decimal old_cancelled_qty
         decimal new_cancelled_qty
+        decimal old_cancelled_line_qty
+        decimal new_cancelled_line_qty
         decimal ratio_n
         decimal ratio_d
         datetime repaired_at
@@ -43,7 +45,7 @@ erDiagram
 | Prisma model (table) | Change | Key constraints | Indexes | Status |
 |---|---|---|---|---|
 | `POWorkOrderAllocation` (`po_work_order_allocations`) | `cancelled_qty` keeps its name and scale; its unit is the item unit, like `allocated_qty` (BR1). New column `cancelled_line_qty numeric(18,2)` NOT NULL default 0: the running total of the allocation cancels in the PO line unit (BR2). The PO cancel adds to it and derives `cancelled_qty` from it (BR4). A close stores `cancelled_qty = allocated_qty` on a closed allocation and adds its share to `cancelled_line_qty` (BR7) | New CHECK `po_work_order_allocations_cancelled_line_check`: `cancelled_line_qty >= 0`. The existing CHECK `po_work_order_allocations_quantity_check` (`cancelled_qty <= allocated_qty`) stays and still holds. The upper bound of a partial cancel lives in the service (Data rules) | none new | planned |
-| `POAllocationCancelRepair` (`po_allocation_cancel_repairs`) | New. One row per allocation whose `cancelled_qty` the migration changed (BR12). A snapshot with **no foreign key** (R30): `allocation_id varchar(36)`, `work_order_id int`, `po_item_id varchar(36)` (copies of the ids), `old_cancelled_qty numeric(18,2)`, `new_cancelled_qty numeric(18,2)`, `ratio_n`, `ratio_d` (copies of the line ratio), `repaired_at timestamp(3)` | Unique `(allocation_id)`: the repair runs once. CHECK `old_cancelled_qty >= 0` and `new_cancelled_qty >= 0` (a ratio below 1 is possible, so no order between the two values) | `@@index([po_item_id])`, `@@index([work_order_id])` | planned |
+| `POAllocationCancelRepair` (`po_allocation_cancel_repairs`) | New. One row per allocation that the migration changed: its `cancelled_qty`, its `cancelled_line_qty` (a closed-line replay, Q-D9-2), or both (BR12; D9 CODE review r2, M-R2-F1). A snapshot with **no foreign key** (R30): `allocation_id varchar(36)`, `work_order_id int`, `po_item_id varchar(36)` (copies of the ids), `old_cancelled_qty numeric(18,2)`, `new_cancelled_qty numeric(18,2)`, `old_cancelled_line_qty numeric(18,2)`, `new_cancelled_line_qty numeric(18,2)`, `ratio_n`, `ratio_d` (copies of the line ratio), `repaired_at timestamp(3)` | Unique `(allocation_id)`: the repair runs once. CHECK `old_cancelled_qty >= 0` and `new_cancelled_qty >= 0` (a ratio below 1 is possible, so no order between the two values) | `@@index([po_item_id])`, `@@index([work_order_id])` | planned |
 
 Facts that are **derived, not stored**:
 
@@ -162,7 +164,8 @@ predecessor cutoff (every migration folder that sorts before it), the runbook, t
    3. Otherwise the new `cancelled_qty` is the exact value rounded half up to 2 decimals, and `allocated_qty` when the two are
       equal (BR4). Update `cancelled_qty` only where the new value differs from the old one, and insert one audit row for
       each such row. `cancelled_line_qty` keeps the old running total.
-   4. `RAISE NOTICE` with two counts: the eligible rows and the changed rows (= the audit rows).
+   4. `RAISE NOTICE` with two counts: the eligible rows and the changed rows (= the audit rows, one per updated allocation of
+      steps 3 and 5).
    5. **A closed line (Q-D9-2).** A line whose `open_qty` is 0 (the open quantity of the coverage reader: ordered − line
       `cancelled_qty` − received, in the line unit) and whose line `cancelled_qty` is above 0 was closed by the old dialog,
       whose split between the allocations and the manual part can be wrong. Its allocations do not take steps 2–3. The repair
@@ -170,7 +173,7 @@ predecessor cutoff (every migration folder that sorts before it), the runbook, t
       `cancelled_qty`, every `cancelled_line_qty` starts at 0, and every allocation is open. The result: each allocation that
       the replay closes stores `cancelled_qty = allocated_qty` and its share in `cancelled_line_qty`; the partly filled
       allocation stores `floor2(f)` and `half_up2(x(p))`; the allocations after the stop store 0 in both. So no reservation
-      opens again on a closed line. Each changed row gets an audit row. The rehearsal reports the count of closed lines and of
+      opens again on a closed line. Each updated allocation gets one audit row with the old and new value of both columns. The rehearsal reports the count of closed lines and of
       their changed allocations.
    6. **Rounding in whole cents.** Every half-up rounding of an exact value `v = a × n ÷ d` (steps 3 and 5) computes in whole
       cents with integer arithmetic, `div(200 × a × n + d, 2 × d) × 0.01` for `a ≥ 0`, never `ROUND(a × n ÷ d, 2)`: the numeric
