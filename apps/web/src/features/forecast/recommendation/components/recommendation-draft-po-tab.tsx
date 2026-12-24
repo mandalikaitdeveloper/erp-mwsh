@@ -9,18 +9,12 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { PRIORITY_LABELS } from "@/features/forecast/rm/components/priority-labels";
 import { PURCHASE_ORDER_STATUS_LABELS } from "@/features/purchase/po/po.labels";
 import { formatQuantity } from "@/lib/utils";
-import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { useRecommendationDraftPos } from "../use.recommendation";
+import { PO_READ_KEY } from "./po-read-key";
 import { RecommendationPager } from "./recommendation-pager";
 
 const PAGE_SIZE = 20;
 const DRAFT_LABEL = "Draft (belum bernomor)";
-
-const PO_READ_KEY: Record<ResponseRecommendationDraftPoDTO["po_category"], PermissionKey> = {
-    FRAGRANCE: PERMISSIONS.purchase.fragranceRead,
-    LOCAL: PERMISSIONS.purchase.localRead,
-    IMPORT: PERMISSIONS.purchase.importRead,
-};
 
 /** The PO cell: a link when the user holds the read key of the PO category of the row, plain text otherwise (PK5, ui.md:126). */
 function PoCell({ row, canRead }: { row: ResponseRecommendationDraftPoDTO; canRead: boolean }) {
