@@ -94,7 +94,7 @@ paths. Every changed writer has a refusal test that proves no Recommendation rea
 
 Findings: none
 Remediation: none needed
-Re-review: no finding to fix. Scan of the committed range, `bun run check:security -- --base 2ecf8d84b6^ --head HEAD` (exit 0): `security-quality: PASS (70 changed files, 1 security scope(s))`
+Re-review: no finding to fix. Scan of the committed range, `bun run check:security -- --base 2ecf8d84b6^ --head HEAD` (exit 0): `security-quality: PASS (71 changed files, 1 security scope(s))`
 Status: PASS
 
 ## T22 r2 note
@@ -102,3 +102,6 @@ Status: PASS
 The r2 fixes add an optional `beforeSend` check to the identity guard of `apiFetch` (`apps/web/src/lib/api.ts`, ARC scope extension).
 It only adds a refusal: the resend after a 401 token refresh stops when the unit or lifecycle of the command changed. The token,
 refresh, and redirect flows stay unchanged, and a call without `beforeSend` behaves as before (tests in `src/test/lib/api.outcome.test.ts`).
+
+The r3 fixes keep that check inside the refresh-succeeded branch, so a refused refresh still calls `onAuthFail()`. The sent state
+of a command attempt moves into the page slot (`use-command-attempt-slot.ts`, optional `left` field).
