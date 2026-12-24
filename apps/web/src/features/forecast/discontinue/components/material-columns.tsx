@@ -7,6 +7,7 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatQuantity } from "@/lib/utils";
 import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
+import { PriorityCell, PriorityMenu } from "@/features/forecast/rm/components/priority-controls";
 import { DISCONTINUE_WORK_ORDER_STATUS_LABELS } from "../discontinue.labels";
 
 interface Props {
@@ -91,6 +92,13 @@ export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort, period }:
         },
     },
     {
+        // The id is the report key of the Priority column (BR2, `DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS`).
+        id: "work_order_priority",
+        meta: { label: "PRIORITY" },
+        header: () => plainHeader("PRIORITY"),
+        cell: ({ row }) => <PriorityCell priority={row.original.work_order_priority} />,
+    },
+    {
         id: "note",
         meta: { label: "CATATAN" },
         header: () => plainHeader("CATATAN"),
@@ -115,5 +123,19 @@ export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort, period }:
                 {row.original.breakdown.length} FG
             </Button>
         ),
+    },
+    {
+        // Row menu (ui.md:141): "Atur Priority" for a row that has a WO. Not a report column.
+        id: "actions",
+        meta: { label: "AKSI" },
+        header: () => plainHeader("AKSI"),
+        cell: ({ row }) => {
+            const workOrder = row.original.work_order;
+            if (!workOrder) return null;
+            return (
+                <PriorityMenu variant="row" subject={row.original.sku} unit={{ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }}
+                    targets={[{ work_order_id: workOrder.id, expected_version: workOrder.version }]} />
+            );
+        },
     },
 ];

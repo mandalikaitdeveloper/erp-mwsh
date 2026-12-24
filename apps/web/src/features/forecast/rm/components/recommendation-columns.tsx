@@ -18,6 +18,8 @@ import { FormulaHint, ItemNameCell } from "./column-cells";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
 import { RM_SAFETY_HINT_DESCRIPTION } from "./rm-safety-hint";
+import { PriorityCell, PriorityMenu, ReasonMenuItem } from "./priority-controls";
+import { PRIORITY_REASONS } from "./priority-labels";
 
 function Quantity({ value, danger = false }: { value: number | null; danger?: boolean }) {
     return <span className={cn("text-sm font-bold tabular-nums", danger ? "text-destructive" : "text-foreground")}>{value === null ? "—" : formatRmQuantity(value)}</span>;
@@ -124,6 +126,10 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     showProdevReservation?: boolean;
     /** Failure note of the last bulk WO approval by Work Order id (wo-single-approval AC25), shown in Status WO. */
     approvalFailures?: ReadonlyMap<number, string>;
+    /** The read month of the unit (the WO month). The row menu needs it with `group` to name the unit (AB7). */
+    period?: { month: number; year: number };
+    /** "Reset" of the row menu: opens the existing Work Order dialog, which holds the reset (ui.md:144). */
+    onResetWorkOrder?: (row: ResponseForecastRmDTO) => void;
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const columns: ColumnDef<ResponseForecastRmDTO>[] = [
         // ui.md: "SKU" is the first data column (DS-G02); "Nama" carries the FG or RM chip (BR19).
@@ -186,6 +192,8 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
     ];
     const workOrderColumns: ColumnDef<ResponseForecastRmDTO>[] = [
+        // The id is the report key of the Discontinue material list too (BR2); a row with no WO shows "–".
+        { id: "work_order_priority", meta: { label: "Priority" }, header: "Priority", cell: ({ row }) => <PriorityCell priority={row.original.work_order_priority} /> },
         { id: "workorder", header: "Qty WO", cell: ({ row }) => {
             const { work_order_status: status, work_order_quantity: quantity } = row.original;
             const label = status && quantity !== null ? formatRmQuantity(quantity) : "Buat WO";
@@ -213,5 +221,26 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         return cn("px-3 py-2 align-middle", REVIEW_TINT[state], isFirst && REVIEW_STRIP[state]);
     } } });
     // Qty WO, Koreksi, and Status WO sit under one "Work Order" group header; the leaf ids stay the report column ids.
-    return [...columns.map(withMeta), { id: "work_order", header: "Work Order", meta: { headerClassName: "px-3 py-1.5 text-[9px] uppercase" }, columns: workOrderColumns.map(withMeta) }];
+    const { group, period, readOnly, onResetWorkOrder } = options;
+    // Row menu (ui.md:141, :144): "Atur Priority" for a row that has a WO, and "Reset" with its reason.
+    const actionsColumn: ColumnDef<ResponseForecastRmDTO> = {
+        id: "actions",
+        header: "Aksi",
+        meta: { label: "Aksi", headerClassName: "px-3 py-1.5 text-[9px] uppercase" },
+        cell: ({ row }) => {
+            const { work_order_id, work_order_version, has_allocation, sku } = row.original;
+            if (!group || !period || work_order_id == null || work_order_version == null) return null;
+            return <PriorityMenu variant="row" subject={sku} unit={{ kind: "RM_GROUP", key: group, ...period }}
+                targets={[{ work_order_id, expected_version: work_order_version }]}>
+                {onResetWorkOrder && <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
+                    <ReasonMenuItem label="Reset" reason={has_allocation ? PRIORITY_REASONS.allocated : undefined} onSelect={() => onResetWorkOrder(row.original)} />
+                </Can>}
+            </PriorityMenu>;
+        },
+    };
+    return [
+        ...columns.map(withMeta),
+        { id: "work_order", header: "Work Order", meta: { headerClassName: "px-3 py-1.5 text-[9px] uppercase" }, columns: workOrderColumns.map(withMeta) },
+        ...(readOnly ? [] : [actionsColumn]),
+    ];
 }

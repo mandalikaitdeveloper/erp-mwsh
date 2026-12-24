@@ -91,6 +91,11 @@ export function useForecastRmTmpTableState() {
         (work_order_review: QueryForecastRmDTO["work_order_review"] | null) => patch({ work_order_review: work_order_review ?? undefined, page: 1 }),
         [patch],
     );
+    // recommendation-approval AC3: the Priority of the row's WO; a change goes back to page 1.
+    const setPriority = useCallback(
+        (priority: QueryForecastRmDTO["priority"] | null) => patch({ priority: priority ?? undefined, page: 1 }),
+        [patch],
+    );
     const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
     const setHorizon = useCallback((horizon: number) => patch({ horizon, page: 1 }), [patch]);
     const setPoMonths = useCallback((po_months: number) => patch({ po_months, page: 1 }), [patch]);
@@ -121,7 +126,7 @@ export function useForecastRmTmpTableState() {
         externalSyncSearch.current = "";
         selfNavigationSearch.current = null;
         setSearchInput("");
-        patch({ visibility: "VISIBLE", status: undefined, work_order_review: undefined, search: undefined, category_slugs: undefined, page: 1 });
+        patch({ visibility: "VISIBLE", status: undefined, work_order_review: undefined, priority: undefined, search: undefined, category_slugs: undefined, page: 1 });
     }, [patch]);
 
     const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(
@@ -136,6 +141,7 @@ export function useForecastRmTmpTableState() {
             start_year: search.start_year ?? undefined,
             status: search.status,
             work_order_review: search.work_order_review,
+            priority: search.priority,
             category_slugs: search.category_slugs,
             month: search.month,
             year: search.year,
@@ -157,6 +163,8 @@ export function useForecastRmTmpTableState() {
         setStatus,
         workOrderReview: search.work_order_review,
         setWorkOrderReview,
+        priority: search.priority,
+        setPriority,
         categorySlugs,
         setCategorySlugs,
         toggleCategorySlug,

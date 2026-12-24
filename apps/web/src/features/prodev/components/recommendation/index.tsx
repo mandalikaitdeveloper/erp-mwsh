@@ -13,7 +13,8 @@ import { useProdevRecommendation, useProdevRecommendationState } from "@/feature
 import { TabState } from "../detail/tab-state";
 import { CorrectionsDialog } from "./corrections-dialog";
 import { RecommendationSignOff } from "./recommendation-sign-off";
-import { RecommendationTable } from "./recommendation-table";
+import { PriorityFilter, PriorityMenu } from "@/features/forecast/rm/components/priority-controls";
+import { RecommendationTable, workOrderOfPeriod } from "./recommendation-table";
 import { WorkOrderDialog } from "./work-order-dialog";
 
 interface Props {
@@ -28,7 +29,7 @@ type Dialog = "corrections" | "work-order" | null;
  * the chosen period (BR10). Page, take, search, and period live in the route URL (FD04).
  */
 export function RecommendationTab({ id, canEdit }: Props) {
-    const { search: searchInput, setSearch, queryParams, period, setPeriod, setPage, setPageSize } =
+    const { search: searchInput, setSearch, queryParams, period, setPeriod, setPage, setPageSize, priority, setPriority } =
         useProdevRecommendationState();
     const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
     const [dialog, setDialog] = useState<Dialog>(null);
@@ -42,6 +43,11 @@ export function RecommendationTab({ id, canEdit }: Props) {
     // A selection never outlives its page: only the rows on screen can be edited (S22).
     const selectedRows = rows.filter((row) => selected.has(row.item_id));
     const hasSelection = selectedRows.length > 0;
+    // "Atur Priority" of the selection menu: the WO of the chosen period of each selected row (ui.md:142).
+    const priorityTargets = selectedRows.flatMap((row) => {
+        const workOrder = workOrderOfPeriod(row, period);
+        return workOrder ? [{ work_order_id: workOrder.id, expected_version: workOrder.version }] : [];
+    });
 
     const reload = () => void recommendation.refetch();
     const closeDialog = () => setDialog(null);
@@ -75,9 +81,26 @@ export function RecommendationTab({ id, canEdit }: Props) {
                             }}
                         />
                     </InputGroup>
+                    <div className="w-full md:w-44">
+                        <PriorityFilter
+                            value={priority}
+                            onChange={(next) => {
+                                setSelected(new Set());
+                                setPriority(next);
+                            }}
+                        />
+                    </div>
                     <div className="flex flex-wrap items-center gap-2 md:ml-auto">
                         {canEdit && (
                             <>
+                                {hasSelection && (
+                                    <PriorityMenu
+                                        variant="bulk"
+                                        unit={{ kind: "PRODEV", key: id, ...period }}
+                                        targets={priorityTargets}
+                                        onDone={() => setSelected(new Set())}
+                                    />
+                                )}
                                 <Button size="sm" variant="outline" disabled={!hasSelection || locked} onClick={() => setDialog("corrections")}>
                                     Bulk koreksi
                                 </Button>
@@ -104,7 +127,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                 <TabState isLoading={recommendation.isLoading} isError={recommendation.isError} onRetry={reload}>
                     {rows.length === 0 ? (
                         <p className="py-10 text-center text-sm text-muted-foreground">
-                            {queryParams.search ? "Tidak ada material yang cocok" : "Belum ada rekomendasi material"}
+                            {queryParams.search || priority ? "Tidak ada material yang cocok" : "Belum ada rekomendasi material"}
                         </p>
                     ) : (
                         <>
@@ -116,6 +139,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                                 selected={selected}
                                 onToggle={toggle}
                                 onConflict={reload}
+                                period={period}
                             />
                             <DataTablePagination
                                 page={queryParams.page ?? 1}

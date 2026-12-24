@@ -160,9 +160,10 @@ describe("Work Order quantity, correction, and status columns", () => {
     const correction = { quantity: 250, reason: "Buffer", version: 1, updated_by: null, updated_at: null };
     beforeEach(() => { permission.adjust = true; permission.keys = new Set(); onReviewWorkOrder.mockClear(); });
 
-    test("splits the Work Order quantity, the correction, and the status into three columns", () => {
+    test("splits the Priority, the Work Order quantity, the correction, and the status into four columns (AC3)", () => {
         render(<Table workOrder={{ status: "DRAFT", quantity: 1200 }} correction={correction} />);
-        expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("colspan")).toBe("3");
+        expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("colspan")).toBe("4");
+        expect(screen.getByRole("columnheader", { name: "Priority" })).toBeTruthy();
         expect(screen.getByRole("columnheader", { name: "Qty WO" })).toBeTruthy();
         expect(screen.getByRole("columnheader", { name: "Koreksi" })).toBeTruthy();
         expect(screen.getByRole("columnheader", { name: "Status WO" })).toBeTruthy();

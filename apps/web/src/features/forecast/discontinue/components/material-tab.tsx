@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Download, Printer, Search } from "lucide-react";
+import { Download, FilterX, Printer, Search } from "lucide-react";
 import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { Can } from "@/components/auth/can";
 import { UnitLockHint } from "@/components/signature/unit-lock-hint";
@@ -13,6 +13,7 @@ import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { formatQuantity } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useAuthQuery } from "@/features/auth/use.auth";
+import { PriorityFilter, PriorityMenu } from "@/features/forecast/rm/components/priority-controls";
 import { toReportColumnIds } from "../discontinue-state";
 import { useDiscontinueSignOff } from "../sign-off/use.sign-off";
 import type { useDiscontinueTableState } from "../use.discontinue";
@@ -70,7 +71,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
         actor: user?.id ?? null,
         dataset: "forecast.discontinue.material",
         // The sort order and the page do not change what a selection means.
-        query: { month: period.month, year: period.year, search: materialQuery?.search },
+        query: { month: period.month, year: period.year, search: materialQuery?.search, priority: materialQuery?.priority },
     });
 
     const columns = useMemo(
@@ -78,6 +79,9 @@ export function MaterialTab({ table, saveSlot }: Props) {
         [table.sortBy, table.order, table.onSort, period],
     );
     const rows = materials.data?.items ?? [];
+    // "Atur Priority" of the selection menu: the selected rows of this page that have a WO, at most 500 (ui.md:142).
+    const priorityTargets = rows.flatMap((row) =>
+        selection.selectedIds.includes(row.item_id) && row.work_order ? [{ work_order_id: row.work_order.id, expected_version: row.work_order.version }] : []);
 
     const exportCsv = (scope: "ALL" | "SELECTED") => {
         if (!materialQuery) return;
@@ -99,6 +103,14 @@ export function MaterialTab({ table, saveSlot }: Props) {
                         onChange={(event) => table.setSearch(event.target.value)}
                     />
                 </InputGroup>
+                <div className="w-full md:w-44">
+                    <PriorityFilter value={table.priority} onChange={table.setPriority} />
+                </div>
+                {(table.priority || table.search) && (
+                    <Button variant="ghost" size="sm" className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground md:self-end" onClick={table.resetFilters}>
+                        <FilterX className="mr-2 size-4" aria-hidden /> Reset
+                    </Button>
+                )}
                 <div className="flex flex-wrap items-center gap-2 md:ml-auto">
                     <Can perm={PERMISSIONS.forecastRm.read}>
                         <Button size="sm" variant="outline" disabled={report.isPending || materials.isLoading} onClick={() => exportCsv("ALL")}>
@@ -147,6 +159,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
                     renderSelectedActions={() => (
                         <Can perm={PERMISSIONS.forecastRm.read}>
                             <div className="flex flex-wrap items-center gap-2" aria-label="Laporan terpilih">
+                                <PriorityMenu variant="bulk" unit={{ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }} targets={priorityTargets} onDone={selection.clearSelection} />
                                 <Button size="sm" variant="outline" disabled={report.isPending || selection.selectedCount === 0} onClick={() => exportCsv("SELECTED")}>
                                     <Download className="mr-2 size-4" aria-hidden />CSV Terpilih
                                 </Button>

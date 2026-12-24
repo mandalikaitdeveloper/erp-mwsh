@@ -263,10 +263,10 @@ describe("ForecastRmList", () => {
         const positions = ["SKU", "Nama", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Qty WO", "Koreksi", "Status WO"].map(label => headers.findIndex(header => header?.startsWith(label)));
         expect(positions.every(position => position >= 0)).toBe(true);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
-        // Qty WO, Koreksi, and Status WO sit under one "Work Order" group header.
+        // Priority, Qty WO, Koreksi, and Status WO sit under one "Work Order" group header (AC3, BR2).
         const group = screen.getByRole("columnheader", { name: "Work Order" });
-        expect(group.getAttribute("colspan")).toBe("3");
-        for (const leaf of ["Qty WO", "Koreksi", "Status WO"]) expect(screen.getByRole("columnheader", { name: leaf }).getAttribute("rowspan")).toBe("1");
+        expect(group.getAttribute("colspan")).toBe("4");
+        for (const leaf of ["Priority", "Qty WO", "Koreksi", "Status WO"]) expect(screen.getByRole("columnheader", { name: leaf }).getAttribute("rowspan")).toBe("1");
         expect(screen.getByRole("columnheader", { name: /^Rekomendasi/ }).getAttribute("rowspan")).toBe("2");
         expect(headers.some(header => header?.includes("MAPE"))).toBe(false);
         expect(headers.some(header => header?.includes("Total Fc"))).toBe(false);

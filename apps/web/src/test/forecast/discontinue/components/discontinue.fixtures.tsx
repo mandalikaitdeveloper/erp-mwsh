@@ -40,6 +40,9 @@ export const makeTable = (overrides: Partial<DiscontinueTable> = {}): Discontinu
     setPeriod: () => undefined,
     setPage: () => undefined,
     setPageSize: () => undefined,
+    priority: undefined,
+    setPriority: () => undefined,
+    resetFilters: () => undefined,
     ...overrides,
 });
 

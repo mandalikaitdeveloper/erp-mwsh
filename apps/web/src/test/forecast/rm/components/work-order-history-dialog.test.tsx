@@ -108,6 +108,29 @@ describe("WorkOrderHistoryDialog", () => {
         expect(screen.getByText("PO-2026-001")).toBeTruthy();
     });
 
+    test("a PRIORITY_UPDATED row shows the badge and the line with the two values (P1-R5-F3, ui.md:143)", async () => {
+        apiFetchMock.mockResolvedValue({
+            items: [{
+                id: "hist-p",
+                work_order_id: 10,
+                type: "PRIORITY_UPDATED",
+                before: { priority: "PRIORITY" },
+                after: { priority: "NON_PRIORITY" },
+                reason: null,
+                created_by: "ppic@test.com",
+                created_at: "2026-07-07T08:00:00.000Z",
+            }],
+            total: 1, page: 1, take: 20, query: { month: 7, year: 2026 },
+        } as never);
+
+        renderDialog();
+
+        await waitFor(() => expect(screen.getByText("Priority Diubah")).toBeTruthy());
+        expect(screen.getByText("Priority: Priority → Non-Priority")).toBeTruthy();
+        // The raw code of an unknown type is not shown.
+        expect(screen.queryByText("PRIORITY_UPDATED")).toBeNull();
+    });
+
     test("AC17: the title area names the item by SKU and name", async () => {
         apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 20, query: { month: 7, year: 2026 } } as never);
 

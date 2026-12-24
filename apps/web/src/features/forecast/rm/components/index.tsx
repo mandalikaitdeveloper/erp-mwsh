@@ -43,6 +43,7 @@ import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view"
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
 import { RmFilterRow } from "./rm-filter-row";
+import { PriorityMenu } from "./priority-controls";
 import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
 import { BulkApproveDialog } from "@/features/purchase/po/candidates/components/bulk-approve-dialog";
 import { BulkMaterialDialog, type RmBulkAction } from "./bulk-material-dialog";
@@ -130,6 +131,9 @@ export function ForecastRmList() {
     // Bulk WO approval of the selected rows of this page (wo-single-approval AC24); the key drops results of an old view.
     const approvalViewKey = JSON.stringify([user?.id, selectionKey]);
     const bulkApprove = useRecommendationBulkApprove(table.group ? selectedRows : [], approvalViewKey, { month: table.start_month, year: table.start_year });
+    // "Atur Priority" of the selection menu: the selected rows that have a WO, at most 500 (ui.md:142).
+    const priorityTargets = selectedRows.flatMap((row) =>
+        row.work_order_id != null && row.work_order_version != null ? [{ work_order_id: row.work_order_id, expected_version: row.work_order_version }] : []);
     const changeVisibility = (hidden: boolean) => {
         const itemIds = hidden ? selection.hideItemIds : selection.unhideItemIds;
         if (!canAdjust || !itemIds.length || itemIds.length > 500 || visibilityMutation.isPending) return;
@@ -185,9 +189,9 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ item_id: row.item_id, sku: row.sku, name: row.name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewItemId(row.item_id), showProdevReservation, approvalFailures: bulkApprove.failures }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewItemId(row.item_id), showProdevReservation, approvalFailures: bulkApprove.failures, period: { month: table.start_month, year: table.start_year }, onResetWorkOrder: setWorkOrderRow }) : getForecastRmColumns(options);
         },
-        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures],
+        [periods, openPoPeriods, table.start_month, table.start_year, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures],
     );
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
@@ -268,6 +272,8 @@ export function ForecastRmList() {
                 <CardContent className="min-w-0 space-y-4 px-4 md:px-6">
                     <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.itemIds.length} hideCount={selection.hideItemIds.length} unhideCount={selection.unhideItemIds.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked} isPending={visibilityMutation.isPending || horizonMutation.isPending}
                         approvalAction={table.group ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined}
+                        priorityAction={table.group ? <PriorityMenu variant="bulk" unit={{ kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year }}
+                            targets={priorityTargets} onDone={() => setRowSelection({})} /> : undefined}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} />}
                     />
                     {isLoading ? (

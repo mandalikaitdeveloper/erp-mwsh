@@ -215,7 +215,8 @@ describe("prodev Rekomendasi RM, table", () => {
             "Sudah dipesan",
             "Rekomendasi",
             "WO Prodev",
-            "Buang draft",
+            "Priority",
+            "Aksi baris",
         ]);
         expect(headers.join(" ")).not.toMatch(/stok|stock|qc|open po/i);
     });
