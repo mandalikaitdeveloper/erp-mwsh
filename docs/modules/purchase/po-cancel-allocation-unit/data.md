@@ -142,8 +142,9 @@ and PostgreSQL rolls back every step. Its timestamp sorts after
 `20261223100000_qc_internal_delivery_note_repair` (the newest on the base `72f15a9da9`), so after
 `20261214140000_po_qc_item_key`, and before `20261230000000`, the first migration of `feature/recommendation-approval-v3`
 (merge order, user 2026-12-24). Planned name: `20261224120000_po_allocation_cancel_unit`. The release uses one final
-folder name (`<final migration folder>` below): the planned name, or the name of the step 7 rename. The runbook, the
-rehearsal, and the recovery use that final name only (DC7).
+folder name, `<D9 migration folder>`: the planned name, or the name of the step 7 rename. It is read from the folder in
+the checkout under test, never typed. The plan defines it once (N2), and every use takes it: the T5 checksum row, the T13
+predecessor cutoff (every migration folder that sorts before it), the runbook, the rehearsal, and the recovery (DC7, DD5).
 
 1. **Column and backfill.**
    1. `ADD COLUMN cancelled_line_qty numeric(18,2) NOT NULL DEFAULT 0` on `po_work_order_allocations`.
@@ -177,20 +178,22 @@ rehearsal, and the recovery use that final name only (DC7).
    1. Stop the API and the worker. No writer of the allocation table runs until step 4.
    2. Run `migrate deploy`.
    3. When it fails, keep the API and the worker stopped. Then do these steps in order:
-      1. Verify the failed entry: `_prisma_migrations` holds one row for `<final migration folder>` with `finished_at`
+      1. Verify the failed entry: `_prisma_migrations` holds one row for `<D9 migration folder>` with `finished_at`
          null and `rolled_back_at` null, and no other unfinished row.
       2. Verify the rollback: the column `cancelled_line_qty` and the table `po_allocation_cancel_repairs` do not exist, and
          the sum of the allocation `cancelled_qty` equals the value before step 2.
       3. When step 1 or step 2 shows a different state, keep the API and the worker stopped. Do not run `migrate resolve`.
          Reconcile the database with the release owner first, then repeat steps 1 and 2.
       4. Fix the cause (the raise lists the allocation ids).
-      5. Run `bunx prisma migrate resolve --rolled-back <final migration folder>`. Prisma marks the failed entry as rolled
+      5. Run `bunx prisma migrate resolve --rolled-back <D9 migration folder>`. Prisma marks the failed entry as rolled
          back. Without this step the next deploy stops with P3009.
       6. Run step 2 of this list (`migrate deploy`) again.
       The old API may start again on the unchanged database only when the release is called off. The rehearsal (step 5)
-      runs this recovery once on the clone, with the final name.
+      runs this recovery once on the clone, with `<D9 migration folder>`.
    4. When it succeeds, deploy the new API, the new worker, and the new web together, then open the traffic
       ([api.md](api.md#contract-changes)).
 7. **Merge rule (L138).** After a merge of `staging` into this branch, rename the migration when its name sorts before the
    newest `staging` migration, and keep it before `20261230000000`. Rename it before the merge of this branch, never after
-   a deploy. Then update `<final migration folder>` in the plan rehearsal and in the release note (DC7).
+   a deploy. After a rename, run again every check that takes `<D9 migration folder>`: the T5 checksum check, the T13
+   migration test (its predecessor cutoff now includes the new `staging` migration), and the T23 rehearsal. Then write the
+   new name in the plan (N2, Execution Context) and in the release note (DC7, DD5).

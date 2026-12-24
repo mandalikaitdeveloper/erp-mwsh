@@ -27,9 +27,9 @@ sequenceDiagram
     Web->>Web: fill allocation buckets from cancel_capacity, add buckets in cents
     Web->>API: body with expected_version, cancel_unit LINE, empty split for a close
     API->>API: authenticate (401), requireAnyPerm (403), validate body (400)
-    API->>API: reason (422), cancel_unit marker of each split with allocations (422, BR16)
+    API->>API: reason (422)
     API->>DB: lockPurchaseOrder (PO and supplier, one statement; no PO is 404)
-    API->>API: category permission (403), old rm_id PO (404), expected_version (409), status (422)
+    API->>API: category permission (403), old rm_id PO (404), cancel_unit marker of each split with allocations (422, BR16), expected_version (409), status (422)
     API->>DB: lock items with the frozen ratio, then WO rows, ascending id
     API->>DB: read allocations ORDER BY created_at, id
     API->>API: close or partial cancel per line
@@ -88,11 +88,13 @@ conversion. The fix has eleven parts.
     whether the PO has a line without `item_id` (an `rm_id` line). It then answers 404 "Purchase Order tidak ditemukan", the
     answer of `resolveDetail` (`po.service.ts:186-187`), before any write. So a holder of another category gets 403 on an
     old PO too (AB4).
-11. **The stale tab (BR16, DC1, L544).** A dialog of the old web sends the allocation `cancel_qty` in the item unit. The
-    new dialog sends `cancel_unit: "LINE"` on each cancellation. After the reason check and before any lock, the server
-    refuses a cancellation that holds allocation entries and no marker: 422 "Halaman sudah usang. Muat ulang halaman, lalu
-    ulangi pembatalan." on `cancellations[i].cancel_unit`. A cancellation without allocation entries (manual only, or the
-    empty split of a close) keeps the old behavior.
+11. **The stale tab (BR16, DC1, DD2–DD4, L544).** A dialog of the old web sends the allocation `cancel_qty` in the item
+    unit, and on a line with an allocation it always sends allocation entries (it fills them from `active_qty`). The new
+    dialog sends `cancel_unit: "LINE"` on each cancellation. After the category permission and the BR15 refusal, and before
+    the version check and any write, the server refuses a cancellation that holds allocation entries and no marker: 422
+    "Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan." with one detail on the path `["root"]`, so
+    `handleApiFormError` shows it in the form root of either dialog. BR16 exempts a cancellation without allocation entries
+    (manual only, or the empty split of a close).
 
 ## Close storage rule (RA1 + RB1)
 
@@ -222,10 +224,10 @@ The cancel keeps the staging lock order (ARC decision 2026-12-24; Recommendation
 | 2 | `requireAnyPerm(orderPermissions)` on the route (`po.route.ts:102`), before the body: the token holds no order permission of any category | 403 |
 | 3 | Param and body schema (`validate("param" …)`, `validate("json", …)`), also the duplicate `item_slug` and `work_order_id` refusals of the shared schema (AB8). A token with the order permission of another category reaches this step | 400 |
 | 4 | Reason present (`po.service.ts:1580-1581`) | 422 |
-| 5 | The `cancel_unit` marker (BR16): a cancellation with allocation entries and no `cancel_unit` | 422, reload message on `cancellations[i].cancel_unit` |
-| 6 | `lockPurchaseOrder`; no PO | 404 |
-| 7 | Category permission of the locked supplier (`assertPurchaseOrderPermission`, `:1585`) | 403 |
-| 8 | An `rm_id` line on the PO (BR15), only for a holder of the right category (DC5) | 404 |
+| 5 | `lockPurchaseOrder`; no PO | 404 |
+| 6 | Category permission of the locked supplier (`assertPurchaseOrderPermission`, `:1585`) | 403 |
+| 7 | An `rm_id` line on the PO (BR15), only for a holder of the right category (DC5) | 404 |
+| 8 | The `cancel_unit` marker (BR16, DD4): a cancellation with allocation entries and no `cancel_unit`; a cancellation without allocation entries passes | 422, reload message, one detail on the path `["root"]` |
 | 9 | `expected_version` (moves before step 10) | 409 `STALE_PURCHASE_ORDER_VERSION` |
 | 10 | Status in `MUTABLE_ORDERED_PO_STATUSES` | 422 `VALIDATION_ERROR` |
 | 11 | Locks of items and WOs, then per line: a close with `cancel_room_qty` below `open_qty` (BR13). The cancel room is read after the locks, so an Incoming committed while the cancel waited counts (AB9) | 422, close message |
