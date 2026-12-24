@@ -103,8 +103,16 @@ export async function setRecommendationStage(unit: SignOffUnit, stage: Recommend
   if ((stage === "WAITING_APPROVAL" || stage === "APPROVED") && positiveIds.length === 0) {
     throw new Error(`${stage} needs a WO above 0 in the unit (a submit of a unit without one is not reachable)`);
   }
-  if (stage === "DRAFT" && (await prisma.recommendationSignOff.count({ where: shape })) > 0) {
-    throw new Error("DRAFT is not reachable: the unit already has sign-off rows (use a new unit)");
+  if (stage === "DRAFT") {
+    if ((await prisma.recommendationSignOff.count({ where: shape })) > 0) {
+      throw new Error("DRAFT is not reachable: the unit already has sign-off rows (use a new unit)");
+    }
+    // A WO that is APPROVED already belongs to an approved unit, never to a DRAFT one (B1-R3-F2). The check comes before the
+    // legacy marker is removed, so a refusal changes nothing.
+    const { workOrderIds } = await loadUnitContent(prisma, unit);
+    if ((await prisma.rMWorkOrder.count({ where: { id: { in: workOrderIds }, status: "APPROVED" } })) > 0) {
+      throw new Error("DRAFT is not reachable: the unit has an APPROVED WO (use a new unit)");
+    }
   }
   await prisma.recommendationLegacyUnit.deleteMany({ where: shape });
   await prisma.recommendationSignOff.updateMany({

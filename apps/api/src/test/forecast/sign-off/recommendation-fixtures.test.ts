@@ -8,7 +8,7 @@ import {
 } from "../../fixtures/recommendation-units.js";
 import { cleanupPurchaseProdev, createCandidateItem, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { PERIOD, cleanupSignOff, cleanupUnitFixtures, createItemRm, createWorkOrder, markLegacyUnitsOf, submitUnitsOf } from "./sign-off.fixtures.js";
-import { REVISION_ALLOCATION_QTY, cancelPoLine, discontinueUnit, openQtyOfPoLine, revisionRequiredUnit } from "./recommendation-flow.fixtures.js";
+import { REVISION_ALLOCATION_QTY, cancelPoOfLine, discontinueUnit, openQtyOfPoLine, poStatusOfLine, revisionRequiredUnit } from "./recommendation-flow.fixtures.js";
 
 // T10 (be-basis): the shared fixtures of the recommendation approval tracks. Before T11 no service reads the new rows,
 // so these tests assert the stored rows of each fixture (N9, N17, N5, BR20).
@@ -120,6 +120,17 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
     expect(await signOffRows(LOCAL)).toHaveLength(0);
   });
 
+  test("B1-R3-F2: Given a legacy unit with an APPROVED WO and no sign-off row, then the DRAFT fixture refuses before it removes the legacy marker", async () => {
+    const wo = await positiveWorkOrderIn(LOCAL, "FXS5", 5);
+    await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { status: "APPROVED", approved_by: "fx@test.local", approved_at: new Date() } });
+    await markLegacyUnits([LOCAL]);
+
+    await expect(setRecommendationStage(LOCAL, "DRAFT")).rejects.toThrow("DRAFT is not reachable");
+
+    expect(await legacyRows(LOCAL)).toHaveLength(1);
+    expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id } })).toMatchObject({ status: "APPROVED" });
+  });
+
   test("B1-R2-F5: Given an APPROVED unit, then the DRAFT fixture refuses before any write: the rows, the legacy row, and the WO stay", async () => {
     const wo = await positiveWorkOrderIn(LOCAL, "FXS0", 5);
     await setRecommendationStage(LOCAL, "APPROVED");
@@ -169,8 +180,9 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
   test("Given REVISION_REQUIRED, then both rows end with REVISED, the WO is DRAFT, and it holds an allocation of the APPROVER row", async () => {
     const { wo, line } = await poLineWithWorkOrder("fxrev", 20, "PRIORITY");
     // B1-R2-F4: a revise needs open quantity 0 on the linked line (BR15). The line is settled as cancelled; the production reader says so.
-    await cancelPoLine(line.id, 20);
+    await cancelPoOfLine(line.id, 20);
     expect(await openQtyOfPoLine(line.id)).toBe(0);
+    expect(await poStatusOfLine(line.id)).toBe("CANCELLED");
 
     const stage = await setRecommendationStage(LOCAL, "REVISION_REQUIRED", { allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: 20, cancelledQty: 20 }] });
 
@@ -192,6 +204,8 @@ describe("stage fixtures of a new-flow unit (N17)", () => {
     const revised = await revisionRequiredUnit(unit, "fxrru");
 
     expect(await openQtyOfPoLine(revised.line.id)).toBe(0);
+    expect(await poStatusOfLine(revised.line.id)).toBe("CANCELLED");
+    expect(Number(revised.allocations[0]!.cancelled_qty)).toBe(REVISION_ALLOCATION_QTY);
     expect(revised.allocations).toHaveLength(1);
     expect(Number(revised.line.ordered_qty)).toBe(REVISION_ALLOCATION_QTY);
     expect(Number(revised.allocations[0]!.allocated_qty)).toBe(REVISION_ALLOCATION_QTY);

@@ -1185,30 +1185,40 @@ async function lockDraftResources(
     );
     return { itemsById, itemSuppliersByItemId, unitNamesById, lockedSupplier };
 }
+/** The distinct WO ids of the request lines, in id order. */
+const requestWorkOrderIds = (items: ReadonlyArray<{ allocations?: ReadonlyArray<{ work_order_id: number }> }>): number[] =>
+    [...new Set(items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)))].sort((a, b) => a - b);
+
+/**
+ * Every WO of the request must be in the rows that the writer locked (B1-R2-F1, B3-R3-F1). A request WO that is not in them is
+ * 409 STALE_RM_WORK_ORDER when it exists now (it became visible after the lock), else 404. The allocation gate runs this right
+ * after the item checks, before the stage gate and the closed-unit check, so a late WO is never hidden behind a unit code.
+ */
+const assertRequestWorkOrdersLocked = async (
+    tx: Prisma.TransactionClient,
+    lockedRows: readonly LockedWorkOrderRow[],
+    ids: readonly number[],
+): Promise<void> => {
+    const lockedIds = new Set(lockedRows.map((row) => row.id));
+    const missing = ids.filter((id) => !lockedIds.has(id));
+    if (missing.length === 0) return;
+    const nowVisible = await tx.rMWorkOrder.count({ where: { id: { in: missing } } });
+    if (nowVisible > 0) throw new ConflictError(stageMessages.changed, "STALE_RM_WORK_ORDER");
+    throw new NotFoundError("Work Order tidak ditemukan");
+};
+
 /**
  * The WO rows of the request, taken from the rows that the writer locked and that the gate checked (B1-R2-F1): no WO row is
- * read or locked again, so a WO that became visible after the lock cannot reach the write. A request WO that is not in the
- * locked rows is 409 STALE_RM_WORK_ORDER when it exists now, else 404.
+ * read or locked again, so a WO that became visible after the lock cannot reach the write.
  */
 async function collectWorkOrders(
     tx: Prisma.TransactionClient,
     lockedRows: readonly LockedWorkOrderRow[],
     items: Array<{ allocations: Array<{ work_order_id: number }> }>,
 ): Promise<Map<number, { rm_id: string | null; item_id: string | null; quantity: Prisma.Decimal; month: number; year: number }>> {
-    const ids = [
-        ...new Set(
-            items.flatMap((item) =>
-                item.allocations.map((a) => a.work_order_id),
-            ),
-        ),
-    ].sort((a, b) => a - b);
+    const ids = requestWorkOrderIds(items);
+    await assertRequestWorkOrdersLocked(tx, lockedRows, ids);
     const lockedById = new Map(lockedRows.map((row) => [row.id, row]));
-    const missing = ids.filter((id) => !lockedById.has(id));
-    if (missing.length > 0) {
-        const nowVisible = await tx.rMWorkOrder.count({ where: { id: { in: missing } } });
-        if (nowVisible > 0) throw new ConflictError(stageMessages.changed, "STALE_RM_WORK_ORDER");
-        throw new NotFoundError("Work Order tidak ditemukan");
-    }
     const locked = ids.map((id) => lockedById.get(id) as LockedWorkOrderRow);
     const unapproved = locked.find((row) => row.status !== "APPROVED");
     if (unapproved) {
@@ -1489,7 +1499,8 @@ type AllocationGateRows = { itemsById: ReadonlyMap<string, PurchasableItem>; loc
 /**
  * The allocation gate. Read after the WO row locks, over the locked rows only (B1-R2-F1). The lock-set check
  * (`assertLockedWorkOrderUnits`) runs over every locked WO row: a unit that moved, or a WO that became visible after the unit
- * read, is 409 STALE_RM_WORK_ORDER. Then the item checks (S05). The closure guard (BR20, BR27: only an unfinished legacy unit)
+ * read, is 409 STALE_RM_WORK_ORDER. Then the item checks (S05), then the completeness of the locked set for the request
+ * (`assertRequestWorkOrdersLocked`, B3-R3-F1), all before any unit-specific answer. The closure guard (BR20, BR27: only an unfinished legacy unit)
  * and the stage check (BR28: DIRILIS, or a legacy WO of BR30) run over the target set only, so a kept allocation is never
  * refused for its unit (recommendation approval api.md → Changed behavior: a replace that keeps them unchanged passes). The
  * writer holds every legacy unit of the request EXCLUSIVE (`lockUnitsOfWorkOrderIds`), so the closed state that the guard
@@ -1505,6 +1516,7 @@ const assertAllocationStage = async (
     if (!locked) return;
     const current = await assertLockedWorkOrderUnits(tx, locked.refs, locked.units, rows.lockedRows.map((row) => row.id));
     assertAllocationLines(rows.lockedRows, lines, rows.itemsById);
+    await assertRequestWorkOrdersLocked(tx, rows.lockedRows, requestWorkOrderIds(lines));
     const targets = allocationGateTargets(input);
     const targetIds: number[] = [];
     const targetUnits: typeof current = [];

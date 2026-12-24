@@ -53,9 +53,20 @@ export async function createFlowWorkOrder(options: {
 /** The quantity of the one allocation of a REVISION_REQUIRED unit; the PO line holds exactly this quantity (B1-R1-F4). */
 export const REVISION_ALLOCATION_QTY = 10;
 
-/** Cancels the whole quantity of a PO line, the way a cancelled line settles (BR15: open quantity 0). */
-export const cancelPoLine = (lineId: string, quantity: number) =>
-  prisma.purchaseOrderItem.update({ where: { id: lineId }, data: { cancelled_qty: new Prisma.Decimal(quantity) } });
+/**
+ * Cancels a PO that has this one line, the state of a full cancel of a PO without receipt (BR15: open quantity 0): the whole
+ * line quantity cancelled and the PO `CANCELLED` with its cancel stamp. The caller writes the matching cancelled quantity of the
+ * allocation (the stage fixture takes `cancelledQty`). A DRAFT PO cannot be cancelled in production, so this is the settled state.
+ */
+export async function cancelPoOfLine(lineId: string, quantity: number): Promise<void> {
+  const line = await prisma.purchaseOrderItem.update({ where: { id: lineId }, data: { cancelled_qty: new Prisma.Decimal(quantity) }, select: { po_id: true } });
+  await prisma.purchaseOrder.update({ where: { id: line.po_id }, data: { status: "CANCELLED", cancelled_by: ACTOR, cancelled_at: new Date() } });
+}
+
+/** The status of the PO that holds the line. */
+export async function poStatusOfLine(lineId: string): Promise<string> {
+  return (await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: lineId }, select: { po: { select: { status: true } } } })).po.status;
+}
 
 /** The "Qty terbuka" of a PO line from the production coverage reader (`loadSupplierCoverageForItems`), the value the revise reads (BR15). */
 export async function openQtyOfPoLine(lineId: string): Promise<number> {
@@ -74,7 +85,7 @@ export async function revisionRequiredUnit(unit: DiscontinueUnit, key: string, o
   const item = await createCandidateItem(key.toUpperCase(), supplier.id);
   const wo = await createFlowWorkOrder({ itemId: item.id, quantity: 30, month: unit.month, year: unit.year, status: "APPROVED" });
   const { item: line } = await createPoLine({ key, supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [], orderedQty: REVISION_ALLOCATION_QTY });
-  await cancelPoLine(line.id, REVISION_ALLOCATION_QTY);
+  await cancelPoOfLine(line.id, REVISION_ALLOCATION_QTY);
   const stage = await setRecommendationStage(unit, "REVISION_REQUIRED", {
     allocations: [{ workOrderId: wo.id, poItemId: line.id, allocatedQty: REVISION_ALLOCATION_QTY, cancelledQty: REVISION_ALLOCATION_QTY }],
     ...(options.signedAt ? { makerRow: { signedAt: options.signedAt }, approverRow: { signedAt: options.signedAt } } : {}),
