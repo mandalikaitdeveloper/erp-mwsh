@@ -60,23 +60,53 @@ const isOneMonthRefusal = (error: ApiClientError): boolean => {
         typeof detail === "object" && detail !== null && "message" in detail && detail.message === RECOMMENDATION_ONE_MONTH_MESSAGE);
 };
 
-/** The Indonesian text of a failed Recommendation action (ui.md → Forms). */
+// The Priority write is refused by these codes (api.md → Errors); they belong to no signed action.
+const STALE_RM_WORK_ORDER = "STALE_RM_WORK_ORDER";
+const RECOMMENDATION_LOCKED = "RECOMMENDATION_LOCKED";
+// The approve in a finalized period answers this existing code (api.md → Errors, rm-work-order.shared.ts:77).
+const RM_PERIOD_FINALIZED = "RM_PERIOD_FINALIZED";
+
+const GENERIC_MESSAGE = "Gagal memproses Rekomendasi";
+
+/** The text of each documented code that the five signed actions and the Priority write can answer (api.md → Errors). */
+function codeMessage(code: string | undefined, action: RecommendationErrorAction): string | null {
+    switch (code) {
+        case RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_RELEASED: return "Fitur belum aktif.";
+        case CODE.RECOMMENDATION_BATCH_TOO_LARGE: return "Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih.";
+        case CODE.RECOMMENDATION_SUPPLIER_CHANGED:
+            return `Supplier berubah saat diproses. Muat ulang, lalu ${action === "submit" ? "ajukan" : "setujui"} lagi.`;
+        case CODE.RECOMMENDATION_NOT_EMPTY: return "Unit ini punya WO dengan qty. Gunakan Setujui.";
+        case CODE.RECOMMENDATION_EMPTY: return "Unit ini tidak punya WO dengan qty. Gunakan Konfirmasi Kosong.";
+        case CODE.RECOMMENDATION_WRONG_STAGE: return "Status unit sudah berubah. Muat ulang data.";
+        case SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE: return "Rekomendasi sudah berubah. Muat ulang data.";
+        case CODE.IDEMPOTENCY_CONFLICT: return "Permintaan bentrok dengan kiriman sebelumnya. Tutup dialog, lalu coba lagi.";
+        case CODE.RECOMMENDATION_GROUPING_REQUIRED: return "Pengelompokan belum dipilih. Pilih Gabung atau Pisah.";
+        case CODE.RECOMMENDATION_HAS_OPEN_PO: return "PO masih berjalan. Batalkan qty PO atau hapus draft dulu.";
+        case CODE.RECOMMENDATION_LEGACY_UNIT: return "Unit masih memakai alur lama. Selesaikan di halaman Kandidat WO.";
+        case CODE.RECOMMENDATION_SUPPLIER_MISSING: return "Supplier belum tersedia untuk sebagian item. Lengkapi supplier, lalu coba lagi.";
+        case CODE.RECOMMENDATION_RATE_MISSING: return "Kurs belum tersedia. Perbarui kurs, lalu coba lagi.";
+        case CODE.RECOMMENDATION_LOCK_SET_CHANGED: return "Kelompok unit berubah saat diproses. Muat ulang data.";
+        case RM_PERIOD_FINALIZED: return "Periode sudah di-finalize. Buka periode (Unfinalize) dulu.";
+        case RECOMMENDATION_LOCKED: return "Unit sedang terkunci. Tunggu keputusan Manager SC atau Mulai Revisi dulu.";
+        case STALE_RM_WORK_ORDER: return "Data WO sudah berubah. Muat ulang data.";
+        case ACT_AS_BLOCKED: return "Aksi ini tidak bisa dilakukan saat act-as";
+        default: return null;
+    }
+}
+
+/**
+ * The Indonesian text of a failed Recommendation action (ui.md → Forms). A documented code has its own text. Another
+ * answer below 500 keeps the server message (an AppError message is Indonesian, precedent `use.forecast.ts`); a status of
+ * 500 or more, an empty message, or no answer shows the generic text.
+ */
 export function recommendationErrorMessage(error: unknown, action: RecommendationErrorAction): string {
-    if (!(error instanceof ApiClientError)) return "Gagal memproses Rekomendasi";
-    const code = apiErrorCode(error);
+    if (!(error instanceof ApiClientError)) return GENERIC_MESSAGE;
     if (error.status === 413) return "Permintaan terlalu besar. Kurangi jumlah unit.";
     if (error.status === 429) return "Terlalu sering. Coba lagi sebentar.";
-    if (code === RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_RELEASED) return "Fitur belum aktif.";
-    if (code === CODE.RECOMMENDATION_BATCH_TOO_LARGE) return "Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih.";
-    if (code === CODE.RECOMMENDATION_SUPPLIER_CHANGED) {
-        return `Supplier berubah saat diproses. Muat ulang, lalu ${action === "submit" ? "ajukan" : "setujui"} lagi.`;
-    }
-    if (code === CODE.RECOMMENDATION_NOT_EMPTY) return "Unit ini punya WO dengan qty. Gunakan Setujui.";
-    if (code === CODE.RECOMMENDATION_EMPTY) return "Unit ini tidak punya WO dengan qty. Gunakan Konfirmasi Kosong.";
-    if (code === CODE.RECOMMENDATION_WRONG_STAGE) return "Status unit sudah berubah. Muat ulang data.";
-    if (code === SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE) return "Rekomendasi sudah berubah. Muat ulang data.";
-    if (code === CODE.IDEMPOTENCY_CONFLICT) return "Permintaan bentrok dengan kiriman sebelumnya. Tutup dialog, lalu coba lagi.";
-    if (code === ACT_AS_BLOCKED) return "Aksi ini tidak bisa dilakukan saat act-as";
+    const known = codeMessage(apiErrorCode(error), action);
+    if (known !== null) return known;
     if (error.status === 400 && isOneMonthRefusal(error)) return "Pilih unit dalam satu bulan";
-    return error.message || "Gagal memproses Rekomendasi";
+    if (error.status === 403) return "Anda tidak punya akses";
+    if (error.status >= 500) return GENERIC_MESSAGE;
+    return error.message.trim() || GENERIC_MESSAGE;
 }

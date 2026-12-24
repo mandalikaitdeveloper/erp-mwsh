@@ -45,3 +45,6 @@ export const approveResponse: ResponseRecommendationApproveDTO = ResponseRecomme
     results: [{ unit: UNIT, label: "FFO Maret 2027", result: "APPROVED", cause: null, draft_pos: [{ po_slug: "po-ffo-1", po_category: "FRAGRANCE", supplier_name: "PT Wangi" }] }],
     approved_count: 1, already_approved_count: 0, confirmed_empty_count: 0, draft_po_count: 1, skipped_count: 0, replayed: false,
 });
+
+/** The stored first result as a resend of the same key answers it (ui.md:35): the same body with `replayed: true`. */
+export const replayedOf = <T extends { replayed: boolean }>(response: T): T => ({ ...response, replayed: true });

@@ -26,7 +26,7 @@ import { RM_SIGN_OFF_KEY } from "@/features/forecast/rm/sign-off/sign-off.querie
 import { DISCONTINUE_SIGN_OFF_KEY } from "@/features/forecast/discontinue/sign-off/sign-off.queries";
 import { PRODEV_SIGN_OFF_KEY } from "@/features/prodev/sign-off/sign-off.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
-import { expectRecommendationReadsFetchedAgain, observeRecommendationReads } from "../../recommendation/recommendation-reads";
+import { expectRecommendationReadsFetchedAgain, observeRecommendationReads } from "@/test/forecast/recommendation/recommendation-reads";
 import { useActionRmApproverSignOff, useActionRmApproverRevokeSignOff } from "@/features/forecast/rm/sign-off/use.sign-off";
 import { useActionDiscontinueApproverSignOff, useActionDiscontinueApproverRevokeSignOff } from "@/features/forecast/discontinue/sign-off/use.sign-off";
 import { useActionProdevApproverSignOff, useActionProdevApproverRevokeSignOff } from "@/features/prodev/sign-off/use.sign-off";

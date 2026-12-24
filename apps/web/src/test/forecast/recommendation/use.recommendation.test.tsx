@@ -32,13 +32,9 @@ import {
     useRecommendationUnit,
     useRecommendationUnits,
 } from "@/features/forecast/recommendation/use.recommendation";
-import { recommendationKeys } from "@/features/forecast/recommendation/recommendation.queries";
-import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { PRODEV_KEY } from "@/features/prodev/projection.queries";
-import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.queries";
-import { describeSignedCommand } from "./signed-command-cases";
+import { describeSignedCommand, LIST_PREFIX_INVALIDATIONS } from "./signed-command-cases";
 import {
-    APPROVER_ID, confirmEmptyResponse, FINGERPRINT, LIFECYCLE_ID, MAKER_ID, rejectResponse, reviseResponse, submitResponse, UNIT, UNIT_B, unitResponse,
+    APPROVER_ID, confirmEmptyResponse, FINGERPRINT, LIFECYCLE_ID, MAKER_ID, rejectResponse, replayedOf, reviseResponse, submitResponse, UNIT, UNIT_B, unitResponse,
 } from "./fixtures";
 
 let client: QueryClient;
@@ -52,22 +48,22 @@ beforeEach(() => {
 });
 
 describeSignedCommand({
-    name: "submit", service: service.submit, response: submitResponse, refreshesCandidates: false,
+    name: "submit", replayedResponse: replayedOf(submitResponse), service: service.submit, response: submitResponse, refreshesCandidates: false,
     body: { unit: UNIT, fingerprint: FINGERPRINT, lifecycle_id: LIFECYCLE_ID },
     useHook: useActionRecommendationSubmit,
 });
 describeSignedCommand({
-    name: "revise", service: service.revise, response: reviseResponse, refreshesCandidates: true,
+    name: "revise", replayedResponse: replayedOf(reviseResponse), service: service.revise, response: reviseResponse, refreshesCandidates: true,
     body: { unit: UNIT, approver_sign_off_id: APPROVER_ID },
     useHook: useActionRecommendationRevise,
 });
 describeSignedCommand({
-    name: "reject", service: service.reject, response: rejectResponse, refreshesCandidates: false,
+    name: "reject", replayedResponse: replayedOf(rejectResponse), service: service.reject, response: rejectResponse, refreshesCandidates: false,
     body: { units: [{ unit: UNIT, fingerprint: FINGERPRINT, maker_sign_off_id: MAKER_ID }], reason: "Qty salah" },
     useHook: useActionRecommendationReject,
 });
 describeSignedCommand({
-    name: "confirm-empty", service: service.confirmEmpty, response: confirmEmptyResponse, refreshesCandidates: false,
+    name: "confirm-empty", replayedResponse: replayedOf(confirmEmptyResponse), service: service.confirmEmpty, response: confirmEmptyResponse, refreshesCandidates: false,
     body: { units: [{ unit: UNIT_B, fingerprint: FINGERPRINT, lifecycle_id: null }] },
     useHook: useActionRecommendationConfirmEmpty,
 });
@@ -82,6 +78,7 @@ describe("post-replay codes", () => {
             approve: [
                 "RECOMMENDATION_BATCH_TOO_LARGE", "RECOMMENDATION_GROUPING_REQUIRED", "RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE",
                 "RM_PERIOD_FINALIZED", "RECOMMENDATION_SUPPLIER_MISSING", "RECOMMENDATION_SUPPLIER_CHANGED", "RECOMMENDATION_RATE_MISSING",
+                "RECOMMENDATION_NOT_EMPTY",
             ],
         });
     });
@@ -130,13 +127,23 @@ describe("recommendation reads", () => {
 describe("useActionRecommendationPriority", () => {
     const body = { unit: UNIT, rows: [{ work_order_id: 7, expected_version: 2 }], priority: "PRIORITY" as const };
 
-    test("saves without an idempotency key and refreshes the unit and the three lists", async () => {
+    // S1-R1-F5: the factory prefixes of the reads that show a Priority, never a module root.
+    test("saves without an idempotency key and refreshes the unit and the three list prefixes", async () => {
         service.setWorkOrderPriority.mockResolvedValueOnce({ updated_count: 1, rows: [{ work_order_id: 7, version: 3 }] });
         const invalidate = vi.spyOn(client, "invalidateQueries");
         const { result } = renderHook(() => useActionRecommendationPriority(), { wrapper });
         await act(async () => { await result.current.mutateAsync(body); });
         expect(service.setWorkOrderPriority.mock.calls).toEqual([[body]]);
-        expect(invalidate.mock.calls).toEqual([recommendationKeys.all, forecastRmKeys.all, [PRODEV_KEY], [DISCONTINUE_KEY]].map((queryKey) => [{ queryKey, type: "all" }]));
+        expect(invalidate.mock.calls).toEqual(LIST_PREFIX_INVALIDATIONS);
+    });
+
+    test("a saved Priority keeps the Forecast RM settings, the model history, and the Prodev BOM fresh", async () => {
+        service.setWorkOrderPriority.mockResolvedValueOnce({ updated_count: 1, rows: [{ work_order_id: 7, version: 3 }] });
+        const untouched = [["forecast-rm", "settings"], ["forecast-rm", "model-history", "rm-1"], ["prodev", "bom", "p-1"], ["purchase-po", "settings"]];
+        for (const queryKey of untouched) client.setQueryData(queryKey, { kept: true });
+        const { result } = renderHook(() => useActionRecommendationPriority(), { wrapper });
+        await act(async () => { await result.current.mutateAsync(body); });
+        expect(untouched.map((queryKey) => client.getQueryState(queryKey)?.isInvalidated)).toEqual([false, false, false, false]);
     });
 
     test("a refused save refreshes nothing", async () => {
@@ -150,14 +157,58 @@ describe("useActionRecommendationPriority", () => {
 });
 
 describe("useRecommendationDialogKey", () => {
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
     test("makes one key per dialog open and keeps it while the dialog stays open", () => {
         const { result, rerender } = renderHook(({ open }) => useRecommendationDialogKey(open), { initialProps: { open: true } });
         const first = result.current;
-        expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+        expect(first).toMatch(UUID);
         rerender({ open: true });
         expect(result.current).toBe(first);
         rerender({ open: false });
         rerender({ open: true });
+        expect(result.current).toMatch(UUID);
         expect(result.current).not.toBe(first);
+    });
+
+    // S1-R1-F6 (FS10): the key exists from the first render of an open, and a closed dialog has none.
+    test("a closed dialog has no key, and an open makes exactly one key in its first render", () => {
+        const uuid = vi.spyOn(crypto, "randomUUID");
+        const renders: Array<string | null> = [];
+        const { rerender } = renderHook(({ open }) => {
+            const key = useRecommendationDialogKey(open);
+            renders.push(key);
+            return key;
+        }, { initialProps: { open: false } });
+        expect(renders).toEqual([null]);
+        expect(uuid).not.toHaveBeenCalled();
+
+        rerender({ open: true });
+        const opened = renders.at(-1);
+        expect(opened).toMatch(UUID);
+        expect(uuid).toHaveBeenCalledTimes(1);
+        uuid.mockRestore();
+    });
+
+    test("the first render after a new open never returns the key of the earlier open", () => {
+        const renders: Array<string | null> = [];
+        const { rerender } = renderHook(({ open }) => {
+            const key = useRecommendationDialogKey(open);
+            renders.push(key);
+            return key;
+        }, { initialProps: { open: true } });
+        const first = renders.at(-1);
+        rerender({ open: false });
+        expect(renders.at(-1)).toBeNull();
+        const before = renders.length;
+        rerender({ open: true });
+        expect(renders.slice(before).every((key) => key !== null && key !== first)).toBe(true);
+    });
+
+    test("a dialog that mounts open makes one key", () => {
+        const uuid = vi.spyOn(crypto, "randomUUID");
+        renderHook(() => useRecommendationDialogKey(true));
+        expect(uuid).toHaveBeenCalledTimes(1);
+        uuid.mockRestore();
     });
 });

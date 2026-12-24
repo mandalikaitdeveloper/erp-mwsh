@@ -13,6 +13,12 @@ type KeyGetter = readonly QueryKey[] | (() => readonly QueryKey[])
 interface UseCommandOutcomeOptions<TPayload, TResponse, TIdentity, TTarget> {
   execute: (payload: TPayload, key: string, isCurrent: () => boolean, target: TTarget) => Promise<TResponse>
   readIdentity: () => TIdentity
+  /**
+   * The part of the identity that the answer check compares (the session: actor and act-as). The whole identity is
+   * checked before the send. Defaults to the whole identity. A change outside this part while the send runs never drops
+   * the answer of that send.
+   */
+  sessionOf?: (identity: TIdentity) => unknown
   /** The attempt slot of the page. Every change of the attempt is a compare-and-set on its key. */
   slot: CommandAttemptSlot<TPayload, TIdentity, TTarget>
   /** What a new attempt of this hook is for (a shipment, a PO line, ...). The slot stores it with the attempt. */
@@ -74,6 +80,14 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const readIdentityRef = useRef(options.readIdentity)
   readIdentityRef.current = options.readIdentity
   const currentIdentity = readIdentityRef.current()
+  const sessionOfRef = useRef(options.sessionOf)
+  sessionOfRef.current = options.sessionOf
+  const sessionOf = useCallback((identity: TIdentity): unknown => (sessionOfRef.current ? sessionOfRef.current(identity) : identity), [])
+  // The answer of a send counts while the session that sent it is still current.
+  const sameSession = useCallback(
+    (identity: TIdentity) => () => Object.is(sessionOf(readIdentityRef.current()), sessionOf(identity)),
+    [sessionOf],
+  )
   const optionsRef = useRef(options)
   optionsRef.current = options
   // The slot callbacks read a ref, so the slot of an earlier render is as current as the latest one.
@@ -102,20 +116,20 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
 
       if (replay) {
         onSend()
-        return options.execute(replay.payload, key, () => Object.is(readIdentityRef.current(), replay.identity), replay.target)
+        return options.execute(replay.payload, key, sameSession(replay.identity), replay.target)
       }
 
       // A caller key stays for every send of one dialog open, also when the payload changes (PI3).
       if (callerKey) {
         onSend()
-        return options.execute(payload, key, () => Object.is(readIdentityRef.current(), identity), held.target)
+        return options.execute(payload, key, sameSession(identity), held.target)
       }
 
       return commandKey.send(payload, (sendKey) => {
         // The key layer must give back the claimed key: no new key is ever computed here.
         if (sendKey !== key) throw identityError()
         onSend()
-        return options.execute(payload, key, () => Object.is(readIdentityRef.current(), identity), held.target)
+        return options.execute(payload, key, sameSession(identity), held.target)
       })
     },
     retry: 0,
@@ -153,16 +167,21 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const owned = owns(held) ? held : null
   const ownedKey = owned?.key
   const ownedIdentity = owned?.identity
+  const ownedSending = owned?.phase === 'sending'
+  const ownedSession = owned ? sessionOf(owned.identity) : undefined
+  const currentSession = sessionOf(currentIdentity)
 
-  // A change of the session identity drops the attempt: its key and payload belong to the identity that started it.
+  // A change of the identity drops the attempt: its key and payload belong to the identity that started it. While its
+  // send runs, only a session change drops it; the answer of that send settles a change of the other parts.
   useEffect(() => {
     if (ownedKey === undefined || Object.is(currentIdentity, ownedIdentity)) return
+    if (ownedSending && Object.is(currentSession, ownedSession)) return
 
     slot.release(ownedKey)
     commandKey.reset()
     setError(identityError())
     setStatus('uncertain')
-  }, [commandKey.reset, currentIdentity, ownedIdentity, ownedKey, setStatus, slot.release])
+  }, [commandKey.reset, currentIdentity, currentSession, ownedIdentity, ownedKey, ownedSending, ownedSession, setStatus, slot.release])
 
   const codesFor = (payload: TPayload): readonly string[] => {
     const codes = optionsRef.current.postReplayCodes

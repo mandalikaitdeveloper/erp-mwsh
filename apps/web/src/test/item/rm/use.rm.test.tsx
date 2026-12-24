@@ -18,7 +18,7 @@ import {
     expectRestoredUnitDraft,
     observeRecommendationReads,
     restoreIntoConfirmedEmpty,
-} from "../../forecast/recommendation/recommendation-reads";
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 vi.mock("@/features/item/rm/rm.service", () => ({
     list: vi.fn(),

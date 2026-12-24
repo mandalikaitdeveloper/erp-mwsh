@@ -10,7 +10,8 @@ export const recommendationApprovalKeys = {
 };
 
 export const recommendationApprovalQueries = {
-    // A read: the body is the scope of the dialog, so a changed scope is a new key ("Perbarui Pratinjau").
+    // A read: the body is the scope of the dialog, so a changed scope is a new key ("Perbarui Pratinjau"). staleTime 0: a
+    // scope that was read before is read again, because the classification can change after any writer (S1-R1-F2).
     preview: (body: RequestRecommendationApprovePreviewDTO) =>
-        queryOptions({ queryKey: recommendationApprovalKeys.preview(body), queryFn: () => approvalService.preview(body) }),
+        queryOptions({ queryKey: recommendationApprovalKeys.preview(body), queryFn: () => approvalService.preview(body), staleTime: 0 }),
 };

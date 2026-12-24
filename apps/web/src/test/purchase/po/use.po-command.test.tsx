@@ -12,11 +12,11 @@ import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import {
-    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsFetchedAgainCandidatesStale,
     expectRecommendationReadsNotFetchedAgain,
     observeRecommendationReads,
-    RECOMMENDATION_INVALIDATIONS,
-} from "../../forecast/recommendation/recommendation-reads";
+    RECOMMENDATION_READS_INVALIDATIONS,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 const amend = vi.fn();
 const approve = vi.fn();
@@ -75,17 +75,18 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
             [{ queryKey: candidatesKeys.all, type: "all", refetchType: "none" }],
             [{ queryKey: forecastRmKeys.all, type: "all", refetchType: "none" }],
             [{ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" }],
-            ...RECOMMENDATION_INVALIDATIONS,
+            // S2-R1-F2: the Kandidat WO root keeps refetchType none; the helper adds the Recommendation reads only.
+            ...RECOMMENDATION_READS_INVALIDATIONS,
         ]);
     });
 
-    test("fetches the Recommendation stage, blockers, totals, and history again after a confirmed command (T20)", async () => {
+    test("fetches the Recommendation stage, blockers, and history again and marks the Kandidat WO totals stale after a confirmed command (T20)", async () => {
         const reads = observeRecommendationReads(client);
         await reads.ready();
         mock.mockResolvedValueOnce({ slug: "po-a" });
         const { result } = setup();
         await act(async () => { await result.current.outcome.submit(command); });
-        await expectRecommendationReadsFetchedAgain(reads);
+        await expectRecommendationReadsFetchedAgainCandidatesStale(reads);
         reads.stop();
     });
 

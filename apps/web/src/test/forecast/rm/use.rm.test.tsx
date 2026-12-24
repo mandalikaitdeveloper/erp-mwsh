@@ -54,7 +54,7 @@ import {
   expectRecommendationReadsNotFetchedAgain,
   expectUnitBlockers,
   observeRecommendationReads,
-} from "../recommendation/recommendation-reads";
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

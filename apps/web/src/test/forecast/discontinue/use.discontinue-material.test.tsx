@@ -35,7 +35,7 @@ import {
     expectRecommendationReadsFetchedAgain,
     expectRecommendationReadsNotFetchedAgain,
     observeRecommendationReads,
-} from "../recommendation/recommendation-reads";
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ITEM_A = "2d7b8c90-3e4f-4051-8c1d-2e3f4a5b6c7d";

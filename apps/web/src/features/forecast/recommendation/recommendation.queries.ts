@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { recommendationApprovalKeys } from "@/features/purchase/po/recommendation-approval/recommendation-approval.queries";
 import type {
     QueryRecommendationDraftPosDTO,
     QueryRecommendationHistoryDTO,
@@ -48,12 +49,25 @@ export const recommendationQueries = {
 
 /**
  * Refreshes every Recommendation read (the unit with its stage, blockers, fingerprint, and totals; the Draft POs; the
- * history; the Sheet list with its counts) and the Kandidat WO totals. Each writer that changes what a unit shows
- * calls it after a successful mutation (T19, BR14b, BR22, BR24).
+ * history; the Sheet list with its counts) and the Setujui preview, which classifies the units by the same data. Use it
+ * alone in a writer whose existing list already refreshes the Kandidat WO root: each writer keeps its existing calls
+ * with their keys and options, and no writer invalidates one key twice (T19, T20, BR14b, BR22, BR24).
+ */
+export async function invalidateRecommendationReads(queryClient: QueryClient): Promise<void> {
+    await Promise.all([
+        queryClient.invalidateQueries({ queryKey: recommendationKeys.all, type: "all" }),
+        // Only an active preview is read again: an inactive preview is a POST, and its next open reads again (staleTime 0).
+        queryClient.invalidateQueries({ queryKey: recommendationApprovalKeys.all }),
+    ]);
+}
+
+/**
+ * The Recommendation reads and the Kandidat WO totals. A writer whose existing list has no Kandidat WO call uses this
+ * one; a writer that already refreshes the Kandidat WO root uses `invalidateRecommendationReads` (T19).
  */
 export async function invalidateRecommendationQueries(queryClient: QueryClient): Promise<void> {
     await Promise.all([
-        queryClient.invalidateQueries({ queryKey: recommendationKeys.all, type: "all" }),
+        invalidateRecommendationReads(queryClient),
         queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
     ]);
 }

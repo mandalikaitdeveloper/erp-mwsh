@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { RequestQCIncomingCountCorrectionDTO, RequestQCIncomingCountDTO } from "@erp/shared/qc/incoming/incoming-count.schema";
 import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
-import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
+import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import type { CountFormValues } from "./incoming-count-form.schema";
 import { countLots, type CountLot } from "./incoming-count-forms";
@@ -59,7 +59,7 @@ export function useIncomingCountCommand(slug: string): CountRecovery {
     // A count changes the supplier coverage of the PO, so the open PO quantity of a Recommendation unit, and the RM stock (BR16, BR22).
     onCommit: (client) => {
       for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
-      void invalidateRecommendationQueries(client);
+      void invalidateRecommendationReads(client);
       void invalidateItemStockCaches(client);
     },
   });

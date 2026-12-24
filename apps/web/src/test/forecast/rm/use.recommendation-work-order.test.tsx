@@ -7,7 +7,7 @@ import * as forecastRmService from "@/features/forecast/rm/rm.service";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { useActionApproveRmWorkOrder, useActionDeleteRmCorrection, useFormRmCorrection } from "@/features/forecast/rm/use.recommendation-work-order";
-import { observeRecommendationReads } from "../recommendation/recommendation-reads";
+import { observeRecommendationReads } from "@/test/forecast/recommendation/recommendation-reads";
 
 // S3b-1 fix r1: only the service below the hooks is mocked (FQ03).
 vi.mock("@/features/forecast/rm/rm.service");

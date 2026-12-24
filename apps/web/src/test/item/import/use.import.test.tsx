@@ -16,7 +16,7 @@ import {
     RECOMMENDATION_INVALIDATIONS,
     expectRecommendationReadsFetchedAgain,
     observeRecommendationReads,
-} from "../../forecast/recommendation/recommendation-reads";
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 vi.mock("@/features/item/import/import.service", () => ({
     preview: vi.fn(),

@@ -56,8 +56,36 @@ describe("recommendationErrorMessage", () => {
         expect(recommendationErrorMessage(apiError(409, "RECOMMENDATION_SUPPLIER_CHANGED"), "approve")).toBe("Supplier berubah saat diproses. Muat ulang, lalu setujui lagi.");
     });
 
-    it("falls back to the server message, then to a generic text", () => {
+    // S1-R1-F1: every documented code that these actions can answer (api.md → Errors) has its own text.
+    it.each([
+        [409, "RM_PERIOD_FINALIZED", "approve", "Periode sudah di-finalize. Buka periode (Unfinalize) dulu."],
+        [409, "RECOMMENDATION_GROUPING_REQUIRED", "approve", "Pengelompokan belum dipilih. Pilih Gabung atau Pisah."],
+        [409, "RECOMMENDATION_HAS_OPEN_PO", "revise", "PO masih berjalan. Batalkan qty PO atau hapus draft dulu."],
+        [409, "RECOMMENDATION_LEGACY_UNIT", "submit", "Unit masih memakai alur lama. Selesaikan di halaman Kandidat WO."],
+        [422, "RECOMMENDATION_SUPPLIER_MISSING", "submit", "Supplier belum tersedia untuk sebagian item. Lengkapi supplier, lalu coba lagi."],
+        [422, "RECOMMENDATION_RATE_MISSING", "approve", "Kurs belum tersedia. Perbarui kurs, lalu coba lagi."],
+        [422, "RECOMMENDATION_EMPTY", "submit", "Unit ini tidak punya WO dengan qty. Gunakan Konfirmasi Kosong."],
+        [409, "RECOMMENDATION_WRONG_STAGE", "reject", "Status unit sudah berubah. Muat ulang data."],
+        [409, "SIGN_OFF_STALE", "approve", "Rekomendasi sudah berubah. Muat ulang data."],
+        [409, "IDEMPOTENCY_CONFLICT", "confirm-empty", "Permintaan bentrok dengan kiriman sebelumnya. Tutup dialog, lalu coba lagi."],
+        [409, "RECOMMENDATION_LOCK_SET_CHANGED", "priority", "Kelompok unit berubah saat diproses. Muat ulang data."],
+        [409, "RECOMMENDATION_LOCKED", "priority", "Unit sedang terkunci. Tunggu keputusan Manager SC atau Mulai Revisi dulu."],
+        [409, "STALE_RM_WORK_ORDER", "priority", "Data WO sudah berubah. Muat ulang data."],
+        [403, "ACT_AS_BLOCKED", "approve", "Aksi ini tidak bisa dilakukan saat act-as"],
+        [403, "FORBIDDEN", "reject", "Anda tidak punya akses"],
+    ] as const)("maps %s %s of %s to its own text, never the server message", (status, code, action, text) => {
+        expect(recommendationErrorMessage(apiError(status, code), action)).toBe(text);
+    });
+
+    it("keeps the server message only for another answer below 500", () => {
         expect(recommendationErrorMessage(apiError(409, "SOMETHING_NEW"), "revise")).toBe("server SOMETHING_NEW");
+        expect(recommendationErrorMessage(apiError(404, "NOT_FOUND"), "submit")).toBe("server NOT_FOUND");
+    });
+
+    it("shows the generic text for a status of 500 or more, an empty message, or no answer", () => {
+        expect(recommendationErrorMessage(apiError(500, "INTERNAL_ERROR"), "approve")).toBe("Gagal memproses Rekomendasi");
+        expect(recommendationErrorMessage(apiError(502, "BAD_GATEWAY"), "approve")).toBe("Gagal memproses Rekomendasi");
+        expect(recommendationErrorMessage(new ApiClientError(409, "  ", { code: "SOMETHING_NEW" }), "revise")).toBe("Gagal memproses Rekomendasi");
         expect(recommendationErrorMessage(new Error("offline"), "revise")).toBe("Gagal memproses Rekomendasi");
     });
 });

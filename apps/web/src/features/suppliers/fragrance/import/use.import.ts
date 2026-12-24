@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom, errorAtom } from "@/shared/store";
@@ -31,13 +32,7 @@ export function useFragranceImportActions() {
     return {
         preview,
         execute,
-        // Imported suppliers move the supplier fields and blockers of a Recommendation unit (T19, BR22).
-        invalidateFragrance: async (): Promise<void> => {
-            await Promise.all([
-                qc.invalidateQueries({ queryKey: [FRAGRANCE_SUPPLIER_KEY], type: "all" }),
-                invalidateRecommendationQueries(qc),
-            ]);
-        },
+        invalidateFragrance: () => qc.invalidateQueries({ queryKey: [FRAGRANCE_SUPPLIER_KEY], type: "all" }),
     };
 }
 
@@ -46,11 +41,25 @@ export function useFragranceImportPreview(importId: string) {
 }
 
 export function useFragranceImportStatus(importId: string) {
+    const qc = useQueryClient();
     const q = useQuery(fragranceImportQueries.status(importId));
+    const state = q.data?.state;
+    const terminal = state === "completed" || state === "failed";
+
+    // The worker saves each batch in its own transaction, so a failed job may have saved earlier batches. Each job end
+    // refreshes the Recommendation reads once per import id: imported suppliers move the supplier fields and the blockers
+    // of a Recommendation unit (T19, BR22, S2-R1-F1).
+    const refreshed = useRef(new Set<string>());
+    useEffect(() => {
+        if (!terminal || refreshed.current.has(importId)) return;
+        refreshed.current.add(importId);
+        void invalidateRecommendationQueries(qc);
+    }, [terminal, importId, qc]);
+
     return {
         ...q,
-        done: q.data?.state === "completed",
-        failed: q.data?.state === "failed",
+        done: state === "completed",
+        failed: state === "failed",
         failedReason: q.data?.failedReason,
         progress: q.data?.progress ?? 0,
         result: q.data?.result,

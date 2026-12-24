@@ -19,7 +19,8 @@ import {
     expectRecommendationReadsFetchedAgain,
     expectRecommendationReadsNotFetchedAgain,
     observeRecommendationReads,
-} from "../../recommendation/recommendation-reads";
+    RECOMMENDATION_READS_INVALIDATIONS,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 function makeWrapper() {
     const store = createStore();
@@ -157,6 +158,40 @@ describe("RM legacy sign-off refreshes the Recommendation reads (T19)", () => {
         await act(async () => { await result.current.mutateAsync({ ...rmQuery, fingerprint: FINGERPRINT }).catch(() => undefined); });
 
         expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
+    });
+
+    // S2-R1-F3: the exact lists. A success keeps the old calls and adds the Recommendation reads; a refusal keeps the old calls only.
+    it("an RM sign keeps the sign-off and Kandidat WO calls and adds the Recommendation reads", async () => {
+        vi.mocked(signOffService.signRm).mockResolvedValueOnce({ ...view, status: "VALID" });
+        const { wrapper, qc } = makeWrapper();
+
+        const { result } = renderHook(() => useActionRmSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...rmQuery, fingerprint: FINGERPRINT }); });
+
+        expect(vi.mocked(qc.invalidateQueries).mock.calls).toEqual([
+            [{ queryKey: [RM_SIGN_OFF_KEY], type: "all" }],
+            [{ queryKey: ["purchase-po-candidates"], type: "all" }],
+            ...RECOMMENDATION_READS_INVALIDATIONS,
+        ]);
+    });
+
+    it("a non-stale refusal keeps the sign-off and Kandidat WO calls and fetches no Recommendation read again", async () => {
+        vi.mocked(signOffService.signRm).mockRejectedValueOnce(new ApiClientError(422, "x", { code: "SIGN_OFF_NO_WORK_ORDER" }));
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+        vi.mocked(qc.invalidateQueries).mockClear();
+
+        const { result } = renderHook(() => useActionRmSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...rmQuery, fingerprint: FINGERPRINT }).catch(() => undefined); });
+
+        expect(vi.mocked(qc.invalidateQueries).mock.calls).toEqual([
+            [{ queryKey: [RM_SIGN_OFF_KEY], type: "all" }],
+            [{ queryKey: ["purchase-po-candidates"], type: "all" }],
+        ]);
+        await waitFor(() => expect(reads.reads.candidates).toHaveBeenCalledTimes(2));
+        for (const read of [reads.reads.unit, reads.reads.draftPos, reads.reads.history, reads.reads.units]) expect(read).toHaveBeenCalledTimes(1);
         reads.stop();
     });
 });

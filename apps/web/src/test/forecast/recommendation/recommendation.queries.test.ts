@@ -9,12 +9,13 @@ vi.mock("@/features/forecast/recommendation/recommendation.service", () => ({
     units: (...args: unknown[]) => units(...args),
 }));
 
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
-    invalidateRecommendationQueries, RECOMMENDATION_KEY, RECOMMENDATION_UNITS_PAGE_SIZE, recommendationKeys, recommendationQueries,
+    invalidateRecommendationQueries, invalidateRecommendationReads, RECOMMENDATION_KEY, RECOMMENDATION_UNITS_PAGE_SIZE, recommendationKeys, recommendationQueries,
 } from "@/features/forecast/recommendation/recommendation.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
-import { UNIT } from "./fixtures";
+import { RECOMMENDATION_APPROVAL_KEY } from "@/features/purchase/po/recommendation-approval/recommendation-approval.queries";
+import { UNIT, unitResponse } from "./fixtures";
 
 const SHEET = { months: [{ month: 3, year: 2027 }], filter: "READY" as const };
 const page = (next_cursor: string | null) => ({ units: [], next_cursor, counts: { all: 0, ready: 0, empty: 0, not_ready: 0, done: 0 } });
@@ -49,14 +50,43 @@ describe("recommendation query keys", () => {
 });
 
 describe("invalidateRecommendationQueries", () => {
-    it("marks the Recommendation reads and the Kandidat WO totals stale and refetches the active ones", async () => {
+    it("marks the Recommendation reads, the Setujui preview, and the Kandidat WO totals stale", async () => {
         const client = new QueryClient();
         const invalidate = vi.spyOn(client, "invalidateQueries");
         await invalidateRecommendationQueries(client);
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: [RECOMMENDATION_KEY], type: "all" }],
+            [{ queryKey: [RECOMMENDATION_APPROVAL_KEY] }],
             [{ queryKey: candidatesKeys.all, type: "all" }],
         ]);
+    });
+
+    it("the reads helper leaves the Kandidat WO root to the writer that already lists it (S2-R1-F2, S2-R1-F4)", async () => {
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        await invalidateRecommendationReads(client);
+        expect(invalidate.mock.calls).toEqual([
+            [{ queryKey: [RECOMMENDATION_KEY], type: "all" }],
+            [{ queryKey: [RECOMMENDATION_APPROVAL_KEY] }],
+        ]);
+    });
+
+    // S1-R1-F8: an active observer proves the refetch, not only the call arguments.
+    it.each([
+        ["invalidateRecommendationQueries", invalidateRecommendationQueries],
+        ["invalidateRecommendationReads", invalidateRecommendationReads],
+    ] as const)("%s fetches an active unit read again", async (_name, helper) => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+        unit.mockResolvedValue(unitResponse);
+        const observer = new QueryObserver(client, recommendationQueries.unit(UNIT));
+        const stop = observer.subscribe(() => undefined);
+        await vi.waitFor(() => expect(observer.getCurrentResult().isSuccess).toBe(true));
+        expect(unit).toHaveBeenCalledTimes(1);
+
+        await helper(client);
+
+        await vi.waitFor(() => expect(unit).toHaveBeenCalledTimes(2));
+        stop();
     });
 });
 

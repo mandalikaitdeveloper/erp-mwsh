@@ -19,7 +19,7 @@ import {
     expectRecommendationReadsNotFetchedAgain,
     expectUnitBlockers,
     observeRecommendationReads,
-} from "../../forecast/recommendation/recommendation-reads";
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 const setup = () => {
     const queryClient = new QueryClient();

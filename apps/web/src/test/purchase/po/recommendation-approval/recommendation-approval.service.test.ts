@@ -5,7 +5,7 @@ vi.mock("@/lib/api", () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args
 
 import * as approvalService from "@/features/purchase/po/recommendation-approval/recommendation-approval.service";
 import { recommendationApprovalQueries, RECOMMENDATION_APPROVAL_KEY } from "@/features/purchase/po/recommendation-approval/recommendation-approval.queries";
-import { approveResponse, FINGERPRINT, MAKER_ID, UNIT, UNIT_B } from "../../../forecast/recommendation/fixtures";
+import { approveResponse, FINGERPRINT, MAKER_ID, UNIT, UNIT_B } from "@/test/forecast/recommendation/fixtures";
 
 const KEY = "8d7c2a0e-3f4b-4de5-a06b-879203a4b5c6";
 const units = [
@@ -44,9 +44,10 @@ describe("recommendation approval service", () => {
 });
 
 describe("recommendation approval queries", () => {
-    it("keys the preview by its body under the feature root, with the default staleTime", () => {
+    // S1-R1-F2: a scope that the dialog read before is read again; the cache never answers for an earlier read.
+    it("keys the preview by its body under the feature root, with staleTime 0", () => {
         const options = recommendationApprovalQueries.preview({ units });
         expect(options.queryKey).toEqual([RECOMMENDATION_APPROVAL_KEY, "preview", { units }]);
-        expect(options).not.toHaveProperty("staleTime");
+        expect(options.staleTime).toBe(0);
     });
 });

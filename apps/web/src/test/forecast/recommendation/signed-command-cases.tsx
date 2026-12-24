@@ -13,13 +13,28 @@ import {
     type RecommendationCommandSlot,
     type RecommendationCommandUnit,
 } from "@/features/forecast/recommendation/use.recommendation";
-import { recommendationKeys, recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
-import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { PRODEV_KEY } from "@/features/prodev/projection.queries";
-import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.queries";
-import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { LIFECYCLE_ID, UNIT, UNIT_B, unitResponse } from "./fixtures";
+import { RECOMMENDATION_READS_INVALIDATIONS } from "./recommendation-reads";
+
+/** S1-R1-F5: the Recommendation reads, then the factory prefixes of the three lists (ui.md:35), never a module root. */
+export const LIST_PREFIX_INVALIDATIONS = [
+    ...RECOMMENDATION_READS_INVALIDATIONS,
+    [{ queryKey: ["forecast-rm", "list"], type: "all" }],
+    [{ queryKey: ["forecast-rm", "workorders"], type: "all" }],
+    [{ queryKey: ["prodev", "recommendation"], type: "all" }],
+    [{ queryKey: ["forecast.discontinue", "materials"], type: "all" }],
+];
+
+/** The PO list and detail prefixes that a signed action adds (ui.md:35), never `purchasePoKeys.all`. */
+const PO_PREFIX_INVALIDATIONS = [
+    [{ queryKey: ["purchase-po", "list"], type: "all" }],
+    [{ queryKey: ["purchase-po", "feed"], type: "all" }],
+    [{ queryKey: ["purchase-po", "lines"], type: "all" }],
+    [{ queryKey: ["purchase-po", "lines-feed"], type: "all" }],
+    [{ queryKey: ["purchase-po", "detail"], type: "all" }],
+];
 
 /** What a signed hook returns for these cases: the outcome layer plus a typed `submit(body, key)`. */
 export interface SignedCommandHook<TBody, TResponse> {
@@ -41,6 +56,10 @@ export interface SignedCommandCase<TBody, TResponse> {
     useHook: (options: RecommendationCommandOptions) => SignedCommandHook<TBody, TResponse>;
     /** True when a commit refreshes the Kandidat WO query (approve, revise; AC53). */
     refreshesCandidates: boolean;
+    /** The stored first result that a resend of the same key answers: `replayed: true` (ui.md:35, S1-R1-F7). */
+    replayedResponse: TResponse;
+    /** A refusal that the server raises only after its replay check for this action (S1-R1-F3). */
+    postReplayRefusal?: { status: number; code: string };
 }
 
 export const DIALOG_KEY = "5a4f9d7b-0c1e-4ab2-9d3e-546f708192a3";
@@ -51,7 +70,7 @@ const UNITS: RecommendationCommandUnit[] = [{ unit: UNIT, lifecycle_id: LIFECYCL
 
 /** FQ08 cases of one signed Recommendation hook (frontend-testing → Mutation outcome, plan T18). */
 export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCase<TBody, TResponse>) {
-    const { service, body, response, useHook } = config;
+    const { service, body, response, replayedResponse, useHook } = config;
     let store: ReturnType<typeof createStore>;
     let client: QueryClient;
     const wrapper = ({ children }: { children: ReactNode }) => (
@@ -96,15 +115,66 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             expect(result.current.slot.attempt).toBeNull();
         });
 
-        test("a lost answer, then Kirim Ulang with the same key and body, gets the stored replay", async () => {
-            service.mockRejectedValueOnce(lost()).mockResolvedValueOnce(response);
+        test("a lost answer, then Kirim Ulang with the same key and body, passes the stored replay on", async () => {
+            service.mockRejectedValueOnce(lost()).mockResolvedValueOnce(replayedResponse);
             const { result } = setup();
             await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY).catch(() => undefined); });
             expect(result.current.outcome.status).toBe("uncertain");
             expect(result.current.outcome.canResend).toBe(true);
-            await act(async () => { expect(await result.current.outcome.resend()).toEqual({ sent: true, response }); });
+            await act(async () => { expect(await result.current.outcome.resend()).toEqual({ sent: true, response: replayedResponse }); });
+            expect(replayedResponse).toMatchObject({ replayed: true });
             expect(service.mock.calls).toEqual([[sentBody, expect.any(Function)], [sentBody, expect.any(Function)]]);
             expect(result.current.slot.attempt).toBeNull();
+            expect(result.current.outcome.status).toBe("success");
+        });
+
+        if (config.postReplayRefusal) {
+            const refusal = config.postReplayRefusal;
+            test(`a resend refused with ${refusal.code} is acknowledged and releases the slot`, async () => {
+                service.mockRejectedValueOnce(lost()).mockRejectedValueOnce(rejection(refusal.status, refusal.code));
+                const { result } = setup();
+                await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY).catch(() => undefined); });
+                await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+                expect(result.current.outcome.postReplayRejection?.key).toBe(DIALOG_KEY);
+                expect(result.current.outcome.canResend).toBe(false);
+                act(() => { expect(result.current.outcome.acknowledge(DIALOG_KEY)).toBe(true); });
+                expect(result.current.slot.attempt).toBeNull();
+            });
+        }
+
+        // S1-R1-F4: the unit and lifecycle are checked before the send; the answer checks only the session.
+        test("a parallel read that shows a new lifecycle id before the 201 is processed keeps the commit and its refresh", async () => {
+            // As apiFetch does, the service checks `isCurrent` again when it reads the answer (lib/api.ts).
+            let answer: (value: TResponse) => void = () => undefined;
+            service.mockImplementationOnce((_body: unknown, isCurrent: () => boolean) => new Promise<TResponse>((resolve, reject) => {
+                answer = (value) => (isCurrent() ? resolve(value) : reject(new ApiOutcomeUnknownError("identity", new Error("identity changed"))));
+            }));
+            const invalidate = vi.spyOn(client, "invalidateQueries");
+            const { result, rerender } = setup();
+            let pending: Promise<CommandOutcomeResult<TResponse>> | undefined;
+            await act(async () => { pending = result.current.outcome.submit(body, DIALOG_KEY); await Promise.resolve(); });
+            await waitFor(() => expect(service).toHaveBeenCalledTimes(1));
+            const isCurrent = service.mock.calls[0]![1] as () => boolean;
+
+            rerender({ units: [{ unit: UNIT, lifecycle_id: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b" }] });
+            expect(isCurrent()).toBe(true);
+            let sent: CommandOutcomeResult<TResponse> | undefined;
+            await act(async () => { answer(response); sent = await pending?.catch(() => undefined); });
+
+            expect(sent).toEqual({ sent: true, response });
+            expect(result.current.outcome.status).toBe("success");
+            expect(result.current.slot.attempt).toBeNull();
+            expect(invalidate.mock.calls).toEqual(expect.arrayContaining(RECOMMENDATION_READS_INVALIDATIONS));
+        });
+
+        test("a session change before the 201 is processed still drops the answer", async () => {
+            service.mockResolvedValueOnce(response);
+            const { result } = setup();
+            await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY); });
+            const isCurrent = service.mock.calls[0]![1] as () => boolean;
+            expect(isCurrent()).toBe(true);
+            act(() => { store.set(currentUserAtom, user("b")); });
+            expect(isCurrent()).toBe(false);
         });
 
         test("an unreadable 2xx answer gives the uncertain state", async () => {
@@ -186,16 +256,25 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             await client.cancelQueries();
         });
 
-        test("a commit marks the Recommendation reads, the three lists, and the PO reads stale", async () => {
+        test("a commit marks the Recommendation reads, the preview, the three list prefixes, and the PO list and detail stale", async () => {
             service.mockResolvedValueOnce(response);
             const invalidate = vi.spyOn(client, "invalidateQueries");
             const { result } = setup();
             await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY); });
-            const roots = [recommendationKeys.all, forecastRmKeys.all, [PRODEV_KEY], [DISCONTINUE_KEY], purchasePoKeys.all];
             expect(invalidate.mock.calls).toEqual([
-                ...roots.map((queryKey) => [{ queryKey, type: "all" }]),
+                ...LIST_PREFIX_INVALIDATIONS,
+                ...PO_PREFIX_INVALIDATIONS,
                 ...(config.refreshesCandidates ? [[{ queryKey: candidatesKeys.all, type: "all" }]] : []),
             ]);
+        });
+
+        test("a commit keeps the PO settings, the PO approval policy, and the Forecast RM settings fresh", async () => {
+            service.mockResolvedValueOnce(response);
+            const untouched = [["purchase-po", "settings"], ["purchase-po", "approval-policy"], ["forecast-rm", "settings"], ["prodev", "bom", "p-1"]];
+            for (const queryKey of untouched) client.setQueryData(queryKey, { kept: true });
+            const { result } = setup();
+            await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY); });
+            expect(untouched.map((queryKey) => client.getQueryState(queryKey)?.isInvalidated)).toEqual([false, false, false, false]);
         });
 
         test(`with an active Kandidat WO query, a successful commit ${config.refreshesCandidates ? "fetches" : "does not fetch"} it again and a failed one does not`, async () => {

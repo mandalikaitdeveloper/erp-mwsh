@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import {
@@ -24,7 +24,7 @@ import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.que
 import { PRODEV_KEY } from "@/features/prodev/projection.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
-import { recommendationKeys, recommendationQueries, type RecommendationUnitsSheetQuery } from "./recommendation.queries";
+import { invalidateRecommendationReads, recommendationQueries, type RecommendationUnitsSheetQuery } from "./recommendation.queries";
 import * as recommendationService from "./recommendation.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -55,11 +55,30 @@ export function useRecommendationUnits(query: RecommendationUnitsSheetQuery | nu
 
 /* ─── Refresh after a write ─────────────────────────────────────────────── */
 
-/** The roots that show a unit, its WOs, or its Priority: the Recommendation reads and the three Recommendation lists. */
-const RECOMMENDATION_LIST_ROOTS: readonly QueryKey[] = [recommendationKeys.all, forecastRmKeys.all, [PRODEV_KEY], [DISCONTINUE_KEY]];
+/**
+ * The factory prefixes of the three Recommendation lists that show a WO, its Priority, or its unit stage: the Forecast RM
+ * list and its Work Order panel, the Prodev Recommendation table, and the Discontinue material table (ui.md:35). Other
+ * reads of those modules (settings, model history, BOM, loss) stay valid.
+ */
+export const RECOMMENDATION_LIST_PREFIXES: readonly QueryKey[] = [
+    [...forecastRmKeys.all, "list"],
+    [...forecastRmKeys.all, "workorders"],
+    [PRODEV_KEY, "recommendation"],
+    [DISCONTINUE_KEY, "materials"],
+];
 
-function invalidateRoots(queryClient: QueryClient, roots: readonly QueryKey[]): void {
-    for (const queryKey of roots) void queryClient.invalidateQueries({ queryKey, type: "all" });
+/** The PO list and detail prefixes (ui.md:35): an approve creates Draft POs, and a revise ends their links. */
+export const RECOMMENDATION_PO_PREFIXES: readonly QueryKey[] = [
+    [...purchasePoKeys.all, "list"],
+    [...purchasePoKeys.all, "feed"],
+    [...purchasePoKeys.all, "lines"],
+    [...purchasePoKeys.all, "lines-feed"],
+    [...purchasePoKeys.all, "detail"],
+];
+
+function invalidatePrefixes(queryClient: QueryClient, prefixes: readonly QueryKey[]): void {
+    void invalidateRecommendationReads(queryClient);
+    for (const queryKey of prefixes) void queryClient.invalidateQueries({ queryKey, type: "all" });
 }
 
 /* ─── ACTION: Priority (no idempotency key, api.md:77) ──────────────────── */
@@ -68,7 +87,7 @@ export function useActionRecommendationPriority() {
     const queryClient = useQueryClient();
     return useMutation<ResponseRecommendationWorkOrderPriorityDTO, ApiClientError, RequestRecommendationWorkOrderPriorityDTO>({
         mutationFn: (body) => recommendationService.setWorkOrderPriority(body),
-        onSuccess: () => invalidateRoots(queryClient, RECOMMENDATION_LIST_ROOTS),
+        onSuccess: () => invalidatePrefixes(queryClient, RECOMMENDATION_LIST_PREFIXES),
     });
 }
 
@@ -108,6 +127,8 @@ export const RECOMMENDATION_POST_REPLAY_CODES: Record<RecommendationCommandKind,
     approve: [
         "RECOMMENDATION_BATCH_TOO_LARGE", "RECOMMENDATION_GROUPING_REQUIRED", "RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE",
         "RM_PERIOD_FINALIZED", "RECOMMENDATION_SUPPLIER_MISSING", "RECOMMENDATION_SUPPLIER_CHANGED", "RECOMMENDATION_RATE_MISSING",
+        // A one-unit approve of an EMPTY entry whose WO got a quantity above 0 (flow.md:295-303, 375-379).
+        "RECOMMENDATION_NOT_EMPTY",
     ],
 };
 
@@ -115,20 +136,31 @@ export const useRecommendationCommandSlot = (): RecommendationCommandSlot =>
     useCommandAttemptSlot<RecommendationCommand, string, RecommendationCommandTarget>();
 
 /**
- * One `idempotency_key` per dialog open (ui.md:35, PI3): it stays for every send of the open, also after the user picks
- * the grouping. A new open makes a new key.
+ * One `idempotency_key` per dialog open (ui.md:35, PI3, FS10): the open makes it in the same render, and it stays for
+ * every send of the open, also after the user picks the grouping. A closed dialog has no key (null), so no send can use
+ * the key of an earlier open. A new open makes a new key.
  */
-export function useRecommendationDialogKey(open: boolean): string {
-    const [key, setKey] = useState(() => crypto.randomUUID());
-    useEffect(() => {
-        if (open) setKey(crypto.randomUUID());
-    }, [open]);
-    return key;
+export function useRecommendationDialogKey(open: boolean): string | null {
+    const [state, setState] = useState(() => ({ open, key: open ? crypto.randomUUID() : null }));
+    if (state.open === open) return state.key;
+    // React's "adjust state while rendering": the open and its key change together, before the render is committed.
+    const next = { open, key: open ? crypto.randomUUID() : null };
+    setState(next);
+    return next.key;
 }
 
 /** The send check: the actor and the act-as identity (the key scope is per actor), the units, and their lifecycle ids. */
 const commandIdentity = (scope: string, units: readonly RecommendationCommandUnit[]): string =>
     JSON.stringify([scope, units.map(({ unit, lifecycle_id }) => [recommendationUnitKey(unit), lifecycle_id])]);
+
+/**
+ * The answer check reads only the session part (S1-R1-F4): after the send, a parallel read can show the new lifecycle id
+ * that the committed action made. The units and lifecycle ids are checked before the send.
+ */
+const commandSession = (identity: string): unknown => {
+    const parsed: unknown = JSON.parse(identity);
+    return Array.isArray(parsed) ? parsed[0] : identity;
+};
 
 type Execute<TResponse> = (command: RecommendationCommand, key: string, isCurrent: () => boolean) => Promise<TResponse>;
 
@@ -136,7 +168,7 @@ type Execute<TResponse> = (command: RecommendationCommand, key: string, isCurren
 export const rejectOtherCommand = (): Promise<never> => Promise.reject(new Error("Recommendation command of another kind"));
 
 /** The shared outcome layer of one signed action. The approve hook of purchase/po/recommendation-approval uses it too. */
-export function useRecommendationCommand<TResponse>(kind: RecommendationCommandKind, options: RecommendationCommandOptions, execute: Execute<TResponse>) {
+export function useActionRecommendationCommand<TResponse>(kind: RecommendationCommandKind, options: RecommendationCommandOptions, execute: Execute<TResponse>) {
     const store = useStore();
     useAuthScope();
     const queryClient = useQueryClient();
@@ -144,11 +176,12 @@ export function useRecommendationCommand<TResponse>(kind: RecommendationCommandK
     const onCommit = useCallback(() => {
         // An approve and a revise change the Kandidat WO totals (ui.md:35, AC53).
         const candidates = kind === "approve" || kind === "revise" ? [candidatesKeys.all] : [];
-        invalidateRoots(queryClient, [...RECOMMENDATION_LIST_ROOTS, purchasePoKeys.all, ...candidates]);
+        invalidatePrefixes(queryClient, [...RECOMMENDATION_LIST_PREFIXES, ...RECOMMENDATION_PO_PREFIXES, ...candidates]);
     }, [kind, queryClient]);
     return useCommandOutcome<RecommendationCommand, TResponse, string, RecommendationCommandTarget>({
         execute,
         readIdentity: () => commandIdentity(authScopeFromStore(store), options.units),
+        sessionOf: commandSession,
         slot: options.slot,
         target: { kind },
         ownsAttempt,
@@ -166,28 +199,28 @@ type ConfirmEmptyBody = Extract<RecommendationCommand, { kind: "confirm-empty" }
 
 /** PPIC submit, level 1 (BR5, BR6). `key` is the key of the dialog open. */
 export function useActionRecommendationSubmit(options: RecommendationCommandOptions) {
-    const outcome = useRecommendationCommand("submit", options, (command, key, isCurrent) =>
+    const outcome = useActionRecommendationCommand("submit", options, (command, key, isCurrent) =>
         command.kind === "submit" ? recommendationService.submit({ ...command.body, idempotency_key: key }, isCurrent) : rejectOtherCommand());
     return { ...outcome, submit: (body: SubmitBody, key: string) => outcome.submit({ kind: "submit", body }, key) };
 }
 
 /** PPIC starts a revision of an APPROVED unit (BR15, BR16). */
 export function useActionRecommendationRevise(options: RecommendationCommandOptions) {
-    const outcome = useRecommendationCommand("revise", options, (command, key, isCurrent) =>
+    const outcome = useActionRecommendationCommand("revise", options, (command, key, isCurrent) =>
         command.kind === "revise" ? recommendationService.revise({ ...command.body, idempotency_key: key }, isCurrent) : rejectOtherCommand());
     return { ...outcome, submit: (body: ReviseBody, key: string) => outcome.submit({ kind: "revise", body }, key) };
 }
 
 /** Manager SC rejects units (BR13). */
 export function useActionRecommendationReject(options: RecommendationCommandOptions) {
-    const outcome = useRecommendationCommand("reject", options, (command, key, isCurrent) =>
+    const outcome = useActionRecommendationCommand("reject", options, (command, key, isCurrent) =>
         command.kind === "reject" ? recommendationService.reject({ ...command.body, idempotency_key: key }, isCurrent) : rejectOtherCommand());
     return { ...outcome, submit: (body: RejectBody, key: string) => outcome.submit({ kind: "reject", body }, key) };
 }
 
 /** Manager SC confirms empty units of one month (BR14). */
 export function useActionRecommendationConfirmEmpty(options: RecommendationCommandOptions) {
-    const outcome = useRecommendationCommand("confirm-empty", options, (command, key, isCurrent) =>
+    const outcome = useActionRecommendationCommand("confirm-empty", options, (command, key, isCurrent) =>
         command.kind === "confirm-empty" ? recommendationService.confirmEmpty({ ...command.body, idempotency_key: key }, isCurrent) : rejectOtherCommand());
     return { ...outcome, submit: (body: ConfirmEmptyBody, key: string) => outcome.submit({ kind: "confirm-empty", body }, key) };
 }

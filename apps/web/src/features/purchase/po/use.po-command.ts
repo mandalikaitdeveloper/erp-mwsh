@@ -8,7 +8,7 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import type { CommandAttemptSlot, CommandSlotAttempt } from "@/hooks/use-command-attempt-slot";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
+import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import { candidatesKeys } from "./candidates/candidates.queries";
 import { purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
@@ -48,8 +48,9 @@ export function useActionPurchaseOrderCommand(options: {
             void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
         }
         void queryClient.invalidateQueries({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" });
-        // A committed command changes a blocker, the totals, or the history of a Recommendation unit (BR16, BR22).
-        void invalidateRecommendationQueries(queryClient);
+        // A committed command changes a blocker, the totals, or the history of a Recommendation unit (BR16, BR22). The
+        // Kandidat WO root keeps its call above (refetchType none), so only the Recommendation reads are added.
+        void invalidateRecommendationReads(queryClient);
     }, [queryClient]);
     const outcome = useCommandOutcome<PurchaseOrderCommand, ResponsePurchaseOrderDTO, string, PurchaseOrderCommandTarget>({
         execute: (command, key, isCurrent) => {

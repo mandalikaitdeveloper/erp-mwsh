@@ -18,12 +18,12 @@ import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.quer
 import { blankCountValues } from "@/features/qc/incoming/incoming-count-form.schema";
 import { useIncomingCountCommand, type CountCommand } from "@/features/qc/incoming/use.incoming-count";
 import { wireIncoming } from "../qc.fixtures";
-import { PURCHASE_KEYS, RECOMMENDATION_KEYS, RM_STOCK_KEYS, invalidatedKeys, keySet } from "../qc.render";
+import { PURCHASE_KEYS, RECOMMENDATION_FILTERS, RM_STOCK_FILTERS, filterSet, invalidatedFilters } from "../qc.render";
 import {
     expectRecommendationReadsFetchedAgain,
     expectRecommendationReadsNotFetchedAgain,
     observeRecommendationReads,
-} from "../../forecast/recommendation/recommendation-reads";
+} from "@/test/forecast/recommendation/recommendation-reads";
 import { DETAIL, LISTS, UUID, signedIn } from "./render-incoming-hook";
 
 const incoming = ResponseQCIncomingSchema.parse(wireIncoming);
@@ -65,7 +65,10 @@ describe("useIncomingCountCommand (FS10, FS12)", () => {
         expect(service.mock.calls).toEqual([["inc-1", { ...sent.body, idempotency_key: expect.stringMatching(UUID) }, expect.any(Function)]]);
         expect(other).not.toHaveBeenCalled();
         expect(store.get(notificationAtom).title).toBe("Hitungan LOT-0001 tersimpan");
-        expect(invalidatedKeys(invalidate)).toEqual(keySet([LISTS, DETAIL, ...PURCHASE_KEYS, ...RECOMMENDATION_KEYS, ...RM_STOCK_KEYS]));
+        // S2-R1-F4, S2-R1-F6: the old keys with their options, plus the Recommendation reads only.
+        expect(invalidatedFilters(invalidate)).toEqual(filterSet([
+            LISTS, { queryKey: DETAIL, refetchType: "none" }, ...PURCHASE_KEYS, ...RECOMMENDATION_FILTERS, ...RM_STOCK_FILTERS,
+        ]));
     });
 
     it.each([{ name: "a count", sent: command }, { name: "a correction", sent: correction }])("$name fetches the Recommendation stage, blockers, totals, and history again (T20)", async ({ sent }) => {

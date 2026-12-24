@@ -717,3 +717,4 @@ Lesson ids on staging differ from main for these lessons:
 | L653 | 2026-12-22 | frontend | In a shared field component, build the error id with React.useId, never from the field name. | useId, aria-describedby, error-id, DatePickerForm, duplicate-id, a11y, form | active |
 | L654 | 2026-12-22 | frontend | In a UI test, wait until a SelectForm with loading options is enabled before you click it. | flaky, SelectForm, isLoading, disabled, combobox, findByRole, waitFor, CI, vitest | active |
 | L655 | 2026-12-23 | tooling | Before a cli Codex review from an Orca session, set CODEX_HOME to the account the user chose, and print it. | codex, codex_home, account, quota, usage-limit, orca, cli, reviewer | active |
+| L656 | 2026-12-25 | frontend | When a writer gains a refresh, keep its existing invalidateQueries calls with their keys and options; add only new reads. | invalidateQueries, refetchType, invalidation, helper, FD05, writer, query-key | active |

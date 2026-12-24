@@ -13,7 +13,9 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({
     orderFullInspection: vi.fn(),
 }));
 
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, QueryObserver } from "@tanstack/react-query";
+import { recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
+import { UNIT, unitResponse } from "@/test/forecast/recommendation/fixtures";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
@@ -36,12 +38,15 @@ import {
     useIncomingReceive,
     useIncomingReceiveSlot,
 } from "@/features/qc/incoming/use.incoming";
-import { FG_STOCK_KEYS, invalidatedKeys, keySet, PURCHASE_KEYS, RECOMMENDATION_KEYS, RM_STOCK_KEYS, setupQueryClient } from "../qc.render";
+import {
+    FG_STOCK_KEYS, filterSet, invalidatedFilters, invalidatedKeys, keySet, PURCHASE_KEYS, RECOMMENDATION_FILTERS, RM_STOCK_FILTERS, setupQueryClient,
+} from "../qc.render";
 import {
     expectRecommendationReadsFetchedAgain,
+    expectOnlyCandidatesFetchedAgain,
     expectRecommendationReadsNotFetchedAgain,
     observeRecommendationReads,
-} from "../../forecast/recommendation/recommendation-reads";
+} from "@/test/forecast/recommendation/recommendation-reads";
 import { DETAIL, LISTS, UUID, expectKeyAndInvalidation, expectKeyPerSession, signedIn } from "./render-incoming-hook";
 import { selectQCFile } from "@/features/qc/qc-file-selection";
 
@@ -160,7 +165,7 @@ describe("incoming mutation hooks", () => {
             hook: () => useIncomingCorrect("inc-1"),
             vars: { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE" as const, source_event_slug: "rcv-1", reason: "Salah terima" },
             service: incomingService.correct,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ["qc.issue"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...RECOMMENDATION_KEYS],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ["qc.issue"], ...RM_STOCK_FILTERS, ...FG_STOCK_KEYS, ...RECOMMENDATION_FILTERS],
         },
         {
             name: "useIncomingCancel",
@@ -192,6 +197,40 @@ describe("Recommendation reads after a QC receipt writer (T20)", () => {
         { name: "the receipt correction", mount: mountCorrect, service: incomingService.correct },
     ];
 
+    // S2-R1-F6: the full argument list, the options included. The receipt keeps its old calls and adds the Recommendation reads.
+    it("the receipt invalidates exactly its old keys with their options plus the Recommendation reads", async () => {
+        const { client, send } = mountReceive();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+
+        await act(async () => { await send(); });
+
+        expect(invalidatedFilters(invalidate)).toEqual(filterSet([
+            LISTS, { queryKey: DETAIL, refetchType: "none" }, ...PURCHASE_KEYS, ...RECOMMENDATION_FILTERS, ...RM_STOCK_FILTERS, ...FG_STOCK_KEYS,
+        ]));
+    });
+
+    // S2-R1-F5: the correction resolves when it is saved; the Recommendation refresh runs after it.
+    it("a saved correction resolves while the Recommendation refresh is still pending", async () => {
+        const { client, send } = mountCorrect();
+        const unitRead = vi.fn().mockResolvedValueOnce(unitResponse).mockImplementation(() => new Promise(() => undefined));
+        const observer = new QueryObserver(client, { queryKey: recommendationQueries.unit(UNIT).queryKey, queryFn: unitRead });
+        const stop = observer.subscribe(() => undefined);
+        await waitFor(() => expect(unitRead).toHaveBeenCalledTimes(1));
+
+        let outcome: string | undefined;
+        await act(async () => {
+            outcome = await Promise.race([
+                send().then(() => "saved"),
+                new Promise<string>((resolve) => { setTimeout(() => resolve("waiting"), 300); }),
+            ]);
+        });
+
+        expect(outcome).toBe("saved");
+        expect(unitRead).toHaveBeenCalledTimes(2);
+        stop();
+        await client.cancelQueries();
+    });
+
     it.each(writers)("$name fetches the stage, blockers, totals, and history again", async ({ mount }) => {
         const { client, send } = mount();
         const reads = observeRecommendationReads(client);
@@ -217,7 +256,7 @@ describe("Recommendation reads after a QC receipt writer (T20)", () => {
     it.each([
         { name: "an edit", mount: mountEdit, service: incomingService.edit },
         { name: "a cancel", mount: mountCancel, service: incomingService.cancel },
-    ])("$name of an awaiting Incoming fetches no Recommendation read again", async ({ mount, service }) => {
+    ])("$name of an awaiting Incoming fetches no Recommendation read again, only its old Kandidat WO refresh", async ({ mount, service }) => {
         const { client, send } = mount();
         const reads = observeRecommendationReads(client);
         await reads.ready();
@@ -225,7 +264,7 @@ describe("Recommendation reads after a QC receipt writer (T20)", () => {
         await act(async () => { await send(); });
 
         expect(service).toHaveBeenCalledTimes(1);
-        expectRecommendationReadsNotFetchedAgain(reads);
+        await expectOnlyCandidatesFetchedAgain(reads);
         reads.stop();
     });
 

@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
@@ -9,7 +9,8 @@ import {
     expectRecommendationReadsFetchedAgain,
     expectRecommendationReadsNotFetchedAgain,
     observeRecommendationReads,
-} from "../../forecast/recommendation/recommendation-reads";
+    RECOMMENDATION_READS_INVALIDATIONS,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 const service = vi.hoisted(() => ({
     createDraft: vi.fn(),
@@ -32,44 +33,77 @@ const draft = { supplier_slug: "sup", po_date: "2026-11-12", items: [] };
 
 type Writers = { form: ReturnType<typeof useFormPurchaseOrder>; action: ReturnType<typeof useActionPurchaseOrder> };
 
+// The old list of `invalidatePurchaseAndForecast` with its options (S2-R1-F6), plus the Recommendation reads only: the
+// Kandidat WO root keeps its own call, so no key is invalidated twice (S2-R1-F4).
+const PURCHASE_AND_FORECAST = [
+    [{ queryKey: ["purchase-po"], type: "all" }],
+    [{ queryKey: ["purchase-po-candidates"], type: "all" }],
+    [{ queryKey: ["forecast-rm"], type: "all" }],
+    [{ queryKey: ["forecast-rm", "workorders"], type: "all" }],
+    ...RECOMMENDATION_READS_INVALIDATIONS,
+];
+const DETAIL_A = [{ queryKey: ["purchase-po", "detail", "po-a"] }];
+const PREVIEW_A = [{ queryKey: ["purchase-po", "approval-preview", "po-a"] }];
+
 // Each PO lifecycle writer changes a blocker (DRAFT_PO_OPEN, PO_PENDING_APPROVAL, PO_OPEN_QTY), the totals, or the history of a unit (BR16, BR22).
-const writers: Array<{ name: string; send: typeof service.createDraft; answer: unknown; run: (writers: Writers) => Promise<unknown> }> = [
-    { name: "draft create", send: service.createDraft, answer: { slug: "po-new" }, run: ({ form }) => form.create.mutateAsync(draft) },
+type Writer = {
+    name: string;
+    send: typeof service.createDraft;
+    answer: unknown;
+    run: (writers: Writers) => Promise<unknown>;
+    /** The exact invalidateQueries calls after a success and after a 422 refusal. */
+    saved: unknown[];
+    refused: unknown[];
+};
+const writers: Writer[] = [
+    { name: "draft create", send: service.createDraft, answer: { slug: "po-new" }, run: ({ form }) => form.create.mutateAsync(draft), saved: PURCHASE_AND_FORECAST, refused: [] },
     {
         name: "draft replace",
         send: service.replaceDraft,
         answer: { slug: "po-a", version: 2 },
         run: ({ form }) => form.replace.mutateAsync({ slug: "po-a", body: { ...draft, expected_version: 1 } }),
+        saved: [DETAIL_A, ...PURCHASE_AND_FORECAST],
+        refused: [],
     },
     {
         name: "draft delete",
         send: service.deleteDraft,
         answer: { deleted_slug: "po-a", matched_version: 1 },
         run: ({ form }) => form.remove.mutateAsync({ slug: "po-a", expected_version: 1 }),
+        saved: PURCHASE_AND_FORECAST,
+        refused: [],
     },
     {
         name: "submit",
         send: service.submitPurchaseOrder,
         answer: { slug: "po-a" },
         run: ({ action }) => action.submit.mutateAsync({ slug: "po-a", body: { expected_version: 1, idempotency_key: KEY } }),
+        saved: PURCHASE_AND_FORECAST,
+        refused: [],
     },
     {
         name: "approve",
         send: service.approvePurchaseOrder,
         answer: { slug: "po-a" },
         run: ({ action }) => action.approve.mutateAsync({ slug: "po-a", body: { expected_version: 2, expected_exchange_rate_history_id: "s1", idempotency_key: KEY } }),
+        saved: [...PURCHASE_AND_FORECAST, PREVIEW_A],
+        refused: [PREVIEW_A],
     },
     {
         name: "amend",
         send: service.amendPurchaseOrder,
         answer: { slug: "po-a" },
         run: ({ action }) => action.amend.mutateAsync({ slug: "po-a", body: { expected_version: 1, reason: "Perbarui", idempotency_key: KEY } }),
+        saved: PURCHASE_AND_FORECAST,
+        refused: [],
     },
     {
         name: "cancel",
         send: service.cancelPurchaseOrder,
         answer: { slug: "po-a" },
         run: ({ action }) => action.cancel.mutateAsync({ slug: "po-a", body: { expected_version: 1, reason: "Batalkan", cancellations: [] } }),
+        saved: PURCHASE_AND_FORECAST,
+        refused: [],
     },
 ];
 
@@ -87,6 +121,27 @@ beforeEach(() => {
 });
 
 describe("Recommendation reads after a PO lifecycle writer (T20)", () => {
+    // S2-R1-F6: the full argument list per writer, compared with a spy. The refetch tests below stay as extra proof.
+    test.each(writers)("$name invalidates exactly its old list with its options plus the Recommendation reads", async ({ send, answer, run, saved }) => {
+        const { client, result } = mount();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        send.mockResolvedValueOnce(answer);
+
+        await act(async () => { await run(result.current); });
+
+        await vi.waitFor(() => expect(invalidate.mock.calls).toEqual(saved));
+    });
+
+    test.each(writers)("a refused $name invalidates exactly its old error list", async ({ send, run, refused }) => {
+        const { client, result } = mount();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        send.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR" }));
+
+        await act(async () => { await run(result.current).catch(() => undefined); });
+
+        expect(invalidate.mock.calls).toEqual(refused);
+    });
+
     test.each(writers)("$name fetches the stage, blockers, totals, and history again", async ({ send, answer, run }) => {
         const { client, result } = mount();
         const reads = observeRecommendationReads(client);
