@@ -16,6 +16,9 @@ export const S1_EDGES_BE_APPROVE: S1EdgeSegment = {
             doc: RECOMMENDATION_APPROVAL_DOC,
         },
     ],
-    // 6 covered imports at T35: one through E7 (the classification), five through E2 (the stage, content, and gate helpers of forecast/internal/sign-off/).
-    coveredImportChange: 6,
+    // 13 covered imports: 6 at T35 (one through E7 for the classification, five through E2 for the stage, content, and gate helpers
+    // of forecast/internal/sign-off/), and 7 at T36: one through E7 (the service reads the rate snapshot and locks the period rows)
+    // and six through E2 (the service: the approver snapshot and the unit lock; the write helpers: the unit identity of a change
+    // row, the stage message, the unit content type, and the unit key).
+    coveredImportChange: 13,
 };

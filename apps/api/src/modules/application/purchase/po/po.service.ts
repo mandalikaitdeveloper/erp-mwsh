@@ -13,7 +13,8 @@ import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 import type { QueryPurchaseOrderDTO, QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
-import { createItemsAndAllocationsBatch } from "../internal/purchase-order-lines.shared.js";
+import { randomUUID } from "node:crypto";
+import { createItemsAndAllocationsBatch, createItemsAndAllocationsForPos, type ValidatedDraftAllocation } from "../internal/purchase-order-lines.shared.js";
 import type { PaginatedResponse, RequestUser } from "../../../../types/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { ALLOCATION_GATE, assertLockedWorkOrderUnits, lockUnitsOfWorkOrderIds, stageMessages, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
@@ -21,6 +22,7 @@ import { assertLegacyUnitsOpen } from "../../forecast/internal/sign-off/recommen
 import { assertUnitStage, findLegacyWorkOrderIds, type WorkOrderRef } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
+import { chunk } from "../../../../lib/utils/chunk.js";
 import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, findUnitLockedLineIds, lineItemIdentity, purchasableItemWhere, purchasableItemSelect, toPurchasableItem, resolveLineRatio, orderedEqualsManualPlusAllocated, type PurchasableItem, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { purchaseOrderNumberSeries } from "../internal/purchase-order-number.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
@@ -954,7 +956,7 @@ export const listApprovals = async (
     return { items, total, page, take: limit, query };
 };
 type ReservedRow = { work_order_id: number; total: Prisma.Decimal };
-type SupplierMaterialPrice = {
+export type SupplierMaterialPrice = {
     id: number;
     unitPrice: Prisma.Decimal;
 };
@@ -988,7 +990,10 @@ const itemNotPurchasable = (index: number): ValidationError => {
 function validateDraftItems(
     body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
         & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
-    ctx: Pick<LockedDraftResources, "itemsById" | "itemSuppliersByItemId" | "unitNamesById"> & {
+    ctx: {
+        itemsById: ReadonlyMap<string, PurchasableItem>;
+        itemSuppliersByItemId: ReadonlyMap<string, SupplierMaterialPrice>;
+        unitNamesById: ReadonlyMap<number, string>;
         // The stored ratio of each line the draft already holds, key `<item_id>:<unit_id>` (BR8, replace only).
         keptRatios?: ReadonlyMap<string, RatioText>;
     },
@@ -1009,10 +1014,7 @@ function validateDraftItems(
         notes: string | null;
         syncMasterPrice: boolean;
         itemSupplierId?: number;
-        allocations: Array<{
-            work_order_id: number;
-            allocated_qty: Prisma.Decimal;
-        }>;
+        allocations: ValidatedDraftAllocation[];
     }
 > {
     // BR7: one line per item and unit, refused with 422 before any insert (the body schema checks it too).
@@ -1129,9 +1131,7 @@ async function lockDraftResources(
     supplier: { slug: string } | { id: number },
     existingItemIds: readonly string[] = [],
 ): Promise<LockedDraftResources> {
-    // BR11 lock set: the items of the new lines and of the lines being replaced, in id order (D14).
     const requestedItemIds = [...new Set(body.items.map((item) => item.item_id))];
-    const itemIds = [...new Set([...existingItemIds, ...requestedItemIds])].sort();
     const unitIds = [...new Set(body.items.map((item) => item.unit_id))];
 
     const supplierRef = "id" in supplier
@@ -1139,51 +1139,94 @@ async function lockDraftResources(
         : await tx.supplier.findUnique({ where: { slug: supplier.slug }, select: { id: true } });
     if (!supplierRef) throw new NotFoundError("Supplier tidak ditemukan");
 
+    const locked = await lockDraftResourceSet(tx, { supplierIds: [supplierRef.id], requestedItemIds, existingItemIds, unitIds });
+    const lockedSupplier = locked.suppliersById.get(supplierRef.id);
+    if (!lockedSupplier) throw new NotFoundError("Supplier tidak ditemukan");
+    return {
+        itemsById: locked.itemsById,
+        itemSuppliersByItemId: itemSuppliersOf(locked.itemSupplierRows, lockedSupplier.id),
+        unitNamesById: locked.unitNamesById,
+        lockedSupplier,
+    };
+}
+export type LockedDraftSupplier = LockedDraftResources["lockedSupplier"];
+export type ItemSupplierRow = { id: number; item_id: string; supplier_id: number; unit_price: Prisma.Decimal };
+/** The price rows of one supplier by item, from the locked `item_suppliers` rows (BR12). */
+const itemSuppliersOf = (rows: readonly ItemSupplierRow[], supplierId: number): Map<string, SupplierMaterialPrice> =>
+    new Map(rows.filter((row) => row.supplier_id === supplierId).map((row) => [row.item_id, { id: row.id, unitPrice: row.unit_price }]));
+/** The resources of a set of Draft POs after the locks: one query per table and chunk of 1000 ids, never one per draft (D09). */
+export type LockedDraftSet = {
+    suppliersById: Map<number, LockedDraftSupplier>;
+    itemsById: Map<string, PurchasableItem>;
+    unitNamesById: Map<number, string>;
+    /** Every `item_suppliers` row of the requested items (all suppliers), locked in item and row order. */
+    itemSupplierRows: ItemSupplierRow[];
+};
+const DRAFT_LOCK_CHUNK = 1000;
+/**
+ * The locks of the draft core in the global order (flow.md → Lock order): the Supplier rows `FOR UPDATE` in id order, then
+ * the `items` rows `FOR UPDATE` in id order, then the `item_suppliers` rows. Every list runs in chunks of 1000 ids in
+ * ascending order, so a chunk boundary never changes the order of the locks. `createDraft` calls it with one supplier; the
+ * approve calls it once for all suppliers and items of its slots (the draft core split, P3-R6-F4).
+ */
+export async function lockDraftResourceSet(
+    tx: Prisma.TransactionClient,
+    input: { supplierIds: readonly number[]; requestedItemIds: readonly string[]; existingItemIds?: readonly string[]; unitIds: readonly number[] },
+): Promise<LockedDraftSet> {
+    const requestedItemIds = [...new Set(input.requestedItemIds)].sort();
+    // BR11 lock set: the items of the new lines and of the lines being replaced, in id order (D14).
+    const itemIds = [...new Set([...(input.existingItemIds ?? []), ...requestedItemIds])].sort();
+    const supplierIds = [...new Set(input.supplierIds)].sort((left, right) => left - right);
     // The draft's own Supplier row is locked before item rows on every path — matches
     // lockPurchaseOrder's Supplier-first order used by amendPurchaseOrder/cancelPurchaseOrder/
     // replaceDraft. createDraft has no PO row to lock first, so without this the item-then-Supplier
     // order here would invert against those and deadlock under concurrent access to the same
     // supplier + item pair.
-    const [lockedSupplier] = await tx.$queryRaw<Array<{ id: number; slug: string; currency: Currency; source: "LOCAL" | "IMPORT"; is_fragrance: boolean; deleted_at: Date | null }>>(Prisma.sql`
-        SELECT id, slug, currency, source, is_fragrance, deleted_at
-        FROM "suppliers"
-        WHERE id = ${supplierRef.id}
-        FOR UPDATE
-    `);
-    if (!lockedSupplier) throw new NotFoundError("Supplier tidak ditemukan");
+    const suppliers: LockedDraftSupplier[] = [];
+    for (const part of chunk(supplierIds, DRAFT_LOCK_CHUNK)) {
+        suppliers.push(...await tx.$queryRaw<LockedDraftSupplier[]>(Prisma.sql`
+            SELECT id, slug, currency, source, is_fragrance, deleted_at
+            FROM "suppliers"
+            WHERE id IN (${Prisma.join(part)})
+            ORDER BY id
+            FOR UPDATE
+        `));
+    }
     // The `items` rows are locked FOR UPDATE in id order (D14), the lock of BR11: two buyers who save drafts of
     // two suppliers with the same item queue here, and the second finds the first line (AC30). A row that
     // does not exist or fails BR1 is locked or skipped here; the line check refuses it with 422.
-    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT id
-        FROM "items"
-        WHERE id IN (${Prisma.join(itemIds)})
-        ORDER BY id
-        FOR UPDATE
-    `);
-    const itemRows = await tx.item.findMany({
-        where: { id: { in: requestedItemIds }, ...purchasableItemWhere },
-        select: purchasableItemSelect,
-    });
-    const itemsById = new Map(itemRows.map((row) => [row.id, toPurchasableItem(row)]));
-    const units = await tx.unit.findMany({ where: { id: { in: unitIds } }, select: { id: true, name: true } });
-    const unitNamesById = new Map(units.map((unit) => [unit.id, unit.name] as const));
+    for (const part of chunk(itemIds, DRAFT_LOCK_CHUNK)) {
+        await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT id
+            FROM "items"
+            WHERE id IN (${Prisma.join(part)})
+            ORDER BY id
+            FOR UPDATE
+        `);
+    }
+    const itemRows: Array<Prisma.ItemGetPayload<{ select: typeof purchasableItemSelect }>> = [];
+    for (const part of chunk(requestedItemIds, DRAFT_LOCK_CHUNK)) {
+        itemRows.push(...await tx.item.findMany({ where: { id: { in: part }, ...purchasableItemWhere }, select: purchasableItemSelect }));
+    }
+    const units = await tx.unit.findMany({ where: { id: { in: [...input.unitIds] } }, select: { id: true, name: true } });
     // The `item_suppliers` rows of these items (all suppliers) are locked in item and row order, as the
     // `supplier_materials` rows were: a master price sync and a preferred-link change do not interleave.
-    const rows = await tx.$queryRaw<Array<{ id: number; item_id: string; supplier_id: number; unit_price: Prisma.Decimal }>>(Prisma.sql`
-        SELECT s.id, s.item_id, s.supplier_id, s.unit_price
-        FROM "item_suppliers" s
-        WHERE s.item_id IN (${Prisma.join(requestedItemIds)})
-        ORDER BY s.item_id, s.id
-        FOR UPDATE OF s
-    `);
-    const itemSuppliersByItemId = new Map<string, SupplierMaterialPrice>(
-        rows.filter((row) => row.supplier_id === lockedSupplier.id).map((row) => [row.item_id, {
-            id: row.id,
-            unitPrice: row.unit_price,
-        }]),
-    );
-    return { itemsById, itemSuppliersByItemId, unitNamesById, lockedSupplier };
+    const itemSupplierRows: ItemSupplierRow[] = [];
+    for (const part of chunk(requestedItemIds, DRAFT_LOCK_CHUNK)) {
+        itemSupplierRows.push(...await tx.$queryRaw<ItemSupplierRow[]>(Prisma.sql`
+            SELECT s.id, s.item_id, s.supplier_id, s.unit_price
+            FROM "item_suppliers" s
+            WHERE s.item_id IN (${Prisma.join(part)})
+            ORDER BY s.item_id, s.id
+            FOR UPDATE OF s
+        `));
+    }
+    return {
+        suppliersById: new Map(suppliers.map((supplier) => [supplier.id, supplier])),
+        itemsById: new Map(itemRows.map((row) => [row.id, toPurchasableItem(row)])),
+        unitNamesById: new Map(units.map((unit) => [unit.id, unit.name] as const)),
+        itemSupplierRows,
+    };
 }
 /** The distinct WO ids of the request lines, in id order: the one source of the lock path, the completeness check, and the write validation. */
 const requestWorkOrderIds = (items: ReadonlyArray<{ allocations?: ReadonlyArray<{ work_order_id: number }> }>): number[] =>
@@ -1342,7 +1385,7 @@ export function assertWorkOrderCommitment(state: Pick<PublishLockState, "allocat
         }
     }
 }
-type ValidatedDraftItem = ReturnType<typeof validateDraftItems>[number];
+export type ValidatedDraftItem = ReturnType<typeof validateDraftItems>[number];
 export type ActivePoForRm = { slug: string; po_number: string | null; status: PurchaseOrderStatus; supplier_slug: string; category: PurchaseOrderCategoryDTO };
 /**
  * BR11 (S4-1): one active PO per item per month. The caller holds the `items` rows FOR UPDATE in id order
@@ -1535,46 +1578,83 @@ export type CandidateDraftHooks = {
     assert: (tx: Prisma.TransactionClient) => Promise<void>;
     afterWrite: (tx: Prisma.TransactionClient, poId: string) => Promise<void>;
 };
-export const createDraft = async (
-    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">,
-    actor: RequestUser,
-    candidateHooks: CandidateDraftHooks | undefined,
-    actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => {
-    const poSlug = makeSlug("po");
-    // Draft create writes false for an omitted flag (the column default).
-    const choices = resolveChargeChoices({ no_additional_charges: false, vat_exempt: false }, body);
-    await prisma.$transaction(async (tx) => {
-        // First statement (BR18): keeps the supplier category reads of lockDraftResources stable.
-        await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
-        // Unit locks (shared, ascending) come before the supplier, RM, and WO row locks (flow.md → Concurrency).
-        const lockedUnits = await lockUnitsOfWorkOrderIds(tx, requestWorkOrderIds(body.items));
-        const { itemsById, itemSuppliersByItemId, unitNamesById, lockedSupplier } =
-            await lockDraftResources(tx, body, { slug: body.supplier_slug });
-        if (lockedSupplier.deleted_at !== null) {
-            throw new NotFoundError("Supplier tidak ditemukan");
-        }
-        // S05: the category permission comes before the allocation gate, as in the replace, so an actor of another
-        // category gets 403 and learns nothing about the unit of a WO.
-        assertPurchaseOrderPermission(actor, lockedSupplier, "write");
-        // D14 order: supplier → RM → WO. The WOs come in id order before the candidate hook locks its WO again
-        // (CODE be-s2 F1). A sent destination_warehouse_slug is deprecated and ignored (receipt flow BR7, plan N5).
-        const lockedWorkOrders = await lockWorkOrders(tx, requestWorkOrderIds(body.items), "ANY");
-        // A create has no stored allocation, so every allocation is a target of the gate.
-        await assertAllocationStage(tx, lockedUnits, { request: requestAllocations(body), stored: [] }, body.items, { itemsById, lockedRows: lockedWorkOrders });
-        await candidateHooks?.assert(tx);
-        const poCurrency = body.currency ?? lockedSupplier.currency;
+/** The body of one Draft PO: what `createDraft` takes and what the approve builds for each slot. */
+export type DraftCoreBody = Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
+    & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">;
+
+/** One Draft PO for the prepare step: its body, its locked supplier, and the locked price rows of that supplier. */
+export type DraftPoRequest = {
+    slug: string;
+    body: DraftCoreBody;
+    supplier: LockedDraftSupplier;
+    itemSuppliersByItemId: ReadonlyMap<string, SupplierMaterialPrice>;
+    /** The `created_by` and `updated_by` of the PO and the `created_by` of its allocations. */
+    createdBy: string;
+};
+
+/** The Draft PO document that the prepare step builds in memory and the write step inserts. */
+export type PreparedDraftPo = {
+    id: string;
+    slug: string;
+    supplierId: number;
+    source: ReturnType<typeof derivePurchaseOrderSource>;
+    currency: Currency;
+    exchangeRate: Prisma.Decimal;
+    exchangeRateDate: Date | null;
+    poDate: Date;
+    expectedDeliveryDate: Date | null;
+    notes: string | null;
+    choices: ChargeChoices;
+    totals: ReturnType<typeof calculatePurchaseOrderTotals>;
+    terms: ReturnType<typeof calculatePurchaseOrderPaymentTerms>;
+    lines: ValidatedDraftItem[];
+    createdBy: string;
+};
+
+/** What the prepare step reads besides the drafts: the locked items and units, and the WO rows that the writer locked. */
+export type DraftPrepareShared = {
+    itemsById: ReadonlyMap<string, PurchasableItem>;
+    unitNamesById: ReadonlyMap<number, string>;
+    lockedWorkOrders: readonly LockedWorkOrderRow[];
+};
+
+/** Σ (allocated − cancelled) per WO over every PO except CANCELLED, one query per chunk of 1000 ids (R18, D09). */
+const fetchReservedInChunks = async (tx: Prisma.TransactionClient, workOrderIds: readonly number[]): Promise<Map<number, Prisma.Decimal>> => {
+    const reserved = new Map<number, Prisma.Decimal>();
+    for (const part of chunk([...new Set(workOrderIds)], DRAFT_LOCK_CHUNK)) {
+        for (const [id, total] of await fetchReservedByWorkOrder(tx, part)) reserved.set(id, total);
+    }
+    return reserved;
+};
+
+/**
+ * The prepare step of the draft core (flow.md → Approve algorithm, Draft core; P3-R6-F4). It runs after the locks and the
+ * allocation gate. It validates every draft against the locked rows, reads the reserved quantities of all WOs of all drafts
+ * with one query per chunk, and builds the Draft PO documents in memory: source, date rule, WO cap, totals, and terms. It
+ * writes nothing. The core skips `assertPurchaseOrderPermission` (the caller checks it) and `syncMasterPrices`.
+ * `checkActivePoLines` runs the one-active-PO-per-item-per-month rule of BR11 for each draft; the approve passes false (BR26).
+ */
+export const prepareDraftPos = async (
+    tx: Prisma.TransactionClient,
+    requests: readonly DraftPoRequest[],
+    shared: DraftPrepareShared,
+    options: { checkActivePoLines: boolean },
+): Promise<PreparedDraftPo[]> => {
+    const reserved = await fetchReservedInChunks(tx, requests.flatMap((request) => requestWorkOrderIds(request.body.items)));
+    const prepared: PreparedDraftPo[] = [];
+    for (const { body, slug, supplier, itemSuppliersByItemId, createdBy } of requests) {
+        const choices = resolveChargeChoices({ no_additional_charges: false, vat_exempt: false }, body);
+        const poCurrency = body.currency ?? supplier.currency;
         const { exchangeRate, exchangeRateDate } = resolvePurchaseExchangeRate({
             currency: poCurrency,
             clientExchangeRate: body.exchange_rate,
             clientExchangeRateDate: body.exchange_rate_date ?? null,
         });
         assertPurchaseExchangeRate(exchangeRate);
-        const workOrderInfos = await collectWorkOrders(tx, lockedWorkOrders, body.items);
-        const validated = await validateDraftItems(
+        const workOrderInfos = await collectWorkOrders(tx, shared.lockedWorkOrders, body.items);
+        const validated = validateDraftItems(
             body,
-            { itemsById, itemSuppliersByItemId, unitNamesById },
+            { itemsById: shared.itemsById, itemSuppliersByItemId, unitNamesById: shared.unitNamesById },
             workOrderInfos,
         );
         const source = derivePurchaseOrderSource(
@@ -1594,15 +1674,13 @@ export const createDraft = async (
             [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
             body.po_date,
         );
-        if (source !== "MANUAL") {
+        if (options.checkActivePoLines && source !== "MANUAL") {
             await assertNoActivePoLineForItem(
                 tx,
                 validated.map((item) => item.item.id),
                 body.po_date,
             );
         }
-        const workOrderIds = [...workOrderInfos.keys()];
-        const reserved = await fetchReservedByWorkOrder(tx, workOrderIds);
         for (const [workOrderId, info] of workOrderInfos) {
             const newAlloc = validated
                 .flatMap((item) => item.allocations)
@@ -1633,37 +1711,91 @@ export const createDraft = async (
         );
         assertPurchaseTotalsWithinBounds(totals);
         const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
-        await syncMasterPrices(tx, validated, poCurrency);
-        const po = await tx.purchaseOrder.create({
-            data: {
-                slug: poSlug,
-                supplier_id: lockedSupplier.id,
-                source,
-                status: "DRAFT",
-                currency: poCurrency,
-                exchange_rate: exchangeRate,
-                exchange_rate_date: exchangeRateDate,
-                version: 1,
-                po_date: new Date(body.po_date),
-                expected_delivery_date: body.expected_delivery_date
-                    ? new Date(body.expected_delivery_date)
-                    : null,
-                notes: body.notes ?? null,
-                total_amount: totals.totalAmount,
-                total_amount_idr: totals.totalAmountIdr,
-                supplier_payable_amount: totals.supplierPayableAmount,
-                supplier_payable_amount_idr: totals.supplierPayableAmountIdr,
-                subtotal_amount: totals.subtotalAmount,
-                subtotal_amount_idr: totals.subtotalAmountIdr,
-                created_by: actorEmail,
-                updated_by: actorEmail,
-                ...choices,
-            },
+        prepared.push({
+            id: randomUUID(), slug, supplierId: supplier.id, source, currency: poCurrency, exchangeRate, exchangeRateDate,
+            poDate: new Date(body.po_date),
+            expectedDeliveryDate: body.expected_delivery_date ? new Date(body.expected_delivery_date) : null,
+            notes: body.notes ?? null, choices, totals, terms, lines: validated, createdBy,
         });
+    }
+    return prepared;
+};
 
-        await createItemsAndAllocationsBatch(tx, po.id, validated, actorEmail, exchangeRate);
-        await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
-        await candidateHooks?.afterWrite(tx, po.id);
+/**
+ * The write step of the draft core (flow.md → Approve algorithm step 6.3): one `createMany` per table in chunks of 1000
+ * rows for all prepared drafts, so the statement count depends on the row count only. A draft with charges or payment
+ * terms writes them too; the approve builds none (a draft of the approve has no charge and no term).
+ */
+export const writeDraftPos = async (tx: Prisma.TransactionClient, prepared: readonly PreparedDraftPo[]): Promise<void> => {
+    for (const part of chunk(prepared, DRAFT_LOCK_CHUNK)) {
+        await tx.purchaseOrder.createMany({
+            data: part.map((po) => ({
+                id: po.id,
+                slug: po.slug,
+                supplier_id: po.supplierId,
+                source: po.source,
+                status: "DRAFT" as const,
+                currency: po.currency,
+                exchange_rate: po.exchangeRate,
+                exchange_rate_date: po.exchangeRateDate,
+                version: 1,
+                po_date: po.poDate,
+                expected_delivery_date: po.expectedDeliveryDate,
+                notes: po.notes,
+                total_amount: po.totals.totalAmount,
+                total_amount_idr: po.totals.totalAmountIdr,
+                supplier_payable_amount: po.totals.supplierPayableAmount,
+                supplier_payable_amount_idr: po.totals.supplierPayableAmountIdr,
+                subtotal_amount: po.totals.subtotalAmount,
+                subtotal_amount_idr: po.totals.subtotalAmountIdr,
+                created_by: po.createdBy,
+                updated_by: po.createdBy,
+                ...po.choices,
+            })),
+        });
+    }
+    await createItemsAndAllocationsForPos(tx, prepared.map((po) => ({ poId: po.id, validated: po.lines, exchangeRate: po.exchangeRate, createdBy: po.createdBy })));
+    await Promise.all(prepared
+        .filter((po) => po.totals.resolvedCharges.length > 0 || po.terms.length > 0)
+        .map((po) => createChargesAndPaymentTerms(tx, po.id, po.totals.resolvedCharges, po.terms)));
+};
+export const createDraft = async (
+    body: DraftCoreBody,
+    actor: RequestUser,
+    candidateHooks: CandidateDraftHooks | undefined,
+    actorEmail: string,
+): Promise<ResponsePurchaseOrderDTO> => {
+    const poSlug = makeSlug("po");
+    await prisma.$transaction(async (tx) => {
+        // First statement (BR18): keeps the supplier category reads of lockDraftResources stable.
+        await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+        // Unit locks (shared, ascending) come before the supplier, RM, and WO row locks (flow.md → Concurrency).
+        const lockedUnits = await lockUnitsOfWorkOrderIds(tx, requestWorkOrderIds(body.items));
+        const { itemsById, itemSuppliersByItemId, unitNamesById, lockedSupplier } =
+            await lockDraftResources(tx, body, { slug: body.supplier_slug });
+        if (lockedSupplier.deleted_at !== null) {
+            throw new NotFoundError("Supplier tidak ditemukan");
+        }
+        // S05: the category permission comes before the allocation gate, as in the replace, so an actor of another
+        // category gets 403 and learns nothing about the unit of a WO.
+        assertPurchaseOrderPermission(actor, lockedSupplier, "write");
+        // D14 order: supplier → RM → WO. The WOs come in id order before the candidate hook locks its WO again
+        // (CODE be-s2 F1). A sent destination_warehouse_slug is deprecated and ignored (receipt flow BR7, plan N5).
+        const lockedWorkOrders = await lockWorkOrders(tx, requestWorkOrderIds(body.items), "ANY");
+        // A create has no stored allocation, so every allocation is a target of the gate.
+        await assertAllocationStage(tx, lockedUnits, { request: requestAllocations(body), stored: [] }, body.items, { itemsById, lockedRows: lockedWorkOrders });
+        await candidateHooks?.assert(tx);
+        // The draft core: the prepare step reads and validates, the write step inserts (flow.md → Draft core). The ordinary
+        // create runs both for one draft, with the active PO line check of BR11 (the approve skips it, BR26).
+        const [prepared] = await prepareDraftPos(
+            tx,
+            [{ slug: poSlug, body, supplier: lockedSupplier, itemSuppliersByItemId, createdBy: actorEmail }],
+            { itemsById, unitNamesById, lockedWorkOrders },
+            { checkActivePoLines: true },
+        ) as [PreparedDraftPo];
+        await syncMasterPrices(tx, prepared.lines, prepared.currency);
+        await writeDraftPos(tx, [prepared]);
+        await candidateHooks?.afterWrite(tx, prepared.id);
     });
 
     return resolveDetail(poSlug, actor, false);

@@ -23,6 +23,9 @@ const CHUNK = 1000;
 
 export const BATCH_TOO_LARGE_CODE = "RECOMMENDATION_BATCH_TOO_LARGE";
 
+/** The exchange-rate snapshot that an approval locks (`findApprovalRateSnapshot`). */
+export type RateSnapshot = { id: string; fetched_at: Date };
+
 /** The entry of a request after the schema parse. */
 export type ApproveEntry = RecommendationApproveEntryDTO;
 
@@ -37,7 +40,7 @@ export type ClassifiedEntry = {
     entry: ApproveEntry;
     unit: SignOffUnit;
     outcome:
-        | { type: "SIGNED"; /** The WOs above 0 that the approve signs. */ workOrderCount: number; lines: PlanLine[] }
+        | { type: "SIGNED"; /** The WOs above 0 that the approve signs. */ workOrderCount: number; workOrderIds: number[]; lines: PlanLine[] }
         | { type: "EMPTY" }
         | SkippedOutcome;
 };
@@ -129,11 +132,13 @@ export const classifyEntries = async (
     db: Prisma.TransactionClient,
     entries: readonly ApproveEntry[],
     states: ReadonlyMap<string, RecommendationUnitState>,
+    /** The approve reads the rate snapshot once and passes it, so the check and the stored rate use one row (T36). Undefined: read it here. */
+    options: { snapshot?: RateSnapshot | null } = {},
 ): Promise<ClassifiedEntry[]> => {
     const classified = entries.map((entry): ClassifiedEntry => {
         const unit = toSignOffUnit(entry.unit);
         const outcome = classifyByState(entry, unitStateOf(states, unit));
-        return { entry, unit, outcome: outcome ?? { type: "SIGNED", workOrderCount: 0, lines: [] } };
+        return { entry, unit, outcome: outcome ?? { type: "SIGNED", workOrderCount: 0, workOrderIds: [], lines: [] } };
     });
     // The SIGNED entries that no state check refused: the content checks run on them (steps 3.4 to 3.6).
     const open = classified.filter((item) => item.entry.mode === "SIGNED" && item.outcome.type === "SIGNED");
@@ -159,7 +164,7 @@ export const classifyEntries = async (
     const finalized = await findFinalizedPeriods(db, [...workOrders.values()].map((row) => ({ itemId: row.item_id, month: row.month, year: row.year })));
     const needsRate = [...links.values()].some((list) => list.some((link) => link.currency !== "IDR"));
     // One snapshot per request, as the approve locks once (flow.md step 6.1). Null when no valid snapshot exists.
-    const snapshot = needsRate ? await findApprovalRateSnapshot(db) : null;
+    const snapshot = options.snapshot !== undefined ? options.snapshot : needsRate ? await findApprovalRateSnapshot(db) : null;
 
     const rowsOf = (itemIdList: Iterable<string>, cause: RecommendationItemRowDTO["cause"]): RecommendationItemRowDTO[] =>
         [...new Set(itemIdList)].flatMap((id) => {
@@ -209,7 +214,7 @@ export const classifyEntries = async (
                 priority: row.priority, quantity: remaining, minBuy: link.minBuy, month: row.month, year: row.year,
             }];
         });
-        item.outcome = { type: "SIGNED", workOrderCount: own.length, lines };
+        item.outcome = { type: "SIGNED", workOrderCount: own.length, workOrderIds: own.map((row) => row.id), lines };
     }
     return classified;
 };
