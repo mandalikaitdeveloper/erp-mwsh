@@ -163,7 +163,20 @@ predecessor cutoff (every migration folder that sorts before it), the runbook, t
       equal (BR4). Update `cancelled_qty` only where the new value differs from the old one, and insert one audit row for
       each such row. `cancelled_line_qty` keeps the old running total.
    4. `RAISE NOTICE` with two counts: the eligible rows and the changed rows (= the audit rows).
-   5. A line without a ratio (an old RM line) or with the ratio 1/1 (a line of the item migration,
+   5. **A closed line (Q-D9-2).** A line whose `open_qty` is 0 (the open quantity of the coverage reader: ordered − line
+      `cancelled_qty` − received, in the line unit) and whose line `cancelled_qty` is above 0 was closed by the old dialog,
+      whose split between the allocations and the manual part can be wrong. Its allocations do not take steps 2–3. The repair
+      replays the close storage rule (flow.md → Close storage rule, RA1, RB1) once from a fresh state: `C` = the line
+      `cancelled_qty`, every `cancelled_line_qty` starts at 0, and every allocation is open. The result: each allocation that
+      the replay closes stores `cancelled_qty = allocated_qty` and its share in `cancelled_line_qty`; the partly filled
+      allocation stores `floor2(f)` and `half_up2(x(p))`; the allocations after the stop store 0 in both. So no reservation
+      opens again on a closed line. Each changed row gets an audit row. The rehearsal reports the count of closed lines and of
+      their changed allocations.
+   6. **Rounding in whole cents.** Every half-up rounding of an exact value `v = a × n ÷ d` (steps 3 and 5) computes in whole
+      cents with integer arithmetic, `div(200 × a × n + d, 2 × d) × 0.01` for `a ≥ 0`, never `ROUND(a × n ÷ d, 2)`: the numeric
+      division of PostgreSQL rounds first and can round a value just below the half cent up (D9 CODE review r1, B3-R1-F2).
+      `repaired_at` of each audit row is written as `NOW() AT TIME ZONE 'UTC'`.
+   7. A line without a ratio (an old RM line) or with the ratio 1/1 (a line of the item migration,
       `stage-item-keys.ts:85`) is not eligible. A line with a negative manual part (Q-R23b) is repaired like every other
       line; its manual part is not touched. On a database without eligible rows the repair finds 0 rows and ends normally.
 4. **Runs once.** It runs before the new API starts. Until then every stored `cancelled_qty` is in the unconverted form,

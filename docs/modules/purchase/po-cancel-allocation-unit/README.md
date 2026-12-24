@@ -220,6 +220,10 @@ service test), AC25 (migration test).
 
 - Q-D9-1 (D1-R1-F2, P1-R1-F1, P2-R1-F1): a close of a line with an active Incoming? → A: "Close only without Incoming". A close (cancel of the whole open remainder) is allowed only when the line has no active Incoming and no receipt that is not yet counted. Otherwise the "Batalkan sisa" checkbox shows the reason (finish or cancel the Incoming first) and the server refuses a close with 422 before any write. A partial cancel inside the free room (open − Incoming − uncounted) works (BR13, AC26) (user, 2026-12-24)
 
+### Session 2026-12-25 (user, CODE review r1 of the be track)
+
+- Q-D9-2 (B3-R1-F1, a high design finding): the repair of a line that the old dialog already closed (open 0)? → A: "Terapkan aturan close". The repair replays the close storage rule (RA1, RB1) on each closed line from a fresh state, so the part that was not received is released in full and no reservation opens again. Lines that are still open keep the conversion of data.md step 3. The rehearsal reports the closed lines and their changed allocations (data.md → Repair step 5) (user, 2026-12-25)
+
 ### Design decisions (ARC, the orchestrator of recommendation-approval, 2026-12-24)
 
 - RA1 (PLAN review r24): a close stores `cancelled_qty = allocated_qty` on each allocation that it closes. `cancelled_line_qty` gets its share at 2 decimals by the largest-remainder method, ties in the stable order. For a closed allocation `cancelled_qty` is not derived from `cancelled_line_qty`. The bound of BR3 applies to a partial cancel only.
