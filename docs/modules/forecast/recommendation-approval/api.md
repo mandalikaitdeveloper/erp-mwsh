@@ -153,7 +153,7 @@ The schemas live in `@erp/shared`. This table names what each screen needs.
 |---|---|
 | `GET unit` | `flow`, `stage`, `empty`, `fingerprint`, `lifecycle_id`, `totals` (`work_order_count`, `priority_count`, `non_priority_count`), `maker`, `approver` (`sign_off_id`, signer, signature, `signed_at`, `is_empty_confirmation`), `reject_note`, `blockers[]`, `legacy_finished` (a boolean for `flow = LEGACY`, else null) |
 | `GET units` | `units[]` (the row of the endpoint table), `next_cursor`, `counts` (`all`, `ready`, `empty`, `not_ready`, `done`, over all pages). The row has the `fingerprint`, the `lifecycle_id`, and the active sign-off ids that a bulk action needs |
-| `blockers[]` | `cause` (code), `owner` (code), `action` (code), `rows[]` for a list cause (item, `cause`). All causes of the unit, not only the first |
+| `blockers[]` | `cause` (code), `owners` (a list of codes, at least one), `action` (code), `rows[]` for a list cause (`item_id`, `sku`, `name`, `cause`), `pos[]` for a PO cause (the shape of `blocking_pos[]`). `rows[]` and `pos[]` are optional. All causes of the unit, not only the first. `owners` is a list because `LEGACY` and `LEGACY_FINISHED` have two owners ([ui.md](ui.md#blocking-indicators-br24)) |
 | `PATCH priority` | `updated_count`, `rows[]` (`work_order_id`, new `version`) |
 | `submit` | `unit`, `stage` (`WAITING_APPROVAL`), `maker_sign_off_id` (the new level-1 row), `replayed`. The first answer has status 201, and the server stores it. A replay answers 200 with the stored body |
 | `revise` | `unit`, `stage` (`REVISION_REQUIRED`), `ended_sign_off_ids[]` (the two rows that the revise ended), `reset_work_order_count` (the APPROVED WOs that the revise set to DRAFT, each with one `RESET` change row), `replayed`. It creates no sign-off row |
@@ -163,7 +163,21 @@ The schemas live in `@erp/shared`. This table names what each screen needs.
 
 - `result`: `APPROVED`, `CONFIRMED_EMPTY`, `REJECTED`, `ALREADY_APPROVED`, `SKIPPED`. Exported by `@erp/shared`.
 - `cause` (stable codes): `LEGACY`, `WRONG_STAGE` (with `current_stage`), `SIGN_OFF_STALE`, `RM_PERIOD_FINALIZED`,
-  `SUPPLIER_MISSING`, `SUPPLIER_CHANGED`, `RATE_MISSING`, `OPEN_PO`, `NOT_EMPTY`, `EMPTY`, `ALREADY_APPROVED`.
+  `SUPPLIER_MISSING`, `SUPPLIER_CHANGED`, `RATE_MISSING`, `OPEN_PO`, `NOT_EMPTY`, `EMPTY`, `ALREADY_APPROVED`
+  (`RECOMMENDATION_UNIT_CAUSE`).
+- Blocker codes. `@erp/shared` exports each list in this order (`forecast/recommendation/recommendation.schema.ts`).
+  [ui.md](ui.md#blocking-indicators-br24) maps each code to its screen text.
+  - Blocker `cause` (`RECOMMENDATION_BLOCKER_CAUSE`): `SUPPLIER_MISSING`, `NOT_SUBMITTED`, `WAITING_APPROVAL`,
+    `EMPTY_CONFIRMATION_REQUIRED`, `REVISION_REQUIRED`, `DRAFT_PO_CREATED`, `DRAFT_PO_OPEN`, `PO_PENDING_APPROVAL`,
+    `PO_OPEN_QTY`, `SIGN_OFF_STALE`, `RM_PERIOD_FINALIZED`, `RATE_MISSING`, `LEGACY`, `LEGACY_FINISHED`. "Pengelompokan
+    belum dipilih" (a dialog state) and "Anda tidak punya akses" (a client permission check) have no code.
+  - Blocker `owners` entry (`RECOMMENDATION_BLOCKER_OWNER`): `PPIC`, `MANAGER_SC`, `PURCHASE`, `ADMIN_FORECAST`,
+    `ADMIN_KURS`.
+  - Blocker `action` (`RECOMMENDATION_BLOCKER_ACTION`): `SET_PREFERRED_SUPPLIER`, `SUBMIT`, `APPROVE_OR_REJECT`,
+    `CONFIRM_EMPTY`, `EDIT_AND_RESUBMIT`, `VIEW_DRAFT_PO`, `DELETE_DRAFT_WITH_REASON`, `REQUEST_CORRECTION_THEN_DELETE`,
+    `CANCEL_PO_QTY`, `REJECT_THEN_RESUBMIT`, `UNFINALIZE_PERIOD`, `REFRESH_RATE`, `FINISH_ON_CANDIDATES`, `NO_ACTION`.
+  - Item row `cause` of `rows[]` (`RECOMMENDATION_ITEM_ROW_CAUSE`): `NO_PREFERRED_SUPPLIER`,
+    `MULTIPLE_PREFERRED_SUPPLIERS`, `RATE_MISSING`.
 - `replayed` is one field of the whole response, not of a unit. It is true when the server returned the stored first
   result of the same key ([flow.md](flow.md#replay-and-idempotency)). The stored result keeps the `draft_pos` of the first
   run, also after Purchase deleted a draft (AC16c).
@@ -173,7 +187,8 @@ The schemas live in `@erp/shared`. This table names what each screen needs.
 - `409 RECOMMENDATION_HAS_OPEN_PO` carries `blocking_pos[]`: `po_number` (or null for a Draft), `supplier_name`,
   `status`, `open_qty` (AC21).
 - `422 RECOMMENDATION_SUPPLIER_MISSING` (submit, and a single-unit approve) and the cause `SUPPLIER_MISSING`
-  (a unit in a multi-unit approve or in the preview) carry `rows[]`: `item_id`, `sku`, `name`, `cause` (AC5).
+  (a unit in a multi-unit approve or in the preview) carry `rows[]`: `item_id`, `sku`, `name`, `cause` (an item row
+  cause code, AC5).
 
 ### History events
 

@@ -156,9 +156,10 @@ Each rule has a database constraint (D13). A rule that no CHECK or unique index 
   only on APPROVER with `is_empty_confirmation`. `REVOKED` and `REVISED` stay open for both roles. Every row that
   exists passes, because it holds only `REVOKED` or `REPLACED_STALE`.
 - **CHECK `recommendation_sign_offs_end_note_check`.** A row with `end_reason = 'REJECTED'` has an `end_note`
-  with `char_length(btrim(end_note))` between 1 and 500. A row with another or no `end_reason` has a null `end_note`.
-  The bounds match the Zod schema of the reject reason (1–500, trimmed), so the read never shows a value that the
-  CHECK refuses (L458).
+  with `char_length(btrim(end_note))` between 1 and 500 and `end_note ~ '[^[:space:]]'`. The second test refuses a
+  note of whitespace only, also whitespace that `btrim` does not remove (L131). A row with another or no `end_reason`
+  has a null `end_note`. The bounds match the Zod schema of the reject reason (1–500, trimmed), so the read never
+  shows a value that the CHECK refuses (L458). The CHECK is never stricter than the Zod trim.
 - **CHECK `recommendation_sign_offs_empty_confirmation_check`.** `is_empty_confirmation` is `false` unless `role = 'APPROVER'`.
 - **CHECK `recommendation_sign_offs_maker_link_check`.** `maker_sign_off_id` is null unless `role = 'APPROVER'` and
   the row is not an empty confirmation. A new-flow APPROVER row of an approve always sets it: a service rule under the

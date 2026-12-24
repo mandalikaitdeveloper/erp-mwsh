@@ -112,7 +112,7 @@ Table @table
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Stage pill | `stage`: Draf, Menunggu Approval, Perlu Revisi, Disetujui, Kosong Terkonfirmasi | read → `GET /api/app/forecast/recommendation/unit?kind&key&month&year` | read key of the screen | AC31 |
-| Blocking strip | `blockers[]`: `cause`, `owner`, `action`, and the rows (item, cause) for a list cause | read → same endpoint | read key | AC5, AC20a, AC31 |
+| Blocking strip | `blockers[]`: `cause`, `owners` (one or two), `action`, the rows (item, cause) for a list cause, and the POs for a PO cause. The screen maps each code to the text of [Blocking indicators](#blocking-indicators-br24) | read → same endpoint | read key | AC5, AC20a, AC31 |
 | Totals | `totals`: WO count, `priority_count`, `non_priority_count` of the whole unit | read → same endpoint | read key | AC3 |
 | Link "Total Pembelian" | opens `/purchase/po` on the tab "Kebutuhan WO" (no `status` or `scope`: the default tab, `po-list-tabs.ts:24-33`) with the unit period (`wo_month`, `wo_year`, `po-list.schema.ts:11-14`). A unit of an RM group with one category takes that category (the reverse of wo-signature BR20) as the `category` search value, which is the `PurchaseOrderCategory` enum (`packages/shared/src/enums.ts:91`; the list search drops a value that fails it): FFO → `FRAGRANCE`, FP_IMPORT → `IMPORT`, FP_LOCAL → `LOCAL`. TESTER, a Projection, and DISCONTINUE have no single PO category: the link sends no category, and the tab applies its own category choice (row "Route guard of the tab "Kebutuhan WO"") | navigate, no request | the route guard of the tab | AC3 |
 | "Dibuat Oleh" box | `maker`: `signer_name`, `signature_url`, `signed_at`. No row: "Belum ditandatangani" | read → same endpoint | read key | AC6, AC30 |
@@ -385,36 +385,46 @@ bundle confirms (A12). The role names are those of README → Actors. "Admin For
 `forecast:rm:unfinalize` (the key of the Forecast RM route that opens a finalized period again,
 `rm-forecast.route.ts:157`). "Admin Kurs" is the holder of `master:exchange_rate:refresh`. Every `cause` code of
 [api.md](api.md#request-errors-and-unit-causes) has a row below. A cause code that needs no action of its own is
-named in the last paragraph.
+named in the paragraph after the table.
 
-| Cause (text on screen) | Indicator (request) | Blocks | Owner | Action (text on screen) | Source |
-|---|---|---|---|---|---|
-| "RM-005 — Supplier belum tersedia" (an item with no or two active preferred suppliers). It blocks Setujui too, because the supplier can change after Ajukan | Missing Supplier | Ajukan, Setujui | Purchase | "Atur supplier utama item" | §11.1 for the cause and the action. The owner is a design choice |
-| "Belum diajukan PPIC" | Waiting Signature | Setujui | PPIC | "Ajukan" | §11.1, §13 |
-| "Menunggu Approval Manager Supply Chain" | Waiting Approval | edit, Ajukan | Manager SC | "Setujui atau Tolak" | §11.1, §10 |
-| "Perlu konfirmasi kosong — Manager SC" | Confirmation Required | Ajukan | Manager SC | "Konfirmasi Kosong" | §11.1, §10 |
-| "Pengelompokan belum dipilih" | Action Required | Setujui (n) | Manager SC | "Pilih Gabung atau Pisah" | §11.1, §13 |
-| "Perlu revisi: <reason>" | Revision Required | Setujui | PPIC | "Ubah, lalu ajukan ulang" | §11.1, §10 |
-| "Draft PO sudah dibuat: DPO-001" (shown on an APPROVED unit, information) | PO Generated | – | Purchase | "Lihat Draft PO" | §11.1, §10 |
-| "Draft PO masih terbuka: DPO-001 — Supplier A" | Revision Blocked | Mulai Revisi | Purchase | "Hapus draft dengan alasan" | §11.1, §13 |
-| "PO menunggu persetujuan: PO-0012" | Revision Blocked | Mulai Revisi | Purchase | "Minta koreksi, lalu hapus draft" | §11.1 (BR18) |
-| "PO berjalan: PO-0012, qty terbuka 40" | Revision Blocked | Mulai Revisi | Purchase | "Batalkan qty PO" | §11.1 (BR17) |
-| "Anda tidak punya akses" | Access Restricted | every action | Admin RBAC | "Hubungi pihak berwenang" | §11.1. The owner is a design choice |
-| "Isi berubah setelah diajukan" (the unit content changed after level 1, so the fingerprint differs) | – | Setujui | Manager SC | "Tolak, lalu PPIC mengajukan ulang". The button "Tolak" works with the new fingerprint of a reload | design |
-| "Periode sudah di-finalize" (`RM_PERIOD_FINALIZED`) | – | Setujui | Admin Forecast | "Buka periode (Unfinalize)" | design |
-| "Kurs belum tersedia" (`RATE_MISSING`: a non-IDR supplier and no valid rate snapshot) | – | Setujui | Admin Kurs | "Perbarui kurs" | design |
-| "Supplier berubah saat diproses — coba lagi" (`SUPPLIER_CHANGED`: a preferred supplier changed after the item lock, A23) | – | Setujui (the unit is skipped), Ajukan (409) | Manager SC for Setujui, PPIC for Ajukan | "Muat ulang, lalu ulangi" | design |
-| "Unit masih memakai alur lama" (`LEGACY`: the unit is in the legacy set, BR20) | – | Ajukan, Setujui | PPIC, Manager SC | "Selesaikan di halaman Kandidat WO" | design |
-| "Unit lama sudah selesai. Tidak ada aksi lagi." (a legacy unit with `legacy_finished = true`, BR27; also the text of a new old-action request, "Tambah ke PO" included, that answers 409 `RECOMMENDATION_LEGACY_CLOSED`: the screen then refreshes the WO and PO reads it may open and does not retry. A replay of a stored key returns the current detail of its PO, [flow.md](flow.md) → Legacy closing) | – | the old per-WO actions, "Tambah ke PO", sign, and revoke | Purchase, PPIC | "Tidak ada aksi" | design |
-| "Tahap unit tidak cocok: <tahap sekarang>" (`WRONG_STAGE`, with `current_stage`) | – | Setujui, Tolak | Manager SC | "Muat ulang daftar" | design |
-| "Unit tidak kosong lagi" (`NOT_EMPTY`: a WO above 0 exists, so the empty confirmation does not fit) | – | Konfirmasi Kosong | Manager SC | "Muat ulang daftar" | design |
-| "Unit sudah disetujui" (`ALREADY_APPROVED`: a new key finds the unit approved, no Draft PO is added) | – | Setujui | Manager SC | "Lihat Draft PO" | design |
-| "PO masih berjalan: PO-0012" (`OPEN_PO`: an open PO blocks the action, BR17, BR18) | Revision Blocked | Mulai Revisi | Purchase | "Batalkan qty PO atau hapus draft" | §11.1 |
+The column "Codes" holds the codes of the `blockers[]` entry, as `@erp/shared` defines them
+([api.md](api.md#request-and-response-shape)): the blocker cause (`RECOMMENDATION_BLOCKER_CAUSE`), the owners
+(`RECOMMENDATION_BLOCKER_OWNER`), and the action (`RECOMMENDATION_BLOCKER_ACTION`). A row with "unit cause" has no
+blocker code: its code is a `cause` of a `SKIPPED` unit or an error (`RECOMMENDATION_UNIT_CAUSE`). A row with "no code"
+is a screen state that the server does not send.
+
+| Cause (text on screen) | Indicator (request) | Blocks | Owner | Action (text on screen) | Source | Codes (cause / owners / action) |
+|---|---|---|---|---|---|---|
+| "RM-005 — Supplier belum tersedia" (an item with no or two active preferred suppliers). It blocks Setujui too, because the supplier can change after Ajukan | Missing Supplier | Ajukan, Setujui | Purchase | "Atur supplier utama item" | §11.1 for the cause and the action. The owner is a design choice | `SUPPLIER_MISSING` / `PURCHASE` / `SET_PREFERRED_SUPPLIER` |
+| "Belum diajukan PPIC" | Waiting Signature | Setujui | PPIC | "Ajukan" | §11.1, §13 | `NOT_SUBMITTED` / `PPIC` / `SUBMIT` |
+| "Menunggu Approval Manager Supply Chain" | Waiting Approval | edit, Ajukan | Manager SC | "Setujui atau Tolak" | §11.1, §10 | `WAITING_APPROVAL` / `MANAGER_SC` / `APPROVE_OR_REJECT` |
+| "Perlu konfirmasi kosong — Manager SC" | Confirmation Required | Ajukan | Manager SC | "Konfirmasi Kosong" | §11.1, §10 | `EMPTY_CONFIRMATION_REQUIRED` / `MANAGER_SC` / `CONFIRM_EMPTY` |
+| "Pengelompokan belum dipilih" | Action Required | Setujui (n) | Manager SC | "Pilih Gabung atau Pisah" | §11.1, §13 | no code (a dialog state) |
+| "Perlu revisi: <reason>" | Revision Required | Setujui | PPIC | "Ubah, lalu ajukan ulang" | §11.1, §10 | `REVISION_REQUIRED` / `PPIC` / `EDIT_AND_RESUBMIT` |
+| "Draft PO sudah dibuat: DPO-001" (shown on an APPROVED unit, information) | PO Generated | – | Purchase | "Lihat Draft PO" | §11.1, §10 | `DRAFT_PO_CREATED` / `PURCHASE` / `VIEW_DRAFT_PO` |
+| "Draft PO masih terbuka: DPO-001 — Supplier A" | Revision Blocked | Mulai Revisi | Purchase | "Hapus draft dengan alasan" | §11.1, §13 | `DRAFT_PO_OPEN` / `PURCHASE` / `DELETE_DRAFT_WITH_REASON` |
+| "PO menunggu persetujuan: PO-0012" | Revision Blocked | Mulai Revisi | Purchase | "Minta koreksi, lalu hapus draft" | §11.1 (BR18) | `PO_PENDING_APPROVAL` / `PURCHASE` / `REQUEST_CORRECTION_THEN_DELETE` |
+| "PO berjalan: PO-0012, qty terbuka 40" | Revision Blocked | Mulai Revisi | Purchase | "Batalkan qty PO" | §11.1 (BR17) | `PO_OPEN_QTY` / `PURCHASE` / `CANCEL_PO_QTY` |
+| "Anda tidak punya akses" | Access Restricted | every action | Admin RBAC | "Hubungi pihak berwenang" | §11.1. The owner is a design choice | no code (a client permission check) |
+| "Isi berubah setelah diajukan" (the unit content changed after level 1, so the fingerprint differs) | – | Setujui | Manager SC | "Tolak, lalu PPIC mengajukan ulang". The button "Tolak" works with the new fingerprint of a reload | design | `SIGN_OFF_STALE` / `MANAGER_SC` / `REJECT_THEN_RESUBMIT` |
+| "Periode sudah di-finalize" (`RM_PERIOD_FINALIZED`) | – | Setujui | Admin Forecast | "Buka periode (Unfinalize)" | design | `RM_PERIOD_FINALIZED` / `ADMIN_FORECAST` / `UNFINALIZE_PERIOD` |
+| "Kurs belum tersedia" (`RATE_MISSING`: a non-IDR supplier and no valid rate snapshot) | – | Setujui | Admin Kurs | "Perbarui kurs" | design | `RATE_MISSING` / `ADMIN_KURS` / `REFRESH_RATE` |
+| "Supplier berubah saat diproses — coba lagi" (`SUPPLIER_CHANGED`: a preferred supplier changed after the item lock, A23) | – | Setujui (the unit is skipped), Ajukan (409) | Manager SC for Setujui, PPIC for Ajukan | "Muat ulang, lalu ulangi" | design | unit cause `SUPPLIER_CHANGED` |
+| "Unit masih memakai alur lama" (`LEGACY`: the unit is in the legacy set, BR20) | – | Ajukan, Setujui | PPIC, Manager SC | "Selesaikan di halaman Kandidat WO" | design | `LEGACY` / `PPIC`, `MANAGER_SC` / `FINISH_ON_CANDIDATES` |
+| "Unit lama sudah selesai. Tidak ada aksi lagi." (a legacy unit with `legacy_finished = true`, BR27; also the text of a new old-action request, "Tambah ke PO" included, that answers 409 `RECOMMENDATION_LEGACY_CLOSED`: the screen then refreshes the WO and PO reads it may open and does not retry. A replay of a stored key returns the current detail of its PO, [flow.md](flow.md) → Legacy closing) | – | the old per-WO actions, "Tambah ke PO", sign, and revoke | Purchase, PPIC | "Tidak ada aksi" | design | `LEGACY_FINISHED` / `PURCHASE`, `PPIC` / `NO_ACTION` |
+| "Tahap unit tidak cocok: <tahap sekarang>" (`WRONG_STAGE`, with `current_stage`) | – | Setujui, Tolak | Manager SC | "Muat ulang daftar" | design | unit cause `WRONG_STAGE` |
+| "Unit tidak kosong lagi" (`NOT_EMPTY`: a WO above 0 exists, so the empty confirmation does not fit) | – | Konfirmasi Kosong | Manager SC | "Muat ulang daftar" | design | unit cause `NOT_EMPTY` |
+| "Unit sudah disetujui" (`ALREADY_APPROVED`: a new key finds the unit approved, no Draft PO is added) | – | Setujui | Manager SC | "Lihat Draft PO" | design | unit cause `ALREADY_APPROVED` |
+| "PO masih berjalan: PO-0012" (`OPEN_PO`: an open PO blocks the action, BR17, BR18) | Revision Blocked | Mulai Revisi | Purchase | "Batalkan qty PO atau hapus draft" | §11.1 | unit cause `OPEN_PO` |
 
 The cause code `EMPTY` (a unit without WO in a multi-unit approve with no `EMPTY` entry) has the text "Perlu
 konfirmasi kosong — Manager SC" of the row above. `SIGN_OFF_STALE` has the row "Isi berubah setelah diajukan".
 `SUPPLIER_MISSING` has the row "RM-005 — Supplier belum tersedia". A stage, a sign-off id, or a `lifecycle_id` that
 changed after the screen read gives the same advice for each: reload the list.
+
+An item row of a list cause (`rows[]`) has one item row cause code (`RECOMMENDATION_ITEM_ROW_CAUSE`):
+`NO_PREFERRED_SUPPLIER` (no active preferred supplier), `MULTIPLE_PREFERRED_SUPPLIERS` (two active preferred
+suppliers), or `RATE_MISSING` (no valid rate snapshot).
 
 Rows of the request matrix that do not apply: "Quantity belum lengkap" (a WO always has a quantity; an empty unit is the
 "Perlu konfirmasi kosong" row), "Priority belum ditentukan" (BR2, the default is Non-Priority), and "Generate Draft PO
