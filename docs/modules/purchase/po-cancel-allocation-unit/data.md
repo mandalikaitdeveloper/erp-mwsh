@@ -101,10 +101,19 @@ Each reader uses the stored `cancelled_qty` as an item-unit value next to `alloc
 | Forecast RM open PO per WO | `forecast/rm/internal/rm-open-po.shared.ts:128-134`, `:284-297` | compute | filtered out |
 | Recommendation stage read (staging file) | `forecast/internal/sign-off/recommendation-stage.shared.ts:203` | compute | filtered out |
 | Prodev source lines | `purchase/po/prodev-source/prodev-source.service.ts:34` | compute | filtered out |
+| WO list coverage (`mapWorkOrderCoverage`: `draft_reserved_qty`, `ordered_covered_qty`) | `forecast/rm/rm-forecast.service.ts:553`, `:583-615` | compute | adds 0 |
 | `resolveDetail` and `mapPurchaseOrderDetail` (`active_qty`, `active_line_qty`) | `po.service.ts:128-139`, `:248-258`; `purchase-order.mapper.shared.ts:295-303` | compute + copy | 0 and 0 |
 | Amend cut | `purchase/po/amend/amend.service.ts:320-355`, `amend.utils.ts:148-186` | compute | capacity 0 |
 | PO cancel | `po.service.ts:1600-1692` | compute | partial refused, close skips it |
 | Deleted draft snapshot (the whole allocation row, also the new column) | `purchase/po/deleted-draft/deleted-draft.service.ts:90-108` | copy | – |
+| Deleted draft audit read (`publicAuditSnapshot`, the snapshot of `GET /deleted-drafts/:id`) | `deleted-draft.service.ts:18-23`, `:57-60` | copy, filtered | – |
+
+The stored snapshot keeps `cancelled_line_qty`, because it copies the whole row. The public snapshot read removes the key
+`cancelled_line_qty` next to `id`, the `*_id` keys, and `deleted_at`, so `GET /deleted-drafts/:id` never sends it. A snapshot
+stored before the migration has no such key and reads the same.
+
+After the cancel of 1 ROLL on an allocation of 200 PCS at ratio 100, each compute reader counts `200 − 100 = 100 PCS` for that
+allocation (for example `ordered_covered_qty` of the WO list).
 
 Line readers that read only the line `cancelled_qty` (`lib/purchase-coverage/coverage.ts`, `purchase/tracking/*`) do not
 change. Every response built by `resolveDetail` carries `active_line_qty` and `cancel_room_qty` (api.md → Contract changes).
@@ -124,7 +133,9 @@ change. Every response built by `resolveDetail` carries `active_line_qty` and `c
 ## Migration notes
 
 Production data stays: `migrate deploy` only, never a reset. **One** migration, `<ts>_po_allocation_cancel_unit`, in one
-transaction (Prisma runs each migration file in one transaction on PostgreSQL). Its timestamp sorts after
+transaction. Prisma Migrate does not wrap a PostgreSQL migration in a transaction, so the SQL file starts with `BEGIN;` and
+ends with `COMMIT;` itself. An error between them (also the `RAISE EXCEPTION` of step 3) stops the file before `COMMIT;`,
+and PostgreSQL rolls back every step. Its timestamp sorts after
 `20261223100000_qc_internal_delivery_note_repair` (the newest on the base `72f15a9da9`), so after
 `20261214140000_po_qc_item_key`, and before `20261230000000`, the first migration of `feature/recommendation-approval-v3`
 (merge order, user 2026-12-24). Planned name: `20261224120000_po_allocation_cancel_unit`.
@@ -155,13 +166,20 @@ transaction (Prisma runs each migration file in one transaction on PostgreSQL). 
    count, the changed count, the audit count, the sum of the allocation `cancelled_qty` before and after, no allocation
    with `cancelled_qty` above `allocated_qty`, and the lines with a negative manual part
    (`manual_qty − (cancelled_qty − Σ cancelled_line_qty) < 0`, Q-R23b): count and list each PO slug and line. That list is
-   a read-only report: it changes no manual part.
+   a read-only report: it changes no manual part. The rehearsal also runs the failure path of step 6 once: a copy of the
+   SQL with an injected failure after the repair, the rollback check, `migrate resolve --rolled-back`, then the real file.
 6. **Deploy order and failure.**
    1. Stop the API and the worker. No writer of the allocation table runs until step 4.
    2. Run `migrate deploy`.
-   3. When it fails, the one transaction leaves the database as it was before (no column, no table, no change). Keep the
-      API and the worker stopped, fix the cause (the raise lists the allocation ids), and run step 2 again. The old API
-      may start again on the unchanged database only when the release is called off.
+   3. When it fails, keep the API and the worker stopped. Then do these steps in order:
+      1. Verify the rollback: the column `cancelled_line_qty` and the table `po_allocation_cancel_repairs` do not exist, and
+         the sum of the allocation `cancelled_qty` equals the value before step 2.
+      2. Fix the cause (the raise lists the allocation ids).
+      3. Run `bunx prisma migrate resolve --rolled-back 20261224120000_po_allocation_cancel_unit`. Prisma records the failed
+         migration, and without this step the next deploy stops with P3009.
+      4. Run step 2 again.
+      The old API may start again on the unchanged database only when the release is called off. The rehearsal (step 5)
+      runs this recovery once on the clone.
    4. When it succeeds, deploy the new API, the new worker, and the new web together, then open the traffic
       ([api.md](api.md#contract-changes)).
 7. **Merge rule (L138).** After a merge of `staging` into this branch, rename the migration when its name sorts before the

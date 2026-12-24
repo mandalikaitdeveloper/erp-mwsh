@@ -17971,12 +17971,119 @@
                     "cancel"
                   ]
                 },
+                "description": "Cancel open quantity of ORDERED or PARTIALLY_RECEIVED PO lines (docs/modules/purchase/po-cancel-allocation-unit/api.md). Requires purchase:po:<category>:order. expected_version is an integer. All quantities in the body are in the PO line unit; the server converts each allocation cancel to the item unit with the frozen line ratio. A partial cancel (cancel_qty below open_qty) must stay inside items[].cancel_room_qty of the PO detail and must split into allocation_cancellations (at most active_line_qty each) plus manual_cancel_qty. A close (cancel_qty equal to open_qty) may send the empty split (allocation_cancellations [], manual_cancel_qty 0); the server derives the split. A close is refused with 422 when the line has an active Incoming or a receipt that QC did not count (cancel_room_qty below open_qty). 400 on a bad body or a duplicate item_slug or work_order_id; 403 without the order permission of the PO category; 404 for an unknown PO or an old PO with an RM line; 409 STALE_PURCHASE_ORDER_VERSION; 422 on the cancel rules.",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"expected_version\":\"{{purchase_po_version}}\",\"reason\":\"Batal sisa\",\"cancellations\":[{\"item_slug\":\"po-item-a\",\"cancel_qty\":20,\"allocation_cancellations\":[],\"manual_cancel_qty\":20}]}"
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Batal sisa\",\n  \"cancellations\": [\n    {\n      \"item_slug\": \"{{po_item_slug}}\",\n      \"cancel_qty\": 1,\n      \"allocation_cancellations\": [\n        { \"work_order_id\": {{forecast_work_order_id}}, \"cancel_qty\": 1 }\n      ],\n      \"manual_cancel_qty\": 0\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "200 close with the empty split",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Batal sisa\",\n  \"cancellations\": [\n    {\n      \"item_slug\": \"{{po_item_slug}}\",\n      \"cancel_qty\": 2,\n      \"allocation_cancellations\": [],\n      \"manual_cancel_qty\": 0\n    }\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/cancel",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "cancel"
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"po-example\",\n    \"version\": 5,\n    \"items\": [\n      {\n        \"slug\": \"po-item-example\",\n        \"ordered_qty\": 2,\n        \"cancelled_qty\": 2,\n        \"open_qty\": 0,\n        \"cancel_room_qty\": 0,\n        \"allocations\": [\n          {\n            \"work_order_id\": 101,\n            \"allocated_qty\": 100,\n            \"cancelled_qty\": 100,\n            \"active_qty\": 0,\n            \"active_line_qty\": 0\n          }\n        ]\n      }\n    ]\n  }\n}"
+                },
+                {
+                  "name": "422 close with an active Incoming",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Batal sisa\",\n  \"cancellations\": [\n    {\n      \"item_slug\": \"{{po_item_slug}}\",\n      \"cancel_qty\": 100,\n      \"allocation_cancellations\": [],\n      \"manual_cancel_qty\": 0\n    }\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/cancel",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "cancel"
+                      ]
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"message\": \"Sisa item ITEM-001 masih punya Incoming aktif atau barang diterima yang belum dihitung. Selesaikan atau batalkan Incoming dulu, atau batalkan sebagian.\",\n  \"details\": [\n    {\n      \"path\": [\"cancellations\", 0, \"cancel_qty\"],\n      \"message\": \"Sisa item ITEM-001 masih punya Incoming aktif atau barang diterima yang belum dihitung. Selesaikan atau batalkan Incoming dulu, atau batalkan sebagian.\"\n    }\n  ]\n}"
+                }
+              ]
             },
             {
               "name": "Record PO Payment",

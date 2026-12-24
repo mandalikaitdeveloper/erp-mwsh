@@ -149,8 +149,8 @@ show the result with BR14.
 | P3-R25-F1 (AC14) | 0.02 unit, ratio 6 kg per unit, 0.01 unit received, no manual part | a1 0.02 kg, a2 0.05 kg, a3 0.05 kg; `e` = 0.00333…, 0.00833…, 0.00833… | `C` = 0.01, `P` = 0.01 | Walk: a1 closed (`R` 0.00666…), a2 partly filled. `s(a2)` = 0.00. `T` = 0.01, so a1 gets 0.01. a1: 0.02 kg and 0.01. a2: 0.00 and 0.00. a3: unchanged. Reservation left 0.10 kg. The r25 walk gave `x(a2)` = 0.06 kg > 0.05 kg |
 | P4-R25-F1 (AC15) | 0.02 unit, ratio 5 kg per unit, 0.01 unit received, no manual part | a1 0.01 kg, a2 0.01 kg, a3 0.04 kg, a4 0.04 kg; `e` = 0.002, 0.002, 0.008, 0.008 | `C` = 0.01, `P` = 0.01 | Walk: a1 closed (`R` 0.008), a2 closed (`R` 0.006), a3 partly filled (`f` 0.006). `s(a3)` = 0.00. `T` = 0.01, so one of a1, a2 gets 0.01: they tie (fraction 0.002 each), so a1 by the stable order. a1: 0.01 kg and 0.01. a2: 0.01 kg and 0.00. a3: 0.00 and 0.00. a4: unchanged. Reservation left 0.08 kg. The r25 walk gave `x(a3)` = 0.05 kg > 0.04 kg |
 | G11 (AC12) | 0.02 unit, ratio 3/2 kg per unit, no receipt, no manual part | three allocations of 0.01 kg; `e` = 0.00666… each | `C` = 0.02, `P` = 0.02 | Walk: all three closed (the third `e` equals `R`). `T` = 0.02, so `T ÷ 0.01` = 2 of them get 0.01; the fractions tie, so a1 and a2. Each stores `cancelled_qty` 0.01 kg. `cancelled_line_qty` 0.01, 0.01, 0.00. Reservation left 0 |
-| Two closes, D1-R1-F1 (AC27) | 0.02 unit, ratio 10 kg per unit, 0.01 unit received; then an amend to 0.03 unit | a1 0.03 kg, a2 0.03 kg, a3 0.04 kg, a4 0.10 kg; `e` = 0.003, 0.003, 0.004, 0.010 | First close `C` = 0.01, `P` = 0.01; second close `C` = 0.03 − 0.01 − 0.01 = 0.01 | First: a1, a2, a3 closed (`R` 0 after a3), `T` = 0.01 goes to a3 (fraction 0.4 is the largest): (0; 0.03), (0; 0.03), (0.01; 0.04), a4 (0; 0). Second: a1–a3 are closed and skipped; a4 `e` = 0.010, closed, share 0.01: (0.01; 0.10). Reservation 0. Without BR14 the second close reads `e` = 0.003, 0.003 on a1, a2 and leaves a4 with 0.10 kg |
-| Two closes, P1-R1-F2 (AC28) | 0.04 unit, ratio 3/2 kg per unit, 0.02 unit received; then an amend to 0.06 unit | a1, a2, a3 0.01 kg, a4 0.03 kg; `e` = 0.00666… ×3, 0.02 | First close `C` = 0.02, `P` = 0.02; second close `C` = 0.02 | First: a1, a2, a3 closed, `T` = 0.02 to a1, a2: (0.01; 0.01), (0.01; 0.01), (0; 0.01), a4 (0; 0). Second: a1–a3 skipped; a4 `e` = 0.02, closed: (0.02; 0.03). Reservation 0. Without BR14 the second close charges a3 again (`e` = 0.00666…) and leaves 0.01 kg on a4 |
+| Two closes, D1-R1-F1 (AC27) | 0.02 unit, ratio 10 kg per unit, 0.01 unit received, a second open line keeps the PO `PARTIALLY_RECEIVED`; then an amend to 0.03 unit (the raise goes to the manual part) | a1 0.03 kg, a2 0.03 kg, a3 0.04 kg, a4 0.10 kg; `e` = 0.003, 0.003, 0.004, 0.010 | First close `C` = 0.01, `P` = 0.01; second close `C` = 0.03 − 0.01 − 0.01 = 0.01 | First: a1, a2, a3 closed (`R` 0 after a3), `T` = 0.01 goes to a3 (fraction 0.4 is the largest): (0; 0.03), (0; 0.03), (0.01; 0.04), a4 (0; 0); reservations 0, 0, 0, 0.10 kg, also after the amend. Second: a1–a3 are closed and skipped; a4 `e` = 0.010, closed, share 0.01: (0.01; 0.10). Reservations 0. Without BR14 the second close reads `e` = 0.003, 0.003 on a1, a2 and leaves a4 with 0.10 kg |
+| Two closes, P1-R1-F2 (AC28) | 0.04 unit, ratio 3/2 kg per unit, 0.02 unit received, a second open line keeps the PO `PARTIALLY_RECEIVED` (one line alone would end `RECEIVED`, and the amend would answer 422); then an amend to 0.06 unit (the raise goes to the manual part) | a1, a2, a3 0.01 kg, a4 0.03 kg; `e` = 0.00666… ×3, 0.02 | First close `C` = 0.02, `P` = 0.02; second close `C` = 0.02 | First: a1, a2, a3 closed, `T` = 0.02 to a1, a2: (0.01; 0.01), (0.01; 0.01), (0; 0.01), a4 (0; 0); reservations 0, 0, 0, 0.03 kg, also after the amend. Second: a1–a3 skipped; a4 `e` = 0.02, closed: (0.02; 0.03). Reservations 0. Without BR14 the second close charges a3 again (`e` = 0.00666…) and leaves 0.01 kg on a4 |
 
 Mutation checks of the rule (plan N18): a partly filled share by `half_up2` or by the plain largest remainder makes P1, P3,
 and P4 fail the exact bound. Plain `half_up2` shares on G11 give 0.01 × 3 = 0.03, not 0.02 (P3-R25-F4). A walk that does
@@ -162,8 +162,8 @@ Example 1, a whole ratio (AC1). An allocation of 200 PCS on a line of 3 ROLL, ra
 A partial cancel of 1 ROLL stores `cancelled_line_qty` 1 and `cancelled_qty` 100 PCS. A second partial cancel of 1 ROLL
 stores 2 and 200 PCS and closes the allocation. The old writer stored 1 and then 2, a ROLL count in a PCS column.
 
-Example 2, a fractional ratio (AC3). An allocation of 2.00 kg on a line of 4 ROLL, ratio 2/3 kg per ROLL, manual part
-1 ROLL. Three partial cancels of 1 ROLL store the totals 1, 2, 3 and `cancelled_qty` 0.67, 1.33, 2.00 (exact 0.666…, 1.333…,
+Example 2, a fractional ratio (AC3). An allocation of 2.00 kg on a line of 6 ROLL (4 kg), ratio 2/3 kg per ROLL, manual
+part 3 ROLL (2 kg). Three partial cancels of 1 ROLL store the totals 1, 2, 3 and `cancelled_qty` 0.67, 1.33, 2.00 (exact 0.666…, 1.333…,
 2). A rounding of each cancel alone would store 0.67, 1.34, 2.01.
 
 Example 3, the dialog with a fractional ratio (AC7, AC9). An allocation of 1.00 kg on a line of 3 ROLL, ratio 1/3 kg per
@@ -210,15 +210,15 @@ The cancel keeps the staging lock order (ARC decision 2026-12-24; Recommendation
 | Step | Check | Answer |
 |---|---|---|
 | 1 | `authenticate` | 401 |
-| 2 | `requireAnyPerm(orderPermissions)` on the route (`po.route.ts:102`), before the body | 403 |
-| 3 | Param and body schema (`validate("param" …)`, `validate("json", …)`) | 400 |
+| 2 | `requireAnyPerm(orderPermissions)` on the route (`po.route.ts:102`), before the body: the token holds no order permission of any category | 403 |
+| 3 | Param and body schema (`validate("param" …)`, `validate("json", …)`), also the duplicate `item_slug` and `work_order_id` refusals of the shared schema (AB8). A token with the order permission of another category reaches this step | 400 |
 | 4 | Reason present (`po.service.ts:1580-1581`) | 422 |
 | 5 | `lockPurchaseOrder`; no PO | 404 |
 | 6 | An `rm_id` line on the PO (BR15) | 404 |
 | 7 | Category permission of the locked supplier (`assertPurchaseOrderPermission`, `:1585`) | 403 |
 | 8 | `expected_version` (moves before step 9) | 409 `STALE_PURCHASE_ORDER_VERSION` |
 | 9 | Status in `MUTABLE_ORDERED_PO_STATUSES` | 422 `VALIDATION_ERROR` |
-| 10 | Locks of items and WOs, then per line: a close with `cancel_room_qty` below `open_qty` (BR13) | 422, close message |
+| 10 | Locks of items and WOs, then per line: a close with `cancel_room_qty` below `open_qty` (BR13). The cancel room is read after the locks, so an Incoming committed while the cancel waited counts (AB9) | 422, close message |
 | 11 | Per line: `cancel_qty` at most the cancel room | 422 |
 | 12 | Per line: close or partial. A partial checks the distribution (BR9), a closed allocation (BR14), the manual bound (BR6), and the exact bound (BR3) | 422 |
 | 13 | Writes in one transaction: one batch UPDATE of the items, one of the allocations | 200 |

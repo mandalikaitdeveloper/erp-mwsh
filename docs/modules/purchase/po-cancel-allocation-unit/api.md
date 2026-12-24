@@ -97,8 +97,12 @@ Additive response fields:
 | `allocations[].active_qty` | item unit | `allocated_qty − cancelled_qty`, unchanged |
 | `allocations[].active_line_qty` (new, optional in the schema, always sent by the API) | PO line unit | 0 for a closed allocation, else `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`, exact helpers, factor 1 without a ratio (BR5, BR14) |
 
-The list of allocations comes in the stable order `created_at`, then `id` (BR8). `cancelled_line_qty` is not in any
-response: the dialog needs only `active_line_qty`.
+The list of allocations comes in the stable order `created_at`, then `id` (BR8). `cancelled_line_qty` is not in the PO
+detail DTO, so no response built by `resolveDetail` sends it (the GET detail, the cancel, and the others in Contract
+changes): the dialog needs only `active_line_qty`. The deleted-draft audit stores the whole allocation row in its snapshot,
+also `cancelled_line_qty`. Its public snapshot read (`publicAuditSnapshot`, `deleted-draft.service.ts:18-23`) removes the key
+`cancelled_line_qty`, so `GET /api/app/purchase/po/deleted-drafts/:id` never sends it. A snapshot stored before the
+migration has no such key.
 
 **Manual remainder (BR6).** No response field carries the manual part of a line. Only the server computes it, from
 `manual_qty`, the line `cancelled_qty`, and `Σ cancelled_line_qty`. The dialog shows no manual room; a manual bucket above
@@ -127,6 +131,16 @@ would send the empty split of a close, which the old API refuses with 422.
 
 ## Postman and legacy docs
 
-The repo keeps no Postman collection for purchase. The legacy API doc lists the cancel endpoint
-(`apps/api/docs/application/purchase/po/README.md:46`); it gets no new content (module docs rule). The plan records task
-adds one cross-link line to this folder there.
+The ERP collection `apps/api/docs/postman/erp-flamboyan.postman_collection.json` holds the request "Cancel PO"
+(`PATCH {{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/cancel`). The design commit of review r2 updated that entry
+only:
+
+- `expected_version` is an integer, not a string (the schema requires `int`).
+- The request body is a partial cancel in the line unit with one allocation bucket.
+- A second saved example is a close with the empty split (`allocation_cancellations: []`, `manual_cancel_qty: 0`).
+- The response examples show a 200 detail with `cancel_room_qty` and `active_line_qty`, and the 422 close refusal of BR13
+  when `cancel_room_qty` is below `open_qty`.
+
+The plan records task (T24) checks the entry against the final code and runs `bun run --cwd apps/api postman:validate`. The legacy API doc lists the cancel
+endpoint (`apps/api/docs/application/purchase/po/README.md:46`); it gets no new content (module docs rule). The plan
+records task adds one cross-link line to this folder there.
