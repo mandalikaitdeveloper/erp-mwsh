@@ -553,7 +553,7 @@ Shared files (one owner per function after the fork; merge order T68 be-core →
 - Contract SHA: `9f19a4806e` (the merge commit of T93: the contract branch into `<branch>`, after T6, T8, the T9 hand-off, and T90; the API build and typecheck are green there (PJ1, SD3); be-basis starts here, and fe-basis starts here after T5)
 - Deviation (orchestrator, 2026-12-24, after T93): be-basis (T10–T17) runs in the contract worktree `../ERP-FLAMBOYAN-recommendation-approval-v3-contract`, not in `<branch>`. Its branch `feature/recommendation-approval-v3-contract` moved to the contract SHA `9f19a4806e` (a fast-forward), and be-basis keeps the contract slot of the Environment table. T17 outputs the reviewed be-basis SHA and T22 the reviewed fe-basis SHA; T23 is the single procedure for both basis merges (the be-basis SHA first, then the fe-basis SHA, never a branch name) with the ancestor check of both reviewed SHAs and of the contract fix SHA (SF3, LF1). The Fork SHA rule stays the same: the `<branch>` HEAD after both merges
 - Contract fix SHA (SF2, after r29): `79e6c4a5fd` on `feature/recommendation-approval-v3-contract` (with `6581fa9f27`: migration B CHECKs and its explicit transaction; `79e6c4a5fd`: the preview `skipped[].rows`). The reviewed be-basis SHA holds it, and T23 checks it as an ancestor of the Fork SHA and reruns the FE typecheck on it (LF1)
-- Fork SHA (the five track worktrees start here): `PENDING` (the `<branch>` HEAD after T23: the merge of the reviewed be-basis SHA of T17, then the merge of the reviewed fe-basis SHA of T22; both reviewed SHAs and `79e6c4a5fd` are ancestors, SF3, LF1)
+- Fork SHA (the five track worktrees start here): `635ad3cbfe` (2026-12-25) (the `<branch>` HEAD after T23: the merge of the reviewed be-basis SHA of T17, then the merge of the reviewed fe-basis SHA of T22; both reviewed SHAs and `79e6c4a5fd` are ancestors, SF3, LF1)
 - Base commit: `53f93d2d34` (the L1–L4 fix `27e28a9d6b` follows it on the branch)
 - Environment per track (the orchestrator fills the values in O3; AGENTS.md → Local setup and flow §6.4: a `_test` database name, an isolated Redis index, test Redis on 6380; one slot never serves two runners at once). Each FE worktree (fe-basis, fe-recommendation, fe-purchase) runs `bun run --cwd apps/api build` before its first web typecheck, from the SHA it starts at (`worktree-env.md` step 7, PP3, P1-R13-F4), and asks the heavy-gate queue below for the slot before that build (PW2):
 
@@ -561,9 +561,9 @@ Shared files (one owner per function after the fork; merge order T68 be-core →
 |---|---|---|---|---|---|---|
 | contract and be-basis | `../ERP-FLAMBOYAN-recommendation-approval-v3-contract`, then `<branch>` | `flamboyan_recappr` | `flamboyan_recappr_test` | dev 15, test 14 (Redis port 6406) | `PENDING` | – |
 | fe-basis | `<branch>-fe-basis` | – (no test database; the web logic suite only) | – | – | – | `PENDING` |
-| be-core | `<branch>-be-core` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | – |
-| be-approve | `<branch>-be-approve` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | – |
-| be-legacy | `<branch>-be-legacy` | `PENDING` | `PENDING` | `PENDING` | `PENDING` | – |
+| be-core | `<branch>-be-core` | `flamboyan_recappr_core` | `flamboyan_recappr_core_test` | dev 15, test 14 (Redis port 6410) | – | – |
+| be-approve | `<branch>-be-approve` | `flamboyan_recappr_approve` | `flamboyan_recappr_approve_test` | dev 15, test 14 (Redis port 6412) | – | – |
+| be-legacy | `<branch>-be-legacy` | `flamboyan_recappr_legacy` | `flamboyan_recappr_legacy_test` | dev 15, test 14 (Redis port 6414) | – | – |
 | fe-recommendation | `<branch>-fe-recommendation` | – | – | – | – | `PENDING` |
 | fe-purchase | `<branch>-fe-purchase` | – | – | – | – | `PENDING` |
 | integration and QA | `<branch>` | a new database pair (SC2, SD5): the orchestrator creates it after the staging merge of T73; T73 checks the migration name order, writes the pair into `apps/api/.env` and `.env.test`, runs `migrate deploy` from empty (the D9 migration, then A and B), checks `migrate status`, runs `prisma generate`, and prints the targets with a parser; T74 checks them; T74–T79 start only after that deploy, because the scoped runner does not migrate (`apps/api/scripts/test-parallel.ts:304-309`) | the new pair | `PENDING` (a new index) | `PENDING` | `PENDING` |
@@ -746,6 +746,7 @@ and no later `APPROVED` row blocks T23.
 | fix | T22 r5 | claude:sonnet-5-5 (Orca worker ctx_29c75311595e, dispatch ctx_625ba2aab2e4) | `b22fbe6e4e` → `e1285e5026` | full web `test:logic`; full web `test:ui`; web typecheck; web `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | R5-F1 fixed inside the `ownerGuard` opt-in; RED 5 → GREEN 7515 logic and 6497 UI tests; one earlier UI run had 6 timeouts in three QC files (pass alone and on the full rerun: a load flake to check at O7); security PASS (71 files) |
 | review-CODE | T22 r6 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `e1285e5026` | `codex exec -s read-only` | 0 | APPROVED (no finding); record `docs/reviews/2026-12-24-recommendation-approval-code-fe-basis-r6.md` |
 | hand-off | T22 | orchestrator (FE track settled) | `e1285e5026` | – | – | fe-basis READY, not merged; the reviewed head SHA for T23 is `e1285e5026` (LF1) |
+| fork | T23 | orchestrator (ARC) | `f3e3d19798` → `92ac55b9cf` (merge `206ca04210`), `635ad3cbfe` (merge `e1285e5026`) | `git merge --no-ff` by SHA (no `-m`); `merge-base --is-ancestor` 206ca04210 / e1285e5026 / 79e6c4a5fd; API typecheck; API build; web typecheck; web `test:logic` Recommendation and approval | 0 / 0 / 0 / 0 / 0 / 0 / 0 | Fork SHA `635ad3cbfe`; the lessons index conflict resolved by the merge procedure (fe-basis L656 renumbered to L658, `lessons.ts merge-check` and `check` 0); 225 logic tests pass; five track worktrees created from the Fork SHA with their databases (243 migrations each) and Redis ports 6410, 6412, 6414 |
 
 ### Ledger — be-core
 
