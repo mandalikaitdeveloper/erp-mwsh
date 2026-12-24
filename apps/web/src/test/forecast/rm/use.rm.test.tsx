@@ -9,6 +9,8 @@ const getRunStatusMock = vi.fn();
 const saveWorkOrderMock = vi.fn();
 const getWorkOrderHistoryMock = vi.fn();
 const getModelHistoryMock = vi.fn();
+const finalizeMock = vi.fn();
+const unfinalizeMock = vi.fn();
 vi.mock("@/features/forecast/rm/rm.service", () => ({
   run: (...args: unknown[]) => runMock(...args),
   list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
@@ -17,6 +19,8 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
   resetWorkOrder: vi.fn(),
   getWorkOrderHistory: (...args: unknown[]) => getWorkOrderHistoryMock(...args),
   getModelHistory: (...args: unknown[]) => getModelHistoryMock(...args),
+  finalize: (...args: unknown[]) => finalizeMock(...args),
+  unfinalize: (...args: unknown[]) => unfinalizeMock(...args),
 }));
 vi.mock("jotai", async (importOriginal) => {
   const actual = await importOriginal<typeof import("jotai")>();
@@ -38,8 +42,18 @@ import {
   useActionForecastRmWorkOrder,
   useForecastRmWorkOrderHistory,
   useForecastRmModelHistory,
+  useActionFinalizeForecastRm,
+  useActionUnfinalizeForecastRm,
 } from "@/features/forecast/rm/use.rm";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import {
+  blockerAdded,
+  blockerCleared,
+  expectRecommendationReadsFetchedAgain,
+  expectRecommendationReadsNotFetchedAgain,
+  expectUnitBlockers,
+  observeRecommendationReads,
+} from "../recommendation/recommendation-reads";
 
 function wrapper({ children }: { children: ReactNode }) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -266,5 +280,59 @@ describe("useForecastRmModelHistory", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     await qc.invalidateQueries({ queryKey: forecastRmKeys.all });
     await waitFor(() => expect(getModelHistoryMock).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe("RM finalize and unfinalize refresh the Recommendation reads (T19, BR24)", () => {
+  beforeEach(() => {
+    finalizeMock.mockReset();
+    unfinalizeMock.mockReset();
+  });
+
+  const period = { month: 3, year: 2027 };
+  const qcWrapper = (qc: QueryClient) => ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+  );
+
+  test("a finalize fetches the unit again, so it shows RM_PERIOD_FINALIZED, with history, Sheet list, and totals", async () => {
+    finalizeMock.mockResolvedValue({ count: 1 });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const reads = observeRecommendationReads(qc, blockerAdded("RM_PERIOD_FINALIZED"));
+    await reads.ready();
+    const { result } = renderHook(() => useActionFinalizeForecastRm(), { wrapper: qcWrapper(qc) });
+
+    await result.current.mutateAsync(period);
+
+    await expectRecommendationReadsFetchedAgain(reads);
+    await expectUnitBlockers(reads, ["RM_PERIOD_FINALIZED"]);
+    reads.stop();
+  });
+
+  test("an unfinalize fetches the unit again, so RM_PERIOD_FINALIZED goes away", async () => {
+    unfinalizeMock.mockResolvedValue({ count: 1 });
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const reads = observeRecommendationReads(qc, blockerCleared("RM_PERIOD_FINALIZED"));
+    await reads.ready();
+    await expectUnitBlockers(reads, ["RM_PERIOD_FINALIZED"]);
+    const { result } = renderHook(() => useActionUnfinalizeForecastRm(), { wrapper: qcWrapper(qc) });
+
+    await result.current.mutateAsync(period);
+
+    await expectRecommendationReadsFetchedAgain(reads);
+    await expectUnitBlockers(reads, []);
+    reads.stop();
+  });
+
+  test("a failed finalize fetches no Recommendation read again", async () => {
+    finalizeMock.mockRejectedValue(new Error("Gagal"));
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const reads = observeRecommendationReads(qc);
+    await reads.ready();
+    const { result } = renderHook(() => useActionFinalizeForecastRm(), { wrapper: qcWrapper(qc) });
+
+    await expect(result.current.mutateAsync(period)).rejects.toThrow();
+
+    expectRecommendationReadsNotFetchedAgain(reads);
+    reads.stop();
   });
 });

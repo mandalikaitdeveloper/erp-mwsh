@@ -6,6 +6,7 @@ import { supplierImportQueries } from "./import.queries";
 import * as supplierImportService from "./import.service";
 import type { ResponseSupplierImport, ResponseEnqueueSupplierImport, ImportMode } from "./import.schema";
 import { SUPPLIER_KEY } from "../supplier.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 
 export function useSupplierImportActions() {
     const setNotif = useSetAtom(notificationAtom);
@@ -30,7 +31,13 @@ export function useSupplierImportActions() {
     return {
         preview,
         execute,
-        invalidateSuppliers: () => qc.invalidateQueries({ queryKey: [SUPPLIER_KEY], type: "all" }),
+        // Imported suppliers move the supplier fields and blockers of a Recommendation unit (T19, BR22).
+        invalidateSuppliers: async (): Promise<void> => {
+            await Promise.all([
+                qc.invalidateQueries({ queryKey: [SUPPLIER_KEY], type: "all" }),
+                invalidateRecommendationQueries(qc),
+            ]);
+        },
     };
 }
 

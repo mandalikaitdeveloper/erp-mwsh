@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ApiClientError } from "@/lib/api";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import type {
     RequestPurchaseRmCandidateApproveDTO,
     RequestPurchaseRmCandidateCorrectionDeleteDTO,
@@ -12,12 +12,15 @@ import type {
 import { forecastRmKeys } from "./rm.queries";
 import * as forecastRmService from "./rm.service";
 
-/** A Work Order or correction change moves both the Recommendation list and the Purchase candidate pages. */
+/**
+ * A Work Order or correction change moves the Recommendation list, the Purchase candidate pages, and the totals of
+ * the Recommendation unit (T19, BR14b). The shared helper refreshes the candidates too.
+ */
 function useInvalidateRecommendation() {
     const queryClient = useQueryClient();
     return () => void Promise.all([
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
-        queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+        invalidateRecommendationQueries(queryClient),
     ]);
 }
 

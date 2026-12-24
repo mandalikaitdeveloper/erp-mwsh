@@ -32,6 +32,7 @@ import { ITEM_FG_KEY, itemFgQueries } from "./fg.queries";
 import * as fgService from "./fg.service";
 import { UNIT_PICKER_KEY } from "@/features/master/unit/unit.queries";
 import { SIZE_PICKER_KEY } from "@/features/master/size/size.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 
 // ─── READ ──────────────────────────────────────────────────────────
 export function useFgItems(params: QueryFgItemDTO) {
@@ -54,6 +55,8 @@ export function useFgItem(id: string | undefined) {
 
 // Every FG write refreshes the FG root and the lookups a save can extend: a category (BR8), a unit and a size (BR21).
 // The unit and size keys are the query keys of their pickers (master/unit/use.unit-picker, master/size/use.size-picker).
+// An FG change (Trash, the recipe delete, restore, plan_purchase) moves the rows, the fingerprint, and the totals of a
+// Recommendation unit (T19, BR14b, BR22).
 function useInvalidateItemFg() {
   const qc = useQueryClient();
   return () => {
@@ -61,6 +64,7 @@ function useInvalidateItemFg() {
     void qc.invalidateQueries({ queryKey: [ITEM_CATEGORY_KEY], type: "all" });
     void qc.invalidateQueries({ queryKey: [UNIT_PICKER_KEY], type: "all" });
     void qc.invalidateQueries({ queryKey: [SIZE_PICKER_KEY], type: "all" });
+    void invalidateRecommendationQueries(qc);
   };
 }
 

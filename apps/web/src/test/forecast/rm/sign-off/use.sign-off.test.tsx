@@ -15,6 +15,11 @@ import * as signOffService from "@/features/forecast/rm/sign-off/sign-off.servic
 import { RM_SIGN_OFF_KEY } from "@/features/forecast/rm/sign-off/sign-off.queries";
 import { useActionRmRevokeSignOff, useActionRmSignOff, useRmSignOff } from "@/features/forecast/rm/sign-off/use.sign-off";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "../../recommendation/recommendation-reads";
 
 function makeWrapper() {
     const store = createStore();
@@ -111,5 +116,47 @@ describe("RM sign-off action hooks", () => {
 
         expect(store.get(errorAtom).message).toBe("Belum ada Work Order untuk ditandatangani");
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [RM_SIGN_OFF_KEY], type: "all" });
+    });
+});
+
+// A legacy sign or revoke moves the stage and the blockers of the Recommendation unit (BR24, PD1).
+describe("RM legacy sign-off refreshes the Recommendation reads (T19)", () => {
+    it("an RM sign fetches the unit stage and blockers, history, Sheet list, and totals again", async () => {
+        vi.mocked(signOffService.signRm).mockResolvedValueOnce({ ...view, status: "VALID" });
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        const { result } = renderHook(() => useActionRmSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...rmQuery, fingerprint: FINGERPRINT }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("an RM revoke fetches the Recommendation reads again", async () => {
+        vi.mocked(signOffService.revokeRm).mockResolvedValueOnce(view);
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        const { result } = renderHook(() => useActionRmRevokeSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync(rmQuery); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a stale RM sign fetches no Recommendation read again", async () => {
+        vi.mocked(signOffService.signRm).mockRejectedValueOnce(new ApiClientError(409, "stale", { code: "SIGN_OFF_STALE" }));
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        const { result } = renderHook(() => useActionRmSignOff(), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...rmQuery, fingerprint: FINGERPRINT }).catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 });

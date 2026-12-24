@@ -6,6 +6,7 @@ import { fragranceImportQueries } from "./import.queries";
 import * as fragranceImportService from "./import.service";
 import type { ResponseFragranceImport, ResponseEnqueueFragranceImport, ImportMode } from "./import.schema";
 import { FRAGRANCE_SUPPLIER_KEY } from "../fragrance.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 
 export function useFragranceImportActions() {
     const setNotif = useSetAtom(notificationAtom);
@@ -30,7 +31,13 @@ export function useFragranceImportActions() {
     return {
         preview,
         execute,
-        invalidateFragrance: () => qc.invalidateQueries({ queryKey: [FRAGRANCE_SUPPLIER_KEY], type: "all" }),
+        // Imported suppliers move the supplier fields and blockers of a Recommendation unit (T19, BR22).
+        invalidateFragrance: async (): Promise<void> => {
+            await Promise.all([
+                qc.invalidateQueries({ queryKey: [FRAGRANCE_SUPPLIER_KEY], type: "all" }),
+                invalidateRecommendationQueries(qc),
+            ]);
+        },
     };
 }
 

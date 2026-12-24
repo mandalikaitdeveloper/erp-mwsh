@@ -11,8 +11,9 @@ vi.mock("@/features/forecast/recommendation/recommendation.service", () => ({
 
 import { QueryClient } from "@tanstack/react-query";
 import {
-    RECOMMENDATION_KEY, RECOMMENDATION_UNITS_PAGE_SIZE, recommendationKeys, recommendationQueries,
+    invalidateRecommendationQueries, RECOMMENDATION_KEY, RECOMMENDATION_UNITS_PAGE_SIZE, recommendationKeys, recommendationQueries,
 } from "@/features/forecast/recommendation/recommendation.queries";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { UNIT } from "./fixtures";
 
 const SHEET = { months: [{ month: 3, year: 2027 }], filter: "READY" as const };
@@ -44,6 +45,18 @@ describe("recommendation query keys", () => {
         expect(recommendationQueries.units(SHEET)).not.toHaveProperty("staleTime");
         expect(recommendationQueries.draftPos({ ...UNIT, page: 1, take: 20 })).not.toHaveProperty("staleTime");
         expect(recommendationQueries.history({ ...UNIT, page: 1, take: 20 })).not.toHaveProperty("staleTime");
+    });
+});
+
+describe("invalidateRecommendationQueries", () => {
+    it("marks the Recommendation reads and the Kandidat WO totals stale and refetches the active ones", async () => {
+        const client = new QueryClient();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        await invalidateRecommendationQueries(client);
+        expect(invalidate.mock.calls).toEqual([
+            [{ queryKey: [RECOMMENDATION_KEY], type: "all" }],
+            [{ queryKey: candidatesKeys.all, type: "all" }],
+        ]);
     });
 });
 

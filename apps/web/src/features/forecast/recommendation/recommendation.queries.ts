@@ -1,4 +1,5 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, queryOptions, type QueryClient } from "@tanstack/react-query";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import type {
     QueryRecommendationDraftPosDTO,
     QueryRecommendationHistoryDTO,
@@ -44,3 +45,15 @@ export const recommendationQueries = {
             getNextPageParam: (lastPage) => lastPage.next_cursor,
         }),
 };
+
+/**
+ * Refreshes every Recommendation read (the unit with its stage, blockers, fingerprint, and totals; the Draft POs; the
+ * history; the Sheet list with its counts) and the Kandidat WO totals. Each writer that changes what a unit shows
+ * calls it after a successful mutation (T19, BR14b, BR22, BR24).
+ */
+export async function invalidateRecommendationQueries(queryClient: QueryClient): Promise<void> {
+    await Promise.all([
+        queryClient.invalidateQueries({ queryKey: recommendationKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+    ]);
+}

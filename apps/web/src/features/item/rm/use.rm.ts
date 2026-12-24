@@ -21,6 +21,7 @@ import type {
   ResponseReportRmItemDTO,
 } from "@erp/shared/item/item.schema";
 import { UNIT_PICKER_KEY } from "@/features/master/unit/unit.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { ITEM_CATEGORY_KEY } from "../category/category.queries";
 import { ITEM_RM_KEY, itemRmQueries } from "./rm.queries";
 import * as rmService from "./rm.service";
@@ -46,12 +47,14 @@ export function useRmItem(id: string | undefined) {
 
 // Every RM write refreshes the RM root and the category lookup: a save can create a category (BR8).
 // A save can also create a unit (BR21); its key is the query key of the Satuan picker (use.unit-picker).
+// An RM change moves the rows, the fingerprint, and the totals of a Recommendation unit (T19, BR14b, BR22).
 function useInvalidateItemRm() {
   const qc = useQueryClient();
   return (...extraKeys: string[]) => {
     void qc.invalidateQueries({ queryKey: [ITEM_RM_KEY], type: "all" });
     void qc.invalidateQueries({ queryKey: [ITEM_CATEGORY_KEY], type: "all" });
     extraKeys.forEach((key) => void qc.invalidateQueries({ queryKey: [key], type: "all" }));
+    void invalidateRecommendationQueries(qc);
   };
 }
 

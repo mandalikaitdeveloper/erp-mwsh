@@ -25,6 +25,7 @@ import { forecastRmQueries, forecastRmKeys, getCurrentPeriod, normalizeForecastR
 import * as forecastRmService from "./rm.service";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 
 const ROUTE_ID = "/(application)/forecast/rm";
 const ROUTE_PATH = "/forecast/rm";
@@ -312,6 +313,7 @@ export function useActionFinalizeForecastRm() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecastRm();
+    const qc = useQueryClient();
     return useMutation<
         ResponseForecastRmCountDTO,
         ApiClientError,
@@ -322,6 +324,8 @@ export function useActionFinalizeForecastRm() {
         onSuccess: (data) => {
             setNotif({ title: "Finalize", message: data.count > 0 ? `${data.count} periode di-lock` : "Tidak ada periode RM yang dapat difinalize" });
             invalidate();
+            // A finalize adds the RM_PERIOD_FINALIZED blocker to the Recommendation unit (T19, BR24).
+            void invalidateRecommendationQueries(qc);
         },
         onError: (err) => setError({ message: err.message || "Gagal finalize periode" }),
     });
@@ -331,6 +335,7 @@ export function useActionUnfinalizeForecastRm() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecastRm();
+    const qc = useQueryClient();
     return useMutation<
         ResponseForecastRmCountDTO,
         ApiClientError,
@@ -341,6 +346,8 @@ export function useActionUnfinalizeForecastRm() {
         onSuccess: (data) => {
             setNotif({ title: "Unfinalize", message: data.count > 0 ? `${data.count} forecast RM dibuka kembali` : "Tidak ada forecast RM finalized pada periode ini" });
             invalidate();
+            // An unfinalize removes the RM_PERIOD_FINALIZED blocker from the Recommendation unit (T19, BR24).
+            void invalidateRecommendationQueries(qc);
         },
         onError: (err) => setError({ message: err.message || "Gagal unfinalize periode" }),
     });

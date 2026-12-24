@@ -15,6 +15,11 @@ import * as signOffService from "@/features/prodev/sign-off/sign-off.service";
 import { PRODEV_SIGN_OFF_KEY } from "@/features/prodev/sign-off/sign-off.queries";
 import { useActionProdevRevokeSignOff, useActionProdevSignOff, useProdevSignOff } from "@/features/prodev/sign-off/use.sign-off";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 function makeWrapper() {
     const store = createStore();
@@ -109,5 +114,47 @@ describe("prodev sign-off actions", () => {
 
         expect(store.get(errorAtom).message).toBe("Tanda tangan tidak ditemukan");
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [PRODEV_SIGN_OFF_KEY], type: "all" });
+    });
+});
+
+// A legacy Prodev sign or revoke moves the stage and the blockers of the Prodev Recommendation unit (BR24, PD1).
+describe("Prodev legacy sign-off refreshes the Recommendation reads (T19)", () => {
+    it("a Prodev sign fetches the unit stage and blockers, history, Sheet list, and totals again", async () => {
+        vi.mocked(signOffService.sign).mockResolvedValueOnce({ ...view, status: "VALID" });
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        const { result } = renderHook(() => useActionProdevSignOff("12"), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...period, fingerprint: FINGERPRINT }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a Prodev revoke fetches the Recommendation reads again", async () => {
+        vi.mocked(signOffService.revoke).mockResolvedValueOnce(view);
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        const { result } = renderHook(() => useActionProdevRevokeSignOff("12"), { wrapper });
+        await act(async () => { await result.current.mutateAsync(period); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a stale Prodev sign fetches no Recommendation read again", async () => {
+        vi.mocked(signOffService.sign).mockRejectedValueOnce(new ApiClientError(409, "stale", { code: "SIGN_OFF_STALE" }));
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        const { result } = renderHook(() => useActionProdevSignOff("12"), { wrapper });
+        await act(async () => { await result.current.mutateAsync({ ...period, fingerprint: FINGERPRINT }).catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 });
