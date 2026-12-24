@@ -1185,7 +1185,7 @@ async function lockDraftResources(
     );
     return { itemsById, itemSuppliersByItemId, unitNamesById, lockedSupplier };
 }
-/** The distinct WO ids of the request lines, in id order. */
+/** The distinct WO ids of the request lines, in id order: the one source of the lock path, the completeness check, and the write validation. */
 const requestWorkOrderIds = (items: ReadonlyArray<{ allocations?: ReadonlyArray<{ work_order_id: number }> }>): number[] =>
     [...new Set(items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id)))].sort((a, b) => a - b);
 
@@ -1424,7 +1424,6 @@ async function syncMasterPrices(
 type DraftBody = {
     items: ReadonlyArray<{ item_id: string; unit_id: number; allocations?: ReadonlyArray<{ work_order_id: number; allocated_qty: number | string }> }>;
 };
-const allocationWorkOrderIds = (body: DraftBody): number[] => body.items.flatMap((item) => (item.allocations ?? []).map((allocation) => allocation.work_order_id));
 
 /** One allocation of the gate input: the line identity (item and unit), the WO, and the quantity in the item unit (A24). */
 type GateAllocation = { item_id: string | null; unit_id: number | null; work_order_id: number; allocated_qty: Prisma.Decimal };
@@ -1550,7 +1549,7 @@ export const createDraft = async (
         // First statement (BR18): keeps the supplier category reads of lockDraftResources stable.
         await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
         // Unit locks (shared, ascending) come before the supplier, RM, and WO row locks (flow.md → Concurrency).
-        const lockedUnits = await lockUnitsOfWorkOrderIds(tx, allocationWorkOrderIds(body));
+        const lockedUnits = await lockUnitsOfWorkOrderIds(tx, requestWorkOrderIds(body.items));
         const { itemsById, itemSuppliersByItemId, unitNamesById, lockedSupplier } =
             await lockDraftResources(tx, body, { slug: body.supplier_slug });
         if (lockedSupplier.deleted_at !== null) {
@@ -1561,7 +1560,7 @@ export const createDraft = async (
         assertPurchaseOrderPermission(actor, lockedSupplier, "write");
         // D14 order: supplier → RM → WO. The WOs come in id order before the candidate hook locks its WO again
         // (CODE be-s2 F1). A sent destination_warehouse_slug is deprecated and ignored (receipt flow BR7, plan N5).
-        const lockedWorkOrders = await lockWorkOrders(tx, [...new Set(allocationWorkOrderIds(body))], "ANY");
+        const lockedWorkOrders = await lockWorkOrders(tx, requestWorkOrderIds(body.items), "ANY");
         // A create has no stored allocation, so every allocation is a target of the gate.
         await assertAllocationStage(tx, lockedUnits, { request: requestAllocations(body), stored: [] }, body.items, { itemsById, lockedRows: lockedWorkOrders });
         await candidateHooks?.assert(tx);
@@ -1936,7 +1935,7 @@ export const replaceDraft = async (
             // closed state of their units (B3-R2-F3). The read has no lock; after the PO row lock the gate fails with 409
             // STALE_RM_WORK_ORDER when the draft holds a WO that this set does not cover.
             const storedWorkOrderIds = (await tx.pOWorkOrderAllocation.findMany({ where: { po_item: { po: { slug } } }, select: { work_order_id: true } })).map((row) => row.work_order_id);
-            const lockedUnits = await lockUnitsOfWorkOrderIds(tx, [...allocationWorkOrderIds(body), ...storedWorkOrderIds]);
+            const lockedUnits = await lockUnitsOfWorkOrderIds(tx, [...requestWorkOrderIds(body.items), ...storedWorkOrderIds]);
             const po = await lockPurchaseOrder(tx, slug);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             if (po.status !== "DRAFT")
@@ -1975,7 +1974,7 @@ export const replaceDraft = async (
             // BR12: old and new allocation WOs in one id-ordered lock, after the RM and warehouse locks and
             // before the candidate hook, which locks its chosen WO again (already held, so no new wait).
             // The hook first made a merge hold a higher WO before the lower ones (CODE be-s2 F1, D14).
-            const lockedWorkOrders = await lockAllocatedWorkOrders(tx, po.id, allocationWorkOrderIds(body));
+            const lockedWorkOrders = await lockAllocatedWorkOrders(tx, po.id, requestWorkOrderIds(body.items));
             await assertAllocationStage(tx, lockedUnits, { request: requestAllocations(body), stored: storedAllocations }, body.items, { itemsById, lockedRows: lockedWorkOrders });
             await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");

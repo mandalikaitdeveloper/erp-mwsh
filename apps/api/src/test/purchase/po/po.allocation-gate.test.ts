@@ -6,7 +6,6 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { approverRevoke } from "../../../modules/application/forecast/internal/sign-off/sign-off.approver.shared.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
-import * as gateShared from "../../../modules/application/forecast/internal/sign-off/recommendation-gate.shared.js";
 import { lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { createDraft, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
@@ -394,9 +393,10 @@ describe("T14: the allocation gate seam", () => {
     expect(await storedRows(draft.slug)).toEqual([[unitId, wo.id, 20]]);
   });
 
-  // B1-R2-F1 with B3-R3-F1: the completeness check of the locked set runs inside the gate, so a request WO that the row lock did
-  // not see is refused there (404 while it is still uncommitted) and never reaches the write, even when the hook commits it.
-  test("B1-R2-F1: replace: a WO of another item that is not visible at the row lock answers 404, is never collected for the write, and the draft keeps its rows", async () => {
+  // B1-R2-F1 with B3-R3-F1: the completeness check of the locked set runs inside the gate. A request WO that the row lock did not
+  // see, and that is still uncommitted at the check, answers 404 there: the call stops before the candidate hook (the hook counter
+  // stays 0) and the write never collects the WO. The holder commits only in `finally`, after the call has ended.
+  test("B1-R2-F1: replace: a WO of another item that is not visible at the row lock answers 404, stops before the hook, and the draft keeps its rows", async () => {
     const a = await approvedWorkOrder("TG12A");
     const itemB = await createItemRm("TG12B", "FP_LOCAL");
     await releaseUnitsOf([a.wo.id]);
@@ -404,31 +404,36 @@ describe("T14: the allocation gate seam", () => {
     const draft = await createDraft(draftBody(a.supplierSlug, a.rm, unitId, a.wo.id), system, undefined, EMAIL);
     const before = await storedRows(draft.slug);
     // The holder inserts an APPROVED WO of item B and keeps it uncommitted: the unit read, the row lock, and the gate do not see it.
-    // The candidate hook runs right after the gate and commits it, so the row is visible when the write collects the WO rows.
     let lateWorkOrderId = 0;
     const hold = await holdLock(async (tx) => {
       const late = await tx.rMWorkOrder.create({ data: { item_id: itemB.id, item_type: "RM", ...PERIOD, quantity: 100, status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), created_by: EMAIL } });
       lateWorkOrderId = late.id;
     });
-    const hooks = { assert: async () => { await hold.release(); }, afterWrite: async () => {} };
+    let hookCalls = 0;
+    const hooks = { assert: async () => { hookCalls += 1; }, afterWrite: async () => {} };
     const body = replaceOf(a.supplierSlug, a.rm.id, draft.version, [{ unitId, orderedQty: 60, allocations: [{ workOrderId: a.wo.id, qty: 30 }, { workOrderId: lateWorkOrderId, qty: 30 }] }]);
 
-    let outcome: string;
+    let outcome: { code: string; statusCode?: number };
     try {
-      outcome = await replaceDraft(draft.slug, body, system, hooks, EMAIL).then(() => "ok", (error: { code?: string }) => error.code ?? "error");
+      outcome = await replaceDraft(draft.slug, body, system, hooks, EMAIL).then(
+        () => ({ code: "ok", statusCode: 200 }),
+        (error: { code?: string; statusCode?: number }) => ({ code: error.code ?? "error", statusCode: error.statusCode }),
+      );
     } finally {
-      // The hook releases the holder in the tested order; a failure before the hook must not leave it open (B1-R3-F4).
       await hold.release();
     }
 
-    expect(outcome).toBe("NOT_FOUND");
+    expect(outcome).toEqual({ code: "NOT_FOUND", statusCode: 404 });
+    expect(hookCalls).toBe(0);
     expect(await storedRows(draft.slug)).toEqual(before);
     expect(await allocations(lateWorkOrderId)).toBe(0);
   });
 
   // B3-R3-F1: the completeness of the locked WO set is checked right after the item checks, before the stage gate and the
-  // closed-unit check. The spy commits the late WO right after the lock-set check, so the WO is visible when the next check
-  // reads, yet it was not in the locked rows. WO `second` is of a new-flow unit: the gate alone would answer
+  // closed-unit check. No spy and no production seam (T04): the holder locks WO `second` and inserts the late WO, both uncommitted.
+  // The replace blocks on the row lock of `second` (the SELECT ... FOR UPDATE of `lockAllocatedWorkOrders`). The holder then
+  // commits. That statement keeps the snapshot of its start, so it locks `second` but never sees the late WO, while the next
+  // statement (the completeness check) does. WO `second` is of a new-flow unit: the gate alone would answer
   // RECOMMENDATION_FLOW_UNIT for it, but the request holds a WO that the lock did not cover.
   test("B3-R3-F1: replace: a late-visible WO answers STALE_RM_WORK_ORDER even when another WO of the request gets a unit code", async () => {
     const a = await approvedWorkOrder("TG15A");
@@ -440,26 +445,24 @@ describe("T14: the allocation gate seam", () => {
     const before = await storedRows(draft.slug);
     let lateWorkOrderId = 0;
     const hold = await holdLock(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM rm_work_orders WHERE id = ${second.id} FOR UPDATE`;
       const late = await tx.rMWorkOrder.create({ data: { item_id: itemB.id, item_type: "RM", ...PERIOD, quantity: 100, status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), created_by: EMAIL } });
       lateWorkOrderId = late.id;
     });
-    const original = gateShared.assertLockedWorkOrderUnits;
-    const spy = spyOn(gateShared, "assertLockedWorkOrderUnits").mockImplementation(async (...args) => {
-      const result = await original(...args);
-      await hold.release();
-      return result;
-    });
     const body = replaceOf(a.supplierSlug, a.rm.id, draft.version, [{ unitId, orderedQty: 80, allocations: [{ workOrderId: a.wo.id, qty: 30 }, { workOrderId: second.id, qty: 20 }, { workOrderId: lateWorkOrderId, qty: 30 }] }]);
 
-    let outcome: string;
+    const running = replaceDraft(draft.slug, body, system, undefined, EMAIL).then(
+      () => ({ code: "ok", statusCode: 200 }),
+      (error: { code?: string; statusCode?: number }) => ({ code: error.code ?? "error", statusCode: error.statusCode }),
+    );
     try {
-      outcome = await replaceDraft(draft.slug, body, system, undefined, EMAIL).then(() => "ok", (error: { code?: string }) => error.code ?? "error");
+      await waitForLockWaiters(1);
     } finally {
-      spy.mockRestore();
       await hold.release();
     }
+    const outcome = await running;
 
-    expect(outcome).toBe("STALE_RM_WORK_ORDER");
+    expect(outcome).toEqual({ code: "STALE_RM_WORK_ORDER", statusCode: 409 });
     expect(await storedRows(draft.slug)).toEqual(before);
     expect(await allocations(lateWorkOrderId)).toBe(0);
   });
