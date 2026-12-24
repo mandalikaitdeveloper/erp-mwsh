@@ -237,11 +237,17 @@ export async function derivePurchaseOrderStatusFromDb(
     return loadPurchaseOrderCoverageStatus(tx, poId);
 }
 
+/**
+ * The sums of a split must add up to `cancel_qty` in the line unit. D9 (BR9): the empty split (no allocation entry and a
+ * manual part of 0) is valid only for a close, which derives its own split. A close with a non-empty split still adds up.
+ */
 export function assertCancellationDistribution(input: {
     itemCancelQty: Prisma.Decimal;
     allocationCancelQty: Prisma.Decimal;
     manualCancelQty: Prisma.Decimal;
+    isClose?: boolean;
 }): void {
+    if (input.isClose && input.allocationCancelQty.isZero() && input.manualCancelQty.isZero()) return;
     if (
         !input.itemCancelQty.equals(
             input.allocationCancelQty.plus(input.manualCancelQty),
@@ -459,6 +465,7 @@ export const lineItemIdentity = (
 });
 
 const addRatios = (a: Ratio, b: Ratio): Ratio => ({ n: a.n * b.d + b.n * a.d, d: a.d * b.d });
+const subtractRatios = (a: Ratio, b: Ratio): Ratio => ({ n: a.n * b.d - b.n * a.d, d: a.d * b.d });
 
 // BR15 (the item-unit quantity check) moved to `lib/item-unit-quantity.ts` (S4-2b N8); the PO callers import it from there.
 
@@ -471,6 +478,142 @@ export const orderedEqualsManualPlusAllocated = (
 ): boolean => {
     const allocated = parseRatio(allocatedQty.toFixed());
     return compareRatio(quantityInItemUnit(orderedQty, ratio), addRatios(quantityInItemUnit(manualQty, ratio), allocated)) === 0;
+};
+
+/** The whole cents of a non-negative exact value, rounded down (floor2 in cents). */
+const floorCents = (value: Ratio): bigint => (value.n * 100n) / value.d;
+
+/**
+ * D9 (BR5, BR14): the quantity in the PO line unit that a partial cancel can still take from one allocation. A closed
+ * allocation (stored `cancelled_qty` = `allocated_qty`) gives 0. Else max(0, floor2(allocated_qty × d / n) − cancelled_line_qty),
+ * in exact fraction math. A line without a ratio uses factor 1. Derived, never stored.
+ */
+export const deriveActiveLineQty = (
+    allocation: { allocated_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal; cancelled_line_qty: Prisma.Decimal },
+    ratio: RatioText | null,
+): Prisma.Decimal => {
+    const allocated = parseRatio(allocation.allocated_qty.toFixed());
+    if (compareRatio(parseRatio(allocation.cancelled_qty.toFixed()), allocated) >= 0) return new Prisma.Decimal(0);
+    // The inverse ratio d/n moves the item-unit quantity into the line unit.
+    const lineValue = ratio === null ? allocated : quantityInItemUnit(allocation.allocated_qty.toFixed(), { n: ratio.d, d: ratio.n });
+    const rest = floorCents(lineValue) - floorCents(parseRatio(allocation.cancelled_line_qty.toFixed()));
+    return rest > 0n ? new Prisma.Decimal(rest.toString()).div(100) : new Prisma.Decimal(0);
+};
+
+/** A non-negative exact value rounded half up to whole cents. */
+const halfUpCents = (value: Ratio): bigint => (value.n * 200n + value.d) / (2n * value.d);
+const centsToDecimal = (cents: bigint): Prisma.Decimal => new Prisma.Decimal(cents.toString()).div(100);
+/** A non-negative exact value rounded half up to 2 decimals (half_up2). */
+const halfUp2 = (value: Ratio): Prisma.Decimal => centsToDecimal(halfUpCents(value));
+
+/**
+ * D9 (BR2, BR3, BR4, BR14): the partial cancel of one allocation. `cancelQty` is in the PO line unit. It refuses a closed
+ * allocation (stored `cancelled_qty` = `allocated_qty`). It adds `cancelQty` to `cancelled_line_qty` and converts the new
+ * total exactly with the frozen line ratio (factor 1 without one). It refuses an exact total above `allocated_qty`; else
+ * it stores half_up2 of the exact total, or `allocated_qty` when the two are equal. The rounding never feeds the next cancel.
+ */
+export const applyPartialAllocationCancel = (
+    allocation: { allocated_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal; cancelled_line_qty: Prisma.Decimal },
+    cancelQty: Prisma.Decimal,
+    ratio: RatioText | null,
+    workOrderId: number,
+): { cancelledLineQty: Prisma.Decimal; cancelledQty: Prisma.Decimal } => {
+    const allocated = parseRatio(allocation.allocated_qty.toFixed());
+    if (compareRatio(parseRatio(allocation.cancelled_qty.toFixed()), allocated) >= 0) {
+        throw new ValidationError(`Alokasi Work Order ${workOrderId} sudah ditutup; tidak ada sisa untuk dibatalkan`);
+    }
+    const cancelledLineQty = allocation.cancelled_line_qty.plus(cancelQty);
+    const exact = ratio === null ? parseRatio(cancelledLineQty.toFixed()) : quantityInItemUnit(cancelledLineQty.toFixed(), ratio);
+    const bound = compareRatio(exact, allocated);
+    if (bound > 0) throw new ValidationError(`Pembatalan alokasi melebihi nilai alokasi Work Order ${workOrderId}`);
+    return { cancelledLineQty, cancelledQty: bound === 0 ? allocation.allocated_qty : halfUp2(exact) };
+};
+
+/**
+ * D9 (BR7, BR8, BR14, RA1, RB1; flow.md → Close storage rule): the split of a close, derived from the stored allocations.
+ * `allocations` come in the stable order (`created_at`, then `id`). `closeQty` is the whole `open_qty` of the line, in the
+ * line unit. A closed allocation (stored `cancelled_qty` = `allocated_qty`) is never in the walk. The allocation part is
+ * `P = min(closeQty, half_up2(Σ e))` with `e` the exact line remainder of each open allocation. The walk closes each
+ * allocation whose `e` fits the part left; the next one is partly filled and the walk stops. The partly filled one gets
+ * its fill rounded DOWN to 2 decimals, so its exact converted total stays at or below `allocated_qty`. The cents left go to
+ * the closed allocations, largest fractional part first, ties in the stable order. The shares add up to `P`.
+ * The manual part of the close is `closeQty − P`. Only the allocations that change are returned.
+ */
+export const planCloseAllocationSplit = <T extends { work_order_id: number; allocated_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal; cancelled_line_qty: Prisma.Decimal }>(
+    allocations: readonly T[],
+    closeQty: Prisma.Decimal,
+    ratio: RatioText | null,
+): { allocations: Array<{ allocation: T; cancelledLineQty: Prisma.Decimal; cancelledQty: Prisma.Decimal }>; manualQty: Prisma.Decimal } => {
+    // The inverse ratio d/n moves an item-unit quantity into the line unit.
+    const toLineUnit = (quantity: Prisma.Decimal): Ratio =>
+        ratio === null ? parseRatio(quantity.toFixed()) : quantityInItemUnit(quantity.toFixed(), { n: ratio.d, d: ratio.n });
+    const open = allocations.flatMap((allocation) => {
+        if (compareRatio(parseRatio(allocation.cancelled_qty.toFixed()), parseRatio(allocation.allocated_qty.toFixed())) >= 0) return [];
+        const exact = subtractRatios(toLineUnit(allocation.allocated_qty), parseRatio(allocation.cancelled_line_qty.toFixed()));
+        return exact.n > 0n ? [{ allocation, exact }] : [];
+    });
+    const closeCents = floorCents(parseRatio(closeQty.toFixed()));
+    const totalCents = halfUpCents(open.reduce<Ratio>((sum, entry) => addRatios(sum, entry.exact), { n: 0n, d: 1n }));
+    const partCents = closeCents < totalCents ? closeCents : totalCents;
+
+    let left: Ratio = { n: partCents, d: 100n };
+    const closed: typeof open = [];
+    let partial: { allocation: T; fill: Ratio } | null = null;
+    for (const entry of open) {
+        if (left.n === 0n) break;
+        if (compareRatio(entry.exact, left) <= 0) {
+            closed.push(entry);
+            left = subtractRatios(left, entry.exact);
+        } else {
+            partial = { allocation: entry.allocation, fill: left };
+            break;
+        }
+    }
+
+    const partialCents = partial === null ? 0n : floorCents(partial.fill);
+    const floors = closed.map((entry) => floorCents(entry.exact));
+    const extraCents = partCents - partialCents - floors.reduce((sum, cents) => sum + cents, 0n);
+    // The proof of flow.md (condition 2) keeps `extraCents` between 0 and the number of closed allocations.
+    if (extraCents < 0n || extraCents > BigInt(closed.length)) throw new ValidationError("Pembatalan sisa tidak dapat dibagi ke alokasi Work Order");
+    const byFraction = closed
+        .map((entry, index) => ({ index, fraction: subtractRatios(entry.exact, { n: floors[index]!, d: 100n }) }))
+        .sort((a, b) => compareRatio(b.fraction, a.fraction) || a.index - b.index);
+    const extra = new Set(byFraction.slice(0, Number(extraCents)).map((entry) => entry.index));
+
+    const planned = closed.map((entry, index) => ({
+        allocation: entry.allocation,
+        cancelledLineQty: entry.allocation.cancelled_line_qty.plus(centsToDecimal(floors[index]! + (extra.has(index) ? 1n : 0n))),
+        cancelledQty: entry.allocation.allocated_qty,
+    }));
+    if (partial !== null && partialCents > 0n) {
+        const next = applyPartialAllocationCancel(partial.allocation, centsToDecimal(partialCents), ratio, partial.allocation.work_order_id);
+        planned.push({ allocation: partial.allocation, ...next });
+    }
+    return { allocations: planned, manualQty: closeQty.minus(centsToDecimal(partCents)) };
+};
+
+/**
+ * D9 (BR6, PY3, Q-R23b): the manual part that a line still holds, in the PO line unit:
+ * `manual_qty − (cancelled_qty − Σ cancelled_line_qty)`. A negative manual part (old data) counts as 0.
+ */
+export const manualCancelCapacity = (
+    line: { manual_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal },
+    cancelledLineTotal: Prisma.Decimal,
+): Prisma.Decimal => Prisma.Decimal.max(line.manual_qty.minus(line.cancelled_qty.minus(cancelledLineTotal)), new Prisma.Decimal(0));
+
+/**
+ * D9 (BR6, PY3): refuses (422) a partial cancel whose `manual_cancel_qty` is above the manual part that the line still
+ * holds (`manualCancelCapacity`). The cancel calls it before any write; the golden fixtures call the same function.
+ */
+export const assertManualCancelWithinCapacity = (
+    line: { manual_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal },
+    cancelledLineTotal: Prisma.Decimal,
+    manualCancelQty: Prisma.Decimal,
+    itemSlug: string,
+): void => {
+    if (manualCancelQty.greaterThan(manualCancelCapacity(line, cancelledLineTotal))) {
+        throw new ValidationError(`Qty pembatalan manual melebihi sisa manual untuk item ${itemSlug}`);
+    }
 };
 
 // Amounts are estimates until approval locks the rate.
@@ -762,6 +905,9 @@ export type LockedPurchaseOrderItemRow = {
     manual_qty: Prisma.Decimal;
     manual_reason: string | null;
     unit_price: Prisma.Decimal;
+    // D9 (P1-R1-F4): the frozen line ratio (item unit per line unit); null on an old `rm_id` row.
+    item_unit_ratio_n: Prisma.Decimal | null;
+    item_unit_ratio_d: Prisma.Decimal | null;
 };
 
 const PURCHASE_ORDER_COLUMNS = `
@@ -839,7 +985,8 @@ export async function lockAllocatedWorkOrders(
 }
 
 const PURCHASE_ORDER_ITEM_COLUMNS = `
-    id, slug, po_id, rm_id, item_id, unit_id, ordered_qty, cancelled_qty, manual_qty, manual_reason, unit_price
+    id, slug, po_id, rm_id, item_id, unit_id, ordered_qty, cancelled_qty, manual_qty, manual_reason, unit_price,
+    item_unit_ratio_n, item_unit_ratio_d
 `;
 
 export async function lockPurchaseOrderItems(
