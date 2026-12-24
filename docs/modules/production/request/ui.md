@@ -82,14 +82,14 @@ Nomor | Produk | Jenis | Jumlah | Tanggal Produksi | Gudang | Bahan | Catatan | 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Sidebar item "Permintaan Produksi" | Badge with the count of the first tab. No badge at 0, while it loads, or after a failure | open → the list; `GET` count (ARC) | `…:read` | AC50 |
-| Tab "Perlu Tindakan Saya (n)" | Requests and new quantities that the user may accept. Returned requests, returned new quantities, and requests "Lewat jadwal" that the user created | `GET` list (ARC) | `…:read` | AC43, AC45, AC50 |
+| Tab "Perlu Tindakan Saya (n)" | Requests and new quantities that the user may accept. Returned requests, returned new quantities, and requests "Lewat jadwal" that the user created. P3 adds its own rows (P3 BR43) | `GET` list (ARC) | `…:read` | AC43, AC45, AC50 |
 | Tab "Semua (n)" | All requests of the user's Warehouses | `GET` list (ARC) | `…:read` | AC49 |
 | "Buat Permintaan" | – | open → `/production/request/new` | `…:write` (hidden otherwise) | AC1 |
 | Table row | Number (first, bold), FG SKU and name, type, quantity, production date, GP name, material status, note or "—", status pill | open → the document | `…:read` | AC12, AC49 |
 | Column "Bahan" | "Bahan kurang", "Perlu dari gudang lain", or "Cukup" | – | `…:read` | AC22, AC49 |
 | Marks below the status | "Lewat jadwal", "Perubahan jumlah menunggu: 191", "Perubahan jumlah dikembalikan" | – | `…:read` | AC39, AC43, AC45 |
 | Search | Number, FG SKU, FG name | filter → `GET` list (ARC) | `…:read` | AC49 |
-| "Status", "Jenis", "Gudang" | The 4 statuses; the 3 types; the user's STANDARD Warehouses | filter → `GET` list (ARC) | `…:read` | AC49 |
+| "Status", "Jenis", "Gudang" | The 4 statuses, and the 4 of P3; the 3 types; the user's STANDARD Warehouses | filter → `GET` list (ARC) | `…:read` | AC49 |
 | "Tanggal Produksi" | First and last date | filter → `GET` list (ARC) | `…:read` | AC49 |
 | "Bahan" | "Semua", "Bahan kurang" | filter → `GET` list (ARC) | `…:read` | AC49 |
 | Pager | page, page size, total | change page → `GET` list (ARC) | `…:read` | AC49 |
@@ -198,7 +198,7 @@ Kembalikan @muted | Terima @primary
 | Material table, before the acceptance | The columns of the new page | – | `…:read` | AC21, AC22, AC24, AC25, AC58 |
 | Material table, after the acceptance | SKU, name, Kebutuhan, Dipesan (reserved), Kekurangan, stock at the marked Warehouse, status | – | `…:read` | AC21, AC26, AC28, AC31, AC33, AC34, AC41, AC47, AC60, AC61, AC64, AC65, AC68 |
 | "Bisa dibuat sekarang: n dari m" | Pieces that the Jatah GP covers, and the quantity | – | `…:read` | AC23, AC47 |
-| Text after a loss | "Sebagian stok dialihkan ke PP-202612-00002 (22 Des)." After an opname: "Stok berkurang setelah opname SO-202612-00001." After a return of oil: "Bibit dikembalikan ke Gudang Manukan (KB-202612-00001)." Shows above the table while the request has a Kekurangan from that loss. The number of a request opens it. The other numbers are plain text | open → that request | `…:read` | AC47, AC59, AC67 |
+| Text after a loss | "Sebagian stok dialihkan ke PP-202612-00002 (22 Des)." After an opname: "Stok berkurang setelah opname SO-202612-00001." After a return of oil: "Bibit dikembalikan ke Gudang Manukan (KB-202612-00001)." After a production that used more than it reserved (P3 BR22): the first text. Shows above the table while the request has a Kekurangan from that loss. The number of a request opens it. The other numbers are plain text | open → that request | `…:read` | AC47, AC59, AC67 |
 | "Riwayat" | Each event with time, user, old and new value, and reason. A loss of stock names the item, the quantity, and the cause: the other request, the return, the opname, or the new date | – | `…:read` | AC47, AC56, AC59, AC66, AC67 |
 | "Ubah" | – | open → the edit page | `…:write` | AC36 |
 | "Terima" | Version, the lines that the acceptor saw, idempotency key | `ConfirmDialog` "Terima" → accept (ARC) | `…:accept`, not a creator or an editor of the request | AC26, AC29, AC32, AC46, AC59 |
@@ -222,7 +222,7 @@ Kembalikan @muted | Terima @primary
 | Diterima, new quantity returned | no | no | yes | yes | no | yes | yes |
 | Dibatalkan | no | no | no | no | no | no | no |
 
-P3 ends "Pindah Tanggal", "Ubah Jumlah", and "Batalkan Permintaan" at the start of production.
+The start of production ends "Pindah Tanggal", "Ubah Jumlah", and "Batalkan Permintaan". The actions "Mulai Produksi" and "Ganti Bahan", and the actions of each later status, stand in the `ui.md` of P3 (`feature/production-result`, `docs/modules/production/result/ui.md`).
 
 ### Confirmation "Terima"
 
@@ -323,7 +323,7 @@ A maker and an acceptor also hold the read key. A user who holds several keys ge
 |---|---|---|
 | `view` | `my_tasks`, `schedule` | empty (Semua) |
 | `search` | text | empty |
-| `status` | one of the 4 statuses | empty (Semua) |
+| `status` | one of the 4 statuses, or of the 4 of P3 | empty (Semua) |
 | `type` | one of the 3 types | empty (Semua) |
 | `location` | slug of a Warehouse | empty (Semua) |
 | `date_from`, `date_to` | date | empty |
