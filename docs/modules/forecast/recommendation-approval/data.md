@@ -232,7 +232,9 @@ Production data stays. No reset (see the memory rule "production DB never reset"
 1. **Migration A, enums only:** `ALTER TYPE "RecommendationSignOffEndReason" ADD VALUE` for the three new values,
    and `ALTER TYPE "RMWorkOrderChangeType" ADD VALUE 'PRIORITY_UPDATED'`. Own file: PostgreSQL cannot use a new
    enum value in the transaction that adds it.
-2. **Migration B, the rest, in one transaction:**
+2. **Migration B, the rest, in one explicit transaction:** the file starts with `BEGIN` and ends with `COMMIT`, because
+   `migrate deploy` runs the statements of a migration file one by one and adds no transaction of its own. A failed
+   statement then rolls back every change of B. Migration A stays its own file (plan review r29, P1-R29-F3).
    1. `CREATE TYPE "RMWorkOrderPriority"`, then `ADD COLUMN priority ... NOT NULL DEFAULT 'NON_PRIORITY'` and the index.
    2. `CREATE SEQUENCE`, `ADD COLUMN seq`, fill the old rows in the order of `signed_at, id`, then `SET NOT NULL`, the
       default `nextval`, and the unique index. `ADD COLUMN end_note`, `is_empty_confirmation`, `maker_sign_off_id`, the
