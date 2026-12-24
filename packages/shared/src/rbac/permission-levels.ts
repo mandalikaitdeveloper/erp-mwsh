@@ -98,6 +98,8 @@ export const PERMISSION_LEVELS = {
   "forecast:rm:horizon-settings": "full",
   "forecast:rm:anchor-groups": "full",
   "forecast:rm:buffer": "full",
+  "forecast:rm:submit": "manage",
+  "forecast:rm:approve": "full",
   "production:recipe:read": "view",
   "production:recipe:write": "manage",
   "prodev:read": "view",

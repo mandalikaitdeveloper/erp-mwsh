@@ -8,6 +8,7 @@ import {
   ForecastStatusEnumSchema,
   ForecastTrendEnumSchema,
   ITEM_TYPE,
+  RM_WORK_ORDER_PRIORITY,
   RMWorkOrderStatus,
   SupplierCurrency,
 } from "../../enums.js";
@@ -61,6 +62,8 @@ export const QueryForecastRmFieldsSchema = z.object({
   is_others: zQueryBool.optional(),
   // Recommendation Sementara: FG needs without Safety Stock Toko and Gudang, with the Top 6 safety boost.
   temporary_view: zQueryBool.optional(),
+  // recommendation-approval (BR2, AC3): the rows whose WO of the read month has this Priority; applied before the page.
+  priority: z.enum(RM_WORK_ORDER_PRIORITY).optional(),
   ...RmPlanningQueryFields,
 });
 export type QueryForecastRmFieldsDTO = z.infer<typeof QueryForecastRmFieldsSchema>;
@@ -185,6 +188,10 @@ export const ResponseForecastRmSchema = z.object({
   note: ResponseRmNoteSchema.nullable().optional(),
   // Additive (issuance-mode BR15): true for an Others RM, which no run computes and the planner edits by hand.
   is_others: z.boolean().optional(),
+  // Additive (recommendation-approval BR2, BR16, R22): the Priority of the row's WO (null = no WO), and true when any
+  // allocation row of the WO exists, also a fully cancelled one.
+  work_order_priority: z.enum(RM_WORK_ORDER_PRIORITY).nullable().optional(),
+  has_allocation: z.boolean().optional(),
 });
 export type ResponseForecastRmDTO = z.infer<typeof ResponseForecastRmSchema>;
 

@@ -4,6 +4,7 @@ import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
 import { PurchaseOrderStatus, RMWorkOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
 import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
+import { RECOMMENDATION_FLOW } from "../../../forecast/recommendation/recommendation.schema.js";
 import { PurchaseItemRefSchema, PurchaseUnitRefSchema, purchaseItemLineFields } from "../item-options.schema.js";
 
 export const QueryPurchaseRmCandidateSchema = z.object({
@@ -55,6 +56,10 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   work_order_source: ResponsePurchaseRmCandidateWorkOrderSourceSchema.optional(),
   // Additive: Work Order quantity not yet allocated to a non-cancelled PO; the most add-to-draft accepts.
   remaining_qty: z.number().nonnegative().optional(),
+  // Additive (recommendation-approval A19, PF7): the sum of (allocated − cancelled) of the WO in the item unit, and the
+  // flow of the WO's unit. The screen keeps the old row actions only for LEGACY.
+  allocated_qty: z.number().nonnegative().optional(),
+  work_order_flow: z.enum(RECOMMENDATION_FLOW).optional(),
   // Additive: an active PO of this month already holds this RM (BR-1, one Work Order PO per RM per month).
   // Add the rest to that PO instead of a new draft. Null when none.
   // slug and supplier_slug are null when the actor cannot read that PO's purchase category.
@@ -94,7 +99,11 @@ export const RequestPurchaseRmCandidateBulkApproveSchema = z.object({
 }).strict();
 export type RequestPurchaseRmCandidateBulkApproveDTO = z.input<typeof RequestPurchaseRmCandidateBulkApproveSchema>;
 // Per-row failure codes, in the order the service checks them (api.md → Bulk contract).
-export const PurchaseRmCandidateBulkApproveCode = ["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL"] as const;
+// recommendation-approval (BR21, BR27): a WO of a new-flow unit or of a finished legacy unit fails after the WO lookup.
+export const PurchaseRmCandidateBulkApproveCode = [
+  "NOT_FOUND", "RECOMMENDATION_FLOW_UNIT", "RECOMMENDATION_LEGACY_CLOSED",
+  "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL",
+] as const;
 export const PurchaseRmCandidateBulkApproveCodeEnumSchema = z.enum(PurchaseRmCandidateBulkApproveCode);
 export type PurchaseRmCandidateBulkApproveCodeEnumDTO =z.infer<typeof PurchaseRmCandidateBulkApproveCodeEnumSchema>;
 const BulkApproveResultSchema = z.discriminatedUnion("status", [

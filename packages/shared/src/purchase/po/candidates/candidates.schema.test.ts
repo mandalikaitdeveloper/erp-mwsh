@@ -117,6 +117,26 @@ describe("canonical purchase RM candidate contract", () => {
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, work_order_released: false }).work_order_released).toBe(false);
   });
 
+  test("bucket allocated_qty and work_order_flow are optional and kept with their values (recommendation-approval A19, PF7)", () => {
+    const row = {
+      ...ITEM_FIELDS,
+      month: 9, year: 2026, approved_qty: 10,
+      work_order_id: 1, work_order_version: 1,
+      work_order_status: "APPROVED", work_order_quantity: 10, work_order_released: true, correction: null,
+      supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+      unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
+    };
+    const parsed = ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, allocated_qty: 4, work_order_flow: "RECOMMENDATION" });
+    expect(parsed.allocated_qty).toBe(4);
+    expect(parsed.work_order_flow).toBe("RECOMMENDATION");
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, allocated_qty: 0, work_order_flow: "LEGACY" }).allocated_qty).toBe(0);
+    const old = ResponsePurchaseRmCandidateBucketSchema.parse(row);
+    expect(old).not.toHaveProperty("allocated_qty");
+    expect(old).not.toHaveProperty("work_order_flow");
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_flow: "NEW" }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, allocated_qty: -1 }).success).toBe(false);
+  });
+
   test("bucket remaining_qty is optional and nonnegative (audit #5, #6)", () => {
     const row = {
       ...ITEM_FIELDS,
@@ -376,10 +396,14 @@ describe("wo-single-approval: bulk WO approve (BR2, AB2)", () => {
   });
 
   test("code enum holds the api.md codes in check order, SELF_APPROVAL last (N9, BR25)", () => {
+    // recommendation-approval BR21, BR27: the unit flow check runs after the WO lookup, before the WO checks.
     expect(PurchaseRmCandidateBulkApproveCode).toEqual([
-      "NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL",
+      "NOT_FOUND", "RECOMMENDATION_FLOW_UNIT", "RECOMMENDATION_LEGACY_CLOSED",
+      "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL",
     ]);
     expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("RECOMMENDATION_NOT_SUBMITTED").success).toBe(true);
+    expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("RECOMMENDATION_FLOW_UNIT").success).toBe(true);
+    expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("RECOMMENDATION_LEGACY_CLOSED").success).toBe(true);
     expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("CONFLICT").success).toBe(false);
   });
 

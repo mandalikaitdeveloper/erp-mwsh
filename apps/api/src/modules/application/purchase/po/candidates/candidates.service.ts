@@ -147,6 +147,8 @@ const BULK_APPROVE_MESSAGES: Record<PurchaseRmCandidateBulkApproveCodeEnumDTO, s
   NOT_DRAFT: "Work Order harus DRAFT untuk di-approve",
   RECOMMENDATION_NOT_SUBMITTED: "Rekomendasi belum diajukan pembuat",
   SELF_APPROVAL: "Work Order Prodev tidak boleh disetujui oleh pembuat atau pengubah terakhirnya",
+  RECOMMENDATION_FLOW_UNIT: "Work Order ini disetujui lewat approval Rekomendasi, bukan approve per baris",
+  RECOMMENDATION_LEGACY_CLOSED: "Unit Rekomendasi lama sudah selesai teralokasi. Work Order tidak bisa di-approve",
 };
 type LockedWorkOrderRow = {
   id: number; item_id: string; item_type: ItemType; month: number; year: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED";

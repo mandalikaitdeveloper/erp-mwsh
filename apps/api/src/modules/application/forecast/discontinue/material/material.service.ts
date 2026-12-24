@@ -346,6 +346,8 @@ const REPORT_COLUMNS: Record<ReportColumn, { label: string; cell: (row: Material
     recommendation: { label: "Rekomendasi", cell: (row) => row.recommendation },
     work_order_status: { label: "Status Work Order", cell: (row) => row.work_order?.status ?? null },
     work_order_quantity: { label: "Kuantitas Work Order", cell: (row) => row.work_order?.quantity ?? null },
+    // recommendation-approval BR2: the list read has no Priority value before T29, so the cell stays empty.
+    work_order_priority: { label: "Priority", cell: () => null },
     note: { label: "Catatan", cell: (row) => row.note?.text ?? null },
 };
 
