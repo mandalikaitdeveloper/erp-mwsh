@@ -221,3 +221,7 @@ The Kosongkan Sampah confirm and result text, and the Hapus Permanen error, chan
 ## F2 delta (step "Resep" in the FG Builder, 2026-12-07)
 
 Designed in [production/recipe/ui.md → F2 delta](../production/recipe/ui.md) (README BR27, BR49–BR55). Status: implemented ([plan](../../plans/2026-12-07-item-fg-builder-recipe.md)). The FG Builder gets the step "Resep" after "Detail" for a user with `production:recipe:write`, with existing components and new RM rows ("Tambah Bahan Baru", needs `item:rm:write`), and a section "Resep" in Tinjau.
+
+## P0b delta (untracked RM item, 2026-12-22)
+
+The RM list and the RM form get the flag "Tidak dilacak stok". Rules: recipe [README](../production/recipe/README.md) BR68–BR72 and BR75–BR77. Elements, texts, and the permission matrix: recipe [ui.md](../production/recipe/ui.md) → P0b delta.

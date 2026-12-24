@@ -2,7 +2,7 @@
 
 # Production — Resep (BOM) on items
 
-Status: F2 (S3a-2, the step "Resep" in the item FG Builder) implemented, QA pending ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)), on `feature/item-fg-builder-recipe` (2026-12-07). F1 (unit on recipe lines) merged to `staging` (PR #797, 2026-12-07); earlier text: F1 implemented, QA pending ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) on `feature/item-recipe-line-unit` (2026-12-07). S3a-1 implemented on the branch, QA pending (2026-11-30); S3a-2 planned; slice S3a of the item master, split in two (see Slices). S3a-1 is on branch `feature/item-recipe`. S3a-2 gets its own branch after S3a-1 merges to `staging`.
+Status: P0b (recipe data for production) Ready, 2026-12-22, on `feature/production-recipe-data`: requirements and `ui.md` only, no design and no code. F2 (S3a-2, the step "Resep" in the item FG Builder) implemented, QA pending ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)), on `feature/item-fg-builder-recipe` (2026-12-07). F1 (unit on recipe lines) merged to `staging` (PR #797, 2026-12-07); earlier text: F1 implemented, QA pending ([plan](../../../plans/2026-12-07-item-recipe-line-unit.md)) on `feature/item-recipe-line-unit` (2026-12-07). S3a-1 implemented on the branch, QA pending (2026-11-30); S3a-2 planned; slice S3a of the item master, split in two (see Slices). S3a-1 is on branch `feature/item-recipe`. S3a-2 gets its own branch after S3a-1 merges to `staging`.
 Owner modules: backend `apps/api/src/modules/application/production/` (new, the first module of the domain), contract `packages/shared/src/production/` (new), frontend `apps/web/src/features/production/` (new). The FG Builder step lives in the item feature, `apps/web/src/features/item/`.
 Base screen: `/production/recipe` (sidebar group "Produksi" → "Resep (BOM)")
 Parent: [item module README](../../item/README.md) (BR1–BR27, Target T1–T7). Slice list: [slices-todo.md](../../item/slices-todo.md) → S3a
@@ -26,6 +26,7 @@ The user split S3a in two at the Ready stop (2026-11-30, "Pisah S3a-1 dan S3a-2"
 | S3a-1 | `feature/item-recipe`, this PR into `staging` | Module `production`; the recipe and its rules; the screens (list, detail, quick edit sheet, component detail); import, export, and print; the keys and the grant; the menu; the block on turning "Rencanakan Pembelian" off on every item write path (BR30); the choice to delete the recipe when the FG item moves to Trash (BR36) | BR1–BR26, BR28–BR36; AC1–AC44, AC46–AC53, AC56–AC70, AC73, AC74, AC76–AC85; AB1–AB12, AB14–AB16, AB18, AB19 |
 | S3a-2 | `feature/item-fg-builder-recipe` (F2, 2026-12-07); needs S3a-1 | The step "Resep" in the item FG Builder, with inline new RM items and the atomic save (BR27). ARC question 1 (atomic save across features) belongs here | BR27; AC45, AC54, AC55, AC71, AC72, AC75; AB13, AB17; F2: BR49–BR55, AC108–AC119, AB24–AB27 |
 | F1 | `feature/item-recipe-line-unit`, its own PR into `staging` (2026-12-07) | Foundation F1 of the item slices: a unit on each recipe line, picked from the component's unit conversion; screen, import, export, and print; guards in the conversion edit and the item edit | BR37–BR48; AC86–AC107; AB20–AB23 |
+| P0b | `feature/production-recipe-data`, from `staging` (2026-12-22) | Recipe data that production needs: overfill per FG size, alternate components, and RM items without a stock record | BR56–BR77; AC120–AC145; AB28–AB33 |
 
 Order: S3a-1 first. S3a-1 has a complete recipe screen, so PPIC can create and edit recipes without the Builder step. S3a-2 adds the shortcut inside the FG Builder.
 
@@ -46,7 +47,7 @@ Order: S3a-1 first. S3a-1 has a complete recipe screen, so PPIC can create and e
   - Work orders, production orders, and every other production feature. S3a holds the BOM only.
   - Item stock, RM Recommendation on items (S3b), PO and QC on items (S4), Prodev on items (S9).
   - Real values for forecast, safety stock, opening FG stock, and RM stock on the recipe screen. They come when Forecast FG (S8) and stock (S7) move to items. Until then the screen shows "belum tersedia", and it reads no old table and no SKU bridge (BR28, user, 2026-11-30).
-  - Versioning, effective dates, scrap or yield, a unit per line (F1 adds it later: BR37), alternate BOM, and phantom BOM. The current recipe has none of them, and the user chose reuse. The Practice lines below show that other ERP products have them.
+  - Versioning, effective dates, scrap or yield, a unit per line (F1 adds it later: BR37), alternate BOM, and phantom BOM. The current recipe has none of them, and the user chose reuse. P0b adds alternate components (BR60); the other parts stay non-goals. The Practice lines below show that other ERP products have them.
   - A copy job or script from the current recipe. The user moves the data by CSV.
   - The two endpoints `GET /export/csv` and `GET /export/print` of the current recipe. No screen calls them (dead code, reported in the recipe-discontinue README).
   - The Prodev OPEN guard of the current recipe. It reads `finish_goods`, and items are not Prodev members (Codebase findings).
@@ -88,6 +89,22 @@ Foundation part F2 of [slices-todo → Principle and order](../../item/slices-to
   - A recipe delete from the Builder. The recipe screen and the Trash choice (BR36) delete a recipe (BR50).
   - The old FG Builder (`inventory/fg/builder`) and the old recipe.
 - **Affected modules and data.** Changed: the item FG Builder (web `features/item/fg/builder/`), the FG item create and edit (`POST /item/fg`, `PUT /item/fg/:id`), and the `@erp/shared` item request. Written in one transaction: `items` (the FG item and new RM items), `item_categories` and `units` (created on the fly as today), `production_recipes`, `production_recipe_lines`. No new table and no migration are expected; ARC confirms at design.
+
+### P0b — Recipe data for production (discovery 2026-12-22)
+
+Slice P0b of the Production roadmap. It changes this module in place. In the business rules, "proposed" is a default that the SA accepted at the Ready stop.
+
+- **Problem.** The item recipe cannot give production a correct list of materials. It has no overfill. It cannot hold two ways to make the same FG. It cannot say that a material has no stock record.
+- **Who has it.** Admin Produksi and Gudang Produksi, when P1 calculates materials. PPIC and planners, because RM Recommendation reads the same recipe.
+- **Outcome.** One recipe gives the correct need to production and to planning.
+- **Success signal.** For the FG items on the DAY 1 sheet of 21 December, the ERP calculates the same oil need as the sheet. For 2 ml vials it calculates one bottle per vial, where the sheet shows three.
+- **Non-goals.**
+  - The production request, its stock check, and its reservation (P1).
+  - The choice of an alternate for one request (P1).
+  - Recipe versions and effective dates.
+  - Cartons (P6).
+  - Scrap and reject percentages. Production records the reject (P3).
+- **Affected modules.** `production/recipe`, `item` (RM flag), `forecast/rm-items`, `forecast/discontinue-items`, `prodev/items`.
 
 ## Codebase findings
 
@@ -245,6 +262,83 @@ Discovery on `feature/item-fg-builder-recipe` (from `origin/staging` 452a5f658, 
 - Practice (legacy FG Builder): steps Produk → Resep → Bahan Baku → Forecast → Review; the recipe step shows only when the editor turns the recipe on. The choice "Buat Material Baru" shows only with `inventory:rm:write` (`apps/web/src/features/inventory/fg/builder/components/recipe-item-row.tsx:27-28`; `use.fg-builder.ts:20-27`).
 - Practice (SAP Fiori wizard, "Wizard Floorplan"): each step holds one topic; an optional step stays in the sequence and may be left empty; the last step is a read-only summary with an edit link per section. Source: https://experience.sap.com/fiori-design-web/wizard/ (the item Builder already follows it, item ui.md → FG Builder).
 
+### P0b findings (2026-12-22)
+
+Read on `staging` at `3460ef1`.
+
+- Exists: need = demand × quantity × FG size when "Hitung per ukuran" is on (recipe BR8).
+- Exists: a line with the flag off is an absolute quantity per FG (BR3). Two lines of one component are allowed (BR35).
+- Exists: RM Recommendation reads every recipe line of an ACTIVE FG item (`forecast/rm-items/README.md:161`) and subtracts live stock (`:165`).
+- Exists: Forecast Discontinue and Prodev also read the recipe lines (`forecast/discontinue-items/README.md:115`, `prodev/items/README.md:129`).
+- Exists: `FinishGoodSize` holds only an integer size (`schema.prisma:468-475`). No permission key for sizes exists.
+- Exists: a planner can hide an item from RM Recommendation, for one month at a time (`RMPlanningVisibility`, `schema.prisma:3009-3023`).
+- Exists: an alternate BOM is a non-goal of the recipe module (`production/recipe/README.md:49`). P0b reverses that for components.
+- Not found: overfill, an alternate component, or a "not stock-tracked" flag.
+- Practice: SAP groups alternative items and gives each a priority and a usage probability. A main item at 100 and alternates at 0 keep the alternates out of planning. ([Alternative Items](https://help.sap.com/saphelp_46c/helpdata/en/f4/7d2b9344af11d182b40000e829fbfe/content.htm), [Alternative Items in BOM Explosion](https://help.sap.com/saphelp_46C/helpdata/EN/f4/7d2ba044af11d182b40000e829fbfe/content.htm); search summary)
+- Practice: ERPNext lets a Work Order replace a component with an alternative item, one item for one item. ([Item Alternative](https://docs.frappe.io/erpnext/item-alternative); search summary)
+- Practice: Odoo has a "Track Inventory" setting on a product. Without it, the product has no stock record. ([Bill of materials](https://www.odoo.com/documentation/18.0/applications/inventory_and_mrp/manufacturing/basic_setup/bill_configuration.html); search summary)
+- Practice: Indonesian rules on packaged goods limit how far the content can be below the label. The limit for perfume was not found, so no rule here depends on it. ([Permendag 24/2024](https://peraturan.go.id/filespengundangan/permendag-no-24-tahun-2024.pdf); search summary)
+
+#### Workbook findings
+
+Read on 22 December from "DECEMBER 2026": 207 products and 1,350 BOM lines.
+
+- **Overfill** depends only on the size. The 11 exception SKUs in the formulas are in no December recipe, so the two lists that disagree have no effect.
+- **Overfill effect:** 825,402 ml of oil with overfill and 818,218 ml without it, for the new output of December. That is 0.9%.
+- **Overfill of 10 ml and 2 ml is in doubt:** the DAY sheets of 17–21 December record the oil issued for eight 10 ml orders. Each one is exactly quantity × ratio × 10 ml, without the 0.5 ml. Two 2 ml orders took more than planned: 1,575 ml against 1,120, and 250 against 100. The production team confirms both values (BR57).
+- **Marked alternates:** 25 vial recipes have a branded bottle and marked alternates (plain bottle or generic bottle, plus a trans sticker).
+- **Atomizers:** A10M-ONL and A10M-CHA list two atomizers. The production team confirmed that they are alternates: the engraved atomizer, or A10M-BL with a trans sticker. A10M-HOL-EX changes from A10M-LP to its engraved atomizer. A10M-UNS uses only A10M-R1955C.
+- **Vial stickers:** each plain bottle needs its own sticker. The local bottle GB-2L needs the full text. The import bottle has "Mandalika" on it and needs only the variant name. The sheet has one sticker SKU per variant, and December used it with GB-2L. GB-2 is probably the import bottle; the production team confirms it. The merged list leaves GB-2 out until its sticker has a SKU.
+- **Rework:** the TOTAL column of `PRODUCTION OUTPUT` adds rework to new output. December has 37,409 new units and 4,467 reworked units. The counts in this section use new units only.
+- **Inactive lines:** `_INACTIVE_BOM` listed old components, mostly of the 110 ml recipes. The December BOM no longer has them, but the ERP recipes still do. They are a different thing from the "TIDAK BERSIFAT PERMANENT" lines.
+- **Hampers:** the second pair of liquid lines is absolute. For HAM120E-MRF, 4.65 + 10.85 = 15.5 ml, a 15 ml atomizer with its overfill. HAM120P-MRF has 6.98 ml of oil (45%). The current flag handles this.
+- **Alcohol:** 200 of 207 recipes use FO-ALK, about 1,740 litres by the BOM this month. The sheet has no stock, transfer, or use for it.
+
+#### ERP recipes and the December BOM
+
+The ERP export of 22 December has 251 recipes and 1,258 lines. It has the columns of the old recipe screen (`fg code`, `rm barcode`). The release script copies each old recipe to the item recipe (`item/release` BR8), so these differences move with it.
+
+| | Recipes |
+|---|---|
+| In both | 172 |
+| The same in both | 94 |
+| Different | 78 |
+| Only in the December BOM | 35, of which 4 were produced this month |
+| Only in the ERP | 79: testers, boxes, gift sets, and similar items. Planning uses them. Keep them |
+
+Of the 67 recipes in both that were produced this month, 35 differ. They cover 20,383 of 36,163 units.
+
+**Decision (user, 2026-12-22):** load a merged list. It starts from the December BOM. It keeps the ERP value where December use agrees with the ERP. The production team confirms the open lines before the load. Where the team answered, its answer decides.
+
+The production team answered the open lines on 2026-12-22. The merged list has 284 recipes and 1,480 lines: 231 recipes are final, 50 wait for one answer, and 3 are discontinued. Since 2026-12-23, 22 of the final recipes are in doubt again (see "Head sprayer" below). V2E-NO2 and V2P-NO2 never existed, so the list does not have them.
+
+Neither source is correct everywhere:
+
+| Pattern | ERP | December BOM | December use | Merged list | Status |
+|---|---|---|---|---|---|
+| Obsolete 110 ml lines (23 recipes) | Has PB15-HS, HS-GMFK or HS-SMFK, and 2 TRANS | Removed, except TRANS on PW110E-UNS and PW110P-UNS | 0 of PB15-HS, HS-GMFK, and HS-SMFK, for 7,967 units | December BOM | final, except the head sprayer parts of 22 recipes (see below) |
+| Size switch off on vials (11) | Oil for 1 ml, not 2 ml | Correct | - | December BOM | final |
+| New recipes (33) | Missing, PP120E-ONL-D included (952 new, 1,838 reworked) | Present | - | December BOM, with the answers below | final, except the lines below |
+| Liquid ratio (7) | V2P-MRF adds up to 1.1, V2E-REM has no oil | Adds up to 1 | - | V2P-MRF 0.45. DW110E-SWE and DW110E-FEE 0.35. The others as in the BOM | final |
+| Vial bottles | 5 recipes list three parts together | Three bottles together | One bottle per vial | 25 alternate sets: the branded bottle, or GB-2L with its sticker. 18 vials without a branded bottle use GB-2L with its sticker | final |
+| 10 ml atomizers (7) | One atomizer | Two on some recipes | One | 3 alternate sets (ONL, CHA, HOL-EX). The engraved atomizer is the main option. For CHA and HOL-EX that is proposed, because it is the next one in use | final |
+| Shrink wrap SHR-HB | 1 on 8 recipes where the BOM has 2 | 2 | Near 1 per unit | 1 on every recipe, except hampers | final |
+| Shrink wrap on hampers (6) | None | SHR-SEM 1 or 2, and SHR-HB 2 on MRF | About 1 SHR-SEM per unit, and some SHR-HB: 132 for 403 hampers on 15 December | SHR-SEM 1, no SHR-HB (proposed) | open |
+| Hampers liquid (4) | 15.5 ml for the 15 ml atomizer | THE has 10 ml. HAM120P-MRF has the oil ratio of the EXT product | - | ERP. TRANS is 3 | final |
+| Spray for ONL 120 ml, not doff (4) | Black | Gold | 9 December: 3,148 black and 0 gold for 3,001 units | Gold, as the production team answered | open: December use disagrees |
+| Display bottles, testers | Display bottles (DP-) | Display bottles, except DP100E-CHA-T | Display bottles are used | Display bottles | final |
+| Display bottles, not testers (38) | Mostly display bottles | Normal bottles on some recipes | 2 December: bottle use points to normal bottles for all 299 units | Display bottles, as the production team answered | open: December use disagrees |
+| Box of 15GL-ROM | PB15-GR | PB15-LR | - | December BOM | final |
+| DP100P-NO1, DP100E-NO1, DP100P-ONL, PP120P-CHA-D | Missing | On the DP100 recipes, every bottle part is marked temporary | Not produced | December BOM | open: still made or not |
+
+- **Discontinued:** A10M-MOR, A10M-ICO, and PP120P-CHA. DW110E-FEE stops after one last run before February. Their recipes stay in the list, because Forecast Discontinue reads them. Their FG status in the ERP must be DISCONTINUE.
+
+Three more points:
+
+- **Unit of shrink wrap.** The ERP recipes have SHR-HB, SHR-10, and SHR-15 at 1 ROLL per unit, on 68 lines. The sheet counts pieces.
+- **Planning today.** While the ERP uses these recipes, it plans PB15-HS, HS-GMFK, and TRANS for 110 ml products. The December BOM does not have PB15-HS and HS-GMFK on these products. It keeps TRANS on 2 of them, PW110E-UNS and PW110P-UNS. Do not change these recipes before the answer on the head sprayer.
+- **Head sprayer, open since 2026-12-23.** In December, the sheet moved 12,500 PB15-HS and 13,000 HS-GMFK to Gudang Produksi. The recorded use of both is 0. The merged list removed PB15-HS from 22 recipes of 110 ml, and HS-GMFK from 20 of them. The production team must say what these parts are for. The answer changes recipe data only, not a rule.
+
 ## Weak points of the request
 
 Each point has its evidence. The user decided the approach; these points do not reopen it.
@@ -280,6 +374,8 @@ Each point has its evidence. The user decided the approach; these points do not 
 | Master data editor | Create a new RM item inline in the Builder step "Resep" (BR51) | `item:fg:write`, `production:recipe:write`, and `item:rm:write` | global master data | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 | Master data editor | Trash and delete items (unchanged keys) | `item:fg:delete`, `item:rm:delete` | global | exists |
 | Master data editor with recipe rights | Choose "Hapus juga Resep (BOM)" when an FG item moves to Trash (BR36) | `item:fg:delete` and `production:recipe:write` | global master data | proposed |
+| Recipe editor | Change alternate sets and the overfill of a size (P0b) | `production:recipe:write` | global master data | planned |
+| Master data editor | Set "Tidak dilacak stok" on an RM item (P0b) | `item:rm:write`; with stock left also `warehouse:item-stock:rm:write` (BR76) | global master data | planned |
 
 `production:recipe:write` needs `production:recipe:read` (as `forecast:recipe:write` does in `permission-dependencies.ts:102`). A system position passes every check. Do not use it to show a 403 or a hidden control. Supplier and price on the component detail follow BR28.
 
@@ -302,6 +398,13 @@ In scope (F1, `feature/item-recipe-line-unit`, its own PR into `staging`):
 - The `UNIT` and `QUANTITY RM UNIT` columns in the CSV and the print, and the optional `UNIT` column in the import (BR44, BR45).
 - The guards in the conversion edit and the item edit paths (BR46, BR47).
 
+In scope (P0b, `feature/production-recipe-data`):
+- One overfill per FG size, for production and for purchase planning (BR56–BR59, BR73).
+- Alternate sets in a recipe, on the recipe screen, in the FG Builder, and in the import and export (BR60–BR67, BR74).
+- The flag "Tidak dilacak stok" on RM items (BR68–BR72, BR75–BR77).
+
+Out of scope (P0b): see Problem and impact → P0b → Non-goals.
+
 Out of scope (F1): see Problem and impact → F1 → Non-goals.
 
 Out of scope (S3a-1 and S3a-2): see Problem and impact → Non-goals.
@@ -319,7 +422,7 @@ One rule per row.
 | BR5 | A recipe belongs to a live FG item with the status ACTIVE or DISCONTINUE. An FG item in Trash takes no recipe change; the one exception is the recipe delete that the Trash transaction runs itself (BR36). An FG item with the status NEW_LAUNCHING is hidden in the list, the detail, and the export. A save for it answers 404. An import row for it is a row error, until Prodev moves to items (S9). | user, 2026-11-30 (Q4); `recipe-read.shared.ts:38-39`; D11 | service + import | implemented |
 | BR6 | A component is a live item with Others off. It is an RM item, or an FG item whose "Rencanakan Pembelian" is on. An FG item with the setting off cannot be a component. A component equal to the recipe's own FG item is refused. | user, 2026-11-30 (Q1, follow-up, "Terima semua" for the Others rule); inventory #6, #30; purchase README BR1 | service + import | implemented |
 | BR7 | The quantity of a line is in the unit of its component item. A line has no unit of its own. Replaced by BR37 in F1. | inventory #7, #8 | contract + UI | implemented; replaced by BR37 (F1) |
-| BR8 | With the flag on, the need of a line is demand × quantity × the size of the FG item. The size of an FG item is required, so the factor is never missing. Example: demand 100, quantity 0.9, size 30 gives 2,700. | inventory #9; item `data.md` CHECK `size_id IS NOT NULL` for FG | contract + DB | implemented |
+| BR8 | With the flag on, the need of a line is demand × quantity × the size of the FG item. The size of an FG item is required, so the factor is never missing. Example: demand 100, quantity 0.9, size 30 gives 2,700. P0b adds the overfill to the size (BR58). | inventory #9; item `data.md` CHECK `size_id IS NOT NULL` for FG | contract + DB | implemented |
 | BR9 | A save replaces the description and all lines in one atomic write. The save sends the FG item `version` (BR33). The FG item row is locked during the write. The activity log gets CREATE when the recipe had no lines, otherwise UPDATE. | inventory #1, #10, #26 | service | implemented |
 | BR10 | Delete removes the recipe and its lines. The FG item stays. A delete of a missing recipe answers 404. | inventory #11; user, 2026-11-30 ("Terima semua": hard delete, as today) | service | implemented |
 | BR11 | A saved line whose component is no longer eligible stays visible and is flagged "tidak valid" while the item is in that state. The states are: the component is in Trash, Others is on, or an FG component has the setting off. A save that still holds the line is refused until the user removes it. | user, 2026-11-30 (Q3); inventory #12; Practice (inactive component) | service + UI | implemented |
@@ -367,6 +470,28 @@ One rule per row.
 | BR53 | (F2) An edit save sends the loaded FG item `version` (BR33). A stale version answers 409 `STALE_VERSION` and saves nothing (AC75). One Builder save increments the version once, also when it changes the item and the recipe together. | BR33; ASSUMPTION A-F2-1 | service | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 | BR54 | (F2) The step Tinjau shows the recipe section: per line the component SKU and name, the quantity with its unit, the value in the item unit (for example "= 0,001437 KG"), "Hitung Ukuran", and a mark "Baru" for an inline new RM item; then the recipe description; with "Ubah" to the step "Resep". | user, 2026-12-07 (Q-F2-7); BR43; item ui.md → FG Builder (summary with "Ubah" per section) | UI | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 | BR55 | (F2) The step "Resep" is locked when the status chosen in Detail is NEW_LAUNCHING (BR5): it shows "Resep bisa diisi setelah status Active atau Discontinue" and no line, and the save sends no recipe. A body with `recipe` and the status NEW_LAUNCHING is refused with 422 and nothing is saved. In edit, a stored recipe stays (the item edit does not change it). F2 does not change the status paths: an FG item whose status becomes NEW_LAUNCHING after its recipe was saved keeps a hidden recipe, as S3a-1 accepted (flow.md → Trash with the recipe; BR5 hides it in the list, the detail, and the export). | user, 2026-12-07 (Q-F2-9); BR5; `recipe-write.shared.ts` → `requireFgRecipeTarget` | UI + contract | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| BR56 | (P0b) Each FG size has one overfill in ml: 0 or more, at most 2 decimals. The default is 0. | user, 2026-12-22; `DAY 1!E12` | DB CHECK + contract | planned |
+| BR57 | (P0b) The first values are 2 ml for size 120, 3 ml for 100, and 0.5 ml for 10 and 15. Sizes 110 and 2 have 0. | `DAY 1!E12` | migration | planned |
+| BR58 | (P0b) With "Hitung per ukuran" on, need = demand × quantity × (size + overfill). A line with the flag off does not use the overfill. | user, 2026-12-22; changes BR8 | service | planned |
+| BR59 | (P0b) Production and every planning reader use BR58. | user, 2026-12-22 | service | planned |
+| BR60 | (P0b) A recipe can have alternate sets. A set has one main option and one or more alternate options. Each option has one or more lines. | user, 2026-12-22 | contract + DB | planned |
+| BR61 | (P0b) One FG unit uses exactly one option of each set. | user, 2026-12-22; December usage | service | planned |
+| BR62 | (P0b) Every planning reader counts the ordinary lines and the main options only. | user, 2026-12-22; Practice (SAP) | service | planned |
+| BR63 | (P0b) The alternate options have an order. The first one is the first choice when the main option is short. | Practice (SAP priority); proposed | DB + UI | planned |
+| BR64 | (P0b) A set with fewer than two options, or without a main option, is refused. | proposed | contract + service | planned |
+| BR65 | (P0b) The rules for a recipe line also apply to a line in an option: BR6, BR11, BR30, BR34, BR38, BR46, and BR47. | derived | service + import | planned |
+| BR66 | (P0b) The lines of all options count toward the limit of 100 lines. | BR19; derived | contract | planned |
+| BR67 | (P0b) Export and import keep the sets, the options, and the main option. A file without these columns imports every line as an ordinary line. | BR15, BR21; derived | report + import | planned |
+| BR68 | (P0b) An RM item can be set to "Tidak dilacak stok". The default is off. An FG item cannot have it. | user, 2026-12-22 | contract + DB CHECK | planned |
+| BR69 | (P0b) Production shows the need of an untracked item. It does not check, reserve, or transfer its stock, and the item never blocks a request. | user, 2026-12-22 | service (P1) | planned |
+| BR70 | (P0b) An item can become untracked while it still has stock. The switch posts the rest out, so the stock is 0 in every Warehouse. The ledger keeps the quantity per Warehouse, the user, the time, and the reason "Tidak dilacak stok". | user, 2026-12-22 (PPIC request); the posting is proposed | service + stock ledger | planned |
+| BR71 | (P0b) A stock posting for an untracked item is refused. Its stock stays 0. | proposed; one writer posts all item stock (ADR 0023) | stock ledger | planned |
+| BR72 | (P0b) Purchase planning leaves out untracked items: RM Recommendation, Forecast Discontinue, and Prodev. The need appears only on the production request (BR69). | user, 2026-12-22 | service | planned |
+| BR73 | (P0b) A user with `production:recipe:write` can change the overfill of a size. The change writes the activity log. | user, 2026-12-22; BR24 | route | planned |
+| BR74 | (P0b) The step "Resep" of the FG Builder shows and saves the alternate sets by the same rules as the recipe screen. | derived from BR50 and BR52 | UI + service | planned |
+| BR75 | (P0b) The switch is refused while a reservation, or an open transfer, PO, or QC document names the item. Until then the item stays tracked, and purchase planning still shows it. | proposed; pattern of `po-qc-items` BR30 | service | planned |
+| BR76 | (P0b) A switch with stock left also needs `warehouse:item-stock:rm:write`, the permission to adjust RM stock. | proposed; without it, the RM form would go around that permission | route + service | planned |
+| BR77 | (P0b) An item that becomes tracked again starts with a stock of 0. | derived from BR70 and BR71 | service | planned |
 
 ## Acceptance criteria
 
@@ -493,14 +618,40 @@ Examples use these items. FG items: `GOR-30` (size 30, ACTIVE), `MYS-50` (DISCON
 | AC117 | BR53 | Given `GOR-30` at version 3, when the Builder edit saves a new name and a changed recipe with version 3, then the item has version 4, the new name, and the new recipe | `/item/fg` (FG Builder panel) | route test (F2) |
 | AC118 | BR54 | Given the step "Resep" with `KA-0.6MM` 1 PCS KTP and the new RM item `BTL-NEW` 1 PCS, when the editor opens Tinjau, then the recipe section shows `KA-0.6MM` "1 PCS KTP" "= 0,001437 KG", `BTL-NEW` "1 PCS" with the mark "Baru", and "Ubah" opens the step "Resep" | `/item/fg` (FG Builder panel) | UI test (F2) |
 | AC119 | BR55 | Given the Builder create of `NEW-FG-5` with the status New Launching in Detail, when the editor opens the step "Resep", then the step shows "Resep bisa diisi setelah status Active atau Discontinue" and no "Tambah Bahan". When a client sends `recipe` with the status NEW_LAUNCHING, then the API answers 422 and `NEW-FG-5` does not exist | `/item/fg` (FG Builder panel) | route + UI test (F2) |
+| AC120 | BR56 | (P0b) Given size 120, when the overfill is saved as 2, then the size shows 2 ml. | `/production/recipe` | planned |
+| AC121 | BR56 | (P0b) Given size 120, when the overfill is saved as -1 or 0.125, then the save is refused and the old value stays. | `/production/recipe` | planned |
+| AC122 | BR57 | (P0b) Given a new installation, when the sizes are read, then 120 has 2, 100 has 3, 10 and 15 have 0.5, and 110 and 2 have 0. | - | planned |
+| AC123 | BR58 | (P0b) Given PP120E-NO1 with FO-NO1 0.4 and the flag on, when the demand is 100, then the need is 4,880 ml (100 × 0.4 × 122). | - | planned |
+| AC124 | BR58 | (P0b) Given A10M-HOL with FO-HOL 0.35 and the flag on, when the demand is 500, then the need is 1,837.5 ml (500 × 0.35 × 10.5). | - | planned |
+| AC125 | BR58 | (P0b) Given HAM120P-MRF with FO-MRF 0.45 (flag on) and FO-MRF 6.98 (flag off), when the demand is 200, then the need is 12,376 ml (10,980 + 1,396). | - | planned |
+| AC126 | BR59 | (P0b) Given PP120E-NO1 as in AC123, when RM Recommendation plans a net forecast of 100, then the FO-NO1 need is 4,880 ml. | `/forecast/rm` | planned |
+| AC127 | BR60, BR61 | (P0b) Given V2E-GOR with the main option GB-2GOREXT and the alternate GB-2L + TS2E-GOR, when the need for 1,000 is calculated with the main option, then it has 1,000 GB-2GOREXT, 0 GB-2L, and 0 TS2E-GOR. | `/production/recipe` | planned |
+| AC128 | BR61 | (P0b) Given the same recipe, when the need for 1,000 is calculated with the alternate, then it has 0 GB-2GOREXT, 1,000 GB-2L, and 1,000 TS2E-GOR. | `/production/recipe` | planned |
+| AC129 | BR62 | (P0b) Given the same recipe, when RM Recommendation plans a net forecast of 1,000, then it plans 1,000 GB-2GOREXT and nothing for GB-2L or TS2E-GOR from this FG. | `/forecast/rm` | planned |
+| AC130 | BR63 | (P0b) Given a set with the main option A and the alternates B and C in that order, when the recipe is opened again, then the order is the same. | `/production/recipe` | planned |
+| AC131 | BR64 | (P0b) Given a set with only a main option, when the recipe is saved, then the save is refused and names the set. | `/production/recipe` | planned |
+| AC132 | BR65 | (P0b) Given an alternate line whose component is in Trash, when the recipe is saved, then the save is refused and the line shows "tidak valid". | `/production/recipe` | planned |
+| AC133 | BR66 | (P0b) Given 98 ordinary lines and one set with 3 lines, when the recipe is saved, then the save is refused. | `/production/recipe` | planned |
+| AC134 | BR67 | (P0b) Given a recipe with one set, when its export is imported in Replace mode, then the set, the options, and the main option are the same. | `/production/recipe/import` | planned |
+| AC135 | BR67 | (P0b) Given an export from before P0b, when it is imported, then every line is an ordinary line. | `/production/recipe/import` | planned |
+| AC136 | BR68 | (P0b) Given an FG item, when it is set to "Tidak dilacak stok", then the save is refused. | `/item/fg` | planned |
+| AC137 | BR69 | (P0b) Given FO-ALK untracked with no stock, when P1 calculates 100 PP120E-NO1, then the request shows 7,320 ml (100 × 0.6 × 122) and no shortage for FO-ALK. | - | planned |
+| AC138 | BR70 | (P0b) Given FO-ALK with 500 ml in Gudang Produksi, when a user with both permissions sets it to "Tidak dilacak stok" and confirms, then the item is untracked, its stock is 0, and the ledger has 500 ml out with that reason. | `/item/rm` | planned |
+| AC139 | BR71 | (P0b) Given FO-ALK untracked, when a user adjusts its stock in by 1,000 ml, then the posting is refused and the stock stays 0. | - | planned |
+| AC140 | BR72 | (P0b) Given FO-ALK untracked and PP120E-NO1 with FO-NO1 and FO-ALK, when RM Recommendation plans a net forecast of 100, then it lists FO-NO1 with 4,880 ml and does not list FO-ALK. | `/forecast/rm` | planned |
+| AC141 | BR73 | (P0b) Given a user with only `production:recipe:read`, when the user saves an overfill, then the answer is 403 and the value stays. | `/production/recipe` | planned |
+| AC142 | BR74 | (P0b) Given V2E-GOR with one set, when a user changes only its name in the FG Builder and saves, then the set, its options, and its main option stay the same. | `/item/fg` | planned |
+| AC143 | BR75 | (P0b) Given FO-ALK in an open transfer, when it is set to "Tidak dilacak stok", then the save is refused and names the transfer, and RM Recommendation still lists FO-ALK. | `/item/rm` | planned |
+| AC144 | BR76 | (P0b) Given FO-ALK with 500 ml in stock and a user without the permission to adjust stock, when the user sets the switch, then the answer is 403, and the switch and the stock do not change. | `/item/rm` | planned |
+| AC145 | BR77 | (P0b) Given FO-ALK from AC138, when it becomes tracked again, then its stock is 0. | `/item/rm` | planned |
 
-QA scope: report needed. S3a-1: black box AC1–AC44, AC46–AC53, AC56–AC70, AC73, AC74, AC76–AC85; white box BR1–BR26, BR28–BR36. S3a-2 (F2): black box AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119; white box BR27, BR49–BR55. `feature-plan` copies the line of the slice it plans into `Execution Context`.
+QA scope: report needed. S3a-1: black box AC1–AC44, AC46–AC53, AC56–AC70, AC73, AC74, AC76–AC85; white box BR1–BR26, BR28–BR36. S3a-2 (F2): black box AC45, AC54, AC55, AC71, AC72, AC75, AC108–AC119; white box BR27, BR49–BR55. P0b: black box AC120–AC145; white box BR56–BR77. `feature-plan` copies the line of the slice it plans into `Execution Context`.
 
 Report rate limit (S15, BR15): the limiter skips `NODE_ENV=test` (L190), so no automated test proves it. QA runs the black-box cases C2-BB1, C2-BB2, and C2-BB3 of [the BE security review](../../../reviews/2026-11-30-production-recipe-be-security.md) (section 10) on a server with the limiter on: 30 reports in 60 s then 429 `RATE_LIMIT_EXCEEDED`, a second account on the same client IP also 429, and no token answers 401 without using the quota.
 
 ## Abuse cases
 
-The module touches imports, exports, and permissions. It touches no money and no stock.
+The module touches imports, exports, and permissions. It touches no money. It touches no stock before P0b; P0b posts stock out when an item becomes untracked (BR70).
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
@@ -531,6 +682,12 @@ The module touches imports, exports, and permissions. It touches no money and no
 | AB25 | (F2) Tampered inline RM item | A client adds supplier rows, a conversion, Others, or a status to a new RM item | 422 (strict schema); nothing is saved | BR51, S10 | route test | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 | AB26 | (F2) Two Builder saves create the same new RM SKU | Two creates, each with the new RM item `BTL-NEW`, run at once | One save succeeds; the other answers 409 `SKU_TAKEN` on the new item and saves nothing | BR51, D13 | route test (race) | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
 | AB27 | (F2) Builder against the recipe sheet | A Builder edit and a quick edit sheet save the same recipe with the same version | The item row lock serializes them; the second answers 409 `STALE_VERSION` (AC75) | BR53, AB4 | route test | implemented ([plan](../../../plans/2026-12-07-item-fg-builder-recipe.md)) |
+| AB28 | (P0b) A user without the write key changes the overfill or the "Tidak dilacak stok" flag | A request with a new overfill, or with the flag, from an account without the key | 403, and nothing changes | BR73, BR76, S01 | planned | planned |
+| AB29 | (P0b) Two users save the same recipe with different main options | Two editors save different main options with the same version | The second save gets 409 `STALE_VERSION` (BR33) | BR33, BR60 | planned | planned |
+| AB30 | (P0b) An import file has a set with no main option, or with two | A CSV group with a set that has no main option, or has two | A row error for the group, and the stored recipe stays | BR64, BR67 | planned | planned |
+| AB31 | (P0b) A user turns "Tidak dilacak stok" on for an item with reserved stock or an open transfer | The RM form sets the flag while a transfer or a reservation names the item | Refused, and the item stays tracked (BR75) | BR75 | planned | planned |
+| AB32 | (P0b) A user without the permission to adjust stock uses the switch to remove stock | The RM form is used to remove stock without the stock key | 403, and nothing changes (BR76) | BR76, S01 | planned | planned |
+| AB33 | (P0b) A stock posting and the switch run at the same time | An adjust and the switch run at once for the same item | One finishes first. The stock ends at 0, or the posting is refused (BR71) | BR70, BR71, D14 | planned | planned |
 
 Not an abuse case: a mass delete of recipes through the Trash flag. No bulk Trash exists; each request moves one FG item and deletes at most its own recipe, needs two keys, and writes one activity row (S02).
 
@@ -635,6 +792,35 @@ No ADR: every decision above is module-level and sits in this table.
 | C11 | Impact on modules and the contract | Clear | `item` FG create and edit, `production` recipe helpers, `@erp/shared` item request; ARC question 1 at design |
 | C12 | Terminology | Clear | "Resep", "bahan", "satuan item", "satuan baris" (F1); "Buat bahan baru" label set at design |
 | C13 | Completion signal | Clear | AC54 (complete create), AC45 (edit), AC75 (stale), AC114 (F1 unit in the step) |
+
+### P0b coverage (2026-12-22)
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | Workbook findings |
+| C2 | Actors, permissions, scope | Clear | BR12, BR73 |
+| C3 | Scope and non-goals | Clear | user, 2026-12-22 |
+| C4 | Rules and examples | Clear | BR56–BR77, AC120–AC145 |
+| C5 | Data, lifecycle, delete | Clear | A recipe is replaced on save (BR9). BR70 and BR75 guard the untracked flag |
+| C6 | States and transitions | N/A | A recipe has no status |
+| C7 | UX flow and list mode | Clear | `ui.md` → P0b delta |
+| C8 | Edge, failure, and abuse cases | Clear | AB28–AB33 |
+| C9 | Integrations and jobs | Clear | Only the recipe import changes (BR67) |
+| C10 | Non-functional and compliance | Clear | Existing limits (BR19). Activity log (BR24) |
+| C11 | Impact on modules | Clear | Codebase findings |
+| C12 | Terminology | Clear | Four terms approved (user, 2026-12-22) |
+| C13 | Completion signal | Clear | AC120–AC145 |
+
+### P0b terms
+
+Approved by the SA on 2026-12-22. ARC adds them to `docs/product-context.md`.
+
+| Term | Meaning |
+|---|---|
+| Lebih isi | The extra ml that production fills above the size on the label. One value per FG size |
+| Opsi utama | The option of a set that production uses first and that planning counts |
+| Pengganti | Another option of the same set. Production uses it when the main option is short |
+| Tidak dilacak stok | An RM item without a stock record. Its need shows on the production request |
 
 ## Clarifications
 
@@ -745,9 +931,44 @@ Design session (AskUserQuestion, 2026-12-07):
 - Q-F2-9 (found at the ARC self-review; reopens a rule): a NEW_LAUNCHING FG item cannot take a recipe (BR5). What does the step do? → A: the step is locked with a message; a body with `recipe` and NEW_LAUNCHING answers 422. (user) → BR55, AC119.
 - Decided by ARC without a question: the atomic save mechanism (Answers of ARC, 1; flow.md → F2 delta); the activity log rows (A-F2-2: item row, one row per new RM item, one recipe row).
 
+### Session 2026-12-22 (P0b discovery, SA)
+
+- Q: Are "TIDAK BERSIFAT PERMANENT" lines additions or alternates? → A: Alternates (user)
+- Q: Which option does planning count? → A: The main option only (user)
+- Q: Where does the overfill apply? → A: Production and planning, one value per size (user)
+- Q: How does the ERP treat alcohol? → A: Show the need, do not track it (user)
+- Q: How is alcohol bought? → A: Outside the ERP (user). Applied: the draft rule that planning reads its stock as 0 is removed. BR70–BR72 and BR75–BR77 replace it
+- Q: Does purchase planning show alcohol? → A: No, leave it out (user)
+- Q: Which recipe list does the ERP load after the comparison? → A: The merged list (user)
+- Q: Can an item become untracked while it still has stock? → A: Yes, allow it (user, PPIC request). This replaces the first answer "No, block it": a blocked item stays in RM Recommendation
+- Q: Who can change the overfill? → A: Recipe editors (user)
+- Q: Which recipe data starts production? → A: Compare the ERP and the sheet first, then decide (user)
+
+Answers of the production team, passed on by the SA on 2026-12-22. They change recipe data only, not a rule:
+
+- Q: SHR-HB per unit? → A: 1 for every product
+- Q: Spray of ONL 120 ml, not doff? → A: Gold. December used black, so this is asked again
+- Q: Bottle of a vial without a branded bottle? → A: GB-2L, the plain local bottle
+- Q: Which 10 ml atomizer? → A: UNS A10M-R1955C, ROM A10M-R, ONL the engraved one or A10M-BL with a sticker when it runs out, CHA A10M-BL now and the engraved one next, HOL-EX A10M-LP now and the engraved one next. MOR is discontinued
+- Q: Bottle of a display? → A: The display bottle. December used normal bottles for displays that are not testers, so this is asked again
+- Q: Can one request use both the branded bottle and a plain bottle? → A: No. The local and the import plain bottles need different stickers. Note for P1: one request uses one option of a set
+- Q: Oil ratios? → A: V2P-MRF 0.45, DW110E-SWE 0.35, DW110E-FEE 0.35
+- Q: Hampers? → A: 15.5 ml for THE, 6.98 ml of oil for MRF PARFUM, 3 transporters for MRF. Applied: AC125
+- Q: Are these products still made? → A: V2E-NO2 and V2P-NO2 never existed. A10M-MOR, A10M-ICO, and PP120P-CHA are discontinued. DW110E-FEE stops after one last run before February
+
 ## Ready
 
 Ready: 2026-11-30, Mikael (SA) — the Definition of Ready holds (`feature-discovery` step 7). Scope of the first slice: S3a-1 (see Slices).
+
+P0b Ready: 2026-12-22, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7). Next: ARC.
+
+P0b SA hand-off (2026-12-22, holder Epheyy, SA executor Claude Code in this session):
+- **Self-review SA:** 22 rules, each with one example or more. 26 examples and 6 abuse cases. Every coverage category is Clear or N/A. Every element on the screens names its data.
+- **What changes for existing code:** BR58 changes the factor of BR8 for every reader of the recipe. P0b reverses the non-goal "alternate BOM" for components. The FG Builder must keep the alternate sets (BR74).
+- **Not blocking the design:** The production team answered most recipe lines. 50 of 284 recipes still wait for one answer. 22 more are in doubt since 2026-12-23, because of the head sprayer. The answers decide the data load only.
+- **First value in doubt:** the overfill of 10 ml and 2 ml in BR57. The oil issued for 10 ml orders has no overfill, and two 2 ml orders took more than planned. The production team confirms both before the migration. The rule does not change.
+- **Check now:** the exported recipes still hold PB15-HS and HS-GMFK for 110 ml products. December recorded no use of them, but the sheet moved 25,500 of these parts to Gudang Produksi. If purchase planning reads these recipes today, it plans parts that production may not need. The production team must answer first.
+- **Open for `ARC`:** where the overfill and the sets are stored, the import columns, how Forecast Discontinue treats a component that is only in an alternate, and the switch of BR70 while a Warehouse is frozen by a stock opname. The tier of the job is also open.
 
 F1 Ready: 2026-12-07, user — the Definition of Ready holds (`feature-discovery` step 7). Tier: Full (user confirmed weak point 14). The ASSUMPTION rows A-F1-1 to A-F1-4 apply. Next: SA (`ui.md` delta of F1), then ARC.
 
