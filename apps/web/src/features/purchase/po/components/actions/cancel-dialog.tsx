@@ -62,8 +62,8 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     po: ResponsePurchaseOrderDTO;
     slot?: PurchaseOrderCommandSlot;
     onRefreshResult?: (fresh: boolean) => void;
-    /** A background read of the PO failed while the dialog is open; the page keeps the dialog and gives the retry (R3-F1). */
-    readFailure?: { onRetry: () => void; retrying: boolean };
+    /** A background read of the PO failed while the dialog is open; the page keeps the dialog, and "Coba lagi" reads again (R3-F1, R4-F1). */
+    readFailure?: boolean;
 }) {
     const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
     const slot = suppliedSlot ?? localSlot;
@@ -100,6 +100,17 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
         setView(latest);
         setReloaded(true);
         form.reset(buildDefaults(latest, sent));
+    };
+    // "Coba lagi" after a failed background read: a good read becomes the view like the 409 recovery does (new bounds, new
+    // version, inputs reset), so the dialog never offers a stale bound (R4-F1). A failed read keeps the message.
+    const [retryingRead, setRetryingRead] = useState(false);
+    const retryRead = async () => {
+        setRetryingRead(true);
+        try {
+            adopt(await cancel.refreshDetail());
+        } catch { /* The page still reports the failed read. */ } finally {
+            setRetryingRead(false);
+        }
     };
     const reloadAndAdopt = () => reload().then((latest) => { if (latest) adopt(latest); }).catch(() => undefined);
 
@@ -208,7 +219,7 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                     <Alert variant="destructive">
                         <AlertDescription className="flex items-center justify-between gap-2">
                             <span>Gagal memuat PO.</span>
-                            <Button type="button" size="sm" variant="outline" disabled={readFailure.retrying} onClick={readFailure.onRetry}>Coba lagi</Button>
+                            <Button type="button" size="sm" variant="outline" disabled={retryingRead} onClick={() => void retryRead()}>Coba lagi</Button>
                         </AlertDescription>
                     </Alert>
                 )}

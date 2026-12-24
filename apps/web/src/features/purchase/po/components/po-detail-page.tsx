@@ -101,7 +101,7 @@ export function PurchaseOrderDetailPage() {
             <div className="flex w-full flex-col gap-5">
                 {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />}
                 {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" || current.target.kind === "cancel" ? "order" : current.target.kind))} onAction={() => openEditor(current.target.kind)} />}
-                <PurchaseOrderDetail po={data} slot={slot} editor={editor} readFailure={keepCancelDialog ? { onRetry: () => void refetch(), retrying: isFetching } : undefined} onEditorChange={(next, closing) => {
+                <PurchaseOrderDetail po={data} slot={slot} editor={editor} readFailure={keepCancelDialog} onEditorChange={(next, closing) => {
                     if (currentIdentity.current !== identity) return;
                     if (next !== null) return openEditor(next);
                     setEditorState((previous) => previous?.identity === identity && previous.token === activeEditor?.token && (closing === undefined || previous.kind === closing) ? null : previous);

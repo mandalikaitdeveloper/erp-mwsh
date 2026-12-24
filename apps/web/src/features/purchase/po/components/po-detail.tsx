@@ -46,8 +46,8 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { PurchaseOrderCommand, PurchaseOrderCommandSlot, PurchaseOrderCommandTarget } from "../use.po-command";
 
 type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void;
-  /** Set by the page while a background read of the PO failed (not a refused read): the cancel dialog shows it with a retry (R3-F1). */
-  readFailure?: { onRetry: () => void; retrying: boolean } };
+  /** Set by the page while a background read of the PO failed (not a refused read): the cancel dialog shows it with a retry (R3-F1, R4-F1). */
+  readFailure?: boolean };
 
 /** Starts the PO print in the click task; a print that cannot start shows its message inline (AC47). */
 function printDocument(po: ResponsePurchaseOrderDTO, setPrintError: (message: string | null) => void): void {

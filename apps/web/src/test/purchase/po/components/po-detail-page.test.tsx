@@ -503,6 +503,31 @@ test("a 409 whose reload is refused (403) still leaves the dialog: the access-lo
     expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
 });
 
+// R4-F1 (BR13, BR11): a successful "Coba lagi" applies the newest PO to the dialog: its bounds and its payload version.
+test("Coba lagi applies the newest detail: the bound drops from 10 kg to 4 kg and the save carries the new version", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockResolvedValueOnce(partialPo);
+    const { client } = renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    const dialog = await openCancelDialog();
+    expect(within(dialog).getByText("Bisa dibatalkan 10 kg")).toBeDefined();
+    detail.mockRejectedValueOnce(new Error("500"));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    detail.mockResolvedValue(partialPo);
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Coba lagi" }));
+    expect(await within(dialog).findByText("Open 4 kg")).toBeDefined();
+    expect(within(dialog).getByText("Bisa dibatalkan 4 kg")).toBeDefined();
+    expect(within(dialog).queryByText("Gagal memuat PO.")).toBeNull();
+    // The typed value is checked against the new bound (4 kg), not the old one (10 kg).
+    fireEvent.change(within(dialog).getByLabelText("Catatan pembatalan"), { target: { value: "Data baru" } });
+    fireEvent.change(within(dialog).getByLabelText("Manual"), { target: { value: "5" } });
+    expect(within(dialog).getByText("Qty pembatalan melebihi sisa yang bisa dibatalkan (4 kg)")).toBeDefined();
+    fireEvent.change(within(dialog).getByLabelText("Manual"), { target: { value: "4" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Pembatalan" }));
+    await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+    expect(cancel.mock.calls[0]?.[1]).toMatchObject({ expected_version: po.version + 1, cancellations: [{ item_slug: "poi-rm-a", cancel_qty: 4 }] });
+});
+
 // R3-F1 (FU04): a failed background read while the dialog has no recovery message of its own shows the failure and a retry.
 test("a failed background read with the cancel dialog open shows the load failure in the dialog, and Coba lagi clears it", async () => {
     detail.mockResolvedValue(cancellable);
