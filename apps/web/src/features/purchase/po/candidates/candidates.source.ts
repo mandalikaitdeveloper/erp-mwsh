@@ -15,6 +15,17 @@ export function candidateSourceLabel(source: ResponsePurchaseRmCandidateWorkOrde
         : `Prodev · ${source.name} · ${source.fg_names.join(", ")}`;
 }
 
+/** Info strip of a list that holds a new-flow row (ui.md → Kandidat WO tab, AC28). */
+export const RECOMMENDATION_TOTALS_NOTE = "Halaman ini hanya menampilkan total pembelian. Persetujuan ada di Rekomendasi.";
+
+/**
+ * The old row actions (WO approve, correction, "Tambah ke PO") stay for a legacy row only (BR21). `work_order_flow` is
+ * optional on the wire; only the value RECOMMENDATION marks a row as a new-flow totals row, and the server refuses an
+ * old action for it anyway (409 RECOMMENDATION_FLOW_UNIT).
+ */
+export const isLegacyFlowRow = (row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_flow">): boolean =>
+    row.work_order_flow !== "RECOMMENDATION";
+
 /** A Prodev or Discontinue bucket. It has no General correction (BR11, BR21). */
 export const isNonGeneralBucket = (row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_source">): boolean =>
     row.work_order_source !== undefined && row.work_order_source.kind !== "GENERAL";

@@ -26,7 +26,7 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { ActivePoNote } from "./active-po-note";
 import { CandidateRefreshAlert } from "./candidate-refresh-alert";
-import { addToDraftErrorMessage, isAllocationConflict } from "../candidates.errors";
+import { addToDraftErrorMessage, isAllocationConflict, isLegacyClosed } from "../candidates.errors";
 import { formatPoNumberLabel } from "@/features/purchase/po/po-number-label";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
@@ -182,7 +182,8 @@ export function RmSupplierCompareDialog({
             onOpenChange(false);
             onAdded?.(po);
         } catch (error) {
-            if (isAllocationConflict(error)) setConflicted(true);
+            // A closed legacy unit is not a stale quote: the hook already refreshed the queries, and the message says why (PJ2).
+            if (!isLegacyClosed(error) && isAllocationConflict(error)) setConflicted(true);
             setError({ message: addToDraftErrorMessage(error) });
         } finally {
             setPendingSupplier(null);

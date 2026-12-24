@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateRowSourceLabel, candidateUnitName } from "@/features/purchase/po/candidates/candidates.source";
+import { candidateRowSourceLabel, candidateUnitName, isLegacyFlowRow } from "@/features/purchase/po/candidates/candidates.source";
 import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
 import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import {
@@ -26,6 +26,8 @@ interface Props {
     sourcedItems: ReadonlySet<string>;
     /** Failure note of the last bulk WO approval by Work Order id (wo-single-approval AC25), shown under Status WO. */
     approvalFailures?: ReadonlyMap<number, string>;
+    /** The list holds a new-flow row: add the totals columns (approved, allocated, remaining; BR21, A19, AC49). */
+    showTotals?: boolean;
 }
 
 const header = (label: string) => () => <span className="text-[9px] font-black uppercase">{label}</span>;
@@ -37,7 +39,13 @@ const rowName = (row: Row, sourcedItems: ReadonlySet<string>): string => {
     return source === null ? lineItemName(row) : `${lineItemName(row)} · ${source}`;
 };
 
-export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourcedItems, approvalFailures }: Props): ColumnDef<Row>[] => [
+const totalCell = (value: number | undefined, row: Row) => (
+    <span className="block text-right font-mono text-sm font-bold tabular-nums text-foreground">
+        {value === undefined ? "-" : `${formatQty(value)} ${candidateUnitName(row)}`}
+    </span>
+);
+
+export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourcedItems, approvalFailures, showTotals = false }: Props): ColumnDef<Row>[] => [
     {
         id: "sku",
         header: header("SKU"),
@@ -91,6 +99,13 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
             </div>
         ),
     },
+    ...(showTotals
+        ? [
+            { id: "approved_qty", meta: { label: "Disetujui" }, header: header("Disetujui"), cell: ({ row }) => totalCell(row.original.approved_qty, row.original) },
+            { id: "allocated_qty", meta: { label: "Teralokasi" }, header: header("Teralokasi"), cell: ({ row }) => totalCell(row.original.allocated_qty, row.original) },
+            { id: "remaining_qty", meta: { label: "Sisa" }, header: header("Sisa"), cell: ({ row }) => totalCell(row.original.remaining_qty, row.original) },
+        ] satisfies ColumnDef<Row>[]
+        : []),
     {
         id: "min_buy",
         meta: { label: "Min. Order" },
@@ -161,7 +176,8 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
             meta: { label: "Aksi" },
             header: header("Aksi"),
             enableHiding: false,
-            cell: ({ row }) => (
+            // A new-flow row is a totals row: no detail sheet, so no WO approve, correction, or "Tambah ke PO" (BR21).
+            cell: ({ row }) => !isLegacyFlowRow(row.original) ? null : (
                 <Button
                     variant="outline"
                     size="sm"

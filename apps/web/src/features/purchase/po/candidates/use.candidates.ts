@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { ApiClientError } from "@/lib/api";
-import { isAllocationConflict } from "./candidates.errors";
+import { isAllocationConflict, isLegacyClosed } from "./candidates.errors";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
@@ -21,6 +21,7 @@ import {
     type BulkApproveSummary,
 } from "./candidates.bulk";
 import { candidatesKeys, candidatesQueries } from "./candidates.queries";
+import { isLegacyFlowRow } from "./candidates.source";
 import { purchasePoKeys } from "../po.queries";
 import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import * as candidatesService from "./candidates.service";
@@ -87,11 +88,32 @@ export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO, ope
         // The WO version, its remaining quantity, and the quotes the buyer confirmed against are all stale after
         // these conflicts. Refresh them (WO rows and supplier quotes share the candidates root); the PO lists did not change.
         onError: (error) => {
-            if (isAllocationConflict(error)) {
+            if (isLegacyClosed(error)) refreshAfterLegacyClosed(queryClient);
+            else if (isAllocationConflict(error)) {
                 void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
             }
         },
     });
+}
+
+/**
+ * A finished legacy unit has no old action left (PJ2, BR27). The candidate rows, the PO lists, and the PO details are
+ * stale after the refusal: refresh them once. Only a query that a screen of this token holds open refetches (such a
+ * screen needed the read key), and the mutation retries nothing.
+ */
+function refreshAfterLegacyClosed(queryClient: QueryClient): void {
+    void Promise.all([
+        queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+        queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+    ]);
+}
+
+/** `onError` of an old WO action: a closed legacy unit refreshes the candidate and PO queries (PJ2); another error does nothing here. */
+function useRefreshOnLegacyClosed(): (error: unknown) => void {
+    const queryClient = useQueryClient();
+    return (error) => {
+        if (isLegacyClosed(error)) refreshAfterLegacyClosed(queryClient);
+    };
 }
 
 /** Work Order state is shared with Forecast RM and the Recommendation unit, so these caches refresh after a write (BR16, BR22). */
@@ -106,9 +128,11 @@ function useInvalidateCandidateWorkOrder() {
 
 export function useActionApproveCandidateWorkOrder(scope: PurchaseOrderCategoryDTO) {
     const invalidate = useInvalidateCandidateWorkOrder();
+    const onLegacyClosed = useRefreshOnLegacyClosed();
     return useMutation<ResponsePurchaseRmCandidateWorkOrderDTO, ApiClientError, { itemId: string; body: RequestPurchaseRmCandidateApproveDTO }>({
         mutationFn: ({ itemId, body }) => candidatesService.approveCandidateWorkOrder(scope, itemId, body),
         onSuccess: invalidate,
+        onError: onLegacyClosed,
     });
 }
 
@@ -163,8 +187,10 @@ export function useBulkApproveReviewAction(viewKey: string) {
     return { summary, approve, isPending: mutation.isPending };
 }
 
-const draftSkipReason = (row: ResponsePurchaseRmCandidateBucketDTO): string =>
-    row.work_order_status !== "DRAFT" ? "Work Order sudah disetujui" : "Work Order masih dalam koreksi";
+const draftSkipReason = (row: ResponsePurchaseRmCandidateBucketDTO): string => {
+    if (!isLegacyFlowRow(row)) return "Work Order disetujui di Rekomendasi";
+    return row.work_order_status !== "DRAFT" ? "Work Order sudah disetujui" : "Work Order masih dalam koreksi";
+};
 
 /**
  * Bulk WO review of the Purchase Draft selection (AC24, AC25). `rows` are the selected candidates of every page; the
@@ -203,16 +229,20 @@ export function useDraftBulkApprove({ rows, category, viewKey, onApproved }: {
 
 export function useActionDeleteCandidateCorrection(scope: PurchaseOrderCategoryDTO) {
     const invalidate = useInvalidateCandidateWorkOrder();
+    const onLegacyClosed = useRefreshOnLegacyClosed();
     return useMutation<ResponsePurchaseRmCandidateCorrectionDeleteDTO, ApiClientError, { itemId: string; body: RequestPurchaseRmCandidateCorrectionDeleteDTO }>({
         mutationFn: ({ itemId, body }) => candidatesService.deleteCandidateCorrection(scope, itemId, body),
         onSuccess: invalidate,
+        onError: onLegacyClosed,
     });
 }
 
 export function useFormCandidateCorrection(scope: PurchaseOrderCategoryDTO) {
     const invalidate = useInvalidateCandidateWorkOrder();
+    const onLegacyClosed = useRefreshOnLegacyClosed();
     return useMutation<ResponsePurchaseRmCandidateCorrectionDTO, ApiClientError, { itemId: string; body: RequestPurchaseRmCandidateCorrectionDTO }>({
         mutationFn: ({ itemId, body }) => candidatesService.saveCandidateCorrection(scope, itemId, body),
         onSuccess: invalidate,
+        onError: onLegacyClosed,
     });
 }

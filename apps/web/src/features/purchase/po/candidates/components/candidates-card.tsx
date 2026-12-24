@@ -14,6 +14,7 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { WO_TAB_FORECAST_KEYS, holdsWoTabForecastKey } from "../candidates.access";
 import { printFailureMessage } from "@/lib/utils/print-host";
 
 export function PurchaseOrderCandidatesCard({
@@ -31,6 +32,10 @@ export function PurchaseOrderCandidatesCard({
     const query = useQuery(candidatesQueries.list(category, period ?? {}));
     const readPermission = poPermission(category, "read");
     const { has } = usePermissions();
+    // The approvers read needs the purchase read key (api.md:250). A Forecast-only token reads the totals and sends no
+    // approvers request: not for the boxes, not for the print (P4-R3-F10).
+    const canReadApprovers = has(readPermission);
+    const canView = canReadApprovers || holdsWoTabForecastKey(has);
     const queryClient = useQueryClient();
     const [printError, setPrintError] = useState<string | null>(null);
     const rows = query.data ?? [];
@@ -41,9 +46,9 @@ export function PurchaseOrderCandidatesCard({
     // The same query as the signature boxes: one request, after the list loads.
     const now = new Date();
     const printPeriod = period ?? { month: now.getMonth() + 1, year: now.getFullYear() };
-    const approvers = useQuery({ ...candidatesApproversQueries.list(category, printPeriod), enabled: query.isSuccess });
+    const approvers = useQuery({ ...candidatesApproversQueries.list(category, printPeriod), enabled: query.isSuccess && canReadApprovers });
 
-    if (!has(readPermission)) return null;
+    if (!canView) return null;
 
     // Starts the print in the click task; a print that cannot start shows its message under the title (AC47).
     // "Cetak / PDF" prints every row; "Cetak terpilih" prints the selection only (AC46).
@@ -51,7 +56,7 @@ export function PurchaseOrderCandidatesCard({
         setPrintError(null);
         // The approvers of the whole list and the main group sign-off load right before the print opens, so the presigned image URLs are fresh (N8).
         const loadApprovals = () => queryClient.query({ ...candidatesApproversQueries.list(category, printPeriod), staleTime: 0 });
-        printCandidates({ category, period: printPeriod, rows: printRows, rateSnapshot: rateQuery.data, partial: printRows.length < rows.length }, loadApprovals)
+        printCandidates({ category, period: printPeriod, rows: printRows, rateSnapshot: rateQuery.data, partial: printRows.length < rows.length }, canReadApprovers ? loadApprovals : undefined)
             .catch((error: unknown) => setPrintError(printFailureMessage(error)));
     };
 
@@ -84,13 +89,14 @@ export function PurchaseOrderCandidatesCard({
             data={query.data}
             isLoading={query.isLoading}
             isError={query.isError}
+            error={query.error}
             refetch={query.refetch}
-            readPerm={readPermission}
+            readPerm={[readPermission, ...WO_TAB_FORECAST_KEYS]}
             createPerm={poPermission(category, "write")}
             detailPerm={readPermission}
             onPrintSelected={handlePrint}
             unitsSlot={approvers.data ? <CandidatesUnits units={approvers.data.units} period={printPeriod} /> : null}
-            approverSlot={<CandidatesApprovers category={category} period={printPeriod} />}
+            approverSlot={canReadApprovers ? <CandidatesApprovers category={category} period={printPeriod} /> : null}
         />
     );
 }

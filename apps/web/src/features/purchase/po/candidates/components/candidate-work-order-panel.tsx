@@ -7,13 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Can } from "@/components/auth/can";
-import { ApiClientError } from "@/lib/api";
 import { cn, formatIdr, formatUnitPrice } from "@/lib/utils";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { CANDIDATE_RATE_ESTIMATE_NOTE, formatCandidateAmount, formatCandidateUnitPrice, formatRateSourceLabel, type CandidateRowRate } from "../candidates.totals";
+import { candidateActionErrorMessage } from "../candidates.errors";
 import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 
 export type CandidateWorkOrderPanelProps = {
@@ -40,10 +40,7 @@ export type CandidateWorkOrderPanelProps = {
 
 const formatQty = (value: number) => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-const conflictMessage = (error: unknown, fallback: string) =>
-    error instanceof ApiClientError
-        ? error.status === 409 ? "Data berubah oleh proses lain. Muat ulang Kebutuhan dari WO lalu coba lagi" : error.message
-        : fallback;
+const conflictMessage = candidateActionErrorMessage;
 
 /**
  * Approval and correction for one candidate Work Order. Both live here, not in
