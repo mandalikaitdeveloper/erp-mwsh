@@ -379,7 +379,7 @@ The user confirmed one assumption at the Ready:
 ## Changes to other slices
 
 The `SA` makes these changes after the Ready, on the branch of each slice, with the approval of the user.
-The rows of P1 are done on `feature/production-request` (its Q18 and Q19). The rows of P2 and P8 are open.
+The rows of P1 are done on `feature/production-request` (its Q18 and Q19). The rows of P2 and P8 are done on their branches.
 
 - **P1 BR30 and BR34.** A request ahead in the Urutan stok takes no stock from a started request (BR5).
 - **P1 BR19.** The Jatah GP does not count the stock of a started request (BR5).
@@ -391,16 +391,16 @@ The rows of P1 are done on `feature/production-request` (its Q18 and Q19). The r
 - **P1 BR43 and BR51.** An overrun of another request can take reserved stock (BR22). The history names that result as the cause.
 - **P1 W9.** After the acceptance, a Bahan pengganti closes this gap without a cancel (BR32).
 - **P1 States.** The states after "Diterima" stand in this file.
-- **P2 BR3.** The proposal also counts started requests and an approved Bahan pengganti (BR35).
+- **P2 BR3.** The proposal also counts started requests and an approved Bahan pengganti (BR35). It leaves out finished requests.
 - **P2 findings and "For `ARC`".** They say that the use comes from the leftover. The cells point the other way [Likely]: the team calculates the use from the mix, and the rest goes back (OQ1). The rules of P2 do not change.
 - **P2 BR27 and BR28.** The recorded use in the Sisa bibit includes a saved result without a finish (BR16).
 - **P2 A12.** Answered by Q11.
-- **P8.** A production reject no longer needs a BA of the type LL. The type `GB` is reserved for BR34.
+- **P8.** A production reject that goes out needs no BA. A reject that QC accepts back still needs one, because P3 keeps no stock of rejects. The type `GB` is reserved for BR34.
 
 ## For `ARC`
 
 - **Movement types.** Production use, its reversal, and production output are new. Each posting needs a link to the result.
-- **Output outside a route.** The output goes from no Warehouse into Gudang FG. Decide if [supply](../../warehouse/supply/README.md) needs an exception, as the PO receipt has.
+- **Output outside a route.** The output goes from no Warehouse into Gudang FG. This is not a supply relation, so supply BR12 does not block it ([po-qc-items](../../purchase/po-qc-items/README.md), user 2026-12-15).
 - **Oil per day.** The Sisa bibit needs the receipts and returns of P2 and the use of this file. Build these parts together with P1 BR54.
 - **Two Warehouses, two times.** The finish posts at GP only, and the receipt posts at Gudang FG only. Between them the output is in no stock. A report must show it as "Menunggu Gudang FG".
 - **Reopening.** The reversal is a new posting with the time of now (ADR 0023). AC29 compares the balances, not the movements.
