@@ -1,6 +1,6 @@
-# Production — materials used, rejects, and finished quantity
+# Production — materials used, rejects, finished quantity, and leftover mix
 
-Status: requirements Ready on 2026-12-24 (P3 of the Production roadmap), on `feature/production-result`: no technical design and no code
+Status: requirements Ready on 2026-12-24 (P3 and P4 of the Production roadmap), on `feature/production-result`: no technical design and no code. P4, the leftover mix, is BR48–BR59
 Owner modules: backend `apps/api/src/modules/application/production/`, contract `packages/shared/src/production/`, frontend `apps/web/src/features/production/` (`ARC` confirms)
 Base path: `/api/app/production/result` (`ARC` confirms)
 Plans: none yet
@@ -17,6 +17,7 @@ This file needs four documents that are not in `staging` yet:
 A production result ("Hasil Produksi") records what a production request made, used, and damaged.
 The stock of Gudang Produksi (GP) falls by the used materials.
 The FG Warehouse counts the output, and its stock rises.
+It also records the leftover mix ("Sisa Racikan") of a request, and which later request used it (P4).
 
 ## Problem and impact
 
@@ -24,6 +25,7 @@ The FG Warehouse counts the output, and its stock rises.
 - **Problem 2.** The cause of a reject (vendor or production) stands only in free text. Nobody can add it up, and the text often differs from the typed quantity.
 - **Problem 3.** The output becomes good stock at once. No second person counts it, and no Warehouse confirms that it received it.
 - **Problem 4.** P1 reserves materials, and P2 brings them. Without a recorded use, a reservation never ends (P1 W4), and the leftover oil is unknown (P2 "Sisa bibit").
+- **Problem 5 (P4).** Leftover and spilled mix stands only in free text. A run without oil does not say where its mix came from, and nobody sees how old a leftover is.
 - **Who has it.** The staff of GP, who record. The staff of the FG Warehouse, who receive. Admin Produksi and Purchasing, who read the result and the rejects.
 - **Outcome.** Each finished request has a counted output, the used quantity of each material, and each reject with its cause. The stock of GP and of the FG Warehouse is correct on the same day.
 - **Success signal.** In the parallel run, ERP and the spreadsheet show the same GP stock, output, and reject quantity for each item after each day.
@@ -53,6 +55,20 @@ Read on 2026-12-24 at `staging` = `72f15a9da`. The workbook (DECEMBER 2026) is l
 - **Cartons follow another cell.** The stock of `BUK-P` falls by "TOTAL DUS" of the blocks: 15, 57, and 25 on 17, 18, and 19 December. It is empty or 0 on 6 of 19 days (3, 10, 11, 12, 21, and 22 December). [Certain]
 - **Spills and samples are notes.** Examples: "tumpah racikan 962ml" and "botol diambil qc 5". The 5 bottles are inside the 163 rejected bottles. [Certain]
 
+### Workbook, leftover mix (P4)
+
+These counts cover 17 to 22 December, and the `DAY` tabs of 26 to 29 October.
+
+- **Runs without oil.** 18 requests have the text "SISA RACIK", with 552 planned pieces. None records an oil. [Certain]
+- **The source is not written.** Each of the 18 has a run of the same day with the same oil and ratio. 5 of them have two such runs, for example `A10M-NO1` 72 with `V2E-NO1` 900 and `A10M-NO1` 800. [Certain] So a system can propose the source, but it cannot always decide.
+- **Another product.** 4 of the 18 have no such run of the same FG, for example `PW110P-SED` 2 with `V2P-SED` 100. [Certain]
+- **Few notes.** 5 of 47 finished requests have a note with a leftover or a spill in ml, 7 notes in total. Leftovers are 30 to 85 ml. One spill is 962 ml. [Certain]
+- **A leftover can wait for days.** On 29 October, `A10M-GOR` 2,700 has the note "pakai sisa racik ext 785ml". The last earlier use of its oil was on 24 October. On 18 December, a note names a mix of 9 December. [Certain] for the notes, [Likely] for the age.
+- **Normal runs use it too.** 4 normal runs of October name an old mix of 230, 300, 450, and 785 ml. In 3 of them, the typed oil alone covers 95% to 98% of the recipe need. So the typed oil is new oil only. [Likely]
+- **Another ratio.** `A10M-UNS` 2,000 on 28 October has "pakai racikan P dijadikan EDP 230ml". A mix with a high ratio became one with a low ratio. [Certain]
+- **Mixed on the day before.** On 18 December, `PP120E-ONL-D` 103 records 30,000 ml `FO-ONL` and needs 3,770. The next day, 849 pieces record 7,500. Both days together fit the bottles within 1%. [Certain] for the numbers, [Likely] for the reason.
+- **A calculated leftover is wrong.** 9 of 9 runs of 10 ml prepare 10.0 ml per piece. The recipe with its overfill gives 10.5. For 1,000 pieces, this error is 500 ml, far above a real leftover. [Certain] So the team must type the leftover.
+
 ### ERP
 
 - `apps/api/src/lib/item-stock-ledger.ts` is the only writer of item stock. It refuses a balance below zero (`STOCK_INSUFFICIENT`), and it can use up a reservation in the same step.
@@ -68,6 +84,7 @@ Read on 2026-12-24 at `staging` = `72f15a9da`. The workbook (DECEMBER 2026) is l
 - A record of used materials, a reject with a cause, and an output of production.
 - A stock movement type for production use and production output.
 - A link between a stock movement and a production request.
+- A mix, a semi-finished product, or a by-product. No table and no document has one (P4).
 
 ### Practice
 
@@ -76,10 +93,13 @@ Read on 2026-12-24 at `staging` = `72f15a9da`. The workbook (DECEMBER 2026) is l
 - **Less than planned.** Odoo asks if the rest becomes a second order. The first order closes with the produced quantity ([backorders](https://www.odoo.com/documentation/19.0/applications/inventory_and_mrp/manufacturing/workflows/manufacturing_backorders.html)).
 - **Loss lowers the output.** ERPNext records a process loss that lowers the finished quantity and moves no stock of its own ([stock entry](https://docs.frappe.io/erpnext/stock-entry)).
 - **Rework is not output yet.** SAP counts a rework quantity as output only after the rework ([rework and confirmation](https://help.sap.com/saphelp_46C/helpdata/EN/b1/c05187439a11d189410000e829fbbd/content.htm)).
+- **Mix as an item.** SAP makes the bulk in one order, and a filling order uses it ([process order](https://help.sap.com/saphelp_470/helpdata/en/89/a435ce461e11d182b50000e829fbfe/content.htm)). That needs an item, a stock, and an opname for each scent and ratio. The user chose a record instead (Q19).
+- **Stored bulk needs a label.** The ASEAN guideline for cosmetics asks for a label on stored bulk. It names no longest storage time ([6.4.4](https://asc.com.ph/rules_by_category/cosmetics/asean-definition-of-cosmetics-and-illustrative-list-by-category-of-cosmetic-products/asean-guidelines-for-cosmetic-good-manufacturing-practice/)). The Indonesian rule (CPKB) was not readable, so it is not checked.
 
 ### Recommendation
 
 One result per production request. The staff save it in steps and post it once. They type the output and the rejects per cause, and the system calculates the use. The FG Warehouse counts the output before it becomes stock.
+For the leftover mix, two optional ml fields and a source are enough. The oil already left the stock at the finish, so the mix is a record and not a stock.
 
 ## Weak points of the request
 
@@ -93,6 +113,10 @@ One result per production request. The staff save it in steps and post it once. 
 8. **W8. The reject cause is not a claim.** ERP then knows how much came damaged from a vendor, but not from which PO or lot. That needs P10 and P11.
 9. **W9. An overrun moves the shortage.** A request with many rejects takes stock from another accepted request (BR22). That request then lacks it, and Admin Produksi must ask GM again. The user accepts this, because the pieces are already used (Q18).
 10. **W10. Nothing asks for cartons.** Cartons are in no recipe. So they have no Kekurangan, no reservation, and no proposal in P2, but a finish needs them in stock. Admin Produksi must add `BUK-P` to a material request by hand (P2 BR9).
+11. **W11. The leftover is as good as its entry.** Both ml fields are optional (Q23). An empty field can mean "no leftover" or "forgotten". So a later use above the recorded quantity is marked, not refused (BR55). After the receipt, nobody can add a forgotten leftover (BR29). It is then never in the list.
+12. **W12. Nobody limits the age.** The user wants the age visible, without a limit (Q20). ERP cannot say if an old mix is still good. QC must give a number first (OQ9).
+13. **W13. The plan does not know the leftover.** P1 still asks for the full oil of a request that will use an old mix. The rest of the oil goes back to GM on the same day (P2 BR26).
+14. **W14. Mix from before the go-live has no source.** A Sisa racik cannot finish without one (BR50). So GP uses up or throws away its old mix before the first day of ERP.
 
 ## Terms
 
@@ -108,7 +132,13 @@ One result per production request. The staff save it in steps and post it once. 
 | Terpakai | The quantity of a material that leaves GP: in the output plus rejected |
 | Standar | The recipe quantity for the output that was made |
 | Selisih | Terpakai minus Standar |
-| Racikan | The mix of oil and alcohol that a request prepares |
+| Racikan | The mix of oil and alcohol that a Produksi biasa prepares |
+| Kadar | The share of oil in a Racikan: ml of oil ÷ ml of oil and alcohol per piece. It counts all these lines of the recipe and is rounded half-up to 2 decimals, for example 0.3. In this file: ratio |
+| Sisa Racikan | The ml of its Racikan that a request has left after its own pieces, before another request takes any. In this file: leftover |
+| Tumpah | The ml of a Racikan that was spilled or thrown away during the request. It is not a part of the leftover |
+| Asal racikan | A Produksi biasa whose Racikan another request uses or can use (BR53). In this file: source |
+| Racikan lama | The Racikan of a source that a Produksi biasa uses beside its own |
+| Sisa racik | The Jenis of a request that has no oil of its own (P1). It fills pieces with the Racikan of a source |
 | Sisa bibit | What GP received of an oil for a production day, minus its recorded use and its returns (P2) |
 | Bahan pengganti | A material, or another option of the recipe set, that takes the place of a recipe line for some or all pieces |
 | BA Ganti Bahan | The numbered approval of a Bahan pengganti |
@@ -122,12 +152,12 @@ The position that holds a key is role data. The proposed names are for `ARC` to 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Reader | See a result and its history | `production:result:read` (Lihat) | GP or Gudang FG of the result | planned |
-| Recorder (staff of GP) | Save, finish, reopen, and undo a result; ask for a Bahan pengganti | `production:result:write` (Kelola) | GP | planned |
+| Recorder (staff of GP) | Save, finish, reopen, and undo a result; ask for a Bahan pengganti; throw away a leftover | `production:result:write` (Kelola) | GP | planned |
 | Replacement approver | Approve or refuse a BA Ganti Bahan of another person | `production:result:approve-replacement` | GP | planned |
 | Receiver (staff of Gudang FG) | Count and receive an output, or give it back | `production:result:receive` | Gudang FG | planned |
 | Admin Produksi | Create a request for the rest | `production:request:write` (P1) | GP | planned |
 
-A user acts for a Warehouse only with access to it ([access-scope](../../warehouse/access-scope/README.md)). A reader of Gudang FG without access to GP sees the output, but not the materials.
+A user acts for a Warehouse only with access to it ([access-scope](../../warehouse/access-scope/README.md)). A reader of Gudang FG without access to GP sees the output, but not the materials and not the leftovers.
 
 ## Scope
 
@@ -137,10 +167,13 @@ In scope:
 - The stock posting at GP, and the count and receipt at Gudang FG.
 - The replacement of a material during or before the production, with its BA.
 - The correction before the receipt.
+- The leftover and the spill of a request in ml, the source of a Sisa racik, and the use of a Racikan lama (P4).
+- The list of leftovers with their age, and the throwing away of a leftover (P4).
 
 Out of scope:
 
-- The leftover mix as a quantity in stock, and its link to a Sisa racik (P4).
+- A Racikan as an item with a stock and an opname (Q19).
+- A calculated leftover, a limit for its age, and a label for its container.
 - The content per carton, the label, and a check of the carton number (P6).
 - The source and the stock of pieces that go into a rework (P12).
 - A stock of rejected materials, a claim to a vendor, and lots (P10, P11).
@@ -164,12 +197,12 @@ Out of scope:
 | BR11 | The recorder can change a calculated Terpakai with a reason. It is never below the two rejects together | user 2026-12-24 (Q3); workbook ("50 pcs tanpa vial") | service, form | planned |
 | BR12 | Rejected pieces leave the stock of GP as a part of the Terpakai. They get no stock of their own. The result keeps the quantity per cause | item-stock (RM has no REJECT stock at GP); roadmap P10 | service | planned |
 | BR13 | The result has no field for a rejected finished product. Its materials are typed as rejects | user 2026-12-24 (Q10); workbook (0 of 47) | contract, form | planned |
-| BR14 | The recorder enters the use of each oil in ml, above 0, with at most 2 decimals | user 2026-12-24 (Q5): the team knows this from the sheet | service, form | planned |
-| BR15 | The oil is recorded once, in the request that prepares the Racikan. A Sisa racik has no oil field | workbook (leftover runs without oil); P1 Jenis | service, form | planned |
+| BR14 | The recorder enters the use of each oil in ml, above 0, with at most 2 decimals. With a Racikan lama (BR52), 0 is allowed too. The number is new oil only | user 2026-12-24 (Q5): the team knows this from the sheet; Q21; user 2026-12-24 (A14) | service, form | planned |
+| BR15 | The oil is recorded once, in the request that prepares the Racikan. A Sisa racik has no oil field, and it names its source (BR50) | workbook (leftover runs without oil); P1 Jenis | service, form | planned |
 | BR16 | The form shows the Sisa bibit of the production day for each oil: received, returned, used in other results, used here, and the rest. For a return to GM (P2 BR27), a saved use counts before the finish too. So GP cannot return oil that a saved result has used. The rest can be below 0, and the form then marks it | derived from BR14; P2 BR26 to BR28 | service, form | planned |
 | BR17 | An item with "Tidak dilacak stok" has no entry and moves no stock | P1 BR17 | service | planned |
 | BR18 | The recorder enters the number of cartons, a whole number of 0 or more. The stock of the carton item at GP falls by it. The carton item is a setting, first `BUK-P` | user 2026-12-24 (Q9); workbook ("TOTAL DUS"); user 2026-12-24 (Q16) | service, form | planned |
-| BR19 | "Selesai Produksi" needs the output, the cartons, and in a Produksi biasa the use of each oil. It also needs the pieces of each approved Bahan pengganti, and in a Rework the Terpakai of each line. 0 is allowed there. It is refused while a BA Ganti Bahan of the request waits | derived from BR7, BR33 | service, form | planned |
+| BR19 | "Selesai Produksi" needs the output, the cartons, and in a Produksi biasa the use of each oil. In a Sisa racik, it needs the source and its ml (BR50, BR54). It also needs the pieces of each approved Bahan pengganti, and in a Rework the Terpakai of each line. 0 is allowed there. It is refused while a BA Ganti Bahan of the request waits | derived from BR7, BR33 | service, form | planned |
 | BR20 | "Selesai Produksi" takes the Terpakai of all items and the cartons out of GP in one step, or nothing. The movements have the time of the finish. The result keeps the production date of the request | user 2026-12-24 (Q1); ADR 0023 | service | planned |
 | BR21 | "Selesai Produksi" is refused when GP has less of an item than its Terpakai, or fewer cartons than the entered number. Stock that a transfer or a BA has reserved does not count. For an oil, the usable stock is received minus returned minus the use of the finished results of that production day. An unfinished result never blocks another finish. The message names each item, its Terpakai, the usable stock, and the missing quantity. The entries stay | user 2026-12-24 (Q4); P1 BR43, BR54; P2 BR25 | service, page | planned |
 | BR22 | A Terpakai above the own reservation takes the free stock first, then the reservations of requests without a start, and then those of started requests. In each group, the last in the Urutan stok loses first. The page names each request that loses stock before the user confirms | user 2026-12-24 (Q18); P1 BR53; user 2026-12-24 (A10) | service, page | planned |
@@ -179,7 +212,7 @@ Out of scope:
 | BR26 | When the count differs, the receiver cannot receive. The receiver gives the output back with the counted number. The request gets the status "Hitungan Beda", and no stock moves. For a typing error, the recorder corrects the output. For lost or broken pieces, the recorder also types their materials as Rusak produksi | user 2026-12-24 (Q8) | service, form | planned |
 | BR27 | A user who saved or finished the result cannot receive its output | P1 BR26, P2 BR18; S14; user 2026-12-24 (Q15) | service | planned |
 | BR28 | In "Menunggu Gudang FG" or "Hitungan Beda", the recorder can open the result again with a reason. All used materials and the cartons go back into GP in one step. The status is "Sedang Diproduksi", and the entries stay. The request can take stock back from requests behind it. The page names them before the confirmation | user 2026-12-24 (Q8); S13 | service | planned |
-| BR29 | A result with the status "Selesai" never changes. A correction is a BA of P8 | user 2026-12-24 (Q8) | service | planned |
+| BR29 | A result with the status "Selesai" never changes. A correction is a BA of P8. A forgotten leftover cannot be added then, but the request stays a possible source (BR55) | user 2026-12-24 (Q8); user 2026-12-24 (A20) | service | planned |
 | BR30 | In a Rework, the recorder types the Terpakai of each line without a reason, and can add another line of the recipe. The output of a Rework needs the source pieces of P12 before Gudang FG can receive it | workbook (850 of 1,838); P1 W3; user 2026-12-24 (Q16) | service, form | planned |
 | BR31 | When the output is below the quantity, the request still closes. After "Selesai", the page offers a new request with the same FG, Jenis, and GP, and with the missing quantity | user 2026-12-24 (Q7) | service, page | planned |
 | BR32 | The recorder can ask for a Bahan pengganti from the acceptance until the finish. It names the largest number of pieces, a reason, and what changes: one line and its new item, or one recipe set and its other option. An option changes with all its items. The BAs for one line or one set never cover more pieces than the request has | user 2026-12-24 (Q6); P1 Q5 | service, form | planned |
@@ -190,14 +223,26 @@ Out of scope:
 | BR37 | An oil, an alcohol, and an item with "Tidak dilacak stok" cannot be replaced or be a Bahan pengganti | derived: another oil is another perfume; user 2026-12-24 (Q16) | service | planned |
 | BR38 | During an active opname at GP, the finish and the reopening are refused. A save passes. During an active opname at Gudang FG, the receipt is refused. The give-back passes | item-stock BR57 | service | planned |
 | BR39 | The finish needs a Warehouse with the mark "Gudang Utama FG". Without it, the finish is refused, and the message says what to set | supply BR9 | service | planned |
-| BR40 | The result shows Standar, Terpakai, and Selisih per item. A Selisih refuses nothing. For an oil, the page says that the Racikan can also fill a Sisa racik | roadmap P3; Odoo practice; workbook | page | planned |
+| BR40 | The result shows Standar, Terpakai, and Selisih per item. A Selisih refuses nothing. For an oil, the page says that the Racikan can also fill a Sisa racik. It shows the leftover, the Tumpah, the Racikan lama, and each request that used this Racikan | roadmap P3, P4; Odoo practice; workbook | page | planned |
 | BR41 | The list "Terima Hasil Produksi" has 25 results per page. It has a search on number and FG, and filters for status and production date | user 2026-12-24 (Q12); filters derived | service, page | planned |
 | BR42 | Its first tab "Perlu Tindakan Saya" holds the outputs that the user can receive now. The menu item shows the count as a badge | user 2026-12-24 (Q12); ux-flow BR16, BR17 | service, page | planned |
 | BR43 | In the request list of P1, "Perlu Tindakan Saya" also holds, for a recorder, each started request with a date before today and each "Hitungan Beda". For a replacement approver, it holds each BA Ganti Bahan that waits | derived from P1 BR45 | service, page | planned |
 | BR44 | There is no Surat Jalan for an output | user 2026-12-24 (Q11): GP and Gudang FG are in one building | page | planned |
-| BR45 | The result shows its history: each start, save, finish, give-back, reopening, receipt, and BA, with the user, the time, the old and new values, and the reason | S02, S14 | service, page | planned |
+| BR45 | The result shows its history: each start, save, finish, give-back, reopening, receipt, BA, and thrown-away leftover, with the user, the time, the old and new values, and the reason | S02, S14 | service, page | planned |
 | BR46 | The oil field also accepts a calculation with numbers, `+`, and `*`, for example `8*400`. It reads numbers as BR7 says: `3.200` is 3,200 ml, and `3,2` is 3.2 ml. The form shows the result in ml before the save, and only the result is saved. Any other text is refused, `3.2` too | workbook (13 of 16 cells); user 2026-12-24 (Q17) | form | planned |
 | BR47 | Next to the oil field, the form shows the Kebutuhan of the recipe and the Racikan that the entry gives: use ÷ recipe ratio, in litres. It is information only. The field starts empty | user 2026-12-24 (Q17) | form | planned |
+| BR48 | Only a Produksi biasa has the fields "Sisa Racikan" and "Tumpah", each in ml, 0 or more, with at most 2 decimals. Both are optional, and an empty one means "not recorded". At the finish, both together are at most the Racikan that the request had: (new oil + oil in the Racikan lama) ÷ ratio | user 2026-12-24 (Q19, Q23); workbook (5 of 47); user 2026-12-24 (A11) | service, form | planned |
+| BR49 | A Racikan is a record. It has no item, no stock, and no opname, and BR48 to BR59 move no stock. Its oil left GP at the finish of the source (BR20) | user 2026-12-24 (Q19) | service | planned |
+| BR50 | A Sisa racik needs one source before "Selesai Produksi". For this, the request keeps the oil, its ml per piece, and the ratio of its recipe from the acceptance on, without a Kebutuhan | user 2026-12-24 (Q22); P1 BR7, BR27 | service, form | planned |
+| BR51 | For a Sisa racik, the system proposes the source: a Produksi biasa of the same GP and production date, with the same oil and the same ratio. With exactly one, the field is filled in, and the recorder can change it. With several, the recorder picks | user 2026-12-24 (Q22); workbook (5 of 18 have two); user 2026-12-24 (A12) | service, form | planned |
+| BR52 | A Produksi biasa can name one Racikan lama: its source and its ml. Both fields are optional, but each needs the other | user 2026-12-24 (Q21); workbook (4 runs in October); user 2026-12-24 (A15) | service, form | planned |
+| BR53 | A source is another Produksi biasa of the same GP, with the same oil, from "Sedang Diproduksi" on. Its ratio is equal or higher. With a higher ratio, the page shows "Kadar beda". A lower ratio is refused. A source never uses the Racikan of the request that names it, also not through a third request | user 2026-12-24 (Q24); derived | service, form | planned |
+| BR54 | The used ml is what leaves the source, before new alcohol. For a Sisa racik, the system calculates it: output × oil per piece ÷ ratio of the source, rounded as in BR10. The recorder can change it, above 0. Only with the output 0, 0 is allowed. For a Racikan lama, the recorder types it, above 0 | user 2026-12-24 (Q21, Q22); user 2026-12-24 (A12) | service, form | planned |
+| BR55 | The rest of a leftover is the leftover minus the uses of finished results minus what was thrown away. It is never below 0. A use above the rest is not refused, and the form marks it. A source without a recorded leftover stays allowed. A reopening of the using result gives its ml back | user 2026-12-24 (Q21); derived from BR49; user 2026-12-24 (A13) | service, form | planned |
+| BR56 | A leftover shows the date and the age of its Racikan in days. The date is the day of "Mulai Produksi" of the request. When the request used a Racikan lama with an older date, the older date counts. No age is refused | user 2026-12-24 (Q20); user 2026-12-24 (A16) | service, page | planned |
+| BR57 | The request list has the tab "Sisa Racikan" with each finished Produksi biasa that has a rest above 0. It has 25 per page, the oldest Racikan first, and a search on number, FG, and oil | user 2026-12-24 (Q25) | service, page | planned |
+| BR58 | In this tab, the recorder throws away a leftover: ml above 0 and at most the rest, with a reason. It is a record of its own, so BR29 does not stop it. It is final, and it also passes during an opname | user 2026-12-24 (Q25); user 2026-12-24 (A17) | service, form | planned |
+| BR59 | The start of a source cannot be undone (BR6) while a started or finished request names it. The message names that request. It also cannot be undone after a part of its leftover was thrown away. A reopening of the source passes. Until its next finish, its leftover is not in the tab | derived from BR50; user 2026-12-24 (A18) | service, page | planned |
 
 ## States
 
@@ -261,7 +306,7 @@ Each AC starts from these tables unless it says otherwise.
 | AC10 | BR11 | Given a request of 1,000 `V2E-GOR` with the output 1,000 and 2 Rusak vendor of `PB2E-GOR`, then its Terpakai is 1,002. When R1 changes it to 952 without a reason, then it is refused. With "50 pcs tanpa vial" it is saved. A Terpakai of 1 is refused | result form | service test + QA black box |
 | AC11 | BR13 | Given the result form, then it has no field for a rejected finished product | result form | QA black box |
 | AC12 | BR14 | Given PA, when R1 enters 18,000 ml `FO-NO1`, then its Terpakai is 18,000. An entry of 0, −1, or 18,000.123 is refused | result form | service test + QA black box |
-| AC13 | BR15 | Given a request of 72 `A10M-NO1` with the Jenis Sisa racik, then the form has no oil field. The finish moves no oil | result form | service test |
+| AC13 | BR15, BR49 | Given a request of 72 `A10M-NO1` with the Jenis Sisa racik, then the form has no oil field. With PA as its source, the finish moves no oil | result form | service test |
 | AC14 | BR16 | Given the entries of PA and no return, then the form shows for `FO-NO1`: received 23,000, returned 0, used here 18,000, and rest 5,000. When R1 saves without a finish, then a return (P2) of 5,001 is refused, and 5,000 passes | result form | service test + QA black box |
 | AC15 | BR16, BR21 | Given 5,000 `FO-NO1` was returned to GM first, then PA reserves 18,000. When R1 finishes with the entries of PA, then the Sisa bibit is 0 | result form | service test |
 | AC16 | BR17 | Given the recipe has `FO-ALK`, then the form has no entry for it, and the finish moves none | result form | service test |
@@ -291,20 +336,46 @@ Each AC starts from these tables unless it says otherwise.
 | AC40 | BR37 | Given PA, when R1 asks to replace `FO-NO1`, or names `FO-ALK` as the new item, then it is refused | replacement form | service test |
 | AC41 | BR38 | Given an active opname at GP, when R1 finishes or opens again, then it is refused, and a save passes. Given an active opname at WFG, when F1 receives, then it is refused, and a give-back passes | result form, receive form | service test |
 | AC42 | BR39 | Given no Warehouse has the mark "Gudang Utama FG", when R1 finishes, then it is refused, and the message names the mark | result form | service test |
-| AC43 | BR40 | Given AC19, then the result shows `SPRY-G120`: Standar 373, Terpakai 393, Selisih 20. For `FO-NO1` it shows Standar 18,202.40, Terpakai 18,000, and Selisih −202.40, with the text about the Sisa racik | result | service test + QA black box |
+| AC43 | BR40, BR54 | Given AC19, then the result shows `SPRY-G120`: Standar 373, Terpakai 393, Selisih 20. For `FO-NO1` it shows Standar 18,202.40, Terpakai 18,000, and Selisih −202.40, with the text about the Sisa racik. After a Sisa racik of 72 `A10M-NO1` with PA as its source, PA also shows its number and 756 ml | result | service test + QA black box |
 | AC44 | BR41 | Given 30 results, then page 1 has 25, and page 2 has 5. A search for `PP120E-NO1` shows only its results | receive list | service test + QA black box |
 | AC45 | BR42 | Given AC19, then PA is in the tab "Perlu Tindakan Saya" of F1, and the badge counts it. After AC26 it is gone | receive list | service test + QA black box |
 | AC46 | BR43 | Given AC1 and today is 23 December, then PA is in the tab of R1. Given AC27, PA is in the tab of R1. Given AC34, the request is in the tab of V1 and not in the tab of R1 | request list (P1) | service test |
 | AC47 | BR44 | Given AC19, then no page offers a Surat Jalan for the output | result, receive form | QA black box |
 | AC48 | BR45 | Given AC29, when a reader opens the history, then it shows the first finish, the give-back with 370, the reopening with its reason, and the change of the output from 373 to 370 | result | service test |
-| AC49 | BR25, BR28, BR33 | Given no token, then each route gives 401. Given a user without the key of an action, then that action gives 403 | – | route test |
+| AC49 | BR25, BR28, BR33, BR58 | Given no token, then each route gives 401. Given a user without the key of an action, then that action gives 403 | – | route test |
 | AC50 | BR46 | Given PA, when R1 types `45*400` for `FO-NO1`, then the form shows 18,000 ml and saves 18,000. `45*400+150` gives 18,150. `18.000` saves 18,000, never 18. `45*x`, `45*`, and `18.5` are refused | result form | component test + QA black box |
 | AC51 | BR47 | Given PA and an empty oil field, then the form shows the Kebutuhan 19,520 ml and no Racikan. When R1 enters 18,000, then it shows 45 litres | result form | component test + QA black box |
 | AC52 | BR5, BR22 | Given GP has 605 `SPRY-G120`: 400 for PA, 200 for PB, which is started, and 5 for PC, a request of 22 December without a start. When R1 finishes PA with 30 Rusak produksi of it, then PC loses 3 and keeps 2. PB keeps 200 | result form, request (P1) | service test |
 | AC53 | BR16, BR21 | Given PA has the saved use 18,000 `FO-NO1`, and PD, a second request of 22 December, has the saved use 6,000 by mistake, then the form shows the rest −1,000, and each return is refused. When R1 finishes PA, then it passes, and GP has 5,000. When R1 finishes PD, then it is refused with 1,000 missing | result form | service test |
 | AC54 | BR21 | Given the entries of PA with 101 cartons, when R1 finishes, then it is refused with `BUK-P`: stock 100, missing 1 | result form | service test |
 
-QA scope: report needed: black box AC1–AC54, white box BR1–BR47.
+The examples of P4 use these requests at GP, all with the oil `FO-ONL`. The numbers of MA, MB, and MC are close to the workbook. GP received 1,000 ml `FO-ONL` for 23 December.
+
+| Request | FG and pieces | Jenis | Production date | Ratio | Status and Racikan |
+|---|---|---|---|---|---|
+| MA | `V2E-ONL` 1,000 | Produksi biasa | 22 December | 0.3 | Menunggu Gudang FG, started on 22 December. 900 ml oil gave 3,000 ml Racikan. Leftover 1,000 |
+| MB | `V2E-ONL` 130 | Sisa racik | 22 December | 0.3 | Sedang Diproduksi |
+| MC | `V2P-ONL` 500 | Produksi biasa | 17 December | 0.5 | Selesai, started on 17 December. 750 ml oil gave 1,500 ml Racikan. Leftover 500 |
+| MD | `A10M-ONL` 300 | Produksi biasa | 23 December | 0.3 | Sedang Diproduksi |
+| ME | `V2P-ONL` 200 | Produksi biasa | 22 December | 0.5 | Sedang Diproduksi |
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC55 | BR48 | Given MA before its finish, when R1 types the leftover 1,000 and no Tumpah, then it finishes and shows 1,000 and "–". With both fields empty, it finishes too. A leftover of −1 is refused. 2,500 with a Tumpah of 501 is refused, because MA had 3,000 | result form, result | service test + QA black box |
+| AC56 | BR49 | Given AC55, then the finish of MA moved 900 `FO-ONL`, and no movement names a Racikan. An opname at GP has no line for it | result | service test |
+| AC57 | BR50, BR19 | Given MB without a source, when R1 finishes, then it is refused, and the message names the field. With MA it passes. When the recipe gets the ratio 0.35 after the acceptance of MB, then MB keeps 0.3 | result form | service test + QA black box |
+| AC58 | BR51 | Given MB, when R1 opens the form, then the source is MA, because only MA fits. MD has another date, and ME another ratio. Given MD had 22 December too, then the field is empty, and the list starts with MA and MD | result form | service test + QA black box |
+| AC59 | BR52, BR14 | Given MD, when R1 names MC with 500 ml and enters 700 ml `FO-ONL`, then the finish moves 700 `FO-ONL`. With MC and the oil 0 it passes. Without a Racikan lama, 0 is refused. MC without an ml, or an ml without a source, is refused | result form | service test + QA black box |
+| AC60 | BR53 | Given MD names MC, then the form shows "Kadar beda". When ME names MA, then it is refused. MD cannot name PA (other oil), MB (no Racikan of its own), MD, or a request of another GP. Given MD is finished with MA as its source, when MA is opened again and names MD, then it is refused | result form | service test |
+| AC61 | BR54 | Given MB with the output 130 and the source MA, then the form shows 260 ml. With the source MC it shows 156 ml. When R1 changes 260 to 300, then it is saved without a reason, and the history shows both. 0 is refused. With the output 0, the form shows 0, and MB finishes | result form | service test + component test |
+| AC62 | BR55 | Given MB is finished with 260 ml of MA, then MA has the rest 740. When MB is opened again, then MA has 1,000. With 1,100 ml, the form marks the excess, MB finishes, and MA has 0. Given MA had no recorded leftover, then MB finishes with 260 too | result form, leftover tab | service test |
+| AC63 | BR56 | Given today is 22 December, then MC shows "17 Des 2026" and 5 days. Given MD is finished with 500 ml of MC and has a leftover of 100, then this leftover shows 17 December too | leftover tab | service test |
+| AC64 | BR57 | Given 30 finished requests with a rest, not used yet, then page 1 has 25 with the oldest first, and page 2 has 5. A search for `FO-ONL` shows only this oil. A source with the rest 0 is not in the tab. A user without access to GP sees none | leftover tab | service test + QA black box |
+| AC65 | BR58 | Given the rest 500 of MC, when R1 throws away 500 with a reason, then MC leaves the tab. Its history shows the ml, the reason, the user, and the time. 501 is refused, and an empty reason too. During an active opname at GP it passes | leftover tab, result | service test + QA black box |
+| AC66 | BR59 | Given MA is not finished yet and MB names it, when R1 undoes the start of MA, then it is refused. The message names MB. After MB names another source, it passes. Given MA is finished, when R1 opens it again, then it passes, MB keeps its source, and the tab has no MA. Given 100 ml of MA were thrown away before that, then the undo is refused, also without MB | result form, request (P1) | service test |
+| AC67 | BR48, BR52, BR55 | Given GP received 30,000 ml `FO-ONL` for 18 December and 7,500 for 19 December. The first run of 103 `PP120E-ONL-D` uses 30,000 and has the leftover 87,434. When the run of 19 December uses 7,500 and 87,434 ml of the first run, then both finish, and the rest is 0 | result form | service test |
+
+QA scope: report needed: black box AC1–AC67, white box BR1–BR59.
 
 ## Abuse cases
 
@@ -316,10 +387,12 @@ QA scope: report needed: black box AC1–AC54, white box BR1–BR47.
 | AB4 | Two recorders | R1 and R2 save the same old version | The second gets 409 `STALE_VERSION`; no entry is lost silently | D12, BR7 | service test | planned |
 | AB5 | Receipt and reopening together | F1 receives while R1 opens again | One of them wins. The output is never stock while the materials are back at GP | BR25, BR28 | service test | planned |
 | AB6 | Other Warehouse | A user without access to GP or WFG opens or changes a result by its id | 404; the result is in no list and no count | S05 | route test | planned |
-| AB7 | Materials for the FG side | F1 without access to GP reads a result | The answer has the FG, the output, the cartons, and the dates. It has no material, no reject, and no stock of GP | S05 | route test | planned |
+| AB7 | Materials for the FG side | F1 without access to GP reads a result | The answer has the FG, the output, the cartons, and the dates. It has no material, no reject, no Racikan, and no stock of GP | S05 | route test | planned |
 | AB8 | Own receipt or approval with act-as | R1 works as another account and receives the output, or approves the BA | 403 `ACT_AS_BLOCKED` | BR27, BR33, S14 | route test | planned |
 | AB9 | Hidden loss | R1 raises a Terpakai to hide lost goods | The reason, the old number, and the user stay in the history. The Selisih shows it | BR11, BR40, BR45 | service test | planned |
 | AB10 | Replacement after the approval | R1 changes the item or the number of pieces of an approved BA | Refused; R1 needs a new BA | BR33, S13 | service test | planned |
+| AB11 | Foreign source | The body names a source of another GP, of another oil, or with a lower ratio by its id | Refused. For another GP, the answer is the same as for an unknown id | BR53, S05 | route test | planned |
+| AB12 | Leftover thrown away twice | R1 and R2 throw away the same rest at the same time, or R1 sends it twice | One record. The rest is never below 0 | BR58, S11 | service test | planned |
 
 ## Coverage
 
@@ -327,17 +400,17 @@ QA scope: report needed: black box AC1–AC54, white box BR1–BR47.
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | Problem and impact; workbook 2026-12-24 |
 | C2 | Actors, permissions, scope | Clear | user Q2, Q6; access-scope. The key names are for `ARC` |
-| C3 | Scope and non-goals | Clear | user Q2, Q9, Q10 |
-| C4 | Rules and examples | Clear | BR1–BR47, AC1–AC54 |
+| C3 | Scope and non-goals | Clear | user Q2, Q9, Q10, Q19 |
+| C4 | Rules and examples | Clear | BR1–BR59, AC1–AC67 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR6, BR28, BR29: a posted result is reversed, never deleted |
 | C6 | States and transitions | Clear | States; BR10 uses the copied recipe lines, so a recipe change has no effect |
-| C7 | UX flow and list mode | Clear | user Q12 (paged, 25 per page) |
-| C8 | Edge, failure, and abuse cases | Clear | BR21, BR22, BR38, BR39, AB1–AB10 |
+| C7 | UX flow and list mode | Clear | user Q12, Q25 (paged, 25 per page) |
+| C8 | Edge, failure, and abuse cases | Clear | BR21, BR22, BR38, BR39, BR55, BR59, AB1–AB12 |
 | C9 | Integrations and background work | N/A | No Google Sheets link, no file, and no job |
 | C10 | Non-functional, privacy, compliance | Clear | At most 18 requests a day in the workbook; S02 on each write. No personal data |
 | C11 | Impact on modules and the contract | Clear | Changes to other slices; For `ARC` |
 | C12 | Terminology | Clear | Terms. `docs/product-context.md` needs an update before the code (For `ARC`) |
-| C13 | Completion signal | Clear | AC1–AC54; the parallel run |
+| C13 | Completion signal | Clear | AC1–AC67; the parallel run |
 
 ## Clarifications
 
@@ -362,24 +435,51 @@ QA scope: report needed: black box AC1–AC54, white box BR1–BR47.
 - Q17: Can the oil field also accept a calculation, as in the sheet? → A: yes. `8*400` gives 3,200 ml, and the form shows the recipe need and the litres of mix next to it (user) → BR46, BR47
 - Q18: Where does the stock come from when a request uses more than it reserved? → A: first the free stock of GP, then the reservations of other requests. The page names them before the user confirms (user) → BR22
 
-The user confirmed one assumption at the Ready:
+P4, the leftover mix:
+
+- Q19: What is a leftover mix in ERP? → A: ml typed in the result, for the leftover and for the spill. No item and no stock (user) → BR48, BR49
+- Q20: Can it be kept for another day? → A: yes, without a limit. The page shows the date and the age (user) → BR56
+- Q21: How does a normal run record an old mix? → A: an optional ml with its source, and the leftover of the source falls (user) → BR52, BR55
+- Q22: Must a Sisa racik name its source? → A: yes. The system proposes it, and the staff only pick (user) → BR50, BR51, BR54
+- Q23: Must the leftover and the spill be filled in before the finish? → A: no, both are optional (user) → BR48
+- Q24: Can a mix with a high ratio fill a product with a low ratio? → A: yes, with a mark. The other way is refused (user) → BR53
+- Q25: Where is the list of leftovers? → A: in a tab of Permintaan Produksi, 25 per page. The staff also throw a leftover away there (user) → BR57, BR58
+- Q26: Where do these rules stand? → A: in this file, so the result form is built once, and it goes live with P3 (user) → Status
+
+The user confirmed one assumption at the Ready of P3:
 
 - A10: Q14 says that a started request keeps its stock. Q18 says that an overrun can take the stock of other requests. Read together: a started request loses stock to another request only by an overrun, and only after the free stock and the requests without a start are used up.
 
+The user confirmed these assumptions at the Ready of P4:
+
+- A11: The leftover counts before another request takes some. `V2E-ONL` 1,000 records 1,000 ml, not the 740 ml after the Sisa racik of 130. Leftover and Tumpah together cannot be above the Racikan of the request, here 3,000 ml.
+- A12: The system fills in the source when only one fits, and it calculates the ml of a Sisa racik from its output.
+- A13: A use above the recorded leftover is marked, not refused.
+- A14: With a Racikan lama, the new oil can be 0.
+- A15: A result names at most one source.
+- A16: The age starts on the day of "Mulai Produksi", and the oldest mix in a leftover counts.
+- A17: Throwing away needs a reason, but no second person. It is final.
+- A18: The start of a source cannot be undone while another request names it, or after a part of its leftover was thrown away.
+- A19: GP uses up or throws away its old mix before the first day of ERP (W14).
+- A20: After Gudang FG receives the output, a forgotten leftover cannot be added. The mix can still be a source.
+
 ## Open questions
 
-- **OQ1 (production team).** What is the 8 in `=8*400` (`DAY 2` cell G12)? We read it as litres of mix. — blocks: nothing in P3. P4 needs it to calculate the leftover mix, and BR47 shows it
+- **OQ1 (production team).** What is the 8 in `=8*400` (`DAY 2` cell G12)? We read it as litres of mix. — blocks: nothing. BR47 shows the litres, and the leftover is typed, not calculated
 - **OQ2 (production team).** Who types the result, and when: during the work or at the end of the day? — blocks: nothing. It decides who gets the key and if the form must work on a phone
 - **OQ3 (production team).** Are bottles that QC takes counted as rejects, as on 18 December? In ERP they are a BA of the type SQ (P8). — blocks: nothing
 - **OQ4 (P1 OQ4, user with `ARC`).** Does the empty 10 ml atomizer get its own SKU before the item release? — blocks: the go-live for these products (W1), not the rules
 - **OQ5 (production team).** What happens to material that came damaged from the vendor: thrown away, or sent back? — blocks: P10, not P3
 - **OQ6 (production team).** Which position approves a Bahan pengganti? — blocks: nothing. The position of a key is role data
 - **OQ7 (FG Warehouse).** Who counts and receives the output at Gudang FG? — blocks: nothing. It is role data
+- **OQ8 (production team).** Two notes of 17 December say "sisa racik … diretur", 85 ml and 30 ml. Who gets this mix, and what happens to it? — blocks: nothing. Until then, it is a leftover that is kept or thrown away
+- **OQ9 (QC).** How many days can a Racikan be kept, and in which container? — blocks: nothing. A limit can follow later (W12)
 
 ## Changes to other slices
 
 The `SA` makes these changes after the Ready, on the branch of each slice, with the approval of the user.
 The rows of P1 are done on `feature/production-request` (its Q18 and Q19). The rows of P2 and P8 are done on their branches.
+The rows with "(P4)" are done on `feature/production-request` too.
 
 - **P1 BR30 and BR34.** A request ahead in the Urutan stok takes no stock from a started request (BR5).
 - **P1 BR19.** The Jatah GP does not count the stock of a started request (BR5).
@@ -396,6 +496,10 @@ The rows of P1 are done on `feature/production-request` (its Q18 and Q19). The r
 - **P2 BR27 and BR28.** The recorded use in the Sisa bibit includes a saved result without a finish (BR16).
 - **P2 A12.** Answered by Q11.
 - **P8.** A production reject that goes out needs no BA. A reject that QC accepts back still needs one, because P3 keeps no stock of rejects. The type `GB` is reserved for BR34.
+- **P1 BR27 (P4).** A Sisa racik keeps the oil, its ml per piece, and its ratio from the recipe, without a Kebutuhan (BR50).
+- **P1 list (P4).** It gets the tab "Sisa Racikan" (BR57), and its `ui.md` gets the value `leftover_mix` of `view`.
+- **P1 "Out of scope" (P4).** The line about the leftover mix points to this file.
+- **P1 OQ3 (P4).** New evidence for the overfill of 10 ml: 9 of 9 runs prepare 10.0 ml per piece.
 
 ## For `ARC`
 
@@ -409,14 +513,20 @@ The rows of P1 are done on `feature/production-request` (its Q18 and Q19). The r
 - **Atomizer.** W1 and P1 OQ4 need one decision before the item release.
 - **Rework.** BR30 needs the source pieces of P12. Until then, do not release the Jenis Rework.
 - **Rejects per cause.** Store them per result and item, so that P10 and a vendor report can read them.
-- **Release order.** P1, P2, P3, P4, and the rework part of P12 go live together.
+- **Leftover.** The rest is a calculated number, not a stock. Do not write it to the item stock ledger (BR49).
+- **Throwing away.** It is a record of its own beside the result, because the result does not change after the receipt (BR58).
+- **Date of the Racikan.** The finish can store it, so that a chain of old mixes needs no search (BR56).
+- **One oil.** Each of the 202 FG with an oil in the merged recipe list has exactly one. In 4 hampers it stands on two lines, so add both lines. A recipe with two different oils needs a new decision for BR48 to BR59.
+- **Release order.** P1, P2, P3 with P4, and the rework part of P12 go live together.
 - Update `docs/product-context.md` with the terms, and link this module in `docs/modules/README.md`. Both need the owner position.
 
 ## Ready
 
-Ready: 2026-12-24, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7).
+Ready of P3: 2026-12-24, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7).
 
-SA hand-off (2026-12-24, holder Epheyy, SA executor Claude Code in this session):
+Ready of P4 (BR48–BR59, AC55–AC67, and the changed BR14, BR15, BR19, BR29, BR40, and BR45): 2026-12-24, Epheyy (SA) — the Definition of Ready holds. A11–A20 are confirmed.
+
+SA hand-off of P3 (2026-12-24, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 47 rules, 54 examples, and 10 abuse cases. Each user answer (Q1–Q18, A10) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
 - **Changed during `ui.md`, after the Ready:** BR5 no longer moves a started request ahead in the Urutan stok. The user asked for protection only, and the old text also took stock from other requests. BR32 and BR35 now cover an option with several items, for example a plain bottle plus its sticker. BR19 now also needs the pieces of a Bahan pengganti and each Terpakai of a Rework. BR6, BR28, and BR33 name the requests that lose stock.
 - **What is new for ERP:** stock that leaves one Warehouse and rises in another at two different times, without a transfer. A posting that can be reversed until the receipt. Stock use that takes the reservation of another document (BR22).
@@ -426,4 +536,15 @@ SA hand-off (2026-12-24, holder Epheyy, SA executor Claude Code in this session)
 - **Read with P1:** the changes to P1 of 2026-12-24 (its Q18 and Q19) belong to this file.
 - **Not blocking the design:** OQ1 to OQ7.
 - **Open for `ARC`:** the list "For `ARC`" above, the endpoints with the mark "(ARC)" in `ui.md`, the route, folder, and key names, and the tier.
+- **Next:** `ARC`.
+
+SA hand-off of P4 (2026-12-24, holder Epheyy, SA executor Claude Code in this session):
+- **Self-review SA:** pass. 12 new rules, 13 new examples, and 2 new abuse cases. Each user answer (Q19–Q26, A11–A20) is in the docs. Each AC with a screen stands in `ui.md`. The repo check scripts did not run, because Bun is not installed here.
+- **What is new for ERP:** a quantity that is a record and not a stock (BR49). Do not build an item, a balance, or an opname for it.
+- **What it adds to P3:** two optional fields and one source in the result form. One tab in the request list with the action "Buang". No new permission key.
+- **Risk 1, the entry:** an empty field can mean "forgotten" (W11). So no rule refuses a use above the recorded leftover (BR55).
+- **Risk 2, the go-live:** old mix has no source in ERP. So GP must use it up or throw it away before the first day (W14, A19).
+- **Risk 3, the age:** ERP shows it, but nobody has given a limit (W12, OQ9).
+- **Needs a change in P1:** a Sisa racik must keep its oil, the ml per piece, and the ratio from the acceptance on (BR50). See the rows with "(P4)" in "Changes to other slices".
+- **Not blocking the design:** OQ8 and OQ9.
 - **Next:** `ARC`.
