@@ -20,6 +20,9 @@ Re-review: after the CODE review r1 fixes (T16, `06cc4cfada`): one production ch
 Re-review: after the CODE review r2 fixes (T16, `b1448fd3a6`): no file under `apps/api/src` outside tests changed. The migration SQL and `schema.prisma` changed: the audit table `po_allocation_cancel_repairs` gets `old_cancelled_line_qty` and `new_cancelled_line_qty` and one audit row per updated allocation. The table is written only by the migration, has no route, no permission key, and no field in any response; the SQL still holds no dynamic SQL and no `EXECUTE`. No new finding.
 `bun run check:security -- --base fb904f107c --head HEAD` on `b1448fd3a6`: exit 0, `security-quality: PASS (26 changed files, 1 security scope(s))`.
 `bun run check:golden --head HEAD` on `b1448fd3a6`: exit 0, `golden: ok (72f15a9da..HEAD)`.
+Re-review: after the CODE review r3 low fix (T16, `46447fd1f2`): one comment in the migration SQL changed (the unit of `old_cancelled_qty` and `new_cancelled_qty`); no statement, no schema, and no code changed. No new finding.
+`bun run check:security -- --base fb904f107c --head HEAD` on `46447fd1f2`: exit 0, `security-quality: PASS (26 changed files, 1 security scope(s))`.
+`bun run check:golden --head HEAD` on `46447fd1f2`: exit 0, `golden: ok (72f15a9da..HEAD)`.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open. The change adds no route, no permission key, no request field except the
