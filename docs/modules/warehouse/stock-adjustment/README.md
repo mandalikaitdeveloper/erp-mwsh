@@ -71,7 +71,7 @@ Read on 2026-12-22 at `staging` = `c8eb94c63`. The workbook is live, so its coun
 | Mixed goods | 18 | BA type TC |
 | SKU split (GP), `GS15-B` 669 (GM) | 4 + 1 | BA type PS, one BA per Warehouse |
 | QC samples from GM stock | 51 | BA type SQ |
-| Goods handed over by QC (`FRM-QC-10`) | 3 | From Gudang QC: the `Penyerahan` of QC, no BA. A second entry as a BA would count the goods twice. A production reject that QC accepts: BA type LL, until ERP has production reject (OQ3) |
+| Goods handed over by QC (`FRM-QC-10`) | 3 | From Gudang QC: the `Penyerahan` of QC, no BA. A second entry as a BA would count the goods twice. Goods that production rejected and that QC accepts back come in with the BA type LL, because P3 keeps no stock of rejects (OQ3) |
 | Vendor reject, `FO-MRF` 10,000, `SP120P-ONL` 1,346 | 1 + 1 + 1 | BA type LL with a note |
 | Count checklist of 28 November | 7 | stock opname |
 
@@ -142,6 +142,9 @@ lines, reservation, proof, approval, final state. Add the second person, the typ
 | SQ | Sampel QC | selisih | Keluar | recipient (BR11) |
 | LL | Lain-lain | selisih | Masuk or Keluar | note (BR12) |
 
+The code `GB` is reserved. P3 uses it for the BA Ganti Bahan of a production request, with the number format of BR14. That BA moves no stock, and it is not in the list of this feature.
+P3 is the production result, on the branch `feature/production-result`, in `docs/modules/production/result/README.md`.
+
 ## Actors and permissions
 
 The position that holds a key is role data. The proposed names are for `ARC` to confirm.
@@ -168,7 +171,7 @@ In scope:
 
 Out of scope:
 - **A change of the PO.** A vendor difference changes no PO quantity, no supplier coverage, and no payment. Purchasing decides that in its own flow.
-- **REJECT of RM items in GP.** ERP has no REJECT of an RM item at a STANDARD Warehouse. Production reject is another slice of the roadmap.
+- **REJECT of RM items in GP.** ERP has no REJECT of an RM item at a STANDARD Warehouse. P3 records the rejects of a production per cause, and they leave the stock with the used materials. So a reject that goes out needs no BA.
 - **Samples of new goods.** They stay in the final decision of QC.
 - **Stock count.** A count difference belongs to stock opname.
 - **Goods of another owner.** ERP has no owner of stock (S09). `FO-MRF` 10,000 ml leaves with type LL and a note.
@@ -367,6 +370,8 @@ A1, A3, A4, and A6 are confirmed (Q19, Q14, Q13, Q17). A5 and A7 are replaced (Q
 ## Ready
 
 Ready: 2026-12-22, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7). The ASSUMPTION rows A2, A8, A9, A10, and A11 apply. The user answered Q22 to Q25 after the Ready stop, during the work on `ui.md`.
+
+Change after the Ready (2026-12-24, approved by the user): this file follows the decisions of P3. Changed: one row of the Mapping, one line of the scope, and the reserved code `GB`. No rule or example changed.
 
 SA hand-off (2026-12-22, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 37 rules, 56 examples, and 11 abuse cases. Each user answer (Q1–Q25) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
