@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MakeQueryClient } from "@/lib/query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 
@@ -140,6 +141,17 @@ describe("useRecommendationApprovalPreview", () => {
         await act(async () => { answerFirst(preview(1)); });
         await waitFor(() => expect(result.current.data).toEqual(preview(2)));
         expect(service.preview).toHaveBeenCalledTimes(2);
+    });
+
+    // S2-R3-F2: the app default is no refetch on focus, so the preview sets it.
+    test("the open preview is fetched again when the window gets the focus back (app QueryClient)", async () => {
+        client = MakeQueryClient();
+        service.preview.mockResolvedValue(preview(1));
+        const { result } = renderHook(() => useRecommendationApprovalPreview({ units }), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        act(() => { focusManager.setFocused(false); focusManager.setFocused(true); });
+        await waitFor(() => expect(service.preview).toHaveBeenCalledTimes(2));
+        focusManager.setFocused(undefined);
     });
 
     test("a scope that the dialog read before is read again, never shown from the cache", async () => {

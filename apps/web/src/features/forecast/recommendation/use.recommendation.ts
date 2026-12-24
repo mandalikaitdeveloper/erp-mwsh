@@ -32,19 +32,19 @@ import * as recommendationService from "./recommendation.service";
 /** The unit panel read; waits for a unit (skipToken). */
 export function useRecommendationUnit(query: QueryRecommendationUnitDTO | null) {
     const options = recommendationQueries.unit(query ?? { kind: "RM_GROUP", key: "", month: 1, year: 2000 });
-    return useQuery({ queryKey: options.queryKey, queryFn: query === null ? skipToken : options.queryFn });
+    return useQuery({ ...options, queryFn: query === null ? skipToken : options.queryFn });
 }
 
 /** The tab "Draft PO per WO" of the unit panel; the page lives in component state (ui.md → Panel sub-tables). */
 export function useRecommendationDraftPos(query: QueryRecommendationDraftPosDTO | null) {
     const options = recommendationQueries.draftPos(query ?? { kind: "RM_GROUP", key: "", month: 1, year: 2000, page: 1, take: 20 });
-    return useQuery({ queryKey: options.queryKey, queryFn: query === null ? skipToken : options.queryFn });
+    return useQuery({ ...options, queryFn: query === null ? skipToken : options.queryFn });
 }
 
 /** The tab "Riwayat" of the unit panel, newest first. */
 export function useRecommendationHistory(query: QueryRecommendationHistoryDTO | null) {
     const options = recommendationQueries.history(query ?? { kind: "RM_GROUP", key: "", month: 1, year: 2000, page: 1, take: 20 });
-    return useQuery({ queryKey: options.queryKey, queryFn: query === null ? skipToken : options.queryFn });
+    return useQuery({ ...options, queryFn: query === null ? skipToken : options.queryFn });
 }
 
 /** The Sheet "Persetujuan Bulan": append mode, 50 units a page; waits for its months. */

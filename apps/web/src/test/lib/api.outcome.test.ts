@@ -91,6 +91,22 @@ describe("apiFetch mutation outcome option", () => {
     expect(error).toMatchObject({ reason: "identity" });
   });
 
+  // S1-R3-F3: a refused refresh keeps its old path, whatever the before-send check says.
+  it("a refused refresh ends the session even when the before-send check of the guard would fail", async () => {
+    const onAuthFail = vi.fn();
+    const beforeSend = vi.fn(() => false);
+    setAuthBridge(makeBridge({ getToken: () => "access-token", refresh: async () => { throw new ApiClientError(401, "Sesi berakhir"); }, onAuthFail }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { success: false, code: "UNAUTHORIZED", message: "Token kedaluwarsa" }));
+    const isCurrent = Object.assign(() => true, { beforeSend });
+
+    const error = await apiFetch("/recommendation/approve", { method: "POST", throwOnUnknownOutcome: true, isCurrent }).catch((value: unknown) => value);
+
+    expect(onAuthFail).toHaveBeenCalledTimes(1);
+    expect(beforeSend).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(error).toMatchObject({ status: 401 });
+  });
+
   it("resends after a refresh when the before-send check of the guard holds", async () => {
     setAuthBridge(makeBridge({ getToken: () => "access-token" }));
     const fetchMock = vi.spyOn(globalThis, "fetch")

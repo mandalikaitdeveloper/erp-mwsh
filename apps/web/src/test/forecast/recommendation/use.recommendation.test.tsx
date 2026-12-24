@@ -1,7 +1,8 @@
 /** @vitest-environment jsdom */
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi, type Mock } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider, QueryObserver } from "@tanstack/react-query";
+import { MakeQueryClient } from "@/lib/query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 
@@ -121,6 +122,41 @@ describe("recommendation reads", () => {
         await waitFor(() => expect(result.current.data?.pages).toHaveLength(2));
         expect(result.current.hasNextPage).toBe(false);
         expect(service.units.mock.calls).toEqual([[{ ...sheet, limit: 50 }], [{ ...sheet, cursor: "c2", limit: 50 }]]);
+    });
+});
+
+// S1-R3-F1, S2-R3-F1, S2-R3-F2: the production hooks on the app QueryClient (staleTime 15 minutes, no refetch on focus).
+describe("recommendation reads on the app QueryClient", () => {
+    const query = { ...UNIT, page: 1, take: 20 };
+    const sheet = { months: [{ month: 3, year: 2027 }], filter: "ALL" as const };
+    const counts = { all: 0, ready: 0, empty: 0, not_ready: 0, done: 0 };
+    type ReadCase = readonly [string, () => { isSuccess: boolean; isFetching: boolean }, Mock, unknown];
+    const reads: readonly ReadCase[] = [
+        ["unit", () => useRecommendationUnit(UNIT), service.unit, unitResponse],
+        ["Draft PO", () => useRecommendationDraftPos(query), service.draftPos, { items: [], total: 0, page: 1, take: 20 }],
+        ["history", () => useRecommendationHistory(query), service.history, { items: [], total: 0, page: 1, take: 20 }],
+        ["Sheet list", () => useRecommendationUnits(sheet), service.units, { units: [], next_cursor: null, counts }],
+    ];
+
+    beforeEach(() => { client = MakeQueryClient(); });
+
+    test.each(reads)("the %s read is fetched again when its screen opens again with a filled cache", async (_name, useRead, mock, data) => {
+        mock.mockResolvedValue(data);
+        const first = renderHook(useRead, { wrapper });
+        await waitFor(() => expect(first.result.current.isSuccess).toBe(true));
+        first.unmount();
+        const second = renderHook(useRead, { wrapper });
+        await waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(second.result.current.isFetching).toBe(false));
+    });
+
+    test.each(reads)("the open %s read is fetched again when the window gets the focus back", async (_name, useRead, mock, data) => {
+        mock.mockResolvedValue(data);
+        const { result } = renderHook(useRead, { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        act(() => { focusManager.setFocused(false); focusManager.setFocused(true); });
+        await waitFor(() => expect(mock).toHaveBeenCalledTimes(2));
+        focusManager.setFocused(undefined);
     });
 });
 

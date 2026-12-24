@@ -25,15 +25,17 @@ export const recommendationKeys = {
     units: (query: RecommendationUnitsSheetQuery) => [...recommendationKeys.all, "units", query] as const,
 };
 
-// staleTime 0 on every read: each mount and window focus reads fresh data. A writer outside this feature (an import whose
-// job ends after the user left the wizard) then never leaves a stale unit on screen (S2-R2-F1).
+// staleTime 0 and refetchOnWindowFocus on every read: each mount and each return to the window reads fresh data. The app
+// default is staleTime 15 minutes and no refetch on focus (lib/query.ts), so both are set here. A writer outside this
+// feature (an import whose job ends after the user left the wizard) then never leaves a stale unit on screen (S2-R2-F1,
+// S2-R3-F2). The hooks pass these options whole to useQuery.
 export const recommendationQueries = {
     unit: (query: QueryRecommendationUnitDTO) =>
-        queryOptions({ queryKey: recommendationKeys.unit(query), queryFn: () => recommendationService.unit(query), staleTime: 0 }),
+        queryOptions({ queryKey: recommendationKeys.unit(query), queryFn: () => recommendationService.unit(query), staleTime: 0, refetchOnWindowFocus: true }),
     draftPos: (query: QueryRecommendationDraftPosDTO) =>
-        queryOptions({ queryKey: recommendationKeys.draftPos(query), queryFn: () => recommendationService.draftPos(query), staleTime: 0 }),
+        queryOptions({ queryKey: recommendationKeys.draftPos(query), queryFn: () => recommendationService.draftPos(query), staleTime: 0, refetchOnWindowFocus: true }),
     history: (query: QueryRecommendationHistoryDTO) =>
-        queryOptions({ queryKey: recommendationKeys.history(query), queryFn: () => recommendationService.history(query), staleTime: 0 }),
+        queryOptions({ queryKey: recommendationKeys.history(query), queryFn: () => recommendationService.history(query), staleTime: 0, refetchOnWindowFocus: true }),
     // Keyset pages: the server filters per tab before the limit and returns `next_cursor` (null at the end).
     units: (query: RecommendationUnitsSheetQuery) =>
         infiniteQueryOptions({
@@ -46,6 +48,7 @@ export const recommendationQueries = {
             }),
             getNextPageParam: (lastPage) => lastPage.next_cursor,
             staleTime: 0,
+            refetchOnWindowFocus: true,
         }),
 };
 

@@ -84,18 +84,27 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const sessionOfRef = useRef(options.sessionOf)
   sessionOfRef.current = options.sessionOf
   const sessionOf = useCallback((identity: TIdentity): unknown => (sessionOfRef.current ? sessionOfRef.current(identity) : identity), [])
+  // False once the dialog of this hook is gone: its identity ref is then stale, so its guard no longer vouches for a send.
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
   // The guard of a send. Called as a function it checks the session: the answer of a request that left counts while the
-  // session that sent it is current. `beforeSend` checks the whole identity: the transport calls it before it sends
-  // again after a token refresh (S1-R2-F3).
+  // session that sent it is current. `beforeSend` is the check before a new send: the transport calls it before it sends
+  // again after a token refresh (S1-R2-F3). It needs the dialog still mounted, the attempt still in the slot of the page,
+  // and the whole identity unchanged (S1-R3-F2).
   const guardFor = useCallback(
-    (identity: TIdentity): IdentityGuard =>
+    (identity: TIdentity, key: string): IdentityGuard =>
       Object.assign(() => Object.is(sessionOf(readIdentityRef.current()), sessionOf(identity)), {
-        beforeSend: () => Object.is(readIdentityRef.current(), identity),
+        beforeSend: () => {
+          const held = optionsRef.current.slot.get()
+          return mountedRef.current && held !== null && held.key === key && held.phase === 'sending' &&
+            Object.is(readIdentityRef.current(), identity)
+        },
       }),
     [sessionOf],
   )
-  // The key of the attempt whose request has left. A queued send (offline) has not left yet.
-  const leftKeyRef = useRef<string | null>(null)
   const optionsRef = useRef(options)
   optionsRef.current = options
   // The slot callbacks read a ref, so the slot of an earlier render is as current as the latest one.
@@ -117,7 +126,8 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   >({
     mutationFn: async ({ payload, identity, key, callerKey, replay, onSend: markStarted }) => {
       const onSend = () => {
-        leftKeyRef.current = key
+        // The sent state lives in the slot of the page, so a hook that mounts later reads it too.
+        slot.markLeft(key)
         markStarted()
       }
       if (!Object.is(readIdentityRef.current(), identity)) throw identityError()
@@ -128,20 +138,20 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
 
       if (replay) {
         onSend()
-        return options.execute(replay.payload, key, guardFor(replay.identity), replay.target)
+        return options.execute(replay.payload, key, guardFor(replay.identity, key), replay.target)
       }
 
       // A caller key stays for every send of one dialog open, also when the payload changes (PI3).
       if (callerKey) {
         onSend()
-        return options.execute(payload, key, guardFor(identity), held.target)
+        return options.execute(payload, key, guardFor(identity, key), held.target)
       }
 
       return commandKey.send(payload, (sendKey) => {
         // The key layer must give back the claimed key: no new key is ever computed here.
         if (sendKey !== key) throw identityError()
         onSend()
-        return options.execute(payload, key, guardFor(identity), held.target)
+        return options.execute(payload, key, guardFor(identity, key), held.target)
       })
     },
     retry: 0,
@@ -187,13 +197,13 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   // request has left, only a session change drops it; the answer of that request settles a change of the other parts.
   useEffect(() => {
     if (ownedKey === undefined || Object.is(currentIdentity, ownedIdentity)) return
-    if (ownedSending && leftKeyRef.current === ownedKey && Object.is(currentSession, ownedSession)) return
+    if (ownedSending && slot.get()?.left === true && Object.is(currentSession, ownedSession)) return
 
     slot.release(ownedKey)
     commandKey.reset()
     setError(identityError())
     setStatus('uncertain')
-  }, [commandKey.reset, currentIdentity, currentSession, ownedIdentity, ownedKey, ownedSending, ownedSession, setStatus, slot.release])
+  }, [commandKey.reset, currentIdentity, currentSession, ownedIdentity, ownedKey, ownedSending, ownedSession, setStatus, slot.get, slot.release])
 
   const codesFor = (payload: TPayload): readonly string[] => {
     const codes = optionsRef.current.postReplayCodes
@@ -207,7 +217,6 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const submit = useCallback(async (payload: TPayload, callerKey?: string): Promise<CommandOutcomeResult<TResponse>> => {
     if (inFlight.current || statusRef.current === 'uncertain' || slot.get() !== null) return { sent: false, reason: 'blocked' }
 
-    leftKeyRef.current = null
     // The key is known at once and the slot is claimed before the send is queued: a send that waits
     // offline already holds the lock, and a hook that mounts meanwhile cannot queue the same payload with another key.
     const identity = readIdentityRef.current()
@@ -271,7 +280,6 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
       setStatus('uncertain')
       return { sent: false, reason: 'identity-changed' }
     }
-    leftKeyRef.current = null
     if (!slot.markSending(key)) return { sent: false, reason: 'blocked' }
 
     inFlight.current = true

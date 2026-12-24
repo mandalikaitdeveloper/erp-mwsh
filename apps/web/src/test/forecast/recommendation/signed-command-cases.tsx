@@ -279,6 +279,37 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             },
         );
 
+        // S1-R3-F2: the sent state lives in the slot of the page. A dialog that mounts later reads it, and the old guard
+        // stops the resend when its dialog is gone.
+        test("a dialog that remounts for another unit while the token refresh is pending stops the resend", async () => {
+            let refreshed: () => void = () => undefined;
+            service.mockImplementationOnce(async (_body: unknown, guard: (() => boolean) & { beforeSend?: () => boolean }) => {
+                await new Promise<void>((resolve) => { refreshed = resolve; });
+                // As apiFetch does after a refresh that succeeded: the resend is a new send.
+                if (guard.beforeSend && !guard.beforeSend()) throw new ApiOutcomeUnknownError("identity", new Error("identity changed"));
+                return response;
+            });
+            const invalidate = vi.spyOn(client, "invalidateQueries");
+            const page = renderHook(() => useRecommendationCommandSlot(), { wrapper });
+            const slot: RecommendationCommandSlot = page.result.current;
+            const dialogA = renderHook(() => useHook({ slot, units: UNITS }), { wrapper });
+            let pending: Promise<unknown> | undefined;
+            await act(async () => { pending = dialogA.result.current.submit(body, DIALOG_KEY); await Promise.resolve(); });
+            await waitFor(() => expect(service).toHaveBeenCalledTimes(1));
+            expect(page.result.current.attempt).toMatchObject({ key: DIALOG_KEY, phase: "sending", left: true });
+
+            dialogA.unmount();
+            const dialogB = renderHook(() => useHook({ slot: page.result.current, units: [{ unit: UNIT_B, lifecycle_id: LIFECYCLE_ID }] }), { wrapper });
+            expect(page.result.current.attempt).toMatchObject({ key: DIALOG_KEY, phase: "sending" });
+
+            let failure: unknown;
+            await act(async () => { refreshed(); await pending?.catch((error: unknown) => { failure = error; }); });
+            expect(failure).toBeInstanceOf(ApiOutcomeUnknownError);
+            expect(invalidate).not.toHaveBeenCalled();
+            expect(page.result.current.attempt).toBeNull();
+            dialogB.unmount();
+        });
+
         test("a dialog that unmounts while the request runs leaves the outcome in the mounted slot", async () => {
             let fail: (error: unknown) => void = () => undefined;
             service.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));

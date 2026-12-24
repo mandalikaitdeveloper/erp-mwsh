@@ -11,7 +11,7 @@ export const recommendationApprovalKeys = {
 
 export const recommendationApprovalQueries = {
     // A read: the body is the scope of the dialog, so a changed scope is a new key ("Perbarui Pratinjau"). staleTime 0: a
-    // scope that was read before is read again, because the classification can change after any writer (S1-R1-F2).
+    // scope that was read before is read again, because the classification can change after any writer (S1-R1-F2). It is read again on window focus too (S2-R3-F2).
     preview: (body: RequestRecommendationApprovePreviewDTO) =>
-        queryOptions({ queryKey: recommendationApprovalKeys.preview(body), queryFn: () => approvalService.preview(body), staleTime: 0 }),
+        queryOptions({ queryKey: recommendationApprovalKeys.preview(body), queryFn: () => approvalService.preview(body), staleTime: 0, refetchOnWindowFocus: true }),
 };

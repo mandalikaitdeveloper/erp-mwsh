@@ -315,10 +315,12 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<A
       }
       // refresh gagal beneran (401/lainnya) — ditangani di pengecekan status di bawah
     }
-    // The identity may change while the refresh runs: the replay would carry the new session's token. The replay is a
-    // new send, so the before-send check of the guard runs here too.
-    assertCurrent(true)
+    // The identity may change while the refresh runs: the replay would carry the new session's token.
+    assertCurrent()
     if (refreshed) {
+      // The replay is a new send: the before-send check of the guard runs right before it. A refused refresh keeps its
+      // own path below (onAuthFail), so the check stays inside this branch.
+      assertCurrent(true)
       res = await send(authBridge.getToken())
       assertCurrent()
     }
