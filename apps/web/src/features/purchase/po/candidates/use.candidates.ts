@@ -22,6 +22,7 @@ import {
 } from "./candidates.bulk";
 import { candidatesKeys, candidatesQueries } from "./candidates.queries";
 import { purchasePoKeys } from "../po.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import * as candidatesService from "./candidates.service";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type {
@@ -76,8 +77,9 @@ export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO, ope
         },
         onSuccess: () => {
             resetKey();
+            // The helper refreshes the candidates root and the Recommendation reads: the WO allocation moved (BR16, BR22).
             void Promise.all([
-                queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+                invalidateRecommendationQueries(queryClient),
                 queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
             ]);
         },
@@ -91,11 +93,14 @@ export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO, ope
     });
 }
 
-/** Work Order state is shared with Forecast RM, so both caches refresh after a write. */
+/**
+ * Work Order state is shared with Forecast RM and the Recommendation unit, so these caches refresh after a write.
+ * The helper refreshes the candidates root and the Recommendation reads (BR16, BR22).
+ */
 function useInvalidateCandidateWorkOrder() {
     const queryClient = useQueryClient();
     return () => void Promise.all([
-        queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+        invalidateRecommendationQueries(queryClient),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
     ]);
 }

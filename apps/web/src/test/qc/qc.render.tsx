@@ -31,6 +31,9 @@ export const RM_STOCK_KEYS: QueryKey[] = [
 export const FG_STOCK_KEYS: QueryKey[] = [];
 
 export const PURCHASE_KEYS: QueryKey[] = [["purchase-po"], ["purchase-po-candidates"], ["forecast-rm"], ["purchase-tracking"]];
+// INCOMING_PURCHASE_KEYS adds the Recommendation root (T20); with ["purchase-po-candidates"] it covers the keys of
+// `invalidateRecommendationQueries` (T19).
+export const RECOMMENDATION_KEYS: QueryKey[] = [["forecast.recommendation"]];
 
 // The question of a dialog before it leaves a save with an unknown result (DS-M07).
 const UNKNOWN_QUESTION = { name: "Tutup tanpa memastikan status?" };

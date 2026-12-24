@@ -17,6 +17,14 @@ vi.mock("@/features/purchase/po/po.service", () => ({
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { useFormRejectFollowup, useRejectPhotoLink } from "@/features/purchase/po/use.po-reject-followup";
+import { ResponseRecommendationUnitSchema } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { unitResponse } from "../../forecast/recommendation/fixtures";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    expectUnitBlockers,
+    observeRecommendationReads,
+} from "../../forecast/recommendation/recommendation-reads";
 
 let queryClient: QueryClient;
 function wrapper({ children }: { children: ReactNode }) {
@@ -96,6 +104,40 @@ describe("useFormRejectFollowup", () => {
         await act(async () => { await result.current.mutateAsync(variables()); });
         const [first, second] = keys();
         expect(first).toBe(second);
+    });
+});
+
+// A REPLACE writes a REJECT_REPLACE quantity correction, which reopens PO quantity (coverage.ts, P1-R4-F3, P4-R4-F5).
+describe("Recommendation reads after a reject follow-up decision (T20)", () => {
+    const unitWithOpenPo = ResponseRecommendationUnitSchema.parse({
+        ...unitResponse,
+        blockers: [{ cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY" }],
+    });
+
+    test("a REPLACE decision fetches the unit again, which now shows the open PO quantity blocker", async () => {
+        const reads = observeRecommendationReads(queryClient, { unit: [unitResponse, unitWithOpenPo] });
+        await reads.ready();
+        await expectUnitBlockers(reads, []);
+        decideMock.mockResolvedValueOnce(response);
+        const { result } = renderHook(() => useFormRejectFollowup(true), { wrapper });
+
+        await act(async () => { await result.current.mutateAsync(variables()); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        await expectUnitBlockers(reads, ["PO_OPEN_QTY"]);
+        reads.stop();
+    });
+
+    test("a refused decision fetches no Recommendation read again", async () => {
+        const reads = observeRecommendationReads(queryClient);
+        await reads.ready();
+        decideMock.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR" }));
+        const { result } = renderHook(() => useFormRejectFollowup(true), { wrapper });
+
+        await act(async () => { await result.current.mutateAsync(variables()).catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 });
 

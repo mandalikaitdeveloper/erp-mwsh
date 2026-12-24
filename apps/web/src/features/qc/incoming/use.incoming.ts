@@ -12,6 +12,7 @@ import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { recommendationKeys } from "@/features/forecast/recommendation/recommendation.queries";
 import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import * as incomingService from "./incoming.service";
@@ -30,8 +31,9 @@ type Vars<T> = Omit<T, "idempotency_key">;
 // The hooks of the count and of the decision: use.incoming-count.ts and use.incoming-decide.ts.
 
 // Allocation, receipt, and count change the PO: detail, list, open lines, RM planning (contract §13), and the shipments of
-// PO Tracking with their count result (lot-inspection BR32).
-export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all, purchaseTrackingKeys.all];
+// PO Tracking with their count result (lot-inspection BR32). With candidatesKeys.all, recommendationKeys.all covers the keys of
+// invalidateRecommendationQueries: a receipt, a count, or a decision moves the open PO quantity of a Recommendation unit (BR16, BR22).
+export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all, purchaseTrackingKeys.all, recommendationKeys.all];
 export const incomingOwnKeys = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
 
 // enabled false (a closed picker dialog) sends no request.

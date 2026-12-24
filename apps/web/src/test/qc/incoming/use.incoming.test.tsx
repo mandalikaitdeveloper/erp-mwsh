@@ -36,7 +36,12 @@ import {
     useIncomingReceive,
     useIncomingReceiveSlot,
 } from "@/features/qc/incoming/use.incoming";
-import { FG_STOCK_KEYS, invalidatedKeys, keySet, PURCHASE_KEYS, RM_STOCK_KEYS, setupQueryClient } from "../qc.render";
+import { FG_STOCK_KEYS, invalidatedKeys, keySet, PURCHASE_KEYS, RECOMMENDATION_KEYS, RM_STOCK_KEYS, setupQueryClient } from "../qc.render";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "../../forecast/recommendation/recommendation-reads";
 import { DETAIL, LISTS, UUID, expectKeyAndInvalidation, expectKeyPerSession, signedIn } from "./render-incoming-hook";
 import { selectQCFile } from "@/features/qc/qc-file-selection";
 
@@ -148,25 +153,67 @@ describe("incoming mutation hooks", () => {
             hook: () => useIncomingEdit("inc-1"),
             vars: { expected_version: 3, delivery_note_number: "SJ-001A" },
             service: incomingService.edit,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RECOMMENDATION_KEYS],
         },
         {
             name: "useIncomingCorrect",
             hook: () => useIncomingCorrect("inc-1"),
             vars: { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE" as const, source_event_slug: "rcv-1", reason: "Salah terima" },
             service: incomingService.correct,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ["qc.issue"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ["qc.issue"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS, ...RECOMMENDATION_KEYS],
         },
         {
             name: "useIncomingCancel",
             hook: () => useIncomingCancel("inc-1"),
             vars: cancelVars,
             service: incomingService.cancel,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RECOMMENDATION_KEYS],
         },
     ];
 
     it.each(cases)("$name calls the service with a UUID idempotency key and invalidates the exact affected keys", expectKeyAndInvalidation);
+});
+
+// A receipt and its correction change the open PO quantity that the revise blocker reads (coverage.ts, BR16, BR22).
+describe("Recommendation reads after a QC receipt writer (T20)", () => {
+    const correctVars = { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE" as const, source_event_slug: "rcv-1", reason: "Salah terima" };
+    const mountReceive = () => {
+        const { client, wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useIncomingReceive("inc-1", useIncomingReceiveSlot()), { wrapper });
+        return { client, send: () => result.current.submit(receiveVars) };
+    };
+    const mountCorrect = () => {
+        const { client, wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useIncomingCorrect("inc-1"), { wrapper });
+        return { client, send: () => result.current.mutateAsync(correctVars) };
+    };
+    const writers = [
+        { name: "the receipt", mount: mountReceive, service: incomingService.receive },
+        { name: "the receipt correction", mount: mountCorrect, service: incomingService.correct },
+    ];
+
+    it.each(writers)("$name fetches the stage, blockers, totals, and history again", async ({ mount }) => {
+        const { client, send } = mount();
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await send(); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it.each(writers)("a refused $name fetches no Recommendation read again", async ({ mount, service }) => {
+        const { client, send } = mount();
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+        vi.mocked(service).mockRejectedValueOnce(new ApiClientError(400, "Status berubah", { code: "QC_STATE_INVALID" }));
+
+        await act(async () => { await send().catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
+    });
 });
 
 describe("incoming idempotency and conflicts", () => {
