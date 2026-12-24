@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+// T63 (BR17, AC24 screen part, DS-M07, DS-M06): the Hapus Draft dialog asks for a reason when the draft holds a
+// Recommendation line, keeps the same body for "Kirim Ulang", and reads a 404 after the resend as "Draft sudah dihapus".
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
+
+const deleteDraftMock = vi.fn();
+const detailMock = vi.fn();
+const setErrorMock = vi.fn();
+
+vi.mock("@/features/purchase/po/po.service", () => ({
+    deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
+    detail: (...args: unknown[]) => detailMock(...args),
+}));
+vi.mock("jotai", async (importOriginal) => {
+    const actual = await importOriginal<typeof import("jotai")>();
+    return { ...actual, useSetAtom: () => setErrorMock };
+});
+
+import { PoDeleteDraftDialog } from "@/features/purchase/po/components/po-delete-draft-dialog";
+import { buildPurchaseOrder } from "../fixtures";
+
+const draft = (overrides: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => ({
+    ...buildPurchaseOrder({ status: "DRAFT" }),
+    slug: "po-a",
+    version: 3,
+    ...overrides,
+});
+const recommendationDraft = (overrides: Partial<ResponsePurchaseOrderDTO> = {}) => draft({ has_recommendation_lines: true, ...overrides });
+
+const onOpenChange = vi.fn();
+const onDeleted = vi.fn();
+
+function renderDialog(po: ResponsePurchaseOrderDTO) {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+    const element = (current: ResponsePurchaseOrderDTO) => <PoDeleteDraftDialog po={current} open onOpenChange={onOpenChange} onDeleted={onDeleted} />;
+    const view = render(element(po), { wrapper });
+    return { ...view, update: (next: ResponsePurchaseOrderDTO) => view.rerender(element(next)) };
+}
+
+const reasonBox = () => screen.getByRole("textbox") as HTMLTextAreaElement;
+const confirm = () => screen.getByRole("button", { name: "Ya, Hapus Draf" });
+const lostAnswer = () => new ApiOutcomeUnknownError("network", new Error("offline"));
+const apiError = (status: number, message: string, body: unknown) => new ApiClientError(status, message, body);
+
+beforeEach(() => {
+    deleteDraftMock.mockReset();
+    detailMock.mockReset();
+    setErrorMock.mockReset();
+    onOpenChange.mockReset();
+    onDeleted.mockReset();
+});
+
+describe("PoDeleteDraftDialog: the reason (BR17, AC24 screen part)", () => {
+    test("AC24: Given a Recommendation draft, when the reason is empty, then the field shows 'Alasan penghapusan wajib diisi' and nothing is sent", async () => {
+        renderDialog(recommendationDraft());
+        fireEvent.click(confirm());
+        expect(await screen.findByText("Alasan penghapusan wajib diisi")).toBeDefined();
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+        expect(onDeleted).not.toHaveBeenCalled();
+    });
+
+    test("AC24: Given a Recommendation draft, when the reason is only spaces, then it counts as empty", async () => {
+        renderDialog(recommendationDraft());
+        fireEvent.change(reasonBox(), { target: { value: "   " } });
+        fireEvent.click(confirm());
+        expect(await screen.findByText("Alasan penghapusan wajib diisi")).toBeDefined();
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("BR17: Given a Recommendation draft and a reason, then the body holds the trimmed reason and the version of the draft, and the list opens after the answer", async () => {
+        deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 3 });
+        renderDialog(recommendationDraft());
+        fireEvent.change(reasonBox(), { target: { value: "  Salah supplier  " } });
+        fireEvent.click(confirm());
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(deleteDraftMock.mock.calls).toEqual([["po-a", { expected_version: 3, reason: "Salah supplier" }]]);
+    });
+
+    test("BR17: Given a draft with no Recommendation line, when the reason stays empty, then the delete goes with the version alone", async () => {
+        deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 3 });
+        renderDialog(draft());
+        expect(screen.queryByText("Alasan penghapusan wajib diisi")).toBeNull();
+        fireEvent.click(confirm());
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(deleteDraftMock.mock.calls).toEqual([["po-a", { expected_version: 3 }]]);
+    });
+
+    test("BR17: Given a draft with no Recommendation line and a typed reason, then the reason is sent", async () => {
+        deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 3 });
+        renderDialog(draft({ has_recommendation_lines: false }));
+        fireEvent.change(reasonBox(), { target: { value: "Dobel input" } });
+        fireEvent.click(confirm());
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(deleteDraftMock.mock.calls).toEqual([["po-a", { expected_version: 3, reason: "Dobel input" }]]);
+    });
+
+    test("AB6: Given a 400 for the reason from the server, then the field shows the server message and the dialog stays open", async () => {
+        deleteDraftMock.mockRejectedValue(apiError(400, "Validasi gagal", { success: false, details: [{ path: ["reason"], message: "Alasan penghapusan wajib diisi" }] }));
+        renderDialog(draft());
+        fireEvent.click(confirm());
+        expect(await screen.findByText("Alasan penghapusan wajib diisi")).toBeDefined();
+        expect(onDeleted).not.toHaveBeenCalled();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    test("Given a first-attempt 404, then the server message shows and it is not read as a deleted draft", async () => {
+        deleteDraftMock.mockRejectedValue(apiError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
+        renderDialog(recommendationDraft());
+        fireEvent.change(reasonBox(), { target: { value: "Salah" } });
+        fireEvent.click(confirm());
+        expect((await screen.findByRole("alert")).textContent).toContain("PO tidak ditemukan");
+        expect(screen.queryByText("Draft sudah dihapus")).toBeNull();
+    });
+});
+
+describe("PoDeleteDraftDialog: version conflict", () => {
+    test("Given a 409 stale version, then a toast tells the user, the draft reloads, and the next send uses the new version", async () => {
+        deleteDraftMock.mockRejectedValueOnce(apiError(409, "Versi berubah", { success: false, code: "VERSION_CONFLICT" }));
+        detailMock.mockResolvedValue(recommendationDraft({ version: 5 }));
+        const view = renderDialog(recommendationDraft());
+        fireEvent.change(reasonBox(), { target: { value: "Salah" } });
+        fireEvent.click(confirm());
+        await waitFor(() => expect(setErrorMock).toHaveBeenCalledWith({ message: "Versi PO sudah berubah. Data dimuat ulang. Periksa lalu hapus lagi." }));
+        await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-a"));
+
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 5 });
+        view.update(recommendationDraft({ version: 5 }));
+        fireEvent.click(confirm());
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(deleteDraftMock.mock.calls[1]).toEqual(["po-a", { expected_version: 5, reason: "Salah" }]);
+    });
+});
+
+describe("PoDeleteDraftDialog: lost answer (DS-M07, FF02)", () => {
+    const loseFirstAnswer = async (view: ReturnType<typeof renderDialog>) => {
+        deleteDraftMock.mockRejectedValueOnce(lostAnswer());
+        fireEvent.change(reasonBox(), { target: { value: "Salah supplier" } });
+        fireEvent.click(confirm());
+        await screen.findByText("Status penyimpanan belum pasti");
+        return view;
+    };
+
+    test("Given a lost answer, then the dialog stays open as uncertain: fields read-only, 'Kirim Ulang' replaces the confirm, and the list does not open", async () => {
+        await loseFirstAnswer(renderDialog(recommendationDraft()));
+        expect(screen.getByText(/Server belum memberi jawaban yang dapat dibaca/)).toBeDefined();
+        expect(reasonBox().readOnly).toBe(true);
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Ya, Hapus Draf" })).toBeNull();
+        expect(onDeleted).not.toHaveBeenCalled();
+        expect(setErrorMock).not.toHaveBeenCalled();
+    });
+
+    test("Given a lost answer and a refetched draft with a new version, when 'Kirim Ulang' is pressed, then it sends the same body with the original expected_version", async () => {
+        const view = await loseFirstAnswer(renderDialog(recommendationDraft()));
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
+        view.update(recommendationDraft({ version: 4 }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(deleteDraftMock).toHaveBeenCalledTimes(2);
+        expect(deleteDraftMock.mock.calls[1]).toEqual(deleteDraftMock.mock.calls[0]);
+        expect(deleteDraftMock.mock.calls[1]).toEqual(["po-a", { expected_version: 3, reason: "Salah supplier" }]);
+    });
+
+    test("AC24: Given a lost answer, when 'Kirim Ulang' answers 404, then the dialog reads 'Draft sudah dihapus' and offers the list", async () => {
+        await loseFirstAnswer(renderDialog(recommendationDraft()));
+        deleteDraftMock.mockRejectedValueOnce(apiError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Draft sudah dihapus")).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Kembali ke Daftar" }));
+        expect(onDeleted).toHaveBeenCalledTimes(1);
+    });
+
+    test("Given a lost answer, when 'Kirim Ulang' is lost again, then the dialog stays uncertain", async () => {
+        await loseFirstAnswer(renderDialog(recommendationDraft()));
+        deleteDraftMock.mockRejectedValueOnce(lostAnswer());
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(2));
+        expect(await screen.findByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+    });
+
+    test("Given a lost answer, when the user closes the dialog, then it asks 'Tutup tanpa memastikan status?' and 'Batal' keeps it open", async () => {
+        await loseFirstAnswer(renderDialog(recommendationDraft()));
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const ask = await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+        expect(onOpenChange).not.toHaveBeenCalled();
+        fireEvent.click(within(ask).getByRole("button", { name: "Batal" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Tutup tanpa memastikan status?" })).toBeNull());
+        expect(onOpenChange).not.toHaveBeenCalled();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
+
+    test("Given a lost answer, when the user confirms 'Tutup', then the dialog closes without a delete request", async () => {
+        await loseFirstAnswer(renderDialog(recommendationDraft()));
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const ask = await screen.findByRole("dialog", { name: "Tutup tanpa memastikan status?" });
+        fireEvent.click(within(ask).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(deleteDraftMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("DS-M07: Given a lost answer, when 'Periksa Data' finds the draft gone (404), then the dialog reads 'Draft sudah dihapus'", async () => {
+        await loseFirstAnswer(renderDialog(recommendationDraft()));
+        detailMock.mockRejectedValueOnce(apiError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        expect(await screen.findByText("Draft sudah dihapus")).toBeDefined();
+        expect(deleteDraftMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("DS-M07: Given a lost answer, when 'Periksa Data' still finds the draft, then the state is certain again and the user may delete with the fresh version", async () => {
+        const view = await loseFirstAnswer(renderDialog(recommendationDraft()));
+        detailMock.mockResolvedValueOnce(recommendationDraft({ version: 3 }));
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        await waitFor(() => expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull());
+        expect(reasonBox().readOnly).toBe(false);
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
+        view.update(recommendationDraft({ version: 3 }));
+        fireEvent.click(confirm());
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    });
+});

@@ -42,9 +42,18 @@ import { readPurchaseOrderViewMode, writePurchaseOrderViewMode, type PurchaseOrd
 
 type DeleteDraftResult = { deleted_slug: string; matched_version: number };
 
-const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>): Promise<void> => {
+/**
+ * `exceptDetailSlug`: a PO that the server no longer has keeps its cached detail. A refetch of it answers 404, and the
+ * detail page would replace the open dialog with its load error.
+ */
+const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>, exceptDetailSlug?: string): Promise<void> => {
+    const keptDetailKey = exceptDetailSlug === undefined ? null : purchasePoKeys.detail(exceptDetailSlug);
     await Promise.all([
-        queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+        queryClient.invalidateQueries({
+            queryKey: purchasePoKeys.all,
+            type: "all",
+            ...(keptDetailKey === null ? {} : { predicate: (query: { queryKey: readonly unknown[] }) => !keptDetailKey.every((part, index) => query.queryKey[index] === part) }),
+        }),
         queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: [...forecastRmKeys.all, "workorders"], type: "all" }),
@@ -526,12 +535,28 @@ export function useFormPurchaseOrder() {
             void invalidate();
         },
     });
-    const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number }>({
-        mutationFn: ({ slug, expected_version }) => poService.deleteDraft(slug, { expected_version }),
+    // `reason` is required for a Recommendation draft (BR17); a lost answer reaches the dialog as the unknown-outcome error (DS-M07).
+    const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number; reason?: string }>({
+        mutationFn: ({ slug, expected_version, reason }) => poService.deleteDraft(slug, reason === undefined ? { expected_version } : { expected_version, reason }),
         onSuccess: () => void invalidate(),
+        // A 404 after "Kirim Ulang" means the first request committed: the lists must stop showing the draft.
+        onError: (error, { slug }) => {
+            if (error.status === 404) void invalidatePurchaseAndForecast(queryClient, slug);
+        },
     });
+    /** DS-M07 "Periksa Data" after a lost delete answer: does the server still hold the draft? A read that bypasses the detail cache. */
+    const probeDraft = useCallback(async (slug: string): Promise<"EXISTS" | "GONE"> => {
+        try {
+            await poService.detail(slug);
+            return "EXISTS";
+        } catch (error) {
+            if (!(error instanceof ApiClientError) || error.status !== 404) throw error;
+            void invalidatePurchaseAndForecast(queryClient, slug);
+            return "GONE";
+        }
+    }, [queryClient]);
 
-    return { create, replace, updateFinancials, remove };
+    return { create, replace, updateFinancials, remove, probeDraft };
 }
 
 /**

@@ -683,6 +683,39 @@ describe("PurchaseOrderDetail", () => {
         expect((await screen.findByRole("alert")).textContent).toContain("Draft sudah digunakan");
     });
 
+    // T63 (BR17, AC24 screen part): the detail passes has_recommendation_lines to the dialog, which then asks for a reason.
+    test("BR17: a Recommendation draft asks for a reason in the Hapus Draf dialog and sends it with the version", async () => {
+        heldPermissions.add("purchase:po:local:delete");
+        const draft = { ...po, status: "DRAFT" as const, po_number: null, has_recommendation_lines: true };
+        deleteDraftMock.mockResolvedValue({ deleted_slug: draft.slug, matched_version: draft.version });
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+
+        await openMoreMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draf" }));
+        expect(await screen.findByText("Alasan penghapusan wajib diisi")).toBeDefined();
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Salah supplier" } });
+        fireEvent.click(screen.getByRole("button", { name: "Ya, Hapus Draf" }));
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/draft/local" }));
+        expect(deleteDraftMock).toHaveBeenCalledWith(draft.slug, { expected_version: draft.version, reason: "Salah supplier" });
+    });
+
+    test("BR22: the detail shows the column Sumber from recommendation_lines, keyed by the line slug", () => {
+        const draft = {
+            ...po,
+            status: "DRAFT" as const,
+            po_number: null,
+            has_recommendation_lines: true,
+            recommendation_lines: { "item-1": { priority: "PRIORITY" as const, source_units: [{ label: "FFO Januari 2027", work_order_ids: [7] }] } },
+        };
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        expect(screen.getByRole("columnheader", { name: "Sumber" })).toBeDefined();
+        expect(screen.getByText("FFO Januari 2027")).toBeDefined();
+        expect(screen.getByText("Priority")).toBeDefined();
+    });
+
     test("does not render raw receipt JSON", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         expect(screen.queryByText(/stock_movement_id/i)).toBeNull();
