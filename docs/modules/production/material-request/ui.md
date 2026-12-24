@@ -166,7 +166,7 @@ Batal @muted | Buat Permintaan @primary
 | Note "Tambahan" | Number and status of the first request, and the place n of this one. The number opens that request. Shows when BR38 applies | – | `…:write` | AC41 |
 | Checkbox per line and per group | A ticked line is asked. The group checkbox shows the mixed state. The field of an unticked line is disabled | tick | `…:write` | AC1 |
 | "Barang" | SKU and name | – | `…:write` | AC1 |
-| "Kekurangan" | The sum for this day, from the accepted production requests | – | `…:write` | AC1, AC6, AC19 |
+| "Kekurangan" | The sum for this day, from the production requests that README BR3 counts | – | `…:write` | AC1, AC6, AC19, AC44 |
 | "Sudah Diminta" | The Dalam proses of other requests that covers this day (BR35) | – | `…:write` | AC4, AC38 |
 | "Belum Diminta" | Kekurangan minus Sudah Diminta | – | `…:write` | AC4, AC5, AC19, AC37, AC38 |
 | "Tersedia di {nama gudang}" | The Tersedia of the source, also without access to it | – | `…:write` | AC12, AC40 |
@@ -351,7 +351,7 @@ Batal @muted | Kirim Pengembalian @primary
 | "Gudang Produksi" | The user's STANDARD Warehouses with a Sisa bibit. Filled in from the link, or when there is only one | pick → load the days (ARC) | `…:receive` | AC25 |
 | "Hari Produksi" | The days with a Sisa bibit. Filled in from the link. Otherwise the oldest day | pick → load the lines (ARC) | `…:receive` | AC25, AC28 |
 | "Tujuan" | The source of the requests of that day, as text | – | `…:receive` | AC25 |
-| Lines | SKU, name, Diterima, Terpakai (recorded in P3), Sudah Dikembalikan, Sisa Bibit. Only daily-return items with a Sisa bibit above 0 | `GET` leftover of the day (ARC) | `…:receive` | AC25, AC26 |
+| Lines | SKU, name, Diterima, Terpakai (recorded in P3, also without a finish), Sudah Dikembalikan, Sisa Bibit. Only daily-return items with a Sisa bibit above 0 | `GET` leftover of the day (ARC) | `…:receive` | AC25, AC26 |
 | "Jumlah Dikembalikan" | Field with the item unit. It starts empty. An empty line is not in the return | type | `…:receive` | AC25, AC26, AC39 |
 | "Kirim Pengembalian" | GP, day, the filled lines, and an idempotency key | open → the confirmation, then save → `POST` (ARC) and open the return | `…:receive` | AC25, AC26, AC29, AC39 |
 | "Batal" | – | back to the list; asks "Buang perubahan?" after a change | `…:receive` | – |

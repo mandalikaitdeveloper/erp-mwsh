@@ -5,9 +5,10 @@ Owner modules: backend `apps/api/src/modules/application/production/`, contract 
 Base path: `/api/app/production/material-request` (`ARC` confirms)
 Plans: none yet
 
-This file needs two documents that are not in `staging` yet:
+This file needs three documents that are not in `staging` yet:
 
 - P1, the production request: branch `feature/production-request`, `docs/modules/production/request/README.md`. "P1 BRn" below points to it.
+- P3, the production result: branch `feature/production-result`, `docs/modules/production/result/README.md`. "P3 BRn" below points to it.
 - P0b, the recipe rules BR56–BR77: branch `feature/production-recipe-data`, `docs/modules/production/recipe/README.md`.
 
 ## Purpose
@@ -58,7 +59,7 @@ Read on 2026-12-23 at `staging` = `e9bac3b90`. The workbook (DECEMBER 2026) is l
 
 - **A fixed rounding is not enough.** Only 2 of these 10 requests (`FO-SIG` and `FO-ROM`) equal the need rounded up to the next 500 ml. The other 8 are 500 to 2,000 ml higher. The need rounded up to 500 ml is below "asked − returned" for 3 of these 10 (`FO-HOL`, `FO-GOR`, `FO-ONL`). In the whole month, 56 of 80 oil lines are multiples of 500. [Certain]
 - **Oil goes back.** A sheet rule says that the oil at GP must be 0. 74 of 80 oil lines have a return of the same oil with the same date. 5 more returns carry a date without a request. The month asked 998,541 ml and returned 85,206 ml (8.5%). [Certain]
-- **The leftover gives the use.** On 21 December the recorded use of the four oils is exactly "asked − returned". On 22 December the returns were typed, and no use was recorded yet. So the team measures the leftover first and calculates the use from it. [Likely]
+- **Use and leftover add up.** On 21 December the recorded use of the four oils is exactly "asked − returned". At the first reading, 22 December had its returns and no use yet. A later reading (P3) has the use of both days. 13 of its 16 oil cells hold a calculation, for example `=8*400`. So the team probably calculates the use from the mix, and the rest goes back (P3 OQ1). [Likely]
 - **Production can use less than the recipe.** `FO-NO1` needed 21,654 on 21 December. 3,000 of 23,000 came back, and the use was 20,000. [Certain]
 - **Oil goes back and comes again.** On 21 December GP returned 3,000 ml `FO-NO1`. On 22 December it asked for 5,000 ml of it. [Certain]
 - Oil and packaging of one day are typed at different times. When the sheet was read on 23 December, the packaging of that day was typed, and the oil was not. [Certain]
@@ -121,7 +122,7 @@ Ask per production day and per Warehouse, over all accepted requests of that day
 | Kelipatan permintaan | The step to which the proposal of an item is rounded up, for example 36 PCS |
 | Di luar kebutuhan | The mark of a line whose item has no Kekurangan on that day |
 | Kembali setiap hari | The mark of a category whose items go back to GM each day, today "Fragrance Oil" |
-| Sisa bibit | What GP received of a daily-return item for a production day, minus its recorded use (P3) and its returns. An opname at GP can change it (P1 BR55) |
+| Sisa bibit | What GP received of a daily-return item for a production day, minus its recorded use and its returns. The recorded use includes a saved result without a finish (P3 BR16). An opname at GP can change it (P1 BR55) |
 | Dalam proses | The asked quantity that is not yet at GP: it waits for the send, or it is on its way, open differences included. What is not sent, lost, sent back, or cancelled does not count |
 | Tambahan | A later material request for the same GP, source, and production day. It stands inside the first request |
 | Dalam perjalanan | Goods that one Warehouse has sent and the other has not received |
@@ -165,7 +166,7 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | A material request has one GP, one source Warehouse, and one production day. The day is today or later. One day can have several material requests | user 2026-12-23 (Q1); workbook (oil and packaging at different times) | service, form | planned |
 | BR2 | The source has the mark "Gudang Utama RM" for RM items, and "Gudang Utama FG" for FG components. GP must have a supply route from it. Without the mark or the route, a save is refused with a message that says what to set | P1 BR22, BR52; supply BR1, BR9 | service | planned |
-| BR3 | The proposal counts the accepted production requests of that day and GP. It leaves out waiting, returned, and cancelled requests, and requests of another day | user 2026-12-23 (Q1); P1 BR25 | service | planned |
+| BR3 | The proposal counts the production requests of that day and GP with the status "Diterima" or "Sedang Diproduksi" (P3 BR2). It leaves out each other status, and requests of another day. The Kebutuhan includes an approved Bahan pengganti (P3 BR35) | user 2026-12-23 (Q1); P1 BR25; P3 BR2, BR35 | service | planned |
 | BR4 | An item with "Tidak dilacak stok" is not in the proposal and cannot be added | P1 BR17 | service | planned |
 | BR5 | The Usulan of an item is the sum of its Kekurangan on that day, minus its Dalam proses by BR35. It is rounded up to the Kelipatan permintaan. It is never above the Tersedia of the source | user 2026-12-23 (Q4, Q5); SAP practice | service | planned |
 | BR6 | An item without a Kelipatan permintaan has no rounding. The Kelipatan is above 0 | user 2026-12-23 (Q5) | service, DB constraint | planned |
@@ -279,8 +280,9 @@ GM has the mark "Gudang Utama RM", and WFG has "Gudang Utama FG". GP has a suppl
 | AC41 | BR16, BR38 | Given AC17 and its full receipt, when S1 saves a request for 21 December with 7 `A10M-HOL`, then it is Tambahan 1 of M1 with "Menunggu Dikirim". M1 keeps "Selesai". The page of M1 shows Tambahan 1, and for `A10M-HOL` in total 474 asked and 460 sent. A request for 21 December with the source WFG is not a Tambahan of M1 | request form, request, list | service test + QA black box |
 | AC42 | BR21, BR23 | Given AC22, when T1 records the 5 `MB120V1-W` as going back to GM, then GM still has 640. T1 can no longer receive them or record them as lost. When G1 confirms, then GM has 645, and M1 has "Selesai" | receipt form, request | service test + QA black box |
 | AC43 | BR21, BR22 | Given AC22 and a recorded loss of 5, when T1 withdraws it, or another person with the loss key refuses it, then no stock moves, and T1 can receive or record the 5 again | receipt form, request | service test |
+| AC44 | BR3 | Given the production request of 130 `MB120V1-W` has "Sedang Diproduksi", then the proposal for 21 December stays 360. Given it reserved 130 at GP and its production is finished (P3), then the proposal is 216: only the 200 of the other request count | request form | service test |
 
-QA scope: report needed: black box AC1–AC43, white box BR1–BR38.
+QA scope: report needed: black box AC1–AC44, white box BR1–BR38.
 
 ## Abuse cases
 
@@ -304,7 +306,7 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR38.
 | C1 | Problem and outcome | Clear | Problem and impact; workbook 2026-12-23 |
 | C2 | Actors, permissions, scope | Clear | user Q3; access-scope. The key names are for `ARC` |
 | C3 | Scope and non-goals | Clear | user Q1, Q2; A1 |
-| C4 | Rules and examples | Clear | BR1–BR38, AC1–AC43 |
+| C4 | Rules and examples | Clear | BR1–BR38, AC1–AC44 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR12, BR23: a document is never deleted, only cancelled |
 | C6 | States and transitions | Clear | States; AB6 for a change before the send |
 | C7 | UX flow and list mode | Clear | user Q8 (paged, 25 per page); [ui.md](ui.md) |
@@ -313,7 +315,7 @@ QA scope: report needed: black box AC1–AC43, white box BR1–BR38.
 | C10 | Non-functional, privacy, compliance | Clear | 7 to 38 lines a day; S02 activity log on each write. No personal data |
 | C11 | Impact on modules and the contract | Clear | Problem and impact; Changes to P1; For `ARC` |
 | C12 | Terminology | Clear | Terms. `docs/product-context.md` needs an update before the code (For `ARC`) |
-| C13 | Completion signal | Clear | AC1–AC43; the parallel run |
+| C13 | Completion signal | Clear | AC1–AC44; the parallel run |
 
 ## Clarifications
 
@@ -343,9 +345,10 @@ Assumptions that the user confirmed on 2026-12-23:
 - A10: when a production moves to another day after its oil arrived, the oil goes back to GM and is asked again for the new day.
 - A11: at GM, the material request that is saved first gets the stock, also when its production day is later.
 
-Q9 replaces A6, and Q10 replaces A9. One assumption is open:
+Q9 replaces A6, and Q10 replaces A9. No assumption is open.
 
-- ASSUMPTION A12: Q10 also holds for the Warehouse with the mark "Gudang Utama FG". If it is in another building, its delivery needs a Surat Jalan.
+Confirmed by the user on 2026-12-24 (P3 Q11):
+- A12: Q10 also holds for the Warehouse with the mark "Gudang Utama FG", because it is in the same building.
 
 Design choices of 2026-12-23. The `SA` made them with a reason in [ui.md](ui.md) → Screen design decisions. The user saw them before the push and raised no objection. A change is still possible:
 
@@ -382,14 +385,18 @@ Q2 changed P1. The change is on `feature/production-request` since 2026-12-23, a
 - **Return route.** Supply BR12 refuses GOOD stock into a main Warehouse. BR26 needs an exception for this document only.
 - **Oil per day.** The stock balance has no production day. The lines of the material requests, the returns, and the use (P3) can give the Sisa bibit per day.
 - **Oil without a day.** Opening stock of oil at GP belongs to no material request. By P1 BR55 it counts for the day of its posting. So it must be 0 at the go-live, or go back on that day.
-- **P3.** The team measures the leftover and calculates the use from it. P3 should propose the use of an oil as received minus returned. The `SA` decides this in P3.
+- **P3.** The team types the use of an oil in ml (P3 BR14). ERP does not propose it from the leftover. A return can come before or after the entry of the use.
 - **Kelipatan permintaan.** An item can have a unit conversion (unit-conversion BR7). Decide if the Kelipatan reads a unit of it or is a field of its own.
 - **Release order.** P1, P2, P3, P4, and the rework part of P12 go live together.
 - Add the terms to `docs/product-context.md`, and the link to this module in `docs/modules/README.md`. Both need the owner position.
 
 ## Ready
 
-Ready: 2026-12-23, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7). The user saw ASSUMPTION A12 before the Ready and raised no objection. It stays an assumption until somebody confirms the building of "Gudang Utama FG".
+Ready: 2026-12-23, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7). The user saw ASSUMPTION A12 before the Ready and raised no objection. The user confirmed it on 2026-12-24 (P3 Q11).
+
+Change after the Ready (2026-12-24, approved by the user): this file follows the decisions of P3.
+- Changed: BR3, the term Sisa bibit, A12, one workbook finding, and the P3 line in "For `ARC`". AC44 is new. No other example changed.
+- More examples stand in P3: AC14 and AC53 (Sisa bibit), and AC36 (an approved Bahan pengganti).
 
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 38 rules, 43 examples, and 10 abuse cases. AC42, AC43, and two sentences of BR21 came after the Ready. They repeat how the transfer settles a difference today. Each user answer (Q1–Q10) is in the docs. Each example with a screen stands in the `Elements` table of that screen. The permission matrix has no empty cell. The repo check scripts and the design board did not run, because Bun is not installed here.
@@ -399,6 +406,6 @@ SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session)
 - **Risk 4, the count at the receipt.** BR17 removes the second approval, so the count of GP is the only check. D3 keeps the fields empty for this reason.
 - **New for ERP:** a Warehouse asks without access to the source. Good stock goes back to a main Warehouse. Oil has a balance per production day.
 - **The loss approver** needs the read key of this module to open the page. The key `warehouse:transfer:approve-loss` alone does not give it.
-- **Open, not blocking the design:** OQ1, OQ2, A12, and the design choices D1 to D3.
+- **Open, not blocking the design:** OQ1, OQ2, and the design choices D1 to D3.
 - **Open for `ARC`:** the list "For `ARC`" and the endpoints with the mark "(ARC)" in `ui.md`. Also the route, folder, and key names, the number format, and the tier.
 - **Next:** `ARC`.
