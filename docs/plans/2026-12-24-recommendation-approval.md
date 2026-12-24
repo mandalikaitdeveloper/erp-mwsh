@@ -768,6 +768,7 @@ and no later `APPROVED` row blocks T23.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T52 | claude:sonnet-5-5 (Orca worker ctx_1f02d476e059) | `635ad3cbfe` → `87d2421117` | web `test:ui` forecast and prodev; web `test:logic` forecast and prodev; web typecheck; web `check:conventions`; web `check:arch` | 0 / 0 / 0 / 0 / 0 | RED for the Prodev logic, the filter, and the history; the UI component tests were written after the code and proven by 3 mutations (TDD gap, for the CODE review); 955 UI and 1152 logic pass; open for the CODE review (T61): the RM CSV and print ignore the Priority filter (`use.planning-report.ts` is outside T52; no doc requires it), `planningSelectionKey` has no priority; no visual check yet (owed at the live QA) |
 
 ### Ledger — fe-purchase
 
