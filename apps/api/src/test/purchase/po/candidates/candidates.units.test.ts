@@ -10,6 +10,9 @@ import {
   PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, markLegacyUnitsOf, releaseUnitsOf, submitUnitsOf, cleanupUnitFixtures, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupActivity, dataOf, getJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
+import { cleanupRecommendationStages, setRecommendationStage } from "../../../fixtures/recommendation-units.js";
+import type { SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { computeRecommendationStates, unitKeyOf } from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 // One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
@@ -29,6 +32,7 @@ let leakApprover: SignerFixture;
 async function cleanup() {
   await cleanupActivity();
   await cleanupLegacyWorkOrders();
+  await cleanupRecommendationStages();
   await cleanupUnitFixtures();
   await cleanupSignOff();
   await cleanupProdev();
@@ -154,6 +158,28 @@ describe("units[] per stage", () => {
     expect(data.units).toEqual([]);
     expect(await listedIds()).toEqual([]);
     expect(projection.id).toBeDefined();
+  });
+});
+
+describe("transition interface (T11, P1-R3-F5, L446)", () => {
+  test("Given a legacy DIAJUKAN unit and a new-flow WAITING_APPROVAL unit, then units[] answers the legacy stage union, and the separate result carries the flow and the new stage", async () => {
+    const legacy = await ffoWorkOrder();
+    await submitUnitsOf([legacy.id]);
+    const localItem = await createItemRm("UNF", "FP_LOCAL");
+    await createWorkOrder(localItem.id, 10);
+    const LOCAL_UNIT: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
+    const FFO_UNIT: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
+    await setRecommendationStage(LOCAL_UNIT, "WAITING_APPROVAL");
+
+    const ffoUnits = (await parsedApprovers()).units;
+    const localRes = await getJson(`${BASE}/general/local/approvers?${QUERY}`, await tokenFor(reader, ["purchase:po:local:read"]));
+    const localUnits = ResponseApproversSchema.parse(await dataOf(localRes)).units;
+    const states = await computeRecommendationStates(prisma, [FFO_UNIT, LOCAL_UNIT]);
+
+    expect(ffoUnits[0]).toMatchObject({ key: "FFO", stage: "DIAJUKAN" });
+    expect(localUnits[0]).toMatchObject({ key: "FP_LOCAL", stage: "DIAJUKAN" });
+    expect(states.get(unitKeyOf(FFO_UNIT))).toMatchObject({ flow: "LEGACY", stage: "DIAJUKAN", approvalStage: null });
+    expect(states.get(unitKeyOf(LOCAL_UNIT))).toMatchObject({ flow: "RECOMMENDATION", stage: "DIAJUKAN", approvalStage: "WAITING_APPROVAL" });
   });
 });
 

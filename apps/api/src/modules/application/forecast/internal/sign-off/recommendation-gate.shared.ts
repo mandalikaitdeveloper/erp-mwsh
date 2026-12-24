@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import { RECOMMENDATION_ERROR_CODE } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { ConflictError, ValidationError } from "../../../../../lib/errors.js";
+import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { ConflictError, ServiceUnavailableError, ValidationError } from "../../../../../lib/errors.js";
 import {
     assertUnitStage, findLegacyWorkOrderIds, lockUnits, unitKeyOf, unitsOfWorkOrders,
     type StageGate, type WorkOrderRef,
@@ -17,18 +18,27 @@ const messages = {
     released: "Rekomendasi sudah dirilis. Batalkan tanda tangan Diketahui dulu.",
     notReleased: "Rekomendasi belum dirilis. Tanda tangan Diketahui dulu.",
     changed: "Rekomendasi berubah. Muat ulang, lalu coba lagi.",
+    flowUnit: "Work Order ini disetujui lewat approval Rekomendasi, bukan approve per baris",
+    notActive: "Fitur belum aktif.",
 } as const;
 
-/** WO writers (RM save and reset, Prodev upsert and discard and corrections, Discontinue save): DRAFT only (BR22). */
+const lockedError = () => new ConflictError(messages.locked, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_LOCKED);
+
+/**
+ * WO writers (RM save and reset, Prodev upsert and discard and corrections, Discontinue save). A legacy unit: DRAFT only
+ * (BR22). A new-flow unit: DRAFT, REVISION_REQUIRED, and CONFIRMED_EMPTY; WAITING_APPROVAL and APPROVED answer 409 (BR3).
+ */
 export const WRITER_GATE: StageGate = {
     allow: ["DRAFT"],
-    refuse: () => new ConflictError(messages.locked, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_LOCKED),
+    refuse: lockedError,
+    recommendation: { allow: ["DRAFT", "REVISION_REQUIRED", "CONFIRMED_EMPTY"], refuse: lockedError },
 };
 
-/** WO approve, single and bulk: DIAJUKAN only (BR25). */
+/** WO approve, single and bulk: DIAJUKAN only for a legacy unit (BR25). A new-flow unit answers 409 RECOMMENDATION_FLOW_UNIT (BR21, AC28). */
 export const APPROVE_GATE: StageGate = {
     allow: ["DIAJUKAN"],
     refuse: () => new ValidationError(messages.notSubmitted, undefined, 422, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_SUBMITTED),
+    recommendation: { allow: [], refuse: () => new ConflictError(messages.flowUnit, RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_FLOW_UNIT) },
 };
 
 /** RM correction save and delete: DIAJUKAN only; DRAFT is 422, DIRILIS is 409 (BR29, A7). */
@@ -46,6 +56,15 @@ export const ALLOCATION_GATE: StageGate = {
 };
 
 export const stageMessages = messages;
+
+/**
+ * The guard of every endpoint of the recommendation approval module (BR20, A20): 503 RECOMMENDATION_NOT_RELEASED until
+ * the legacy backfill stores `approval_released_at`, so a half-filled legacy set is never used.
+ */
+export const assertApprovalReleased = async (db: Prisma.TransactionClient): Promise<void> => {
+    const setting = await db.recommendationReleaseSetting.findUnique({ where: { id: 1 }, select: { approval_released_at: true } });
+    if (!setting?.approval_released_at) throw new ServiceUnavailableError(messages.notActive, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_RELEASED);
+};
 
 /**
  * Reads the unit of each WO without a lock, then takes the unit locks (SHARED by default, ascending key). Call it before

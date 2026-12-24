@@ -8,7 +8,9 @@ import { signOff, viewSignOff } from "../../../modules/application/forecast/inte
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { PERIOD, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
+import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 
+// The four-field tuples below are the tuples of a legacy unit (recommendation approval BR20, T11): those tests mark their unit legacy.
 // S3b-1 (BR3, BR14): the fingerprint of an RM_GROUP unit hashes item Work Orders only. Old RM Work Orders, and the sign-offs
 // that were stored over them, no longer lock anything. S9a does the same for the Prodev and Discontinue units (BR18).
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
@@ -29,6 +31,7 @@ describe("AC5: the sign of the unit covers the item Work Order only", () => {
     const maker = await createSigner("MakerI", { signature: true });
     const item = await createItemRm("IK1", "FP_LOCAL");
     const itemWo = await createWorkOrder(item.id, 10);
+    await markLegacyUnits([LOCAL]);
 
     const view = await signOff(prisma, LOCAL, (await loadUnitContent(prisma, LOCAL)).fingerprint, maker.actor);
 
@@ -81,6 +84,7 @@ describe("AC24: a Prodev sign-off hashes item Work Orders (BR18)", () => {
     const { projection } = await seedProjection("Ik4", [{ key: "IK4", bom: [{ component, quantity: 1 }] }]);
     const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
+    await markLegacyUnits([unit]);
     await signOff(prisma, unit, (await loadUnitContent(prisma, unit)).fingerprint, maker.actor);
 
     await createWorkOrder((await createItemRm("IK4", "FP_LOCAL")).id, 5, { period: { month: LAUNCH.month, year: LAUNCH.year } });
@@ -112,6 +116,7 @@ describe("AC24: a Prodev sign-off hashes item Work Orders (BR18)", () => {
       data: { projection_id: projection.id, item_id: component.id, item_type: "RM", quantity: 150, reason: "x", created_by: "ik@test.local" },
     });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
+    await markLegacyUnits([unit]);
 
     expect((await loadUnitContent(prisma, unit)).fingerprint).toBe(
       fingerprintOf([workOrderTuple(wo.id, component.id, 100), correctionTuple(component.id, 150, "x")]),
@@ -124,6 +129,7 @@ describe("AC24: a Prodev sign-off hashes item Work Orders (BR18)", () => {
     const itemWo = await prisma.rMWorkOrder.create({
       data: { item_id: component.id, item_type: "RM", source: "DISCONTINUE", month: 4, year: 2038, quantity: 12, created_by: "ik@test.local" },
     });
+    await markLegacyUnits([unit]);
 
     expect((await loadUnitContent(prisma, unit)).fingerprint).toBe(fingerprintOf([workOrderTuple(itemWo.id, component.id, 12)]));
   });
