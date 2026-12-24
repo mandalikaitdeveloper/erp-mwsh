@@ -4,6 +4,7 @@ import prisma from "../../../config/prisma.js";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { saveWorkOrders } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import { signOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
+import { cleanupLegacyUnits, deleteSignOffRows, markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { PERIOD, cleanupDiscontinue, createItemFg, createItemRm, setItemAnchor, setItemRecipe } from "./discontinue.fixtures.js";
 
 // BR22, AB8: the Discontinue save refuses a DIAJUKAN or DIRILIS unit with 409 RECOMMENDATION_LOCKED and changes nothing.
@@ -12,7 +13,9 @@ const MAKER = { id: randomUUID(), email: "fdisc.maker@test.local" };
 const UNIT: SignOffUnit = { scope: "DISCONTINUE", ...PERIOD };
 
 async function cleanup() {
-  await prisma.recommendationSignOff.deleteMany({ where: { signer_email: MAKER.email } });
+  // N5: unit events, allocations, APPROVER rows, then MAKER rows.
+  await deleteSignOffRows({ signer_email: MAKER.email });
+  await cleanupLegacyUnits();
   await cleanupDiscontinue();
 }
 beforeEach(cleanup);
@@ -39,6 +42,8 @@ describe("Discontinue save gate (BR22)", () => {
   test("DIAJUKAN refuses the save with 409 RECOMMENDATION_LOCKED and nothing changes", async () => {
     const { fg } = await seed();
     await saveWorkOrders(body(), SAVER);
+    // The old maker sign works only for an unfinished legacy unit (recommendation approval BR20, BR27).
+    await markLegacyUnits([UNIT]);
     await signOff(prisma, UNIT, (await loadUnitContent(prisma, UNIT)).fingerprint, MAKER);
     await prisma.discontinueAnchor.updateMany({ where: { item_id: fg.id }, data: { quantity: 15 } });
     const before = await orders();

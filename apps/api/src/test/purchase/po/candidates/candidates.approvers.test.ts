@@ -7,6 +7,7 @@ import { signOff } from "../../../../modules/application/forecast/internal/sign-
 import { cleanupProdev, createRmItem } from "../../../prodev/prodev.fixtures.js";
 import { seedProjection } from "../../../prodev/prodev.seed.js";
 import { cleanupLegacyWorkOrders, seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
+import { markLegacyUnits } from "../../../fixtures/recommendation-units.js";
 import {
   OTHER_MONTH, PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, deleteSignature, releaseUnitsOf, cleanupUnitFixtures, setQuantity, type PreferredKind, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
@@ -175,8 +176,11 @@ describe("approver rule (BR15)", () => {
 // BR20: "Dibuat Oleh" of the candidates screen is the sign-off of the main RM group of the category.
 describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
   const unitOf = (group: "FFO" | "FP_LOCAL" | "FP_IMPORT"): SignOffUnit => ({ scope: "RM_GROUP", group, ...PERIOD });
-  const signUnit = async (group: "FFO" | "FP_LOCAL" | "FP_IMPORT", signer: SignerFixture) =>
-    signOff(prisma, unitOf(group), (await loadUnitContent(prisma, unitOf(group))).fingerprint, signer.actor);
+  // The old maker sign works only for an unfinished legacy unit (recommendation approval BR20, BR27): mark it first.
+  const signUnit = async (group: "FFO" | "FP_LOCAL" | "FP_IMPORT", signer: SignerFixture) => {
+    await markLegacyUnits([unitOf(group)]);
+    return signOff(prisma, unitOf(group), (await loadUnitContent(prisma, unitOf(group))).fingerprint, signer.actor);
+  };
   const signOffOf = async (category: (typeof CATEGORIES)[number]) => ResponseApproversSchema.parse(await dataOf(await rawCall(category))).sign_off;
 
   test("AC36: a signed FP_LOCAL unit shows the signer, the image, and the time to a reader with only the local read key", async () => {

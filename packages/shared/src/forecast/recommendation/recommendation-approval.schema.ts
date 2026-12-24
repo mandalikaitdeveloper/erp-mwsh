@@ -8,6 +8,7 @@ import {
   recommendationFingerprint,
   recommendationIdempotencyKey,
   RecommendationApprovalStageSchema,
+  RecommendationItemRowSchema,
   RecommendationUnitCauseSchema,
   RecommendationUnitRefSchema,
   RecommendationUnitSchema,
@@ -97,6 +98,19 @@ export const ResponseRecommendationApproveSchema = z.object({
 });
 export type ResponseRecommendationApproveDTO = z.infer<typeof ResponseRecommendationApproveSchema>;
 
+// A skipped unit of the preview, a union on `cause` (B1-R2-F2). The SUPPLIER_MISSING branch requires at least one item
+// row, in the parsed value and in the inferred type: the user needs the rows to know which item to fix (api.md → Request
+// and response shape, AC5). Every other cause keeps the rows optional.
+const skippedUnitBase = {
+  unit: RecommendationUnitRefSchema,
+  label: z.string(),
+  current_stage: RecommendationApprovalStageSchema.nullable().optional(),
+};
+const RecommendationApproveSkippedSchema = z.discriminatedUnion("cause", [
+  z.object({ ...skippedUnitBase, cause: z.literal("SUPPLIER_MISSING"), rows: z.tuple([RecommendationItemRowSchema], RecommendationItemRowSchema) }),
+  z.object({ ...skippedUnitBase, cause: RecommendationUnitCauseSchema.exclude(["SUPPLIER_MISSING"]), rows: z.array(RecommendationItemRowSchema).optional() }),
+]);
+
 export const ResponseRecommendationApprovePreviewSchema = z.object({
   unit_count: count,
   work_order_count: count,
@@ -104,12 +118,7 @@ export const ResponseRecommendationApprovePreviewSchema = z.object({
   separate_po_count: count,
   grouping_required: z.boolean(),
   empty_unit_count: count,
-  skipped: z.array(z.object({
-    unit: RecommendationUnitRefSchema,
-    label: z.string(),
-    cause: RecommendationUnitCauseSchema,
-    current_stage: RecommendationApprovalStageSchema.nullable().optional(),
-  })),
+  skipped: z.array(RecommendationApproveSkippedSchema),
   // Information only: a line quantity under min_buy (BR10).
   min_buy_notes: z.array(z.object({
     item_id: z.guid(), sku: z.string(), name: z.string(),

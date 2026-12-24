@@ -7,9 +7,10 @@ import { loadApprovers, revokeSignOff, signOff, viewSignOff } from "../../../mod
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { holdLock } from "../../fixtures/race.js";
+import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
-  PERIOD, approve, cleanupSignOff, createExcludedItem, createItemRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
+  OTHER_MONTH, PERIOD, approve, cleanupSignOff, createExcludedItem, createItemRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
 } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -19,12 +20,18 @@ afterAll(() => mock.restore());
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
 const DISCONTINUE: SignOffUnit = { scope: "DISCONTINUE", ...PERIOD };
+const IMPORT: SignOffUnit = { scope: "RM_GROUP", group: "FP_IMPORT", ...PERIOD };
 
 async function cleanup() {
   await cleanupSignOff();
   await cleanupProdev();
 }
-beforeEach(cleanup);
+// The old sign-off functions work only for an unfinished legacy unit (recommendation approval BR20, BR27): the units of
+// this file are legacy units. A Prodev unit gets its legacy row after its Projection exists.
+beforeEach(async () => {
+  await cleanup();
+  await markLegacyUnits([FFO, LOCAL, DISCONTINUE, IMPORT]);
+});
 afterAll(cleanup);
 
 const currentFingerprint = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
@@ -98,6 +105,7 @@ describe("sign (BR1, BR4)", () => {
     await createProdevWorkOrder({ itemId: component2.id, projectionId: p2.id, quantity: 10 });
     const unit1: SignOffUnit = { scope: "PRODEV", projectionId: p1.id, month: LAUNCH.month, year: LAUNCH.year };
     const unit2: SignOffUnit = { scope: "PRODEV", projectionId: p2.id, month: LAUNCH.month, year: LAUNCH.year };
+    await markLegacyUnits([unit1, unit2]);
 
     await sign(unit1, manager);
 
@@ -116,25 +124,27 @@ describe("sign (BR1, BR4)", () => {
     expect((await activeRows())[0]).toMatchObject({ scope: "DISCONTINUE", planning_group: null, prodev_projection_id: null });
   });
 
-  test("AC13: a unit with no WO returns 422 and stores nothing", async () => {
+  // A unit without a WO is a finished legacy unit (recommendation approval BR27), never an unfinished one.
+  test("AC13: a unit with no WO returns 409 RECOMMENDATION_LEGACY_CLOSED with a legacy row, 409 RECOMMENDATION_FLOW_UNIT without one, and stores nothing", async () => {
     const a = await createSigner("PlannerA");
+    const newFlow: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...OTHER_MONTH };
 
-    await expect(sign(FFO, a)).rejects.toMatchObject({ statusCode: 422, code: "SIGN_OFF_NO_WORK_ORDER" });
+    await expect(sign(FFO, a)).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_LEGACY_CLOSED" });
+    await expect(sign(newFlow, a)).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_FLOW_UNIT" });
 
     expect(await activeRows()).toHaveLength(0);
   });
 
-  test("F2: a unit whose only WO is of an excluded or deleted RM returns 422 and stores nothing", async () => {
+  test("F2: a legacy unit whose only WO is of an excluded or deleted RM has no WO: 409 RECOMMENDATION_LEGACY_CLOSED, and it stores nothing", async () => {
     const a = await createSigner("PlannerA");
     const excluded = await createExcludedItem();
     await createWorkOrder(excluded.id, 10);
     const gone = await createItemRm("GONE2", "FP_LOCAL");
     await createWorkOrder(gone.id, 10);
     await deleteRm(gone.id);
-    const importUnit: SignOffUnit = { scope: "RM_GROUP", group: "FP_IMPORT", ...PERIOD };
 
-    await expect(sign(importUnit, a)).rejects.toMatchObject({ statusCode: 422, code: "SIGN_OFF_NO_WORK_ORDER" });
-    await expect(sign(LOCAL, a)).rejects.toMatchObject({ statusCode: 422, code: "SIGN_OFF_NO_WORK_ORDER" });
+    await expect(sign(IMPORT, a)).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_LEGACY_CLOSED" });
+    await expect(sign(LOCAL, a)).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_LEGACY_CLOSED" });
 
     expect(await activeRows()).toHaveLength(0);
   });

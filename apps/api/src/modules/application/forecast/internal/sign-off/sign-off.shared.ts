@@ -3,6 +3,7 @@ import { RECOMMENDATION_ERROR_CODE, SIGN_OFF_ERROR_CODE, type ResponseSignOffDTO
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { presignUrl } from "../../../../../lib/s3.js";
+import { assertLegacyUnitsOpen } from "./recommendation-legacy-guard.shared.js";
 import { computeUnitStage, lockUnits, unitWhere } from "./recommendation-stage.shared.js";
 import { loadUnitContent, type SignOffUnit } from "./sign-off-content.shared.js";
 
@@ -123,6 +124,7 @@ export const viewSignOff = async (db: Prisma.TransactionClient, unit: SignOffUni
  * then the new row is inserted. The partial unique index decides a parallel sign: P2002 is 409 SIGN_OFF_EXISTS.
  * The unit lock is taken EXCLUSIVE first (AB9): it waits for a running WO writer, approve, or allocation of the unit.
  * Replacing a stale maker row also ends the approver row of the unit, so a DIRILIS never rests on a replaced maker row.
+ * After the lock, only an unfinished legacy unit passes (recommendation-approval BR27; `assertLegacyUnitsOpen`).
  */
 export const signOff = async (
     db: PrismaClient,
@@ -133,6 +135,7 @@ export const signOff = async (
     try {
         await db.$transaction(async (tx) => {
             await lockUnits(tx, [unit], "EXCLUSIVE");
+            await assertLegacyUnitsOpen(tx, [unit]);
             const content = await loadUnitContent(tx, unit);
             if (content.workOrderIds.length === 0) {
                 throw new ValidationError(messages.noWorkOrder, undefined, 422, SIGN_OFF_ERROR_CODE.SIGN_OFF_NO_WORK_ORDER);
@@ -179,7 +182,8 @@ export const signOff = async (
 
 /**
  * Ends the active maker sign-off of a unit, valid or stale (BR7). 409 RECOMMENDATION_RELEASED while the unit has an
- * approver sign-off (BR23). The unit lock is EXCLUSIVE, so it cannot run beside an approver sign (AB9).
+ * approver sign-off (BR23). The unit lock is EXCLUSIVE, so it cannot run beside an approver sign (AB9). After the lock, only
+ * an unfinished legacy unit passes (recommendation-approval BR27).
  * A guarded update; no active row is 404, so a replay ends nothing twice.
  */
 export const revokeSignOff = async (
@@ -189,6 +193,7 @@ export const revokeSignOff = async (
 ): Promise<ResponseSignOffDTO> => {
     await db.$transaction(async (tx) => {
         await lockUnits(tx, [unit], "EXCLUSIVE");
+        await assertLegacyUnitsOpen(tx, [unit]);
         if (await tx.recommendationSignOff.findFirst({ where: unitWhere(unit, "APPROVER"), select: { id: true } })) {
             throw new ConflictError(messages.released, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_RELEASED);
         }

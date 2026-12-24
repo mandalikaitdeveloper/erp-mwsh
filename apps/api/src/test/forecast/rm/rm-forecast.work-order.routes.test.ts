@@ -8,6 +8,7 @@ import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs } from "../s
 import * as rmForecastService from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { cleanupLegacyRows, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
+import { cleanupLegacyUnits, markLegacyUnits } from "../../fixtures/recommendation-units.js";
 
 // Item Work Order routes (S3b-1 T11, docs/modules/forecast/rm-items api.md): AC17, AC24, AC25, AC17b, AB2, AB3.
 // The success path of approve and the 409 cases of approve and correction need a DIAJUKAN unit; they belong to T12, which
@@ -41,10 +42,14 @@ beforeAll(async () => {
 let itemId = "";
 async function cleanup() {
     await prisma.loggingActivity.deleteMany({ where: { email: EMAIL } });
+    await cleanupLegacyUnits();
     await fixture.cleanup();
 }
 beforeEach(async () => {
     await cleanup();
+    // The old approve answers only an unfinished legacy unit (recommendation approval BR20, BR27): the FP Local unit of
+    // PERIOD, which holds the Work Orders of this file, is a legacy unit.
+    await markLegacyUnits([{ scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD }]);
     await fixture.pinSetting();
     const item = await fixture.createRm({ sku: `${PREFIX}R1` });
     itemId = item.id;

@@ -10,6 +10,7 @@ import {
 import { ACTOR, PRDV, cleanupProdev, createRmItem } from "../prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
 import { createLegacyFg } from "../../fixtures/legacy-rows.js";
+import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 // One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
@@ -47,6 +48,8 @@ async function seedUnit(suffix = "sg1") {
   const component = await createRmItem(suffix);
   const { projection } = await seedProjection(suffix.toUpperCase(), [{ key: suffix.toUpperCase(), bom: [{ component, quantity: 1 }] }]);
   const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
+  // The old sign and revoke work only for an unfinished legacy unit (recommendation approval BR20, BR27).
+  await markLegacyUnits([{ scope: "PRODEV", projectionId: projection.id, ...PERIOD }]);
   return { projection, wo };
 }
 
@@ -174,13 +177,22 @@ describe("POST /prodev/projections/:id/sign-off", () => {
     expect(await activeRows()).toHaveLength(0);
   });
 
-  test("BR8: 422 SIGN_OFF_NO_WORK_ORDER for a month with no WO of the Projection", async () => {
+  // A unit without a WO is a finished legacy unit (recommendation approval BR27), never an unfinished one.
+  test("BR8: a month with no WO of the Projection is 409 RECOMMENDATION_FLOW_UNIT without a legacy row and 409 RECOMMENDATION_LEGACY_CLOSED with one", async () => {
     const { projection } = await seedUnit();
+    const token = await tokenFor(manager, MANAGE);
+    const body = { month: PERIOD.month + 1, year: PERIOD.year, fingerprint: await fingerprint(projection.id) };
 
-    const res = await postJson(base(projection.id), { month: PERIOD.month + 1, year: PERIOD.year, fingerprint: await fingerprint(projection.id) }, await tokenFor(manager, MANAGE));
+    const newFlow = await postJson(base(projection.id), body, token);
+    expect(newFlow.status).toBe(409);
+    expect(await codeOf(newFlow)).toBe("RECOMMENDATION_FLOW_UNIT");
 
-    expect(res.status).toBe(422);
-    expect(await codeOf(res)).toBe("SIGN_OFF_NO_WORK_ORDER");
+    await markLegacyUnits([{ scope: "PRODEV", projectionId: projection.id, month: body.month, year: body.year }]);
+    const res = await postJson(base(projection.id), body, token);
+
+    expect(res.status).toBe(409);
+    expect(await codeOf(res)).toBe("RECOMMENDATION_LEGACY_CLOSED");
+    expect(await activeRows()).toHaveLength(0);
   });
 
   test("BR19: 409 SIGN_OFF_STALE for an old fingerprint", async () => {

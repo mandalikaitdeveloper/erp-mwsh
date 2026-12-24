@@ -11,6 +11,7 @@ import {
 import { resetWorkOrder, saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
+import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
   ACTOR, OTHER_MONTH, PERIOD, approve, cleanupSignOff, clearCorrection, createExcludedItem, createItemRm, deleteRm, createSigner, createWorkOrder, setCorrection, setPreferred, setQuantity,
@@ -250,6 +251,8 @@ describe("RM_GROUP content covers item Work Orders only (BR3, BR14)", () => {
     const item = await createItemRm("AC5I", "FP_LOCAL");
     const old = await createLegacyRm("AC5O");
     const itemWo = await createWorkOrder(item.id, 10);
+    // The four-field tuple below is the tuple of a legacy unit (BR20); a new-flow unit adds the Priority (T11).
+    await markLegacyUnits([LOCAL]);
     const before = await fingerprint(LOCAL);
 
     const oldWo = await createLegacyWorkOrder(old.id, 99, PERIOD);

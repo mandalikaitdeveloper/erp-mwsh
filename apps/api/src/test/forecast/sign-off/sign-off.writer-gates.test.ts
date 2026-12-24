@@ -9,6 +9,7 @@ import { resetWorkOrder, saveWorkOrder } from "../../../modules/application/fore
 import { discard, upsert } from "../../../modules/application/prodev/work-order/work-order.service.js";
 import { setCorrections } from "../../../modules/application/prodev/recommendation/recommendation.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
@@ -22,7 +23,12 @@ async function cleanup() {
   await cleanupSignOff();
   await cleanupProdev();
 }
-beforeEach(cleanup);
+// The old sign-off functions work only for an unfinished legacy unit (recommendation approval BR20, BR27): FFO and the
+// Prodev unit of `seedProdev` are legacy units.
+beforeEach(async () => {
+  await cleanup();
+  await markLegacyUnits([FFO]);
+});
 afterAll(cleanup);
 
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
@@ -126,6 +132,7 @@ describe("Prodev upsert, discard, and corrections (BR22)", () => {
     const { projection } = await seedProjection("Gate1", [{ key: "GT1", bom: [{ component: rm, quantity: 1 }] }]);
     const wo = await createProdevWorkOrder({ itemId: rm.id, projectionId: projection.id, quantity: 10 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
+    await markLegacyUnits([unit]);
     const maker = await createSigner("MakerA");
     return { rm, projection, wo, unit, maker };
   }
@@ -171,6 +178,8 @@ describe("Prodev upsert, discard, and corrections (BR22)", () => {
 
   test("a stale maker sign-off is DRAFT again: the writers work (A8)", async () => {
     const { rm, projection, wo, unit, maker } = await seedProdev();
+    // A8 is a rule of the old stages, so the unit is legacy (BR20): in the new flow the fingerprint never chooses the stage (AC8b).
+    await markLegacyUnits([unit]);
     await makerSign(unit, maker);
     await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { quantity: 11, version: { increment: 1 } } });
 

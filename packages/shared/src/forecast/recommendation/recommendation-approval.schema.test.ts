@@ -6,6 +6,7 @@ import {
   RequestRecommendationApproveSchema,
   ResponseRecommendationApprovePreviewSchema,
   ResponseRecommendationApproveSchema,
+  type ResponseRecommendationApprovePreviewDTO,
 } from "./recommendation-approval.schema.ts";
 
 const KEY = "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f";
@@ -88,5 +89,50 @@ describe("approve and preview responses (api.md → Request and response shape)"
     expect(parsed.grouping_required).toBe(true);
     expect(parsed.skipped[0]?.cause).toBe("LEGACY");
     expect(ok(ResponseRecommendationApprovePreviewSchema, { ...parsed, unit_count: -1 })).toBe(false);
+  });
+
+  test("a preview unit skipped with SUPPLIER_MISSING keeps its item rows and their cause codes (api.md:189-191, AC5)", () => {
+    const rows = [{ item_id: ITEM, sku: "RM-5", name: "RM 5", cause: "NO_PREFERRED_SUPPLIER" }] as const;
+    const parsed = ResponseRecommendationApprovePreviewSchema.parse({
+      unit_count: 1, work_order_count: 1, merge_po_count: 0, separate_po_count: 0, grouping_required: false, empty_unit_count: 0,
+      skipped: [{ unit: ffo, label: "FFO Januari 2027", cause: "SUPPLIER_MISSING", rows }],
+      min_buy_notes: [],
+    });
+
+    expect(parsed.skipped[0]?.rows).toEqual([...rows]);
+    expect(ok(ResponseRecommendationApprovePreviewSchema, { ...parsed, skipped: [{ ...parsed.skipped[0], rows: [{ ...rows[0], cause: "UNKNOWN" }] }] })).toBe(false);
+  });
+
+  test("a preview unit skipped with SUPPLIER_MISSING needs at least one item row (api.md:189-191, B1-R1-F1)", () => {
+    const base = {
+      unit_count: 1, work_order_count: 1, merge_po_count: 0, separate_po_count: 0, grouping_required: false, empty_unit_count: 0,
+      min_buy_notes: [],
+    };
+    const row = { item_id: ITEM, sku: "RM-5", name: "RM 5", cause: "NO_PREFERRED_SUPPLIER" } as const;
+    const skip = (extra: object) => ({ ...base, skipped: [{ unit: ffo, label: "FFO Januari 2027", cause: "SUPPLIER_MISSING", ...extra }] });
+
+    expect(ok(ResponseRecommendationApprovePreviewSchema, skip({}))).toBe(false);
+    expect(ok(ResponseRecommendationApprovePreviewSchema, skip({ rows: [] }))).toBe(false);
+    expect(ok(ResponseRecommendationApprovePreviewSchema, skip({ rows: [row] }))).toBe(true);
+    // No other cause changes: rows stay optional.
+    expect(ok(ResponseRecommendationApprovePreviewSchema, { ...base, skipped: [{ unit: ffo, label: "FFO Januari 2027", cause: "LEGACY" }] })).toBe(true);
+  });
+
+  // B1-R2-F2: the inferred DTO type carries the same rule, so a producer cannot build the invalid shape.
+  test("the preview DTO type requires rows on a SUPPLIER_MISSING skip and keeps them optional on another cause", () => {
+    type Skipped = ResponseRecommendationApprovePreviewDTO["skipped"][number];
+    const row = { item_id: ITEM, sku: "RM-5", name: "RM 5", cause: "NO_PREFERRED_SUPPLIER" } as const;
+    const valid: Skipped[] = [
+      { unit: ffo, label: "FFO", cause: "SUPPLIER_MISSING", rows: [row] },
+      { unit: ffo, label: "FFO", cause: "LEGACY" },
+      { unit: ffo, label: "FFO", cause: "LEGACY", rows: [] },
+    ];
+    // @ts-expect-error a SUPPLIER_MISSING skip without rows is not a Skipped value.
+    const withoutRows: Skipped = { unit: ffo, label: "FFO", cause: "SUPPLIER_MISSING" };
+    // @ts-expect-error an empty tuple of rows is not a non-empty list.
+    const emptyRows: Skipped = { unit: ffo, label: "FFO", cause: "SUPPLIER_MISSING", rows: [] };
+
+    expect(valid).toHaveLength(3);
+    expect([withoutRows, emptyRows]).toHaveLength(2);
   });
 });
