@@ -94,5 +94,5 @@ paths. Every changed writer has a refusal test that proves no Recommendation rea
 
 Findings: none
 Remediation: none needed
-Re-review: pending the scan of the committed range (filled after the first scan)
+Re-review: no finding to fix. Scan of the committed range, `bun run check:security -- --base 2ecf8d84b6^ --head HEAD` (exit 0): `security-quality: PASS (65 changed files, 1 security scope(s))`
 Status: PASS
