@@ -706,6 +706,8 @@ this table and the review tables; each track appends only to its own table.
 | review-CODE | T19 r6 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `1857aff24c` | `codex exec -s read-only` | 0 | REVISE (1 medium: the retry read checks the last render, not the slot phase; 1 low); record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-fe-r6.md` |
 | fix | T19 r6 | claude:sonnet-5-5 (Orca worker ctx_e99b5f4fd5ff, dispatch ctx_03d73051f6d1) | `1857aff24c` → `a4cd67f527`, `b748584be0` | web `test:logic src/test/purchase`; web `test:ui src/test/purchase`; web typecheck; web `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | R6-F1 and R6-F2 fixed; RED 1 UI → GREEN 1293 logic and 1490 UI tests; 1 mutation red then restored; security PASS (21 files) |
 | review-CODE | T19 r7 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `b748584be0` | `codex exec -s read-only` | 0 | APPROVED (0 high, 0 medium, 1 low); the low is fixed without another round (user decision); record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-fe-r7.md` |
+| fix | T19 r7 | claude:sonnet-5-5 (Orca worker ctx_e99b5f4fd5ff, dispatch ctx_083f8f1a31e1) | `b748584be0` → `37fa9f6796`, `fb12daf3f8` | web `test:logic src/test/purchase`; web `test:ui src/test/purchase`; web typecheck; web `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | R7-F1 fixed (test only, a mutation proves the bounded wait fails fast); 1293 logic and 1490 UI tests; security PASS (21 files) |
+| hand-off | T19 | orchestrator (fe track settled) | `fb12daf3f8` | – | – | fe READY, not merged; head `fb12daf3f8` (APPROVED at r7 `b748584be0` plus the low fix, user decision); next ARC (T20); visual evidence of the dialog is owed at the live QA |
 
 ### Ledger verify
 
