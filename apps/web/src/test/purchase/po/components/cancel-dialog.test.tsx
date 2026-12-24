@@ -135,7 +135,8 @@ describe("cancel dialog in the line unit (T17)", () => {
         const po = detailOf({ items: [line(seed)], capacity: { "poi-a": { room_qty: seed.open, allocations: { "41": room } } } });
         cancelMock.mockResolvedValue(po);
         renderDialog(po);
-        expect(screen.getByText(new RegExp(`WO #41 \\(12/2026\\) · ${label}$`))).toBeDefined();
+        // Soft: the label and the split are separate expectations (M17-1); a wrong label must not hide the split.
+        expect.soft(screen.queryByText(new RegExp(`WO #41 \\(12/2026\\) · ${label}$`))).not.toBeNull();
         reason();
         fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
         expect([valueOf("Batal alokasi WO 41"), valueOf("Manual")]).toEqual(split);
