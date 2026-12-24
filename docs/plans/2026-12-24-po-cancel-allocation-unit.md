@@ -689,6 +689,7 @@ this table and the review tables; each track appends only to its own table.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| review-CODE | T16 r1 | codex:gpt-6.2-sol high (CLI, 3 slices) | `2234931bbc` | `codex exec -s read-only` | 0 | REVISE (1 high design: the repair reopens a reservation on a closed line; 1 medium: double rounding in SQL; 13 low); user decision Q-D9-2 "Terapkan aturan close", docs `0bf53d7ec4`; record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-be-r1.md` |
 
 ### Ledger review-code-fe
 
