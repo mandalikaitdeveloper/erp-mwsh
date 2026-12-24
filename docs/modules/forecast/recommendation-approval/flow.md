@@ -224,8 +224,9 @@ The global order of every transaction in this change is:
 3. Supplier rows `FOR UPDATE`, ascending id (`po.service.ts:1142-1163` locks the supplier before the items on every path).
 4. PO rows, ascending id, after the supplier row. The two `lockPurchaseOrder` helpers (Purchase, `purchase-order.shared.ts:777-786`;
    QC, `incoming-arrival.shared.ts:36-44`) and the receipt reversal (`receipt.service.ts:239-245`) take both rows in one
-   `FOR UPDATE OF po, supplier` statement, so the plan audits the order they take and makes each one lock the supplier first
-   (plan review r9, P2-R9-F1; r26, P2-R26-F1).
+   `FOR UPDATE OF po, supplier` statement, so the plan changes each one to lock the supplier row in its own statement
+   first, then the PO row. The receipt reversal may instead refuse a legacy receipt item (`receipt.service.ts:306-308`)
+   before any lock (plan review r9, P2-R9-F1; r26, P2-R26-F1; r27, P2-R27-F1).
 5. Item rows `FOR UPDATE`, ascending id.
 6. Warehouse and FG rows, then the period rows `FOR SHARE`.
 7. WO rows `FOR UPDATE`, ascending id.
