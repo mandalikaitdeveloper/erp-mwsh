@@ -76,6 +76,32 @@ describe("apiFetch mutation outcome option", () => {
     expect(onAuthFail).not.toHaveBeenCalled();
   });
 
+  // S1-R2-F3: the resend after a token refresh is a new send. The before-send check of the guard runs before it.
+  it("does not resend after a refresh when the before-send check of the guard fails", async () => {
+    const refresh = vi.fn(async () => undefined);
+    setAuthBridge(makeBridge({ getToken: () => "access-token", refresh }));
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(jsonResponse(401, { success: false, code: "UNAUTHORIZED", message: "Token kedaluwarsa" }));
+    const isCurrent = Object.assign(() => true, { beforeSend: () => false });
+
+    const error = await apiFetch("/recommendation/approve", { method: "POST", throwOnUnknownOutcome: true, isCurrent }).catch((value: unknown) => value);
+
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(error).toBeInstanceOf(ApiOutcomeUnknownError);
+    expect(error).toMatchObject({ reason: "identity" });
+  });
+
+  it("resends after a refresh when the before-send check of the guard holds", async () => {
+    setAuthBridge(makeBridge({ getToken: () => "access-token" }));
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(jsonResponse(401, { success: false, code: "UNAUTHORIZED", message: "Token kedaluwarsa" }))
+      .mockResolvedValueOnce(jsonResponse(201, { status: "success", data: { id: 1 } }));
+    const isCurrent = Object.assign(() => true, { beforeSend: () => true });
+
+    await expect(apiFetch("/recommendation/approve", { method: "POST", throwOnUnknownOutcome: true, isCurrent })).resolves.toEqual({ id: 1 });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("keeps rejected fetches and unreadable successful bodies unchanged without the option", async () => {
     const cause = new TypeError("Failed to fetch");
     const fetchMock = vi.spyOn(globalThis, "fetch").mockRejectedValueOnce(cause);
