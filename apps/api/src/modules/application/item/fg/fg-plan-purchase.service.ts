@@ -4,6 +4,9 @@ import prisma from "../../../../config/prisma.js";
 import { ConflictError } from "../../../../lib/errors.js";
 import type { ItemTypeValue } from "../item.service.js";
 import { assertNotUsedInRecipe } from "../item-recipe-usage.service.js";
+import {
+    assertGroupMoveFence, guardGroupMove, lockGroupMoveUnits, predictGroupsAfterPlanPurchase, recordGroupMove,
+} from "../../forecast/internal/sign-off/recommendation-group-move.shared.js";
 
 // Bulk "Rencanakan Pembelian" on or off (BR10, BR30, D14, N7). The controller owns the activity log (A04).
 
@@ -41,6 +44,9 @@ export const bulkChangeItemPlanPurchase = async (
     actorEmail: string,
 ): Promise<{ count: number; skus: string[]; clearedSkus: string[] }> =>
     prisma.$transaction(async (tx) => {
+        // Recommendation approval BR3, PF6, A14: the flag decides whether a `KT` FG item is TESTER, so the change can move
+        // WOs to another unit. The unit locks of every origin and destination come before the item row locks.
+        const groupMove = await lockGroupMoveUnits(tx, await predictGroupsAfterPlanPurchase(tx, input.ids, type, input.plan_purchase));
         const locked = await tx.$queryRaw<LockedItem[]>`
             SELECT id, sku, type, deleted_at, plan_purchase, special_test_required FROM items
             WHERE id IN (${Prisma.join(input.ids)})
@@ -50,6 +56,7 @@ export const bulkChangeItemPlanPurchase = async (
         const missingIds = input.ids.filter((id) => !found.has(id));
         const trashedSkus = ofType.filter((row) => row.deleted_at !== null).map((row) => row.sku).sort();
         if (missingIds.length > 0 || trashedSkus.length > 0) throw refusedBatch(trashedSkus, missingIds);
+        await assertGroupMoveFence(tx, groupMove);
 
         if (!input.plan_purchase) await assertBulkOffWithoutRows(tx, ofType.map((row) => row.id));
         // BR30: a live recipe that uses one of the rows that turn off refuses the whole batch (AB14).
@@ -58,11 +65,14 @@ export const bulkChangeItemPlanPurchase = async (
             await assertNotUsedInRecipe(tx, turningOff);
         }
 
+        // Steps 4 and 5 of the move: a locked unit, or a WO that cannot move, refuses the whole batch with 409.
+        const moved = await guardGroupMove(tx, groupMove);
         const { count } = await tx.item.updateMany({
             where: { id: { in: input.ids }, type, deleted_at: null },
             // qc special-test-required BR2: turning the setting off clears the flag in the same statement (the CHECK is the last guard).
             data: { plan_purchase: input.plan_purchase, ...(input.plan_purchase ? {} : { special_test_required: false }), version: { increment: 1 }, updated_by: actorEmail },
         });
+        await recordGroupMove(tx, groupMove, moved, actorEmail);
         // BE-SEC-01: the SKUs whose flag this statement clears, for the activity text.
         const clearedSkus = input.plan_purchase ? [] : ofType.filter((row) => row.special_test_required).map((row) => row.sku).sort();
         return { count, skus: ofType.map((row) => row.sku).sort(), clearedSkus };

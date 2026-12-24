@@ -34,6 +34,10 @@ import {
     type RecipeLineInput,
 } from "../../../lib/recipe-write.js";
 import { countRecipeLines, findLineUnitUsage, lineUnitInUseError } from "../../../lib/recipe-usage.js";
+import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
+import {
+    assertGroupMoveFence, guardGroupMove, lockGroupMoveUnits, predictPlanningGroup, recordGroupMove,
+} from "../forecast/internal/sign-off/recommendation-group-move.shared.js";
 import { normalizeSlug } from "../../../lib/utils/normalize-slug.js";
 import { GetPagination } from "../../../lib/utils/pagination.js";
 import { findOrCreateItemCategories, findOrCreateItemCategory } from "./category/category.service.js";
@@ -674,6 +678,51 @@ const changesProdevOwnedField = (data: RequestUpdateFgItemDTO, stored: Pick<Lock
     || data.forecast_change !== undefined
     || data.recipe !== undefined;
 
+type PreferredSupplierKind = { is_fragrance: boolean; source: "LOCAL" | "IMPORT" };
+
+// README BR3, A14: the preferred supplier that the item has after the save, as the planning group reads it (the kind and the
+// source of the supplier, never a deleted supplier). Without a `suppliers` field the stored preferred row stays. An entry
+// that names no live supplier gives no row: `resolveItemSuppliers` answers it later and rolls the save back.
+const preferredKindsAfterSave = async (
+    tx: Prisma.TransactionClient,
+    id: string,
+    suppliers: UpdateItemInput["data"]["suppliers"],
+): Promise<PreferredSupplierKind[]> => {
+    if (suppliers === undefined) {
+        const rows = await tx.itemSupplier.findMany({
+            where: { item_id: id, is_preferred: true, supplier: { deleted_at: null } },
+            select: { supplier: { select: { is_fragrance: true, source: true } } },
+        });
+        return rows.map((row) => row.supplier);
+    }
+    const preferred = suppliers.filter((entry) => entry.is_preferred);
+    const slugOf = (entry: (typeof preferred)[number]): string | null =>
+        entry.supplier_slug ?? (entry.supplier ? normalizeSlug(entry.supplier.name) : null);
+    const slugs = preferred.flatMap((entry) => slugOf(entry) ?? []);
+    const live = slugs.length === 0 ? [] : await tx.supplier.findMany({
+        where: { slug: { in: slugs }, deleted_at: null },
+        select: { slug: true, is_fragrance: true, source: true },
+    });
+    const bySlug = new Map(live.map((row) => [row.slug, row]));
+    return preferred.flatMap((entry): PreferredSupplierKind[] => {
+        const slug = slugOf(entry);
+        const found = slug === null ? undefined : bySlug.get(slug);
+        if (found) return [found];
+        // An inline supplier that does not exist yet is created here as a non-fragrance supplier (BR7).
+        return !entry.supplier_slug && entry.supplier ? [{ is_fragrance: false, source: entry.supplier.source ?? "LOCAL" }] : [];
+    });
+};
+
+// The planning group that the item has after this save (BR10, BR11). Empty map when the item is not live: the save answers 404.
+const predictGroupAfterSave = async (tx: Prisma.TransactionClient, input: UpdateItemInput): Promise<Map<string, RmPlanningGroupDTO>> => {
+    const { id, data } = input;
+    const stored = await tx.item.findFirst({ where: { id, type: input.type, deleted_at: null }, select: { sku: true, type: true, plan_purchase: true } });
+    if (!stored) return new Map();
+    const planPurchase = input.type === "FG" ? (input.data.plan_purchase ?? stored.plan_purchase) : false;
+    const preferred = await preferredKindsAfterSave(tx, id, data.suppliers);
+    return new Map([[id, predictPlanningGroup(stored, { planPurchase, categorySlug: normalizeSlug(data.category.trim()), preferred })]]);
+};
+
 export const updateItemWithOutcome = async (
     input: UpdateItemInput,
     actorEmail: string,
@@ -690,6 +739,10 @@ export const updateItemWithOutcome = async (
                 ? await prepareForecastChange(tx, input.data.forecast_change, actorEmail)
                 : undefined;
             const suppliersInput = data.suppliers;
+            // Recommendation approval BR3, A14 (flow.md → Planning group move, steps 1 and 2): a save that moves the item to
+            // another planning group takes the EXCLUSIVE locks of the units of every month before the supplier and item rows.
+            // A save that keeps the group takes none (PV1). The shared SUPPLIER_CATEGORY lock is lock 1 of the order.
+            const groupMove = await lockGroupMoveUnits(tx, await predictGroupAfterSave(tx, input), { supplierCategory: suppliersInput !== undefined });
             // Step 1: the supplier rows and the supplier locks come before the item row (D14).
             const resolved: ResolvedItemSuppliers | undefined = suppliersInput === undefined
                 ? undefined
@@ -699,6 +752,8 @@ export const updateItemWithOutcome = async (
             // Step 2: lock the item row, then check live, the path type, and the version.
             const { locked, rows } = await lockEditRows(tx, id, recipe);
             if (!locked || locked.type !== input.type || locked.deleted_at !== null) throw itemNotFound();
+            // Step 3 of the move: the group and the months are read again under the item lock (AB15, AC40b, AC40c).
+            await assertGroupMoveFence(tx, groupMove);
             // S9a BR14, D14: after the item row lock, a member of an OPEN Projection refuses a change of its status, Others
             // flag, Forecast Group, role, or recipe. The read runs in its own statement, so it sees a committed membership.
             // The edit writes `is_others` from the body and resets it to false when the body omits it (`typeColumns`).
@@ -737,6 +792,8 @@ export const updateItemWithOutcome = async (
             );
             await assertLineUnitsKept(tx, id, locked.unit_conversion_id, unitConversionId);
             const columns = await typeColumns(tx, input);
+            // Steps 4 and 5 of the move, before the first write: a locked unit or a WO that cannot move answers 409.
+            const moved = await guardGroupMove(tx, groupMove);
             await tx.item.update({
                 where: { id },
                 data: {
@@ -755,6 +812,8 @@ export const updateItemWithOutcome = async (
             });
             // Step 5: rows stay when the body omits `suppliers`; otherwise the set is replaced.
             if (resolved) await replaceItemSuppliers(tx, id, resolved);
+            // Steps 6 and 7 of the move: the move events and the end of an empty confirmation, in this transaction.
+            await recordGroupMove(tx, groupMove, moved, actorEmail);
             if (input.type === "FG") {
                 if (groupChange) await applyForecastChange(tx, { id, status: data.status ?? "ACTIVE" }, groupChange, actorEmail);
                 if (input.data.z_value !== undefined || input.data.lead_time !== undefined || input.data.safety_percentage !== undefined) {
