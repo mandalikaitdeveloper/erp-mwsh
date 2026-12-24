@@ -14,8 +14,8 @@ Scope: apps/api (forecast/internal/sign-off: the stage, the content, the legacy 
 Skill: backend-security-review
 Findings: none. Severity count: High 0, Medium 0, Low 0.
 Remediation: none needed.
-Re-review: the source is the source of `6fd811b903` (the CODE review r1 fixes of T17: the snapshot reader, the bound before the recovery, the lock-set check with the new-WO refusal, the item to WO pairing before any unit code); this record adds no code.
-`bun run check:security -- --base 1c58f79c15^ --head HEAD` on `6fd811b903`: exit 0, `security-quality: PASS (65 changed files, 1 security scope(s))`.
+Re-review: the source is the source of `653c0841b6` (the CODE review r1 and r2 fixes of T17: the snapshot reader, the bound before the recovery, one locked WO row set for the lock-set check, the item checks, the gate, and the write, the item checks before any unit code, EXCLUSIVE locks on legacy units for the allocation writers, the typed preview skip); this record adds no code.
+`bun run check:security -- --base 1c58f79c15^ --head HEAD` on `653c0841b6`: exit 0, `security-quality: PASS (67 changed files, 1 security scope(s))`.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open. be-basis adds no route, no permission key, no request field that
