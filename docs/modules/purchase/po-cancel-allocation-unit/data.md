@@ -49,10 +49,12 @@ Facts that are **derived, not stored**:
 
 - Closed allocation (BR14): `cancelled_qty = allocated_qty`. No flag is stored.
 - `active_line_qty` of an allocation (BR5, A31): 0 when closed, else `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`,
-  with the exact helpers of `@erp/shared/lib/unit-ratio` and factor 1 for a line without a ratio. The PO detail read computes it.
+  with the exact helpers of `@erp/shared/lib/unit-ratio` and factor 1 for a line without a ratio. The PO detail read computes it
+  and sends it as `cancel_capacity[<item slug>].allocations[<work_order_id>]` (DC1, api.md → PO detail).
 - `active_qty` of an allocation stays `allocated_qty − cancelled_qty`, in the item unit (`po.service.ts:255`).
 - `cancel_room_qty` of a line (BR13): `arrivalRoomQty(coverage)` (`coverage.ts:247-248`), or `ordered_qty − cancelled_qty`
-  without a coverage row, as the cancel reads it (`po.service.ts:1647-1650`).
+  without a coverage row, as the cancel reads it (`po.service.ts:1647-1650`). The PO detail sends it as
+  `cancel_capacity[<item slug>].room_qty`. No item or allocation object of the response gets a new key (H06, L034).
 - The manual part of a line (BR6): `manual_qty − (cancelled_qty − Σ cancelled_line_qty)`, floor 0. Only the server computes it.
 
 ## Normalization
@@ -102,7 +104,7 @@ Each reader uses the stored `cancelled_qty` as an item-unit value next to `alloc
 | Recommendation stage read (staging file) | `forecast/internal/sign-off/recommendation-stage.shared.ts:203` | compute | filtered out |
 | Prodev source lines | `purchase/po/prodev-source/prodev-source.service.ts:34` | compute | filtered out |
 | WO list coverage (`mapWorkOrderCoverage`: `draft_reserved_qty`, `ordered_covered_qty`) | `forecast/rm/rm-forecast.service.ts:553`, `:583-615` | compute | adds 0 |
-| `resolveDetail` and `mapPurchaseOrderDetail` (`active_qty`, `active_line_qty`) | `po.service.ts:128-139`, `:248-258`; `purchase-order.mapper.shared.ts:295-303` | compute + copy | 0 and 0 |
+| `resolveDetail` and `mapPurchaseOrderDetail` (`active_qty`; `active_line_qty` in `cancel_capacity`) | `po.service.ts:128-139`, `:248-258`; `purchase-order.mapper.shared.ts:295-303` | compute + copy | 0 and 0 |
 | Amend cut | `purchase/po/amend/amend.service.ts:320-355`, `amend.utils.ts:148-186` | compute | capacity 0 |
 | PO cancel | `po.service.ts:1600-1692` | compute | partial refused, close skips it |
 | Deleted draft snapshot (the whole allocation row, also the new column) | `purchase/po/deleted-draft/deleted-draft.service.ts:90-108` | copy | – |
@@ -116,7 +118,8 @@ After the cancel of 1 ROLL on an allocation of 200 PCS at ratio 100, each comput
 allocation (for example `ordered_covered_qty` of the WO list).
 
 Line readers that read only the line `cancelled_qty` (`lib/purchase-coverage/coverage.ts`, `purchase/tracking/*`) do not
-change. Every response built by `resolveDetail` carries `active_line_qty` and `cancel_room_qty` (api.md → Contract changes).
+change. Every response built by `resolveDetail` carries the PO-level map `cancel_capacity` with both derived values
+(api.md → Contract changes).
 
 ### Writers
 
@@ -138,7 +141,9 @@ ends with `COMMIT;` itself. An error between them (also the `RAISE EXCEPTION` of
 and PostgreSQL rolls back every step. Its timestamp sorts after
 `20261223100000_qc_internal_delivery_note_repair` (the newest on the base `72f15a9da9`), so after
 `20261214140000_po_qc_item_key`, and before `20261230000000`, the first migration of `feature/recommendation-approval-v3`
-(merge order, user 2026-12-24). Planned name: `20261224120000_po_allocation_cancel_unit`.
+(merge order, user 2026-12-24). Planned name: `20261224120000_po_allocation_cancel_unit`. The release uses one final
+folder name (`<final migration folder>` below): the planned name, or the name of the step 7 rename. The runbook, the
+rehearsal, and the recovery use that final name only (DC7).
 
 1. **Column and backfill.**
    1. `ADD COLUMN cancelled_line_qty numeric(18,2) NOT NULL DEFAULT 0` on `po_work_order_allocations`.
@@ -172,15 +177,20 @@ and PostgreSQL rolls back every step. Its timestamp sorts after
    1. Stop the API and the worker. No writer of the allocation table runs until step 4.
    2. Run `migrate deploy`.
    3. When it fails, keep the API and the worker stopped. Then do these steps in order:
-      1. Verify the rollback: the column `cancelled_line_qty` and the table `po_allocation_cancel_repairs` do not exist, and
+      1. Verify the failed entry: `_prisma_migrations` holds one row for `<final migration folder>` with `finished_at`
+         null and `rolled_back_at` null, and no other unfinished row.
+      2. Verify the rollback: the column `cancelled_line_qty` and the table `po_allocation_cancel_repairs` do not exist, and
          the sum of the allocation `cancelled_qty` equals the value before step 2.
-      2. Fix the cause (the raise lists the allocation ids).
-      3. Run `bunx prisma migrate resolve --rolled-back 20261224120000_po_allocation_cancel_unit`. Prisma records the failed
-         migration, and without this step the next deploy stops with P3009.
-      4. Run step 2 again.
+      3. When step 1 or step 2 shows a different state, keep the API and the worker stopped. Do not run `migrate resolve`.
+         Reconcile the database with the release owner first, then repeat steps 1 and 2.
+      4. Fix the cause (the raise lists the allocation ids).
+      5. Run `bunx prisma migrate resolve --rolled-back <final migration folder>`. Prisma marks the failed entry as rolled
+         back. Without this step the next deploy stops with P3009.
+      6. Run step 2 of this list (`migrate deploy`) again.
       The old API may start again on the unchanged database only when the release is called off. The rehearsal (step 5)
-      runs this recovery once on the clone.
+      runs this recovery once on the clone, with the final name.
    4. When it succeeds, deploy the new API, the new worker, and the new web together, then open the traffic
       ([api.md](api.md#contract-changes)).
 7. **Merge rule (L138).** After a merge of `staging` into this branch, rename the migration when its name sorts before the
-   newest `staging` migration, and keep it before `20261230000000`.
+   newest `staging` migration, and keep it before `20261230000000`. Rename it before the merge of this branch, never after
+   a deploy. Then update `<final migration folder>` in the plan rehearsal and in the release note (DC7).

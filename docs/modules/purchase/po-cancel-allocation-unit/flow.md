@@ -24,16 +24,17 @@ sequenceDiagram
     participant API as PATCH /:slug/cancel
     participant DB as Postgres
     Purchase->>Web: enter cancel_qty per line
-    Web->>Web: fill allocation buckets from active_line_qty, add buckets in cents
-    Web->>API: body with expected_version, empty split for a close
+    Web->>Web: fill allocation buckets from cancel_capacity, add buckets in cents
+    Web->>API: body with expected_version, cancel_unit LINE, empty split for a close
     API->>API: authenticate (401), requireAnyPerm (403), validate body (400)
-    API->>DB: lockPurchaseOrder (PO and supplier, one statement)
-    API->>API: old rm_id PO (404), category permission (403), expected_version (409), status (422)
+    API->>API: reason (422), cancel_unit marker of each split with allocations (422, BR16)
+    API->>DB: lockPurchaseOrder (PO and supplier, one statement; no PO is 404)
+    API->>API: category permission (403), old rm_id PO (404), expected_version (409), status (422)
     API->>DB: lock items with the frozen ratio, then WO rows, ascending id
     API->>DB: read allocations ORDER BY created_at, id
     API->>API: close or partial cancel per line
     API->>DB: one batch UPDATE for items, one for allocations (both cancel columns), PO status, totals, version
-    API-->>Web: 200 PO detail with active_line_qty and cancel_room_qty
+    API-->>Web: 200 PO detail with the PO-level map cancel_capacity
     Web-->>Purchase: close dialog, refresh PO detail
 ```
 
@@ -42,7 +43,7 @@ sequenceDiagram
 An allocation stores `allocated_qty` and `cancelled_qty` in the item unit. The cancel of a PO line
 (`po.service.ts:1574-1791`; the allocation loop `:1668-1692`, the allocation write `:1709-1720`) takes the allocation
 `cancel_qty` in the line unit. Today it compares that value with `allocated_qty` and adds it to `cancelled_qty` with no
-conversion. The fix has ten parts.
+conversion. The fix has eleven parts.
 
 1. **The running total (R28, BR2).** Each allocation keeps `cancelled_line_qty`, the running total of its cancels in the
    line unit ([data.md](data.md#data-rules)). The cancel does not convert and round each cancel alone, because that adds
@@ -57,9 +58,11 @@ conversion. The fix has ten parts.
    of the sums in the line unit. It skips the empty split of a close (part 8, BR9).
 4. **The dialog bucket (BR5, A31).** The cancel dialog (`cancel-dialog.tsx:53-70`) fills the buckets from `active_qty`
    today, which is in the item unit. A conversion of that rounded value back to the line unit loses the residue of a
-   stepwise cancel. So the PO detail adds `allocations[].active_line_qty`: 0 for a closed allocation, else
-   `max(0, floor2(L(a)) − cancelled_line_qty)`. `distributeAllocationFirst` and the bucket label read it, so the bucket and
-   the room are in one unit. `active_qty` stays in the item unit.
+   stepwise cancel. So the PO detail adds `active_line_qty` per allocation: 0 for a closed allocation, else
+   `max(0, floor2(L(a)) − cancelled_line_qty)`. It is sent in the PO-level map
+   `cancel_capacity[<item slug>].allocations[<work_order_id>]`, because the item and allocation objects are `.strict()`
+   (H06, L034, DC1). `distributeAllocationFirst` and the bucket label read it, so the bucket and the room are in one unit.
+   `active_qty` stays in the item unit.
 5. **The check order (G4, BR11).** The route checks the permission before the body (`po.route.ts:102`). The service checks
    the version before the status. Today the status check (`po.service.ts:1586-1590`, 422) runs before the version check
    (`:1591-1593`, 409). A cancel can end the PO in `CANCELLED`, which is not a mutable status
@@ -79,11 +82,17 @@ conversion. The fix has ten parts.
    write. Otherwise the server derives the split by the exact conversion, allocation first, without the bound of
    `active_line_qty`. So a line without an Incoming can always be closed. The next section holds the storage rule.
 9. **The cancel room (BR13).** A partial cancel keeps the existing room check: `cancel_qty` at most `arrivalRoomQty`
-   (`po.service.ts:1647-1659`). The PO detail gives that value as `items[].cancel_room_qty`, so the dialog uses the same
-   number as the server.
-10. **The old PO (BR15).** After `lockPurchaseOrder` and before the category permission check, the cancel checks whether
-    the PO has a line without `item_id` (an `rm_id` line). It then answers 404 "Purchase Order tidak ditemukan", the answer
-    of `resolveDetail` (`po.service.ts:186-187`), before any write.
+   (`po.service.ts:1647-1659`). The PO detail gives that value as `cancel_capacity[<item slug>].room_qty`, so the dialog
+   uses the same number as the server. Without the map (an old API), the room is unknown (DB4).
+10. **The old PO (BR15, DC5).** After `lockPurchaseOrder` and after the category permission check, the cancel checks
+    whether the PO has a line without `item_id` (an `rm_id` line). It then answers 404 "Purchase Order tidak ditemukan", the
+    answer of `resolveDetail` (`po.service.ts:186-187`), before any write. So a holder of another category gets 403 on an
+    old PO too (AB4).
+11. **The stale tab (BR16, DC1, L544).** A dialog of the old web sends the allocation `cancel_qty` in the item unit. The
+    new dialog sends `cancel_unit: "LINE"` on each cancellation. After the reason check and before any lock, the server
+    refuses a cancellation that holds allocation entries and no marker: 422 "Halaman sudah usang. Muat ulang halaman, lalu
+    ulangi pembatalan." on `cancellations[i].cancel_unit`. A cancellation without allocation entries (manual only, or the
+    empty split of a close) keeps the old behavior.
 
 ## Close storage rule (RA1 + RB1)
 
@@ -213,15 +222,16 @@ The cancel keeps the staging lock order (ARC decision 2026-12-24; Recommendation
 | 2 | `requireAnyPerm(orderPermissions)` on the route (`po.route.ts:102`), before the body: the token holds no order permission of any category | 403 |
 | 3 | Param and body schema (`validate("param" …)`, `validate("json", …)`), also the duplicate `item_slug` and `work_order_id` refusals of the shared schema (AB8). A token with the order permission of another category reaches this step | 400 |
 | 4 | Reason present (`po.service.ts:1580-1581`) | 422 |
-| 5 | `lockPurchaseOrder`; no PO | 404 |
-| 6 | An `rm_id` line on the PO (BR15) | 404 |
+| 5 | The `cancel_unit` marker (BR16): a cancellation with allocation entries and no `cancel_unit` | 422, reload message on `cancellations[i].cancel_unit` |
+| 6 | `lockPurchaseOrder`; no PO | 404 |
 | 7 | Category permission of the locked supplier (`assertPurchaseOrderPermission`, `:1585`) | 403 |
-| 8 | `expected_version` (moves before step 9) | 409 `STALE_PURCHASE_ORDER_VERSION` |
-| 9 | Status in `MUTABLE_ORDERED_PO_STATUSES` | 422 `VALIDATION_ERROR` |
-| 10 | Locks of items and WOs, then per line: a close with `cancel_room_qty` below `open_qty` (BR13). The cancel room is read after the locks, so an Incoming committed while the cancel waited counts (AB9) | 422, close message |
-| 11 | Per line: `cancel_qty` at most the cancel room | 422 |
-| 12 | Per line: close or partial. A partial checks the distribution (BR9), a closed allocation (BR14), the manual bound (BR6), and the exact bound (BR3) | 422 |
-| 13 | Writes in one transaction: one batch UPDATE of the items, one of the allocations | 200 |
+| 8 | An `rm_id` line on the PO (BR15), only for a holder of the right category (DC5) | 404 |
+| 9 | `expected_version` (moves before step 10) | 409 `STALE_PURCHASE_ORDER_VERSION` |
+| 10 | Status in `MUTABLE_ORDERED_PO_STATUSES` | 422 `VALIDATION_ERROR` |
+| 11 | Locks of items and WOs, then per line: a close with `cancel_room_qty` below `open_qty` (BR13). The cancel room is read after the locks, so an Incoming committed while the cancel waited counts (AB9) | 422, close message |
+| 12 | Per line: `cancel_qty` at most the cancel room | 422 |
+| 13 | Per line: close or partial. A partial checks the distribution (BR9), a closed allocation (BR14), the manual bound (BR6), and the exact bound (BR3) | 422 |
+| 14 | Writes in one transaction: one batch UPDATE of the items, one of the allocations | 200 |
 
 ## Cross-module calls
 

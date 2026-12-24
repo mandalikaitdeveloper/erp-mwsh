@@ -7,13 +7,13 @@ the `sendSuccess` envelope. No new endpoint and no new permission key.
 
 | Method | Path | Permission | Request | Response | Status |
 |---|---|---|---|---|---|
-| PATCH | `/:slug/cancel` | `purchase:po:<category>:order` (`requireAnyPerm(orderPermissions)` before the body schema, then the category of the locked supplier) | `cancelSchema` (unchanged shape) | `ResponsePurchaseOrderDTO` | changed behavior (planned) |
-| GET | `/:slug` | `purchase:po:<category>:read` | – | `ResponsePurchaseOrderDTO` with `items[].cancel_room_qty` and `items[].allocations[].active_line_qty` | additive fields (planned) |
-| PATCH | `/:slug/amend` (`amend/amend.route.ts:15`) | `purchase:po:<category>:amend` (existing) | unchanged | `ResponsePurchaseOrderDTO` (gains the two fields through `resolveDetail`) | changed behavior of the cut (planned) |
+| PATCH | `/:slug/cancel` | `purchase:po:<category>:order` (`requireAnyPerm(orderPermissions)` before the body schema, then the category of the locked supplier) | `cancelSchema` with the new optional `cancellations[].cancel_unit` | `ResponsePurchaseOrderDTO` with `cancel_capacity` | changed behavior (planned) |
+| GET | `/:slug` | `purchase:po:<category>:read` | – | `ResponsePurchaseOrderDTO` with the PO-level map `cancel_capacity` | additive field (planned) |
+| PATCH | `/:slug/amend` (`amend/amend.route.ts:15`) | `purchase:po:<category>:amend` (existing) | unchanged | `ResponsePurchaseOrderDTO` (gains `cancel_capacity` through `resolveDetail`) | changed behavior of the cut (planned) |
 
 ## PATCH `/:slug/cancel`
 
-### Request (unchanged schema)
+### Request (one new optional field)
 
 ```json
 {
@@ -24,7 +24,8 @@ the `sendSuccess` envelope. No new endpoint and no new permission key.
       "item_slug": "po-item-1",
       "cancel_qty": 1,
       "allocation_cancellations": [{ "work_order_id": 41, "cancel_qty": 1 }],
-      "manual_cancel_qty": 0
+      "manual_cancel_qty": 0,
+      "cancel_unit": "LINE"
     }
   ]
 }
@@ -32,15 +33,17 @@ the `sendSuccess` envelope. No new endpoint and no new permission key.
 
 | Field | Unit | Rule |
 |---|---|---|
-| `cancellations[].cancel_qty` | PO line unit | `PurchaseQuantitySchema` (min 0.01). A partial cancel is at most `cancel_room_qty`. A value equal to `open_qty` is a close (BR7, BR13) |
+| `cancellations[].cancel_unit` (new, `z.literal("LINE").optional()`) | – | The marker of the new dialog: its allocation buckets are in the PO line unit. The new dialog sends it on every cancellation. A cancellation with at least one allocation entry and no marker answers 422 "Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan." before any write (BR16, L544). A cancellation without allocation entries keeps the old behavior with or without the marker |
+| `cancellations[].cancel_qty` | PO line unit | `PurchaseQuantitySchema` (min 0.01). A partial cancel is at most the cancel room (`cancel_capacity[slug].room_qty`). A value equal to `open_qty` is a close (BR7, BR13) |
 | `allocation_cancellations[].cancel_qty` | PO line unit (BR1) | min 0.01 per entry. The dialog leaves out each zero entry (RA3) |
 | `manual_cancel_qty` | PO line unit | min 0. A partial cancel is at most the manual part of the line (BR6) |
 | `allocation_cancellations: []` and `manual_cancel_qty: 0` | – | The empty split. Valid only for a close (BR9) |
 
 Close example (empty split, BR7, BR9): `{ "item_slug": "po-item-1", "cancel_qty": 2, "allocation_cancellations": [], "manual_cancel_qty": 0 }`.
 
-The shared contract exports the cancellation object schema (`PurchaseOrderCancellationSchema`, `po.schema.ts:147-174`) with
-no shape change, so the web form schema extends it (FF01) instead of a local copy.
+The shared contract exports the cancellation object schema `PurchaseOrderCancellationSchema` (`po.schema.ts:147-176`) and
+its type `PurchaseOrderCancellationDTO` (`z.infer`, rule R005 of `packages/shared/scripts/conventions/r005-schema-dto.ts`),
+so the web form schema extends it (FF01) instead of a local copy. Its only shape change is the optional `cancel_unit`.
 
 ### Behavior changes
 
@@ -52,55 +55,66 @@ no shape change, so the web form schema extends it (FF01) instead of a local cop
 | 4 | The split always comes from the body; a cancel of the whole room is not special | A cancel of the whole `open_qty` is a close: allowed only without an active Incoming and an uncounted receipt; the server derives the split; the body may send the empty split | BR7, BR9, BR13 |
 | 5 | Allocations read in no fixed order | Allocations read `ORDER BY created_at, id` | BR8 |
 | 6 | Status refusal (422) before the version check | Version check (409) before the status refusal (422) | BR11 |
-| 7 | An old PO with an `rm_id` line can be written and then answer 404 | 404 before any write | BR15 |
+| 7 | An old PO with an `rm_id` line can be written and then answer 404 | 404 before any write, after the category permission | BR15 |
+| 8 | Any body shape of the old dialog is accepted | A cancellation with allocation entries and no `cancel_unit` answers 422 with the reload message (a stale tab of the old dialog sends item-unit buckets) | BR16 |
 
 ### Errors
 
 | Status | Code | Message (Indonesian UI text) | When |
 |---|---|---|---|
-| 400 | `VALIDATION_ERROR` (schema) | field messages | Body or param fails the schema, with the order permission (unchanged) |
+| 400 | `VALIDATION_ERROR` (schema) | field messages | Body or param fails the schema, with the order permission of any category (unchanged) |
 | 401 | – | – | No token or an invalid token |
-| 403 | `FORBIDDEN` | – | No order permission of any category (route, before the body), or not of the PO category (service) |
-| 404 | `NOT_FOUND` | "Purchase Order tidak ditemukan" | No PO with the slug, or an old PO with an `rm_id` line (BR15) |
+| 403 | `FORBIDDEN` | – | No order permission of any category (route, before the body), or not of the PO category (service, before the BR15 check) |
+| 404 | `NOT_FOUND` | "Purchase Order tidak ditemukan" | No PO with the slug (before the category check), or an old PO with an `rm_id` line for a holder of the PO category permission (BR15) |
 | 409 | `STALE_PURCHASE_ORDER_VERSION` | existing | `expected_version` differs from the stored version. Also a resend after a cancel that ended the PO in `CANCELLED` (AC22) |
-| 422 | `VALIDATION_ERROR` | "Sisa item <slug> masih punya Incoming aktif atau barang diterima yang belum dihitung. Selesaikan atau batalkan Incoming dulu, atau batalkan sebagian." | A close while `cancel_room_qty` is below `open_qty` (BR13, path `cancellations[i].cancel_qty`) |
+| 422 | `VALIDATION_ERROR` | "Sisa item <slug> masih tertahan Incoming yang belum diterima atau barang diterima yang belum dihitung QC. Selesaikan atau batalkan Incoming yang belum diterima, atau tunggu hitung QC." | A close while the cancel room is below `open_qty` (BR13, path `cancellations[i].cancel_qty`) |
+| 422 | `VALIDATION_ERROR` | "Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan." | A cancellation with allocation entries and no `cancel_unit` (BR16, path `cancellations[i].cancel_unit`), checked after the reason and before any lock |
 | 422 | `VALIDATION_ERROR` | existing messages | The PO status is not cancellable and the version matches. A partial `cancel_qty` above the cancel room. A partial cancel whose split does not add up, whose split is empty, that charges a closed allocation (BR14), whose manual part is above the manual capacity (BR6), or whose exact allocation total is above `allocated_qty` (BR3). A close with a non-empty split that does not add up (BR9) |
 
 ## GET `/:slug`
 
-Additive response fields:
+The item and allocation objects of the PO detail are `.strict()` (`PurchaseOrderItemResponseSchema`, `po.schema.ts:390-424`),
+and a deployed web build parses them. A new key in them would fail that parse (H06, L034). So the new values sit in ONE
+optional PO-level map on `ResponsePurchaseOrderSchema` (a plain `z.object`, which an old parser strips), like
+`item_quantities` (`po.schema.ts:639-641`):
 
 ```json
 {
-  "slug": "po-item-1",
-  "open_qty": 2,
-  "cancel_room_qty": 2,
-  "allocations": [
+  "slug": "po-0001",
+  "version": 8,
+  "items": [
     {
-      "work_order_id": 41,
-      "month": 12,
-      "year": 2026,
-      "approved_qty": 200,
-      "allocated_qty": 200,
-      "cancelled_qty": 100,
-      "active_qty": 100,
-      "active_line_qty": 1
+      "slug": "po-item-1",
+      "open_qty": 2,
+      "allocations": [
+        { "work_order_id": 41, "month": 12, "year": 2026, "approved_qty": 200, "allocated_qty": 200, "cancelled_qty": 100, "active_qty": 100 }
+      ]
     }
-  ]
+  ],
+  "cancel_capacity": {
+    "po-item-1": { "room_qty": 2, "allocations": { "41": 1 } }
+  }
 }
 ```
 
+(The example shows only the fields of this change; a real response has every field of `ResponsePurchaseOrderSchema`.)
+
 | Field | Unit | Rule |
 |---|---|---|
-| `items[].cancel_room_qty` (new, optional in the schema, always sent by the API) | PO line unit | `arrivalRoomQty`: `open_qty` − active Incoming − received but not counted, not below 0 (BR13). A close is possible only when it equals `open_qty` |
-| `allocations[].cancelled_qty` | item unit | Unchanged name. After the migration it is in the item unit for every row (BR1, BR12) |
-| `allocations[].active_qty` | item unit | `allocated_qty − cancelled_qty`, unchanged |
-| `allocations[].active_line_qty` (new, optional in the schema, always sent by the API) | PO line unit | 0 for a closed allocation, else `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`, exact helpers, factor 1 without a ratio (BR5, BR14) |
+| `cancel_capacity` (new, `z.record(z.string(), CancelCapacitySchema).nullable().optional()`) | – | Key: the item slug of each line. Sent by every response built by `resolveDetail`. A list row and an old API do not send it. Absent or null means "room unknown" for every line (ui.md) |
+| `cancel_capacity[slug].room_qty` | PO line unit | `arrivalRoomQty`: `open_qty` − active Incoming − received but not counted, not below 0 (BR13). A close is possible only when it equals `open_qty` |
+| `cancel_capacity[slug].allocations[work_order_id]` | PO line unit | The `active_line_qty` of the allocation of that WO on the line (one allocation per WO and line, `@@unique([work_order_id, po_item_id])`): 0 for a closed allocation, else `max(0, floor2(allocated_qty × d / n) − cancelled_line_qty)`, exact helpers, factor 1 without a ratio (BR5, BR14). The key is the `work_order_id` as a string |
+| `items[].allocations[].cancelled_qty` | item unit | Unchanged name and place. After the migration it is in the item unit for every row (BR1, BR12) |
+| `items[].allocations[].active_qty` | item unit | `allocated_qty − cancelled_qty`, unchanged |
+
+`CancelCapacitySchema` = `z.object({ room_qty: z.number().nonnegative(), allocations: z.record(z.string(), z.number().nonnegative()) }).strict()`.
+It is new, so no deployed client parses it. No other response key of this branch is new: the item and allocation objects
+keep their key sets.
 
 The list of allocations comes in the stable order `created_at`, then `id` (BR8). `cancelled_line_qty` is not in the PO
 detail DTO, so no response built by `resolveDetail` sends it (the GET detail, the cancel, and the others in Contract
-changes): the dialog needs only `active_line_qty`. The deleted-draft audit stores the whole allocation row in its snapshot,
-also `cancelled_line_qty`. Its public snapshot read (`publicAuditSnapshot`, `deleted-draft.service.ts:18-23`) removes the key
+changes): the dialog needs only the map. The deleted-draft audit stores the whole allocation row in its snapshot, also
+`cancelled_line_qty`. Its public snapshot read (`publicAuditSnapshot`, `deleted-draft.service.ts:18-23`) removes the key
 `cancelled_line_qty`, so `GET /api/app/purchase/po/deleted-drafts/:id` never sends it. A snapshot stored before the
 migration has no such key.
 
@@ -118,29 +132,42 @@ not storable in the item unit, or that is above the manual part plus the cut cap
 
 | Change | Kind | Consumers |
 |---|---|---|
-| `items[].cancel_room_qty: z.number().nonnegative().optional()` and `allocations[].active_line_qty: z.number().nonnegative().optional()` in the PO line response schema (`PurchaseOrderItemResponseSchema`, `po.schema.ts:390-424`, `.strict()`) | additive | `apps/web` cancel dialog |
-| `export` of `PurchaseOrderCancellationSchema` (`po.schema.ts:147`) | additive, no shape change | `apps/web` cancel form schema |
-| The two new fields reach every response built by `resolveDetail` or `mapPurchaseOrderDetail`: GET detail (`po.service.ts:385`, `:389`), create (`:78`), the detail with `viewer_can_decide` (`:365`), `:1541`, cancel (`:1791`), replace (`:1990`), amend (`amend.service.ts:691`), approval (`approval.service.ts:114`), payment term (`payment-term.service.ts:189`, `:252`) | additive | every PO detail consumer |
+| `cancel_capacity` on `ResponsePurchaseOrderSchema` (PO level, optional and nullable) with the new strict `CancelCapacitySchema`. No key is added to `PurchaseOrderItemResponseSchema` or its allocation object | additive; an old parser strips it (H06, L034) | `apps/web` cancel dialog |
+| `export` of `PurchaseOrderCancellationSchema` and `export type PurchaseOrderCancellationDTO` (`po.schema.ts:147`) | additive | `apps/web` cancel form schema |
+| `cancellations[].cancel_unit: z.literal("LINE").optional()` on `PurchaseOrderCancellationSchema` | additive for the schema; the server refuses an allocation entry without it (BR16, L544) | `apps/web` cancel dialog (sends it); an old dialog (does not) |
+| `cancel_capacity` reaches every response built by `resolveDetail` or `mapPurchaseOrderDetail`: GET detail (`po.service.ts:385`, `:389`), create (`:78`), the detail with `viewer_can_decide` (`:365`), `:1541`, cancel (`:1791`), replace (`:1990`), amend (`amend.service.ts:691`), approval (`approval.service.ts:114`), payment term (`payment-term.service.ts:189`, `:252`) | additive | every PO detail consumer |
 | The stored allocation `cancelled_qty` changes unit on lines with a ratio other than 1 | not additive in effect (H06) | every reader of the reservation (data.md → Readers) |
 | The cancel answers 409 instead of 422 for a stale version on a non-cancellable PO; 422 for a close with an Incoming; 404 before any write for an old PO | not additive in effect | the cancel dialog |
-| The dialog sends line-unit buckets from `active_line_qty` and the empty split for a close | web behavior | the cancel endpoint |
+| The dialog sends line-unit buckets from `cancel_capacity` and the empty split for a close | web behavior | the cancel endpoint |
 
-Deploy the API and the web together, after the migration (data.md → Migration notes step 6). The old dialog fills the
-buckets from `active_qty` (item unit) and would send item-unit values to the new API. The new dialog against the old API
-would send the empty split of a close, which the old API refuses with 422.
+Compatibility in both directions, proven by the shared contract test (T5):
+
+- Old web, new API: the old `ResponsePurchaseOrderSchema` (from the base `72f15a9da9`) parses a new detail with
+  `cancel_capacity` and strips the map; the item objects carry no new key.
+- New web, old API: a detail without `cancel_capacity` parses, and the dialog shows "room unknown" (ui.md, AC33).
+
+- Old dialog in a stale tab, new API: the old dialog fills the buckets from `active_qty` (item unit) and sends no
+  `cancel_unit`. A cancellation with allocation entries answers 422 with the reload message and changes nothing (BR16). A
+  manual-only partial cancel and an empty-split close of the old dialog keep working, because their values are in the line
+  unit in both versions.
+
+Deploy the API and the web together, after the migration (data.md → Migration notes step 6). The new dialog against the old
+API would send the empty split of a close, which the old API refuses with 422.
 
 ## Postman and legacy docs
 
 The ERP collection `apps/api/docs/postman/erp-flamboyan.postman_collection.json` holds the request "Cancel PO"
-(`PATCH {{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/cancel`). The design commit of review r2 updated that entry
-only:
+(`PATCH {{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/cancel`). The design commits of review r2 and r3 updated that
+entry only:
 
 - `expected_version` is an integer, not a string (the schema requires `int`).
-- The request body is a partial cancel in the line unit with one allocation bucket.
-- A second saved example is a close with the empty split (`allocation_cancellations: []`, `manual_cancel_qty: 0`).
-- The response examples show a 200 detail with `cancel_room_qty` and `active_line_qty`, and the 422 close refusal of BR13
-  when `cancel_room_qty` is below `open_qty`.
+- The request body is a partial cancel in the line unit with one allocation bucket and `cancel_unit: "LINE"`.
+- A saved example is a close with the empty split (`allocation_cancellations: []`, `manual_cancel_qty: 0`). Its 200 body is a
+  PO detail whose `data` parses with `ResponsePurchaseOrderSchema`, with `cancel_capacity` at the PO level. It leaves out the
+  optional `items` array for length, and the entry description says so.
+- A saved example is the 422 close refusal of BR13 when the cancel room is below `open_qty`.
 
-The plan records task (T24) checks the entry against the final code and runs `bun run --cwd apps/api postman:validate`. The legacy API doc lists the cancel
-endpoint (`apps/api/docs/application/purchase/po/README.md:46`); it gets no new content (module docs rule). The plan
+The plan records task (T24) replaces the 200 body with the raw close response of the T21 fixture, checks that its `data`
+parses with `ResponsePurchaseOrderSchema`, and runs `bun run --cwd apps/api postman:validate`. The legacy API doc lists the
+cancel endpoint (`apps/api/docs/application/purchase/po/README.md:46`); it gets no new content (module docs rule). The plan
 records task adds one cross-link line to this folder there.
