@@ -10,9 +10,8 @@ import { qcSessionAtom, useQCSession, type QCSession } from "../use.qc-session";
 import { QCReceiveConfirmationDetailsSchema, type QCReceiveConfirmationDetailsDTO, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { recommendationKeys } from "@/features/forecast/recommendation/recommendation.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import * as incomingService from "./incoming.service";
@@ -31,9 +30,10 @@ type Vars<T> = Omit<T, "idempotency_key">;
 // The hooks of the count and of the decision: use.incoming-count.ts and use.incoming-decide.ts.
 
 // Allocation, receipt, and count change the PO: detail, list, open lines, RM planning (contract §13), and the shipments of
-// PO Tracking with their count result (lot-inspection BR32). With candidatesKeys.all, recommendationKeys.all covers the keys of
-// invalidateRecommendationQueries: a receipt, a count, or a decision moves the open PO quantity of a Recommendation unit (BR16, BR22).
-export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all, purchaseTrackingKeys.all, recommendationKeys.all];
+// PO Tracking with their count result (lot-inspection BR32). The Kandidat WO rows read WO allocations, never a QC row, so the
+// candidates root is not listed: a write that moves the open PO quantity (a receipt, a count, a decision, or their correction)
+// also calls invalidateRecommendationQueries, which refreshes the Recommendation reads and the candidates root (BR16, BR22).
+export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, forecastRmKeys.all, purchaseTrackingKeys.all];
 export const incomingOwnKeys = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
 
 // enabled false (a closed picker dialog) sends no request.
@@ -301,6 +301,7 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
       void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
       void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
       for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
+      void invalidateRecommendationQueries(client);
       void invalidateItemStockCaches(client);
     },
     onRefreshResult: (fresh) => {
@@ -321,7 +322,8 @@ export function useIncomingCorrect(slug: string) {
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
     // Every Goods Issue detail too: a corrected sort result changes whether its lot blocks a reversal (full-inspection AC23, LOT_SORTED).
     invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS, qcIssueKeys.all],
-    alsoInvalidate: invalidateItemStockCaches,
+    // A reversed receipt reopens the open PO quantity of a Recommendation unit (BR16, BR22).
+    alsoInvalidate: (client) => Promise.all([invalidateItemStockCaches(client), invalidateRecommendationQueries(client)]),
     reloads: () => incomingOwnKeys(slug),
   });
 }

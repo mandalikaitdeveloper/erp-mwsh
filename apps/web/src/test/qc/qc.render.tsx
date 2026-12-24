@@ -30,10 +30,10 @@ export const RM_STOCK_KEYS: QueryKey[] = [
 
 export const FG_STOCK_KEYS: QueryKey[] = [];
 
-export const PURCHASE_KEYS: QueryKey[] = [["purchase-po"], ["purchase-po-candidates"], ["forecast-rm"], ["purchase-tracking"]];
-// INCOMING_PURCHASE_KEYS adds the Recommendation root (T20); with ["purchase-po-candidates"] it covers the keys of
-// `invalidateRecommendationQueries` (T19).
-export const RECOMMENDATION_KEYS: QueryKey[] = [["forecast.recommendation"]];
+// INCOMING_PURCHASE_KEYS: the Purchase keys that every Incoming write refreshes.
+export const PURCHASE_KEYS: QueryKey[] = [["purchase-po"], ["forecast-rm"], ["purchase-tracking"]];
+// The two calls of `invalidateRecommendationQueries` (T19). Only a write that moves the open PO quantity makes them (T20).
+export const RECOMMENDATION_KEYS: QueryKey[] = [["forecast.recommendation"], ["purchase-po-candidates"]];
 
 // The question of a dialog before it leaves a save with an unknown result (DS-M07).
 const UNKNOWN_QUESTION = { name: "Tutup tanpa memastikan status?" };

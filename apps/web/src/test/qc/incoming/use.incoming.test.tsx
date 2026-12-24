@@ -153,7 +153,7 @@ describe("incoming mutation hooks", () => {
             hook: () => useIncomingEdit("inc-1"),
             vars: { expected_version: 3, delivery_note_number: "SJ-001A" },
             service: incomingService.edit,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RECOMMENDATION_KEYS],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS],
         },
         {
             name: "useIncomingCorrect",
@@ -167,7 +167,7 @@ describe("incoming mutation hooks", () => {
             hook: () => useIncomingCancel("inc-1"),
             vars: cancelVars,
             service: incomingService.cancel,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ...RECOMMENDATION_KEYS],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS],
         },
     ];
 
@@ -200,6 +200,32 @@ describe("Recommendation reads after a QC receipt writer (T20)", () => {
         await act(async () => { await send(); });
 
         await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    // coverage.ts:26-71 reads receipt items and quantity corrections only; an edit or a cancel of an awaiting Incoming writes neither.
+    const mountEdit = () => {
+        const { client, wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useIncomingEdit("inc-1"), { wrapper });
+        return { client, send: () => result.current.mutateAsync({ expected_version: 3, delivery_note_number: "SJ-001A" }) };
+    };
+    const mountCancel = () => {
+        const { client, wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useIncomingCancel("inc-1"), { wrapper });
+        return { client, send: () => result.current.mutateAsync(cancelVars) };
+    };
+    it.each([
+        { name: "an edit", mount: mountEdit, service: incomingService.edit },
+        { name: "a cancel", mount: mountCancel, service: incomingService.cancel },
+    ])("$name of an awaiting Incoming fetches no Recommendation read again", async ({ mount, service }) => {
+        const { client, send } = mount();
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await send(); });
+
+        expect(service).toHaveBeenCalledTimes(1);
+        expectRecommendationReadsNotFetchedAgain(reads);
         reads.stop();
     });
 
