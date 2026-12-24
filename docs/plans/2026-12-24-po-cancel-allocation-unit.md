@@ -691,6 +691,7 @@ this table and the review tables; each track appends only to its own table.
 |---|---|---|---|---|---|---|
 | review-CODE | T19 r1 | codex:gpt-6.2-sol high (CLI, 2 slices) | `c945067f6a` | `codex exec -s read-only` | 0 | REVISE (4 medium, 13 low); record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-fe-r1.md`; F1-R1-F9 and F2-R1-F8 rejected (the ledger is on the plan branch) |
 | fix | T19 r1 | claude:sonnet-5-5 (Orca worker ctx_e99b5f4fd5ff, dispatch ctx_24e967d4b37b) | `c945067f6a` → `3a64096612`, `8680b0b26b` | web `test:logic src/test/purchase`; web `test:ui src/test/purchase`; web typecheck; web `check:conventions`; `check:security -- --base fb904f107c --head HEAD` | 0 / 0 / 0 / 0 / 0 | 14 fixed, F2-R1-F5 confirmed by a mutation (test only), 2 rejected as disposed; RED 4 logic and 9 UI → GREEN 1291 logic and 1479 UI tests; 6 mutations red then restored; security PASS (21 files); one test append by a heredoc (process deviation); orchestrator rerun of the PO component UI tests 739 pass; visual evidence of the dialog is owed at the live QA (no live server in the track) |
+| review-CODE | T19 r2 | codex:gpt-6.2-sol high (CLI, 2 slices, delta-only) | `8680b0b26b` | `codex exec -s read-only` | 0 | REVISE (5 medium); round 1: 11 fixed, 4 partly fixed, 2 rejections stand; record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-fe-r2.md` |
 
 ### Ledger verify
 
