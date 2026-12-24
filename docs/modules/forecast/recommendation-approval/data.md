@@ -247,8 +247,10 @@ Production data stays. No reset (see the memory rule "production DB never reset"
    5. `ADD COLUMN recommendation_sign_off_id` and `work_order_priority` on the allocations, with the FK, the pair CHECK, the index, and the partial unique index.
    6. `CREATE TYPE "RecommendationUnitEventType"`, `CREATE TABLE recommendation_unit_events` and `recommendation_action_requests`, with their indexes, CHECKs, and the FK of the events to the sign-off rows.
 3. **Order with `bugfix/po-cancel-allocation-unit` (BR29).** That branch merges into staging first and holds its own
-   migrations (the cancel columns and the data repair). The timestamps of migrations A and B sort after them, so
-   `migrate deploy` runs them first. This branch adds no cancel column and no repair.
+   migrations (the cancel columns and the data repair). Migrations A and B have the fixed folder names
+   `20261230000000_recommendation_enums` and `20261230000100_recommendation_approval`; they sort after the D9 migrations, so
+   `migrate deploy` runs the D9 migrations first. No folder is renamed after D9 arrives (plan review r26, SC2). This branch
+   adds no cancel column and no repair.
 4. **Backfill script after the migrations (General WOs, then the release time).** The unit of a General WO is the planning
    group of its item, which only code resolves (`unitsOfWorkOrders`). A script
    `bun run --cwd apps/api recommendation:legacy-backfill` adds the General units that the rules of step 2.3 name
@@ -262,7 +264,9 @@ Production data stays. No reset (see the memory rule "production DB never reset"
    So the release time and the complete legacy set become visible together (S1-R2-F14). The new API answers 503
    `RECOMMENDATION_NOT_RELEASED` on every endpoint of this module while the value is null. A rehearsal on a clone of
    the production dump proves both counts.
-5. **Deploy order (S1-F2).** Stop the API and the worker, run migration A, B, and the script, then start the new API.
+5. **Deploy order (S1-F2).** Stop the API and the worker. Start condition: the release of `bugfix/po-cancel-allocation-unit`
+   (its two migrations and its repair) is already deployed, or it runs first in the same window. Run migration A, B, and the
+   script. Done condition: the two post-deploy checks return 0; then start the API and the worker (plan review r26, SC5).
    The old build cannot write a sign-off or approve a WO between the snapshot and the start. After the start, the old
    endpoints check the legacy set and answer 409 for any unit outside it. Two post-deploy checks must return 0: (1) the
    active sign-off rows whose unit is not in `recommendation_legacy_units`; (2) the APPROVED WOs, and the WOs with an

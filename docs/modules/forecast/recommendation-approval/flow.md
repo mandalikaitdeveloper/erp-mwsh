@@ -223,8 +223,9 @@ The global order of every transaction in this change is:
    this change, SHARED for the existing writers.
 3. Supplier rows `FOR UPDATE`, ascending id (`po.service.ts:1142-1163` locks the supplier before the items on every path).
 4. PO rows, ascending id, after the supplier row. The two `lockPurchaseOrder` helpers (Purchase, `purchase-order.shared.ts:777-786`;
-   QC, `incoming-arrival.shared.ts:36-43`) take both rows in one `FOR UPDATE OF po, supplier` statement, so the plan audits the
-   order they take and makes each one lock the supplier first (plan review r9, P2-R9-F1).
+   QC, `incoming-arrival.shared.ts:36-44`) and the receipt reversal (`receipt.service.ts:239-245`) take both rows in one
+   `FOR UPDATE OF po, supplier` statement, so the plan audits the order they take and makes each one lock the supplier first
+   (plan review r9, P2-R9-F1; r26, P2-R26-F1).
 5. Item rows `FOR UPDATE`, ascending id.
 6. Warehouse and FG rows, then the period rows `FOR SHARE`.
 7. WO rows `FOR UPDATE`, ascending id.
@@ -476,7 +477,8 @@ An allocation stores `allocated_qty` and `cancelled_qty` in the unit of the item
 (`po.service.ts:1634-1700`) adds a line-unit `cancel_qty` to `cancelled_qty` without a conversion. The fix moved to its
 own branch `bugfix/po-cancel-allocation-unit` (user 2026-12-24, README BR29): the conversion, the cancel dialog, the
 check order of the cancel, the data repair, the manual bound, and the close. That branch merges into staging first, and
-this branch rebases on it before the integration tasks. Its migrations sort before the migrations of this branch. The
+this branch merges `staging` into itself with a merge commit before the integration tasks (plan review r26, SC3). Its
+migrations sort before the migrations of this branch (`20261230000000_recommendation_enums` and `20261230000100_recommendation_approval`). The
 BR16 floor (allocated − cancelled), the revision checks, and the readers of this module read `cancelled_qty` in the
 item unit and depend on that fix. The revise check reads the PO line open quantity in the line unit, and the floor
 reads the allocation in the item unit, so each check uses one unit (AC23f).
