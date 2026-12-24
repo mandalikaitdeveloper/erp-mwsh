@@ -324,9 +324,29 @@ Coverage: Seluruh plan T1–T89, pemeriksaan mendalam T47–T67, keluaran basis 
 Limitations: Review statis dalam sandbox read-only. SHA mengikuti input pengguna. Tidak ada perubahan file, perintah Git, test, gate, atau rehearsal yang dijalankan. Keputusan DESIGN yang telah disetujui tetap berlaku.
 ## Dispositions (orchestrator, 2026-12-24)
 
-Pending the user decision at the cap. Unique high findings:
+User decision at the cap (2026-12-24): "fixed review hingga approve". The cap is lifted for this PLAN loop: fix, then review again, until every slice is APPROVED.
+Rule: every finding is ACCEPTED, the low finding included. Duplicates share one fix.
+
+Unique high findings:
 - P1-R5-F1 = P4-R5-F1: T13 expects 422 for a legacy unit without a WO; BR27 makes that unit finished, so the guard returns 409.
 - P1-R5-F2 = P3-R5-F1 = P4-R5-F2: the T14 gate input carries no kept allocation quantities; the seam signature must carry them.
 - P2-R5-F1: Trash re-reads only the month set; it must also re-read the unit identity after the item lock.
 - P2-R5-F2: the bulk item import restores a trashed item (`deleted_at = NULL`) without the A14 guard.
 - P4-R5-F3: the web `.extend()` of `month` and `year` drops the new contract refinement of the Prodev query schema.
+
+Directions:
+- PH1 Basis seams (P1-R5-F1, P4-R5-F1, P1-R5-F2, P3-R5-F1, P4-R5-F2): T13 expects 409 RECOMMENDATION_LEGACY_CLOSED for a
+  legacy unit without a WO (BR27). T14 widens the gate input in be-basis: each caller passes the kept allocations with their
+  quantities and the target allocations, so the gate refuses only a new or higher allocation. be-basis owns the caller edits.
+- PH2 Membership writers (P2-R5-F1, P2-R5-F2, P2-R5-F7): Trash and restore re-read the unit identity and the month set after
+  the item lock and refuse on a change. The bulk item import restore path gets the A14 guard and its tests. Add held-lock
+  tests for plain Trash and Trash with recipe delete; prove the REVISION_REQUIRED success path.
+- PH3 Contract (P4-R5-F3, P1-R5-F3): the web Prodev search schema keeps the shared refinement (no `.extend()` that drops it;
+  re-apply it or extend before refine in the shared file). The history `before` and `after` schema accepts `priority`.
+- PH4 Tests and proofs (all other medium and low findings): add each named assertion, fixture, and integration proof:
+  T15 PO read without a ratio replaced by a reachable case; Trash and restore invalidation in T19; replay over 2000 WOs at
+  lock time; AB12 submit replay after revise and AC55b in the integration tasks; N19 stacks the basis fix branches in
+  order; T24 segment file; all-skipped replay in T31 and T37; Prodev filter without a WO in the period; fractional amend
+  fixture that reaches the fixed formula; `po_date` and the rate snapshot in T36; AC41 delete history through integration;
+  the approve dialog empty-unit checkbox in T57.
+- PS Rerun the sweep with every check of round 3.
