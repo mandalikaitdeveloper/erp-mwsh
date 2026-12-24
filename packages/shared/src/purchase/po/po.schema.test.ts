@@ -22,7 +22,10 @@ import {
   PurchaseOrderQCSummarySchema,
   ResponsePurchaseOrderLineSchema,
   ResponsePurchaseOrderSchema,
+  CancelCapacitySchema,
+  PurchaseOrderCancellationSchema,
 } from "./po.schema.js";
+import type { CancelCapacityDTO, PurchaseOrderCancellationDTO } from "./po.schema.js";
 import {
   PurchaseChargeTreatmentEnumSchema,
   PurchaseOrderChargeTypeEnumSchema,
@@ -1489,5 +1492,101 @@ describe("termin-tracking S2: estimated_completion_date on the PO list row (BR14
 
   test("refuses a non-date text", () => {
     expect(shape.safeParse("soon").success).toBe(false);
+  });
+});
+
+describe("D9 PO cancel allocation unit contract (T5, H06, BR5, BR16)", () => {
+  const allocation = {
+    work_order_id: 41, month: 12, year: 2026, approved_qty: 100, allocated_qty: 100, cancelled_qty: 0, active_qty: 100,
+  };
+  const detailItem = {
+    slug: "po-item-1", ...DETAIL_ITEM_FIELDS,
+    ordered_qty: 2, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 2,
+    manual_qty: 1, unit_price: 1_000, unit_price_idr: 1_000, line_total: 2_000, line_total_idr: 2_000,
+    expected_delivery_date: null, estimated_arrival_date: null, notes: null, override_reason: null,
+    allocations: [allocation],
+  };
+  const detail = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
+    slug: "po-d9", po_number: "PO-202612-0001",
+    supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+    category: "LOCAL" as const, source: "MANUAL" as const, status: "ORDERED" as const,
+    currency: "IDR" as const, exchange_rate: 1, exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false,
+    version: 2, po_date: new Date("2026-12-01T00:00:00.000Z"), expected_delivery_date: null, notes: null,
+    subtotal_amount: 2_000, subtotal_amount_idr: 2_000, total_amount: 2_000, total_amount_idr: 2_000,
+    supplier_payable_amount: 2_000, supplier_payable_amount_idr: 2_000, payment_status: "UNPAID" as const,
+    ordered_by: "buyer@test.local", ordered_at: new Date("2026-12-02T09:00:00.000Z"),
+    cancelled_by: null, cancelled_at: null, created_by: "buyer@test.local", updated_by: "buyer@test.local",
+    created_at: new Date("2026-12-01T08:00:00.000Z"), updated_at: new Date("2026-12-02T09:00:00.000Z"),
+    item_count: 1, ordered_qty: 2, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 2,
+    items: [detailItem], receipts: [], timeline: [],
+  };
+  const itemSchema = ResponsePurchaseOrderSchema.shape.items.unwrap().element;
+  const allocationSchema = itemSchema.shape.allocations.element;
+
+  test("keeps every cancel_capacity value after the parse, also 0", () => {
+    const capacity = { "po-item-1": { room_qty: 0, allocations: { "41": 0 } } };
+    const parsed = ResponsePurchaseOrderSchema.parse({ ...detail, cancel_capacity: capacity });
+    expect(parsed.cancel_capacity).toEqual(capacity);
+    const filled = ResponsePurchaseOrderSchema.parse({
+      ...detail, cancel_capacity: { "po-item-1": { room_qty: 2, allocations: { "41": 1 } } },
+    });
+    expect(filled.cancel_capacity?.["po-item-1"]).toEqual({ room_qty: 2, allocations: { "41": 1 } });
+  });
+
+  test("parses a detail without the map or with null (room unknown)", () => {
+    expect(ResponsePurchaseOrderSchema.parse(detail).cancel_capacity).toBeUndefined();
+    expect(ResponsePurchaseOrderSchema.parse({ ...detail, cancel_capacity: null }).cancel_capacity).toBeNull();
+  });
+
+  test("refuses a negative room, a negative allocation value, and an extra key in a capacity entry", () => {
+    expect(CancelCapacitySchema.safeParse({ room_qty: -0.01, allocations: {} }).success).toBe(false);
+    expect(CancelCapacitySchema.safeParse({ room_qty: 1, allocations: { "41": -0.01 } }).success).toBe(false);
+    expect(CancelCapacitySchema.safeParse({ room_qty: 1, allocations: {}, open_qty: 1 }).success).toBe(false);
+    expect(ResponsePurchaseOrderSchema.safeParse({
+      ...detail, cancel_capacity: { "po-item-1": { room_qty: 1, allocations: {}, extra: true } },
+    }).success).toBe(false);
+  });
+
+  test("still refuses a room key on the strict item object", () => {
+    expect(itemSchema.safeParse({ ...detailItem, cancel_room_qty: 2 }).success).toBe(false);
+    expect(itemSchema.safeParse({ ...detailItem, active_line_qty: 1 }).success).toBe(false);
+  });
+
+  test("strips a new key on an allocation entry (a plain z.object, unchanged, DE1)", () => {
+    const parsed = allocationSchema.parse({ ...allocation, active_line_qty: 1 });
+    expect(parsed).not.toHaveProperty("active_line_qty");
+    expect(parsed).toEqual(allocation);
+  });
+
+  test("the exported cancellation schema parses the AC8 bodies with and without the marker", () => {
+    const close = { item_slug: "po-item-1", cancel_qty: 2, allocation_cancellations: [], manual_cancel_qty: 0 };
+    const partial = {
+      item_slug: "po-item-1", cancel_qty: 1, allocation_cancellations: [{ work_order_id: 41, cancel_qty: 1 }],
+      manual_cancel_qty: 0,
+    };
+    expect(PurchaseOrderCancellationSchema.parse(close)).toEqual(close);
+    expect(PurchaseOrderCancellationSchema.parse({ ...close, cancel_unit: "LINE" }).cancel_unit).toBe("LINE");
+    expect(PurchaseOrderCancellationSchema.parse({ ...partial, cancel_unit: "LINE" })).toEqual({ ...partial, cancel_unit: "LINE" });
+    expect(PurchaseOrderCancellationSchema.parse(partial).cancel_unit).toBeUndefined();
+    expect(PurchaseOrderCancellationSchema.safeParse({ ...partial, cancel_unit: "ITEM" }).success).toBe(false);
+  });
+
+  test("exports the DTO of each new schema export", () => {
+    const capacity: CancelCapacityDTO = { room_qty: 1, allocations: { "41": 1 } };
+    const cancellation: PurchaseOrderCancellationDTO = {
+      item_slug: "po-item-1", cancel_qty: 1, allocation_cancellations: [], manual_cancel_qty: 1, cancel_unit: "LINE",
+    };
+    expect(CancelCapacitySchema.parse(capacity)).toEqual(capacity);
+    expect(PurchaseOrderCancellationSchema.parse(cancellation)).toEqual(cancellation);
+  });
+
+  test("an old parser (the schema without the new key) parses a new detail and drops the map (H06)", () => {
+    const oldParser = ResponsePurchaseOrderSchema.omit({ cancel_capacity: true });
+    const parsed = oldParser.parse({
+      ...detail, cancel_capacity: { "po-item-1": { room_qty: 2, allocations: { "41": 1 } } },
+    });
+    expect(parsed).not.toHaveProperty("cancel_capacity");
+    expect(parsed.items?.[0]?.allocations[0]).toEqual(allocation);
   });
 });

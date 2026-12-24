@@ -85,6 +85,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.notification.deleteMany();
   // Ledger payments restrict their PO and their legacy term (L144).
   await prisma.purchaseOrderPayment.deleteMany();
+  // D9 repair audit rows: no FK (R30), so any order works; delete them next to the allocations (T6, L137).
+  await prisma.pOAllocationCancelRepair.deleteMany();
   await prisma.pOWorkOrderAllocation.deleteMany();
   await prisma.purchaseOrderItem.deleteMany();
   // The number registry rows go with their PO (ON DELETE CASCADE); the delete guard refuses a direct
