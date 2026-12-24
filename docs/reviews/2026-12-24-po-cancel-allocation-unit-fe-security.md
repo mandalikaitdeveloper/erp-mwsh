@@ -5,6 +5,7 @@ Skill: frontend-security-review
 Findings: none
 Remediation: none needed
 Re-review: `fb904f107c..20379ef8e4` for apps/web (`ec28091b4f`, `5fd334e4f6`, evidence `20379ef8e4`), findings none → `bun run check:security -- --base fb904f107c --head HEAD` on `20379ef8e4`: exit 0, `security-quality: PASS (20 changed files, 1 security scope(s))`
+Re-review: `c945067f6a..3a64096612` for apps/web, the fixes of CODE review r1 (`3a64096612`: Manual and bucket bounds, reload after a 409 applied at once, saved quantities of a sent line, stale marks after "Periksa Data", the field wrapper), findings none: no new request, route, permission key, storage access, redirect, or HTML sink; the only API call is still `cancelPurchaseOrder` with `expected_version` and no key (A30); the new `conflictRefresh` ref and `queryClient.query` read stay in memory and in the Query cache, and the dialog blocks a bucket above its room before the request (UX only, the server decides) → `bun run check:security -- --base fb904f107c --head HEAD` on `3a64096612`: exit 0, `security-quality: PASS (21 changed files, 1 security scope(s))`
 Status: PASS
 
 ## Frontend Security Review — PO cancel dialog in the line unit (T17, plan 2026-12-24-po-cancel-allocation-unit)
