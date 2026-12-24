@@ -349,23 +349,6 @@ describe("useActionPurchaseOrder", () => {
         expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
     });
 
-    test("cancel 409 conflict invalidates and refetches the current detail", async () => {
-        cancelPurchaseOrderMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
-        detailMock.mockResolvedValueOnce({ slug: "po-a", version: 2 });
-        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const qcWrapper = ({ children }: { children: ReactNode }) => (
-            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-        );
-        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
-        const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
-
-        const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.cancel.mutate({ slug: "po-a", body: { expected_version: 1, reason: "Batalkan", cancellations: [] } });
-        await waitFor(() => expect(fetchQuerySpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: poQueries.detail("po-a").queryKey })));
-
-        expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
-    });
-
     test("non-conflict lifecycle errors do not refresh the current detail", async () => {
         submitPurchaseOrderMock.mockRejectedValueOnce(new ApiClientError(422, "PO tidak dapat diajukan"));
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

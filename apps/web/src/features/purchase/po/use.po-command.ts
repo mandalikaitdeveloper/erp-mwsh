@@ -3,19 +3,23 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { RequestPurchaseOrderDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import type { CommandAttemptSlot, CommandSlotAttempt } from "@/hooks/use-command-attempt-slot";
+import { ApiClientError } from "@/lib/api";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { candidatesKeys } from "./candidates/candidates.queries";
-import { purchasePoKeys } from "./po.queries";
+import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 
+export type PurchaseOrderCancelBody = Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">>;
 export type PurchaseOrderCommand =
     | { kind: "amend"; body: Omit<RequestPurchaseOrderAmendDTO, "idempotency_key"> }
     | { kind: "approve"; body: Omit<RequestPurchaseOrderApproveDTO, "idempotency_key"> }
-    | { kind: "submit"; body: Omit<RequestPurchaseOrderSubmitDTO, "idempotency_key"> };
+    | { kind: "submit"; body: Omit<RequestPurchaseOrderSubmitDTO, "idempotency_key"> }
+    // A30: the cancel has no idempotency key; the version guard (BR11) makes a resend safe.
+    | { kind: "cancel"; body: PurchaseOrderCancelBody };
 export type PurchaseOrderCommandTarget = { slug: string; kind: PurchaseOrderCommand["kind"] };
 export type PurchaseOrderCommandAttempt = CommandSlotAttempt<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>;
 export type PurchaseOrderCommandSlot = CommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>;
@@ -26,6 +30,8 @@ export const PO_COMMAND_POST_REPLAY_CODES: Record<PurchaseOrderCommand["kind"], 
     amend: ["STALE_PURCHASE_ORDER_VERSION", ...NUMBER_CODES, "AMEND_CURRENCY_PAID_TERM_EXISTS", "AMEND_CURRENCY_REQUIRES_ALL_PRICES", "AMEND_CURRENCY_REQUIRES_CHARGES", "AMEND_PAYMENT_TERMS_REQUIRED", "AMEND_RATE_PAID_TERM_EXISTS", "AMEND_TOTAL_BELOW_PAID", "PURCHASE_EXCHANGE_RATE_CHANGED", "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PO_CHARGE_CHOICE_CONFLICT", "PAID_PAYMENT_TERM_LOCKED", "PAID_PAYMENT_TERM_AMOUNT_LOCKED", "PAYMENT_TERMS_TOTAL_MISMATCH", "PAYMENT_TERMS_EXCEED_TOTAL", "PAYMENT_TERM_HAS_DOCUMENTS"],
     approve: ["STALE_PURCHASE_ORDER_VERSION", ...PUBLISH_CODES],
     submit: ["STALE_PURCHASE_ORDER_VERSION", "STALE_PURCHASE_APPROVAL_POLICY_REVISION", ...PUBLISH_CODES],
+    // BR11: the version check runs before the status check, so a resend after a commit answers 409.
+    cancel: ["STALE_PURCHASE_ORDER_VERSION"],
 };
 
 export const purchaseOrderCommandIdentity = (scope: string, slug: string): string => JSON.stringify([scope, slug]);
@@ -48,12 +54,21 @@ export function useActionPurchaseOrderCommand(options: {
         }
         void queryClient.invalidateQueries({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" });
     }, [queryClient]);
+    // The one reload of the cancel after 409 (P2-R1-F5): a read that started before the write never counts as the reload.
+    const refreshDetail = useCallback(async (): Promise<ResponsePurchaseOrderDTO> => {
+        await queryClient.cancelQueries({ queryKey: purchasePoKeys.detail(options.slug), exact: true });
+        return queryClient.fetchQuery({ ...poQueries.detail(options.slug), staleTime: 0 });
+    }, [queryClient, options.slug]);
     const outcome = useCommandOutcome<PurchaseOrderCommand, ResponsePurchaseOrderDTO, string, PurchaseOrderCommandTarget>({
         execute: (command, key, isCurrent) => {
             switch (command.kind) {
                 case "amend": return poService.amendPurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
                 case "approve": return poService.approvePurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
                 case "submit": return poService.submitPurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
+                case "cancel": return poService.cancelPurchaseOrder(options.slug, command.body, isCurrent).catch((error: unknown) => {
+                    if (error instanceof ApiClientError && error.status === 409) void refreshDetail().catch(() => undefined);
+                    throw error;
+                });
             }
         },
         readIdentity,
@@ -65,8 +80,15 @@ export function useActionPurchaseOrderCommand(options: {
         onCommit: markOtherReadsStale,
         onRefreshResult: options.onRefreshResult,
     });
+    /** The PO detail that the last refresh put in the cache ("Periksa Data" reads it after a fresh check). */
+    const cachedDetail = useCallback(
+        (): ResponsePurchaseOrderDTO | undefined => queryClient.getQueryData<ResponsePurchaseOrderDTO>(purchasePoKeys.detail(options.slug)),
+        [queryClient, options.slug],
+    );
     return {
         ...outcome,
+        refreshDetail,
+        cachedDetail,
         submit: (command: PurchaseOrderCommand) => command.kind === options.kind
             ? outcome.submit(command)
             : Promise.resolve({ sent: false as const, reason: "blocked" as const }),

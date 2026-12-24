@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { createStore, Provider } from "jotai";
@@ -15,9 +15,11 @@ const detail = vi.fn();
 const amend = vi.fn();
 const approve = vi.fn();
 const submit = vi.fn();
+const cancel = vi.fn();
 vi.mock("@/features/purchase/po/po.service", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/purchase/po/po.service")>()),
     detail: (...args: unknown[]) => detail(...args),
+    cancelPurchaseOrder: (...args: unknown[]) => cancel(...args),
     amendPurchaseOrder: (...args: unknown[]) => amend(...args),
     approvePurchaseOrder: (...args: unknown[]) => approve(...args),
     submitPurchaseOrder: (...args: unknown[]) => submit(...args),
@@ -37,17 +39,19 @@ globalThis.ResizeObserver = ResizeObserverMock;
 
 const po = { ...buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "rm-a", qty: 10, price: 5 }] }), category: "LOCAL" as const };
 
-beforeEach(() => { detail.mockReset().mockResolvedValue(po); amend.mockReset(); approve.mockReset(); submit.mockReset(); });
+beforeEach(() => { detail.mockReset().mockResolvedValue(po); amend.mockReset(); approve.mockReset(); submit.mockReset(); cancel.mockReset(); });
 afterEach(() => onlineManager.setOnline(true));
 
-function renderPage() {
+const ALL_PERMISSIONS = ["purchase:po:local:read", "purchase:po:local:amend", "purchase:po:local:approve", "purchase:po:local:order", "purchase:po:local:publish"];
+
+function renderPage(permissions: string[] = ALL_PERMISSIONS) {
     const root = createRootRoute({ component: Outlet });
     const application = createRoute({ getParentRoute: () => root, id: "(application)", component: Outlet });
     const purchase = createRoute({ getParentRoute: () => application, path: "/purchase/po/$slug/", component: PurchaseOrderDetailPage });
     const router = createRouter({ routeTree: root.addChildren([application.addChildren([purchase])]), history: createMemoryHistory({ initialEntries: [`/purchase/po/${po.slug}/`] }) });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const store = createStore();
-    store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: ["purchase:po:local:read", "purchase:po:local:amend", "purchase:po:local:approve", "purchase:po:local:order", "purchase:po:local:publish"], profile: { first_name: "A", last_name: null, photo: null } });
+    store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions, profile: { first_name: "A", last_name: null, photo: null } });
     const view = render(<Provider store={store}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);
     return { ...view, client, store, router };
 }
@@ -330,4 +334,71 @@ test.each(["approve", "submit"] as const)("the real page replays an uncertain %s
     await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
     expect(command.mock.calls[0]?.[1]).toEqual(command.mock.calls[1]?.[1]);
     expect(await screen.findByRole("heading", { name: "POL20261201001" })).toBeDefined();
+});
+
+// T17 (AC34, DS-M07): the cancel dialog runs on the page command slot.
+const cancellable = { ...po, cancel_capacity: { "poi-rm-a": { room_qty: 10, allocations: {} } } };
+const cancelledPo = {
+    ...cancellable, status: "CANCELLED" as const, version: po.version + 1, cancelled_at: new Date("2026-12-25T00:00:00.000Z"), open_qty: 0, cancelled_qty: 10,
+    items: (po.items ?? []).map((item) => ({ ...item, open_qty: 0, cancelled_qty: 10 })),
+    cancel_capacity: { "poi-rm-a": { room_qty: 0, allocations: {} } },
+};
+
+async function openAndCancelAll() {
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Batalkan Sisa" }));
+    fireEvent.change(await screen.findByLabelText("Catatan pembatalan"), { target: { value: "Tutup sisa" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
+}
+
+test("AC34: after a lost close, Kirim Ulang 409 keeps the dialog over a CANCELLED PO until it closes; then the summary shows", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+        .mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    renderPage();
+    await openAndCancelAll();
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockResolvedValue(cancelledPo);
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
+    expect(cancel.mock.calls[0]?.[1]).toEqual(cancel.mock.calls[1]?.[1]);
+    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+    const dialog = await screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
+    expect(await within(dialog).findByText("Dibatalkan 10 kg")).toBeDefined();
+    expect(screen.queryByText("Cancelled At")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+    expect(await screen.findByText("Cancelled At")).toBeDefined();
+});
+
+test("AC34: a confirmed cancel whose refresh fails shows the toast, closes the dialog, and shows the page notice", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockImplementationOnce(async () => {
+        detail.mockRejectedValueOnce(new Error("Detail unavailable"));
+        return { ...cancellable, version: po.version + 1 };
+    });
+    const { store } = renderPage();
+    await openAndCancelAll();
+    await waitFor(() => expect(store.get(notificationAtom).message).toBe("PO disimpan."));
+    expect(await screen.findByText("PO tersimpan. Data terbaru gagal dimuat.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Muat Ulang" })).toBeDefined();
+    expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
+    expect(store.get(errorAtom).message).toBe("");
+});
+
+test("Buka Form reopens an uncertain cancel for a holder of the order permission without amend", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    const { client } = renderPage(["purchase:po:local:read", "purchase:po:local:order"]);
+    await openAndCancelAll();
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Periksa Akses" }));
+    const reopen = await screen.findByRole("button", { name: "Buka Form" });
+    expect(reopen).toHaveProperty("disabled", false);
+    fireEvent.click(reopen);
+    expect(await screen.findByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    expect((screen.getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("Tutup sisa");
 });

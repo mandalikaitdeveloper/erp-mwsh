@@ -94,7 +94,7 @@ export function PurchaseOrderDetailPage() {
         <PurchaseOrderCapabilityGuard category={data.category} capability="read">
             <div className="flex w-full flex-col gap-5">
                 {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />}
-                {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" ? "order" : current.target.kind))} onAction={() => openEditor(current.target.kind)} />}
+                {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" || current.target.kind === "cancel" ? "order" : current.target.kind))} onAction={() => openEditor(current.target.kind)} />}
                 <PurchaseOrderDetail po={data} slot={slot} editor={editor} onEditorChange={(next, closing) => {
                     if (currentIdentity.current !== identity) return;
                     if (next !== null) return openEditor(next);

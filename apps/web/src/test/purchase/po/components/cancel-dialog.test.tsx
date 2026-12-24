@@ -1,0 +1,383 @@
+/** @vitest-environment jsdom */
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createStore, Provider } from "jotai";
+import { useState } from "react";
+import { ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import type { PurchaseOrderCommand, PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
+import { buildItemLine, fullDraftPoFixture } from "../fixtures";
+
+// Radix measures the checkbox; jsdom has no ResizeObserver.
+class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
+globalThis.ResizeObserver = ResizeObserverMock;
+
+const cancelMock = vi.fn();
+const detailMock = vi.fn();
+vi.mock("@/features/purchase/po/po.service", () => ({
+    cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
+    detail: (...args: unknown[]) => detailMock(...args),
+}));
+
+import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
+
+type Allocation = { work_order_id: number; allocated_qty: number; cancelled_qty: number; active_qty: number };
+type LineSeed = {
+    slug?: string; sku?: string; qty: number; open: number; cancelled?: number; unitName?: string; itemUnitName?: string;
+    ratio?: { n: string; d: string }; allocations?: Allocation[];
+};
+
+const line = ({ slug = "poi-a", sku = "SHR-10", qty, open, cancelled = 0, unitName = "ROLL", itemUnitName = "PCS", ratio = { n: "100", d: "1" }, allocations = [] }: LineSeed) => ({
+    ...buildItemLine({ slug, sku, qty, price: 1, unitName, itemUnitName, ratio }),
+    open_qty: open,
+    cancelled_qty: cancelled,
+    allocations: allocations.map((allocation) => ({ month: 12, year: 2026, approved_qty: allocation.allocated_qty, ...allocation })),
+});
+
+// A PO detail as the server sends it (L275): the PO-level map `cancel_capacity` only when given (DC1).
+const detailOf = (seed: { version?: number; status?: ResponsePurchaseOrderDTO["status"]; items: ReturnType<typeof line>[]; capacity?: ResponsePurchaseOrderDTO["cancel_capacity"] }): ResponsePurchaseOrderDTO =>
+    ResponsePurchaseOrderSchema.parse({
+        ...fullDraftPoFixture,
+        slug: "po-a",
+        po_number: "POL20261201001",
+        status: seed.status ?? "ORDERED",
+        version: seed.version ?? 3,
+        items: seed.items,
+        ...(seed.capacity === undefined ? {} : { cancel_capacity: seed.capacity }),
+    });
+
+// AC8: a line of 2 ROLL, ratio 100, an allocation of 100 PCS (active_line_qty 1), a manual part of 1 ROLL.
+const ac8 = () => detailOf({
+    items: [line({ qty: 2, open: 2, allocations: [{ work_order_id: 41, allocated_qty: 100, cancelled_qty: 0, active_qty: 100 }] })],
+    capacity: { "poi-a": { room_qty: 2, allocations: { "41": 1 } } },
+});
+
+const lost = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+
+let store: ReturnType<typeof createStore>;
+let client: QueryClient;
+const onOpenChange = vi.fn();
+
+function Harness({ po }: { po: ResponsePurchaseOrderDTO }) {
+    const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+    const [open, setOpen] = useState(true);
+    return open
+        ? <CancelDialog open onOpenChange={(next) => { onOpenChange(next); setOpen(next); }} po={po} slot={slot} />
+        : <p>Dialog tertutup</p>;
+}
+
+function renderDialog(po: ResponsePurchaseOrderDTO) {
+    client.setQueryDefaults(purchasePoKeys.detail(po.slug), { queryFn: () => detailMock(po.slug) });
+    client.setQueryData(purchasePoKeys.detail(po.slug), po);
+    return render(<Provider store={store}><QueryClientProvider client={client}><Harness po={po} /></QueryClientProvider></Provider>);
+}
+
+const reason = (text = "Kurangi") => fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: text } });
+const type = (label: string, value: string, index = 0) => fireEvent.change(screen.getAllByLabelText(label)[index]!, { target: { value } });
+const save = () => fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
+const valueOf = (label: string, index = 0) => (screen.getAllByLabelText(label)[index] as HTMLInputElement).value;
+const sentBodies = () => cancelMock.mock.calls.map((call) => call[1]);
+const lineRow = (item_slug: string, cancel_qty: number, allocation_cancellations: Array<{ work_order_id: number; cancel_qty: number }>, manual_cancel_qty: number) =>
+    ({ item_slug, cancel_qty, allocation_cancellations, manual_cancel_qty, cancel_unit: "LINE" });
+
+beforeEach(() => {
+    store = createStore();
+    store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: [], profile: { first_name: "A", last_name: null, photo: null } });
+    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    cancelMock.mockReset();
+    detailMock.mockReset();
+    onOpenChange.mockReset();
+});
+
+describe("cancel dialog in the line unit (T17)", () => {
+    test("AC8 close by the checkbox: the form shows the split, the body is the empty split", async () => {
+        cancelMock.mockResolvedValue(ac8());
+        renderDialog(ac8());
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        expect(valueOf("Batal alokasi WO 41")).toBe("1");
+        expect(valueOf("Manual")).toBe("1");
+        expect(valueOf("Jumlah dibatalkan")).toBe("2");
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 2, [], 0)] }]));
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(store.get(notificationAtom).message).toBe("PO disimpan.");
+    });
+
+    test("AC8 close by typing and a partial cancel: each body holds only its own values", async () => {
+        cancelMock.mockResolvedValue(ac8());
+        const { unmount } = renderDialog(ac8());
+        reason();
+        type("Batal alokasi WO 41", "1");
+        type("Manual", "1");
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 2, [], 0)] }]));
+        unmount();
+        cancelMock.mockClear();
+        renderDialog(ac8());
+        reason();
+        type("Batal alokasi WO 41", "1");
+        expect(valueOf("Jumlah dibatalkan")).toBe("1");
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 1, [{ work_order_id: 41, cancel_qty: 1 }], 0)] }]));
+    });
+
+    test.each([
+        { name: "case 1", seed: { qty: 3, open: 1, cancelled: 2, unitName: "ROLL", itemUnitName: "KG", ratio: { n: "1", d: "3" }, allocations: [{ work_order_id: 41, allocated_qty: 1, cancelled_qty: 0.67, active_qty: 0.33 }] }, room: 1, label: "sisa 1 ROLL", split: ["1", "0"] },
+        { name: "case 2", seed: { qty: 3, open: 2, cancelled: 1, unitName: "unit", itemUnitName: "KG", ratio: { n: "1", d: "300" }, allocations: [{ work_order_id: 41, allocated_qty: 0.01, cancelled_qty: 0, active_qty: 0.01 }] }, room: 2, label: "sisa 2 unit", split: ["2", "0"] },
+        { name: "case 3", seed: { qty: 3, open: 0.01, cancelled: 2.99, unitName: "ROLL", itemUnitName: "KG", ratio: { n: "1", d: "3" }, allocations: [{ work_order_id: 41, allocated_qty: 1, cancelled_qty: 1, active_qty: 0 }] }, room: 0, label: "sisa 0 ROLL", split: ["0", "0.01"] },
+    ])("AC9 $name: the bucket room comes from active_line_qty and the close sends the empty split", async ({ seed, room, label, split }) => {
+        const po = detailOf({ items: [line(seed)], capacity: { "poi-a": { room_qty: seed.open, allocations: { "41": room } } } });
+        cancelMock.mockResolvedValue(po);
+        renderDialog(po);
+        expect(screen.getByText(new RegExp(`WO #41 \\(12/2026\\) · ${label}$`))).toBeDefined();
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        expect([valueOf("Batal alokasi WO 41"), valueOf("Manual")]).toEqual(split);
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", seed.open, [], 0)] }]));
+    });
+
+    test.each(["checkbox", "typed"] as const)("AC12 by %s: three closed buckets, the close of 0.02 sends the empty split", async (path) => {
+        const zero = (work_order_id: number) => ({ work_order_id, allocated_qty: 0.01, cancelled_qty: 0, active_qty: 0.01 });
+        const po = detailOf({
+            items: [line({ qty: 0.02, open: 0.02, unitName: "unit", itemUnitName: "KG", ratio: { n: "3", d: "2" }, allocations: [zero(41), zero(42), zero(43)] })],
+            capacity: { "poi-a": { room_qty: 0.02, allocations: { "41": 0, "42": 0, "43": 0 } } },
+        });
+        cancelMock.mockResolvedValue(po);
+        renderDialog(po);
+        reason();
+        if (path === "checkbox") fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        else type("Manual", "0.02");
+        expect(valueOf("Manual")).toBe("0.02");
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 0.02, [], 0)] }]));
+    });
+
+    test("AC32: 0.10 + 0.20 is 0.30 in the form and in the body", async () => {
+        const po = detailOf({
+            items: [line({ qty: 0.4, open: 0.4, unitName: "unit", itemUnitName: "unit", ratio: { n: "1", d: "1" }, allocations: [{ work_order_id: 41, allocated_qty: 0.1, cancelled_qty: 0, active_qty: 0.1 }] })],
+            capacity: { "poi-a": { room_qty: 0.4, allocations: { "41": 0.1 } } },
+        });
+        cancelMock.mockResolvedValue(po);
+        renderDialog(po);
+        reason();
+        type("Batal alokasi WO 41", "0.1");
+        type("Manual", "0.2");
+        expect(valueOf("Jumlah dibatalkan")).toBe("0.3");
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 0.3, [{ work_order_id: 41, cancel_qty: 0.1 }], 0.2)] }]));
+    });
+
+    test.each(["checkbox", "typed"] as const)("AC32 on a 0.30 line by %s: the close sends the empty split", async (path) => {
+        const po = detailOf({
+            items: [line({ qty: 0.3, open: 0.3, unitName: "unit", itemUnitName: "unit", ratio: { n: "1", d: "1" }, allocations: [{ work_order_id: 41, allocated_qty: 0.1, cancelled_qty: 0, active_qty: 0.1 }] })],
+            capacity: { "poi-a": { room_qty: 0.3, allocations: { "41": 0.1 } } },
+        });
+        cancelMock.mockResolvedValue(po);
+        renderDialog(po);
+        reason();
+        if (path === "checkbox") fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        else { type("Batal alokasi WO 41", "0.1"); type("Manual", "0.2"); }
+        expect([valueOf("Batal alokasi WO 41"), valueOf("Manual"), valueOf("Jumlah dibatalkan")]).toEqual(["0.1", "0.2", "0.3"]);
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 0.3, [], 0)] }]));
+    });
+});
+
+describe("cancel room (T17, BR13, DC6)", () => {
+    const ac26 = (room: number) => detailOf({
+        items: [line({ qty: 100, open: 100, unitName: "PCS", itemUnitName: "PCS", ratio: { n: "1", d: "1" }, allocations: [{ work_order_id: 41, allocated_qty: 100, cancelled_qty: 0, active_qty: 100 }] })],
+        capacity: { "poi-a": { room_qty: room, allocations: { "41": 100 } } },
+    });
+    const roomKnownText = "Tidak bisa batalkan semua sisa: sebagian sisa masih tertahan Incoming yang belum diterima atau barang diterima yang belum dihitung QC. Selesaikan atau batalkan Incoming yang belum diterima, atau tunggu hitung QC.";
+
+    test.each([[40, "sampai 40 PCS"], [70, "sampai 70 PCS"]])("AC26: room %s keeps the checkbox off with its reason and blocks a total above the room", async (room, offer) => {
+        cancelMock.mockResolvedValue(ac26(room));
+        renderDialog(ac26(room));
+        expect(screen.getByText("Bisa dibatalkan " + room + " PCS")).toBeDefined();
+        expect(screen.getByRole("checkbox", { name: "Batalkan sisa" })).toHaveProperty("disabled", true);
+        expect(screen.getByText(roomKnownText)).toBeDefined();
+        expect(screen.getByText(`Anda bisa membatalkan sebagian ${offer}.`)).toBeDefined();
+        reason();
+        type("Batal alokasi WO 41", String(room + 1));
+        expect(screen.getByText(`Qty pembatalan melebihi sisa yang bisa dibatalkan (${room} PCS)`)).toBeDefined();
+        save();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", false));
+        expect(cancelMock).not.toHaveBeenCalled();
+        type("Batal alokasi WO 41", String(room));
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", room, [{ work_order_id: 41, cancel_qty: room }], 0)] }]));
+    });
+
+    test("AC33 (2): room 0 shows the reason without a partial offer, and a typed 1 sends nothing", async () => {
+        renderDialog(ac26(0));
+        expect(screen.getByRole("checkbox", { name: "Batalkan sisa" })).toHaveProperty("disabled", true);
+        expect(screen.getByText(roomKnownText)).toBeDefined();
+        expect(screen.queryByText(/Anda bisa membatalkan sebagian/)).toBeNull();
+        reason();
+        type("Manual", "1");
+        expect(screen.getByText("Qty pembatalan melebihi sisa yang bisa dibatalkan (0 PCS)")).toBeDefined();
+        save();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", false));
+        expect(cancelMock).not.toHaveBeenCalled();
+    });
+
+    test("AC33 (1): without the map the dialog shows no bucket, hides the checkbox, and bounds the total by Open", async () => {
+        const po = detailOf({ items: [line({ qty: 10, open: 10, unitName: "PCS", itemUnitName: "PCS", ratio: { n: "1", d: "1" }, allocations: [{ work_order_id: 41, allocated_qty: 10, cancelled_qty: 0, active_qty: 10 }] })] });
+        cancelMock.mockResolvedValue(po);
+        renderDialog(po);
+        expect(screen.queryByLabelText("Batal alokasi WO 41")).toBeNull();
+        expect(screen.getByText("Bisa dibatalkan —")).toBeDefined();
+        expect(screen.queryByRole("checkbox", { name: "Batalkan sisa" })).toBeNull();
+        expect(screen.getByText("Sisa yang bisa dibatalkan belum tersedia. Muat ulang halaman, atau isi pembatalan sebagian.")).toBeDefined();
+        reason();
+        type("Manual", "11");
+        expect(screen.getByText("Qty pembatalan melebihi Open (10 PCS)")).toBeDefined();
+        save();
+        await waitFor(() => expect(screen.getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", false));
+        expect(cancelMock).not.toHaveBeenCalled();
+        type("Manual", "4");
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 4, [], 4)] }]));
+    });
+
+    test("AC33 (3): only the filled line and its non-zero entry go out", async () => {
+        const two = (work_order_id: number) => ({ work_order_id, allocated_qty: 100, cancelled_qty: 0, active_qty: 100 });
+        const po = detailOf({
+            items: [line({ slug: "poi-a", qty: 2, open: 2, allocations: [two(41), two(42)] }), line({ slug: "poi-b", sku: "SHR-20", qty: 2, open: 2 })],
+            capacity: { "poi-a": { room_qty: 2, allocations: { "41": 1, "42": 1 } }, "poi-b": { room_qty: 2, allocations: {} } },
+        });
+        cancelMock.mockResolvedValue(po);
+        renderDialog(po);
+        reason();
+        type("Batal alokasi WO 41", "0.5");
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 0.5, [{ work_order_id: 41, cancel_qty: 0.5 }], 0)] }]));
+    });
+
+    test("a missing reason and an empty form send nothing", async () => {
+        renderDialog(ac8());
+        save();
+        expect(await screen.findByText("Catatan pembatalan wajib diisi")).toBeDefined();
+        reason();
+        await waitFor(() => expect(screen.queryByText("Catatan pembatalan wajib diisi")).toBeNull());
+        save();
+        expect((await screen.findByRole("alert")).textContent).toMatch(/pilih minimal satu baris/i);
+        expect(cancelMock).not.toHaveBeenCalled();
+    });
+});
+
+describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
+    test("AC36 web half: the BR16 422 shows the reload message in the form root", async () => {
+        const message = "Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan.";
+        cancelMock.mockRejectedValueOnce(new ApiClientError(422, message, { code: "VALIDATION_ERROR", message, details: [{ path: ["root"], message }] }));
+        renderDialog(ac8());
+        reason();
+        type("Batal alokasi WO 41", "1");
+        save();
+        expect((await screen.findByRole("alert")).textContent).toBe(message);
+        expect(sentBodies()[0]?.cancellations.every((row: { cancel_unit?: string }) => row.cancel_unit === "LINE")).toBe(true);
+    });
+
+    test("BR13: the close message of the server shows at the line total", async () => {
+        cancelMock.mockRejectedValueOnce(new ApiClientError(422, "Validasi gagal", { code: "VALIDATION_ERROR", details: [{ path: ["cancellations", 0, "cancel_qty"], message: "Sisa tertahan Incoming" }] }));
+        const po = detailOf({
+            items: [line({ slug: "poi-a", qty: 2, open: 2 }), line({ slug: "poi-b", sku: "SHR-20", qty: 2, open: 2 })],
+            capacity: { "poi-a": { room_qty: 2, allocations: {} }, "poi-b": { room_qty: 2, allocations: {} } },
+        });
+        renderDialog(po);
+        reason();
+        type("Manual", "1", 1);
+        save();
+        const message = await screen.findByText("Sisa tertahan Incoming");
+        expect(message.closest("[data-cancel-line]")?.getAttribute("data-cancel-line")).toBe("poi-b");
+    });
+
+    test("AC23: a lost answer is read-only; Kirim Ulang 409 refreshes once, and the notice reloads the sent line", async () => {
+        const reloaded = detailOf({
+            version: 4,
+            status: "CANCELLED",
+            items: [line({ qty: 2, open: 0, cancelled: 2, allocations: [{ work_order_id: 41, allocated_qty: 100, cancelled_qty: 100, active_qty: 0 }] })],
+            capacity: { "poi-a": { room_qty: 0, allocations: { "41": 0 } } },
+        });
+        cancelMock.mockRejectedValueOnce(lost()).mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+        detailMock.mockResolvedValue(reloaded);
+        renderDialog(ac8());
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        save();
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.getByLabelText("Catatan pembatalan").closest("fieldset")?.disabled).toBe(true);
+        expect(screen.queryByRole("button", { name: "Simpan Pembatalan" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+        await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
+        expect(sentBodies()).toEqual([sentBodies()[0], sentBodies()[0]]);
+        expect(screen.getByRole("checkbox", { name: "Batalkan sisa" })).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+        await waitFor(() => expect(screen.queryByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeNull());
+        expect(detailMock).toHaveBeenCalledTimes(2);
+        const sentLine = screen.getByText("SHR-10 · Sachet Shrink 10").closest("[data-cancel-line]") as HTMLElement;
+        expect(within(sentLine).getByText("Dibatalkan 2 ROLL")).toBeDefined();
+        expect(within(sentLine).getByText("WO #41 (12/2026) · dibatalkan 100 PCS · sisa 0 ROLL")).toBeDefined();
+        expect(within(sentLine).queryByRole("checkbox")).toBeNull();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    test("AC23: Periksa Data reloads the PO and keeps the uncertain state", async () => {
+        const reloaded = detailOf({
+            version: 4,
+            items: [line({ qty: 2, open: 0, cancelled: 2, allocations: [{ work_order_id: 41, allocated_qty: 100, cancelled_qty: 100, active_qty: 0 }] })],
+            capacity: { "poi-a": { room_qty: 0, allocations: { "41": 0 } } },
+        });
+        cancelMock.mockRejectedValueOnce(lost());
+        detailMock.mockResolvedValue(reloaded);
+        renderDialog(ac8());
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        save();
+        fireEvent.click(await screen.findByRole("button", { name: "Periksa Data" }));
+        expect(await screen.findByText("Dibatalkan 2 ROLL")).toBeDefined();
+        expect(detailMock).toHaveBeenCalledTimes(1);
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
+
+    test("AC23: closing an uncertain cancel asks first", async () => {
+        cancelMock.mockRejectedValueOnce(lost());
+        renderDialog(ac8());
+        reason();
+        type("Batal alokasi WO 41", "1");
+        save();
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Tutup" }));
+        expect(await screen.findByText("Tutup tanpa memastikan status?")).toBeDefined();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    test("a reload that ends after the dialog unmounts changes nothing and logs no error", async () => {
+        let resolveLatest!: (po: ResponsePurchaseOrderDTO) => void;
+        const latest = new Promise<ResponsePurchaseOrderDTO>((resolve) => { resolveLatest = resolve; });
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        cancelMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+        const ac8Line = () => line({ qty: 2, open: 2, allocations: [{ work_order_id: 41, allocated_qty: 100, cancelled_qty: 0, active_qty: 100 }] });
+        detailMock.mockResolvedValueOnce(detailOf({ version: 4, items: [ac8Line()] })).mockReturnValueOnce(latest);
+        const { unmount } = renderDialog(ac8());
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        save();
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(2));
+        unmount();
+        resolveLatest(detailOf({ version: 5, items: [ac8Line()] }));
+        await latest;
+        expect(consoleError).not.toHaveBeenCalled();
+        consoleError.mockRestore();
+    });
+});
