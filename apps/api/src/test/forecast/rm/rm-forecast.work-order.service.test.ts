@@ -296,6 +296,39 @@ describe("Work Order Purchase coverage and reset guard", () => {
         await prisma.rMWorkOrder.deleteMany({ where: { rm_id: OLD_RM_ID } });
     });
 
+    // D9 T12 (BR1, BR14, data.md → Readers): the WO list counts `allocated_qty − cancelled_qty`, both in the item unit. The cancel of 1 ROLL
+    // on an allocation of 200 PCS at 100 PCS per ROLL stores 100 PCS, so the line adds 100 PCS; a closed allocation adds 0.
+    // The reader never reads `cancelled_line_qty` (the line-unit running total, here 1 and 0.3).
+    test("D9 BR1, BR14: an allocation cancelled by 1 ROLL (100 PCS) covers 100 PCS and a closed allocation covers 0 in ordered_covered_qty", async () => {
+        await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { quantity: 1000 } });
+        // One ORDERED PO per allocation: a PO holds one line per item (`purchase_order_items_po_id_rm_id_key`).
+        const allocate = async (suffix: string, number: string, line: { ordered: number; cancelled: number }, allocation: { allocated: number; cancelled: number; cancelledLine: number }) => {
+            const po = await prisma.purchaseOrder.create({
+                data: {
+                    slug: `${WO_PREFIX}ORDER-${suffix}`, po_number: number, supplier_id: supplierId, source: "FORECAST_WORK_ORDER",
+                    status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: new Date("2027-08-11T00:00:00.000Z"),
+                    total_amount: 50000, total_amount_idr: 50000, supplier_payable_amount: 50000, supplier_payable_amount_idr: 50000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
+                    ordered_by: WO_ACTOR, ordered_at: new Date(),
+                },
+            });
+            const item = await prisma.purchaseOrderItem.create({
+                data: { slug: `${WO_PREFIX}ORDER-${suffix}-ITEM`, po_id: po.id, rm_id: OLD_RM_ID, rm_name_snapshot: "RM WO Coverage", ordered_qty: line.ordered, cancelled_qty: line.cancelled, manual_qty: 0, unit_price: 1000 },
+            });
+            await prisma.pOWorkOrderAllocation.create({
+                data: { work_order_id: workOrderId, po_item_id: item.id, allocated_qty: allocation.allocated, cancelled_qty: allocation.cancelled, cancelled_line_qty: allocation.cancelledLine, created_by: WO_ACTOR },
+            });
+        };
+        await allocate("B", "PO-202708-0002", { ordered: 3, cancelled: 1 }, { allocated: 200, cancelled: 100, cancelledLine: 1 });
+        await allocate("C", "PO-202708-0003", { ordered: 1, cancelled: 0.3 }, { allocated: 30, cancelled: 30, cancelledLine: 0.3 });
+
+        const result = await listWorkOrders({ status: "APPROVED", month: 8, year: 2027, page: 1, take: 25 });
+
+        // ORDER-A holds 50, ORDER-B adds 100 (partial) and 0 (closed); the draft keeps 20.
+        expect(result.items.find((item) => item.work_order_id === workOrderId)).toMatchObject({
+            approved_qty: 1000, draft_reserved_qty: 20, ordered_covered_qty: 150, reserved_qty: 170, remaining_qty: 830,
+        });
+    });
+
     test("AC11: preferred_supplier shows the link currency, not the supplier currency", async () => {
         await prisma.itemSupplier.updateMany({ where: { supplier_id: supplierId, item_id: ITEM_ID }, data: { currency: "USD", unit_price: 12.5 } });
 
