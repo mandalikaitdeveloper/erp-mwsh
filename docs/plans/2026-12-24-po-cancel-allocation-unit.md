@@ -663,6 +663,7 @@ this table and the review tables; each track appends only to its own table.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T8 | claude:opus-5-5 (Orca worker ctx_f81e656ac267) | `fb904f107c` → `6d49745a6f` | serial `src/test/purchase/po/po.active-line-qty.test.ts`; API typecheck; serial `src/test/purchase/po/amend/`; `check:conventions` | 0 / 0 / 0 / 0 | RED (missing export, then 9 fail) → GREEN 14 pass; amend 159 pass; impact set 245 pass; M8-1…M8-7 each red then restored; orchestrator rerun 14 pass; worker choice accepted: the cancel room check calls the same `lineCancelRoomQty` (same result, one rule; inside the T9 function); L493: line cites of `po.service.ts`, `purchase-order.shared.ts`, and the mapper shifted, remap at the records task |
 
 ### Ledger fe
 
