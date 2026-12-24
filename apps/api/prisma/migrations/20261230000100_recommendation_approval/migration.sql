@@ -1,6 +1,9 @@
 -- Migration B of the Recommendation approval revision (docs/modules/forecast/recommendation-approval/data.md -> Migration notes 2).
 -- One transaction. Data-preserving: it adds columns, tables, constraints, and fills; it drops only the CHECK that it replaces.
 -- Migration A (20261230000000_recommendation_enums) adds the enum values that the CHECKs below use.
+-- The file opens and commits its own transaction (precedent 20261210090100_qc_sampling_standard_simplify): a failure
+-- at any statement leaves none of B's changes (plan review r29). Migration A stays without a wrapper.
+BEGIN;
 
 -- 2.1 Work Order Priority (BR2)
 -- CreateEnum
@@ -52,8 +55,9 @@ ALTER TABLE "recommendation_sign_offs" ADD CONSTRAINT "recommendation_sign_offs_
 );
 
 -- AddCheck: a REJECTED row carries the reject reason (1-500 characters after trim, not only white space, L131); any other row has none.
+-- IS NOT DISTINCT FROM keeps the first branch FALSE when end_reason is NULL, so (NULL, 'abc') fails (plan review r28, P1-R28-F4).
 ALTER TABLE "recommendation_sign_offs" ADD CONSTRAINT "recommendation_sign_offs_end_note_check" CHECK (
-    (end_reason = 'REJECTED' AND end_note IS NOT NULL AND char_length(btrim(end_note)) BETWEEN 1 AND 500 AND end_note ~ '[^[:space:]]')
+    (end_reason IS NOT DISTINCT FROM 'REJECTED' AND end_note IS NOT NULL AND char_length(btrim(end_note)) BETWEEN 1 AND 500 AND end_note ~ '[^[:space:]]')
     OR (end_reason IS DISTINCT FROM 'REJECTED' AND end_note IS NULL)
 );
 
@@ -86,11 +90,13 @@ ADD COLUMN     "unit_prodev_projection_id" VARCHAR(36),
 ADD COLUMN     "unit_scope" "RecommendationSignOffScope";
 
 -- AddCheck: all three null, or the shape of recommendation_sign_offs_scope_shape_check.
+-- unit_scope is nullable: IS NOT DISTINCT FROM keeps each scope branch FALSE when it is NULL, so a group or a Projection
+-- without a scope fails (plan review r28, P1-R28-F4).
 ALTER TABLE "rm_work_order_changes" ADD CONSTRAINT "rm_work_order_changes_unit_shape_check" CHECK (
     (unit_scope IS NULL AND unit_planning_group IS NULL AND unit_prodev_projection_id IS NULL)
-    OR (unit_scope = 'RM_GROUP' AND unit_planning_group IS NOT NULL AND unit_prodev_projection_id IS NULL)
-    OR (unit_scope = 'PRODEV' AND unit_prodev_projection_id IS NOT NULL AND unit_planning_group IS NULL)
-    OR (unit_scope = 'DISCONTINUE' AND unit_planning_group IS NULL AND unit_prodev_projection_id IS NULL)
+    OR (unit_scope IS NOT DISTINCT FROM 'RM_GROUP' AND unit_planning_group IS NOT NULL AND unit_prodev_projection_id IS NULL)
+    OR (unit_scope IS NOT DISTINCT FROM 'PRODEV' AND unit_prodev_projection_id IS NOT NULL AND unit_planning_group IS NULL)
+    OR (unit_scope IS NOT DISTINCT FROM 'DISCONTINUE' AND unit_planning_group IS NULL AND unit_prodev_projection_id IS NULL)
 );
 
 -- CreateIndex
@@ -248,3 +254,5 @@ CREATE TABLE "recommendation_action_requests" (
 
 -- CreateIndex
 CREATE UNIQUE INDEX "recommendation_action_requests_idempotency_scope_idempotenc_key" ON "recommendation_action_requests"("idempotency_scope", "idempotency_key");
+
+COMMIT;
