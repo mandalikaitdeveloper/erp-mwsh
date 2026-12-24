@@ -11,9 +11,14 @@ const mocks = vi.hoisted(() => ({
     stage: "DRAFT" as "DRAFT" | "DIAJUKAN" | "DIRILIS",
     save: null as Record<string, unknown> | null,
 }));
-// The stage comes from the same query as the signature panel.
-vi.mock("@/features/forecast/discontinue/sign-off/use.sign-off", () => ({
-    useDiscontinueSignOff: () => ({ data: { stage: mocks.stage } }),
+// The stage comes from the unit read of the Recommendation module, the same query as the unit panel. This tab test checks
+// the legacy panel, so the unit is a LEGACY unit with the faked stage (BR20).
+vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
+    useRecommendationUnit: () => ({
+        data: { flow: "LEGACY", legacy_finished: false, blockers: [], stage: mocks.stage },
+        isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
+    }),
 }));
 vi.mock("@/features/forecast/discontinue/use.discontinue-material", () => ({
     useDiscontinueMaterials: mocks.useDiscontinueMaterials,

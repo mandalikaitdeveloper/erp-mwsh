@@ -37,8 +37,10 @@ import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanni
 import { planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { RmSignOff } from "./rm-sign-off";
-import { UNIT_LOCK_HINT, isUnitLocked } from "@/components/signature/unit-stage";
-import { useRmSignOff } from "../sign-off/use.sign-off";
+import { UnitLockHint } from "@/components/signature/unit-lock-hint";
+import { isUnitLocked } from "@/components/signature/unit-stage";
+import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
+import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
@@ -202,7 +204,9 @@ export function ForecastRmList() {
     };
     const printColumns = recommendationPrintColumns(reportColumnIds);
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
-    const unitLocked = isUnitLocked(useRmSignOff(table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null).data?.stage);
+    // The unit read serves both flows: the new stages and the legacy stages (ui.md:31).
+    const unitStage = useRecommendationUnit(table.group ? { kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year } : null).data?.stage;
+    const unitLocked = isUnitLocked(unitStage);
     const printReportOptions = {
         ...reportOptions,
         columnIds: table.group ? printColumns : reportColumnIds,
@@ -263,7 +267,7 @@ export function ForecastRmList() {
                                         </Button>
                                     </>}
                                     {!fgForecastActive && <Button size="sm" variant="outline" className="h-9 border-destructive/25 bg-card text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={unitLocked || isLoading || isError || !forecasts?.length} onClick={() => setBulkAction("reset")}><RotateCcw className="size-4" aria-hidden />Bulk Reset</Button>}
-                                    {!fgForecastActive && unitLocked && <p role="status" className="text-xs text-muted-foreground">{UNIT_LOCK_HINT}</p>}
+                                    {!fgForecastActive && <UnitLockHint locked={unitLocked} stage={unitStage} />}
                                 </Can>
                             </div>
                         </div>}
@@ -307,7 +311,12 @@ export function ForecastRmList() {
                             />
                         </>
                     )}
-                    {table.group && <RmSignOff group={table.group} month={table.start_month} year={table.start_year} />}
+                    {table.group && (
+                        <RecommendationUnitPanel
+                            unit={{ kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year }}
+                            renderLegacy={(legacyFinished) => <RmSignOff group={table.group!} month={table.start_month} year={table.start_year} legacyFinished={legacyFinished} />}
+                        />
+                    )}
                 </CardContent>
             </Card>
 
@@ -332,6 +341,7 @@ export function ForecastRmList() {
                 onOpenChange={(open) => !open && setWorkOrderRow(null)}
                 onOpenHistory={() => setHistoryRow(workOrderRow)}
                 locked={unitLocked}
+                lockStage={unitStage}
             />
             <RecommendationWorkOrderDialog
                 row={forecasts?.find((row) => row.item_id === reviewItemId) ?? null}

@@ -15,7 +15,8 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { PriorityFilter, PriorityMenu } from "@/features/forecast/rm/components/priority-controls";
 import { toReportColumnIds } from "../discontinue-state";
-import { useDiscontinueSignOff } from "../sign-off/use.sign-off";
+import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
+import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import type { useDiscontinueTableState } from "../use.discontinue";
 import { useActionDiscontinueMaterialPrint, useActionDiscontinueMaterialReport, useDiscontinueMaterials, type WorkOrderSaveSlot } from "../use.discontinue-material";
 import { getDiscontinueMaterialColumns } from "./material-columns";
@@ -58,8 +59,10 @@ export function MaterialTab({ table, saveSlot }: Props) {
     const materials = useDiscontinueMaterials(materialQuery);
     const report = useActionDiscontinueMaterialReport();
     const print = useActionDiscontinueMaterialPrint();
-    // The same query as the signature panel: one request. A submitted or released unit refuses the WO save (BR22).
-    const locked = isUnitLocked(useDiscontinueSignOff(period).data?.stage);
+    // The same query as the unit panel: one request. A submitted or approved unit refuses the WO save (BR22).
+    const unit = { kind: "DISCONTINUE", key: "DISCONTINUE", month: period.month, year: period.year } as const;
+    const unitStage = useRecommendationUnit(unit).data?.stage;
+    const locked = isUnitLocked(unitStage);
     const [saveOpen, setSaveOpen] = useState(false);
     // The dialog is open whenever the page-owned slot holds an attempt, on mount or later: the next open shows the same
     // attempt, never a new command (FS12). The send handlers set `saveOpen` too, so the result stays on screen after a
@@ -127,7 +130,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
                     </Can>
                 </div>
             </div>
-            <UnitLockHint locked={locked} />
+            <UnitLockHint locked={locked} stage={unitStage} />
             {materials.isError ? (
                 <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                     <span>{materials.error.message || "Gagal memuat kebutuhan material"}</span>
@@ -169,7 +172,10 @@ export function MaterialTab({ table, saveSlot }: Props) {
                     )}
                 />
             )}
-            <MaterialSignOff period={period} />
+            <RecommendationUnitPanel
+                unit={unit}
+                renderLegacy={(legacyFinished) => <MaterialSignOff period={period} legacyFinished={legacyFinished} />}
+            />
             {dialogOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onSendStart={() => setSaveOpen(true)} onClose={() => setSaveOpen(false)} />}
         </div>
     );

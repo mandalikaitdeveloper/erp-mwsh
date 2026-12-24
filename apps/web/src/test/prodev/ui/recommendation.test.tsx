@@ -75,6 +75,15 @@ vi.mock("@/features/prodev/sign-off/use.sign-off", () => ({
     useActionProdevApproverRevokeSignOff: () => hooks.approverRevoke,
     useActionProdevRecommendationPrint: () => ({ printPdf: hooks.print, isPending: false }),
 }));
+// The unit panel host and the lock read the unit of the Recommendation module. This tab test checks the legacy panel,
+// so the unit is a LEGACY unit whose stage is the stage of the faked sign-off view (BR20).
+vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
+    useRecommendationUnit: () => ({
+        data: { flow: "LEGACY", legacy_finished: false, blockers: [], stage: (hooks.signOff.data as { stage?: string } | undefined)?.stage ?? "DRAFT" },
+        isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
+    }),
+}));
 vi.mock("@/features/me/signature/use.signature", () => ({
     useSignature: () => ({ data: null, isLoading: false, isError: false, refetch: vi.fn() }),
     useSignatureImageRetry: () => ({ imageFailed: false, onImageError: vi.fn(), resetImageRetry: vi.fn() }),

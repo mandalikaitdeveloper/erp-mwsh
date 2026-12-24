@@ -16,6 +16,14 @@ vi.mock("@/features/forecast/rm/sign-off/use.sign-off", async (importOriginal) =
     ...(await importOriginal<typeof import("@/features/forecast/rm/sign-off/use.sign-off")>()),
     useRmSignOff: (params: unknown) => ({ data: params && planningMocks.stage ? { stage: planningMocks.stage } : undefined, isLoading: false, isFetching: false, refetch: vi.fn() }),
 }));
+// The lock reads the unit of the Recommendation module. This list test checks the legacy stages, so the unit is a LEGACY unit with the faked stage (BR20).
+vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
+    useRecommendationUnit: (params: unknown) => ({
+        data: params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: false, blockers: [], stage: planningMocks.stage } : undefined,
+        isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
+    }),
+}));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { profile: { first_name: "Test", last_name: "Planner" }, position: { name: "Planner" }, division: { name: "Operations" }, role: "staff" } }) }));
 vi.mock("@/features/forecast/rm/use.planning-report", () => ({ useActionRmPlanningReport: () => ({ exportCsv: planningMocks.exportCsv, printPdf: planningMocks.printPdf, isPending: false }) }));
 vi.mock("@/features/forecast/rm/use.planning", () => ({

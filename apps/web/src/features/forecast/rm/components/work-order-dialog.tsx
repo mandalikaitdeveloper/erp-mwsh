@@ -16,6 +16,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { Form } from "@/components/ui/form/main";
 import { Can } from "@/components/auth/can";
 import { UnitLockHint } from "@/components/signature/unit-lock-hint";
+import type { UnitStage } from "@/components/signature/unit-stage";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
@@ -35,6 +36,7 @@ export function WorkOrderDialog({
     onOpenChange,
     onOpenHistory,
     locked = false,
+    lockStage,
 }: {
     row: ResponseForecastRmDTO | null;
     month: number;
@@ -43,6 +45,8 @@ export function WorkOrderDialog({
     onOpenHistory?: () => void;
     /** The unit is submitted or released: save and delete are disabled (BR22; the server 409 is the authority). */
     locked?: boolean;
+    /** The stage behind `locked`: it picks the hint text (ui.md:31). */
+    lockStage?: UnitStage;
 }) {
     const actions = useActionForecastRmWorkOrder();
     const { has } = usePermissions();
@@ -213,7 +217,7 @@ export function WorkOrderDialog({
                         )}
                     </div>
 
-                    <UnitLockHint locked={locked} />
+                    <UnitLockHint locked={locked} stage={lockStage} />
                     <p className="text-xs text-muted-foreground">
                         Hapus Work Order hanya menghapus pesanan kerja periode ini; forecast tetap tersimpan. Work Order yang digunakan PO, termasuk draft, tidak dapat dihapus atau diubah kuantitasnya.
                     </p>

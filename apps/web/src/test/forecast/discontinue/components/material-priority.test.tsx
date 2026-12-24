@@ -17,6 +17,8 @@ Element.prototype.scrollIntoView = vi.fn();
 const mocks = vi.hoisted(() => ({ useDiscontinueMaterials: vi.fn(), apiFetch: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: mocks.apiFetch }));
 vi.mock("@/features/forecast/discontinue/sign-off/use.sign-off", () => ({ useDiscontinueSignOff: () => ({ data: { stage: "DRAFT" } }) }));
+// The unit panel has its own tests (src/test/forecast/recommendation); this test is about the Priority controls of the table.
+vi.mock("@/features/forecast/recommendation/components/recommendation-unit-panel", () => ({ RecommendationUnitPanel: () => <div /> }));
 vi.mock("@/features/forecast/discontinue/use.discontinue-material", () => ({
     useDiscontinueMaterials: mocks.useDiscontinueMaterials,
     useActionDiscontinueMaterialReport: () => ({ exportCsv: vi.fn(), isPending: false }),
@@ -136,11 +138,13 @@ describe("Discontinue material tab: Priority", () => {
         });
     });
 
-    it("a user without forecast:rm:submit sees the column but no menu, and sends no unit read", () => {
+    it("a user without forecast:rm:submit sees the column but no menu; the menu adds no unit read and no write", async () => {
         renderTab([PERMISSIONS.forecastRm.read]);
 
         expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toContain("PRIORITY");
         expect(screen.queryByRole("button", { name: /^Aksi RM-/ })).toBeNull();
-        expect(mocks.apiFetch).not.toHaveBeenCalled();
+        // The screen reads the unit once for its lock hint (the unit panel shares that query). No menu mounted, so no second read.
+        await waitFor(() => expect(mocks.apiFetch.mock.calls.filter(([path]) => path === "/forecast/recommendation/unit")).toHaveLength(1));
+        expect(mocks.apiFetch.mock.calls.filter(([path]) => path !== "/forecast/recommendation/unit")).toHaveLength(0);
     });
 });

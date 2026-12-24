@@ -8,7 +8,9 @@ import { MonthPicker } from "@/components/ui/form/month-picker";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
 import { PERMISSIONS } from "@/shared/permissions";
-import { useActionProdevRecommendationPrint, useProdevSignOff } from "@/features/prodev/sign-off/use.sign-off";
+import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
+import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
+import { useActionProdevRecommendationPrint } from "@/features/prodev/sign-off/use.sign-off";
 import { useProdevRecommendation, useProdevRecommendationState } from "@/features/prodev/use.projection";
 import { TabState } from "../detail/tab-state";
 import { CorrectionsDialog } from "./corrections-dialog";
@@ -36,8 +38,10 @@ export function RecommendationTab({ id, canEdit }: Props) {
 
     const recommendation = useProdevRecommendation(id, queryParams);
     const print = useActionProdevRecommendationPrint(id);
-    // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
-    const locked = isUnitLocked(useProdevSignOff(id, period).data?.stage);
+    // The same query as the unit panel: one request. A submitted or approved unit refuses the WO writers (BR22).
+    const unit = { kind: "PRODEV", key: id, month: period.month, year: period.year } as const;
+    const unitStage = useRecommendationUnit(unit).data?.stage;
+    const locked = isUnitLocked(unitStage);
     const rows = recommendation.data?.items ?? [];
     const total = recommendation.data?.total ?? 0;
     // A selection never outlives its page: only the rows on screen can be edited (S22).
@@ -122,7 +126,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                         )}
                     </div>
                 </div>
-                <UnitLockHint locked={locked} />
+                <UnitLockHint locked={locked} stage={unitStage} />
                 {/* The toolbar stays mounted while a new search loads, so the input keeps its focus. */}
                 <TabState isLoading={recommendation.isLoading} isError={recommendation.isError} onRetry={reload}>
                     {rows.length === 0 ? (
@@ -154,7 +158,10 @@ export function RecommendationTab({ id, canEdit }: Props) {
                         </>
                     )}
                 </TabState>
-                <RecommendationSignOff id={id} period={period} />
+                <RecommendationUnitPanel
+                    unit={unit}
+                    renderLegacy={(legacyFinished) => <RecommendationSignOff id={id} period={period} legacyFinished={legacyFinished} />}
+                />
             </div>
             {dialog === "corrections" && (
                 <CorrectionsDialog id={id} rows={selectedRows} onClose={closeDialog} onConflict={reload} />
