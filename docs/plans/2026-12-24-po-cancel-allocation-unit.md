@@ -571,28 +571,41 @@ Notes (only decisions a skill template cannot show):
 
 ## Execution Context
 
-- Execution mode: `PENDING` (start bundle: 1 = Full execution, 2 = Step-by-step)
+- Plan approved: `approved` (user, 2026-12-25, start bundle by AskUserQuestion: "Setujui, mode 1 Full"; DESIGN and PLAN
+  review closed APPROVED at r7, record `bc51b79547`, delta-only; the r7 lows DG1–DG2 fixed in `8e06af4b42` and `53fae2cb0c`)
+- Execution mode: `1` (Full execution; user, 2026-12-25, start bundle)
 - Transport: `orca`
 - Orchestrator: the coordinator session of this branch
 - Doc author: `claude:opus`
 - Doc reviewer: `codex:gpt-6.2-sol` via cli, `CODEX_HOME=~/.codex` (L655), effort high, parallel slices
-- Main executor (contract): `claude:opus` (user 2026-12-24; Sonnet blocked until 2026-12-26 10:00 UTC)
-- Parallel executors: `be = claude:opus; fe = claude:opus`
+- Executors (user, 2026-12-25, start bundle; the same rule as the Recommendation start bundle, "Opus sampai Sonnet
+  kembali"): `claude:opus-5-5` for every launch that starts before 2026-12-26 10:00 UTC, then `claude:sonnet-5-5`.
+  Reviewers unchanged
+- Main executor (contract): `claude:opus` until 2026-12-26 10:00 UTC, then `claude:sonnet` (Executors above)
+- Parallel executors: `be = claude:opus; fe = claude:opus` until 2026-12-26 10:00 UTC, then `claude:sonnet` (Executors above)
 - Per-position fields: `SA executor = claude:opus; Contract executor = claude:opus; be run shape = launch groups G-be-1 to G-be-7; fe run shape = G-fe-1; O7 baseline and CODE branch review coordination = QA session (T26, T27); Code reviewer (branch) = codex:gpt-6.2-sol; QA final reviewer = PENDING`
 - Code reviewer: `codex:gpt-6.2-sol` via cli, `CODEX_HOME=~/.codex`, effort high, parallel slices
-- Review cap: `PENDING`
-- Finish: `PENDING`
-- GitHub tracking: `no`
+- Review cap (CODE): `none` (user decisions 2026-12-24, confirmed in the start bundle 2026-12-25): the loop runs until
+  `APPROVED`; after the first CODE round of a scope, the rounds are delta-only, and a medium on a test or process detail
+  goes to the ledger
+- Finish: `push + draft PR to staging + CI check` (user, 2026-12-25, start bundle: "Push + draft PR, tanpa issue")
+- GitHub tracking: `no` (unchanged, start bundle 2026-12-25)
 - Team mode: `team`
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-24-po-cancel-allocation-unit.md`
-- Golden fixture approval: `PENDING` (start bundle: `approved_by`, `approved_on`, `change_reason` for G1–G20 with the map of T14; PR label `golden-fixture-approved`)
+- Golden fixture approval: G1–G20 approved (user, 2026-12-25, start bundle: "Setujui G1–G20"): `approved_by = Mikael`
+  (ARC holder, `docs/team.md`), `approved_on = 2026-12-25`, `change_reason = "D9: allocation cancel in the item unit
+  (bugfix/po-cancel-allocation-unit)"`, with the map of T14; the PR carries the label `golden-fixture-approved`
 - Merge order: this branch into `staging` before `feature/recommendation-approval-v3` (user 2026-12-24)
 - Contract SHA: `PENDING` (the T5 commit with the T6 change: the lock, with the migration checksums matched)
 - Fork SHA (track worktrees start here): `PENDING` (equals the contract SHA, O4, P1-R3-F6)
 - Base commit: `72f15a9da9`
 - D9 migration folder (N2): `20261224120000_po_allocation_cancel_unit` (planned; a rename before the merge updates this line)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING` (orchestrator; flow §6.4)
+- Base check (orchestrator, 2026-12-25): `origin/staging` = `72f15a9da9` is an ancestor of HEAD. The orchestrator wrote
+  `apps/api/.env` and `.env.test` (gitignored), ran `migrate deploy` on both databases, `prisma generate`, and the API build
+- Environment per track (orchestrator, O3, flow §6.4): `contract` and `be`: development database `flamboyan_pocancel`,
+  test database `flamboyan_pocancel_test`, Redis port 6408 (development `REDIS_DB` 15, test `REDIS_DB` 14); `fe`: no
+  database. The orchestrator writes the `.env` files before the T5 launch
 
 ## Ledger
 
@@ -617,6 +630,8 @@ this table and the review tables; each track appends only to its own table.
 | launch | review r6 fixes | claude:opus | 7835aa4f6d → da8ddf6fa9 (module docs) + the plan commit of this row | Orca task_c8edbcc28485; directions DF1–DF2, PS | 0 | N19 maps every r6 finding; PS sweep: BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task; every r1–r6 finding id appears in the plan notes; every mutation row id is unique. The Postman entry needed no change |
 | self-review SA | r7 README changes | claude:opus | bc51b79547 → 8e06af4b42 | read AB10 and the r7 decisions against `cancel-dialog.tsx:59-70`, `:123-127`, `:163-177` and `po.schema.ts:27-28`, `:147-155` | 0 | The "Batalkan sisa" walk gives 0.30 − 0.10 = 0.19999999999999998 for the second entry, which the entry schema refuses; the AB10 422 sentence names allocation entries and no marker; AC36 (2) stays 200 |
 | launch | review r7 lows | claude:opus | bc51b79547 → 8e06af4b42 (module docs, PRD row `designed / ARC`) + the plan commit of this row | Orca task_e96d55d9a702; directions DG1–DG2, PS; no new review round | 0 | N19 maps every r7 finding; PS sweep: BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task; every r1–r7 finding id appears in the plan notes; every mutation row id is unique. The Postman entry needed no change (it already names allocation entries and no `cancel_unit`) |
+| self-review ARC | T4 | claude:opus | 53fae2cb0c → the commit of this row | `feature-plan/references/plan-checks.md`; the PS sweep (finding ids, Coverage matrix) | 0 | Recorded late, in the approval commit: T4 asks for it before the start bundle. The checks ran on the approved text: each endpoint change has a consumer (`cancel_capacity` of GET `/:slug` and `cancel_unit` of PATCH `/:slug/cancel` → the cancel dialog, T17); BR1–BR16, AC1–AC36, and AB1–AB10 each map to a task (0 missing); all 157 r1–r7 finding ids appear in the plan notes (N10, N11, N13–N16, N19) |
+| approval | T4 | user | 53fae2cb0c → the commit of this row | start bundle (AskUserQuestion, 2026-12-25); `bun run check:workflow` | 0 | The user approved the docs and the plan ("Setujui, mode 1 Full"), mode `1`, golden fixtures G1–G20 ("Setujui G1–G20"; `approved_by` Mikael, `approved_on` 2026-12-25), the finish "Push + draft PR, tanpa issue", the executors (Opus until 2026-12-26 10:00 UTC, then Sonnet), and the CODE review cap `none` (Execution Context). PRD row `planned / ARC` (N1, T4). The orchestrator ran the base check (`origin/staging` `72f15a9da9` is an ancestor of HEAD) and set the environment per track |
 
 ### Ledger review-design
 
