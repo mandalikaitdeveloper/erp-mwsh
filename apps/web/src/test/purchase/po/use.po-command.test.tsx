@@ -323,6 +323,80 @@ describe("cancel command outcome", () => {
         else expect(result.current.outcome.firstSendFailure?.error).toBe(stale);
     });
 
+    // F2-R1-F3 (FD05), F2-R1-F6 (FD05, 6d), F2-R1-F1: the refresh after a 409 and the check after a lost answer.
+    const detailKey = purchasePoKeys.detail("po-a");
+    const seedDetail = (data: object) => {
+        client.setQueryDefaults(detailKey, { queryFn: () => detail("po-a") });
+        client.setQueryData(detailKey, data);
+    };
+    const staleReads = (spy: { mock: { calls: ReadonlyArray<ReadonlyArray<unknown>> } }) =>
+        spy.mock.calls
+            .map(([filters]) => filters as { queryKey: unknown; refetchType?: string } | undefined)
+            .filter((filters) => filters?.refetchType === "none")
+            .map((filters) => filters?.queryKey);
+    const itemsOf = (open_qty: number, cancelled_qty: number) => [{ slug: "poi-a", open_qty, cancelled_qty }];
+
+    test("the refresh after a 409 reads the detail without fetchQuery and marks the other reads stale", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+        cancel.mockRejectedValueOnce(rejection(409, "STALE_PURCHASE_ORDER_VERSION"));
+        const fetchQuery = vi.spyOn(client, "fetchQuery");
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]));
+        expect(fetchQuery).not.toHaveBeenCalled();
+        expect(client.getQueryData(detailKey)).toEqual({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+    });
+
+    test("the conflict refresh of a 409 is handed over once, so the dialog reads it and never fetches again", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+        cancel.mockRejectedValueOnce(rejection(409, "STALE_PURCHASE_ORDER_VERSION"));
+        const { result } = setup();
+        expect(result.current.outcome.takeConflictRefresh()).toBeNull();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        const taken = result.current.outcome.takeConflictRefresh();
+        expect(await taken).toEqual({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+        expect(result.current.outcome.takeConflictRefresh()).toBeNull();
+        expect(detail).toHaveBeenCalledTimes(1);
+    });
+
+    test("Periksa Data after a lost answer marks the other reads stale when the PO changed", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+        cancel.mockRejectedValueOnce(lost());
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        expect(staleReads(invalidations)).toEqual([]);
+        await act(async () => { expect(await result.current.outcome.checkData()).toBe(true); });
+        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]);
+    });
+
+    test("Periksa Data marks the other reads stale when only the quantities changed", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 3, items: itemsOf(1, 1) });
+        cancel.mockRejectedValueOnce(lost());
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.checkData(); });
+        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]);
+    });
+
+    test("Periksa Data leaves the other reads alone when the PO did not change", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        cancel.mockRejectedValueOnce(lost());
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.checkData(); });
+        expect(staleReads(invalidations)).toEqual([]);
+    });
+
     test("a refresh failure after a confirmed cancel reports fresh: false", async () => {
         const report = vi.fn();
         const detailKey = purchasePoKeys.detail("po-a");

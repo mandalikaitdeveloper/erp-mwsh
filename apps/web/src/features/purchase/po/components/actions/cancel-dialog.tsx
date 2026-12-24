@@ -23,7 +23,7 @@ import {
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
-import { CancelDialogLine, cancelLimitMessage } from "./cancel-dialog-line";
+import { CancelDialogLine, cancelRowBlocked } from "./cancel-dialog-line";
 import {
     CancelFormSchema,
     cancelBuckets,
@@ -73,8 +73,14 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     const restoredKey = useRef(cancel.attempt?.key ?? null);
     const [view, setView] = useState(saved?.view ?? po);
     const [sent, setSent] = useState<ReadonlySet<string>>(() => new Set(saved?.sent ?? []));
+    // True once the PO was read again after the send: the sent lines then show what the server saved (AC23).
+    const [reloaded, setReloaded] = useState(false);
     const [closeConfirm, setCloseConfirm] = useState(false);
-    const { isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: view.version, refreshAfterConflict: () => cancel.refreshDetail() });
+    // The first reload after a 409 is the GET that the cancel command already started; a retry starts its own (F2-R1-F1).
+    const { isStale, isReloading, markStale, reload } = useConflictReload({
+        open, slug: po.slug, version: view.version,
+        refreshAfterConflict: () => cancel.takeConflictRefresh() ?? cancel.refreshDetail(),
+    });
     const form = useForm<CancelFormValues>({ resolver: zodResolver(CancelFormSchema), defaultValues: saved?.values ?? buildDefaults(po, new Set()) });
     const rows = form.watch("cancellations");
     const uncertain = cancel.status === "uncertain" || cancel.resending;
@@ -90,11 +96,18 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     /** The reloaded PO becomes the view: the sent lines stay, the open lines get new buckets (AC23). */
     const adopt = (latest: ResponsePurchaseOrderDTO) => {
         setView(latest);
+        setReloaded(true);
         form.reset(buildDefaults(latest, sent));
     };
+    const reloadAndAdopt = () => reload().then((latest) => { if (latest) adopt(latest); }).catch(() => undefined);
 
     const handleFailure = (error: ApiClientError, command: PurchaseOrderCommand) => {
-        if (error.status === 409 || apiErrorCode(error) === "STALE_PURCHASE_ORDER_VERSION") return markStale();
+        if (error.status === 409 || apiErrorCode(error) === "STALE_PURCHASE_ORDER_VERSION") {
+            // The notice stays when the GET fails; its button retries (AC23).
+            markStale();
+            void reloadAndAdopt();
+            return;
+        }
         const body = command.kind === "cancel" ? command.body : null;
         const handled = handleApiFormError<CancelFormValues>(error, form.setError, {
             // A server index points into the sent body, which leaves out the rows at 0: map it back by item slug.
@@ -140,7 +153,8 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
             return form.setError("root", { type: "validation", message: "Pilih minimal satu baris untuk dibatalkan" });
         }
         // A total above its bound shows its field message and sends nothing (BR13, AC26, AC33).
-        if (values.cancellations.some((entry) => { const line = lineOf(entry.item_slug); return line !== undefined && cancelLimitMessage(view, line, entry.cancel_qty) !== null; })) return;
+        // A bucket above its WO room is blocked the same way (F1-R1-F2).
+        if (values.cancellations.some((entry) => { const line = lineOf(entry.item_slug); return line !== undefined && cancelRowBlocked(view, line, entry); })) return;
         let body;
         try {
             body = toCancelRequest(values, view.items ?? []);
@@ -186,8 +200,8 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                 </DialogHeader>
                 {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={poOutcomeDescription(cancel.reloadError, cancel.error)}
                     actionLabel="Periksa Data" onAction={() => void checkData()} disabled={cancel.isSaving} />}
-                {!uncertain && isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reload().then((latest) => { if (latest) adopt(latest); }).catch(() => undefined)} />}
-                <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
+                {!uncertain && isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reloadAndAdopt()} />}
+                <Form methods={form} onSubmit={submit} noValidate className="flex flex-col gap-4">
                     <fieldset disabled={uncertain || cancel.isSaving} className="flex min-w-0 flex-col gap-4 border-0 p-0">
                         <TextareaForm name="reason" control={form.control} label="Catatan pembatalan" placeholder="Catatan pembatalan..."
                             error={form.formState.errors.reason} maxLength={500} />
@@ -195,10 +209,9 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                         {rows.map((entry, index) => {
                             const line = lineOf(entry.item_slug);
                             if (!line) return null;
-                            const errors = form.formState.errors.cancellations?.[index];
                             return (
                                 <CancelDialogLine key={entry.item_slug} po={view} line={line} index={index} row={entry}
-                                    error={errors?.cancel_qty?.message ?? errors?.manual_cancel_qty?.message}
+                                    control={form.control} saved={reloaded && sent.has(entry.item_slug)}
                                     onRemainder={(checked) => setRemainder(index, line, checked)}
                                     onBucket={(bucketIndex, value) => setRow(index, bucketValues(index).map((current, at) => at === bucketIndex ? value : current), row(index).manual_cancel_qty)}
                                     onManual={(value) => setRow(index, bucketValues(index), value)} />
@@ -211,7 +224,7 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                             {uncertain ? "Tutup" : "Batal"}
                         </Button>
                         {uncertain ? cancel.canResend && <Button type="button" size="sm" disabled={cancel.isSaving} onClick={() => void resend()}>Kirim Ulang</Button> : (
-                            <Button type="submit" size="sm" disabled={cancel.isSaving || isReloading || isStale}>
+                            <Button type="submit" size="sm" variant="success" disabled={cancel.isSaving || isReloading || isStale}>
                                 {cancel.isSaving ? "Memproses..." : "Simpan Pembatalan"}
                             </Button>
                         )}

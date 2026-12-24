@@ -21,7 +21,16 @@ const FormQuantitySchema = z.number().finite().min(0).max(1_000_000_000).refine(
 const CancelFormRowSchema = PurchaseOrderCancellationSchema.extend({
     cancel_qty: FormQuantitySchema,
     allocation_cancellations: z.array(z.object({ work_order_id: z.number().int().positive(), cancel_qty: FormQuantitySchema })),
+    // BR9: the Manual bucket has the same two-decimal rule; a value like 0.125 never rounds into a close.
+    manual_cancel_qty: FormQuantitySchema,
 });
+
+/** The message of a typed quantity with more than two decimals, or null (BR9, DS-O04). */
+export const decimalsMessage = (value: number): string | null => hasMaxDecimals(2)(value) ? null : "Maksimal 2 angka desimal";
+
+/** True when every typed value of the row has at most two decimals; a row with another value is never a close (BR9). */
+export const rowHasValidDecimals = (row: { cancel_qty: number; manual_cancel_qty: number; allocation_cancellations: ReadonlyArray<{ cancel_qty: number }> }): boolean =>
+    [row.cancel_qty, row.manual_cancel_qty, ...row.allocation_cancellations.map((entry) => entry.cancel_qty)].every((value) => decimalsMessage(value) === null);
 
 // `reason` and `expected_version` keep the rules of the shared request schema; only the rows are form-specific.
 export const CancelFormSchema = RequestPurchaseOrderSchema.pick({ expected_version: true, reason: true }).required().extend({

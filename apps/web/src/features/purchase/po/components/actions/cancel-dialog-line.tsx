@@ -1,10 +1,21 @@
+import type { Control } from "react-hook-form";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import { InputForm } from "@/components/ui/form/input";
 import { Label } from "@/components/ui/label";
 import { formatQuantityWithUnit } from "@/lib/utils";
 import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { canCancelRemainder, cancelBuckets, cancelLineLimit, lineCancelRoom, toCents, type CancelFormValues } from "./cancel-dialog.schema";
+import {
+    canCancelRemainder,
+    cancelBuckets,
+    cancelLineLimit,
+    decimalsMessage,
+    lineCancelRoom,
+    rowHasValidDecimals,
+    toCents,
+    type CancelBucket,
+    type CancelFormValues,
+} from "./cancel-dialog.schema";
 
 type PurchaseOrderLine = NonNullable<ResponsePurchaseOrderDTO["items"]>[number];
 type CancelFormRow = CancelFormValues["cancellations"][number];
@@ -21,12 +32,30 @@ export function cancelLimitMessage(po: ResponsePurchaseOrderDTO, line: PurchaseO
     return limit.kind === "room" ? `Qty pembatalan melebihi sisa yang bisa dibatalkan (${bound})` : `Qty pembatalan melebihi Open (${bound})`;
 }
 
-function ReadOnlyCancelLine({ po, line }: { po: ResponsePurchaseOrderDTO; line: PurchaseOrderLine }) {
+/** The field message of one allocation bucket: more than two decimals, or above the room of its WO (BR3, BR9). */
+export function cancelBucketMessage(bucket: CancelBucket, value: number, unit: string): string | null {
+    const decimals = decimalsMessage(value);
+    if (decimals) return decimals;
+    return toCents(value) > toCents(bucket.room) ? `Qty alokasi melebihi sisa WO #${bucket.work_order_id} (${formatQuantityWithUnit(bucket.room, unit)})` : null;
+}
+
+/** True when the row has a value that the dialog blocks: a total, a bucket, or the Manual value out of its bound. */
+export function cancelRowBlocked(po: ResponsePurchaseOrderDTO, line: PurchaseOrderLine, row: CancelFormRow): boolean {
+    const unit = line.unit.name;
+    return cancelLimitMessage(po, line, row.cancel_qty) !== null
+        || decimalsMessage(row.manual_cancel_qty) !== null
+        || cancelBuckets(po, line).some((bucket, index) => cancelBucketMessage(bucket, row.allocation_cancellations[index]?.cancel_qty ?? 0, unit) !== null);
+}
+
+/** What the server saved for a line: its cancelled quantity, and per allocation the item-unit quantity and the room (AC23). */
+function CancelledSummary({ po, line }: { po: ResponsePurchaseOrderDTO; line: PurchaseOrderLine }) {
     const rooms = po.cancel_capacity?.[line.slug]?.allocations;
+    // A line that is still open lists only the allocations that were cancelled; the buckets below show the others.
+    const allocations = line.open_qty > 0 ? line.allocations.filter((allocation) => allocation.cancelled_qty > 0) : line.allocations;
     return (
         <div className="mt-2 flex flex-col gap-1 text-xs text-muted-foreground">
             <p>Dibatalkan {formatQuantityWithUnit(line.cancelled_qty, line.unit.name)}</p>
-            {line.allocations.map((allocation) => {
+            {allocations.map((allocation) => {
                 const room = rooms?.[String(allocation.work_order_id)];
                 return (
                     <p key={allocation.work_order_id}>
@@ -43,24 +72,28 @@ export type CancelDialogLineProps = {
     line: PurchaseOrderLine;
     index: number;
     row: CancelFormRow;
-    error?: string;
+    control: Control<CancelFormValues>;
+    /** The line was sent and the PO was read again after the send: show what the server saved. */
+    saved: boolean;
     onRemainder: (checked: boolean) => void;
     onBucket: (bucketIndex: number, value: number) => void;
     onManual: (value: number) => void;
 };
 
 /** One PO line of the cancel dialog. Every quantity is in the line unit (BR5); a line with open 0 is read-only (AC23). */
-export function CancelDialogLine({ po, line, index, row, error, onRemainder, onBucket, onManual }: CancelDialogLineProps) {
+export function CancelDialogLine({ po, line, index, row, control, saved, onRemainder, onBucket, onManual }: CancelDialogLineProps) {
     const unit = line.unit.name;
     const room = lineCancelRoom(po, line);
     const remainder = canCancelRemainder(po, line);
     const buckets = cancelBuckets(po, line);
-    const message = cancelLimitMessage(po, line, row.cancel_qty) ?? error;
+    const totalMessage = cancelLimitMessage(po, line, row.cancel_qty);
+    const manualMessage = decimalsMessage(row.manual_cancel_qty);
     return (
         <div data-cancel-line={line.slug} className="rounded-md border border-border p-3">
             <p className="text-sm font-semibold">{[lineSku(line), lineItemName(line)].join(" · ")}</p>
             {line.open_qty > 0 ? (
                 <>
+                    {saved && <CancelledSummary po={po} line={line} />}
                     <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
                         <span>Open {formatQuantityWithUnit(line.open_qty, unit)}</span>
                         <span>Bisa dibatalkan {room === null ? "—" : formatQuantityWithUnit(room, unit)}</span>
@@ -68,7 +101,7 @@ export function CancelDialogLine({ po, line, index, row, error, onRemainder, onB
                     {room !== null && (
                         <Label className="mt-2 flex items-center gap-2 text-xs">
                             <Checkbox
-                                checked={remainder && toCents(row.cancel_qty) === toCents(line.open_qty)}
+                                checked={remainder && toCents(row.cancel_qty) === toCents(line.open_qty) && rowHasValidDecimals(row)}
                                 disabled={!remainder}
                                 onCheckedChange={(checked) => onRemainder(checked === true)}
                             />
@@ -83,41 +116,50 @@ export function CancelDialogLine({ po, line, index, row, error, onRemainder, onB
                     )}
                     {room === null && <p className="mt-1 text-xs text-muted-foreground">{ROOM_UNKNOWN_TEXT}</p>}
 
-                    {buckets.length > 0 && (
-                        <div className="mt-2 flex flex-col gap-2">
+                    <div className="mt-2 flex flex-col gap-3">
+                        {buckets.length > 0 && (
                             <p className="text-[10px] font-semibold uppercase text-muted-foreground">Alokasi Work Order (dibatalkan lebih dulu)</p>
-                            {buckets.map((bucket, bucketIndex) => (
-                                <div key={bucket.work_order_id} className="flex items-center gap-2">
-                                    <span className="w-40 shrink-0 text-xs text-muted-foreground">
-                                        {`WO #${bucket.work_order_id} (${bucket.month}/${bucket.year}) · sisa ${formatQuantityWithUnit(bucket.room, unit)}`}
-                                    </span>
-                                    <Input
-                                        type="number" min="0" max={bucket.room} step="0.01" className="w-28"
+                        )}
+                        {buckets.map((bucket, bucketIndex) => {
+                            const message = cancelBucketMessage(bucket, row.allocation_cancellations[bucketIndex]?.cancel_qty ?? 0, unit);
+                            return (
+                                <div key={bucket.work_order_id} className="max-w-56">
+                                    <InputForm
+                                        name={`cancellations.${index}.allocation_cancellations.${bucketIndex}.cancel_qty`}
+                                        control={control}
+                                        label={`WO #${bucket.work_order_id} (${bucket.month}/${bucket.year}) · sisa ${formatQuantityWithUnit(bucket.room, unit)}`}
                                         aria-label={`Batal alokasi WO ${bucket.work_order_id}`}
-                                        value={row.allocation_cancellations[bucketIndex]?.cancel_qty ?? 0}
+                                        type="number" min="0" step="0.01"
+                                        error={message ? { message } : undefined}
                                         onChange={(event) => onBucket(bucketIndex, Number(event.target.value) || 0)}
                                     />
                                 </div>
-                            ))}
+                            );
+                        })}
+                        <div className="max-w-56">
+                            <InputForm
+                                name={`cancellations.${index}.manual_cancel_qty`}
+                                control={control}
+                                label="Manual"
+                                type="number" min="0" step="0.01"
+                                error={manualMessage ? { message: manualMessage } : undefined}
+                                onChange={(event) => onManual(Number(event.target.value) || 0)}
+                            />
                         </div>
-                    )}
-
-                    <div className="mt-2 flex items-center gap-3">
-                        <Label className="w-40 shrink-0 text-xs text-muted-foreground" htmlFor={`cancel-manual-${index}`}>Manual</Label>
-                        <Input
-                            id={`cancel-manual-${index}`} type="number" min="0" step="0.01" className="w-28"
-                            value={row.manual_cancel_qty}
-                            onChange={(event) => onManual(Number(event.target.value) || 0)}
-                        />
+                        <div className="max-w-56">
+                            <InputForm
+                                name={`cancellations.${index}.cancel_qty`}
+                                control={control}
+                                label="Jumlah dibatalkan"
+                                readOnly tabIndex={-1}
+                                suffix={<span className="text-xs text-muted-foreground">{unit}</span>}
+                                className="bg-muted pr-16"
+                                error={totalMessage ? { message: totalMessage } : undefined}
+                            />
+                        </div>
                     </div>
-                    <div className="mt-2 flex items-center gap-3">
-                        <Label className="w-40 shrink-0 text-xs font-semibold" htmlFor={`cancel-total-${index}`}>Jumlah dibatalkan</Label>
-                        <Input id={`cancel-total-${index}`} readOnly tabIndex={-1} className="w-28 bg-muted" value={String(row.cancel_qty)} />
-                        <span className="text-xs text-muted-foreground">{unit}</span>
-                    </div>
-                    {message && <p className="mt-1 text-xs text-destructive">{message}</p>}
                 </>
-            ) : <ReadOnlyCancelLine po={po} line={line} />}
+            ) : <CancelledSummary po={po} line={line} />}
         </div>
     );
 }

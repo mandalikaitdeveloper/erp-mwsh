@@ -361,12 +361,12 @@ test("AC34: after a lost close, Kirim Ulang 409 keeps the dialog over a CANCELLE
     expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
     detail.mockResolvedValue(cancelledPo);
     fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
-    expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
-    await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
-    expect(cancel.mock.calls[0]?.[1]).toEqual(cancel.mock.calls[1]?.[1]);
-    fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+    // F2-R1-F1: the first GET of the 409 is applied at once; no click on "Muat Ulang Data".
     const dialog = await screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
     expect(await within(dialog).findByText("Dibatalkan 10 kg")).toBeDefined();
+    expect(detail).toHaveBeenCalledTimes(2);
+    expect(cancel.mock.calls[0]?.[1]).toEqual(cancel.mock.calls[1]?.[1]);
+    expect(screen.queryByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeNull();
     expect(screen.queryByText("Cancelled At")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
     expect(await screen.findByText("Cancelled At")).toBeDefined();
@@ -401,4 +401,61 @@ test("Buka Form reopens an uncertain cancel for a holder of the order permission
     fireEvent.click(reopen);
     expect(await screen.findByRole("button", { name: "Kirim Ulang" })).toBeDefined();
     expect((screen.getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("Tutup sisa");
+});
+
+// F2-R1-F4 (FQ05, FQ07): the page-level cancel flows that the old dialog tests covered.
+const partialPo = {
+    ...cancellable, version: po.version + 1, open_qty: 4, cancelled_qty: 6,
+    items: (po.items ?? []).map((item) => ({ ...item, open_qty: 4, cancelled_qty: 6 })),
+    cancel_capacity: { "poi-rm-a": { room_qty: 4, allocations: {} } },
+};
+
+async function openCancelDialog() {
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Batalkan Sisa" }));
+    return screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
+}
+
+test("a 409 shows the reload in the dialog, clears the note, and the next save sends the newest version", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" })).mockResolvedValueOnce(partialPo);
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    detail.mockResolvedValue(partialPo);
+    await openAndCancelAll();
+    const dialog = await screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
+    expect(await within(dialog).findByText("Dibatalkan 6 kg")).toBeDefined();
+    expect((within(dialog).getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("");
+    fireEvent.change(within(dialog).getByLabelText("Catatan pembatalan"), { target: { value: "Data baru" } });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Batalkan sisa" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Pembatalan" }));
+    await waitFor(() => expect(cancel).toHaveBeenCalledTimes(2));
+    expect(cancel.mock.calls[1]?.[1]).toMatchObject({
+        expected_version: po.version + 1,
+        reason: "Data baru",
+        cancellations: [{ item_slug: "poi-rm-a", cancel_qty: 4, allocation_cancellations: [], manual_cancel_qty: 0, cancel_unit: "LINE" }],
+    });
+});
+
+test("an old reload answer that ends after the dialog closed and opened again does not touch the new dialog", async () => {
+    let resolveOld!: (value: typeof partialPo) => void;
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    detail.mockReturnValueOnce(new Promise<typeof partialPo>((resolve) => { resolveOld = resolve; }));
+    await openAndCancelAll();
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
+    const first = await screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
+    fireEvent.click(within(first).getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull());
+    const second = await openCancelDialog();
+    fireEvent.change(within(second).getByLabelText("Catatan pembatalan"), { target: { value: "Baru" } });
+    await act(async () => { resolveOld(partialPo); await Promise.resolve(); });
+    expect((within(second).getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("Baru");
+    expect(within(second).getByText("Open 10 kg")).toBeDefined();
+    expect(within(second).queryByText("Dibatalkan 6 kg")).toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
 });

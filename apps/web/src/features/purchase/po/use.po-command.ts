@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
@@ -13,13 +13,12 @@ import { candidatesKeys } from "./candidates/candidates.queries";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 
-export type PurchaseOrderCancelBody = Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">>;
 export type PurchaseOrderCommand =
     | { kind: "amend"; body: Omit<RequestPurchaseOrderAmendDTO, "idempotency_key"> }
     | { kind: "approve"; body: Omit<RequestPurchaseOrderApproveDTO, "idempotency_key"> }
     | { kind: "submit"; body: Omit<RequestPurchaseOrderSubmitDTO, "idempotency_key"> }
     // A30: the cancel has no idempotency key; the version guard (BR11) makes a resend safe.
-    | { kind: "cancel"; body: PurchaseOrderCancelBody };
+    | { kind: "cancel"; body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">> };
 export type PurchaseOrderCommandTarget = { slug: string; kind: PurchaseOrderCommand["kind"] };
 export type PurchaseOrderCommandAttempt = CommandSlotAttempt<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>;
 export type PurchaseOrderCommandSlot = CommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>;
@@ -35,6 +34,15 @@ export const PO_COMMAND_POST_REPLAY_CODES: Record<PurchaseOrderCommand["kind"], 
 };
 
 export const purchaseOrderCommandIdentity = (scope: string, slug: string): string => JSON.stringify([scope, slug]);
+
+const lineQuantities = (po: ResponsePurchaseOrderDTO): string =>
+    (po.items ?? []).map((item) => `${item.slug}:${item.open_qty}:${item.cancelled_qty}`).join("|");
+
+/** F2-R1-F3: the PO that a check read differs from the one the sent body saw (a new version, or other line quantities). */
+function purchaseOrderChanged(latest: ResponsePurchaseOrderDTO, before: ResponsePurchaseOrderDTO | undefined, expectedVersion: number | undefined): boolean {
+    if (expectedVersion !== undefined && latest.version !== expectedVersion) return true;
+    return before !== undefined && (latest.version !== before.version || lineQuantities(latest) !== lineQuantities(before));
+}
 
 /** The detail page owns the slot. Each dialog claims it before its request is queued. */
 export function useActionPurchaseOrderCommand(options: {
@@ -55,10 +63,20 @@ export function useActionPurchaseOrderCommand(options: {
         void queryClient.invalidateQueries({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" });
     }, [queryClient]);
     // The one reload of the cancel after 409 (P2-R1-F5): a read that started before the write never counts as the reload.
+    // A 409 proves that the PO changed, so the other reads of it are stale too (FD05, F2-R1-F3).
     const refreshDetail = useCallback(async (): Promise<ResponsePurchaseOrderDTO> => {
         await queryClient.cancelQueries({ queryKey: purchasePoKeys.detail(options.slug), exact: true });
-        return queryClient.fetchQuery({ ...poQueries.detail(options.slug), staleTime: 0 });
-    }, [queryClient, options.slug]);
+        const latest = await queryClient.query({ ...poQueries.detail(options.slug), staleTime: 0 });
+        markOtherReadsStale();
+        return latest;
+    }, [queryClient, options.slug, markOtherReadsStale]);
+    // The reload that the last 409 started. The dialog takes it once and applies its answer (F2-R1-F1): one GET per 409.
+    const conflictRefresh = useRef<Promise<ResponsePurchaseOrderDTO> | null>(null);
+    const takeConflictRefresh = useCallback((): Promise<ResponsePurchaseOrderDTO> | null => {
+        const pending = conflictRefresh.current;
+        conflictRefresh.current = null;
+        return pending;
+    }, []);
     const outcome = useCommandOutcome<PurchaseOrderCommand, ResponsePurchaseOrderDTO, string, PurchaseOrderCommandTarget>({
         execute: (command, key, isCurrent) => {
             switch (command.kind) {
@@ -66,7 +84,11 @@ export function useActionPurchaseOrderCommand(options: {
                 case "approve": return poService.approvePurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
                 case "submit": return poService.submitPurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
                 case "cancel": return poService.cancelPurchaseOrder(options.slug, command.body, isCurrent).catch((error: unknown) => {
-                    if (error instanceof ApiClientError && error.status === 409) void refreshDetail().catch(() => undefined);
+                    if (error instanceof ApiClientError && error.status === 409) {
+                        const refresh = refreshDetail();
+                        conflictRefresh.current = refresh;
+                        void refresh.catch(() => undefined);
+                    }
                     throw error;
                 });
             }
@@ -85,9 +107,21 @@ export function useActionPurchaseOrderCommand(options: {
         (): ResponsePurchaseOrderDTO | undefined => queryClient.getQueryData<ResponsePurchaseOrderDTO>(purchasePoKeys.detail(options.slug)),
         [queryClient, options.slug],
     );
+    // "Periksa Data" of the cancel: when the check finds a changed PO, the PO list, Kandidat WO, and Forecast RM reads are stale
+    // as after a commit (F2-R1-F3).
+    const checkData = useCallback(async (): Promise<boolean> => {
+        const before = cachedDetail();
+        const expectedVersion = outcome.attempt?.payload.kind === "cancel" ? outcome.attempt.payload.body.expected_version : undefined;
+        const fresh = await outcome.checkData();
+        const latest = fresh ? cachedDetail() : undefined;
+        if (options.kind === "cancel" && latest && purchaseOrderChanged(latest, before, expectedVersion)) markOtherReadsStale();
+        return fresh;
+    }, [outcome.checkData, outcome.attempt, cachedDetail, markOtherReadsStale, options.kind]);
     return {
         ...outcome,
+        checkData,
         refreshDetail,
+        takeConflictRefresh,
         cachedDetail,
         submit: (command: PurchaseOrderCommand) => command.kind === options.kind
             ? outcome.submit(command)
