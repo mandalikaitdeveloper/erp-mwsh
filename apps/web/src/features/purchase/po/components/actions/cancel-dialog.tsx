@@ -56,12 +56,14 @@ const buildDefaults = (view: ResponsePurchaseOrderDTO, sent: ReadonlySet<string>
     })),
 });
 
-export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRefreshResult }: {
+export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRefreshResult, readFailure }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     po: ResponsePurchaseOrderDTO;
     slot?: PurchaseOrderCommandSlot;
     onRefreshResult?: (fresh: boolean) => void;
+    /** A background read of the PO failed while the dialog is open; the page keeps the dialog and gives the retry (R3-F1). */
+    readFailure?: { onRetry: () => void; retrying: boolean };
 }) {
     const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
     const slot = suppliedSlot ?? localSlot;
@@ -201,6 +203,15 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                 {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={poOutcomeDescription(cancel.reloadError, cancel.error)}
                     actionLabel="Periksa Data" onAction={() => void checkData()} disabled={cancel.isSaving} />}
                 {!uncertain && isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reloadAndAdopt()} />}
+                {/* The conflict and the uncertain notices are the dialog's own recovery messages; without one, the read failure shows here. */}
+                {readFailure && !uncertain && !isStale && (
+                    <Alert variant="destructive">
+                        <AlertDescription className="flex items-center justify-between gap-2">
+                            <span>Gagal memuat PO.</span>
+                            <Button type="button" size="sm" variant="outline" disabled={readFailure.retrying} onClick={readFailure.onRetry}>Coba lagi</Button>
+                        </AlertDescription>
+                    </Alert>
+                )}
                 <Form methods={form} onSubmit={submit} noValidate className="flex flex-col gap-4">
                     <fieldset disabled={uncertain || cancel.isSaving} className="flex min-w-0 flex-col gap-4 border-0 p-0">
                         <TextareaForm name="reason" control={form.control} label="Catatan pembatalan" placeholder="Catatan pembatalan..."

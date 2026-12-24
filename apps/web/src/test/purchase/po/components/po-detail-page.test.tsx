@@ -465,7 +465,7 @@ test.each(["first send", "resend"] as const)("a 409 on the %s with a failed relo
     detail.mockResolvedValue(cancellable);
     if (stage === "resend") cancel.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
     cancel.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
-    renderPage();
+    const { client } = renderPage();
     expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
     if (stage === "first send") {
         detail.mockResolvedValue(cancelledPo);
@@ -480,6 +480,10 @@ test.each(["first send", "resend"] as const)("a 409 on the %s with a failed relo
     }
     expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
     const dialog = screen.getByRole("dialog", { name: "Batalkan Sisa PO" });
+    // R3-F2: the notice shows while the first GET still runs. Wait until the detail query is in the error state and the button is on.
+    await waitFor(() => expect(client.getQueryState(purchasePoKeys.detail(po.slug))?.status).toBe("error"));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Muat Ulang Data" })).toHaveProperty("disabled", false));
+    expect(screen.getByRole("dialog", { name: "Batalkan Sisa PO" })).toBe(dialog);
     expect(screen.queryByText("Gagal memuat PO.")).toBeNull();
     expect(within(dialog).getByText("Open 10 kg")).toBeDefined();
     fireEvent.click(within(dialog).getByRole("button", { name: "Muat Ulang Data" }));
@@ -497,4 +501,21 @@ test("a 409 whose reload is refused (403) still leaves the dialog: the access-lo
     // The page takes the dialog away and asks for an access check instead (the attempt stays in the slot).
     expect(await screen.findByRole("button", { name: "Periksa Akses" })).toBeDefined();
     expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
+});
+
+// R3-F1 (FU04): a failed background read while the dialog has no recovery message of its own shows the failure and a retry.
+test("a failed background read with the cancel dialog open shows the load failure in the dialog, and Coba lagi clears it", async () => {
+    detail.mockResolvedValue(cancellable);
+    const { client } = renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    const dialog = await openCancelDialog();
+    expect(within(dialog).queryByText("Gagal memuat PO.")).toBeNull();
+    detail.mockRejectedValueOnce(new Error("500"));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    expect(await within(dialog).findByText("Gagal memuat PO.")).toBeDefined();
+    expect(within(dialog).getByText("Open 10 kg")).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "Batalkan Sisa PO" })).toBe(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Coba lagi" }));
+    await waitFor(() => expect(within(dialog).queryByText("Gagal memuat PO.")).toBeNull());
+    expect(within(dialog).getByText("Open 10 kg")).toBeDefined();
 });

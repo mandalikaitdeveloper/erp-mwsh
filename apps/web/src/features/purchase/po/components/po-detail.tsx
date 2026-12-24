@@ -45,7 +45,9 @@ import type { PurchaseOrderPaymentResponseDTO, PurchaseOrderPaymentTermResponseD
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { PurchaseOrderCommand, PurchaseOrderCommandSlot, PurchaseOrderCommandTarget } from "../use.po-command";
 
-type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void };
+type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void;
+  /** Set by the page while a background read of the PO failed (not a refused read): the cancel dialog shows it with a retry (R3-F1). */
+  readFailure?: { onRetry: () => void; retrying: boolean } };
 
 /** Starts the PO print in the click task; a print that cannot start shows its message inline (AC47). */
 function printDocument(po: ResponsePurchaseOrderDTO, setPrintError: (message: string | null) => void): void {
@@ -105,7 +107,7 @@ const WIZARD_STEP_OF_SECTION: Record<"general" | "items", "supplier" | "material
 
 type EditorChange = NonNullable<CommandProps["onEditorChange"]>;
 
-function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult }: { po: ResponsePurchaseOrderDTO; onEditorChange: EditorChange } & Required<Pick<CommandProps, "slot">> & CommandProps) {
+function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult, readFailure }: { po: ResponsePurchaseOrderDTO; onEditorChange: EditorChange } & Required<Pick<CommandProps, "slot">> & CommandProps) {
   const navigate = useNavigate();
   const [requestCorrectionOpen, setRequestCorrectionOpen] = useState(false);
   const activeEditor = editor ?? null;
@@ -329,7 +331,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         po={po}
       />
       {activeEditor === "amend" && <AmendDrawer open onOpenChange={(open) => open ? setEditor("amend") : closeEditor("amend")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
-      {activeEditor === "cancel" && <CancelDialog open onOpenChange={(open) => open ? setEditor("cancel") : closeEditor("cancel")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
+      {activeEditor === "cancel" && <CancelDialog open onOpenChange={(open) => open ? setEditor("cancel") : closeEditor("cancel")} po={po} slot={slot} onRefreshResult={onRefreshResult} readFailure={readFailure} />}
       <RecordPaymentDialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen} po={po} onRefreshResult={onRefreshResult} onRecorded={() => setPaymentSaved(true)} />
       {cancelPaymentTarget && <CancelPaymentDialog open onOpenChange={(open) => { if (!open) setCancelPaymentTarget(null); }} po={po} payment={cancelPaymentTarget} onRefreshResult={onRefreshResult} />}
       {documentTarget && <TermDocumentUploadDialog open onOpenChange={(open) => { if (!open) setDocumentTarget(null); }} poSlug={po.slug} term={documentTarget} index={(po.payment_terms ?? []).findIndex((row) => row.slug === documentTarget.slug)} />}
@@ -349,7 +351,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   );
 }
 
-export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorChange, onRefreshResult }: { po: ResponsePurchaseOrderDTO } & CommandProps) {
+export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorChange, onRefreshResult, readFailure }: { po: ResponsePurchaseOrderDTO } & CommandProps) {
   usePageTitle("Pesanan Pembelian (PO)");
   const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
   const slot = suppliedSlot ?? localSlot;
@@ -360,5 +362,5 @@ export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorCh
   // AC34: the cancel dialog keeps the active detail while it is open, also when the reloaded PO is CANCELLED.
   return po.status === "CANCELLED" && slot.attempt === null && activeEditor !== "cancel"
     ? <PurchaseOrderCancelledSummary po={po} />
-    : <PurchaseOrderActiveDetail po={po} slot={slot} editor={activeEditor} onEditorChange={changeEditor} onRefreshResult={onRefreshResult} />;
+    : <PurchaseOrderActiveDetail po={po} slot={slot} editor={activeEditor} onEditorChange={changeEditor} onRefreshResult={onRefreshResult} readFailure={readFailure} />;
 }
