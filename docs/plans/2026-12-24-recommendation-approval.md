@@ -752,6 +752,7 @@ and no later `APPROVED` row blocks T23.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T24 | claude:sonnet-5-5 (Orca worker ctx_7dbc5773b071) | `635ad3cbfe` → `287a47a4b9` | T24 Verification (four test folders); API typecheck; orchestrator `check:conventions` | 0 / 0 / 0 | RED for AC23b, the group re-read 409, AC20b–AC20d, the unit identity rows; the held-lock tests and the Prodev correction race passed before the change (be-basis gave the behavior; kept as regression tests); 1248 pass; the Prodev below-allocated guard is a local copy (edge E1), be-core segment +1; open for the CODE review (T34): AC20d is tested for the General save only; conventions 0 error (orchestrator run) |
 
 ### Ledger — be-approve
 
