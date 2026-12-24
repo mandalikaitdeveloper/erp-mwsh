@@ -669,6 +669,7 @@ this table and the review tables; each track appends only to its own table.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T17 | claude:opus-5-5 (Orca worker ctx_aa37ac3356fe, stopped at the usage limit), finished by claude:sonnet-5-5 (ctx_a86f2e0ed362) | `fb904f107c` → `ec28091b4f`, `5fd334e4f6` | web `test:logic` (78 files, 854 tests); web `test:ui` (72 files, 934 tests); web typecheck; web gate | 0 / 0 / 0 / 0 | M17-1…M17-4 red by the first worker; the resume worker restored a left-over M17-4 mutant in the tree (never committed: the committed bucket sum adds cents, `cancel-dialog.schema.ts` `sumQuantities`) and ran M17-5…M17-14, each red then green; orchestrator rerun `test:logic src/test/purchase` 93 files, 1283 pass; no report file (the resume worker reported in the message only) |
 
 ### Ledger integration
 
