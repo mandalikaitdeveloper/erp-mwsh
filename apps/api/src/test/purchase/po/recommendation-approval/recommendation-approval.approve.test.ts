@@ -1,5 +1,4 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { Prisma } from "@prisma/client";
 import type { RecommendationApproveEntryDTO } from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
 import { addToPoDefaultDate } from "@erp/shared/purchase/po/po-date-rule";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
@@ -9,40 +8,30 @@ import {
 } from "../../../../modules/application/purchase/po/recommendation-approval/recommendation-approval.service.js";
 import { RECOMMENDATION_SYSTEM_ACTOR } from "../../../../modules/application/purchase/po/recommendation-approval/recommendation-approval.write.shared.js";
 import { loadUnitContent, type SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
-import { computeRecommendationState, lockUnits, unitsOfWorkOrders } from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
+import { computeRecommendationState } from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { lockRecommendationActionUnits } from "../../../../modules/application/forecast/internal/sign-off/recommendation-unit-lock.shared.js";
 import { cleanupRecommendationStages, deleteSignOffRows, setRecommendationStage, unitShape } from "../../../fixtures/recommendation-units.js";
 import { statementsOf } from "../../../fixtures/statements.js";
-import { createItemRm, createWorkOrder } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { createWorkOrder } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import {
     cleanupRecommendationFlow, createFlowWorkOrder, discontinueUnit, insertSignOffRow, periodOf,
 } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import {
-    SUPPLIER_PREFIX, cleanupPurchaseProdev, createCandidateItem, createOpenProjection, createPoLine, createProdevWo, createSupplier,
+    cleanupPurchaseProdev, createCandidateItem, createOpenProjection, createPoLine, createProdevWo, createSupplier,
 } from "../candidates/prodev-source.fixture.js";
 import { approvePurchaseOrderData, submitCompleteDraft } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { LAUNCH } from "../../../prodev/prodev.seed.js";
+import {
+    addItem, cleanupDecidedPos, createSnapshot, draftPosOf, groupUnitOf, holdRows, holdUnit, only, refOf, signedEntry, sleep, waitingUnit, waitUntilBlocked,
+    type ItemSpec,
+} from "./recommendation-approval.fixtures.js";
 
 // T36 (be-approve): the writes of the approve (flow.md → Approve algorithm, steps 3 to 6). The tests call the service
 // `approveRecommendation`; the route and the key, stage, id, and fingerprint checks come in T37, so every unit here passes
 // them. A Discontinue unit is one unit per month, so each file keeps its own years (2071 here, far from the other files).
 const YEAR = 2071;
 const ACTOR = { id: "wosg-approve-actor", email: "manager.sc@wosg.test" };
-
-/** The rows that a submit and an approve add to a Draft PO of the approve (the Purchase clause of AC37). */
-const cleanupDecidedPos = async () => {
-    const mine = { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } };
-    const pos = await prisma.purchaseOrder.findMany({ where: mine, select: { id: true } });
-    if (pos.length === 0) return;
-    const poIds = pos.map((po) => po.id);
-    await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
-    await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
-    await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
-    await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
-    await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
-    // The allocations go with the stage and approve rows; the lines and the number rows go with `cleanupPurchaseProdev`.
-};
 
 const cleanup = async () => {
     // The rows of the approve first: an APPROVER row restricts the MAKER row of the stage fixture, and its allocations and events restrict it.
@@ -59,64 +48,8 @@ const cleanup = async () => {
 beforeEach(cleanup);
 afterAll(cleanup);
 
-const refOf = (unit: SignOffUnit) => {
-    if (unit.scope === "RM_GROUP") return { kind: "RM_GROUP" as const, key: unit.group, month: unit.month, year: unit.year };
-    if (unit.scope === "PRODEV") return { kind: "PRODEV" as const, key: unit.projectionId, month: unit.month, year: unit.year };
-    return { kind: "DISCONTINUE" as const, key: "DISCONTINUE", month: unit.month, year: unit.year };
-};
-
-type ItemSpec = {
-    suffix: string; quantity: number; supplierId?: number; currency?: "IDR" | "USD"; price?: number; minBuy?: number;
-    priority?: "PRIORITY" | "NON_PRIORITY"; source?: "GENERAL" | "DISCONTINUE";
-};
-
-/** An item with a preferred supplier link and its WO in the period of the unit. A General WO joins the group unit of its item. */
-async function addItem(unit: SignOffUnit, spec: ItemSpec) {
-    const item = await createItemRm(spec.suffix, "NONE");
-    if (spec.supplierId !== undefined) {
-        await prisma.itemSupplier.create({
-            data: {
-                item_id: item.id, supplier_id: spec.supplierId, unit_price: spec.price ?? 10, currency: spec.currency ?? "IDR",
-                min_buy: spec.minBuy === undefined ? null : new Prisma.Decimal(spec.minBuy), is_preferred: true,
-            },
-        });
-    }
-    const workOrder = await createWorkOrder(item.id, spec.quantity, { source: spec.source ?? (unit.scope === "DISCONTINUE" ? "DISCONTINUE" : "GENERAL"), period: periodOf(unit) });
-    if (spec.priority) await prisma.rMWorkOrder.update({ where: { id: workOrder.id }, data: { priority: spec.priority } });
-    return { item, workOrder };
-}
-
-/** The unit that holds a General WO now (its planning group), for a test that needs an RM_GROUP unit. */
-async function groupUnitOf(workOrder: { id: number; item_id: string | null; month: number; year: number }): Promise<SignOffUnit> {
-    const [unit] = await unitsOfWorkOrders(prisma, [{ id: workOrder.id, rm_id: null, item_id: workOrder.item_id, month: workOrder.month, year: workOrder.year, source: "GENERAL", prodev_projection_id: null }]);
-    return unit as SignOffUnit;
-}
-
-/** The SIGNED entry that the screen sends for a unit in WAITING_APPROVAL. */
-async function signedEntry(unit: SignOffUnit): Promise<{ entry: RecommendationApproveEntryDTO; makerId: string; fingerprint: string }> {
-    const { maker } = await setRecommendationStage(unit, "WAITING_APPROVAL");
-    const fingerprint = (await loadUnitContent(prisma, unit)).fingerprint;
-    return { entry: { mode: "SIGNED", unit: refOf(unit), fingerprint, maker_sign_off_id: maker!.id }, makerId: maker!.id, fingerprint };
-}
-
-/** A WAITING_APPROVAL Discontinue unit with its items. */
-async function waitingUnit(unit: SignOffUnit, specs: ItemSpec[]) {
-    const items = [];
-    for (const spec of specs) items.push(await addItem(unit, spec));
-    return { items, ...(await signedEntry(unit)) };
-}
-
 const approve = (entries: RecommendationApproveEntryDTO[], grouping?: "MERGE" | "SEPARATE") =>
     approveRecommendation({ entries, ...(grouping ? { grouping } : {}), actor: ACTOR });
-
-const createSnapshot = (usd = 16000, fetchedAt = new Date()) =>
-    prisma.exchangeRateHistory.create({ data: { usd_sell: usd, cny_sell: 2200, eur_sell: 17500, jpy_sell: 100, fetched_at: fetchedAt } });
-
-const draftPosOf = (supplierId: number) => prisma.purchaseOrder.findMany({
-    where: { supplier_id: supplierId },
-    include: { items: { include: { allocations: true } } },
-    orderBy: { created_at: "asc" },
-});
 
 /** Every row the approve can write, as counts. A skipped unit leaves them as they were. */
 const writtenRows = async (supplierIds: number[]) => ({
@@ -127,11 +60,6 @@ const writtenRows = async (supplierIds: number[]) => ({
     allocations: await prisma.pOWorkOrderAllocation.count({ where: { recommendation_sign_off_id: { not: null } } }),
     events: await prisma.recommendationUnitEvent.count({ where: { actor_email: ACTOR.email } }),
 });
-
-const only = <T>(rows: readonly T[]): T => {
-    expect(rows).toHaveLength(1);
-    return rows[0] as T;
-};
 
 describe("approve writes (flow.md → Approve algorithm, step 6)", () => {
     test("AC7, AC7b, AB-link: Given a unit with 5 WOs above 0 and one of 0, then the 5 are APPROVED with the level-2 snapshot, the 0 stays DRAFT with no change row, and each APPROVED change row holds the unit identity", async () => {
@@ -629,40 +557,3 @@ describe("D09: the statement count does not depend on the number of rows", () =>
         expect(largeCount).toBe(smallCount);
     });
 });
-
-// --- Helpers for the two-connection tests ---
-
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
-
-/** A second transaction that holds `take` and then `change` on release: the other connection of a held-lock test. */
-async function holdRows(
-    take: (tx: Prisma.TransactionClient) => Promise<unknown>,
-    change: (tx: Prisma.TransactionClient) => Promise<unknown>,
-) {
-    let release!: () => void;
-    let ready!: () => void;
-    const gate = new Promise<void>((resolve) => { release = resolve; });
-    const locked = new Promise<void>((resolve) => { ready = resolve; });
-    const done = prisma.$transaction(async (tx) => {
-        await take(tx);
-        ready();
-        await gate;
-        await change(tx);
-    }, { timeout: 30_000, maxWait: 10_000 });
-    await locked;
-    return { release, done };
-}
-
-const holdUnit = (unit: SignOffUnit, change: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
-    holdRows((tx) => lockUnits(tx, [unit], "EXCLUSIVE"), change);
-
-/** Waits until a backend of this database waits for a lock: the approve has reached the lock of the other connection. */
-async function waitUntilBlocked(): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-        const [row] = await prisma.$queryRaw<Array<{ count: bigint }>>`
-            SELECT count(*) AS count FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`;
-        if (row && row.count > 0n) return;
-        await sleep(50);
-    }
-    throw new Error("The approve never waited for a lock");
-}

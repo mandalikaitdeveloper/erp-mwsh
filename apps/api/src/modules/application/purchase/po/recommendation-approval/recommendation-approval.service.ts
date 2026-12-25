@@ -2,15 +2,18 @@ import type { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import {
     ResponseRecommendationApprovePreviewSchema,
+    ResponseRecommendationApproveSchema,
     type RecommendationApproveGroupingDTO,
+    type RequestRecommendationApproveDTO,
     type RequestRecommendationApprovePreviewDTO,
     type ResponseRecommendationApproveDTO,
     type ResponseRecommendationApprovePreviewDTO,
 } from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
 import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { ConflictError } from "../../../../../lib/errors.js";
+import { AppError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import { chunk } from "../../../../../lib/utils/chunk.js";
+import { actionRequestKey, runRecommendationAction } from "../../../forecast/internal/sign-off/recommendation-action-request.shared.js";
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import {
@@ -308,4 +311,66 @@ export const approveRecommendation = async (input: ApproveInput): Promise<Approv
         await endStaleEmptyConfirmations(tx, units, input.actor.email);
         return approveInTransaction(tx, input);
     }, ACTION_TRANSACTION);
+};
+
+/** The error of a refused single unit (api.md → Single-unit rule). `ALREADY_APPROVED` is a 200 result and never reaches this function. */
+const refusalOf = (row: ApproveResultRow): AppError | null => {
+    if (row.result !== "SKIPPED") return null;
+    const code = RECOMMENDATION_APPROVAL_ERROR_CODE;
+    switch (row.cause) {
+        case "LEGACY": return new ConflictError("Unit masih memakai alur lama dan tidak dapat disetujui di sini", code.RECOMMENDATION_LEGACY_UNIT);
+        case "WRONG_STAGE": return new ConflictError("Tahap unit tidak sesuai untuk persetujuan", code.RECOMMENDATION_WRONG_STAGE, { current_stage: row.current_stage });
+        case "SIGN_OFF_STALE": return new ConflictError("Isi unit atau tanda tangan PPIC sudah berubah. Muat ulang lalu coba lagi", "SIGN_OFF_STALE");
+        case "RM_PERIOD_FINALIZED": return new ConflictError("Periode sudah di-finalize, buka dulu sebelum menyetujui", "RM_PERIOD_FINALIZED");
+        case "SUPPLIER_CHANGED": return new ConflictError("Supplier utama item berubah saat diproses. Coba lagi", code.RECOMMENDATION_SUPPLIER_CHANGED);
+        case "SUPPLIER_MISSING": return new ValidationError("Ada item tanpa satu supplier utama yang aktif", { rows: row.rows ?? [] }, 422, code.RECOMMENDATION_SUPPLIER_MISSING);
+        case "RATE_MISSING": return new ValidationError("Kurs belum tersedia untuk supplier non-IDR", { rows: row.rows ?? [] }, 422, code.RECOMMENDATION_RATE_MISSING);
+        case "NOT_EMPTY": return new ValidationError("Unit masih punya Work Order di atas 0", undefined, 422, code.RECOMMENDATION_NOT_EMPTY);
+        default: throw new Error(`The approve cannot skip a unit with the cause ${row.cause}`);
+    }
+};
+
+const StoredApproveOutcomeSchema = ResponseRecommendationApproveSchema.omit({ replayed: true });
+
+/**
+ * The request key of an approve: the body in a canonical form, so the same request always has the same hash (units sorted,
+ * ids in lower case, `grouping` or null). The idempotency key is lower-cased by `actionRequestKey` (L469).
+ */
+const approveCanonicalRequest = (body: RequestRecommendationApproveDTO) => ({
+    grouping: body.grouping ?? null,
+    units: body.units
+        .map((entry) => ({
+            unit: unitKeyOf(toSignOffUnit(entry.unit)),
+            mode: entry.mode,
+            fingerprint: entry.fingerprint,
+            id: (entry.mode === "SIGNED" ? entry.maker_sign_off_id : entry.lifecycle_id)?.toLowerCase() ?? null,
+        }))
+        .sort((left, right) => left.unit.localeCompare(right.unit)),
+});
+
+export type ApproveRequestInput = { body: RequestRecommendationApproveDTO; actor: ApproveActor };
+
+/**
+ * `POST approve` (flow.md → Replay and idempotency, checks 1 to 7; Approve algorithm). `runRecommendationAction` runs the key
+ * lookup (checks 1 and 2), the first locks, the key lookup again, and the 2000-WO bound on the locked data (checks 3 and 4),
+ * the recovery of stale empty confirmations, and then `approveInTransaction` (checks 5 to 7 and the writes). The first result
+ * is stored in the same transaction. A request of one refused unit answers the error of its cause inside the transaction, so
+ * nothing is written and no key row is stored (the retry with the same key runs again).
+ */
+export const approveRecommendationRequest = async ({ body, actor }: ApproveRequestInput): Promise<ResponseRecommendationApproveDTO> => {
+    const units = body.units.map((entry) => toSignOffUnit(entry.unit));
+    const { result, replayed } = await runRecommendationAction<ApproveOutcome>(prisma, {
+        request: actionRequestKey({ action: "approve", actorId: actor.id, idempotencyKey: body.idempotency_key, canonicalRequest: approveCanonicalRequest(body) }),
+        lock: { units, supplierCategory: true, actorEmail: actor.email },
+        parse: (stored) => StoredApproveOutcomeSchema.parse(stored),
+        assertBound: async (tx) => assertBatchWorkOrderBound(body.units, await computeRecommendationStates(tx, units)),
+        run: async (tx) => {
+            const outcome = await approveInTransaction(tx, { entries: body.units, ...(body.grouping ? { grouping: body.grouping } : {}), actor });
+            const [single] = outcome.results;
+            const refusal = body.units.length === 1 && single ? refusalOf(single) : null;
+            if (refusal) throw refusal;
+            return outcome;
+        },
+    });
+    return { ...result, replayed };
 };
