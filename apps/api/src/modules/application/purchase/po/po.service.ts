@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { createItemsAndAllocationsBatch, createItemsAndAllocationsForPos, type ValidatedDraftAllocation } from "../internal/purchase-order-lines.shared.js";
 import type { PaginatedResponse, RequestUser } from "../../../../types/index.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ALLOCATION_GATE, assertLockedWorkOrderUnits, lockUnitsOfWorkOrderIds, stageMessages, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { assertLegacyUnitsOpen } from "../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
 import { assertUnitStage, findLegacyWorkOrderIds, type WorkOrderRef } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
@@ -1449,6 +1450,8 @@ export type ActivePoForRm = { slug: string; po_number: string | null; status: Pu
  * (`lockDraftResources`), so two buyers of the same item queue and the second sees the first line (AC30).
  * The lock is taken again here for the amend caller; a row lock held by the same transaction is free.
  * Lines of one item in two units of one PO are allowed (BR7); the PO being saved is excluded by `excludePoId`.
+ * BR26 (Recommendation approval): the caller passes only the items of lines with no Recommendation allocation, and the search
+ * ignores PO lines that hold one.
  */
 export async function assertNoActivePoLineForItem(
     tx: Prisma.TransactionClient,
@@ -1472,6 +1475,8 @@ export async function assertNoActivePoLineForItem(
     const existing = await tx.purchaseOrderItem.findFirst({
         where: {
             item_id: { in: ids },
+            // BR26: a line that holds a Recommendation allocation is outside this rule, also as the other PO of the search.
+            allocations: { none: { recommendation_sign_off_id: { not: null } } },
             po: {
                 status: { in: [...RESERVING_PO_STATUSES] },
                 source: { not: "MANUAL" },
@@ -1534,12 +1539,68 @@ const requestAllocations = (body: DraftBody): GateAllocation[] => body.items.fla
     item_id: item.item_id, unit_id: item.unit_id, work_order_id: allocation.work_order_id, allocated_qty: new Prisma.Decimal(allocation.allocated_qty),
 })));
 
+/** A stored allocation with its two Recommendation columns (both null for an ordinary allocation, data.md → Data rules). */
+type StoredAllocation = GateAllocation & { recommendation_sign_off_id: string | null; work_order_priority: RMWorkOrderPriority | null };
+
 /** The stored allocations of a draft. Read after the PO row lock, so no other draft write changes them. */
-const readStoredAllocations = async (tx: Prisma.TransactionClient, poId: string): Promise<GateAllocation[]> =>
+const readStoredAllocations = async (tx: Prisma.TransactionClient, poId: string): Promise<StoredAllocation[]> =>
     (await tx.pOWorkOrderAllocation.findMany({
         where: { po_item: { po_id: poId } },
-        select: { work_order_id: true, allocated_qty: true, po_item: { select: { item_id: true, unit_id: true } } },
-    })).map((row) => ({ item_id: row.po_item.item_id, unit_id: row.po_item.unit_id, work_order_id: row.work_order_id, allocated_qty: row.allocated_qty }));
+        select: { work_order_id: true, allocated_qty: true, recommendation_sign_off_id: true, work_order_priority: true, po_item: { select: { item_id: true, unit_id: true } } },
+    })).map((row) => ({
+        item_id: row.po_item.item_id, unit_id: row.po_item.unit_id, work_order_id: row.work_order_id, allocated_qty: row.allocated_qty,
+        recommendation_sign_off_id: row.recommendation_sign_off_id, work_order_priority: row.work_order_priority,
+    }));
+
+const allocationLineKey = (row: { item_id: string | null; unit_id: number | null; work_order_id: number }): string => `${row.item_id}:${row.unit_id}:${row.work_order_id}`;
+
+/**
+ * BR28, A16, A18: a Draft PO that holds a Recommendation allocation changes its allocations only by keeping them. Purchase drops
+ * or lowers none of them (the delete with a reason releases them, BR17). A Recommendation line holds one allocation, and no
+ * line of the draft, new or old, gets a new or a raised allocation of another WO, also a legacy WO. A line with a manual
+ * quantity and no allocation stays allowed. It runs after the allocation gate, so a new or raised allocation of a new-flow WO
+ * answers 409 RECOMMENDATION_FLOW_UNIT first. A draft with no Recommendation allocation is not touched.
+ */
+const assertRecommendationAllocationsKept = (stored: readonly StoredAllocation[], requested: readonly GateAllocation[]): void => {
+    if (!stored.some((row) => row.recommendation_sign_off_id !== null)) return;
+    const locked = (): ConflictError => new ConflictError("Alokasi Rekomendasi pada draft PO tidak dapat diubah. Hapus draft dengan catatan untuk melepasnya", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_ALLOCATION_LOCKED);
+    const storedByKey = new Map(stored.map((row) => [allocationLineKey(row), row.allocated_qty]));
+    const requestedByKey = new Map<string, Prisma.Decimal>();
+    for (const row of requested) requestedByKey.set(allocationLineKey(row), (requestedByKey.get(allocationLineKey(row)) ?? new Prisma.Decimal(0)).plus(row.allocated_qty));
+    for (const row of stored) {
+        if (row.recommendation_sign_off_id === null) continue;
+        const next = requestedByKey.get(allocationLineKey(row));
+        if (next === undefined || next.lessThan(row.allocated_qty)) throw locked();
+    }
+    for (const [key, quantity] of requestedByKey) {
+        const kept = storedByKey.get(key);
+        if (kept === undefined || quantity.greaterThan(kept)) throw locked();
+    }
+};
+
+/**
+ * BR12, BR28: a kept Recommendation allocation keeps its APPROVER row and its Priority snapshot through the replace. The replace
+ * writes every allocation again, so each validated allocation of a kept line and WO takes both columns of the stored one.
+ */
+const withRecommendationColumns = <Line extends { item: { id: string }; unit: { id: number }; allocations: ValidatedDraftAllocation[] }>(
+    lines: readonly Line[],
+    stored: readonly StoredAllocation[],
+): Line[] => {
+    const columnsByKey = new Map(stored.flatMap((row) => (row.recommendation_sign_off_id !== null && row.work_order_priority !== null
+        ? [[allocationLineKey(row), { recommendation_sign_off_id: row.recommendation_sign_off_id, work_order_priority: row.work_order_priority }] as const]
+        : [])));
+    return lines.map((line) => ({
+        ...line,
+        allocations: line.allocations.map((allocation) => {
+            const columns = columnsByKey.get(allocationLineKey({ item_id: line.item.id, unit_id: line.unit.id, work_order_id: allocation.work_order_id }));
+            return columns ? { ...allocation, ...columns } : allocation;
+        }),
+    }));
+};
+
+/** The lines of the request that hold no Recommendation allocation: the only lines that BR11 checks (BR26). */
+const linesOutsideRecommendation = <Line extends { allocations: ReadonlyArray<{ recommendation_sign_off_id?: string | undefined }> }>(lines: readonly Line[]): Line[] =>
+    lines.filter((line) => line.allocations.every((allocation) => allocation.recommendation_sign_off_id === undefined));
 
 const sumByWorkOrder = (rows: readonly GateAllocation[]): Map<number, Prisma.Decimal> => {
     const totals = new Map<number, Prisma.Decimal>();
@@ -2135,6 +2196,10 @@ export const replaceDraft = async (
             }
             // The gate input: the stored allocations of the draft, read after the PO row lock (kept versus new, PI1).
             const storedAllocations = await readStoredAllocations(tx, po.id);
+            // The second read, under the unit locks (flow.md → Lock order, S2-F16): an allocation of a WO outside the locked units
+            // joined the draft after the first read. Its unit is not locked, so the transaction ends and the client loads the draft again.
+            const lockedWorkOrderIds = new Set((lockedUnits?.refs ?? []).flatMap((ref) => (ref.id === undefined ? [] : [ref.id])));
+            if (storedAllocations.some((allocation) => !lockedWorkOrderIds.has(allocation.work_order_id))) stalePurchaseOrder();
 
             const existingItems = await tx.purchaseOrderItem.findMany({
                 where: { po_id: po.id },
@@ -2165,6 +2230,8 @@ export const replaceDraft = async (
             // The hook first made a merge hold a higher WO before the lower ones (CODE be-s2 F1, D14).
             const lockedWorkOrders = await lockAllocatedWorkOrders(tx, po.id, requestWorkOrderIds(body.items));
             await assertAllocationStage(tx, lockedUnits, { request: requestAllocations(body), stored: storedAllocations }, body.items, { itemsById, lockedRows: lockedWorkOrders });
+            // BR28: after the gate, so a new-flow WO answers FLOW_UNIT first; before the date and quantity rules.
+            assertRecommendationAllocationsKept(storedAllocations, requestAllocations(body));
             await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             const poCurrency = body.currency ?? lockedSupplier.currency;
@@ -2176,10 +2243,14 @@ export const replaceDraft = async (
             assertPurchaseExchangeRate(exchangeRate);
 
             const workOrderInfos = await collectWorkOrders(tx, lockedWorkOrders, body.items);
-            const validated = await validateDraftItems(
-                body,
-                { itemsById, itemSuppliersByItemId, unitNamesById, keptRatios },
-                workOrderInfos,
+            // BR12, BR28: a kept Recommendation allocation keeps its APPROVER row and its Priority snapshot.
+            const validated = withRecommendationColumns(
+                validateDraftItems(
+                    body,
+                    { itemsById, itemSuppliersByItemId, unitNamesById, keptRatios },
+                    workOrderInfos,
+                ),
+                storedAllocations,
             );
             const source = derivePurchaseOrderSource(
                 validated.map((item) => ({
@@ -2198,9 +2269,10 @@ export const replaceDraft = async (
                 body.po_date,
             );
             if (source !== "MANUAL") {
+                // BR26: the lines that hold a Recommendation allocation are outside the one-active-PO rule.
                 await assertNoActivePoLineForItem(
                     tx,
-                    validated.map((item) => item.item.id),
+                    linesOutsideRecommendation(validated).map((item) => item.item.id),
                     body.po_date,
                     po.id,
                 );

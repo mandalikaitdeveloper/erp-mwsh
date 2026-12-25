@@ -172,8 +172,13 @@ export const amendPurchaseOrder = async (
             assertPurchaseOrderDateAllowed(woMonths, nextPoDate);
             if (purchasePeriodKey(nextPoDate) !== purchasePeriodKey(po.po_date) && po.source !== "MANUAL") {
                 // BR11 (AC11): a moved free PO still passes the one-active-PO rule of the new month, per item.
+                // BR26: a line that holds a Recommendation allocation is outside this rule, so only the other lines are checked.
+                const recommendationLineIds = new Set((await tx.pOWorkOrderAllocation.findMany({
+                    where: { po_item: { po_id: po.id }, recommendation_sign_off_id: { not: null } },
+                    select: { po_item_id: true },
+                })).map((row) => row.po_item_id));
                 try {
-                    await assertNoActivePoLineForItem(tx, items.flatMap((item) => item.item_id === null ? [] : [item.item_id]), nextPoDate, po.id);
+                    await assertNoActivePoLineForItem(tx, items.flatMap((item) => item.item_id === null || recommendationLineIds.has(item.id) ? [] : [item.item_id]), nextPoDate, po.id);
                 } catch (error) {
                     if (error instanceof ValidationError) {
                         throw new ValidationError(error.message, [{ path: ["po_date"], message: error.message }]);
