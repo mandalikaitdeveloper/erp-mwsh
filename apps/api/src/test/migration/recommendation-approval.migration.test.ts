@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -882,6 +882,9 @@ describe("recommendation:legacy-backfill", () => {
             // An APPROVED General WO without a PO. Its item went to Trash after the approval: the item Trash guard does not read WOs.
             workOrderId = await generalWorkOrder(schema.client, item, 3, 2027, { status: "APPROVED", approved_at: new Date() });
             await schema.client.query(`UPDATE items SET deleted_at = now() WHERE id = $1`, [item]);
+            // L2-R2-F4: a second General WO, APPROVED, with an active item. Its unit (FP_IMPORT April 2027) is a unit that the script
+            // does insert, so a rollback of the run has something to roll back. It must be absent after the blocked run.
+            await generalWorkOrder(schema.client, items.imported, 4, 2027, { status: "APPROVED", approved_at: new Date() });
             blocked = await runScript(schema.url);
             afterBlocked = { units: await legacyLabels(schema.client), releasedAt: await approvalReleasedAt(schema.client) };
             // The operator restores the item, then runs the script again.
@@ -899,16 +902,63 @@ describe("recommendation:legacy-backfill", () => {
             expect(blocked.stdout).not.toContain("released at");
         });
 
-        test("the gap rolls back the whole run: no membership row and no release time", () => {
+        test("the gap rolls back the whole run: the unit that the script inserted is gone, and there is no release time", () => {
             expect(afterBlocked).toEqual({ units: [], releasedAt: null });
         });
+
 
         test("after the item is restored, the next run stores the unit and the release time together", () => {
             expect(settled.stderr).toBe("");
             expect(settled.exitCode).toBe(0);
-            expect(afterSettled.units).toEqual(["RM_GROUP:FFO:2027-03"]);
+            expect(afterSettled.units).toEqual(["RM_GROUP:FFO:2027-03", "RM_GROUP:FP_IMPORT:2027-04"]);
             expect(afterSettled.releasedAt).not.toBeNull();
         });
+    });
+
+    describe("the completeness check sends no parameter per WO (L2-R2-F1)", () => {
+        let schema: Schema;
+        let db: PrismaClient;
+        const MONTHS = 36;
+
+        beforeAll(async () => {
+            schema = await openSchema("t49width", "AB");
+            await schema.client.query("SET session_replication_role = replica");
+            const items = await seedItems(schema.client);
+            // One APPROVED General WO per month of three years: 36 WOs, 36 units.
+            for (let index = 0; index < MONTHS; index += 1) {
+                await generalWorkOrder(schema.client, items.ffo, (index % 12) + 1, 2027 + Math.floor(index / 12), { status: "APPROVED", approved_at: new Date() });
+            }
+            db = prismaOn(schema.url);
+        }, SLOW);
+        afterAll(async () => {
+            await db.$disconnect();
+            await schema.drop();
+        }, SLOW);
+
+        test("the reads of the legacy unit table carry a constant number of bind parameters, whatever the number of WOs", async () => {
+            const spy = spyOn(Client.prototype, "query");
+            spy.mockClear();
+            let run: Awaited<ReturnType<typeof runLegacyBackfill>>;
+            let calls: unknown[][];
+            try {
+                run = await runLegacyBackfill(db);
+                // Read the calls before the restore: a restore clears them.
+                calls = spy.mock.calls.map((call) => [...call]);
+            } finally {
+                spy.mockRestore();
+            }
+            const reads = calls.flatMap(([query]) => {
+                const config: unknown = query;
+                if (typeof config !== "object" || config === null || !("text" in config) || typeof config.text !== "string") return [];
+                const values = "values" in config && Array.isArray(config.values) ? config.values.length : 0;
+                return /^\s*SELECT[\s\S]*"recommendation_legacy_units"/i.test(config.text) ? [values] : [];
+            });
+
+            expect(run.inserted_units).toBe(MONTHS);
+            expect(reads.length).toBeGreaterThan(0);
+            // A constant: the ORM adds one OFFSET parameter. Before the fix the read had four parameters per WO (144 here).
+            expect(Math.max(...reads)).toBeLessThanOrEqual(2);
+        }, SLOW);
     });
 
     describe("the release transaction (R17, PV4)", () => {

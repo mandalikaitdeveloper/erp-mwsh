@@ -15,6 +15,10 @@ import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitCompleteDraft, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
+
+// L1-R2-F1 (N9): a new "Tambah ke PO" request answers 503 before the release, so these tests run in the released state.
+useApprovalRelease();
 
 // T9: the detail read path of the new response fields (N3): item_extras with wo_open_qty (AC28, D09),
 // completeness_missing, amend_choice_changes (AC34), manual_reason kept by the candidate rebuild

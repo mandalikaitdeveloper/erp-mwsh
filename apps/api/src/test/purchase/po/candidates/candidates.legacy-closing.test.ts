@@ -12,6 +12,7 @@ import {
 } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { detailForWrite, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { hashRequest } from "../../../../lib/idempotency.js";
 import { holdLock, waitForLockWaiters } from "../../../fixtures/race.js";
 import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
@@ -382,6 +383,7 @@ describe("correction save and delete: the closure guard (BR21, BR27)", () => {
 });
 
 describe("add-to-draft: the closure guard through the allocation gate seam, and the replay (BR27, S11, PX3)", () => {
+  useApprovalRelease();
   const supplierOf = async (itemId: string) =>
     (await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: itemId, is_preferred: true }, select: { supplier: { select: { slug: true } } } })).supplier.slug;
   const addBody = (wo: { id: number; version: number }, period: Period, supplierSlug: string, qty: number, idempotencyKey = randomUUID()) => ({
@@ -492,6 +494,9 @@ describe("N9: the old writes answer 503 before the release", () => {
   test("approve, bulk approve, correction save, and correction delete answer 503 for an unfinished legacy unit, and change no WO, correction, or history row", async () => {
     expect((await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).approval_released_at).toBeNull();
     const { item, wo } = await unitCase("open", "SA3N", OPEN_PERIOD);
+    // L1-R2-F6: a stored correction of version 1, so the DELETE would remove it if the guard let it through.
+    await prisma.rMRecommendationCorrection.create({ data: { item_id: item.id, item_type: "RM", ...OPEN_PERIOD, quantity: 5, reason: "lama", version: 1, created_by: EMAIL, updated_by: EMAIL } });
+    const correctionsBefore = await prisma.rMRecommendationCorrection.findMany({ where: { item_id: item.id } });
 
     const results = [
       await code(await post(URL_BASE, `/${item.id}/work-order/approve`, tokens.approve, approveBody(wo, OPEN_PERIOD))),
@@ -502,7 +507,7 @@ describe("N9: the old writes answer 503 before the release", () => {
 
     expect(results).toEqual(Array(4).fill({ status: 503, code: "RECOMMENDATION_NOT_RELEASED" }));
     expect(await fresh(wo.id)).toMatchObject({ status: "DRAFT", version: wo.version, approved_by: null });
-    expect(await prisma.rMRecommendationCorrection.count({ where: { item_id: item.id } })).toBe(0);
+    expect(await prisma.rMRecommendationCorrection.findMany({ where: { item_id: item.id } })).toEqual(correctionsBefore);
     expect(await prisma.rMWorkOrderChange.count({ where: { item_id: item.id } })).toBe(0);
   });
 
@@ -514,6 +519,66 @@ describe("N9: the old writes answer 503 before the release", () => {
     await expect(saveCorrection("LOCAL", item.id, body(OPEN_PERIOD, 12), system, EMAIL)).rejects.toMatchObject(NOT_RELEASED);
     await expect(deleteCorrection("LOCAL", item.id, { ...OPEN_PERIOD, expected_version: 1 }, system, EMAIL)).rejects.toMatchObject(NOT_RELEASED);
     expect(await approvedRows(item.id)).toBe(0);
+  });
+
+  // L1-R2-F1: "Tambah ke PO" is a write too. Migration B stores the Prodev and Discontinue legacy units before the release, so a new
+  // request for an APPROVED Discontinue WO with quantity left would reach the write without the guard. A replay of a stored key
+  // reads the old result only and keeps working.
+  describe("add-to-draft", () => {
+    const supplierOf = async (itemId: string) =>
+      (await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: itemId, is_preferred: true }, select: { supplier: { select: { slug: true } } } })).supplier.slug;
+    const addBody = (wo: { id: number; version: number }, supplierSlug: string, qty: number, idempotencyKey = randomUUID()) => ({
+      supplier_slug: supplierSlug, qty, unit_price: 1000, currency: "IDR" as const, work_order_id: wo.id,
+      expected_work_order_version: wo.version, ...OPEN_PERIOD, idempotency_key: idempotencyKey,
+    });
+    /** An APPROVED Discontinue WO of 10 kg in a legacy unit at DIRILIS: the write is lawful in every way but the release. */
+    async function releasedDiscontinueWorkOrder() {
+      const signer = await createSigner(`LcN9${nextKey()}`, { signature: true });
+      const item = await createItemRm(`N9AD${nextKey()}`, "FP_LOCAL");
+      const wo = await approve((await createWorkOrder(item.id, 10, { period: OPEN_PERIOD, source: "DISCONTINUE" })).id, signer);
+      await releaseUnitsOf([wo.id]);
+      return { item, wo, supplierSlug: await supplierOf(item.id) };
+    }
+    const counts = async (supplierSlug: string, workOrderId: number) => ({
+      pos: await prisma.purchaseOrder.count({ where: { supplier: { slug: supplierSlug } } }),
+      allocations: await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: workOrderId } }),
+      keys: await prisma.purchaseCandidateDraftRequest.count(),
+    });
+
+    test("a new request answers 503 RECOMMENDATION_NOT_RELEASED and writes no PO, allocation, or key", async () => {
+      const { item, wo, supplierSlug } = await releasedDiscontinueWorkOrder();
+      const before = await counts(supplierSlug, wo.id);
+
+      const res = await post(URL_BASE, `/${item.id}/add-to-draft`, tokens.write, addBody(wo, supplierSlug, 4));
+
+      expect([res.status, (await bodyOf(res)).code]).toEqual([503, "RECOMMENDATION_NOT_RELEASED"]);
+      expect(await counts(supplierSlug, wo.id)).toEqual(before);
+    });
+
+    test("the permission check comes first: 401 without a token, 403 without the write key", async () => {
+      const { item, wo, supplierSlug } = await releasedDiscontinueWorkOrder();
+
+      expect((await post(URL_BASE, `/${item.id}/add-to-draft`, null, addBody(wo, supplierSlug, 4))).status).toBe(401);
+      expect((await post(URL_BASE, `/${item.id}/add-to-draft`, tokens.read, addBody(wo, supplierSlug, 4))).status).toBe(403);
+    });
+
+    test("a replay of a stored key answers the stored PO and writes nothing, before the release too", async () => {
+      const { item, wo, supplierSlug } = await releasedDiscontinueWorkOrder();
+      const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: item.id, is_preferred: true } });
+      const { po } = await createPoLine({ key: nextKey(), supplierId: link.supplier_id, currency: "IDR", itemId: item.id, allocations: [], orderedQty: 4 });
+      const keyK = randomUUID();
+      const parsed = RequestPurchaseRmCandidateDraftActionSchema.parse(addBody(wo, supplierSlug, 4, keyK));
+      const { idempotency_key: _key, ...payload } = parsed;
+      await prisma.purchaseCandidateDraftRequest.create({
+        data: { idempotency_scope: `candidate-draft:LOCAL:${staff.id}`.slice(0, 64), idempotency_key: keyK, request_hash: hashRequest({ item_id: item.id, ...payload }), po_id: po.id },
+      });
+      const before = await counts(supplierSlug, wo.id);
+
+      const replay = await addToDraft("LOCAL", item.id, parsed, staff, EMAIL);
+
+      expect(replay).toMatchObject({ replayed: true, data: { slug: po.slug } });
+      expect(await counts(supplierSlug, wo.id)).toEqual(before);
+    });
   });
 
   test("the permission check comes first: 401 without a token, 403 without the key of the category", async () => {

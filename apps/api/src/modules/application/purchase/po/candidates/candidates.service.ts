@@ -37,6 +37,7 @@ import { computeRecommendationStates, findLegacyWorkOrderIds, loadStages, lockUn
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { findTotalsScopeIds, findWorkOrderFlows, loadAllocatedTotals } from "./candidates.totals.shared.js";
 import { readInSnapshot } from "./candidates.snapshot.shared.js";
+import { existsLegacyOpenWorkOrder } from "./candidates.open-work-orders.shared.js";
 import { findVisibleOpenWorkOrders } from "./candidates.units.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { findMergeDrafts, listSuppliersForItemWithClient } from "../suppliers/suppliers.service.js";
@@ -67,6 +68,9 @@ const assertCategoryPermission = (
 
 const supplierWhereFor = (category: CandidateCategory): { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" } => supplierCategoryFilter(category);
 
+/** Who reads the list: the scope of the rows (a forecast key reads the totals of the new flow) and the price access per flow (L1-R2-F7). */
+type ListAccess = { forecastReader: boolean; readsPrice: (flow: "LEGACY" | "RECOMMENDATION") => boolean };
+
 const legacyClosedMessage = "Tidak ada unit lama yang masih terbuka. Kebutuhan dari WO hanya dibaca lewat izin Rekomendasi";
 
 /**
@@ -84,10 +88,15 @@ export const listCandidates = async (
     throw new ForbiddenError(`One permission required: ${FORECAST_TOTALS_KEYS.join(", ")}`);
   }
   await assertApprovalReleased(prisma);
-  // S05, L1-R1-F3: a token with only forecast keys reads quantities and flows. The supplier price data is Purchase data: it
-  // stays with a token of the category (read key or a candidate key) and with the system role.
-  const seesSupplierPrice = actor.is_system || (["read", ...CANDIDATE_LEGACY_ACTIONS] as const).some((action) => actor.perms.includes(PURCHASE_ORDER_PERMISSIONS[category][action]));
-  return readInSnapshot(prisma, (db) => listCandidatesForSupplierWhere(db, query, supplierWhereFor(category), actor, forecastReader, seesSupplierPrice));
+  // S05, L1-R1-F3, L1-R2-F3: the supplier price data is Purchase data, decided per row. The read key of the category (and the system
+  // role) opens the price of every row. A candidate key of the category (approve or correction) opens the legacy rows only: it
+  // never gave access to the totals of the new flow. A token with only forecast keys gets null in the four price fields.
+  const holds = (action: "read" | (typeof CANDIDATE_LEGACY_ACTIONS)[number]): boolean =>
+    actor.is_system || actor.perms.includes(PURCHASE_ORDER_PERMISSIONS[category][action]);
+  const readsAllPrices = holds("read");
+  const readsLegacyPrices = readsAllPrices || CANDIDATE_LEGACY_ACTIONS.some(holds);
+  const access: ListAccess = { forecastReader, readsPrice: (flow) => (flow === "LEGACY" ? readsLegacyPrices : readsAllPrices) };
+  return readInSnapshot(prisma, (db) => listCandidatesForSupplierWhere(db, query, supplierWhereFor(category), actor, access));
 };
 
 export const listSuppliers = async (
@@ -130,6 +139,9 @@ export const addToDraft = async (
       if (!matchesSupplierWhere(replay.supplier, supplierWhere)) throw new ForbiddenError(forbiddenMessage);
       return { data: ResponsePurchaseOrderSchema.parse(await poService.detailForWrite(replay.slug, actor)), replayed: true };
     }
+    // L1-R2-F1, N9: a new request is a write. The release guard comes after the permission check and the replay (a replay reads the
+    // old result only) and before the scope check and the allocation gate.
+    await assertApprovalReleased(prisma);
     // Scope must be proven before detailForWrite, which skips the PO read-permission check.
     await prisma.$transaction((tx) => assertCandidateSupplierScope(
       tx, itemId, body.supplier_slug, supplierWhere,
@@ -401,14 +413,16 @@ const listCandidatesForSupplierWhere = async (
   query: QueryPurchaseRmCandidateDTO,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
   actor: RequestUser,
-  forecastReader: boolean,
-  seesSupplierPrice: boolean,
+  access: ListAccess,
 ): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
+  const { forecastReader } = access;
   const now = new Date();
   const month = query.month ?? now.getMonth() + 1;
   const year = query.year ?? now.getFullYear();
   const bucket = supplierSqlFor(supplierWhere);
   const readUnitStates = (units: readonly SignOffUnit[]) => computeRecommendationStates(db, units);
+  // R36, AC28d: one existence query decides the 403, before any scan (L1-R2-F4).
+  if (!forecastReader && !(await existsLegacyOpenWorkOrder(db, bucket, month, year))) throw new ForbiddenError(legacyClosedMessage);
 
   // BR21, A19: a holder of a forecast key reads the totals of every Work Order of a unit of the new flow that is APPROVED or holds an
   // allocation. Nothing drops or caps these rows. The legacy scan below leaves them out, so they never take one of its pages.
@@ -419,9 +433,8 @@ const listCandidatesForSupplierWhere = async (
   // Review F1, r2 F4: scope to the bucket, drop fully allocated Work Orders, order, and limit in SQL,
   // so the 500-row cap bounds the ids the database returns.
   // BR24, BR30: the Work Orders of a DRAFT unit are not listed; legacy Work Orders stay. BR27: so does an unfinished legacy unit only.
-  const { visibleIds, releasedIds, units: legacyUnits } = await findVisibleOpenWorkOrders(db, bucket, month, year, actor, { readStates: readUnitStates, excludeIds: recommendationIds });
+  const { visibleIds, releasedIds } = await findVisibleOpenWorkOrders(db, bucket, month, year, actor, { readStates: readUnitStates, excludeIds: recommendationIds });
   // R36, AC28d: a token with only old candidate keys reads unfinished legacy units only. With none left it gets 403.
-  if (!forecastReader && legacyUnits.length === 0) throw new ForbiddenError(legacyClosedMessage);
   const allIds = [...visibleIds, ...recommendationIds];
   const rowsRead = allIds.length === 0 ? [] : await db.rMWorkOrder.findMany({
     where: {
@@ -498,6 +511,7 @@ const listCandidatesForSupplierWhere = async (
     if (!preferred) return [];
     const totals = totalsOf(row);
     const legacy = totals.flow === "LEGACY";
+    const showPrice = access.readsPrice(totals.flow);
     // BR18, BR10: every quantity of a candidate row is in the item unit, so the line factor is 1/1.
     return [{
       item: { id: row.item.id, sku: row.item.sku, name: row.item.name, type: row.item.type },
@@ -522,11 +536,11 @@ const listCandidatesForSupplierWhere = async (
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
-      // S05, L1-R1-F3: the contract needs the four fields, so a reader without Purchase access gets neutral values, never the supplier data.
-      unit_price: seesSupplierPrice ? preferred.unit_price.toNumber() : 0,
-      currency: seesSupplierPrice ? preferred.currency : "IDR",
-      min_buy: seesSupplierPrice ? preferred.min_buy?.toNumber() ?? null : null,
-      locked_rate: seesSupplierPrice && row.status === "APPROVED" && row.exchange_rate_history && isValidSnapshot(row.exchange_rate_history)
+      // S05, L1-R2-F2, L1-R2-F3: null in the four price fields means hidden (the contract is nullable); never a neutral 0 or IDR.
+      unit_price: showPrice ? preferred.unit_price.toNumber() : null,
+      currency: showPrice ? preferred.currency : null,
+      min_buy: showPrice ? preferred.min_buy?.toNumber() ?? null : null,
+      locked_rate: showPrice && row.status === "APPROVED" && row.exchange_rate_history && isValidSnapshot(row.exchange_rate_history)
         ? {
             rates: {
               USD: row.exchange_rate_history.usd_sell.toNumber(),

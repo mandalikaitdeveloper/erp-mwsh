@@ -2,13 +2,13 @@ import type { Prisma } from "@prisma/client";
 import type { ResponseApproversUnitDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { RequestUser } from "../../../../../types/index.js";
 import { approverKeysFor } from "../../../forecast/internal/sign-off/sign-off.approver.shared.js";
-import { findLegacyUnitKeys, type SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
+import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import {
-  computeRecommendationStates, findLegacyWorkOrderIds, findWorkOrderIdsWithPoAllocation, unitKeyOf, unitsOfWorkOrders, type RecommendationUnitState,
+  computeRecommendationStates, findLegacyWorkOrderIds, unitKeyOf, unitsOfWorkOrders, type RecommendationUnitState,
 } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { resolveUnitFlows, type UnitFlowState } from "../../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
 import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
-import { MAX_CANDIDATES, findOpenWorkOrderRefs, type CandidateBucket } from "./candidates.open-work-orders.shared.js";
+import { MAX_CANDIDATES, findEligibleOpenWorkOrderIds, type CandidateBucket } from "./candidates.open-work-orders.shared.js";
 
 /**
  * Unit view of the candidates list and the approvers response (BR24, BR30). Only the unfinished legacy units are read here
@@ -46,6 +46,27 @@ const canAct = (actor: RequestUser, unit: SignOffUnit): boolean =>
 
 /** Reads the state of units without a lock. A service passes the snapshot reader of the be-basis track (one read-only RepeatableRead transaction). */
 export type UnitStateReader = (units: readonly SignOffUnit[]) => Promise<Map<string, RecommendationUnitState>>;
+
+/**
+ * The two lookups by the Work Orders of a whole unit. A legacy unit can hold tens of thousands of Work Orders, and PostgreSQL refuses
+ * a statement above 65535 bind parameters, so each id list travels as ONE array parameter (L1-R2-F4).
+ */
+const findApprovedIds = async (db: Prisma.TransactionClient, ids: readonly number[]): Promise<Set<number>> => {
+  if (ids.length === 0) return new Set();
+  const rows = await db.$queryRaw<Array<{ id: number }>>`SELECT id FROM "rm_work_orders" WHERE id = ANY(${[...ids]}::int[]) AND status = 'APPROVED'`;
+  return new Set(rows.map((row) => row.id));
+};
+
+/** Same rule as `findWorkOrderIdsWithPoAllocation` of be-basis (BR27: quantity left, PO not cancelled), with one array parameter. */
+const findIdsWithLiveAllocation = async (db: Prisma.TransactionClient, ids: readonly number[]): Promise<Set<number>> => {
+  if (ids.length === 0) return new Set();
+  const rows = await db.$queryRaw<Array<{ work_order_id: number }>>`
+    SELECT DISTINCT a.work_order_id FROM "po_work_order_allocations" a
+    JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
+    JOIN "purchase_orders" po ON po.id = poi.po_id
+    WHERE a.work_order_id = ANY(${[...ids]}::int[]) AND a.allocated_qty > a.cancelled_qty AND po.status <> 'CANCELLED'`;
+  return new Set(rows.map((row) => row.work_order_id));
+};
 
 /**
  * Classifies the open Work Orders of a bucket: the visible ids, and one entry per unfinished legacy unit that has an open Work
@@ -97,10 +118,8 @@ export const classifyOpenWorkOrders = async (
 
   // One read of the approved Work Orders and one of the PO allocations for all units (D09).
   const actionable = [...states.values()].filter((state) => state.stage !== "DRAFT");
-  const approved = new Set(
-    (await db.rMWorkOrder.findMany({ where: { id: { in: actionable.flatMap((state) => state.workOrderIds) }, status: "APPROVED" }, select: { id: true } })).map((row) => row.id),
-  );
-  const allocated = await findWorkOrderIdsWithPoAllocation(db, [...states.values()].filter((state) => state.stage === "DIRILIS").flatMap((state) => state.workOrderIds));
+  const approved = await findApprovedIds(db, actionable.flatMap((state) => state.workOrderIds));
+  const allocated = await findIdsWithLiveAllocation(db, [...states.values()].filter((state) => state.stage === "DIRILIS").flatMap((state) => state.workOrderIds));
 
   const units = [...states].map(([key, state]): ResponseApproversUnitDTO => {
     const unit = distinct.get(key) as SignOffUnit;
@@ -123,13 +142,13 @@ export const classifyOpenWorkOrders = async (
 };
 
 /**
- * The open Work Orders of a bucket after the flow filter and the BR24 filter, capped at MAX_CANDIDATES visible ids (D10).
- * The flow filter runs before any limit (L1-R1-F6): the unit of every open Work Order is resolved in one batch, and only a
- * Work Order that is in no unit or in a legacy unit goes on (BR21, BR27). So a Work Order of a unit of the new flow, however
- * many there are, never takes the place of a legacy Work Order, and the number of statements does not depend on their count.
- * The classification then drops the finished legacy units and the Work Orders of DRAFT units (BR24, BR30). `units` holds every
- * unfinished legacy unit that has an open Work Order in the bucket and month, so an empty `units` means that the category has none
- * (AC28d). `excludeIds` are Work Orders that another read already owns (the totals of the new flow).
+ * The open Work Orders of a bucket after the flow filter and the BR24 filter, capped at MAX_CANDIDATES visible ids (D10). The unit rule
+ * (a Work Order of a unit of the new flow never goes on, BR21, BR27) runs in SQL before the page limit (L1-R2-F4): the ids are read in
+ * pages of MAX_CANDIDATES eligible Work Orders in list order, and each page is classified in a batch, until the visible cap or the end.
+ * So no Work Order of the new flow, however many there are, takes a page or a query, and no statement carries an id per Work Order of
+ * the bucket. Hidden eligible Work Orders (the DRAFT unit of a legacy Work Order, BR24) still take a page each. `units` holds every unfinished
+ * legacy unit seen in the scanned pages. The loop is per page, never per row. `excludeIds` are Work Orders that another read already
+ * owns (the totals of the new flow).
  */
 export const findVisibleOpenWorkOrders = async (
   db: Prisma.TransactionClient,
@@ -139,18 +158,19 @@ export const findVisibleOpenWorkOrders = async (
   actor: RequestUser,
   options: { readStates?: UnitStateReader; excludeIds?: readonly number[] } = {},
 ): Promise<OpenWorkOrderUnits> => {
-  const refs = await findOpenWorkOrderRefs(db, bucket, month, year, options.excludeIds);
-  if (refs.length === 0) return { visibleIds: [], releasedIds: new Set(), units: [] };
-  const unitOfRef = await unitsOfWorkOrders(db, refs);
-  const distinct = new Map<string, SignOffUnit>();
-  for (const unit of unitOfRef) if (unit) distinct.set(unitKeyOf(unit), unit);
-  const legacyKeys = distinct.size === 0 ? new Set<string>() : await findLegacyUnitKeys(db, [...distinct.values()]);
-  const eligibleIds = refs.filter((_ref, index) => {
-    const unit = unitOfRef[index];
-    return !unit || legacyKeys.has(unitKeyOf(unit));
-  }).map((ref) => ref.id);
-  const classified = await classifyOpenWorkOrders(db, eligibleIds, actor, options.readStates);
-  const visibleIds = classified.visibleIds.slice(0, MAX_CANDIDATES);
+  const visibleIds: number[] = [];
+  const releasedIds = new Set<number>();
+  const units = new Map<string, ResponseApproversUnitDTO>();
+  for (let page = 0; visibleIds.length < MAX_CANDIDATES; page += 1) {
+    const open = await findEligibleOpenWorkOrderIds(db, bucket, month, year, page * MAX_CANDIDATES, options.excludeIds);
+    if (open.length === 0) break;
+    const classified = await classifyOpenWorkOrders(db, open, actor, options.readStates);
+    visibleIds.push(...classified.visibleIds.slice(0, MAX_CANDIDATES - visibleIds.length));
+    for (const id of classified.releasedIds) releasedIds.add(id);
+    for (const unit of classified.units) units.set(unit.key, unit);
+    if (open.length < MAX_CANDIDATES) break;
+  }
   const shown = new Set(visibleIds);
-  return { visibleIds, releasedIds: new Set([...classified.releasedIds].filter((id) => shown.has(id))), units: classified.units };
+  const sorted = [...units.values()].sort((left, right) => KIND_ORDER[left.kind] - KIND_ORDER[right.kind] || left.label.localeCompare(right.label));
+  return { visibleIds, releasedIds: new Set([...releasedIds].filter((id) => shown.has(id))), units: sorted };
 };

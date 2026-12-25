@@ -14,6 +14,10 @@ import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.sc
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
+
+// L1-R2-F1 (N9): a new "Tambah ke PO" request answers 503 before the release, so these tests run in the released state.
+useApprovalRelease();
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 // One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).

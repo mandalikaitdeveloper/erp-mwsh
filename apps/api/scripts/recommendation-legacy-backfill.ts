@@ -22,7 +22,7 @@ import prisma, { closeDatabase } from "../src/config/prisma.js";
 import {
     unitKeyOf, unitsOfWorkOrders, type WorkOrderRef,
 } from "../src/modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
-import { findLegacyUnitKeys, type SignOffUnit } from "../src/modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { unitKeyOfShape, type SignOffUnit } from "../src/modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 
 export type LegacyBackfillRun = {
     outcome: "RELEASED" | "ALREADY_RELEASED";
@@ -91,7 +91,9 @@ const unitOfSignOffRow = (row: { scope: SignOffUnit["scope"]; planning_group: st
 
 /**
  * The post-deploy checks of data.md → Migration notes 5, run inside the transaction (A20): the WOs that are APPROVED or hold an
- * allocation (any source), and the active sign-offs, that no legacy unit holds. Two reads and one membership read, whatever the counts.
+ * allocation (any source), and the active sign-offs, that no legacy unit holds. The legacy unit identities are read once (the table holds
+ * a few rows) and each WO and sign-off is matched against that set in memory (L2-R2-F1): no statement carries a branch or a parameter
+ * per WO.
  */
 const assertLegacySetComplete = async (tx: Prisma.TransactionClient): Promise<void> => {
     const workOrders: WorkOrderRef[] = await tx.rMWorkOrder.findMany({
@@ -106,7 +108,9 @@ const assertLegacySetComplete = async (tx: Prisma.TransactionClient): Promise<vo
     });
     const workOrderUnits = await unitsOfWorkOrders(tx, workOrders);
     const signOffUnits = signOffRows.map(unitOfSignOffRow);
-    const known = await findLegacyUnitKeys(tx, [...workOrderUnits, ...signOffUnits].filter((unit): unit is SignOffUnit => unit !== null));
+    const known = new Set((await tx.recommendationLegacyUnit.findMany({
+        select: { scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true },
+    })).map(unitKeyOfShape));
     const workOrderGaps = workOrders.flatMap((ref, index) => {
         const unit = workOrderUnits[index];
         return ref.id !== undefined && (!unit || !known.has(unitKeyOf(unit))) ? [ref.id] : [];

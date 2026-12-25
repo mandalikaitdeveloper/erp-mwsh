@@ -255,7 +255,8 @@ describe("S05: supplier price data of the rows (L1-R1-F3)", () => {
   }
   const rawRows = async (res: Response) => ((await res.json()) as { data: Array<Record<string, unknown>> }).data;
   const rawRowOf = (rows: Array<Record<string, unknown>>, id: number) => rows.find((row) => row.work_order_id === id);
-  const STRIPPED = { unit_price: 0, currency: "IDR", min_buy: null, locked_rate: null };
+  // L1-R2-F2: null means hidden. A price of 0 in IDR would read as a real price.
+  const STRIPPED = { unit_price: null, currency: null, min_buy: null, locked_rate: null };
 
   test("a token with only forecast keys gets the totals and no supplier price, currency, minimum, or locked rate, in the raw response", async () => {
     const { flow, legacy, rate } = await priced();
@@ -305,6 +306,46 @@ describe("S05: supplier price data of the rows (L1-R1-F3)", () => {
   });
 });
 
+describe("S05: the price access of a row follows the flow of the row (L1-R2-F3)", () => {
+  useApprovalRelease();
+  const LOCAL_CORRECTION = "purchase:po:local:candidate-correction";
+  const rawRows = async (res: Response) => ((await res.json()) as { data: Array<Record<string, unknown>> }).data;
+  const rawRowOf = (rows: Array<Record<string, unknown>>, id: number) => rows.find((row) => row.work_order_id === id);
+  const STRIPPED = { unit_price: null, currency: null, min_buy: null, locked_rate: null };
+
+  async function priced() {
+    const itemA = await createItemRm("TRA", "FP_LOCAL");
+    const itemB = await createItemRm("TRB", "FP_LOCAL");
+    await prisma.itemSupplier.updateMany({ where: { item_id: { in: [itemA.id, itemB.id] } }, data: { unit_price: 1234.5, currency: "USD", min_buy: 7 } });
+    const flow = await createWorkOrder(itemA.id, 100, { period: PRICED, status: "APPROVED" });
+    await allocate(itemA.id, flow.id, 40);
+    const legacy = await createWorkOrder(itemB.id, 30, { period: PRICED, source: "DISCONTINUE" });
+    await submitUnitsOf([legacy.id]);
+    return { flow, legacy };
+  }
+
+  for (const candidateKey of [LOCAL_APPROVE, LOCAL_CORRECTION]) {
+    test(`a token with forecast:rm:submit and ${candidateKey} gets the price of the legacy row only; the row of the new flow stays hidden`, async () => {
+      const { flow, legacy } = await priced();
+
+      const rows = await rawRows(await list(await tokenOf(FORECAST_SUBMIT, candidateKey), PRICED));
+
+      expect(rawRowOf(rows, legacy.id)).toMatchObject({ work_order_flow: "LEGACY", unit_price: 1234.5, currency: "USD", min_buy: 7 });
+      expect(rawRowOf(rows, flow.id)).toMatchObject({ work_order_flow: "RECOMMENDATION", ...STRIPPED });
+    });
+  }
+
+  test("a token with the read key of the category gets the price of both rows, with or without a candidate key", async () => {
+    const { flow, legacy } = await priced();
+
+    for (const keys of [[FORECAST_SUBMIT, "purchase:po:local:read"], [FORECAST_SUBMIT, "purchase:po:local:read", LOCAL_APPROVE]]) {
+      const rows = await rawRows(await list(await tokenOf(...keys), PRICED));
+      expect(rawRowOf(rows, flow.id)).toMatchObject({ unit_price: 1234.5, currency: "USD", min_buy: 7 });
+      expect(rawRowOf(rows, legacy.id)).toMatchObject({ unit_price: 1234.5, currency: "USD", min_buy: 7 });
+    }
+  });
+});
+
 describe("one snapshot per read (L1-R1-F5)", () => {
   useApprovalRelease();
 
@@ -318,8 +359,11 @@ describe("one snapshot per read (L1-R1-F5)", () => {
       fired += 1;
       if (fired === 1) {
         // The writer commits on its own connection: the WO becomes APPROVED and the allocation grows to 80 kg.
-        await prisma.pOWorkOrderAllocation.update({ where: { id: allocations[0]!.id }, data: { allocated_qty: 80 } });
-        await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), version: { increment: 1 } } });
+        // One transaction: the state "DRAFT with 80 kg" is never committed (L1-R2-F5).
+        await prisma.$transaction([
+          prisma.pOWorkOrderAllocation.update({ where: { id: allocations[0]!.id }, data: { allocated_qty: 80 } }),
+          prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { status: "APPROVED", approved_by: EMAIL, approved_at: new Date(), version: { increment: 1 } } }),
+        ]);
       }
       return original(...args);
     });

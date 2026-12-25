@@ -294,7 +294,10 @@ describe("N9: the Forecast RM approve and correction answer 503 before the relea
     test("approve, correction save, and correction delete answer 503 for the key of the bucket, and change no WO, correction, or history row", async () => {
         expect((await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).approval_released_at).toBeNull();
         const order = await prisma.rMWorkOrder.create({ data: { item_id: itemId, item_type: "RM", ...NOT_RELEASED, quantity: 10, status: "DRAFT", created_by: EMAIL, updated_by: EMAIL } });
+        // L1-R2-F6: a stored correction of version 1, so the DELETE would remove it if the guard let it through.
+        await prisma.rMRecommendationCorrection.create({ data: { item_id: itemId, item_type: "RM", ...NOT_RELEASED, quantity: 5, reason: "lama", version: 1, created_by: EMAIL, updated_by: EMAIL } });
         const before = await storedState(order.id);
+        const correctionsBefore = await prisma.rMRecommendationCorrection.findMany({ where: { item_id: itemId } });
 
         const approved = await answer(await call("POST", `/workorder/${itemId}/approve`, tokens.localApprove, { ...NOT_RELEASED, work_order_id: order.id, expected_version: order.version }));
         const saved = await answer(await call("PUT", `/workorder/${itemId}/correction`, tokens.localCorrection, { ...NOT_RELEASED, quantity: 12, reason: "Koreksi", expected_version: 0 }));
@@ -302,6 +305,7 @@ describe("N9: the Forecast RM approve and correction answer 503 before the relea
 
         for (const result of [approved, saved, deleted]) expect(result).toMatchObject({ status: 503, code: "RECOMMENDATION_NOT_RELEASED" });
         expect(await storedState(order.id)).toEqual(before);
+        expect(await prisma.rMRecommendationCorrection.findMany({ where: { item_id: itemId } })).toEqual(correctionsBefore);
     });
 
     test("the permission check comes first: the key of another bucket answers 403, and 401 without a token", async () => {
