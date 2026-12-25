@@ -12,7 +12,8 @@ Scope: apps/api/src/modules/application/purchase/po/candidates/, apps/api/src/mo
 Skill: backend-security-review
 Findings: 1 (Low, 🟡 should fix): `apps/api/src/modules/application/purchase/po/candidates/candidates.totals.shared.ts:22` and `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts:392` read the totals of the new flow with no hard `take` (S22, D10, L203). Severity count: High 0, Medium 0, Low 1.
 Remediation: not applied in T50 (T50 changes no production code). The orchestrator decides the disposition in the continuation launch. Proposed fix: see "🟡 Should fix".
-Re-review: pending the scan of the committed range (the scan line is recorded below after the run).
+Re-review: the source is the source of `36225c0b08` (no production change in T50; the evidence file is the only change after it).
+`bun run check:security -- --base 635ad3cbfe --head HEAD` on `c19f8a14f0`: exit 0, `security-quality: PASS (27 changed files, 1 security scope(s))`.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open. The one finding is Low and has no disposition yet.
