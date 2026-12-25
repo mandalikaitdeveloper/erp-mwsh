@@ -866,3 +866,8 @@ and no later `APPROVED` row blocks T23.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| launch | basis fix 1 | claude:sonnet-5-5 (Orca worker, dispatch ctx_aa648b56f538) | `635ad3cbfe` | branch `feature/recommendation-approval-v3-basis-fix-1` in the contract worktree; spec `/tmp/recommendation-revision/spec-basis-fix-1.md` | — | the release guard on the four sign and revoke functions (the second half of L1-R2-F1), with its security checkpoint |
+| launch | ARC item report Priority | claude:sonnet-5-5 (Orca workers ctx_3e506f1fe94a BE, ctx_c5a193d5f1cd FE) | `7c30c82c66` (BE), `1e2af2b9bf` (FE) | branch `feature/recommendation-approval-v3-report-priority` in the be-core worktree; the FE part on the fe-recommendation branch after a cherry-pick of the contract commit | — | C2-R1-F7, R3-R1-F10, the rest of R1-R1-F7 |
+| launch | ARC item nullable prices | claude:sonnet-5-5 (Orca worker ctx_c1216d8848b1) | `45cff579c6` | fe-purchase branch: cherry-pick of the be-legacy contract commit `a02e874df5`, then the web type errors | — | the 12 web type errors of fe-purchase from the nullable Kandidat WO price fields |
+
+| decision | merge phase | user (AskUserQuestion, 2026-12-25) | — | — | — | "Item ARC paralel sekarang" + "Satu review gabungan T68–T73": the ARC items run now in parallel with basis fix 1; one combined CODE review covers the merges T68–T73 and every ARC item, instead of one review per item. Not chosen: a cap of 2 review rounds. Basis fix 1 keeps its own review (N19) |
