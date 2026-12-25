@@ -67,7 +67,7 @@ describe("candidate totals", () => {
     });
 
     test("empty list yields no buckets and a zero IDR total", () => {
-        expect(summarizeCandidateTotals([], undefined)).toEqual({ byCurrency: [], idrTotal: 0, missingRates: [], hasForeign: false, rateSources: [], needsLiveRate: false });
+        expect(summarizeCandidateTotals([], undefined)).toEqual({ byCurrency: [], idrTotal: 0, missingRates: [], hasForeign: false, rateSources: [], needsLiveRate: false, pricedCount: 0, hiddenCount: 0 });
     });
 
     // `base`/`usdRow` in this file are APPROVED without a lock → "live-unlocked"; use explicit DRAFT and locked variants.
@@ -142,8 +142,13 @@ describe("candidate totals", () => {
 
         test("summary skips the hidden row: no bucket, no missing rate, no live rate need", () => {
             expect(summarizeCandidateTotals([hiddenRow], undefined)).toEqual({
-                byCurrency: [], idrTotal: 0, missingRates: [], hasForeign: false, rateSources: [], needsLiveRate: false,
+                byCurrency: [], idrTotal: 0, missingRates: [], hasForeign: false, rateSources: [], needsLiveRate: false, pricedCount: 0, hiddenCount: 1,
             });
+        });
+
+        test("D4: the summary counts the candidates in the total and the candidates it leaves out", () => {
+            expect(summarizeCandidateTotals([base, hiddenRow, usdRow, hiddenRow], rates)).toMatchObject({ pricedCount: 2, hiddenCount: 2 });
+            expect(summarizeCandidateTotals([base, usdRow], rates)).toMatchObject({ pricedCount: 2, hiddenCount: 0 });
         });
 
         test("summary keeps the totals of the priced rows when a hidden row sits among them", () => {

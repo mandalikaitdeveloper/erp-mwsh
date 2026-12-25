@@ -100,6 +100,21 @@ describe("renderCandidatesPrintHtml", () => {
         expect(mixed).toContain("Rp13.500");
     });
 
+    test("D4: a total that skips a hidden price is the subtotal of the visible prices, with the counts of both groups", () => {
+        const hiddenRow: ResponsePurchaseRmCandidateBucketDTO = {
+            ...idrRow, ...itemFields("rm-h", "Hidden Price Item", "RM-H", "KG"), unit_price: null, currency: null,
+        };
+        const mixed = render([idrRow, usdRow, hiddenRow], rates);
+        expect(mixed).toContain("Subtotal Estimasi (harga terlihat)");
+        expect(mixed).toContain("2 kandidat dihitung");
+        expect(mixed).toContain("1 kandidat tanpa harga tidak dihitung");
+        expect(mixed).not.toContain("Grand Total Estimasi");
+        // No hidden price: the total covers every candidate and keeps its own label.
+        const complete = render([idrRow, usdRow], rates);
+        expect(complete).toContain("Grand Total Estimasi");
+        expect(complete).not.toContain("Subtotal Estimasi");
+    });
+
     test("missing rate says so instead of converting", () => {
         const html = render([usdRow]);
         expect(html).toContain("Kurs USD belum tersedia");

@@ -17,7 +17,7 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { CANDIDATE_RATE_ESTIMATE_NOTE, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, hasVisiblePrice, summarizeCandidateTotals } from "../candidates.totals";
+import { CANDIDATE_RATE_ESTIMATE_NOTE, candidateTotalCountsText, candidateTotalTitle, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, hasVisiblePrice, summarizeCandidateTotals } from "../candidates.totals";
 import { candidateRowKey } from "../candidates.bulk";
 import { RECOMMENDATION_TOTALS_NOTE, candidateRowSourceLabel, candidateUnitName, isLegacyFlowRow, isNonGeneralBucket, sourcedItemIds } from "../candidates.source";
 import { useDraftBulkApprove } from "../use.candidates";
@@ -239,9 +239,11 @@ export function RmCandidatesList({
                             {totals.byCurrency.length > 0 && (
                             <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
                                 <div className="space-y-0.5">
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Estimasi Pembayaran</p>
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{candidateTotalTitle(totals, "Estimasi Pembayaran")}</p>
                                     <p className="text-[10px] text-muted-foreground">
-                                        Akumulasi {visibleRows.length}{filterActive ? ` dari ${candidates.length}` : ""} kandidat · harga supplier utama × kuantitas WO
+                                        {totals.hiddenCount > 0
+                                            ? `${candidateTotalCountsText(totals)} · harga supplier utama × kuantitas WO`
+                                            : `Akumulasi ${visibleRows.length}${filterActive ? ` dari ${candidates.length}` : ""} kandidat · harga supplier utama × kuantitas WO`}
                                     </p>
                                 </div>
                                 <dl className="flex flex-wrap gap-x-5 gap-y-2 md:justify-end">

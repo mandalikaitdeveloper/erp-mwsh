@@ -13,6 +13,8 @@ import { candidateUnitName } from "./candidates.source";
 import {
     CANDIDATE_RATE_ESTIMATE_NOTE,
     candidateLineTotal,
+    candidateTotalCountsText,
+    candidateTotalTitle,
     formatCandidateAmount,
     formatCandidateUnitPrice,
     formatRateSourceLabel,
@@ -149,7 +151,7 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
         <tbody>${tbody}</tbody>
         <tfoot>
             <tr class="total-row">
-                <td colspan="${columnCount - 2}" class="total-label">Grand Total Estimasi<span class="total-sub">${rows.length} kandidat · harga supplier utama × kuantitas WO</span></td>
+                <td colspan="${columnCount - 2}" class="total-label">${escapeHtml(candidateTotalTitle(totals, "Grand Total Estimasi"))}<span class="total-sub">${escapeHtml(totals.hiddenCount > 0 ? candidateTotalCountsText(totals) : `${rows.length} kandidat`)} · harga supplier utama × kuantitas WO</span></td>
                 <td colspan="2" class="total-cell">${bucketsHtml}${idrEquivalentHtml}</td>
             </tr>
         </tfoot>

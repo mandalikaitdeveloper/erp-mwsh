@@ -107,6 +107,10 @@ describe("RmCandidatesList", () => {
         expect(within(tr).queryByText(/Rp0/)).toBeNull();
         expect(screen.getByText("Total IDR")).toBeDefined();
         expect(screen.getAllByText("Rp180.000").length).toBe(2); // priced row estimate + grand total
+        // D4: the total skips the hidden price, so it is the subtotal of the visible prices with both counts.
+        expect(screen.getByText("Subtotal Estimasi (harga terlihat)")).toBeDefined();
+        expect(screen.getByText(/1 kandidat dihitung, 1 kandidat tanpa harga tidak dihitung/)).toBeDefined();
+        expect(screen.queryByText(/Akumulasi/)).toBeNull();
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
     test("a list of hidden price rows shows no totals block and does not fetch rates", () => {

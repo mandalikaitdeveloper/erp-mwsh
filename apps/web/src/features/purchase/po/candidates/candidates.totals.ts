@@ -22,6 +22,10 @@ export type CandidateTotalsSummary = {
     rateSources: CandidateRateUsed[];
     /** True when at least one foreign row cannot use a locked snapshot, i.e. the live snapshot matters. */
     needsLiveRate: boolean;
+    /** The candidates in the totals (a visible price). */
+    pricedCount: number;
+    /** The candidates the totals leave out because their price is hidden (D4): a total with one is a subtotal. */
+    hiddenCount: number;
 };
 
 /**
@@ -104,6 +108,14 @@ export const formatRateSourceLabel = (rate: CandidateRowRate): string => {
     return `${label} ${rate.fetched_at.toLocaleDateString("id-ID")}${rate.stale ? " (stale)" : ""}`;
 };
 
+/** The title of the total block: a total that skips a hidden price is the subtotal of the visible prices (D4). */
+export const candidateTotalTitle = (totals: Pick<CandidateTotalsSummary, "hiddenCount">, complete: string): string =>
+    totals.hiddenCount > 0 ? "Subtotal Estimasi (harga terlihat)" : complete;
+
+/** The counts under the title when the total skips hidden prices: "2 kandidat dihitung, 1 kandidat tanpa harga tidak dihitung". */
+export const candidateTotalCountsText = (totals: Pick<CandidateTotalsSummary, "pricedCount" | "hiddenCount">): string =>
+    `${totals.pricedCount} kandidat dihitung, ${totals.hiddenCount} kandidat tanpa harga tidak dihitung`;
+
 export function summarizeCandidateTotals(
     rows: ResponsePurchaseRmCandidateBucketDTO[],
     liveSnapshot: ResponseExchangeRateDTO | undefined,
@@ -112,12 +124,14 @@ export function summarizeCandidateTotals(
     const missing = new Set<SupplierCurrencyDTO>();
     const sources: CandidateRateUsed[] = [];
     let idrTotal = 0;
+    let pricedCount = 0;
 
     for (const row of rows) {
         // A hidden price (null) adds to no bucket and blocks no total; the row itself stays in the list.
         const lineTotal = candidateLineTotal(row);
         const { currency } = row;
         if (lineTotal === null || currency === null) continue;
+        pricedCount += 1;
         amounts.set(currency, (amounts.get(currency) ?? 0) + lineTotal);
         if (currency === "IDR") { idrTotal += lineTotal; continue; }
         const rowRate = rateForRow(row, liveSnapshot);
@@ -139,5 +153,7 @@ export function summarizeCandidateTotals(
         hasForeign: byCurrency.some((bucket) => bucket.currency !== "IDR"),
         rateSources: sources,
         needsLiveRate: candidatesNeedLiveRate(rows),
+        pricedCount,
+        hiddenCount: rows.length - pricedCount,
     };
 }
