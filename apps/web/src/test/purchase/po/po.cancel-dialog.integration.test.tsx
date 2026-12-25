@@ -393,3 +393,28 @@ describe("PO cancel dialog, a resend after a lost answer (AC22, AC23, AC34)", ()
         expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
     });
 });
+
+describe("PO cancel dialog, the quantity of a resend after Periksa Data (R2-F1, AC23)", () => {
+    test("a GET that answers the same version resets the inputs, and the dialog shows the quantity that Kirim Ulang sends", async () => {
+        const first = fixture.cases.C2!.steps.find((step) => step.id === "a")!;
+        const sentLine = first.body[0]!;
+        const sentQuantity = formatQuantityWithUnit(sentLine.cancel_qty, sentLine.cancel_unit);
+        // The first send never reached the server: the GET after it answers the same version.
+        server.patches.push(() => { throw new ApiOutcomeUnknownError("network", new TypeError("offline")); });
+        server.patches.push(() => { server.detail = first.detail_after; return first.response; });
+        const { po } = renderPage(first.before);
+        const dialog = await openDialog();
+        reason(dialog);
+        first.form.typed.allocations.forEach((value, index) => typeInto(dialog, bucketLabel(po, index), value));
+        typeInto(dialog, "Manual", first.form.typed.manual);
+        save(dialog);
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        await waitFor(() => expect(field(dialog, "Jumlah dibatalkan").value).toBe("0"));
+        // The input shows 0, so the screen names what "Kirim Ulang" sends.
+        expect(within(dialog).getByText("Akan dikirim ulang")).toBeDefined();
+        expect(within(dialog).getByText(`${po.items![0]!.item.sku} · ${sentQuantity}`)).toBeDefined();
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(cancelCallsOf(po.slug)).toEqual([expectedCall(first), expectedCall(first)]));
+    });
+});

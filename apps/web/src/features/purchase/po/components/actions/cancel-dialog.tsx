@@ -13,6 +13,8 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom, notificationAtom } from "@/shared/store";
+import { formatQuantityWithUnit } from "@/lib/utils";
+import { lineSku } from "@/features/purchase/po/po-item-display";
 import { poFailureMessage, poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
 import {
     useActionPurchaseOrderCommand,
@@ -221,6 +223,8 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
         onOpenChange(false);
     };
     const failureMessage = cancel.status === "failure" ? poFailureMessage(cancel.error) : null;
+    // "Periksa Data" resets the inputs, but "Kirim Ulang" still sends the saved payload: name its quantities (R2-F1, DS-M07).
+    const resendPayload = uncertain && cancel.canResend && cancel.attempt?.payload.kind === "cancel" ? cancel.attempt.payload.body : null;
 
     return (
         <><Dialog open={open} onOpenChange={requestClose}>
@@ -233,6 +237,16 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                 </DialogHeader>
                 {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={poOutcomeDescription(cancel.reloadError, cancel.error)}
                     actionLabel="Periksa Data" onAction={() => void checkData()} disabled={cancel.isSaving || checkingData} />}
+                {resendPayload && (
+                    <div className="rounded-md border border-border p-3 text-xs">
+                        <p className="font-semibold">Akan dikirim ulang</p>
+                        <ul className="mt-1 flex flex-col gap-0.5 text-muted-foreground">
+                            {resendPayload.cancellations.map((entry) => (
+                                <li key={entry.item_slug}>{`${lineSku(lineOf(entry.item_slug) ?? {})} · ${formatQuantityWithUnit(entry.cancel_qty, entry.cancel_unit)}`}</li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
                 {!uncertain && isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reloadAndAdopt()} />}
                 {/* The conflict and the uncertain notices are the dialog's own recovery messages; without one, the read failure shows here. */}
                 {readFailure && !uncertain && !isStale && (
