@@ -63,15 +63,11 @@ import { findLegacyUnitKeys } from "../internal/sign-off/sign-off-content.shared
 import {
     WRITER_GATE,
     assertApprovalReleased,
-    assertLockedWorkOrderUnits,
+    assertLegacyUnitsOpenAfterLock,
     assertWorkOrderUnits,
-    stageMessages,
     lockUnitsOfItemPeriod,
     lockUnitsOfWorkOrderId,
-    type LockedWorkOrderUnits,
 } from "../internal/sign-off/recommendation-gate.shared.js";
-import { assertLegacyUnitsOpen } from "../internal/sign-off/recommendation-legacy-guard.shared.js";
-import type { SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
 import {
     approveWorkOrderWithClient,
     deleteCorrectionWithClient,
@@ -461,28 +457,6 @@ const assertBucketPermission = (actor: RequestUser, bucket: ItemPurchaseBucket, 
     const permission = CANDIDATE_KEYS[bucket][action];
     if (actor.is_system || actor.perms.includes(permission)) return;
     throw new ForbiddenError(`Permission required: ${permission}`);
-};
-
-/**
- * The closure guard of an old per-unit endpoint (recommendation approval BR21, BR27, AC27c, AC28), run after the unit lock and
- * the item lock. The lock set is checked first (409 STALE_RM_WORK_ORDER when the unit of a WO moved since the lock), then only
- * an unfinished legacy unit passes: 409 RECOMMENDATION_FLOW_UNIT for a new-flow unit, 409 RECOMMENDATION_LEGACY_CLOSED for a
- * finished one. A WO without a unit (an item in no group) has nothing to check and keeps its old answer.
- * `workOrderExists` is true when the caller found the WO of its own request after the locks. The first read of the lock set
- * answers null for a WO that was not visible then, so no unit lock covers it: 409 STALE_RM_WORK_ORDER, and the client retries
- * with the locks in order (L1-R1-F1, D14).
- */
-const assertLegacyUnitsOpenAfterLock = async (
-    tx: Prisma.TransactionClient,
-    locked: LockedWorkOrderUnits | null,
-    options: { workOrderExists?: boolean } = {},
-): Promise<void> => {
-    if (!locked) {
-        if (options.workOrderExists) throw new ConflictError(stageMessages.changed, "STALE_RM_WORK_ORDER");
-        return;
-    }
-    const current = await assertLockedWorkOrderUnits(tx, locked.refs, locked.units);
-    await assertLegacyUnitsOpen(tx, current.filter((unit): unit is SignOffUnit => unit !== null));
 };
 
 /**

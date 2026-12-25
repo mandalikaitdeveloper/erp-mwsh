@@ -30,8 +30,8 @@ import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRat
 import { loadProdevProjectionLabels, workOrderSourceOf } from "../../internal/prodev-projection.shared.js";
 
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
-import { assertApprovalReleased, assertLockedWorkOrderUnits, lockUnitsOfItemPeriod, lockUnitsOfWorkOrderId, stageMessages, type LockedWorkOrderUnits } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
-import { assertLegacyUnitsOpen, resolveUnitFlows, type UnitFlowState } from "../../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
+import { assertApprovalReleased, assertLegacyUnitsOpenAfterLock, lockUnitsOfItemPeriod, lockUnitsOfWorkOrderId } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { resolveUnitFlows, type UnitFlowState } from "../../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
 import { changeRowUnitIdentityOf } from "../../../forecast/internal/sign-off/recommendation-unit-identity.shared.js";
 import { computeRecommendationStates, findLegacyWorkOrderIds, loadStages, lockUnits, stageOf, unitKeyOf, unitsOfWorkOrders } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
@@ -154,28 +154,6 @@ const matchesSupplierWhere = (
   supplier: { is_fragrance: boolean; source: "LOCAL" | "IMPORT" },
   where: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
 ): boolean => supplier.is_fragrance === where.is_fragrance && (where.source === undefined || supplier.source === where.source);
-
-/**
- * The closure guard of an old per-unit endpoint (BR21, BR27, AC27c, AC28), run after the unit lock and the item lock. The
- * lock set is checked first (409 STALE_RM_WORK_ORDER when the unit of a WO moved since the lock), then only an unfinished
- * legacy unit passes: 409 RECOMMENDATION_FLOW_UNIT for a new-flow unit, 409 RECOMMENDATION_LEGACY_CLOSED for a finished one.
- * A WO without a unit (an item in no group) has nothing to check and keeps its old answer.
- * `workOrderExists` is true when the caller found the WO of its own request after the locks. The first read of the lock set
- * (`lockUnitsOfWorkOrderId`) answers null for a WO that was not visible then. Such a WO was created after that read, so no unit
- * lock covers it: 409 STALE_RM_WORK_ORDER, and the client retries with the locks in order (L1-R1-F1, D14).
- */
-const assertLegacyUnitsOpenAfterLock = async (
-  tx: Prisma.TransactionClient,
-  locked: LockedWorkOrderUnits | null,
-  options: { workOrderExists?: boolean } = {},
-): Promise<void> => {
-  if (!locked) {
-    if (options.workOrderExists) throw new ConflictError(stageMessages.changed, "STALE_RM_WORK_ORDER");
-    return;
-  }
-  const current = await assertLockedWorkOrderUnits(tx, locked.refs, locked.units);
-  await assertLegacyUnitsOpen(tx, current.filter((unit): unit is SignOffUnit => unit !== null));
-};
 
 export const approveWorkOrder = async (
   category: CandidateCategory,

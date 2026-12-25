@@ -6,6 +6,7 @@ import {
     assertUnitStage, findLegacyWorkOrderIds, lockUnits, lockUnitsByMode, unitKeyOf, unitsOfWorkOrders,
     type StageGate, type WorkOrderRef,
 } from "./recommendation-stage.shared.js";
+import { assertLegacyUnitsOpen } from "./recommendation-legacy-guard.shared.js";
 import { findLegacyUnitKeys, type SignOffUnit } from "./sign-off-content.shared.js";
 
 /**
@@ -129,6 +130,29 @@ export const assertWorkOrderUnits = async (
 
 /** Units that a writer locked before its row locks, with the refs they were computed from. */
 export type LockedWorkOrderUnits = { refs: WorkOrderRef[]; units: Array<SignOffUnit | null> };
+
+/**
+ * The closure guard of an old per-unit endpoint (BR21, BR27, AC27c, AC28), run after the unit lock and the item lock. The lock
+ * set is checked first (409 STALE_RM_WORK_ORDER when the unit of a WO moved since the lock), then only an unfinished legacy unit
+ * passes: 409 RECOMMENDATION_FLOW_UNIT for a new-flow unit, 409 RECOMMENDATION_LEGACY_CLOSED for a finished one. A WO without a
+ * unit (an item in no group) has nothing to check and keeps its old answer.
+ * `workOrderExists` is true when the caller found the WO of its own request after the locks. The first read of the lock set
+ * (`lockUnitsOfWorkOrderId`) answers null for a WO that was not visible then. Such a WO was created after that read, so no unit
+ * lock covers it: 409 STALE_RM_WORK_ORDER, and the client retries with the locks in order (L1-R1-F1, D14). The Forecast RM and
+ * the Kandidat WO approve and correction services share this one helper (L1-R1-F7).
+ */
+export const assertLegacyUnitsOpenAfterLock = async (
+    tx: Prisma.TransactionClient,
+    locked: LockedWorkOrderUnits | null,
+    options: { workOrderExists?: boolean } = {},
+): Promise<void> => {
+    if (!locked) {
+        if (options.workOrderExists) throw new ConflictError(messages.changed, "STALE_RM_WORK_ORDER");
+        return;
+    }
+    const current = await assertLockedWorkOrderUnits(tx, locked.refs, locked.units);
+    await assertLegacyUnitsOpen(tx, current.filter((unit): unit is SignOffUnit => unit !== null));
+};
 
 /** The General WO unit of an item and month (BR13, BR14); an item Work Order is never ungated. Null when the item is not live. */
 export const lockUnitsOfItemPeriod = async (
