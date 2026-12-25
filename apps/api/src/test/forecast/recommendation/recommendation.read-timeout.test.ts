@@ -12,6 +12,22 @@ describe("the read transaction of the Recommendation reads", () => {
     expect(RECOMMENDATION_READ_TX_OPTIONS.timeout).toBeLessThan(APP_REQUEST_TIMEOUT_MS);
   });
 
+  test("R3-F2: the statement timeout is the request timeout minus the transaction timeout (10 s), so a statement that starts at the end of the transaction ends before the 504", async () => {
+    const seen = await readOnly(async (tx) => {
+      const [row] = await tx.$queryRaw<Array<{ value: string }>>`SELECT current_setting('statement_timeout') AS value`;
+      return row?.value;
+    });
+
+    expect(seen).toBe("10s");
+    expect(RECOMMENDATION_READ_TX_OPTIONS.timeout + 10_000).toBeLessThanOrEqual(APP_REQUEST_TIMEOUT_MS);
+  });
+
+  test("R3-F2: a statement that runs longer than 10 s is cancelled by PostgreSQL (57014) and the connection is free again", async () => {
+    const outcome = await readOnly((tx) => tx.$queryRaw`SELECT pg_sleep(12)::text`).then(() => "done", (error: unknown) => String((error as { message?: string }).message ?? error));
+
+    expect(outcome).toMatch(/statement timeout|57014|canceling statement/i);
+  }, 30_000);
+
   test("a read that runs 6 s (slowed with pg_sleep) is not cut by the transaction timeout and stays read-only", async () => {
     const answer = await readOnly(async (tx) => {
       await tx.$queryRaw`SELECT pg_sleep(6)::text`;

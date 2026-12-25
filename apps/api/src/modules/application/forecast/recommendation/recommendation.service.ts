@@ -76,15 +76,21 @@ const assertCanReadScope = (actor: RequestUser, scope: keyof typeof SCOPE_READ_K
 /**
  * The Prisma default timeout of a transaction is 5 s, and a large Sheet read (1,400 Projections over 12 months) can pass it. The
  * read has an explicit timeout of 50 s, as the other large reads (`forecast.service.ts`), under the 60 s request timeout of the
- * app (`app.ts`), and the same limit for each statement of the snapshot.
+ * app (`app.ts`). PostgreSQL restarts `statement_timeout` for each statement, so a statement that starts at 49 s could run
+ * until 99 s and hold the connection after the 504. The statement timeout is therefore the request timeout minus the
+ * transaction timeout (60 s − 50 s = 10 s): a statement starts at 50 s at the latest and ends at 60 s at the latest. Each
+ * statement reads one bounded batch (at most 1000 units), so 10 s is enough (R3-F2). `transaction_timeout` is not used: CI runs
+ * PostgreSQL 16, which does not have it.
  */
+const APP_REQUEST_TIMEOUT_MS = 60_000;
 export const RECOMMENDATION_READ_TX_OPTIONS = {
     isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 5_000, timeout: 50_000,
 } as const;
+const READ_STATEMENT_TIMEOUT_MS = APP_REQUEST_TIMEOUT_MS - RECOMMENDATION_READ_TX_OPTIONS.timeout;
 
 export const readOnly = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
     prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`SET LOCAL statement_timeout = '50s'`;
+        await tx.$executeRaw`SELECT set_config('statement_timeout', ${`${READ_STATEMENT_TIMEOUT_MS}ms`}, true)`;
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         return run(tx);
     }, RECOMMENDATION_READ_TX_OPTIONS);

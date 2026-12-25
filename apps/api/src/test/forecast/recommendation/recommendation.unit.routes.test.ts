@@ -525,8 +525,14 @@ describe("C2-R1-F3: the PO blockers read the allocations of every approval cycle
   });
 });
 
-describe("C2-R2-F1: PO_OPEN_QTY keeps the open quantity of each PO line in its own unit (BR15, BR24)", () => {
-  test("one ordered PO with a line of 10 and a line of 3 in another unit lists two entries for the PO (never 13), the PO is listed once in DRAFT_PO_CREATED, and the Sheet counts one PO", async () => {
+describe("C2-R2-F1, R3-F1: every PO cause keeps the open quantity of each PO line in its own unit (BR15, BR24)", () => {
+  // The PO has two lines (10 and 3, two units). Each PO cause lists the PO once per line, never once with 13. The Sheet counts one PO.
+  const CAUSES_OF = {
+    ORDERED: ["DRAFT_PO_CREATED", "PO_OPEN_QTY"],
+    DRAFT: ["DRAFT_PO_CREATED", "DRAFT_PO_OPEN"],
+    PENDING_APPROVAL: ["DRAFT_PO_CREATED", "PO_PENDING_APPROVAL"],
+  } as const;
+  for (const status of ["ORDERED", "DRAFT", "PENDING_APPROVAL"] as const) test(`a ${status} PO with a line of 10 and a line of 3 in another unit lists two entries in each of ${CAUSES_OF[status].join(" and ")}, and the Sheet counts one PO`, async () => {
     const { unit, items, orders } = await ffoUnit(9, [10, 3], "T34R");
     const supplier = await createSupplier("t34r1", "LOCAL");
     const first = await createPoLine({ key: "t34r1", supplierId: supplier.id, currency: "IDR", itemId: items[0]!.id, allocations: [{ workOrderId: orders[0]!.id, qty: 10 }] });
@@ -542,14 +548,15 @@ describe("C2-R2-F1: PO_OPEN_QTY keeps the open quantity of each PO line in its o
     await prisma.pOWorkOrderAllocation.updateMany({
       where: { po_item_id: { in: [first.item.id, line.id] } }, data: { recommendation_sign_off_id: approver!.id, work_order_priority: "NON_PRIORITY" },
     });
-    await prisma.purchaseOrder.update({ where: { id: first.po.id }, data: { status: "ORDERED", po_number: "PO-T34-0009" } });
+    if (status !== "DRAFT") await prisma.purchaseOrder.update({ where: { id: first.po.id }, data: { status, po_number: "PO-T34-0009" } });
 
     const read = await readUnit(unit);
 
-    const open = blockerOf(read, "PO_OPEN_QTY")?.pos ?? [];
-    expect(open.map((po) => po.po_slug)).toEqual([first.po.slug, first.po.slug]);
-    expect(open.map((po) => po.open_qty).sort((left, right) => left - right)).toEqual([3, 10]);
-    expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos?.map((po) => po.po_slug)).toEqual([first.po.slug]);
+    for (const cause of CAUSES_OF[status]) {
+      const pos = blockerOf(read, cause)?.pos ?? [];
+      expect({ cause, slugs: pos.map((po) => po.po_slug) }).toEqual({ cause, slugs: [first.po.slug, first.po.slug] });
+      expect({ cause, quantities: pos.map((po) => po.open_qty).sort((left, right) => left - right) }).toEqual({ cause, quantities: [3, 10] });
+    }
     const sheet = await dataOf<{ units: Array<{ unit: { key: string; month: number }; draft_po_count: number }> }>(await get(unitsUrl(`9-${YEAR}`), await tokenWith([KEY.approve])));
     expect(sheet.units.find((row) => row.unit.key === "FFO" && row.unit.month === 9)?.draft_po_count).toBe(1);
   });

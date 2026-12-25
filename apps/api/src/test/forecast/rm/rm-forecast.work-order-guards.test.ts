@@ -231,7 +231,9 @@ describe("EMPTY_ENDED (BR14b)", () => {
         }
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ end_reason: "EMPTY_ENDED", ended_by: "wo.guards.first@wosg.test" });
-        expect(rows[0]!.ended_at!.getTime()).toBeLessThan(secondClock.getTime());
+        // R3-F3: the final value is the exact stamp of the first writer (T1). Any overwrite, with the clock of the second writer or
+        // with the `NOW()` of PostgreSQL, gives another value.
+        expect(rows[0]!.ended_at!.toISOString()).toBe(firstClock.toISOString());
         // Both WOs were saved, and the confirmation still names the first writer: the second writer did not overwrite `ended_by`.
         expect(await prisma.rMWorkOrder.count({ where: { item_id: { in: [first.id, second.id] }, ...PERIOD } })).toBe(2);
         expect(await prisma.recommendationSignOff.count({ where: { scope: "RM_GROUP", planning_group: "FFO", ...PERIOD, end_reason: "EMPTY_ENDED" } })).toBe(1);

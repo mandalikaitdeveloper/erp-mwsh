@@ -49,7 +49,6 @@ export type BlockerFacts = {
 };
 
 const byItem = (left: RecommendationItemRowDTO, right: RecommendationItemRowDTO): number => left.sku.localeCompare(right.sku) || left.item_id.localeCompare(right.item_id);
-const byPo = (left: UnitPo, right: UnitPo): number => left.po_slug.localeCompare(right.po_slug);
 
 /** The blockers of one unit, in the order of `RECOMMENDATION_BLOCKER_CAUSE`. */
 export const blockersOf = (facts: BlockerFacts): RecommendationBlockerDTO[] => {
@@ -76,16 +75,13 @@ export const blockersOf = (facts: BlockerFacts): RecommendationBlockerDTO[] => {
         blockers.push({ cause: "SUPPLIER_MISSING", owners: ["PURCHASE"], action: "SET_PREFERRED_SUPPLIER", rows: [...facts.supplierRows].sort(byItem) });
     }
     if (stage === "APPROVED" && facts.pos.length > 0) {
-        // `facts.pos` holds one entry per PO line (C2-R2-F1). The causes that name a PO (created, draft, pending) list each PO once,
-        // with the open quantity of its lines added; PO_OPEN_QTY keeps each line with its own quantity, because two lines of one PO
-        // can have different units.
-        const perPo = (list: readonly UnitPo[]): UnitPo[] => [...list.reduce((map, po) => {
-            const known = map.get(po.po_slug);
-            return map.set(po.po_slug, known ? { ...known, open_qty: known.open_qty + po.open_qty } : po);
-        }, new Map<string, UnitPo>()).values()].sort(byPo);
-        const withStatus = (status: UnitPo["status"]) => perPo(facts.pos.filter((po) => po.status === status));
+        // `facts.pos` holds one entry per PO line (C2-R2-F1, R3-F1). Every PO cause keeps that shape (`blocking_pos[]`, api.md): the
+        // open quantity of each entry is the open quantity of its line in the unit of the line, because two lines of one PO can have
+        // different units and a sum would mix them. The list is in the order of the loader (PO slug, then line). A reader that
+        // needs the POs once counts distinct `po_slug` (`draft_po_count`).
+        const withStatus = (status: UnitPo["status"]) => facts.pos.filter((po) => po.status === status);
         const running = facts.pos.filter((po) => po.status !== "DRAFT" && po.status !== "PENDING_APPROVAL" && po.open_qty > 0);
-        blockers.push({ cause: "DRAFT_PO_CREATED", owners: ["PURCHASE"], action: "VIEW_DRAFT_PO", pos: perPo(facts.pos) });
+        blockers.push({ cause: "DRAFT_PO_CREATED", owners: ["PURCHASE"], action: "VIEW_DRAFT_PO", pos: [...facts.pos] });
         if (withStatus("DRAFT").length > 0) blockers.push({ cause: "DRAFT_PO_OPEN", owners: ["PURCHASE"], action: "DELETE_DRAFT_WITH_REASON", pos: withStatus("DRAFT") });
         if (withStatus("PENDING_APPROVAL").length > 0) {
             blockers.push({ cause: "PO_PENDING_APPROVAL", owners: ["PURCHASE"], action: "REQUEST_CORRECTION_THEN_DELETE", pos: withStatus("PENDING_APPROVAL") });
