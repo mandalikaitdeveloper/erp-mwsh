@@ -8,6 +8,7 @@ import {
 } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { resolveUnitFlows, type UnitFlowState } from "../../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
 import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
+import { recommendationUnitLabel } from "../recommendation-approval/recommendation-approval.label.shared.js";
 import { MAX_CANDIDATES, findEligibleOpenWorkOrderIds, findLegacyUnitsWithOpenWorkOrders, type OpenWorkOrderScope } from "./candidates.open-work-orders.shared.js";
 
 /**
@@ -17,8 +18,6 @@ import { MAX_CANDIDATES, findEligibleOpenWorkOrderIds, findLegacyUnitsWithOpenWo
  * the list drops it, and the approvers response carries no name, signature, or approval for it. The unit entries (`units[]`)
  * carry label, stage, and WO count for a DRAFT unit, and the sign hints only for DIAJUKAN and DIRILIS.
  */
-const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"] as const;
-const GROUP_LABEL = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" } as const;
 const KIND_ORDER = { RM_GROUP: 0, PRODEV: 1, DISCONTINUE: 2 } as const;
 
 export type OpenWorkOrderUnits = {
@@ -29,13 +28,14 @@ export type OpenWorkOrderUnits = {
   units: ResponseApproversUnitDTO[];
 };
 
-const periodLabel = (unit: SignOffUnit): string => `${MONTHS[unit.month - 1]} ${unit.year}`;
-
-const labelOf = (unit: SignOffUnit, prodevNames: ReadonlyMap<string, string>): string => {
-  if (unit.scope === "RM_GROUP") return `${GROUP_LABEL[unit.group]} ${periodLabel(unit)}`;
-  if (unit.scope === "PRODEV") return `Prodev ${prodevNames.get(unit.projectionId) ?? "Projection"} ${periodLabel(unit)}`;
-  return `Discontinue ${periodLabel(unit)}`;
-};
+// A3-R1-F9: the shared Purchase unit label with the month name (`Januari 2027`).
+const labelOf = (unit: SignOffUnit, prodevNames: ReadonlyMap<string, string>): string => recommendationUnitLabel({
+  scope: unit.scope,
+  group: unit.scope === "RM_GROUP" ? unit.group : null,
+  projectionName: unit.scope === "PRODEV" ? prodevNames.get(unit.projectionId) ?? null : null,
+  month: unit.month,
+  year: unit.year,
+}, "NAME");
 
 /** The key of the response (api.md): the group code, the Projection id, or "DISCONTINUE". `unitKeyOf` stays the internal map key. */
 const naturalKeyOf = (unit: SignOffUnit): string =>
