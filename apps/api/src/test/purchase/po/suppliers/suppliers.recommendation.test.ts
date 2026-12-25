@@ -5,8 +5,8 @@ import { cleanupRecommendationStages, setRecommendationStage } from "../../../fi
 import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
 
-// T40 (be-approve): the add-to-draft target search never offers a Draft PO that holds a Recommendation allocation (README BR28; api.md →
-// Changed behavior; flow.md → Mixing the two flows). The supplier comparison and the legacy add-to-draft both read `findMergeDrafts`.
+// T40 (be-approve): the target search for adding a WO to a Draft PO never offers a Draft PO that holds a Recommendation allocation (README BR28; api.md →
+// Changed behavior; flow.md → Mixing the two flows). The supplier comparison and the legacy "add to Draft PO" action both read `findMergeDrafts`.
 const SLUG_PREFIX = "rm-sup-rec-";
 const ACTOR = "suppliers-rec@test.local";
 const YEAR = 2091;
