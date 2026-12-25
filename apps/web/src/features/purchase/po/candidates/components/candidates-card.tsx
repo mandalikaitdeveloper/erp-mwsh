@@ -6,6 +6,7 @@ import { candidatesApproversQueries } from "../candidates-approvers.queries";
 import { candidatesQueries } from "../candidates.queries";
 import { printCandidates } from "../candidates-print";
 import { candidatesNeedLiveRate } from "../candidates.totals";
+import { isLegacyFlowRow } from "../candidates.source";
 import { CandidatesApprovers } from "./candidates-approvers";
 import { CandidatesUnits } from "./candidates-units";
 import { RmCandidatesList } from "./candidates-list";
@@ -65,7 +66,9 @@ export function PurchaseOrderCandidatesCard({
             scope={category}
             viewKey={`${category}:${period?.year ?? ""}-${period?.month ?? ""}`}
             title={categoryLabel ? `Kebutuhan dari WO (${categoryLabel})` : "Kebutuhan dari WO"}
-            subtitle={printError ?? "WO periode terpilih yang belum seluruhnya masuk draf. Setujui atau koreksi WO draf sebelum menambahkannya ke draf."}
+            subtitle={printError ?? (rows.some(isLegacyFlowRow)
+                ? "WO periode terpilih yang belum seluruhnya masuk draf. Setujui atau koreksi WO draf sebelum menambahkannya ke draf."
+                : "Total kebutuhan pembelian dari WO periode terpilih.")}
             headerAction={
                 <div className="flex shrink-0 items-center gap-2">
                     <MonthPicker
@@ -95,7 +98,8 @@ export function PurchaseOrderCandidatesCard({
             createPerm={poPermission(category, "write")}
             detailPerm={readPermission}
             onPrintSelected={handlePrint}
-            unitsSlot={approvers.data ? <CandidatesUnits units={approvers.data.units} period={printPeriod} /> : null}
+            // The approvers need the PO read key (api.md:250). A cache that an earlier token filled never renders without it (P1-R1-F1).
+            unitsSlot={canReadApprovers && approvers.data ? <CandidatesUnits units={approvers.data.units} period={printPeriod} /> : null}
             approverSlot={canReadApprovers ? <CandidatesApprovers category={category} period={printPeriod} /> : null}
         />
     );

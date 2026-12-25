@@ -203,8 +203,9 @@ export const updateDraftFinancials = (
 export const deleteDraft = (
     slug: string,
     body: RequestPurchaseOrderDeleteDTO,
+    isCurrent?: () => boolean,
 ): Promise<{ deleted_slug: string; matched_version: number }> =>
-    apiFetch<{ deleted_slug: string; matched_version: number }>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body, throwOnUnknownOutcome: true });
+    apiFetch<{ deleted_slug: string; matched_version: number }>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body, isCurrent, throwOnUnknownOutcome: true });
 
 export const submitPurchaseOrder = (
     slug: string,

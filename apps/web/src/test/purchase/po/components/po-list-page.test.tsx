@@ -559,3 +559,58 @@ describe("tab Kebutuhan WO: category picker and tab limits (T62, BR21, AC56, R25
         expect(woCard()?.category).toBe("LOCAL");
     });
 });
+
+describe("a tab switch keeps the category only when the target tab allows it (P1-R1-F2, FD04)", () => {
+    // The patch goes through the page's own navigate, so the test applies the search updater to the URL the page had.
+    const renderOnRoute = (search: Record<string, unknown>) => {
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(<QueryClientProvider client={qc}><PurchaseOrderListPage search={parsePurchaseOrderListSearch(search)} /></QueryClientProvider>);
+        return (): Record<string, unknown> => {
+            const call = navigateMock.mock.calls.at(-1)?.[0] as { search: (current: Record<string, unknown>) => Record<string, unknown> };
+            return call.search(search);
+        };
+    };
+    const hold = (...keys: string[]) => {
+        heldPermissions.clear();
+        for (const key of keys) heldPermissions.add(key);
+    };
+
+    test("Draf IMPORT to Kebutuhan WO drops the category when IMPORT has no candidate key, so the guard picks LOCAL", () => {
+        hold(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.importRead);
+        const landed = renderOnRoute({ status: "DRAFT", category: "IMPORT" });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Kebutuhan WO" }));
+        expect(landed().category).toBeUndefined();
+        expect(landed().status).toBeUndefined();
+    });
+
+    test("Kebutuhan WO IMPORT to Draf drops the category when the token reads no IMPORT PO (Forecast key, LOCAL read)", () => {
+        hold(PERMISSIONS.forecastRm.submit, PERMISSIONS.purchase.localRead);
+        const landed = renderOnRoute({ category: "IMPORT" });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Draf" }));
+        expect(landed().category).toBeUndefined();
+        expect(landed().status).toBe("DRAFT");
+    });
+
+    test("a category that both tabs allow stays", () => {
+        hold(PERMISSIONS.forecastRm.submit, PERMISSIONS.purchase.localRead);
+        const landed = renderOnRoute({ category: "LOCAL" });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Draf" }));
+        expect(landed().category).toBe("LOCAL");
+    });
+
+    test("the shortcut 'Buat PO dari WO' drops a category that the WO tab refuses", () => {
+        hold(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.importRead,
+            PERMISSIONS.purchase.importWrite, PERMISSIONS.supplier.read, PERMISSIONS.master.chargeCategoryRead);
+        const landed = renderOnRoute({ status: "DRAFT", category: "IMPORT" });
+        openMenu("Buat PO");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO dari WO" }));
+        expect(landed().category).toBeUndefined();
+    });
+
+    test("a URL without a category stays without one", () => {
+        hold(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localCandidateApprove);
+        const landed = renderOnRoute({ status: "DRAFT" });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Kebutuhan WO" }));
+        expect(landed().category).toBeUndefined();
+    });
+});

@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -7,12 +9,13 @@ import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
-import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { useActionPurchaseOrder, useFormPurchaseOrder } from "../use.po";
+import { createDeleteDraftFormSchema, toDeleteDraftRequest, type DeleteDraftFormValues } from "../delete-draft-form.schema";
+import { purchasePoKeys } from "../po.queries";
+import { useActionPoDeleteDraft, type PoDeleteDraftFlow, type PoDeleteDraftResult } from "../use.po-delete-draft";
+import { DELETE_GONE_TEXT, PoDeleteDraftNotice } from "./po-delete-draft-outcome";
 
 type PoDeleteDraftDialogProps = {
     po: ResponsePurchaseOrderDTO;
@@ -20,115 +23,81 @@ type PoDeleteDraftDialogProps = {
     onOpenChange: (open: boolean) => void;
     /** The draft is gone (deleted now, or found deleted): the screen leaves the detail. */
     onDeleted: () => void;
+    /** The flow of the detail page: it holds the first request of a delete from the first send. Without it the dialog holds its own. */
+    flow?: PoDeleteDraftFlow;
 };
 
-/** The body of the first attempt. "Kirim Ulang" sends it again unchanged, with the version it first held (DS-M07). */
-type DeleteAttempt = { expected_version: number; reason: string | undefined };
-type Phase = "ready" | "uncertain" | "gone";
-
-const REASON_REQUIRED = "Alasan penghapusan wajib diisi";
 const CONFLICT_TOAST = "Versi PO sudah berubah. Data dimuat ulang. Periksa lalu hapus lagi.";
 
 /**
- * Hapus Draf (BR17). The reason is required when the draft holds a line from a Recommendation, optional otherwise. A lost
- * answer keeps the dialog open as an uncertain outcome, and a 404 after "Kirim Ulang" means the first request committed.
+ * Hapus Draf PO ini? (BR17, DS-M07, DS-W04). The reason is required when the draft holds a line from a Recommendation, optional
+ * otherwise. A lost answer keeps the dialog open as an uncertain outcome, and a 404 after "Kirim Ulang" means the first request
+ * committed. Every way to close the "Draft sudah dihapus" state leaves the detail for the list (P2-R1-F4).
  */
-export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDeleteDraftDialogProps) {
-    const { remove, probeDraft } = useFormPurchaseOrder();
-    const { refreshAfterConflict } = useActionPurchaseOrder();
+export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted, flow: pageFlow }: PoDeleteDraftDialogProps) {
+    const ownFlow = useActionPoDeleteDraft(po.slug);
+    const flow = pageFlow ?? ownFlow;
+    const queryClient = useQueryClient();
     const setError = useSetAtom(errorAtom);
-    const form = useForm<{ reason: string }>({ defaultValues: { reason: "" } });
-    const [phase, setPhase] = useState<Phase>("ready");
-    const [attempt, setAttempt] = useState<DeleteAttempt | null>(null);
-    const [message, setMessage] = useState<string | null>(null);
-    const [checking, setChecking] = useState(false);
-    const [closeConfirm, setCloseConfirm] = useState(false);
     const reasonRequired = po.has_recommendation_lines === true;
-    const pending = remove.isPending;
+    const schema = useMemo(() => createDeleteDraftFormSchema(reasonRequired), [reasonRequired]);
+    const form = useForm<DeleteDraftFormValues>({ resolver: zodResolver(schema), defaultValues: { reason: "" } });
+    const [message, setMessage] = useState<string | null>(null);
+    const [closeConfirm, setCloseConfirm] = useState(false);
+
+    const uncertain = flow.phase === "uncertain";
+    const gone = flow.phase === "gone";
+    const busy = flow.isSending || flow.checking || flow.reloading;
 
     useEffect(() => {
         if (!open) return;
-        form.reset({ reason: "" });
-        setPhase("ready");
-        setAttempt(null);
+        // A dialog that mounts while the page still holds an attempt shows the reason of that first request.
+        form.reset({ reason: flow.attempt?.body.reason ?? "" });
         setMessage(null);
-        setChecking(false);
         setCloseConfirm(false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- one reset per open of this draft
     }, [open, po.slug, form]);
 
-    const send = async (body: DeleteAttempt, resend: boolean) => {
+    // What the user confirms reads the newest detail: a Periksa Data or a reload after a 409 stores it in the cache (P2-R1-F2).
+    const newest = (): ResponsePurchaseOrderDTO => queryClient.getQueryData<ResponsePurchaseOrderDTO>(purchasePoKeys.detail(po.slug)) ?? po;
+
+    const settle = (result: PoDeleteDraftResult) => {
+        if (result.kind === "deleted") return onDeleted();
+        if (result.kind === "conflict") return setError({ message: CONFLICT_TOAST });
+        if (result.kind !== "rejected") return;
+        const mapped = handleApiFormError(result.error, form.setError, {
+            mapPath: (path) => ((Array.isArray(path) ? path[0] : path) === "reason" ? "reason" : null),
+            onUnmappedIssue: setMessage,
+        });
+        if (!mapped) setMessage(result.error instanceof Error && result.error.message ? result.error.message : "Gagal menghapus draf. Coba lagi.");
+    };
+
+    const submit = form.handleSubmit(async (values) => {
         setMessage(null);
-        try {
-            await remove.mutateAsync({ slug: po.slug, expected_version: body.expected_version, ...(body.reason === undefined ? {} : { reason: body.reason }) });
-            onDeleted();
-        } catch (error) {
-            if (error instanceof ApiOutcomeUnknownError) {
-                setAttempt(body);
-                setPhase("uncertain");
-                return;
-            }
-            setAttempt(null);
-            if (error instanceof ApiClientError && error.status === 404 && resend) {
-                setPhase("gone");
-                return;
-            }
-            if (error instanceof ApiClientError && error.status === 409) {
-                setError({ message: CONFLICT_TOAST });
-                void refreshAfterConflict(po.slug).catch(() => undefined);
-                return;
-            }
-            const mapped = handleApiFormError(error, form.setError, {
-                mapPath: (path) => ((Array.isArray(path) ? path[0] : path) === "reason" ? "reason" : null),
-                onUnmappedIssue: setMessage,
-            });
-            if (!mapped) setMessage(error instanceof Error && error.message ? error.message : "Gagal menghapus draf. Coba lagi.");
-        }
-    };
-
-    const submit = ({ reason }: { reason: string }) => {
-        const trimmed = reason.trim();
-        if (reasonRequired && trimmed === "") {
-            form.setError("reason", { message: REASON_REQUIRED });
-            return;
-        }
-        form.clearErrors("reason");
-        void send({ expected_version: po.version, reason: trimmed === "" ? undefined : trimmed }, false);
-    };
-
-    const check = async () => {
-        setChecking(true);
-        try {
-            if ((await probeDraft(po.slug)) === "GONE") {
-                setPhase("gone");
-                return;
-            }
-            // The draft is still there: the lost request did not commit. The user may delete again.
-            setPhase("ready");
-            setAttempt(null);
-        } catch {
-            setMessage("Data draf belum bisa diperiksa. Coba lagi.");
-        } finally {
-            setChecking(false);
-        }
+        settle(await flow.start(toDeleteDraftRequest(values, newest().version)));
+    });
+    const resend = async () => {
+        setMessage(null);
+        settle(await flow.resend());
     };
 
     const requestClose = (next: boolean) => {
         if (next) return onOpenChange(true);
-        if (pending || checking) return;
-        if (phase === "uncertain") return setCloseConfirm(true);
+        if (busy) return;
+        // The "Draft sudah dihapus" state has one exit: the list.
+        if (gone) return onDeleted();
+        if (uncertain) return setCloseConfirm(true);
         onOpenChange(false);
     };
 
-    const uncertain = phase === "uncertain";
-    const gone = phase === "gone";
-    const busy = pending || checking;
+    const shownMessage = flow.message ?? message;
 
     return (
         <>
-            <Dialog open={open} onOpenChange={requestClose}>
+            <Dialog open={open || uncertain || gone} onOpenChange={requestClose}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Hapus Draf</DialogTitle>
+                        <DialogTitle>Hapus Draf PO ini?</DialogTitle>
                         <DialogDescription>
                             {reasonRequired
                                 ? "Draf PO ini berisi baris dari Rekomendasi. Alasan penghapusan wajib diisi. Draf tidak dapat dikembalikan."
@@ -137,10 +106,11 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
                     </DialogHeader>
                     {gone ? (
                         <Alert variant="warning">
-                            <AlertDescription>Draft sudah dihapus</AlertDescription>
+                            <AlertDescription>{DELETE_GONE_TEXT}</AlertDescription>
                         </Alert>
                     ) : (
-                        <Form methods={form} onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-4">
+                        <Form methods={form} onSubmit={submit} className="flex flex-col gap-4">
+                            {uncertain && <PoDeleteDraftNotice flow={flow} />}
                             <TextareaForm
                                 name="reason"
                                 control={form.control}
@@ -150,25 +120,18 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
                                 readOnly={uncertain || busy}
                                 error={form.formState.errors.reason}
                             />
-                            {uncertain && (
-                                <MutationOutcomeNotice
-                                    title="Status penyimpanan belum pasti"
-                                    description="Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali."
-                                    actionLabel={checking ? "Memeriksa..." : "Periksa Data"}
-                                    onAction={() => void check()}
-                                    disabled={busy}
-                                />
-                            )}
-                            {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
+                            {shownMessage && <p role="alert" className="text-sm text-destructive">{shownMessage}</p>}
                             <DialogFooter>
                                 <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => requestClose(false)}>Batal</Button>
                                 {uncertain ? (
-                                    <Button type="button" variant="destructive" size="sm" className="font-bold" disabled={busy} onClick={() => attempt !== null && void send(attempt, true)}>
-                                        {pending ? "Memproses..." : "Kirim Ulang"}
-                                    </Button>
+                                    flow.canResend && (
+                                        <Button type="button" variant="destructive" size="sm" className="font-bold" disabled={busy} onClick={() => void resend()}>
+                                            {flow.isSending ? "Memproses..." : "Kirim Ulang"}
+                                        </Button>
+                                    )
                                 ) : (
                                     <Button type="submit" variant="destructive" size="sm" className="font-bold" disabled={busy}>
-                                        {pending ? "Memproses..." : "Ya, Hapus Draf"}
+                                        {flow.isSending ? "Memproses..." : "Hapus Draf"}
                                     </Button>
                                 )}
                             </DialogFooter>
@@ -187,7 +150,7 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
                 title="Tutup tanpa memastikan status?"
                 description="Status penghapusan belum pasti. Periksa daftar PO setelah dialog ditutup."
                 confirmLabel="Tutup"
-                onConfirm={() => { setCloseConfirm(false); onOpenChange(false); }}
+                onConfirm={() => { setCloseConfirm(false); flow.dismiss(); onOpenChange(false); }}
             />
         </>
     );

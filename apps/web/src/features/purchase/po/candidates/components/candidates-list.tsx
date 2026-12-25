@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageSearch, Printer, Search } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -23,6 +23,7 @@ import { RECOMMENDATION_TOTALS_NOTE, candidateRowSourceLabel, candidateUnitName,
 import { useDraftBulkApprove } from "../use.candidates";
 import { BulkApproveDialog } from "./bulk-approve-dialog";
 import { workOrderAddBlockedReason } from "../candidates-units";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 import { RmCandidateColumns } from "./table/columns";
 
@@ -82,7 +83,11 @@ export function RmCandidatesList({
     // open detail sheet must follow the refreshed Work Order state. One RM can have a General, a Prodev, and a
     // Discontinue Work Order in the same month, so the RM slug picks the wrong one.
     const [selectedWorkOrderId, setSelectedWorkOrderId] = useState<number | null>(null);
-    const selectedCandidate = selectedWorkOrderId === null ? null : candidates.find((row) => row.work_order_id === selectedWorkOrderId) ?? null;
+    // A 403 on the reread (for example after a closed legacy unit) leaves the old rows in the cache. The detail sheet closes
+    // and its old actions go with it (P1-R1-F3, BR27).
+    const accessDenied = isError && error instanceof ApiClientError && error.status === 403;
+    useEffect(() => { if (accessDenied) setSelectedWorkOrderId(null); }, [accessDenied]);
+    const selectedCandidate = selectedWorkOrderId === null || accessDenied ? null : candidates.find((row) => row.work_order_id === selectedWorkOrderId) ?? null;
     const sourcedItems = useMemo(() => sourcedItemIds(candidates), [candidates]);
     // Only foreign-currency buckets need the rate snapshot for the IDR approximation.
     // Locked rows carry their own snapshot; the live rate is fetched only when an unlocked foreign row needs it.
@@ -107,6 +112,8 @@ export function RmCandidatesList({
     const pageRows = visibleRows.slice((safePage - 1) * pageSize, safePage * pageSize);
     const resetFilters = () => { setSearch(""); setStatus("ALL"); setPage(1); };
     const showDetail = detailPerm === undefined || has(detailPerm);
+    // A legacy row of a token without the read key shows why it has no Detail button (R37, P1-R1-F5).
+    const detailReason = !showDetail && candidates.some(isLegacyFlowRow) ? `Perlu akses baca PO ${PURCHASE_ORDER_CATEGORY_LABELS[scope]}` : undefined;
     const rateSnapshot = rateQuery.data;
     // One shared selection column (wo-single-approval AC24). The bucket loads at once, so the selection holds rows of every
     // page; a period, category, search, or status change gives a new fingerprint and clears it (list-and-table.md:14).
@@ -128,8 +135,8 @@ export function RmCandidatesList({
     // A new-flow row is a totals row (BR21, A19): the page adds the totals columns and the info strip for it.
     const hasRecommendationRows = candidates.some((row) => !isLegacyFlowRow(row));
     const columns = useMemo(
-        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedWorkOrderId, sourcedItems, approvalFailures: approval.failures, showTotals: hasRecommendationRows }),
-        [rateSnapshot, showDetail, sourcedItems, approval.failures, hasRecommendationRows],
+        () => RmCandidateColumns({ rateSnapshot, showDetail, ...(detailReason === undefined ? {} : { detailReason }), onDetail: setSelectedWorkOrderId, sourcedItems, approvalFailures: approval.failures, showTotals: hasRecommendationRows }),
+        [rateSnapshot, showDetail, detailReason, sourcedItems, approval.failures, hasRecommendationRows],
     );
 
     if (!(Array.isArray(readPerm) ? readPerm.some((key) => has(key)) : has(readPerm as PermissionKey))) return null;

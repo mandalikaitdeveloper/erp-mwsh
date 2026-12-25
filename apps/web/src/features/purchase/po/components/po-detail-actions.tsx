@@ -18,6 +18,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoTrackingLink } from "./po-tracking-link";
 import { PoDeleteDraftDialog } from "./po-delete-draft-dialog";
+import type { PoDeleteDraftFlow } from "../use.po-delete-draft";
 
 export interface PurchaseOrderDetailActionsProps {
     po: ResponsePurchaseOrderDTO;
@@ -45,6 +46,8 @@ export interface PurchaseOrderDetailActionsProps {
     onCancel: () => void;
     /** The Hapus Draf dialog finished: the draft is gone (BR17). The screen leaves the detail. */
     onDeleted: () => void;
+    /** The Hapus Draf flow of the page. Without it the dialog holds its own (P2-R1-F3). */
+    deleteFlow?: PoDeleteDraftFlow;
     attemptKind?: "amend" | "approve" | "submit" | null;
 }
 
@@ -68,6 +71,7 @@ export function PurchaseOrderDetailActions({
     onAmend,
     onCancel,
     onDeleted,
+    deleteFlow,
     attemptKind = null,
 }: PurchaseOrderDetailActionsProps) {
     const [deleteOpen, setDeleteOpen] = useState(false);
@@ -188,6 +192,7 @@ export function PurchaseOrderDetailActions({
                     open={deleteOpen}
                     onOpenChange={setDeleteOpen}
                     onDeleted={() => { setDeleteOpen(false); onDeleted(); }}
+                    {...(deleteFlow === undefined ? {} : { flow: deleteFlow })}
                 />
             )}
         </div>

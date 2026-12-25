@@ -66,6 +66,14 @@ describe("Kandidat WO as a read-only totals page (BR21, A19, AC49, AC28)", () =>
         expect(cellOf("RM-N", "Kuantitas WO")).toContain("100 KG");
     });
 
+    test("P1-R1-F8: Disetujui, Teralokasi, and Sisa each read their own field when the three values differ", () => {
+        held.keys = new Set([PERMISSIONS.forecastRm.submit]);
+        render(<Panel rows={[{ ...revision, approved_qty: 80, allocated_qty: 30, remaining_qty: 50 }]} />, { wrapper });
+        expect(cellOf("RM-N", "Disetujui")).toBe("80 KG");
+        expect(cellOf("RM-N", "Teralokasi")).toBe("30 KG");
+        expect(cellOf("RM-N", "Sisa")).toBe("50 KG");
+    });
+
     test("a forecast-only token (no purchase key) reads the rows, and a new-flow row has no Detail button and no action", () => {
         held.keys = new Set([PERMISSIONS.forecastRm.approve]);
         render(<Panel rows={[revision]} />, { wrapper });

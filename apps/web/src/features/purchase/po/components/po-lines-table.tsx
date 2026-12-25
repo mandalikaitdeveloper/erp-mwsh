@@ -4,6 +4,8 @@ import { PurchaseOrderProdevNote } from "./po-prodev-note";
 import { formatDeduction } from "../po-discount";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { PoItemTypeChip } from "./po-item-type-chip";
+import { TableCell, TableHead } from "@/components/ui/table";
+import { RM_WORK_ORDER_PRIORITY_LABELS } from "../po.labels";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderChargeResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -32,8 +34,6 @@ type PurchaseOrderLinesTableProps = {
     recommendationLines?: ResponsePurchaseOrderDTO["recommendation_lines"];
 };
 
-const PRIORITY_LABEL = { PRIORITY: "Priority", NON_PRIORITY: "Non-Priority" } as const;
-
 export function PurchaseOrderLinesTable({
     items,
     currency,
@@ -41,7 +41,7 @@ export function PurchaseOrderLinesTable({
 }: PurchaseOrderLinesTableProps) {
     const showSource = recommendationLines !== undefined && Object.keys(recommendationLines).length > 0;
     // One cell after the last column of a footer row keeps the footer under the same columns.
-    const sourceFill = showSource ? <td /> : null;
+    const sourceFill = showSource ? <TableCell className="p-0" /> : null;
     // One lookup for all lines of the PO, by `items[].slug` (BR11).
     const prodevSources = usePurchaseOrderProdevSources([(items ?? []).map((item) => item.slug)]);
     const indexed = charges.map((charge, index) => ({ charge, index }));
@@ -83,7 +83,7 @@ export function PurchaseOrderLinesTable({
                             <th className="px-3 py-2.5 text-right font-semibold">Subtotal IDR</th>
                         )}
                         <th className="px-3 py-2.5 text-right font-semibold">Manual</th>
-                        {showSource && <th className="px-3 py-2.5 font-semibold">Sumber</th>}
+                        {showSource && <TableHead className="h-auto px-3 py-2.5 text-[10px] font-semibold tracking-wide">Sumber</TableHead>}
                     </tr>
                 </thead>
                 <tbody>
@@ -126,14 +126,14 @@ export function PurchaseOrderLinesTable({
                                 )}
                             </td>
                             {showSource && (
-                                <td className="px-3 py-3 align-top text-xs">
+                                <TableCell className="px-3 py-3 align-top text-xs whitespace-normal">
                                     {source === undefined ? "-" : (
                                         <>
                                             {source.source_units.map((unit) => <span key={unit.label} className="block font-semibold text-foreground">{unit.label}</span>)}
-                                            <span className="block text-[10px] text-muted-foreground">{PRIORITY_LABEL[source.priority]}</span>
+                                            <span className="block text-[10px] text-muted-foreground">{RM_WORK_ORDER_PRIORITY_LABELS[source.priority]}</span>
                                         </>
                                     )}
-                                </td>
+                                </TableCell>
                             )}
                         </tr>
                     })}

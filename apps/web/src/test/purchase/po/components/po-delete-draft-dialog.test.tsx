@@ -51,9 +51,11 @@ function renderDialog(po: ResponsePurchaseOrderDTO) {
 }
 
 const reasonBox = () => screen.getByRole("textbox") as HTMLTextAreaElement;
-const confirm = () => screen.getByRole("button", { name: "Ya, Hapus Draf" });
+const confirm = () => screen.getByRole("button", { name: "Hapus Draf" });
 const lostAnswer = () => new ApiOutcomeUnknownError("network", new Error("offline"));
 const apiError = (status: number, message: string, body: unknown) => new ApiClientError(status, message, body);
+// The third argument of the service is the identity guard of the transport; the tests compare the slug and the body.
+const sent = () => deleteDraftMock.mock.calls.map(([slug, body]) => [slug, body]);
 
 beforeEach(() => {
     deleteDraftMock.mockReset();
@@ -86,7 +88,7 @@ describe("PoDeleteDraftDialog: the reason (BR17, AC24 screen part)", () => {
         fireEvent.change(reasonBox(), { target: { value: "  Salah supplier  " } });
         fireEvent.click(confirm());
         await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
-        expect(deleteDraftMock.mock.calls).toEqual([["po-a", { expected_version: 3, reason: "Salah supplier" }]]);
+        expect(sent()).toEqual([["po-a", { expected_version: 3, reason: "Salah supplier" }]]);
     });
 
     test("BR17: Given a draft with no Recommendation line, when the reason stays empty, then the delete goes with the version alone", async () => {
@@ -95,7 +97,7 @@ describe("PoDeleteDraftDialog: the reason (BR17, AC24 screen part)", () => {
         expect(screen.queryByText("Alasan penghapusan wajib diisi")).toBeNull();
         fireEvent.click(confirm());
         await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
-        expect(deleteDraftMock.mock.calls).toEqual([["po-a", { expected_version: 3 }]]);
+        expect(sent()).toEqual([["po-a", { expected_version: 3 }]]);
     });
 
     test("BR17: Given a draft with no Recommendation line and a typed reason, then the reason is sent", async () => {
@@ -104,7 +106,7 @@ describe("PoDeleteDraftDialog: the reason (BR17, AC24 screen part)", () => {
         fireEvent.change(reasonBox(), { target: { value: "Dobel input" } });
         fireEvent.click(confirm());
         await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
-        expect(deleteDraftMock.mock.calls).toEqual([["po-a", { expected_version: 3, reason: "Dobel input" }]]);
+        expect(sent()).toEqual([["po-a", { expected_version: 3, reason: "Dobel input" }]]);
     });
 
     test("AB6: Given a 400 for the reason from the server, then the field shows the server message and the dialog stays open", async () => {
@@ -140,7 +142,7 @@ describe("PoDeleteDraftDialog: version conflict", () => {
         view.update(recommendationDraft({ version: 5 }));
         fireEvent.click(confirm());
         await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
-        expect(deleteDraftMock.mock.calls[1]).toEqual(["po-a", { expected_version: 5, reason: "Salah" }]);
+        expect(sent()[1]).toEqual(["po-a", { expected_version: 5, reason: "Salah" }]);
     });
 });
 
@@ -158,7 +160,7 @@ describe("PoDeleteDraftDialog: lost answer (DS-M07, FF02)", () => {
         expect(screen.getByText(/Server belum memberi jawaban yang dapat dibaca/)).toBeDefined();
         expect(reasonBox().readOnly).toBe(true);
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
-        expect(screen.queryByRole("button", { name: "Ya, Hapus Draf" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Hapus Draf" })).toBeNull();
         expect(onDeleted).not.toHaveBeenCalled();
         expect(setErrorMock).not.toHaveBeenCalled();
     });
@@ -170,8 +172,8 @@ describe("PoDeleteDraftDialog: lost answer (DS-M07, FF02)", () => {
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
         expect(deleteDraftMock).toHaveBeenCalledTimes(2);
-        expect(deleteDraftMock.mock.calls[1]).toEqual(deleteDraftMock.mock.calls[0]);
-        expect(deleteDraftMock.mock.calls[1]).toEqual(["po-a", { expected_version: 3, reason: "Salah supplier" }]);
+        expect(sent()[1]).toEqual(sent()[0]);
+        expect(sent()[1]).toEqual(["po-a", { expected_version: 3, reason: "Salah supplier" }]);
     });
 
     test("AC24: Given a lost answer, when 'Kirim Ulang' answers 404, then the dialog reads 'Draft sudah dihapus' and offers the list", async () => {
@@ -221,15 +223,90 @@ describe("PoDeleteDraftDialog: lost answer (DS-M07, FF02)", () => {
         expect(deleteDraftMock).toHaveBeenCalledTimes(1);
     });
 
-    test("DS-M07: Given a lost answer, when 'Periksa Data' still finds the draft, then the state is certain again and the user may delete with the fresh version", async () => {
-        const view = await loseFirstAnswer(renderDialog(recommendationDraft()));
-        detailMock.mockResolvedValueOnce(recommendationDraft({ version: 3 }));
+    test("DS-M07, P2-R1-F2, P2-R1-F10: Given a lost answer, when 'Periksa Data' reads a newer version, then the next confirmation sends that version without a new `po` prop", async () => {
+        await loseFirstAnswer(renderDialog(recommendationDraft({ version: 3 })));
+        detailMock.mockResolvedValueOnce(recommendationDraft({ version: 5 }));
         fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
         await waitFor(() => expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull());
         expect(reasonBox().readOnly).toBe(false);
-        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
-        view.update(recommendationDraft({ version: 3 }));
+        // The prop of the dialog still holds version 3 here: the version comes from the fresh detail, not from `rerender`.
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 5 });
         fireEvent.click(confirm());
         await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(sent()[1]).toEqual(["po-a", { expected_version: 5, reason: "Salah supplier" }]);
+    });
+
+    test("P2-R1-F1: Given a 502 without a body, then the dialog shows the uncertain state, not a failure message", async () => {
+        deleteDraftMock.mockRejectedValueOnce(new ApiClientError(502, "Bad Gateway"));
+        renderDialog(recommendationDraft());
+        fireEvent.change(reasonBox(), { target: { value: "Salah supplier" } });
+        fireEvent.click(confirm());
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.queryByText("Bad Gateway")).toBeNull();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
+
+    test("P2-R1-F1: Given a 429 on 'Kirim Ulang', then the button stays and the next click sends the first body again", async () => {
+        await loseFirstAnswer(renderDialog(recommendationDraft()));
+        deleteDraftMock.mockRejectedValueOnce(apiError(429, "Terlalu banyak permintaan", { success: false, code: "RATE_LIMITED" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Terlalu banyak permintaan")).toBeDefined();
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(sent()).toEqual([
+            ["po-a", { expected_version: 3, reason: "Salah supplier" }],
+            ["po-a", { expected_version: 3, reason: "Salah supplier" }],
+            ["po-a", { expected_version: 3, reason: "Salah supplier" }],
+        ]);
+    });
+
+    test("P2-R1-F4: Given 'Draft sudah dihapus', then Escape leaves for the list like the button does", async () => {
+        await loseFirstAnswer(renderDialog(recommendationDraft()));
+        deleteDraftMock.mockRejectedValueOnce(apiError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await screen.findByText("Draft sudah dihapus");
+        fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+        expect(onDeleted).toHaveBeenCalledTimes(1);
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+});
+
+describe("PoDeleteDraftDialog: the form and the confirmation (P2-R1-F7, P2-R1-F8)", () => {
+    test("P2-R1-F8: the dialog asks 'Hapus Draf PO ini?' and offers 'Hapus Draf' and 'Batal'", () => {
+        renderDialog(draft());
+        expect(screen.getByRole("dialog", { name: "Hapus Draf PO ini?" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Hapus Draf" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Batal" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Ya, Hapus Draf" })).toBeNull();
+    });
+
+    test("P2-R1-F8: the uncertain notice comes before the reason field", async () => {
+        deleteDraftMock.mockRejectedValueOnce(lostAnswer());
+        renderDialog(recommendationDraft());
+        fireEvent.change(reasonBox(), { target: { value: "Salah supplier" } });
+        fireEvent.click(confirm());
+        const notice = await screen.findByText("Status penyimpanan belum pasti");
+        // eslint-disable-next-line no-bitwise -- the DOM position mask of compareDocumentPosition
+        expect(notice.compareDocumentPosition(reasonBox()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    test("P2-R1-F7: a reason of more than 500 characters is refused by the shared limit, and nothing is sent", async () => {
+        renderDialog(draft());
+        fireEvent.change(reasonBox(), { target: { value: "x".repeat(501) } });
+        fireEvent.click(confirm());
+        expect(await screen.findByText("Alasan penghapusan maksimal 500 karakter")).toBeDefined();
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("P2-R1-F7: a reason of exactly 500 characters is accepted and trimmed", async () => {
+        deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 3 });
+        renderDialog(draft());
+        fireEvent.change(reasonBox(), { target: { value: ` ${"x".repeat(500)} ` } });
+        fireEvent.click(confirm());
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(sent()).toEqual([["po-a", { expected_version: 3, reason: "x".repeat(500) }]]);
     });
 });

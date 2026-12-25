@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
+import { isActAsAtom } from "@/features/auth/auth.store";
 import { CheckCircle2, ClipboardList, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,7 +15,7 @@ import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purch
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { CANDIDATE_RATE_ESTIMATE_NOTE, formatCandidateAmount, formatCandidateUnitPrice, formatRateSourceLabel, type CandidateRowRate } from "../candidates.totals";
 import { candidateActionErrorMessage } from "../candidates.errors";
-import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
+import { ACT_AS_APPROVE_REASON, useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 
 export type CandidateWorkOrderPanelProps = {
     scope: PurchaseOrderCategoryDTO;
@@ -54,6 +55,8 @@ export function CandidateWorkOrderPanel({ scope, itemId, itemLabel, month, year,
     const deleteCorrection = useActionDeleteCandidateCorrection(scope);
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(setNotificationAtom);
+    // The WO approve is `forbidActAs` (api.md:252): an act-as session has the action disabled and sends nothing (P1-R1-F6).
+    const actAs = useAtomValue(isActAsAtom);
     const [quantity, setQuantity] = useState("");
     const [reason, setReason] = useState("");
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -72,7 +75,7 @@ export function CandidateWorkOrderPanel({ scope, itemId, itemLabel, month, year,
     const expectedVersion = correction?.version ?? 0;
 
     const handleApprove = async () => {
-        if (!workOrder) return;
+        if (!workOrder || actAs) return;
         try {
             await approve.mutateAsync({ itemId, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month, year } });
             setNotification({ title: "Work Order disetujui", message: "Supplier dapat dipilih untuk bahan baku ini." });
@@ -164,9 +167,12 @@ export function CandidateWorkOrderPanel({ scope, itemId, itemLabel, month, year,
                 </div>
                 {workOrder?.status === "DRAFT" && (
                     <Can perm={poPermission(scope, "candidate-approve")}>
-                        <Button type="button" size="sm" onClick={() => void handleApprove()} disabled={approve.isPending}>
-                            <CheckCircle2 className="size-4" aria-hidden /> {approve.isPending ? "Menyetujui..." : "Setujui WO"}
-                        </Button>
+                        <div className="flex flex-col items-end gap-1">
+                            <Button type="button" size="sm" onClick={() => void handleApprove()} disabled={approve.isPending || actAs}>
+                                <CheckCircle2 className="size-4" aria-hidden /> {approve.isPending ? "Menyetujui..." : "Setujui WO"}
+                            </Button>
+                            {actAs && <p className="text-[10px] text-muted-foreground">{ACT_AS_APPROVE_REASON}</p>}
+                        </div>
                     </Can>
                 )}
             </div>

@@ -127,6 +127,13 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         else void navigate({ to: "/purchase/po", search: (current) => ({ ...current, ...next }) });
     }, [onPatchSearch, navigate]);
 
+    // A tab switch keeps the category only when the target tab lists it. Otherwise the URL drops it, and the guard of the
+    // target tab picks the first category it allows; a direct URL with a forbidden category still answers 403 (P1-R1-F2).
+    const switchTab = (target: PurchaseOrderListTab) => {
+        const allowed = (target === "wo" ? workOrderCategories : readableCategories).some((option) => option.value === search.category);
+        patchSearch({ ...purchaseOrderTabPatch(target), ...(search.category === undefined || allowed ? {} : { category: undefined }) });
+    };
+
     const queryPart = withoutWorkOrderKeys(scopedSearch);
     const draftTable = usePurchaseOrderTableState({ mode: "draft", searchValues: queryPart, onPatch: patchSearch });
     const lifecycleTable = usePurchaseOrderTableState({
@@ -168,7 +175,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             {workOrderCategories.length > 0 && (
-                                <DropdownMenuItem onSelect={() => patchSearch(purchaseOrderTabPatch("wo"))}>Buat PO dari WO</DropdownMenuItem>
+                                <DropdownMenuItem onSelect={() => switchTab("wo")}>Buat PO dari WO</DropdownMenuItem>
                             )}
                             <DropdownMenuItem onSelect={createManual}>Buat PO Manual</DropdownMenuItem>
                         </DropdownMenuContent>
@@ -177,7 +184,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
             />
 
             <Card className="min-w-0 gap-0 py-0 shadow-none">
-                <Tabs value={tab} onValueChange={(value) => patchSearch(purchaseOrderTabPatch(value as PurchaseOrderListTab))} className="min-w-0 gap-0">
+                <Tabs value={tab} onValueChange={(value) => switchTab(value as PurchaseOrderListTab)} className="min-w-0 gap-0">
                     <div ref={stageStrip} className="overflow-x-auto border-b border-border px-3 sm:px-4">
                         <TabsList aria-label="Status pesanan pembelian" className="h-auto justify-start gap-4 rounded-none bg-transparent p-0">
                             {visibleTabs.map((option) => (

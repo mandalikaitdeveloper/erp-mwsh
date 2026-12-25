@@ -22,6 +22,7 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
+import { ApiClientError } from "@/lib/api";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { ActivePoNote } from "./active-po-note";
@@ -36,7 +37,10 @@ import { formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from
 import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
+    type AddToPoCommand,
 } from "../use.candidates";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
+import { poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
 import type {
     ResponsePurchaseRmCandidateBucketDTO,
     ResponsePurchaseRmCandidateCorrectionDTO,
@@ -113,12 +117,21 @@ export function RmSupplierCompareDialog({
     // caller comes after: the user cannot act on it before the access is fixed.
     const categoryLabel = PURCHASE_ORDER_CATEGORY_LABELS[scope];
     const accessReason = !canReadPo ? `Perlu akses baca PO ${categoryLabel}` : !canCreate ? `Perlu akses tulis PO ${categoryLabel}` : null;
-    const blockedReason = accessReason ?? addBlockedReason;
-    const { data, isLoading, isError, isFetching: quotesRefreshing, refetch } = useRmCandidateSuppliers(
+    // The supplier lookup needs the PO read key (api.md:249): without it the dialog sends no GET and shows the read reason.
+    const { data, isLoading, isError, error, isFetching: quotesRefreshing, refetch } = useRmCandidateSuppliers(
         scope,
-        workOrderStatus === "DRAFT" ? null : itemId,
+        workOrderStatus === "DRAFT" || !canReadPo ? null : itemId,
     );
-    const addToPo = useActionAddRmCandidateToPo(scope, open);
+    const readDenied = !canReadPo || (isError && error instanceof ApiClientError && error.status === 403);
+    const addToPo = useActionAddRmCandidateToPo({ itemId: itemId ?? "", workOrderId, label: itemSku ?? "RM lain" });
+    // An attempt of this sheet's own row (uncertain or running) shows the notice. An attempt of another row blocks the add
+    // with a reason, because the page holds one attempt at a time (P1-R1-F4).
+    const attempt = addToPo.attempt;
+    const ownAttempt = attempt !== null && attempt.target.itemId === itemId && attempt.target.workOrderId === workOrderId ? attempt : null;
+    const otherAttempt = attempt !== null && ownAttempt === null ? attempt : null;
+    const addUncertain = ownAttempt !== null && (addToPo.status === "uncertain" || addToPo.resending);
+    const otherReason = otherAttempt === null ? null : `Tambah ke PO untuk ${otherAttempt.target.label} belum pasti. Buka Detail baris itu untuk memastikan.`;
+    const blockedReason = accessReason ?? otherReason ?? addBlockedReason;
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(setNotificationAtom);
     const [qty, setQty] = useState(defaultQty);
@@ -169,33 +182,60 @@ export function RmSupplierCompareDialog({
             supplier_slug: supplier.supplier_slug, qty, unit_price: supplier.unit_price,
             work_order_id: workOrderId, expected_work_order_version: workOrderVersion, month, year,
         };
-        let body: Parameters<typeof addToPo.mutateAsync>[0]["body"];
+        let body: AddToPoCommand["body"];
         if (supplier.currency === "IDR") body = { ...base, currency: "IDR" };
         else if (choice == null) return;
         else body = { ...base, currency: supplier.currency, exchange_rate: choice.rate, exchange_rate_date: choice.date.toISOString() };
 
         setPendingSupplier(supplier.supplier_slug);
         try {
-            const po = await addToPo.mutateAsync({ itemId, body });
-            setNotification({
-                title: "Bahan baku ditambahkan ke draf PO",
-                // The add needs the read key (R37), so the link to the draft always opens for this user.
-                message: (
-                    <Link to="/purchase/po/$slug" params={{ slug: po.slug }} className="underline">
-                        Lihat draft {formatPoNumberLabel(po)}
-                    </Link>
-                ),
-            });
-            onOpenChange(false);
-            onAdded?.(po);
-        } catch (error) {
-            // A closed legacy unit is not a stale quote: the hook already refreshed the queries, and the message says why (PJ2).
-            if (!isLegacyClosed(error) && isAllocationConflict(error)) setConflicted(true);
-            setError({ message: addToDraftErrorMessage(error) });
+            const result = await addToPo.submit({ scope, itemId, body });
+            if (result.sent) added(result.response);
+        } catch {
+            // The outcome layer holds the result: a rejection shows through the effect below, a lost answer as the notice.
         } finally {
             setPendingSupplier(null);
         }
     };
+
+    const added = (po: ResponsePurchaseOrderDTO) => {
+        setNotification({
+            title: "Bahan baku ditambahkan ke draf PO",
+            // The add needs the read key (R37), so the link to the draft always opens for this user.
+            message: (
+                <Link to="/purchase/po/$slug" params={{ slug: po.slug }} className="underline">
+                    Lihat draft {formatPoNumberLabel(po)}
+                </Link>
+            ),
+        });
+        onOpenChange(false);
+        onAdded?.(po);
+    };
+    const resend = async () => {
+        try {
+            const result = await addToPo.resend();
+            if (result.sent) added(result.response);
+        } catch {
+            // Same as the first send: the outcome layer holds the result.
+        }
+    };
+
+    // One open, one key (FS10): a new open starts a new key. An attempt that is still held (a lost answer) keeps its key and payload.
+    useEffect(() => {
+        if (open && addToPo.attempt === null) addToPo.discard();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of `open` starts a new key
+    }, [open]);
+
+    // A confirmed refusal (the first send, or a resend with a listed code): show it once, then free the slot.
+    const rejection = addToPo.firstSendFailure ?? addToPo.postReplayRejection;
+    useEffect(() => {
+        if (!rejection) return;
+        // A closed legacy unit is not a stale quote: the hook already refreshed the queries, and the message says why (PJ2).
+        if (!isLegacyClosed(rejection.error) && isAllocationConflict(rejection.error)) setConflicted(true);
+        setError({ message: addToDraftErrorMessage(rejection.error) });
+        addToPo.acknowledge(rejection.key);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- one reaction per rejected attempt (keyed)
+    }, [rejection?.key]);
 
     return (
         <Sheet open={open} onOpenChange={onOpenChange}>
@@ -240,6 +280,24 @@ export function RmSupplierCompareDialog({
                             } : undefined}
                         />
                     )}
+                    {addUncertain && (
+                        <div className="flex flex-col gap-2">
+                            <MutationOutcomeNotice
+                                title="Status Tambah ke PO belum pasti"
+                                description={poOutcomeDescription(addToPo.reloadError, addToPo.error, "Qty tidak akan masuk ke PO dua kali.")}
+                                actionLabel="Periksa Data"
+                                onAction={() => void addToPo.checkData()}
+                                disabled={addToPo.isSaving}
+                            />
+                            {addToPo.canResend && (
+                                <div className="flex justify-end">
+                                    <Button type="button" size="sm" variant="success" disabled={addToPo.isSaving} onClick={() => void resend()}>
+                                        {addToPo.isSaving ? "Memproses..." : "Kirim Ulang"}
+                                    </Button>
+                                </div>
+                            )}
+                        </div>
+                    )}
                     {workOrderStatus === "DRAFT" ? (
                         <div className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-warning">
                             <AlertTriangle className="size-4 shrink-0" aria-hidden />
@@ -247,6 +305,8 @@ export function RmSupplierCompareDialog({
                                 Work Order masih berstatus <strong>DRAFT</strong>. Kebutuhan dapat ditinjau, namun pemilihan supplier dan penambahan ke Draf PO hanya dapat dilakukan setelah Work Order disetujui (APPROVED).
                             </span>
                         </div>
+                    ) : readDenied ? (
+                        <p role="status" className="py-4 text-center text-sm text-muted-foreground">{`Perlu akses baca PO ${categoryLabel}`}</p>
                     ) : isLoading ? (
                         <div className="flex flex-col gap-2">
                             <Skeleton className="h-8 w-full" />
@@ -379,6 +439,7 @@ export function RmSupplierCompareDialog({
                                                             aria-label={`Tambah ke PO ${supplier.supplier_name}`}
                                                             disabled={
                                                                 blockedReason !== null ||
+                                                                ownAttempt !== null ||
                                                                 pendingSupplier === supplier.supplier_slug ||
                                                                 confirmationBlocked ||
                                                                 qty <= 0 ||

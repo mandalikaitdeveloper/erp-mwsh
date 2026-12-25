@@ -70,6 +70,12 @@ describe("PurchaseOrderLinesTable: column Sumber (BR22, AC15c, AC29)", () => {
         expect(within(sourceCell("SHR-10")).getByText("FFO Januari 2027")).toBeTruthy();
     });
 
+    test("P2-R1-F9: the cells of the column Sumber come from the table primitives (DS-N02)", () => {
+        renderTable(po(), LINES);
+        expect(sourceCell("SHR-10").getAttribute("data-slot")).toBe("table-cell");
+        expect(screen.getByRole("columnheader", { name: "Sumber" }).getAttribute("data-slot")).toBe("table-head");
+    });
+
     test("Given a PO with no recommendation_lines (an old PO or an old server), then the column 'Sumber' does not render", () => {
         renderTable(po());
         expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).not.toContain("Sumber");

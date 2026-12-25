@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom, useStore } from "jotai";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { useCommandOutcome } from "@/hooks/use-command-outcome";
+import { isActAsAtom } from "@/features/auth/auth.store";
+import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { ApiClientError } from "@/lib/api";
 import { isAllocationConflict, isLegacyClosed } from "./candidates.errors";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
@@ -54,46 +58,72 @@ type AddToPoBody = RequestPurchaseRmCandidateDraftActionDTO extends infer Body
     ? Body extends RequestPurchaseRmCandidateDraftActionDTO ? Omit<Body, "idempotency_key"> : never
     : never;
 
+export type AddToPoCommand = { scope: PurchaseOrderCategoryDTO; itemId: string; body: AddToPoBody };
+/** What the attempt is for: the RM and the WO of the open sheet, and the label the sheet of another row shows (P1-R1-F4). */
+export type AddToPoTarget = { itemId: string; workOrderId: number; label: string };
+
+// The answers that prove a resend was refused. The first request did not commit either: a committed first request replays 200.
+const ADD_TO_PO_POST_REPLAY_CODES = [
+    "STALE_RM_WORK_ORDER",
+    "STALE_PURCHASE_ORDER_VERSION",
+    "WORK_ORDER_ALLOCATION_OVERFLOW",
+    "RECOMMENDATION_LEGACY_CLOSED",
+    "RECOMMENDATION_FLOW_UNIT",
+    "RECOMMENDATION_NOT_RELEASED",
+] as const;
+
 /**
- * Add To PO with one idempotency key per dialog open (FS10): a retry of the same payload reuses the key, so the
- * server replays the first draft instead of adding the qty again; a changed payload or a success gets a new key.
+ * Add To PO through the outcome layer (P1-R1-F4, FS10, DS-M07). The hook owns one attempt slot, and the sheet that holds it
+ * stays mounted while the list is. A lost answer keeps the key and the payload of the first request: "Kirim Ulang" sends
+ * them unchanged until a proving answer arrives, also after the sheet closed and opened again. A changed payload cannot
+ * make a new key meanwhile. A committed add refreshes the candidate, PO, and Recommendation reads (BR16, BR22).
  */
-export function useActionAddRmCandidateToPo(scope: PurchaseOrderCategoryDTO, open: boolean) {
+export function useActionAddRmCandidateToPo(target: AddToPoTarget) {
+    const store = useStore();
+    useAuthScope();
     const queryClient = useQueryClient();
-    const keyRef = useRef<string>(crypto.randomUUID());
-    const lastPayloadRef = useRef<string | null>(null);
-    const resetKey = useCallback(() => {
-        keyRef.current = crypto.randomUUID();
-        lastPayloadRef.current = null;
-    }, []);
-    useEffect(() => {
-        if (open) resetKey();
-    }, [open, resetKey]);
-    return useMutation<ResponsePurchaseOrderDTO, ApiClientError, { itemId: string; body: AddToPoBody }>({
-        mutationFn: ({ itemId, body }) => {
-            const payload = JSON.stringify({ itemId, body });
-            if (lastPayloadRef.current !== null && lastPayloadRef.current !== payload) keyRef.current = crypto.randomUUID();
-            lastPayloadRef.current = payload;
-            return candidatesService.addCandidateToDraft(scope, itemId, { ...body, idempotency_key: keyRef.current });
-        },
-        onSuccess: () => {
-            resetKey();
-            // The WO allocation moved, so the Recommendation reads change too (BR16, BR22).
-            void Promise.all([
-                queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
-                queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
-                invalidateRecommendationReads(queryClient),
-            ]);
-        },
-        // The WO version, its remaining quantity, and the quotes the buyer confirmed against are all stale after
-        // these conflicts. Refresh them (WO rows and supplier quotes share the candidates root); the PO lists did not change.
-        onError: (error) => {
-            if (isLegacyClosed(error)) refreshAfterLegacyClosed(queryClient);
-            else if (isAllocationConflict(error)) {
-                void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
-            }
-        },
+    const slot = useCommandAttemptSlot<AddToPoCommand, string, AddToPoTarget>();
+    const readIdentity = useCallback(() => authScopeFromStore(store), [store]);
+    const refreshAfterCommit = useCallback(() => {
+        void Promise.all([
+            queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+            queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+            invalidateRecommendationReads(queryClient),
+        ]);
+    }, [queryClient]);
+    // "Periksa Data" reads what a buyer compares: the candidate rows and the PO reads that a screen holds open now.
+    const checkTargets = useCallback(
+        () => [candidatesKeys.all, purchasePoKeys.all].flatMap((queryKey) => queryClient.getQueryCache().findAll({ queryKey, type: "active" }).map((query) => query.queryKey)),
+        [queryClient],
+    );
+    const outcome = useCommandOutcome<AddToPoCommand, ResponsePurchaseOrderDTO, string, AddToPoTarget>({
+        execute: (command, key, isCurrent) =>
+            candidatesService.addCandidateToDraft(command.scope, command.itemId, { ...command.body, idempotency_key: key } as RequestPurchaseRmCandidateDraftActionDTO, isCurrent),
+        readIdentity,
+        ownerGuard: true,
+        slot,
+        target,
+        postReplayCodes: ADD_TO_PO_POST_REPLAY_CODES,
+        refreshQueryKeys: [],
+        checkQueryKeys: checkTargets,
+        onCommit: refreshAfterCommit,
     });
+    // The WO version, its remaining quantity, and the quotes the buyer confirmed against are all stale after
+    // these conflicts. Refresh them (WO rows and supplier quotes share the candidates root); the PO lists did not change.
+    const refreshOnConflict = useCallback((error: unknown): void => {
+        if (isLegacyClosed(error)) refreshAfterLegacyClosed(queryClient);
+        else if (isAllocationConflict(error)) void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+    }, [queryClient]);
+    const { submit: submitOutcome, resend: resendOutcome } = outcome;
+    const submit = useCallback(
+        (command: AddToPoCommand) => submitOutcome(command).catch((error: unknown) => { refreshOnConflict(error); throw error; }),
+        [submitOutcome, refreshOnConflict],
+    );
+    const resend = useCallback(
+        () => resendOutcome().catch((error: unknown) => { refreshOnConflict(error); throw error; }),
+        [resendOutcome, refreshOnConflict],
+    );
+    return { ...outcome, submit, resend };
 }
 
 /**
@@ -157,6 +187,7 @@ export function useBulkApproveReviewAction(viewKey: string) {
     const mutation = useActionBulkApproveWorkOrders();
     const notify = useSetAtom(setNotificationAtom);
     const setError = useSetAtom(errorAtom);
+    const store = useStore();
     const pending = useRef(false);
     const [outcome, setOutcome] = useState<{ viewKey: string; summary: BulkApproveSummary }>();
     const summary = outcome?.viewKey === viewKey ? outcome.summary : undefined;
@@ -167,6 +198,8 @@ export function useBulkApproveReviewAction(viewKey: string) {
         confirmed: readonly BulkApproveReviewRow[],
         eligible: readonly BulkApproveCandidate[],
     ): Promise<BulkApproveSummary | null> => {
+        // The WO approve is `forbidActAs` (api.md:252): an act-as session that began after the review opened sends nothing (P1-R1-F6).
+        if (store.get(isActAsAtom)) return null;
         if (pending.current || confirmed.length === 0 || confirmed.length > BULK_APPROVE_MAX_ROWS) return null;
         if (confirmed.some((row) => row.category !== scope) || !isBulkReviewCurrent(confirmed, eligible)) return null;
         pending.current = true;
@@ -187,6 +220,9 @@ export function useBulkApproveReviewAction(viewKey: string) {
     return { summary, approve, isPending: mutation.isPending };
 }
 
+/** The single and the bulk WO approve refuse an act-as session (`forbidActAs`, api.md:252, BR19). */
+export const ACT_AS_APPROVE_REASON = "Persetujuan WO tidak bisa dilakukan saat act-as";
+
 const draftSkipReason = (row: ResponsePurchaseRmCandidateBucketDTO): string => {
     if (!isLegacyFlowRow(row)) return "Work Order disetujui di Rekomendasi";
     return row.work_order_status !== "DRAFT" ? "Work Order sudah disetujui" : "Work Order masih dalam koreksi";
@@ -204,7 +240,8 @@ export function useDraftBulkApprove({ rows, category, viewKey, onApproved }: {
 }) {
     const { has } = usePermissions();
     const action = useBulkApproveReviewAction(viewKey);
-    const canApprove = has(poPermission(category, "candidate-approve"));
+    const actAs = useAtomValue(isActAsAtom);
+    const canApprove = has(poPermission(category, "candidate-approve")) && !actAs;
     const eligible: BulkApproveReviewRow[] = [];
     const skipped: BulkApproveSkippedRow[] = [];
     for (const row of rows) {
@@ -213,7 +250,7 @@ export function useDraftBulkApprove({ rows, category, viewKey, onApproved }: {
             eligible.push({ ...candidate, name: row.item?.name ?? "-", code: row.item?.sku ?? null, quantity: row.work_order_quantity });
             continue;
         }
-        skipped.push({ key: candidateRowKey(row), name: row.item?.name ?? "-", reason: candidate ? "Anda tidak memiliki izin approve kategori ini" : draftSkipReason(row) });
+        skipped.push({ key: candidateRowKey(row), name: row.item?.name ?? "-", reason: candidate ? (actAs ? ACT_AS_APPROVE_REASON : "Anda tidak memiliki izin approve kategori ini") : draftSkipReason(row) });
     }
 
     /** Resolves true when the dialog may close. */

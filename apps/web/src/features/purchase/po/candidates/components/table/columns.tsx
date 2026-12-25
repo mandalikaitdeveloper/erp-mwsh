@@ -20,6 +20,11 @@ type Row = ResponsePurchaseRmCandidateBucketDTO;
 interface Props {
     rateSnapshot: ResponseExchangeRateDTO | undefined;
     showDetail: boolean;
+    /**
+     * Why a legacy row has no Detail button (the PO read key is missing, R37). The column shows this text for a legacy row
+     * instead of the button, so the user meets the reason where the old action would be (P1-R1-F5).
+     */
+    detailReason?: string;
     /** By Work Order id: one RM can have a General, a Prodev, and a Discontinue bucket in the same month. */
     onDetail: (workOrderId: number) => void;
     /** Item ids that have a Prodev or Discontinue bucket in the list. Only they show a source label, under the "Sumber" column (BR11). */
@@ -45,7 +50,7 @@ const totalCell = (value: number | undefined, row: Row) => (
     </span>
 );
 
-export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourcedItems, approvalFailures, showTotals = false }: Props): ColumnDef<Row>[] => [
+export const RmCandidateColumns = ({ rateSnapshot, showDetail, detailReason, onDetail, sourcedItems, approvalFailures, showTotals = false }: Props): ColumnDef<Row>[] => [
     {
         id: "sku",
         header: header("SKU"),
@@ -170,14 +175,16 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
             );
         },
     },
-    ...(showDetail
+    ...(showDetail || detailReason !== undefined
         ? [{
             id: "actions",
             meta: { label: "Aksi" },
             header: header("Aksi"),
             enableHiding: false,
             // A new-flow row is a totals row: no detail sheet, so no WO approve, correction, or "Tambah ke PO" (BR21).
-            cell: ({ row }) => !isLegacyFlowRow(row.original) ? null : (
+            cell: ({ row }) => !isLegacyFlowRow(row.original) ? null : !showDetail ? (
+                <span className="whitespace-normal text-xs text-muted-foreground">{detailReason}</span>
+            ) : (
                 <Button
                     variant="outline"
                     size="sm"

@@ -47,14 +47,14 @@ describe("useFormPurchaseOrder → remove (Hapus Draft)", () => {
         deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 3 });
         const { send } = setup();
         await send({ slug: "po-a", expected_version: 3, reason: "Salah supplier" });
-        expect(deleteDraftMock.mock.calls).toEqual([["po-a", { expected_version: 3, reason: "Salah supplier" }]]);
+        expect(deleteDraftMock.mock.calls.map(([slug, body]) => [slug, body])).toEqual([["po-a", { expected_version: 3, reason: "Salah supplier" }]]);
     });
 
     test("BR17: Given no reason, then the body holds the version alone (the optional reason of other drafts)", async () => {
         deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 3 });
         const { send } = setup();
         await send({ slug: "po-a", expected_version: 3 });
-        expect(deleteDraftMock.mock.calls).toEqual([["po-a", { expected_version: 3 }]]);
+        expect(deleteDraftMock.mock.calls.map(([slug, body]) => [slug, body])).toEqual([["po-a", { expected_version: 3 }]]);
     });
 
     test("DS-M07: Given a lost answer, then the error stays the unknown-outcome error and nothing is invalidated", async () => {
@@ -88,12 +88,13 @@ describe("useFormPurchaseOrder → remove (Hapus Draft)", () => {
         expect(queryClient.getQueryState(purchasePoKeys.list({ page: 1, take: 10 }))?.isInvalidated).toBe(true);
     });
 
-    test("DS-M07: probeDraft reads the draft: a hit is EXISTS, a 404 is GONE, any other failure rethrows", async () => {
-        const { hook } = setup();
-        detailMock.mockResolvedValueOnce({ slug: "po-a" });
-        await expect(hook.result.current.probeDraft("po-a")).resolves.toBe("EXISTS");
+    test("DS-M07: probeDraft reads the draft: a hit is EXISTS with the fresh detail in the cache, a 404 is GONE, any other failure rethrows", async () => {
+        const { hook, queryClient } = setup();
+        detailMock.mockResolvedValueOnce({ slug: "po-a", version: 5 });
+        await expect(hook.result.current.probeDraft("po-a")).resolves.toEqual({ state: "EXISTS", po: { slug: "po-a", version: 5 } });
+        expect(queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a", version: 5 });
         detailMock.mockRejectedValueOnce(new ApiClientError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
-        await expect(hook.result.current.probeDraft("po-a")).resolves.toBe("GONE");
+        await expect(hook.result.current.probeDraft("po-a")).resolves.toEqual({ state: "GONE" });
         const failure = new ApiClientError(500, "Gagal", { success: false, code: "INTERNAL_SERVER_ERROR" });
         detailMock.mockRejectedValueOnce(failure);
         await expect(hook.result.current.probeDraft("po-a")).rejects.toBe(failure);

@@ -1,4 +1,4 @@
-import { useParams } from "@tanstack/react-router";
+import { useNavigate, useParams } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { usePurchaseOrderDetail } from "../use.po";
 import { PurchaseOrderDetail } from "./po-detail";
@@ -10,7 +10,9 @@ import { purchaseOrderCommandIdentity, type PurchaseOrderCommand, type PurchaseO
 import { useEffect, useRef, useState } from "react";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useStore } from "jotai";
-import { poPermission } from "../po-permissions";
+import { poPermission, purchaseOrderDraftRoute, type PurchaseOrderCategory } from "../po-permissions";
+import { useActionPoDeleteDraft } from "../use.po-delete-draft";
+import { PoDeleteDraftRecovery } from "./po-delete-draft-outcome";
 import { useQueryClient } from "@tanstack/react-query";
 import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
 import { purchasePoKeys } from "../po.queries";
@@ -23,6 +25,12 @@ export function PurchaseOrderDetailPage() {
     const { slug } = useParams({ from: "/(application)/purchase/po/$slug/" });
     const { data, isLoading, isFetching, isError, refetch } = usePurchaseOrderDetail(slug);
     const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+    // The delete flow lives here, not in its dialog: a detail refetch that answers 404 after a lost answer replaces the dialog,
+    // and the status and the check path must survive that (P2-R1-F3).
+    const deleteFlow = useActionPoDeleteDraft(slug);
+    const navigate = useNavigate();
+    const draftCategory = useRef<PurchaseOrderCategory | undefined>(undefined);
+    if (data !== undefined) draftCategory.current = data.category;
     const scope = useAuthScope();
     const queryClient = useQueryClient();
     const store = useStore();
@@ -71,6 +79,14 @@ export function PurchaseOrderDetailPage() {
         } finally { retrying.current.delete(identity); }
     };
 
+    // The outcome of a delete stays on screen when the detail cannot show its dialog: the refetch failed, the draft left DRAFT, or the
+    // delete key is gone. The first body, the check, and the resend live in the flow (P2-R1-F3).
+    const deleteOutcome = deleteFlow.phase === "uncertain" || deleteFlow.phase === "gone";
+    if (deleteOutcome && (isError || !data || data.status !== "DRAFT" || !has(poPermission(data.category, "delete")))) {
+        const listRoute = draftCategory.current === undefined ? "/purchase/po" : purchaseOrderDraftRoute[draftCategory.current];
+        return <PoDeleteDraftRecovery flow={deleteFlow} onDeleted={() => void navigate({ to: listRoute })} />;
+    }
+
     if (current && (isLoading || isError || !data || capability.status !== "allowed")) {
         const changed = !isLoading && !isFetching && !isError && data && capability.status === "denied" && accessChecked === current.key;
         return <MutationOutcomeNotice title={changed ? "Akses Anda berubah. Muat ulang halaman untuk melihat PO ini." : attemptTitle(current.phase)}
@@ -95,7 +111,7 @@ export function PurchaseOrderDetailPage() {
             <div className="flex w-full flex-col gap-5">
                 {savedRefreshFailed && <MutationOutcomeNotice title="PO tersimpan. Data terbaru gagal dimuat." actionLabel="Muat Ulang" disabled={isFetching} onAction={() => void retrySaved()} />}
                 {current && editor === null && <MutationOutcomeNotice title={attemptTitle(current.phase)} actionLabel="Buka Form" disabled={!has(poPermission(data.category, current.target.kind === "submit" ? "order" : current.target.kind))} onAction={() => openEditor(current.target.kind)} />}
-                <PurchaseOrderDetail po={data} slot={slot} editor={editor} onEditorChange={(next, closing) => {
+                <PurchaseOrderDetail po={data} slot={slot} deleteFlow={deleteFlow} editor={editor} onEditorChange={(next, closing) => {
                     if (currentIdentity.current !== identity) return;
                     if (next !== null) return openEditor(next);
                     setEditorState((previous) => previous?.identity === identity && previous.token === activeEditor?.token && (closing === undefined || previous.kind === closing) ? null : previous);

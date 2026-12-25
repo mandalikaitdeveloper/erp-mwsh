@@ -6,6 +6,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { ACT_AS_KEY } from "@/features/me/act-as/act-as.queries";
 import { NOTIFICATION_KEY } from "@/features/me/notification/notification.queries";
 import { ACT_AS_GRANT_KEY } from "@/features/user/act-as-grant/act-as-grant.queries";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { warehouseMyTasksKeys } from "@/features/warehouse/my-tasks/my-tasks.queries";
 import { STOCK_OPNAME_KEY } from "@/features/warehouse/stock-opname/stock-opname.queries";
 import { warehouseTransferKeys } from "@/features/warehouse/transfer/transfer.queries";
@@ -39,6 +40,8 @@ export const removePersonalCaches = (qc: QueryClient): void => {
   qc.removeQueries({ queryKey: warehouseMyTasksKeys.all });
   qc.removeQueries({ queryKey: warehouseTransferKeys.all });
   qc.removeQueries({ queryKey: [STOCK_OPNAME_KEY] });
+  // P1-R1-F1: the Kandidat WO rows, the supplier lookup, and the approvers (all under one root) depend on the account's keys.
+  qc.removeQueries({ queryKey: candidatesKeys.all });
 };
 
 /** Returns the signal when the data has the exact shape of one, else null. */

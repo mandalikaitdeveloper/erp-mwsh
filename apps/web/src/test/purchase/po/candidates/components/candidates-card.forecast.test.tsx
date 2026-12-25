@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -73,6 +73,45 @@ describe("PurchaseOrderCandidatesCard for a forecast key (P4-R3-F10, BR21)", () 
         const html = await host.printHtmlInHost.mock.calls[0]![0]();
         expect(html).toContain("RM A");
         expect(approverCalls()).toHaveLength(0);
+    });
+
+    test("P1-R1-F9: 'Cetak terpilih' prints the selected row only, and sends no approvers request", async () => {
+        granted = new Set([PERMISSIONS.forecastRm.submit]);
+        const rowB: ResponsePurchaseRmCandidateBucketDTO = { ...row, ...itemFields("rm-b", "RM B", "RM-B"), work_order_id: 2 };
+        apiFetchMock.mockImplementation((path) => String(path) === "/purchase/po/candidates/general/local"
+            ? Promise.resolve([row, rowB])
+            : Promise.reject(new Error(`unexpected ${String(path)}`)));
+        renderCard();
+        await screen.findByText("RM A");
+        const rowA = screen.getByText("RM-A").closest("tr") as HTMLElement;
+        fireEvent.click(within(rowA).getByRole("checkbox"));
+        fireEvent.click(screen.getByRole("button", { name: /cetak terpilih/i }));
+        expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
+        const html = await host.printHtmlInHost.mock.calls[0]![0]();
+        expect(html).toContain("RM A");
+        expect(html).not.toContain("RM B");
+        expect(approverCalls()).toHaveLength(0);
+    });
+
+    test("P1-R1-F10: the subtitle of a list with new-flow rows only names no old action", async () => {
+        granted = new Set([PERMISSIONS.forecastRm.submit]);
+        renderCard();
+        await screen.findByText("RM A");
+        expect(screen.queryByText(/belum seluruhnya masuk draf/)).toBeNull();
+        expect(screen.queryByText(/Setujui atau koreksi WO draf/)).toBeNull();
+    });
+
+    test("P1-R1-F10: the subtitle of a list with a legacy row keeps the old action hint", async () => {
+        granted = new Set([PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localCandidateApprove]);
+        apiFetchMock.mockImplementation((path) => {
+            if (String(path).endsWith("/approvers")) return Promise.resolve(approversPayload);
+            return String(path) === "/purchase/po/candidates/general/local"
+                ? Promise.resolve([{ ...row, work_order_flow: "LEGACY" }])
+                : Promise.reject(new Error(`unexpected ${String(path)}`));
+        });
+        renderCard();
+        await screen.findByText("RM A");
+        expect(screen.getByText(/Setujui atau koreksi WO draf sebelum menambahkannya ke draf/)).toBeDefined();
     });
 
     test("a token with the purchase read key and a candidate key still loads the approvers (regression)", async () => {
