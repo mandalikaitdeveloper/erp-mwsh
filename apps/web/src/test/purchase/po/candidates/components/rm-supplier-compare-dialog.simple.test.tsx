@@ -263,6 +263,52 @@ describe("every physical POST reads the access of the attempt, not of the row on
     });
 });
 
+describe("an access refusal before the first POST leaves is a clean refusal, not an unknown result (R6-F1)", () => {
+    const readError = () => getDefaultStore().get(errorAtom).message;
+
+    test("the write key is lost while the first POST waits: no notice, no 'Kirim Ulang', the reason shows, and the next add sends", async () => {
+        const view = render(sheet(), { wrapper });
+        const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        onlineManager.setOnline(false);
+        fireEvent.click(add);
+        granted = new Set([PERMISSIONS.purchase.localRead]);
+        onlineManager.setOnline(true);
+        await settle(60);
+
+        expect(adds()).toHaveLength(0);
+        expect(screen.queryByText(NOTICE)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        expect(readError()).toBe("Perlu akses tulis PO Lokal");
+
+        granted = new Set(KEYS);
+        view.rerender(sheet());
+        routes.add = () => Promise.resolve(fullDraftPoFixture);
+        const again = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect((again as HTMLButtonElement).disabled).toBe(false);
+        fireEvent.click(again);
+        await waitFor(() => expect(adds()).toHaveLength(1));
+    });
+
+    test("the write key is lost while the token refreshes after the first POST got 401: the second POST never leaves and the form is not locked", async () => {
+        let sentAgain = 0;
+        routes.add = async (options) => {
+            granted = new Set([PERMISSIONS.purchase.localRead]);
+            if (options?.isCurrent?.beforeSend?.() === false) throw new ApiOutcomeUnknownError("identity", new ApiClientError(401, "stale"));
+            sentAgain += 1;
+            return fullDraftPoFixture;
+        };
+        render(sheet(), { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" }));
+        await waitFor(() => expect(adds()).toHaveLength(1));
+        await settle();
+
+        expect(sentAgain).toBe(0);
+        expect(screen.queryByText(NOTICE)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        expect(readError()).toBe("Perlu akses tulis PO Lokal");
+    });
+});
+
 describe("the attempt of a sheet that was forced closed ends with its send, also when another sheet is open (R5-F2)", () => {
     test("WO A leaves the list during its send, WO B opens, the answer of A is lost: B is not blocked", async () => {
         let fail: (error: unknown) => void = () => undefined;

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
-import { useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -16,9 +15,8 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { DELETE_REASON_MAX_LENGTH, deleteDraftResolver, toDeleteDraftRequest, type DeleteDraftFormValues } from "../delete-draft-form.schema";
 import { isPoNotFound, poOutcomeDescription } from "../po-command-outcome";
 import { poPermission } from "../po-permissions";
-import { purchasePoKeys } from "../po.queries";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
-import { invalidatePurchaseAndForecast, useActionPurchaseOrder } from "../use.po";
+import { useActionPurchaseOrder } from "../use.po";
 import { useActionPoDeleteDraft } from "../use.po-delete-draft";
 import { DELETE_GONE_TEXT, PoDeleteDraftNotice } from "./po-delete-draft-outcome";
 
@@ -44,7 +42,6 @@ class KeepOpen extends Error {}
  * ends the attempt. Only a 404 of the PO domain after "Kirim Ulang" means the first request committed.
  */
 export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDeleteDraftDialogProps) {
-    const queryClient = useQueryClient();
     const setError = useSetAtom(errorAtom);
     const { has } = usePermissions();
     const { refreshAfterConflict } = useActionPurchaseOrder();
@@ -63,7 +60,6 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
     const [goneByCheck, setGoneByCheck] = useState(false);
     // The version the user saw when the dialog opened (or after a check or a reload that the user asked for).
     const opened = useRef({ slug: po.slug, version: po.version });
-    const ended = useRef(false);
 
     const result = outcome.attempt?.result;
     const goneByResend = result?.kind === "blocked" && isPoNotFound(result.error);
@@ -80,16 +76,7 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
         // eslint-disable-next-line react-hooks/exhaustive-deps -- one reset per open of this draft
     }, [open, po.slug, form]);
 
-    useEffect(() => {
-        if (!goneByResend) return;
-        ended.current = true;
-        void invalidatePurchaseAndForecast(queryClient, po.slug);
-    }, [goneByResend, queryClient, po.slug]);
-
-    // The deleted draft leaves the cache with the screen: its detail would answer 404 for the next reader.
-    useEffect(() => () => {
-        if (ended.current) queryClient.removeQueries({ queryKey: purchasePoKeys.detail(po.slug), exact: true });
-    }, [queryClient, po.slug]);
+    // The lists and the cached detail of a draft that is proved gone are the business of `useActionPoDeleteDraft` (R6-F2, R6-F3).
 
     // A confirmed refusal (the first send, or a resend with a listed code): shown once, then the slot is freed.
     const rejection = outcome.postReplayRejection ?? outcome.firstSendFailure;
@@ -131,7 +118,6 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
             try {
                 const sent = await outcome.submit({ slug: po.slug, body: toDeleteDraftRequest(values, po.version) });
                 if (sent.sent) {
-                    ended.current = true;
                     deleted = true;
                     // A success that arrives after the user moved to another PO navigates nowhere (P1-R4-F1).
                     if (outcome.isActive()) onDeleted();
@@ -147,7 +133,6 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
         try {
             const sent = await outcome.resend();
             if (sent.sent) {
-                ended.current = true;
                 if (outcome.isActive()) onDeleted();
                 return true;
             }
@@ -166,7 +151,6 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
         try {
             const probed = await outcome.probe();
             if (probed.state === "GONE") {
-                ended.current = true;
                 setGoneByCheck(true);
             } else {
                 // The lost request did not commit. The user may delete again, from the fresh version.

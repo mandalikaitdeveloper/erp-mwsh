@@ -214,6 +214,43 @@ describe("a dialog that is gone sends nothing and navigates nowhere (P1-R4-F1, P
     });
 });
 
+describe("an access refusal before the first DELETE leaves is a clean refusal (R6-F1)", () => {
+    test("the delete key is lost while the first DELETE waits: no unknown state, the reason shows, and the next delete sends", async () => {
+        const view = renderDialog(draft());
+        onlineManager.setOnline(false);
+        fireEvent.click(confirm());
+        await settle();
+        denied = new Set(["purchase:po:local:delete"]);
+        onlineManager.setOnline(true);
+        await settle(60);
+
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        expect(screen.getByText("Perlu akses hapus PO Lokal")).toBeDefined();
+
+        denied = new Set();
+        view.update(draft());
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe("one invalidation per proving answer (R6-F3)", () => {
+    test("a 404 of the PO domain on the resend, dialog mounted: the lists are invalidated once", async () => {
+        await loseFirst();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        deleteDraftMock.mockRejectedValueOnce(domain404());
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Draft sudah dihapus")).toBeDefined();
+        await settle();
+
+        const poRoot = invalidate.mock.calls.filter(([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(["purchase-po"]));
+        expect(poRoot).toHaveLength(1);
+    });
+});
+
 describe("a proving answer after the dialog is gone still cleans the lists and the cache (R5-F3)", () => {
     test("the resend is answered with a 404 of the PO domain after the user moved on: lists are invalidated, the detail leaves the cache", async () => {
         const view = await loseFirst();

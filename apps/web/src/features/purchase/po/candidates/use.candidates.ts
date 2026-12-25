@@ -11,7 +11,7 @@ import { isAllocationConflict, isLegacyClosed } from "./candidates.errors";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
-import { ResendBlockedError, sendWithLiveAccess } from "../po-command-outcome";
+import { accessRefusal, sendWithLiveAccess } from "../po-command-outcome";
 import {
     BULK_APPROVE_MAX_ROWS,
     bulkApproveToast,
@@ -139,10 +139,16 @@ export function useActionAddRmCandidateToPo(resendGuard: (command: AddToPoComman
         execute: (command, key, isCurrent) => {
             // The access of the attempt (its category and RM) is read before the first send, and before every physical repeat,
             // also the one after a token refresh (P1-R4-F2, R5-F1).
+            // A refusal of a first send is a clean refusal (nothing left); a refusal of a resend keeps the unknown attempt (R6-F1).
+            const isResend = slot.get()?.replay === true;
             const blocked = guardRef.current(command);
-            if (blocked !== null) throw new ResendBlockedError(blocked);
-            return sendWithLiveAccess(isCurrent, () => guardRef.current(command), (guard) =>
-                candidatesService.addCandidateToDraft(command.scope, command.itemId, { ...command.body, idempotency_key: key } as RequestPurchaseRmCandidateDraftActionDTO, guard));
+            if (blocked !== null) throw accessRefusal(blocked, isResend);
+            return sendWithLiveAccess(
+                isCurrent,
+                () => guardRef.current(command),
+                (guard) => candidatesService.addCandidateToDraft(command.scope, command.itemId, { ...command.body, idempotency_key: key } as RequestPurchaseRmCandidateDraftActionDTO, guard),
+                (reason) => accessRefusal(reason, isResend),
+            );
         },
         readIdentity,
         ownerGuard: true,

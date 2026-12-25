@@ -1,11 +1,11 @@
-import { useCallback, useLayoutEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import type { RequestPurchaseOrderDeleteDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
-import { isPoNotFound, ResendBlockedError, routeNotFoundAsUnknown, sendWithLiveAccess } from "./po-command-outcome";
+import { accessRefusal, isPoNotFound, ResendBlockedError, routeNotFoundAsUnknown, sendWithLiveAccess } from "./po-command-outcome";
 import { purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import { invalidatePurchaseAndForecast } from "./use.po";
@@ -41,21 +41,29 @@ export function useActionPoDeleteDraft(slug: string, resendGuard: () => string |
         activeRef.current = true;
         return () => { activeRef.current = false; };
     }, []);
-    // The lists leave the stale state of a draft that is gone. The cached detail stays while its dialog is there: a refetch of it
-    // answers 404 and would replace the screen that holds the outcome. When the dialog is gone, nothing protects it, and its own
-    // cleanup has run already, so the cached detail of the confirmed PO leaves here (P2-R4-F4, R5-F3).
+    // The PO that an answer proved gone (a success, a 404 of the PO domain, or a probe that found it gone). The hook owns its
+    // cleanup, whether the dialog is still mounted or not (P2-R4-F4, R5-F3, R6-F2). The lists are invalidated once per answer
+    // (R6-F3). The cached detail stays while the dialog is mounted: a refetch of it answers 404 and would replace the screen
+    // that holds the outcome. It leaves at once when the dialog is gone, and when this hook goes away otherwise.
+    const goneSlug = useRef<string | null>(null);
+    const evictGone = useCallback(() => {
+        if (goneSlug.current !== null) queryClient.removeQueries({ queryKey: purchasePoKeys.detail(goneSlug.current), exact: true });
+    }, [queryClient]);
+    useEffect(() => () => evictGone(), [evictGone]);
     const cleanAfterGone = useCallback((confirmed: string) => {
         void invalidatePurchaseAndForecast(queryClient, confirmed);
-        if (!activeRef.current) queryClient.removeQueries({ queryKey: purchasePoKeys.detail(confirmed), exact: true });
-    }, [queryClient]);
+        goneSlug.current = confirmed;
+        if (!activeRef.current) evictGone();
+    }, [queryClient, evictGone]);
     const outcome = useCommandOutcome<PoDeleteDraftCommand, { deleted_slug: string; matched_version: number }, string, PoDeleteDraftTarget>({
         execute: (command, _key, isCurrent) => {
             // A DELETE that waited for the network leaves only while its dialog is still there (P1-R4-F1).
             if (!activeRef.current) throw new ResendBlockedError("Dialog penghapusan sudah ditutup");
+            // A refusal of a first send is a clean refusal (nothing left); a refusal of a resend keeps the unknown attempt (R6-F1).
             const replay = slot.get()?.replay === true;
-            const blocked = replay ? guardRef.current() : null;
-            if (blocked !== null) throw new ResendBlockedError(blocked);
-            return sendWithLiveAccess(isCurrent, () => guardRef.current(), (guard) => poService.deleteDraft(command.slug, command.body, guard))
+            const blocked = guardRef.current();
+            if (blocked !== null) throw accessRefusal(blocked, replay);
+            return sendWithLiveAccess(isCurrent, () => guardRef.current(), (guard) => poService.deleteDraft(command.slug, command.body, guard), (reason) => accessRefusal(reason, replay))
                 // A 404 of the route layer on the resend proves nothing: the resend stays open (P1-R4-F5).
                 .catch((error: unknown) => {
                     // A 404 of the PO domain proves the draft is gone, with or without a dialog to see it (R5-F3).
@@ -81,10 +89,10 @@ export function useActionPoDeleteDraft(slug: string, resendGuard: () => string |
             return { state: "EXISTS", po };
         } catch (error) {
             if (!isPoNotFound(error)) throw error;
-            void invalidatePurchaseAndForecast(queryClient, slug);
+            cleanAfterGone(slug);
             return { state: "GONE" };
         }
-    }, [queryClient, slug]);
+    }, [queryClient, slug, cleanAfterGone]);
 
     /** False once the dialog of this hook is gone: a late success then navigates nowhere. */
     const isActive = useCallback(() => activeRef.current, []);

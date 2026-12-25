@@ -97,6 +97,56 @@ describe("useActionPoDeleteDraft (Hapus Draft)", () => {
         await expect(result.current.probe()).rejects.toBe(failure);
     });
 
+    // R6-F2: the hook owns the eviction of a draft that is proved gone: at once when its dialog is gone, and when the hook goes
+    // away when the dialog is still mounted (a refetch of the gone detail would replace the screen that holds the outcome).
+    describe("the detail of a draft that is proved gone leaves the cache with the hook (R6-F2)", () => {
+        const domain404 = () => new ApiClientError(404, "Purchase Order tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND" });
+        const lostThen = async (): Promise<ReturnType<typeof setup>> => {
+            deleteDraftMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
+            const mounted = setup();
+            mounted.queryClient.setQueryData(purchasePoKeys.detail("po-a"), { slug: "po-a" });
+            await mounted.send({ expected_version: 3 });
+            return mounted;
+        };
+
+        test("a 404 of the PO domain on the resend: the detail stays while the hook is mounted and leaves when the hook goes away", async () => {
+            const mounted = await lostThen();
+            deleteDraftMock.mockRejectedValueOnce(domain404());
+            await act(async () => { await mounted.hook.result.current.resend().catch(() => undefined); });
+            expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a" });
+
+            mounted.hook.unmount();
+            expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toBeUndefined();
+        });
+
+        test("a probe that finds the draft gone: the detail leaves when the hook goes away", async () => {
+            const mounted = await lostThen();
+            detailMock.mockRejectedValueOnce(domain404());
+            await act(async () => { await mounted.hook.result.current.probe(); });
+            expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a" });
+
+            mounted.hook.unmount();
+            expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toBeUndefined();
+        });
+
+        test("a success: the detail leaves when the hook goes away", async () => {
+            deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
+            const mounted = setup();
+            mounted.queryClient.setQueryData(purchasePoKeys.detail("po-a"), { slug: "po-a" });
+            await mounted.send({ expected_version: 3 });
+            expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a" });
+
+            mounted.hook.unmount();
+            expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toBeUndefined();
+        });
+
+        test("no proof, no eviction: an unknown answer leaves the detail alone", async () => {
+            const mounted = await lostThen();
+            mounted.hook.unmount();
+            expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a" });
+        });
+    });
+
     test("Given a 400 for the reason, then the lists stay as they are", async () => {
         deleteDraftMock.mockRejectedValueOnce(new ApiClientError(400, "Validasi gagal", { success: false, details: [{ path: ["reason"], message: "Alasan penghapusan wajib diisi" }] }));
         const { send, invalidatedRoots } = setup();

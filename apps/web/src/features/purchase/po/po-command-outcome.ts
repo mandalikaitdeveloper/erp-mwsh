@@ -13,12 +13,33 @@ export class ResendBlockedError extends Error {
 }
 
 /**
+ * The access check refused the FIRST send before its request left (R37, FS01, R6-F1). Nothing went out, so the result is known:
+ * a clean refusal with a body, which the outcome layer stores as a confirmed failure. The form unlocks, no "Kirim Ulang" is
+ * offered, and the message is the access reason. It never stands for a resend: a resend of an unknown attempt stays unknown.
+ */
+export class AccessRefusedError extends ApiClientError {
+    constructor(reason: string) {
+        super(403, reason, { success: false, error: "AccessRefused", code: "ACCESS_REFUSED", message: reason });
+        this.name = "AccessRefusedError";
+    }
+}
+
+/** What an access refusal looks like to the outcome layer: a clean refusal for a first send, an unknown attempt for a resend. */
+export const accessRefusal = (reason: string, isResend: boolean): Error => (isResend ? new ResendBlockedError(reason) : new AccessRefusedError(reason));
+
+/**
  * Runs `send` with a guard that also reads the live access right before every request leaves, and so before the automatic resend
  * that follows a token refresh (R37, FS01). `check` returns the access reason, or null. A refusal sends nothing and reaches the
- * outcome layer as `ResendBlockedError`, so the attempt keeps its key and payload. The guard of the outcome layer still decides
- * first (identity, owner).
+ * outcome layer through `refuse(reason)`: `ResendBlockedError` keeps the attempt with its key and payload (a resend), and
+ * `AccessRefusedError` is a clean refusal (a first send; its first request got 401, so nothing committed). The guard of the
+ * outcome layer still decides first (identity, owner).
  */
-export async function sendWithLiveAccess<T>(isCurrent: IdentityGuard, check: () => string | null, send: (guard: IdentityGuard) => Promise<T>): Promise<T> {
+export async function sendWithLiveAccess<T>(
+    isCurrent: IdentityGuard,
+    check: () => string | null,
+    send: (guard: IdentityGuard) => Promise<T>,
+    refuse: (reason: string) => Error = (reason) => new ResendBlockedError(reason),
+): Promise<T> {
     const refused: { reason: string | null } = { reason: null };
     const guard: IdentityGuard = Object.assign(() => isCurrent(), {
         beforeSend: () => {
@@ -30,7 +51,7 @@ export async function sendWithLiveAccess<T>(isCurrent: IdentityGuard, check: () 
     try {
         return await send(guard);
     } catch (error) {
-        if (refused.reason !== null && error instanceof ApiOutcomeUnknownError && error.reason === "identity") throw new ResendBlockedError(refused.reason);
+        if (refused.reason !== null && error instanceof ApiOutcomeUnknownError && error.reason === "identity") throw refuse(refused.reason);
         throw error;
     }
 }
