@@ -3,6 +3,8 @@ import type { ResponseProdevRecommendationDTO } from "@erp/shared/prodev/recomme
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { renderProdevRecommendationPrintHtml } from "@/features/prodev/recommendation-print";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import { APPROVER_IMAGE, approvedUnitRead, confirmedEmptyUnitRead, MAKER_IMAGE } from "@/test/forecast/recommendation/print-unit.fixtures";
+import { PRODEV_UNIT } from "@/test/forecast/recommendation/unit-panel.fixtures";
 
 const signOff: ResponseSignOffDTO = {
     status: "VALID",
@@ -94,5 +96,37 @@ describe("Prodev Recommendation print (AC34)", () => {
             expect(html.match(/\( Direktur \/ CSCO \)/g)).toHaveLength(1);
             expect(html).not.toContain("( (");
         }
+    });
+});
+
+describe("Prodev Recommendation print of a unit of the new flow (BR23, AC30)", () => {
+    const titles = (html: string) => [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
+
+    it("AC30: boxes from the unit read: Dibuat Oleh, Diketahui Oleh, and '( Direktur / CSCO )' with no signer, with the images", () => {
+        const html = renderProdevRecommendationPrintHtml([row()], period, approvedUnitRead(PRODEV_UNIT));
+
+        expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html.match(/class="sign-name"/g)).toHaveLength(2);
+        expect(html).toContain(`<img class="sign-img" src="${MAKER_IMAGE}"`);
+        expect(html).toContain(`<img class="sign-img" src="${APPROVER_IMAGE}"`);
+        expect(html).toContain("( Direktur / CSCO )");
+        expect(html).toContain("Botol 100");
+    });
+
+    it("a CONFIRMED_EMPTY unit prints 'Rekomendasi kosong dikonfirmasi' in place of the table and keeps the three boxes", () => {
+        const html = renderProdevRecommendationPrintHtml([], period, confirmedEmptyUnitRead(PRODEV_UNIT));
+
+        expect(html).toContain("Rekomendasi kosong dikonfirmasi");
+        expect(html).not.toContain("Belum ada rekomendasi material.");
+        expect(html).not.toContain("<table");
+        expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("Budi Manager");
+    });
+
+    it("a legacy view with no rows keeps its own empty text", () => {
+        const html = renderProdevRecommendationPrintHtml([], period, signOff);
+
+        expect(html).toContain("Belum ada rekomendasi material.");
+        expect(html).not.toContain("Rekomendasi kosong dikonfirmasi");
     });
 });

@@ -11,6 +11,8 @@ const planningMocks = vi.hoisted(() => ({
     horizon: vi.fn().mockResolvedValue(undefined),
     search: {} as Record<string, string | number>, navigate: vi.fn(), fgActive: true, method: "MODEL" as "MODEL" | "PERCENTAGE",
     stage: undefined as "DRAFT" | "DIAJUKAN" | "DIRILIS" | undefined,
+    /** The unit of the new flow in the stage Kosong Terkonfirmasi (T58, BR14, BR23). */
+    confirmedEmpty: false,
 }));
 vi.mock("@/features/forecast/rm/sign-off/use.sign-off", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/forecast/rm/sign-off/use.sign-off")>()),
@@ -20,7 +22,8 @@ vi.mock("@/features/forecast/rm/sign-off/use.sign-off", async (importOriginal) =
 vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
     useRecommendationUnit: (params: unknown) => ({
-        data: params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: false, blockers: [], stage: planningMocks.stage } : undefined,
+        data: params && planningMocks.confirmedEmpty ? confirmedEmptyUnitRead({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 })
+            : params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: false, blockers: [], stage: planningMocks.stage } : undefined,
         isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
     }),
 }));
@@ -105,6 +108,7 @@ import { ForecastRmList } from "@/features/forecast/rm/components";
 import { getGlobalSettings } from "@/features/forecast/settings/settings.service";
 import * as rmService from "@/features/forecast/rm/rm.service";
 import * as planningService from "@/features/forecast/rm/planning.service";
+import { confirmedEmptyUnitRead } from "@/test/forecast/recommendation/print-unit.fixtures";
 
 function renderList() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -226,7 +230,7 @@ describe("ForecastRmList", () => {
         expect(planningService.report).toHaveBeenCalledWith(expect.not.objectContaining({ page: expect.anything(), take: expect.anything() }));
     });
     beforeEach(() => {
-        vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true;
+        vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true; planningMocks.confirmedEmpty = false;
         vi.mocked(planningService.report).mockImplementation(async () => (await rmService.list({})).items);
     });
     test("master RM restores engine forecast cells without recommendation overlays", async () => {
@@ -326,6 +330,39 @@ describe("ForecastRmList", () => {
         // The correction is a Purchasing note: the PDF leaves it out, the CSV keeps it.
         expect(options.columnIds).toContain("workorder");
         expect(options.columnIds).not.toContain("recommendation_correction");
+    });
+
+    // BR14, BR23: a unit in the stage Kosong Terkonfirmasi has no rows, and its print still shows the three boxes and the note.
+    test("Print PDF stays enabled for a CONFIRMED_EMPTY unit with no rows, and CSV stays disabled", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.confirmedEmpty = true;
+        const page = await rmService.list({});
+        vi.mocked(rmService.list).mockResolvedValue({ ...page, items: [], total: 0 });
+        try {
+            renderList();
+            await screen.findByRole("region", { name: "Rekomendasi unit" });
+            const print = screen.getByRole("button", { name: "Print PDF" });
+            await waitFor(() => expect(print.hasAttribute("disabled")).toBe(false));
+            expect(screen.getByRole("button", { name: "CSV" }).hasAttribute("disabled")).toBe(true);
+            fireEvent.click(print);
+            expect(planningMocks.printPdf).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.mocked(rmService.list).mockResolvedValue(page);
+        }
+    });
+
+    test("Print PDF stays disabled for a unit with no rows that is not confirmed empty", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        const page = await rmService.list({});
+        vi.mocked(rmService.list).mockResolvedValue({ ...page, items: [], total: 0 });
+        try {
+            renderList();
+            await waitFor(() => expect(screen.getByRole("button", { name: "Print PDF" })).toBeTruthy());
+            await waitFor(() => expect(rmService.list).toHaveBeenCalled());
+            expect(screen.getByRole("button", { name: "Print PDF" }).hasAttribute("disabled")).toBe(true);
+        } finally {
+            vi.mocked(rmService.list).mockResolvedValue(page);
+        }
     });
 
     test("reports selected rows with persisted visible column order and preparer", async () => {

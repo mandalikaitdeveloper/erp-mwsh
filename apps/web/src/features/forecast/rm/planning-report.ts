@@ -3,8 +3,7 @@ import { ResponseForecastRmPrintReportSchema } from "@erp/shared/forecast/rm/rm-
 import { QueryForecastRmSchema, type QueryForecastRmDTO, type ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { RmPlanningColumnSchema, type RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { formatRmEngineNeedPurchase, renderMaterialForecastPrint, renderRecommendationPrint, type PrintReportCell } from "../components/forecast-print";
+import { formatRmEngineNeedPurchase, renderMaterialForecastPrint, renderRecommendationPrint, type PrintReportCell, type PrintSignOffSource } from "../components/forecast-print";
 import { formatForecastModelLabel } from "../model-label";
 import { formatForecastPeriod } from "../components/period-label";
 import { deriveOpenPoPeriods } from "./open-po-periods";
@@ -132,8 +131,8 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
 }
 
 /** Render server-projected cells without rebuilding planning calculations. */
-/** `partial`: the table holds only part of the unit, so the print adds the partial note. `signOff` is the fresh sign-off view of the group; only a group print (the Recommendation) shows it. */
-export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity, signOff?: ResponseSignOffDTO, partial = false): string {
+/** `partial`: the table holds only part of the unit, so the print adds the partial note. `signOff` is the fresh read of the group (the unit of the new flow, or the sign-off view of a legacy unit); only a group print (the Recommendation) shows it. */
+export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity, signOff?: PrintSignOffSource, partial = false): string {
     const report = ResponseForecastRmPrintReportSchema.parse(input);
     const tones: Record<string, string> = { name: "name", sku: "code", total_forecast: "total-forecast", safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";

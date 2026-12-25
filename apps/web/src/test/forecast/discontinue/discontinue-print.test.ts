@@ -3,6 +3,8 @@ import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.
 import { renderDiscontinuePrintHtml } from "@/features/forecast/discontinue/discontinue-print";
 import { materialRow } from "./components/discontinue.fixtures";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import { APPROVER_IMAGE, approvedUnitRead, confirmedEmptyUnitRead, MAKER_IMAGE } from "@/test/forecast/recommendation/print-unit.fixtures";
+import { DISCONTINUE_UNIT } from "@/test/forecast/recommendation/unit-panel.fixtures";
 
 const FINGERPRINT = "1".repeat(64);
 const signOff: ResponseSignOffDTO = {
@@ -90,5 +92,36 @@ describe("Discontinue print (AC34)", () => {
             expect(html.match(/\( Direktur \/ CSCO \)/g)).toHaveLength(1);
             expect(html).not.toContain("( (");
         }
+    });
+});
+
+describe("Discontinue print of a unit of the new flow (BR23, AC30)", () => {
+    const titles = (html: string) => [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
+
+    it("AC30: boxes from the unit read: Dibuat Oleh, Diketahui Oleh, and '( Direktur / CSCO )' with no signer, with the images", () => {
+        const html = renderDiscontinuePrintHtml([materialRow()], period, approvedUnitRead(DISCONTINUE_UNIT));
+
+        expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html.match(/class="sign-name"/g)).toHaveLength(2);
+        expect(html).toContain(`<img class="sign-img" src="${MAKER_IMAGE}"`);
+        expect(html).toContain(`<img class="sign-img" src="${APPROVER_IMAGE}"`);
+        expect(html).toContain("( Direktur / CSCO )");
+    });
+
+    it("a CONFIRMED_EMPTY unit prints 'Rekomendasi kosong dikonfirmasi' in place of the table and keeps the three boxes", () => {
+        const html = renderDiscontinuePrintHtml([], period, confirmedEmptyUnitRead(DISCONTINUE_UNIT));
+
+        expect(html).toContain("Rekomendasi kosong dikonfirmasi");
+        expect(html).not.toContain("Belum ada kebutuhan material pada periode ini.");
+        expect(html).not.toContain("<table");
+        expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("Budi Manager");
+    });
+
+    it("a legacy view with no rows keeps its own empty text", () => {
+        const html = renderDiscontinuePrintHtml([], period, signOff);
+
+        expect(html).toContain("Belum ada kebutuhan material pada periode ini.");
+        expect(html).not.toContain("Rekomendasi kosong dikonfirmasi");
     });
 });

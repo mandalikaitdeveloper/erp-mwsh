@@ -17,7 +17,7 @@ import { printHtmlInHost } from "@/lib/utils/print-host";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
-import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
+import { invalidateRecommendationReads, recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { discontinueSignOffQueries } from "./sign-off/sign-off.queries";
 import { DISCONTINUE_KEY, discontinueQueries } from "./discontinue.queries";
 import { renderDiscontinuePrintHtml } from "./discontinue-print";
@@ -131,12 +131,17 @@ export function useActionDiscontinueMaterialPrint() {
         try {
             const period = { month: query.month, year: query.year };
             await printHtmlInHost(async () => {
-                const [materials, signOff] = await Promise.all([
+                // The unit read is the source of the boxes of a unit of the new flow; a legacy unit keeps its sign-off read (BR20, BR23, AC30).
+                const readSource = async () => {
+                    const unit = await qc.query({ ...recommendationQueries.unit({ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }), staleTime: 0 });
+                    return unit.flow === "RECOMMENDATION" ? unit : qc.query({ ...discontinueSignOffQueries.view(period), staleTime: 0 });
+                };
+                const [materials, source] = await Promise.all([
                     qc.query({ ...discontinueQueries.materialList(query), staleTime: 0 }),
-                    qc.query({ ...discontinueSignOffQueries.view(period), staleTime: 0 }),
+                    readSource(),
                 ]);
                 // A search or a longer list than the page: the table holds part of the unit (F2).
-                return renderDiscontinuePrintHtml(materials.items, period, signOff, Boolean(query.search) || materials.total > materials.items.length);
+                return renderDiscontinuePrintHtml(materials.items, period, source, Boolean(query.search) || materials.total > materials.items.length);
             });
         } catch (error) {
             // Only an ApiClientError carries text that the backend wrote for the user; any other error gets the fallback (FS06).

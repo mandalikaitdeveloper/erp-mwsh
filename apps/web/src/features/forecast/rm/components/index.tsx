@@ -205,8 +205,12 @@ export function ForecastRmList() {
     const printColumns = recommendationPrintColumns(reportColumnIds);
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
     // The unit read serves both flows: the new stages and the legacy stages (ui.md:31).
-    const unitStage = useRecommendationUnit(table.group ? { kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year } : null).data?.stage;
+    const unitRead = useRecommendationUnit(table.group ? { kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year } : null).data;
+    const unitStage = unitRead?.stage;
     const unitLocked = isUnitLocked(unitStage);
+    // A unit in the stage Kosong Terkonfirmasi has no rows, and its print still shows the three boxes and the note (BR14, BR23).
+    // With no rows the table is not drawn, so no visible-column list exists: the print takes the default column list.
+    const printable = Boolean(forecasts?.length) || (unitRead?.flow === "RECOMMENDATION" && unitRead.stage === "CONFIRMED_EMPTY");
     const printReportOptions = {
         ...reportOptions,
         columnIds: table.group ? printColumns : reportColumnIds,
@@ -227,7 +231,7 @@ export function ForecastRmList() {
                             <Button size="sm" variant="outline" className="font-bold shadow-none" disabled={report.isPending || isLoading || isError || !forecasts?.length || !visibleColumnIds} onClick={() => void report.exportCsv(reportOptions)}>
                                 <Download className="h-4 w-4 mr-2" /> CSV
                             </Button>
-                            <Button size="sm" variant="outline" className="font-bold shadow-none" disabled={report.isPending || isLoading || isError || !forecasts?.length || !visibleColumnIds} onClick={() => void report.printPdf(printReportOptions)}>
+                            <Button size="sm" variant="outline" className="font-bold shadow-none" disabled={report.isPending || isLoading || isError || !printable || (Boolean(forecasts?.length) && !visibleColumnIds)} onClick={() => void report.printPdf(printReportOptions)}>
                                 <Printer className="h-4 w-4 mr-2" /> Print PDF
                             </Button>
                             <Can perm={PERMISSIONS.forecastRm.finalize}>
