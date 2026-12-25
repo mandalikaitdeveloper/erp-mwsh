@@ -22,15 +22,15 @@ export const deleteDraftHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<RequestPurchaseOrderDeleteDTO>(c, "json");
     const actor = c.get("user");
-    const { data, units } = await deletedDraftService.deleteDraftWithUnits(slug, body, actor, actor.email);
+    const { data, units, reason: storedReason } = await deletedDraftService.deleteDraftWithUnits(slug, body, actor, actor.email);
     // An ordinary draft has no unit: it keeps the one row per PO (S02, PW4). A draft with Recommendation lines writes one row per
     // unit with the reason (BR25, AC32): one row uses the single call (the R002 form), several rows use one `logActivities` call.
-    // The label and the slug come before the reason, which is a user value (L652): the log text is cut at 255 characters, and
-    // the control characters of the reason go first (L139).
-    const reason = withoutControlChars(body.reason ?? "");
+    // The label and the slug come before the reason, which is a user value (L652): the log text is cut at 255 characters. The reason
+    // is the stored one, already without control characters, and the label loses its own (a Projection name can hold a line break, L139, S26).
+    const reason = storedReason ?? "";
     const entries: ActivityEntry[] = units.length === 0
         ? [{ activity: "DELETE", description: `Purchase Order draft dihapus ${slug}` }]
-        : units.map(({ label }) => ({ activity: "DELETE", description: `Purchase Order draft dihapus ${slug} dari Rekomendasi RM ${label}: ${reason}` }));
+        : units.map(({ label }) => ({ activity: "DELETE", description: `Purchase Order draft dihapus ${slug} dari Rekomendasi RM ${withoutControlChars(label)}: ${reason}` }));
     const [single] = entries;
     if (entries.length === 1 && single) await logActivity(c, single.activity, single.description);
     else await logActivities(c, entries);

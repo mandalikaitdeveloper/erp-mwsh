@@ -122,21 +122,32 @@ describe("stage, then id, then content (R34)", () => {
         const { maker, approver } = await setRecommendationStage(unit, "APPROVED", { makerRow: { signedAt, seq: 9_200_000_001n }, approverRow: { signedAt, seq: 9_200_000_002n } });
         const fingerprint = (await loadUnitContent(prisma, unit)).fingerprint;
 
-        const res = await approve(bodyOf([{ mode: "SIGNED", unit: refOf(unit), fingerprint, maker_sign_off_id: maker!.id }]));
+        const body = bodyOf([{ mode: "SIGNED", unit: refOf(unit), fingerprint, maker_sign_off_id: maker!.id }]);
+        const res = await approve(body);
 
         expect(res.status).toBe(200);
         expect((await computeRecommendationState(prisma, unit)).lifecycleId).toBe(approver!.id);
-        expect((await approved(res)).results[0]).toMatchObject({ result: "ALREADY_APPROVED" });
+        const first = await approved(res);
+        expect(first.results[0]).toMatchObject({ result: "ALREADY_APPROVED" });
+
+        // The replay (T08, A2-R1-F8): the same body and key return the stored first result and write nothing.
+        const afterFirst = await writtenRows();
+        const replay = await approve(body);
+
+        expect(replay.status).toBe(200);
+        expect(await approved(replay)).toEqual({ ...first, replayed: true });
+        expect(await writtenRows()).toEqual(afterFirst);
     });
 
-    test("AC8: Given PPIC changed the unit after the screen loaded (the request fingerprint differs), then 409 SIGN_OFF_STALE and no WO or Draft PO is stored", async () => {
+    test("AC8: Given the unit and its MAKER row still match but the request fingerprint is wrong (the screen is stale), then 409 SIGN_OFF_STALE and no WO or Draft PO is stored", async () => {
         const supplier = await createSupplier("a", "LOCAL");
         const unit = discontinueUnit(5, YEAR);
-        const { entry, items } = await waitingUnit(unit, [{ suffix: "O5", quantity: 5, supplierId: supplier.id }]);
-        await prisma.rMWorkOrder.update({ where: { id: items[0]!.workOrder.id }, data: { quantity: 9, version: { increment: 1 } } });
+        const { entry } = await waitingUnit(unit, [{ suffix: "O5", quantity: 5, supplierId: supplier.id }]);
+        // Only the request fingerprint differs (A2-R1-F9): the MAKER fingerprint equals the fingerprint now.
+        const stale = { ...entry, fingerprint: "0".repeat(64) } as RecommendationApproveEntryDTO;
         const before = await writtenRows();
 
-        await expectRefused(await approve(bodyOf([entry])), 409, "SIGN_OFF_STALE", before);
+        await expectRefused(await approve(bodyOf([stale])), 409, "SIGN_OFF_STALE", before);
 
         expect(await draftPosOf(supplier.id)).toHaveLength(0);
     });
@@ -190,10 +201,12 @@ describe("EMPTY entries (BR14, AC20f)", () => {
         await setRecommendationStage(approvedUnit, "APPROVED");
         const before = await writtenRows();
 
+        // The NOT_EMPTY entry has the current lifecycle id, a WO above 0, and a wrong fingerprint: NOT_EMPTY comes before the fingerprint (A2-R1-F9).
+        const notEmptyEntry = { ...(await emptyEntry(notEmptyUnit)), fingerprint: "0".repeat(64) } as RecommendationApproveEntryDTO;
         const res = await approve(bodyOf([
             await emptyEntry(approvedUnit),
             await emptyEntry(staleUnit, crypto.randomUUID()),
-            await emptyEntry(notEmptyUnit),
+            notEmptyEntry,
         ]));
 
         expect(res.status).toBe(200);

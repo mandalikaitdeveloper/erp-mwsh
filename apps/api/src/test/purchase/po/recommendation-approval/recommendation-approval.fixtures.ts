@@ -6,8 +6,8 @@ import { lockUnits, unitsOfWorkOrders } from "../../../../modules/application/fo
 import { cleanupRecommendationStages, deleteSignOffRows, setRecommendationStage } from "../../../fixtures/recommendation-units.js";
 import { cleanupActivity } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { createItemRm, createWorkOrder } from "../../../forecast/sign-off/sign-off.fixtures.js";
-import { cleanupRecommendationFlow, periodOf } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
-import { SUPPLIER_PREFIX, cleanupPurchaseProdev } from "../candidates/prodev-source.fixture.js";
+import { cleanupRecommendationFlow, createFlowWorkOrder, insertSignOffRow, periodOf } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
+import { SUPPLIER_PREFIX, cleanupPurchaseProdev, createCandidateItem, createPoLine } from "../candidates/prodev-source.fixture.js";
 
 // Fixtures that the approve test files of this folder share (T36, T37): a unit with items, its SIGNED entry, a snapshot of
 // the exchange rate, and the second connection of a held-lock test. Each file keeps its own cleanup and its own years.
@@ -57,6 +57,23 @@ export async function waitingUnit(unit: SignOffUnit, specs: ItemSpec[]) {
     const items = [];
     for (const spec of specs) items.push(await addItem(unit, spec));
     return { items, ...(await signedEntry(unit)) };
+}
+
+/**
+ * A revised unit whose WO holds an allocation on a PO line of `supplierId`, so the remainder is `quantity - allocated` (0 by default).
+ * The unit is REVISION_REQUIRED with a new MAKER row, and the SIGNED entry matches it (the shape of AC23d).
+ */
+export async function coveredUnit(unit: SignOffUnit, key: string, supplierId: number, options: { quantity?: number; allocated?: number } = {}) {
+    const item = await createCandidateItem(key, supplierId);
+    const quantity = options.quantity ?? 100;
+    const allocated = options.allocated ?? quantity;
+    const workOrder = await createFlowWorkOrder({ itemId: item.id, quantity, month: unit.month, year: unit.year, status: "APPROVED" });
+    const { item: line } = await createPoLine({ key, supplierId, currency: "IDR", itemId: item.id, allocations: [], orderedQty: allocated });
+    await setRecommendationStage(unit, "REVISION_REQUIRED", { allocations: [{ workOrderId: workOrder.id, poItemId: line.id, allocatedQty: allocated }] });
+    const fingerprint = (await loadUnitContent(prisma, unit)).fingerprint;
+    const maker = await insertSignOffRow(unit, { role: "MAKER", fingerprint });
+    const entry: RecommendationApproveEntryDTO = { mode: "SIGNED", unit: refOf(unit), fingerprint, maker_sign_off_id: maker.id };
+    return { item, wo: workOrder, line, entry };
 }
 
 /** The EMPTY entry that the screen sends for a new-flow unit without a WO above 0 and without a sign-off row. */

@@ -29,6 +29,15 @@ export type RateSnapshot = { id: string; fetched_at: Date };
 /** The entry of a request after the schema parse. */
 export type ApproveEntry = RecommendationApproveEntryDTO;
 
+/**
+ * The entry with the sign-off id in one form (lower case, as the database stores it). The schema accepts a GUID in any case, so
+ * the stage check, the replay hash, and the write all read this form (S11, BR12; A1-R1-F7, A2-R1-F6).
+ */
+export const normalizeApproveEntry = (entry: ApproveEntry): ApproveEntry =>
+    entry.mode === "SIGNED"
+        ? { ...entry, maker_sign_off_id: entry.maker_sign_off_id.toLowerCase() }
+        : { ...entry, lifecycle_id: entry.lifecycle_id === null ? null : entry.lifecycle_id.toLowerCase() };
+
 export type SkippedOutcome = {
     type: "SKIPPED";
     cause: RecommendationUnitCauseDTO;
@@ -40,7 +49,15 @@ export type ClassifiedEntry = {
     entry: ApproveEntry;
     unit: SignOffUnit;
     outcome:
-        | { type: "SIGNED"; /** The WOs above 0 that the approve signs. */ workOrderCount: number; workOrderIds: number[]; lines: PlanLine[] }
+        | {
+            type: "SIGNED";
+            /** The WOs above 0 that the approve signs. */
+            workOrderCount: number;
+            workOrderIds: number[];
+            lines: PlanLine[];
+            /** The preferred supplier of every item with a WO above 0, also an item that has no line: the approve compares it after the locks (AC55). */
+            supplierOfItem: ReadonlyMap<string, number>;
+        }
         | { type: "EMPTY" }
         | SkippedOutcome;
 };
@@ -123,33 +140,29 @@ const findFinalizedPeriods = async (
 const readInChunks = async <T>(ids: readonly (string | number)[], read: (part: Array<string | number>) => Promise<T[]>): Promise<T[]> =>
     (await Promise.all(chunk(ids, CHUNK).map(read))).flat();
 
-/**
- * Classifies every entry of a request. `states` come from the caller: the snapshot wrapper for the unlocked preview, or the
- * transaction of the approve that holds the unit locks. The content reads (WOs, items, preferred links, finalized periods,
- * the rate snapshot, the reserved quantities) run once for all units that pass the state checks.
- */
-export const classifyEntries = async (
-    db: Prisma.TransactionClient,
-    entries: readonly ApproveEntry[],
-    states: ReadonlyMap<string, RecommendationUnitState>,
-    /** The approve reads the rate snapshot once and passes it, so the check and the stored rate use one row (T36). Undefined: read it here. */
-    options: { snapshot?: RateSnapshot | null } = {},
-): Promise<ClassifiedEntry[]> => {
-    const classified = entries.map((entry): ClassifiedEntry => {
-        const unit = toSignOffUnit(entry.unit);
-        const outcome = classifyByState(entry, unitStateOf(states, unit));
-        return { entry, unit, outcome: outcome ?? { type: "SIGNED", workOrderCount: 0, workOrderIds: [], lines: [] } };
-    });
-    // The SIGNED entries that no state check refused: the content checks run on them (steps 3.4 to 3.6).
-    const open = classified.filter((item) => item.entry.mode === "SIGNED" && item.outcome.type === "SIGNED");
-    if (open.length === 0) return classified;
+/** The SIGNED entries that no state check refused: the content checks run on them (steps 3.4 to 3.6). */
+const openEntriesOf = (classified: readonly ClassifiedEntry[]): ClassifiedEntry[] =>
+    classified.filter((item) => item.entry.mode === "SIGNED" && item.outcome.type === "SIGNED");
 
+/** The reads of the content checks for the open entries. Every WO row of a unit is read, also a WO of quantity 0 (its period counts, BR8). */
+type Content = {
+    workOrders: Map<number, WorkOrderRow>;
+    items: Map<string, { id: string; sku: string; name: string }>;
+    links: Map<string, Link[]>;
+};
+
+const readContent = async (
+    db: Prisma.TransactionClient,
+    open: readonly ClassifiedEntry[],
+    states: ReadonlyMap<string, RecommendationUnitState>,
+): Promise<Content> => {
     const workOrderIds = open.flatMap((item) => unitStateOf(states, item.unit).workOrderIds);
     const workOrders = new Map((await readInChunks(workOrderIds, (part) => db.$queryRaw<WorkOrderRow[]>(Prisma.sql`
         SELECT id, item_id, month, year, quantity, priority::text AS priority FROM rm_work_orders
-        WHERE id IN (${Prisma.join(part)}) AND item_id IS NOT NULL AND quantity > 0
+        WHERE id IN (${Prisma.join(part)}) AND item_id IS NOT NULL
     `))).map((row) => [row.id, row]));
-    const itemIds = [...new Set([...workOrders.values()].map((row) => row.item_id))];
+    // The items, suppliers, and rates matter only for a WO above 0: a WO of 0 is never signed, bought, or priced.
+    const itemIds = [...new Set([...workOrders.values()].filter((row) => row.quantity.gt(0)).map((row) => row.item_id))];
     const items = new Map((await readInChunks(itemIds, (part) =>
         db.item.findMany({ where: { id: { in: part.map(String) } }, select: { id: true, sku: true, name: true } }))).map((row) => [row.id, row]));
     // An active preferred supplier link of each item (BR5). A deleted supplier never counts. The partial unique index allows
@@ -161,10 +174,90 @@ export const classifyEntries = async (
     }))) {
         links.set(row.item_id, [...(links.get(row.item_id) ?? []), { supplierId: row.supplier_id, currency: row.currency, minBuy: row.min_buy }]);
     }
+    return { workOrders, items, links };
+};
+
+/** The WO rows of a unit: all of them, and the ones above 0. */
+const workOrdersOf = (state: RecommendationUnitState, workOrders: ReadonlyMap<number, WorkOrderRow>) => {
+    const all = state.workOrderIds.flatMap((id) => { const row = workOrders.get(id); return row ? [row] : []; });
+    return { all, positive: all.filter((row) => row.quantity.gt(0)) };
+};
+
+/**
+ * What the approve must lock before it decides (flow.md → Lock order): the preferred suppliers and the items of every WO above 0,
+ * the period rows of every WO, and the WO rows above 0. It comes from the open entries only and ignores the later causes (the
+ * rate, the remaining quantity, a missing supplier), because those causes are decided again after the locks. A first read that
+ * skipped a unit for such a cause would leave its items unlocked when the second read lets it pass (A1-R1-F2, A2-R1-F2).
+ * `supplierOfItem` is the first read of the item to supplier map of each open unit; an item with no or two links has no entry.
+ */
+export type ApproveLockScope = {
+    supplierIds: number[];
+    itemIds: string[];
+    workOrderIds: number[];
+    periods: Array<{ itemId: string; month: number; year: number }>;
+    supplierOfItem: Map<string, Map<string, number>>;
+};
+
+export const readApproveLockScope = async (
+    db: Prisma.TransactionClient,
+    entries: readonly ApproveEntry[],
+    states: ReadonlyMap<string, RecommendationUnitState>,
+): Promise<ApproveLockScope> => {
+    const classified = entries.map(normalizeApproveEntry).map((entry): ClassifiedEntry => {
+        const unit = toSignOffUnit(entry.unit);
+        return { entry, unit, outcome: classifyByState(entry, unitStateOf(states, unit)) ?? { type: "SIGNED", workOrderCount: 0, workOrderIds: [], lines: [], supplierOfItem: new Map() } };
+    });
+    const open = openEntriesOf(classified);
+    const scope: ApproveLockScope = { supplierIds: [], itemIds: [], workOrderIds: [], periods: [], supplierOfItem: new Map() };
+    if (open.length === 0) return scope;
+    const content = await readContent(db, open, states);
+    const supplierIds = new Set<number>();
+    const itemIds = new Set<string>();
+    const periods = new Map<string, { itemId: string; month: number; year: number }>();
+    const workOrderIds = new Set<number>();
+    for (const item of open) {
+        const { all, positive } = workOrdersOf(unitStateOf(states, item.unit), content.workOrders);
+        const supplierOfItem = new Map<string, number>();
+        for (const row of all) periods.set(workOrderPeriodKey(row.item_id, row.month, row.year), { itemId: row.item_id, month: row.month, year: row.year });
+        for (const row of positive) {
+            workOrderIds.add(row.id);
+            itemIds.add(row.item_id);
+            const links = content.links.get(row.item_id) ?? [];
+            for (const link of links) supplierIds.add(link.supplierId);
+            const [only] = links;
+            if (links.length === 1 && only) supplierOfItem.set(row.item_id, only.supplierId);
+        }
+        scope.supplierOfItem.set(unitKeyOf(item.unit), supplierOfItem);
+    }
+    scope.supplierIds = [...supplierIds];
+    scope.itemIds = [...itemIds];
+    scope.workOrderIds = [...workOrderIds];
+    scope.periods = [...periods.values()];
+    return scope;
+};
+
+/**
+ * Classifies every entry of a request. `states` come from the caller: the snapshot read for the unlocked preview, or the
+ * transaction of the approve that holds the unit locks. The content reads (WOs, items, preferred links, finalized periods,
+ * the rate snapshot, the reserved quantities) run once for all units that pass the state checks.
+ */
+export const classifyEntries = async (
+    db: Prisma.TransactionClient,
+    requested: readonly ApproveEntry[],
+    states: ReadonlyMap<string, RecommendationUnitState>,
+    /** The approve reads the rate snapshot once, after its locks, and passes it, so the check and the stored rate use one row (T36). Undefined: read it here, only when a line needs it. */
+    options: { snapshot?: RateSnapshot | null } = {},
+): Promise<ClassifiedEntry[]> => {
+    const classified = requested.map(normalizeApproveEntry).map((entry): ClassifiedEntry => {
+        const unit = toSignOffUnit(entry.unit);
+        const outcome = classifyByState(entry, unitStateOf(states, unit));
+        return { entry, unit, outcome: outcome ?? { type: "SIGNED", workOrderCount: 0, workOrderIds: [], lines: [], supplierOfItem: new Map() } };
+    });
+    const open = openEntriesOf(classified);
+    if (open.length === 0) return classified;
+
+    const { workOrders, items, links } = await readContent(db, open, states);
     const finalized = await findFinalizedPeriods(db, [...workOrders.values()].map((row) => ({ itemId: row.item_id, month: row.month, year: row.year })));
-    const needsRate = [...links.values()].some((list) => list.some((link) => link.currency !== "IDR"));
-    // One snapshot per request, as the approve locks once (flow.md step 6.1). Null when no valid snapshot exists.
-    const snapshot = options.snapshot !== undefined ? options.snapshot : needsRate ? await findApprovalRateSnapshot(db) : null;
 
     const rowsOf = (itemIdList: Iterable<string>, cause: RecommendationItemRowDTO["cause"]): RecommendationItemRowDTO[] =>
         [...new Set(itemIdList)].flatMap((id) => {
@@ -172,39 +265,35 @@ export const classifyEntries = async (
             return item ? [{ item_id: item.id, sku: item.sku, name: item.name, cause }] : [];
         }).sort((left, right) => left.sku.localeCompare(right.sku) || left.item_id.localeCompare(right.item_id));
 
-    // Step 3.4 to 3.6 for each open unit, in this order; the first failing check sets the cause.
+    // Step 3.4 and 3.5 for each open unit, in this order; the first failing check sets the cause. The period check reads every WO
+    // of the unit (BR8); the supplier check reads the WOs above 0 only.
     const passing: ClassifiedEntry[] = [];
     for (const item of open) {
         const state = unitStateOf(states, item.unit);
-        const own = state.workOrderIds.flatMap((id) => { const row = workOrders.get(id); return row ? [row] : []; });
-        if (own.some((row) => finalized.has(workOrderPeriodKey(row.item_id, row.month, row.year)))) {
+        const { all, positive } = workOrdersOf(state, workOrders);
+        if (all.some((row) => finalized.has(workOrderPeriodKey(row.item_id, row.month, row.year)))) {
             item.outcome = skipped("RM_PERIOD_FINALIZED", state);
             continue;
         }
-        const ownItems = [...new Set(own.map((row) => row.item_id))];
+        const ownItems = [...new Set(positive.map((row) => row.item_id))];
         const noSupplier = ownItems.filter((id) => (links.get(id)?.length ?? 0) === 0);
         const manySuppliers = ownItems.filter((id) => (links.get(id)?.length ?? 0) > 1);
         if (noSupplier.length > 0 || manySuppliers.length > 0) {
             item.outcome = skipped("SUPPLIER_MISSING", state, [...rowsOf(noSupplier, "NO_PREFERRED_SUPPLIER"), ...rowsOf(manySuppliers, "MULTIPLE_PREFERRED_SUPPLIERS")]);
             continue;
         }
-        const foreign = ownItems.filter((id) => links.get(id)?.[0]?.currency !== "IDR");
-        if (foreign.length > 0 && !snapshot) {
-            item.outcome = skipped("RATE_MISSING", state, rowsOf(foreign, "RATE_MISSING"));
-            continue;
-        }
         passing.push(item);
     }
 
     // Step 4: the line of a WO is its quantity minus what the non-CANCELLED POs already reserve; a line of 0 or below is not made.
-    const passingWorkOrders = passing.flatMap((item) => unitStateOf(states, item.unit).workOrderIds.flatMap((id) => { const row = workOrders.get(id); return row ? [row] : []; }));
+    const passingWorkOrders = passing.flatMap((item) => workOrdersOf(unitStateOf(states, item.unit), workOrders).positive);
     const reserved = new Map<number, Prisma.Decimal>();
     for (const part of chunk(passingWorkOrders.map((row) => row.id), CHUNK)) {
         for (const [id, total] of await fetchReservedByWorkOrder(db, part)) reserved.set(id, total);
     }
-    for (const item of passing) {
-        const own = unitStateOf(states, item.unit).workOrderIds.flatMap((id) => { const row = workOrders.get(id); return row ? [row] : []; });
-        const lines = own.flatMap((row): PlanLine[] => {
+    const built = passing.map((item) => {
+        const { positive } = workOrdersOf(unitStateOf(states, item.unit), workOrders);
+        const lines = positive.flatMap((row): PlanLine[] => {
             const remaining = row.quantity.minus(reserved.get(row.id) ?? 0);
             const link = links.get(row.item_id)?.[0];
             const info = items.get(row.item_id);
@@ -214,7 +303,24 @@ export const classifyEntries = async (
                 priority: row.priority, quantity: remaining, minBuy: link.minBuy, month: row.month, year: row.year,
             }];
         });
-        item.outcome = { type: "SIGNED", workOrderCount: own.length, workOrderIds: own.map((row) => row.id), lines };
+        return { item, positive, lines };
+    });
+
+    // Step 3.6 after step 4: only a non-IDR line that is made needs the rate. One snapshot per request, as the approve locks once
+    // (flow.md step 6.1). Null when no valid snapshot exists. A unit with no line, or only IDR lines, never needs it (A2-R1-F3).
+    const needsRate = built.some((entry) => entry.lines.some((line) => line.currency !== "IDR"));
+    const snapshot = options.snapshot !== undefined ? options.snapshot : needsRate ? await findApprovalRateSnapshot(db) : null;
+    for (const { item, positive, lines } of built) {
+        const foreign = lines.filter((line) => line.currency !== "IDR");
+        if (foreign.length > 0 && !snapshot) {
+            item.outcome = skipped("RATE_MISSING", unitStateOf(states, item.unit), rowsOf(foreign.map((line) => line.itemId), "RATE_MISSING"));
+            continue;
+        }
+        const supplierOfItem = new Map(positive.flatMap((row): Array<[string, number]> => {
+            const link = links.get(row.item_id)?.[0];
+            return link ? [[row.item_id, link.supplierId]] : [];
+        }));
+        item.outcome = { type: "SIGNED", workOrderCount: positive.length, workOrderIds: positive.map((row) => row.id), lines, supplierOfItem };
     }
     return classified;
 };

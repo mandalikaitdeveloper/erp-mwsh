@@ -1,4 +1,4 @@
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
 import {
     ResponseRecommendationApprovePreviewSchema,
@@ -10,14 +10,14 @@ import {
     type ResponseRecommendationApprovePreviewDTO,
 } from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
 import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
-import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { AppError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import { chunk } from "../../../../../lib/utils/chunk.js";
 import { actionRequestKey, runRecommendationAction } from "../../../forecast/internal/sign-off/recommendation-action-request.shared.js";
+import { assertApprovalReleased } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import {
-    computeRecommendationStates, computeRecommendationStatesSnapshot, endStaleEmptyConfirmations, unitKeyOf,
+    computeRecommendationStates, endStaleEmptyConfirmations, unitKeyOf,
 } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { lockRecommendationActionUnits } from "../../../forecast/internal/sign-off/recommendation-unit-lock.shared.js";
 import { findApprovalRateSnapshot, lockFinalizedItemPeriods } from "../../../forecast/rm/internal/rm-work-order.shared.js";
@@ -25,25 +25,26 @@ import { derivePurchaseOrderCategory, makeSlug } from "../../internal/purchase-o
 import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
 import { lockDraftResourceSet, prepareDraftPos, writeDraftPos, type PreparedDraftPo } from "../po.service.js";
 import {
-    assertBatchWorkOrderBound, classifyEntries, toSignOffUnit, type ApproveEntry, type ClassifiedEntry,
+    assertBatchWorkOrderBound, classifyEntries, normalizeApproveEntry, readApproveLockScope, toSignOffUnit, type ApproveEntry, type ClassifiedEntry,
 } from "./recommendation-approval.classify.shared.js";
+import { recommendationUnitLabel } from "./recommendation-approval.label.shared.js";
 import { countDraftPos, minBuyNotesOf, planDraftPos, type PlanLine } from "./recommendation-approval.plan.shared.js";
 import {
-    approveLockedWorkOrders, draftPoRequestsOf, lockApproveWorkOrders, snapshotRateOf, writeApproverRows, writeDraftPoCreatedEvents,
+    approveLockedWorkOrders, draftPoRequestsOf, lockApproveProjections, lockApproveWorkOrders, snapshotRateOf, writeApproverRows, writeDraftPoCreatedEvents,
     type ApproveActor, type ApproverRowInput,
 } from "./recommendation-approval.write.shared.js";
 
-const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"] as const;
-const GROUP_LABEL: Record<RmPlanningGroupDTO, string> = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" };
+/** The name of a unit for the dialog: the group, the Projection name, or Discontinue, and the period as a month name. */
+export const unitLabelOf = (unit: SignOffUnit, prodevNames: ReadonlyMap<string, string>): string => recommendationUnitLabel({
+    scope: unit.scope,
+    group: unit.scope === "RM_GROUP" ? unit.group : null,
+    projectionName: unit.scope === "PRODEV" ? prodevNames.get(unit.projectionId) ?? null : null,
+    month: unit.month,
+    year: unit.year,
+}, "NAME");
 
-const periodLabel = (unit: SignOffUnit): string => `${MONTHS[unit.month - 1]} ${unit.year}`;
-
-/** The name of a unit for the dialog: the group, the Projection name, or Discontinue, and the period. */
-export const unitLabelOf = (unit: SignOffUnit, prodevNames: ReadonlyMap<string, string>): string => {
-    if (unit.scope === "RM_GROUP") return `${GROUP_LABEL[unit.group]} ${periodLabel(unit)}`;
-    if (unit.scope === "PRODEV") return `Prodev ${prodevNames.get(unit.projectionId) ?? "Projection"} ${periodLabel(unit)}`;
-    return `Discontinue ${periodLabel(unit)}`;
-};
+/** The 503 check of the release (BR20, N9) with the client of the service layer: the route middleware calls it and imports no client. */
+export const assertReleased = (): Promise<void> => assertApprovalReleased(prisma);
 
 type PreviewSkip = ResponseRecommendationApprovePreviewDTO["skipped"][number];
 
@@ -58,20 +59,25 @@ const skipOf = (item: ClassifiedEntry, label: string): PreviewSkip | null => {
 };
 
 /**
- * The read-only plan of an approve (api.md → `POST preview`, flow.md → Approve algorithm). It reads without locks and writes
- * nothing: the state comes from the snapshot wrapper, the classification is the code of the approve, and the Draft PO counts
- * come from the grouping plan for both groupings. The approve decides again under its locks, the 2000-WO bound included.
+ * The read-only plan of an approve (api.md → `POST preview`, flow.md → Approve algorithm). It takes no lock and writes
+ * nothing. The stage, the WO bound, the content, and the reserved quantities all come from one read-only `RepeatableRead`
+ * transaction, so the preview never mixes an old stage with a new allocation (A1-R1-F6). The classification is the code of the
+ * approve, and the Draft PO counts come from the grouping plan for both groupings. The approve decides again under its locks,
+ * the 2000-WO bound included.
  */
 export const previewApproval = async (body: RequestRecommendationApprovePreviewDTO): Promise<ResponseRecommendationApprovePreviewDTO> => {
-    const units = body.units.map((entry) => toSignOffUnit(entry.unit));
-    const states = await computeRecommendationStatesSnapshot(prisma, units);
-    assertBatchWorkOrderBound(body.units, states);
-    const classified = await classifyEntries(prisma, body.units, states);
-
-    const skippedUnits = classified.filter((item) => item.outcome.type === "SKIPPED");
-    const projectionIds = skippedUnits.flatMap((item) => (item.unit.scope === "PRODEV" ? [item.unit.projectionId] : []));
-    const prodevNames = new Map([...await loadProdevProjectionLabels(prisma, projectionIds)].map(([id, label]) => [id, label.name]));
-    const skipped = classified.flatMap((item) => { const skip = skipOf(item, unitLabelOf(item.unit, prodevNames)); return skip ? [skip] : []; });
+    const entries = body.units.map(normalizeApproveEntry);
+    const units = entries.map((entry) => toSignOffUnit(entry.unit));
+    const { classified, skipped } = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET TRANSACTION READ ONLY`;
+        const states = await computeRecommendationStates(tx, units);
+        assertBatchWorkOrderBound(entries, states);
+        const decided = await classifyEntries(tx, entries, states);
+        const projectionIds = decided.flatMap((item) => (item.outcome.type === "SKIPPED" && item.unit.scope === "PRODEV" ? [item.unit.projectionId] : []));
+        const prodevNames = new Map([...await loadProdevProjectionLabels(tx, projectionIds)].map(([id, label]) => [id, label.name]));
+        const skips = decided.flatMap((item) => { const skip = skipOf(item, unitLabelOf(item.unit, prodevNames)); return skip ? [skip] : []; });
+        return { classified: decided, skipped: skips };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
     const lines: PlanLine[] = classified.flatMap((item) => (item.outcome.type === "SIGNED" ? item.outcome.lines : []));
     const counts = countDraftPos(lines);
@@ -109,16 +115,6 @@ const signedOf = (classified: readonly ClassifiedEntry[]) =>
 const unitOfWorkOrderMap = (signed: ReturnType<typeof signedOf>): Map<number, SignOffUnit> =>
     new Map(signed.flatMap((item) => item.outcome.workOrderIds.map((id): [number, SignOffUnit] => [id, item.unit])));
 
-/** Item, month, and year of WOs read without a lock, to take the period locks before the WO locks (lock 6 before lock 7). */
-const readWorkOrderPeriods = async (tx: Prisma.TransactionClient, ids: readonly number[]): Promise<Array<{ itemId: string; month: number; year: number }>> => {
-    const rows: Array<{ itemId: string; month: number; year: number }> = [];
-    for (const part of chunk(ids, CHUNK)) {
-        const found = await tx.rMWorkOrder.findMany({ where: { id: { in: part } }, select: { item_id: true, month: true, year: true } });
-        rows.push(...found.flatMap((row) => (row.item_id === null ? [] : [{ itemId: row.item_id, month: row.month, year: row.year }])));
-    }
-    return rows;
-};
-
 /** The Draft POs that carry the allocations of APPROVER rows, per row id: the slugs that exist now (AC16j, AC60). */
 const loadDraftPosOfApprovers = async (tx: Prisma.TransactionClient, approverIds: readonly string[]): Promise<Map<string, DraftPoRef[]>> => {
     const found = new Map<string, Map<string, DraftPoRef>>();
@@ -147,35 +143,33 @@ const loadDraftPosOfApprovers = async (tx: Prisma.TransactionClient, approverIds
  * that fails a check is `SKIPPED` and nothing is written for it. T37 adds the key, the stage, the id, and the fingerprint
  * checks around this step and the route.
  *
- * Order of the locks: suppliers, items, the period rows `FOR SHARE`, then the WO rows. The first classification only finds
- * the lock set. The second one runs after every lock and decides; a unit whose lines changed their supplier between the two
- * reads is `SUPPLIER_CHANGED` and writes nothing (A23, AC55).
+ * Order of the locks: the Projection rows `FOR KEY SHARE` (A1-R1-F1), suppliers, items, the period rows `FOR SHARE`, then the WO
+ * rows. The first read (`readApproveLockScope`) only finds the lock set: every item with a WO above 0 and every period, whatever
+ * the later causes. The classification runs after every lock and decides, on one rate snapshot that it reads after the locks
+ * (A1-R1-F4); a unit with an item whose preferred supplier differs from the first read is `SUPPLIER_CHANGED` and writes nothing,
+ * also when the item has no line (A23, AC55; A1-R1-F2).
  */
 export const approveInTransaction = async (tx: Prisma.TransactionClient, input: ApproveInput): Promise<ApproveOutcome> => {
-    const { entries, actor } = input;
+    const entries = input.entries.map(normalizeApproveEntry);
+    const { actor } = input;
     const units = entries.map((entry) => toSignOffUnit(entry.unit));
+    await lockApproveProjections(tx, units);
     const states = await computeRecommendationStates(tx, units);
-    // One rate snapshot per request (step 6.1): the check, the WO snapshot, and the Draft PO rate use the same row.
+
+    const scope = await readApproveLockScope(tx, entries, states);
+    const locked = await lockDraftResourceSet(tx, { supplierIds: scope.supplierIds, requestedItemIds: scope.itemIds, unitIds: [] });
+    await lockFinalizedItemPeriods(tx, scope.periods);
+    const lockedWorkOrders = await lockApproveWorkOrders(tx, scope.workOrderIds);
+
+    // One rate snapshot per request (step 6.1), read after the locks: the check, the WO snapshot, and the Draft PO rate use the same row.
     const rate = await findApprovalRateSnapshot(tx);
     const rateRow = rate ? await tx.exchangeRateHistory.findUnique({ where: { id: rate.id }, select: { usd_sell: true, cny_sell: true, eur_sell: true, jpy_sell: true } }) : null;
 
-    const first = signedOf(await classifyEntries(tx, entries, states, { snapshot: rate }));
-    const firstLines = first.flatMap((item) => item.outcome.lines);
-    const locked = await lockDraftResourceSet(tx, {
-        supplierIds: unique(firstLines.map((line) => line.supplierId)),
-        requestedItemIds: unique(firstLines.map((line) => line.itemId)),
-        unitIds: [],
-    });
-    const firstWorkOrderIds = first.flatMap((item) => item.outcome.workOrderIds);
-    await lockFinalizedItemPeriods(tx, await readWorkOrderPeriods(tx, firstWorkOrderIds));
-    const lockedWorkOrders = await lockApproveWorkOrders(tx, firstWorkOrderIds);
-
     const classified = await classifyEntries(tx, entries, states, { snapshot: rate });
-    const firstSupplierOf = new Map(first.map((item) => [unitKeyOf(item.unit), new Map(item.outcome.lines.map((line) => [line.itemId, line.supplierId]))]));
     for (const item of classified) {
         if (item.outcome.type !== "SIGNED") continue;
-        const before = firstSupplierOf.get(unitKeyOf(item.unit));
-        if (before && item.outcome.lines.every((line) => before.get(line.itemId) === line.supplierId)) continue;
+        const before = scope.supplierOfItem.get(unitKeyOf(item.unit));
+        if (before && [...item.outcome.supplierOfItem].every(([itemId, supplierId]) => before.get(itemId) === supplierId)) continue;
         const state = states.get(unitKeyOf(item.unit));
         item.outcome = { type: "SKIPPED", cause: "SUPPLIER_CHANGED", currentStage: state?.flow === "RECOMMENDATION" ? state.approvalStage : null, rows: [] };
     }
@@ -351,26 +345,50 @@ const approveCanonicalRequest = (body: RequestRecommendationApproveDTO) => ({
 export type ApproveRequestInput = { body: RequestRecommendationApproveDTO; actor: ApproveActor };
 
 /**
+ * The response, and the names of the units whose stale empty confirmation the request ended (AC16l, AC32). The controller logs
+ * one row for each of them. The names are empty on a replay, which changes nothing.
+ */
+export type ApproveRequestResult = { data: ResponseRecommendationApproveDTO; endedEmptyLabels: string[] };
+
+/** The names of the units of the empty confirmations that the recovery ended, in the order of the rows (`seq`). */
+const endedEmptyLabelsOf = async (tx: Prisma.TransactionClient, ids: readonly string[]): Promise<string[]> => {
+    if (ids.length === 0) return [];
+    const rows = await tx.recommendationSignOff.findMany({
+        where: { id: { in: [...ids] } },
+        select: { scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true },
+        orderBy: { seq: "asc" },
+    });
+    const names = await loadProdevProjectionLabels(tx, rows.flatMap((row) => (row.prodev_projection_id ? [row.prodev_projection_id] : [])));
+    return rows.map((row) => recommendationUnitLabel({
+        scope: row.scope, group: row.planning_group, projectionName: names.get(row.prodev_projection_id ?? "")?.name ?? null, month: row.month, year: row.year,
+    }, "NAME"));
+};
+
+/**
  * `POST approve` (flow.md → Replay and idempotency, checks 1 to 7; Approve algorithm). `runRecommendationAction` runs the key
  * lookup (checks 1 and 2), the first locks, the key lookup again, and the 2000-WO bound on the locked data (checks 3 and 4),
  * the recovery of stale empty confirmations, and then `approveInTransaction` (checks 5 to 7 and the writes). The first result
  * is stored in the same transaction. A request of one refused unit answers the error of its cause inside the transaction, so
  * nothing is written and no key row is stored (the retry with the same key runs again).
  */
-export const approveRecommendationRequest = async ({ body, actor }: ApproveRequestInput): Promise<ResponseRecommendationApproveDTO> => {
-    const units = body.units.map((entry) => toSignOffUnit(entry.unit));
+export const approveRecommendationRequest = async ({ body, actor }: ApproveRequestInput): Promise<ApproveRequestResult> => {
+    const entries = body.units.map(normalizeApproveEntry);
+    const units = entries.map((entry) => toSignOffUnit(entry.unit));
+    let endedEmptyLabels: string[] = [];
     const { result, replayed } = await runRecommendationAction<ApproveOutcome>(prisma, {
         request: actionRequestKey({ action: "approve", actorId: actor.id, idempotencyKey: body.idempotency_key, canonicalRequest: approveCanonicalRequest(body) }),
         lock: { units, supplierCategory: true, actorEmail: actor.email },
         parse: (stored) => StoredApproveOutcomeSchema.parse(stored),
-        assertBound: async (tx) => assertBatchWorkOrderBound(body.units, await computeRecommendationStates(tx, units)),
-        run: async (tx) => {
-            const outcome = await approveInTransaction(tx, { entries: body.units, ...(body.grouping ? { grouping: body.grouping } : {}), actor });
+        assertBound: async (tx) => assertBatchWorkOrderBound(entries, await computeRecommendationStates(tx, units)),
+        run: async (tx, context) => {
+            endedEmptyLabels = await endedEmptyLabelsOf(tx, context.endedEmptyConfirmationIds);
+            const outcome = await approveInTransaction(tx, { entries, ...(body.grouping ? { grouping: body.grouping } : {}), actor });
             const [single] = outcome.results;
-            const refusal = body.units.length === 1 && single ? refusalOf(single) : null;
+            const refusal = entries.length === 1 && single ? refusalOf(single) : null;
             if (refusal) throw refusal;
             return outcome;
         },
     });
-    return { ...result, replayed };
+    // A replay writes nothing, and a parallel first request that won the key discards this run (its rows rolled back).
+    return { data: { ...result, replayed }, endedEmptyLabels: replayed ? [] : endedEmptyLabels };
 };

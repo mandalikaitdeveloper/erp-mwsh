@@ -95,7 +95,8 @@ describe("preview classification (flow.md → Approve algorithm, step 3)", () =>
         expect(result.skipped[0]?.label).toContain("Discontinue");
     });
 
-    test("Given a maker id that is not the active one, or a request fingerprint that differs, then SIGN_OFF_STALE; the id check comes first", async () => {
+    // Each request fails one check only, so the test proves the two refusals, not their order (A1-R1-F9). The order is in the approve order test.
+    test("Given a maker id that is not the active one, or a request fingerprint that differs, then each is SIGN_OFF_STALE", async () => {
         const supplier = await createSupplier("a", "LOCAL");
         const unit = discontinueUnit(3, YEAR);
         const { entry, fingerprint } = await waitingUnit(unit, [{ suffix: "S1", quantity: 5, supplierId: supplier.id }]);

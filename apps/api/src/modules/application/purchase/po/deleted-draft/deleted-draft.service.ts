@@ -13,7 +13,9 @@ import { loadProdevProjectionLabels } from "../../internal/prodev-projection.sha
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
 import { assertLockedWorkOrderUnits, lockUnitsOfWorkOrderIds } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { unitKeyOfShape } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
-import { assertDraftPaymentTermsMutable } from "../po.service.js";
+import { withoutControlChars } from "../../../../../lib/log-text.js";
+import { assertCategoryPermissionBeforeLocks, assertDraftPaymentTermsMutable } from "../po.service.js";
+import { recommendationUnitLabel } from "../recommendation-approval/recommendation-approval.label.shared.js";
 
 const auditMetadataSchema = z.object({
     category: z.enum(PurchaseOrderCategory).optional(),
@@ -116,8 +118,6 @@ const collectDeletedDraftSnapshot = async (
     };
 };
 const DELETE_REASON_REQUIRED = "Catatan penghapusan wajib diisi untuk draft dari Rekomendasi RM";
-const MONTH_PERIOD = (row: { month: number; year: number }): string => `${String(row.month).padStart(2, "0")}/${row.year}`;
-const GROUP_NAME: Record<string, string> = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" };
 
 /** The unit of a Recommendation allocation: the unit of the APPROVER row that the allocation carries (BR22, A25). */
 type DeletedDraftUnitRow = Prisma.RecommendationSignOffGetPayload<{
@@ -127,14 +127,20 @@ type DeletedDraftUnitRow = Prisma.RecommendationSignOffGetPayload<{
 /** One unit of the deleted draft: the APPROVER row of its allocations and the name that the activity log shows. */
 export type DeletedDraftUnit = { signOff: DeletedDraftUnitRow; label: string };
 
-/** The result of the delete: the response, and the units of the Recommendation lines for the controller (one log row per unit). */
-export type DeleteDraftResult = { data: { deleted_slug: string; matched_version: number }; units: DeletedDraftUnit[] };
+/**
+ * The result of the delete: the response, the units of the Recommendation lines for the controller (one log row per unit), and the
+ * reason as stored, without control characters (null when there is none). The log uses this reason, not the request one.
+ */
+export type DeleteDraftResult = { data: { deleted_slug: string; matched_version: number }; units: DeletedDraftUnit[]; reason: string | null };
 
-const unitLabelOf = (row: DeletedDraftUnitRow, prodevNames: ReadonlyMap<string, string>): string => {
-    if (row.scope === "RM_GROUP") return `${GROUP_NAME[row.planning_group ?? ""] ?? row.planning_group ?? "RM"} ${MONTH_PERIOD(row)}`;
-    if (row.scope === "PRODEV") return `Prodev ${prodevNames.get(row.prodev_projection_id ?? "") ?? "Projection"} ${MONTH_PERIOD(row)}`;
-    return `Discontinue ${MONTH_PERIOD(row)}`;
-};
+/** The unit name of the delete log: the shared label with the period as `MM/YYYY`. */
+const unitLabelOf = (row: DeletedDraftUnitRow, prodevNames: ReadonlyMap<string, string>): string => recommendationUnitLabel({
+    scope: row.scope,
+    group: row.planning_group,
+    projectionName: row.prodev_projection_id ? prodevNames.get(row.prodev_projection_id) ?? null : null,
+    month: row.month,
+    year: row.year,
+}, "NUMBER");
 
 /**
  * The units of the Recommendation allocations of a draft, one per unit and in the order of the first APPROVER row (`seq`).
@@ -176,9 +182,13 @@ export const deleteDraftWithUnits = async (
     actor: RequestUser,
     actorEmail: string,
 ): Promise<DeleteDraftResult> => {
+    // BR17, AB6: the reason without its control characters, then checked. A reason of control characters only is no reason.
+    const reason = withoutControlChars(body.reason ?? "").trim() || null;
     const units = await prisma.$transaction(async (tx) => {
         // First statement (BR18, PV4): the supplier category reads of the unit lock set stay stable, as in the draft create.
         await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+        // S05: the category permission comes before the allocation read and any unit lock (A3-R1-F4); it is checked again after the PO lock.
+        await assertCategoryPermissionBeforeLocks(tx, slug, actor, "delete");
         // The first read has no lock. The unit locks come before the PO row lock (the order of `createDraft`).
         const firstWorkOrderIds = (await tx.pOWorkOrderAllocation.findMany({ where: { po_item: { po: { slug } } }, select: { work_order_id: true } }))
             .map((row) => row.work_order_id);
@@ -204,7 +214,7 @@ export const deleteDraftWithUnits = async (
         if (allocations.some((allocation) => !lockedWorkOrderIds.has(allocation.work_order_id))) stalePurchaseOrder();
         const deletedUnits = await deletedDraftUnits(tx, allocations);
         // BR17: a draft that holds a Recommendation line is deleted with a reason. Other drafts keep the optional reason.
-        if (deletedUnits.length > 0 && !body.reason) {
+        if (deletedUnits.length > 0 && reason === null) {
             throw new ValidationError(DELETE_REASON_REQUIRED, [{ path: ["reason"], message: DELETE_REASON_REQUIRED }], 400);
         }
         // BR12: the delete releases reservations, so it holds the WO rows (PO → WO, D14).
@@ -218,7 +228,7 @@ export const deleteDraftWithUnits = async (
                     scope: signOff.scope, planning_group: signOff.planning_group, prodev_projection_id: signOff.prodev_projection_id,
                     month: signOff.month, year: signOff.year, event_type: "DRAFT_PO_DELETED" as const, actor_email: actorEmail,
                     sign_off_id: signOff.id, po_slug: po.slug, po_number: po.po_number, supplier_name: snapshot.supplier_name.slice(0, 100),
-                    note: body.reason ?? null,
+                    note: reason,
                 })),
             });
         }
@@ -231,7 +241,7 @@ export const deleteDraftWithUnits = async (
                 po_version: po.version,
                 actor_id: actor.id,
                 actor_email: actorEmail,
-                reason: body.reason ?? null,
+                reason,
                 snapshot,
             },
         });
@@ -250,6 +260,7 @@ export const deleteDraftWithUnits = async (
     return {
         data: { deleted_slug: slug, matched_version: Number(body.expected_version) },
         units,
+        reason,
     };
 };
 

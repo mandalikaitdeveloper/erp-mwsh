@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { ItemType } from "@prisma/client";
 import { addToPoDefaultDate } from "@erp/shared/purchase/po/po-date-rule";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
-import { ConflictError } from "../../../../../lib/errors.js";
+import { ConflictError, NotFoundError } from "../../../../../lib/errors.js";
 import { chunk } from "../../../../../lib/utils/chunk.js";
 import { changeRowUnitIdentityOf } from "../../../forecast/internal/sign-off/recommendation-unit-identity.shared.js";
 import { stageMessages } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
@@ -34,6 +34,22 @@ const unitColumns = (unit: SignOffUnit): { scope: RecommendationSignOffScope; pl
     planning_group: unit.scope === "RM_GROUP" ? unit.group : null,
     prodev_projection_id: unit.scope === "PRODEV" ? unit.projectionId : null,
 });
+
+/**
+ * Lock 2b of the global order (A1-R1-F1): the Projection rows of the Prodev units, `FOR KEY SHARE` in id order, one statement per
+ * chunk. An APPROVER row of a Prodev unit has a foreign key to its Projection, so its insert takes this lock anyway. The Prodev
+ * writers take the Projection `FOR UPDATE` first and the item after it; the approve takes the items `FOR UPDATE`. Taking the
+ * Projection here, before any item, keeps both on one order. A Projection that does not exist answers 404 (api.md → errors).
+ */
+export const lockApproveProjections = async (tx: Prisma.TransactionClient, units: readonly SignOffUnit[]): Promise<void> => {
+    const ids = [...new Set(units.flatMap((unit) => (unit.scope === "PRODEV" ? [unit.projectionId] : [])))].sort();
+    for (const part of chunk(ids, CHUNK)) {
+        const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT id FROM "prodev_projections" WHERE id IN (${Prisma.join(part)}) ORDER BY id FOR KEY SHARE
+        `);
+        if (rows.length !== part.length) throw new NotFoundError("Proyeksi tidak ditemukan");
+    }
+};
 
 /** One APPROVER row to write: a level-2 sign-off of a SIGNED unit, or an empty confirmation. */
 export type ApproverRowInput =
@@ -202,13 +218,14 @@ export const draftPoRequestsOf = (slots: readonly DraftPoSlot[], context: DraftP
                 const price = prices.get(line.itemId);
                 const unitId = context.unitIdOfItem.get(line.itemId);
                 if (!price || unitId === undefined) throw new ConflictError(stageMessages.changed, "RECOMMENDATION_SUPPLIER_CHANGED");
+                // The quantity and the price travel as exact decimal text: a number would round a value above 2^53 / 100 (A1-R1-F5).
                 return {
                     item_id: line.itemId,
                     unit_id: unitId,
-                    ordered_qty: line.quantity.toNumber(),
+                    ordered_qty: line.quantity.toFixed(),
                     manual_qty: 0,
-                    unit_price: price.unitPrice.toNumber(),
-                    allocations: [{ work_order_id: line.workOrderId, allocated_qty: line.quantity.toNumber() }],
+                    unit_price: price.unitPrice.toFixed(),
+                    allocations: [{ work_order_id: line.workOrderId, allocated_qty: line.quantity.toFixed() }],
                 };
             }),
         };

@@ -87,7 +87,9 @@ for (const path of ["approve", "flag-off submit"] as const) {
     describe(`the PO_ALLOCATED rows of the ${path} (BR22, BR25, A29)`, () => {
         useApprovalRelease();
 
-        test("P3-R3-F12, AC32: Given a PO with two allocations of one unit, when it is published, then two WO change rows with the unit identity and one PO_ALLOCATED unit event", async () => {
+        // AC32 (the activity log) belongs to the route tests that read the log: `recommendation-approval.approve.route.test.ts` and
+        // `po.draft-delete-recommendation.test.ts`. This test reads the stored rows only (A3-R1-F8).
+        test("P3-R3-F12: Given a PO with two allocations of one unit, when it is published, then two WO change rows with the unit identity and one PO_ALLOCATED unit event", async () => {
             const { pos, supplier } = await recommendationDraft([{ month: 1, items: 2 }]);
             const po = only(pos);
             const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: po.id } }, include: { work_order: true, po_item: { select: { item_id: true } } }, orderBy: { work_order_id: "asc" } });

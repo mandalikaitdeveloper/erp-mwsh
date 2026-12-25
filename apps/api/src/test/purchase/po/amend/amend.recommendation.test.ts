@@ -9,6 +9,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import { cleanupRecommendationStages, setRecommendationStage } from "../../../fixtures/recommendation-units.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
+import { holdRows, waitUntilBlocked } from "../recommendation-approval/recommendation-approval.fixtures.js";
 
 // T40 (be-approve): BR26 in the amend of a PO date (README BR26, AC34, AC34b; flow.md → Mixing the two flows). A PO line that holds a
 // Recommendation allocation is outside the one-active-PO-per-item-per-month rule, on both sides of the check. The ordinary PO is
@@ -141,5 +142,79 @@ describe("amendPurchaseOrder — BR26: a Recommendation line is outside the one 
         expect(error?.statusCode).toBe(422);
         expect(error?.message).toContain("sudah masuk PO aktif");
         expect(dayOf((await storedOf(po.slug)).po_date)).toBe("2026-11-03");
+    });
+});
+
+describe("amendPurchaseOrder — CODE review r1 of be-approve (A3-R1-F1, A3-R1-F2, A3-R1-F7)", () => {
+    const lineOf = (it: PoItemRef, workOrderId: number, allocated: number, manual = 0) => ({
+        item_id: it.id, unit_id: it.unitId, ordered_qty: allocated + manual, manual_qty: manual, ...(manual > 0 ? { manual_reason: "Tambahan manual" } : {}), unit_price: 1000,
+        allocations: [{ work_order_id: workOrderId, allocated_qty: allocated }],
+    });
+
+    /** A local PO of several lines through draft, submit, and approve. */
+    async function orderedPoOf(poDate: Date, lines: Array<ReturnType<typeof lineOf>>): Promise<{ id: string; slug: string; version: number }> {
+        const draft = await createDraft({ supplier_slug: `${PREFIX}sup`, po_date: poDate, items: lines } as never, system, undefined, ACTOR);
+        await completeDraftForGate(draft.slug);
+        const submitted = await submitPurchaseOrderData(draft.slug, { expected_version: 1 }, system, SUBMITTER);
+        const approved = await approvePurchaseOrderData(draft.slug, { expected_version: submitted.version }, system, APPROVER);
+        const { id } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true } });
+        return { id, slug: approved.slug, version: approved.version };
+    }
+
+    test("A3-R1-F1: Given the amend changes a quantity and syncs the master price while an approve-like writer holds the price link and then wants the WO, then the amend waits for the link before it takes the WO and both commit (no deadlock)", async () => {
+        const po = await orderedPo(isoDate("2026-11-03"), [[woNov, 20]]);
+        const line = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.id }, select: { slug: true } });
+        // The approve takes the `item_suppliers` rows of its items before the WO rows (flow.md → Lock order, items, then links, then WOs).
+        const writer = await holdRows(
+            (tx) => tx.$executeRaw`SELECT id FROM item_suppliers WHERE item_id = ${item.id} ORDER BY id FOR UPDATE`,
+            (tx) => tx.$executeRaw`SELECT id FROM rm_work_orders WHERE id = ${woNov} FOR UPDATE`,
+        );
+
+        const pending = amend(po.slug, { expected_version: po.version, reason: "Harga master naik", items: [{ item_slug: line.slug, ordered_qty: 25, unit_price: 1100, sync_master_price: true }], payment_terms: [] });
+        await waitUntilBlocked();
+        writer.release();
+        const [amended, written] = await Promise.allSettled([pending, writer.done]);
+
+        expect(written.status).toBe("fulfilled");
+        expect(amended.status).toBe("fulfilled");
+    });
+
+    test("A3-R1-F2: Given line X holds a Recommendation allocation of 10 and a cancelled manual part of 5, when the amend moves the date to a month where an ordinary PO holds X and cuts X to 5 (its allocation goes), then 422 and nothing changes (BR26 reads the allocations that stay)", async () => {
+        const supplier = await prisma.supplier.findFirstOrThrow({ where: { code: CODE } });
+        const other = await fixture.createItem(`${PREFIX}other`);
+        await fixture.linkSupplier(other.id, supplier.id, 1000);
+        // The other line draws from September, so the PO spans two months and may move to October (BR2, BR3).
+        const otherWo = (await fixture.createWorkOrder(other.id, 9, 2026, 100)).id;
+        await orderedPo(isoDate("2026-10-31"), [[woOct, 30]]);
+        const po = await orderedPoOf(isoDate("2026-11-03"), [lineOf(item, woNov, 10, 5), lineOf(other, otherWo, 10)]);
+        await makeRecommendation(po.id);
+        const lineX = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.id, item_id: item.id }, select: { id: true, slug: true } });
+        await prisma.purchaseOrderItem.update({ where: { id: lineX.id }, data: { cancelled_qty: 5 } });
+        const stored = await storedOf(po.slug);
+
+        const error = await amendError(po.slug, {
+            expected_version: stored.version, reason: "Pindah bulan dan kurangi", po_date: "2026-10-15", items: [{ item_slug: lineX.slug, ordered_qty: 5 }], payment_terms: [],
+        });
+
+        expect(error?.statusCode).toBe(422);
+        expect(error?.message).toContain("sudah masuk PO aktif");
+        expect(dayOf((await storedOf(po.slug)).po_date)).toBe("2026-11-03");
+        expect(await prisma.pOWorkOrderAllocation.count({ where: { po_item_id: lineX.id } })).toBe(1);
+    });
+
+    test("A3-R1-F7: Given a Recommendation line of 20 and 20, when the amend cuts it to 30, then the newest allocation falls to 10 and every allocation keeps its APPROVER row and Priority", async () => {
+        const po = await orderedPo(isoDate("2026-11-03"), [[woSep, 20], [woNov, 20]]);
+        await makeRecommendation(po.id);
+        const line = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po_id: po.id }, select: { slug: true } });
+        const before = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: po.id } }, select: { recommendation_sign_off_id: true } });
+
+        await amend(po.slug, { expected_version: po.version, reason: "Kurangi qty", items: [{ item_slug: line.slug, ordered_qty: 30 }], payment_terms: [] });
+
+        const after = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: po.id } }, orderBy: { work_order_id: "asc" } });
+        expect(after.map((row) => [row.work_order_id, row.allocated_qty.toNumber()])).toEqual([[woSep, 20], [woNov, 10]]);
+        for (const row of after) {
+            expect(row.recommendation_sign_off_id).toBe(before[0]!.recommendation_sign_off_id);
+            expect(row.work_order_priority).toBe("NON_PRIORITY");
+        }
     });
 });

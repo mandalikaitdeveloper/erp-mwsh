@@ -6,6 +6,7 @@ import type { RatioText } from "@erp/shared/lib/unit-ratio";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
 import { Prisma, type POWorkOrderAllocation, type RecommendationSignOffScope, type RmPlanningGroup, type RMWorkOrderPriority } from "@prisma/client";
 import { loadProdevProjectionLabels } from "../internal/prodev-projection.shared.js";
+import { recommendationUnitLabel } from "./recommendation-approval/recommendation-approval.label.shared.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
 import type { CompletenessInput } from "./approval/completeness.utils.js";
 import { PurchaseOrderStatus } from "@erp/shared/enums";
@@ -20,8 +21,8 @@ import type { PaginatedResponse, RequestUser } from "../../../../types/index.js"
 import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ALLOCATION_GATE, assertLockedWorkOrderUnits, lockUnitsOfWorkOrderIds, stageMessages, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
-import { assertLegacyUnitsOpen } from "../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
-import { assertUnitStage, findLegacyWorkOrderIds, type WorkOrderRef } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
+import { assertLegacyUnitsOpen, resolveUnitFlows } from "../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
+import { assertUnitStage, findLegacyWorkOrderIds, unitKeyOf, type WorkOrderRef } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { chunk } from "../../../../lib/utils/chunk.js";
@@ -113,9 +114,6 @@ function resolvePurchaseExchangeRate(input: {
         "Kurs wajib diisi untuk supplier non-IDR",
     );
 }
-const SOURCE_MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"] as const;
-const SOURCE_GROUP_LABEL: Record<RmPlanningGroup, string> = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" };
-
 type RecommendationLines = NonNullable<ResponsePurchaseOrderDTO["recommendation_lines"]>;
 type RecommendationLineInput = {
     slug: string;
@@ -139,12 +137,9 @@ async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readon
     type Unit = { scope: RecommendationSignOffScope; planning_group: RmPlanningGroup | null; prodev_projection_id: string | null; month: number; year: number };
     const period = (unit: Unit): string => `${unit.year}-${String(unit.month).padStart(2, "0")}`;
     const keyOf = (unit: Unit): string => `${unit.scope}:${unit.planning_group ?? unit.prodev_projection_id ?? ""}:${period(unit)}`;
-    const labelOf = (unit: Unit): string => {
-        const periodLabel = `${SOURCE_MONTHS[unit.month - 1]} ${unit.year}`;
-        if (unit.scope === "RM_GROUP") return `${SOURCE_GROUP_LABEL[unit.planning_group as RmPlanningGroup]} ${periodLabel}`;
-        if (unit.scope === "PRODEV") return `Prodev ${prodevNames.get(unit.prodev_projection_id ?? "")?.name ?? "Projection"} ${periodLabel}`;
-        return `Discontinue ${periodLabel}`;
-    };
+    const labelOf = (unit: Unit): string => recommendationUnitLabel({
+        scope: unit.scope, group: unit.planning_group, projectionName: prodevNames.get(unit.prodev_projection_id ?? "")?.name ?? null, month: unit.month, year: unit.year,
+    }, "NAME");
     const result: RecommendationLines = {};
     for (const line of lines) {
         const sources = new Map<string, { unit: Unit; ids: number[] }>();
@@ -1046,8 +1041,7 @@ const itemNotPurchasable = (index: number): ValidationError => {
     return new ValidationError(message, [{ path: ["items", index, "item_id"], message }]);
 };
 function validateDraftItems(
-    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+    body: Pick<DraftCoreBody, "items">,
     ctx: {
         itemsById: ReadonlyMap<string, PurchasableItem>;
         itemSuppliersByItemId: ReadonlyMap<string, SupplierMaterialPrice>;
@@ -1184,8 +1178,7 @@ type LockedDraftResources = {
 };
 async function lockDraftResources(
     tx: Prisma.TransactionClient,
-    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms">,
+    body: Pick<DraftCoreBody, "items">,
     supplier: { slug: string } | { id: number },
     existingItemIds: readonly string[] = [],
 ): Promise<LockedDraftResources> {
@@ -1315,7 +1308,7 @@ const assertRequestWorkOrdersLocked = async (
 async function collectWorkOrders(
     tx: Prisma.TransactionClient,
     lockedRows: readonly LockedWorkOrderRow[],
-    items: Array<{ allocations: Array<{ work_order_id: number }> }>,
+    items: ReadonlyArray<{ allocations?: ReadonlyArray<{ work_order_id: number }> }>,
 ): Promise<Map<number, { rm_id: string | null; item_id: string | null; quantity: Prisma.Decimal; month: number; year: number }>> {
     const ids = requestWorkOrderIds(items);
     await assertRequestWorkOrdersLocked(tx, lockedRows, ids);
@@ -1453,6 +1446,35 @@ export type ActivePoForRm = { slug: string; po_number: string | null; status: Pu
  * BR26 (Recommendation approval): the caller passes only the items of lines with no Recommendation allocation, and the search
  * ignores PO lines that hold one.
  */
+/**
+ * The category permission of the PO before any read of its allocations and any unit lock (S05, A3-R1-F4). The caller holds the
+ * shared SUPPLIER_CATEGORY lock, so the category of the supplier cannot change before the commit. A token of another category gets
+ * 403 here and never holds or waits for a unit lock of a PO that it may not touch. The check after the PO row lock stays. A slug
+ * that no PO has is left to the PO lock, which answers 404.
+ */
+export const assertCategoryPermissionBeforeLocks = async (
+    tx: Prisma.TransactionClient,
+    slug: string,
+    actor: RequestUser,
+    action: "write" | "delete",
+): Promise<void> => {
+    const row = await tx.purchaseOrder.findUnique({ where: { slug }, select: { supplier: { select: { source: true, is_fragrance: true } } } });
+    if (row) assertPurchaseOrderPermission(actor, row.supplier, action);
+};
+
+/** The `items` rows `FOR UPDATE` in id order: the item lock of BR11 (lock 5 of the global order, before the WO rows). */
+export async function lockItemRowsInOrder(tx: Prisma.TransactionClient, itemIds: readonly string[]): Promise<void> {
+    const ids = [...new Set(itemIds)].sort();
+    if (ids.length === 0) return;
+    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT id
+        FROM "items"
+        WHERE id IN (${Prisma.join(ids)})
+        ORDER BY id
+        FOR UPDATE
+    `);
+}
+
 export async function assertNoActivePoLineForItem(
     tx: Prisma.TransactionClient,
     itemIds: readonly string[],
@@ -1462,13 +1484,7 @@ export async function assertNoActivePoLineForItem(
     const ids = [...new Set(itemIds)].sort();
     if (ids.length === 0) return;
 
-    await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-        SELECT id
-        FROM "items"
-        WHERE id IN (${Prisma.join(ids)})
-        ORDER BY id
-        FOR UPDATE
-    `);
+    await lockItemRowsInOrder(tx, ids);
 
     const monthStart = new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth(), 1));
     const nextMonthStart = new Date(Date.UTC(poDate.getUTCFullYear(), poDate.getUTCMonth() + 1, 1));
@@ -1672,8 +1688,16 @@ const assertAllocationStage = async (
     input: AllocationGateInput,
     lines: DraftBody["items"],
     rows: AllocationGateRows,
+    /**
+     * The replace passes the BR28 check here. It runs after a new-flow unit answered 409 RECOMMENDATION_FLOW_UNIT and before a finished
+     * legacy unit answers 409 RECOMMENDATION_LEGACY_CLOSED, so a refused allocation of a legacy WO reads as the lock of the draft (A3-R1-F3).
+     */
+    afterFlowUnitCheck?: () => void,
 ): Promise<void> => {
-    if (!locked) return;
+    if (!locked) {
+        afterFlowUnitCheck?.();
+        return;
+    }
     const current = await assertLockedWorkOrderUnits(tx, locked.refs, locked.units, rows.lockedRows.map((row) => row.id));
     assertAllocationLines(rows.lockedRows, lines, rows.itemsById);
     await assertRequestWorkOrdersLocked(tx, rows.lockedRows, requestWorkOrderIds(lines));
@@ -1685,8 +1709,20 @@ const assertAllocationStage = async (
         targetIds.push(ref.id);
         targetUnits.push(current[index] ?? null);
     });
-    if (targetIds.length === 0) return;
-    await assertLegacyUnitsOpen(tx, targetUnits.filter((unit): unit is NonNullable<typeof unit> => unit !== null));
+    if (targetIds.length === 0) {
+        afterFlowUnitCheck?.();
+        return;
+    }
+    const unitsToOpen = targetUnits.filter((unit): unit is NonNullable<typeof unit> => unit !== null);
+    if (afterFlowUnitCheck === undefined) {
+        await assertLegacyUnitsOpen(tx, unitsToOpen);
+    } else {
+        const flows = await resolveUnitFlows(tx, unitsToOpen);
+        const isLegacyFlow = (unit: (typeof unitsToOpen)[number]): boolean => flows.get(unitKeyOf(unit))?.flow === "LEGACY";
+        await assertLegacyUnitsOpen(tx, unitsToOpen.filter((unit) => !isLegacyFlow(unit)));
+        afterFlowUnitCheck();
+        await assertLegacyUnitsOpen(tx, unitsToOpen.filter(isLegacyFlow));
+    }
     const legacyIds = await findLegacyWorkOrderIds(tx, targetIds);
     await assertUnitStage(tx, targetUnits.filter((_unit, index) => !legacyIds.has(targetIds[index] as number)), ALLOCATION_GATE);
 };
@@ -1697,7 +1733,17 @@ export type CandidateDraftHooks = {
     afterWrite: (tx: Prisma.TransactionClient, poId: string) => Promise<void>;
 };
 /** The body of one Draft PO: what `createDraft` takes and what the approve builds for each slot. */
-export type DraftCoreBody = Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>
+type RequestLineInput = NonNullable<z.output<typeof RequestPurchaseOrderSchema>["items"]>[number];
+/**
+ * A line of the draft core. The quantities and the price are `number | string`: the approve passes the exact decimal text of its
+ * plan, so a value above 2^53 / 100 keeps its last decimal (A1-R1-F5). The route schemas still produce numbers.
+ */
+export type DraftCoreLine = Omit<RequestLineInput, "ordered_qty" | "unit_price" | "allocations"> & {
+    ordered_qty: number | string;
+    unit_price: number | string;
+    allocations?: ReadonlyArray<{ work_order_id: number; allocated_qty: number | string }>;
+};
+export type DraftCoreBody = Omit<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>, "items"> & { items: DraftCoreLine[] }
     & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">;
 
 /** One Draft PO for the prepare step: its body, its locked supplier, and the locked price rows of that supplier. */
@@ -2180,6 +2226,8 @@ export const replaceDraft = async (
         .$transaction(async (tx) => {
             // First statement (BR18), before the PO and Supplier row lock: the same order as the supplier writers.
             await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+            // S05: the category permission before the allocation read and the unit locks (A3-R1-F4); it is checked again after the PO lock.
+            await assertCategoryPermissionBeforeLocks(tx, slug, actor, "write");
             // Unit locks (shared, ascending) before the PO row lock (flow.md → Concurrency).
             // The WOs of the stored allocations join the lock set: the replace can remove or lower them, which changes the
             // closed state of their units (B3-R2-F3). The read has no lock; after the PO row lock the gate fails with 409
@@ -2229,9 +2277,12 @@ export const replaceDraft = async (
             // before the candidate hook, which locks its chosen WO again (already held, so no new wait).
             // The hook first made a merge hold a higher WO before the lower ones (CODE be-s2 F1, D14).
             const lockedWorkOrders = await lockAllocatedWorkOrders(tx, po.id, requestWorkOrderIds(body.items));
-            await assertAllocationStage(tx, lockedUnits, { request: requestAllocations(body), stored: storedAllocations }, body.items, { itemsById, lockedRows: lockedWorkOrders });
-            // BR28: after the gate, so a new-flow WO answers FLOW_UNIT first; before the date and quantity rules.
-            assertRecommendationAllocationsKept(storedAllocations, requestAllocations(body));
+            // BR28 runs inside the gate, after a new-flow WO answered FLOW_UNIT and before a finished legacy unit answers LEGACY_CLOSED
+            // (A3-R1-F3); it comes before the date and quantity rules.
+            await assertAllocationStage(
+                tx, lockedUnits, { request: requestAllocations(body), stored: storedAllocations }, body.items, { itemsById, lockedRows: lockedWorkOrders },
+                () => assertRecommendationAllocationsKept(storedAllocations, requestAllocations(body)),
+            );
             await candidateHooks?.assert(tx);
             assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "write");
             const poCurrency = body.currency ?? lockedSupplier.currency;

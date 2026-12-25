@@ -206,8 +206,33 @@ describe("after the release", () => {
 // N9: every route file of the folder mounts the 503 guard itself. The check reads the files from the directory, so a new
 // route file without the guard fails here (T27 does the same for the recommendation folder).
 const GUARD = /\brequireApprovalReleased\b/;
+const REGISTRATION = /\.(?:get|post|put|patch|delete)\(/g;
+
+/** The source text of the arguments of every route registration `x.post(...)` of a file, without comments (A2-R1-F7). */
+const registrationsOf = (source: string): string[] => {
+    const text = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const found: string[] = [];
+    for (const match of text.matchAll(REGISTRATION)) {
+        let depth = 1;
+        let index = (match.index ?? 0) + match[0].length;
+        const start = index;
+        while (index < text.length && depth > 0) {
+            if (text[index] === "(") depth += 1;
+            else if (text[index] === ")") depth -= 1;
+            index += 1;
+        }
+        found.push(text.slice(start, index - 1));
+    }
+    return found;
+};
+
+// A file passes when it registers at least one route and the arguments of every registration hold the guard. A mention in an import,
+// a comment, or another registration of the same file does not count.
 const routeFilesWithoutGuard = (files: ReadonlyArray<{ name: string; text: string }>): string[] =>
-    files.filter((file) => !GUARD.test(file.text)).map((file) => file.name);
+    files.filter((file) => {
+        const registrations = registrationsOf(file.text);
+        return registrations.length === 0 || registrations.some((args) => !GUARD.test(args));
+    }).map((file) => file.name);
 
 describe("route guard test (N9)", () => {
     test("Given every route file of purchase/po/recommendation-approval/, then each one uses requireApprovalReleased", () => {
@@ -222,5 +247,15 @@ describe("route guard test (N9)", () => {
             { name: "a.route.ts", text: "route.post('/x', requireApprovalReleased, handler)" },
             { name: "b.route.ts", text: "route.post('/y', handler)" },
         ])).toEqual(["b.route.ts"]);
+    });
+
+    test("A2-R1-F7: Given the guard only in an import or a comment, or on one of two registrations, or no registration at all, then the check names the file", () => {
+        expect(routeFilesWithoutGuard([
+            { name: "import.route.ts", text: "import { requireApprovalReleased } from './guard.js';\nroute.post('/y', handler);" },
+            { name: "comment.route.ts", text: "// requireApprovalReleased\nroute.post('/y', handler);" },
+            { name: "partial.route.ts", text: "route.post('/x', requireApprovalReleased, validate(schema), handler);\nroute.post('/y', handler);" },
+            { name: "none.route.ts", text: "import { requireApprovalReleased } from './guard.js';" },
+            { name: "full.route.ts", text: "route.post('/x', requireApprovalReleased, validate(schema), handler);\nroute.post('/y', requireApprovalReleased, handler);" },
+        ])).toEqual(["import.route.ts", "comment.route.ts", "partial.route.ts", "none.route.ts"]);
     });
 });

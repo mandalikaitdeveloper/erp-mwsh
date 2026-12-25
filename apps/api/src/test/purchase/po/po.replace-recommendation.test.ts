@@ -6,9 +6,9 @@ import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { discontinueUnit } from "../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { codeOf, postJson, tokenFor } from "../../forecast/sign-off/sign-off.route-helpers.js";
 import { createSigner, createWorkOrder, markLegacyUnitsOf, type SignerFixture } from "../../forecast/sign-off/sign-off.fixtures.js";
-import { createSupplier } from "./candidates/prodev-source.fixture.js";
+import { createPoLine, createSupplier } from "./candidates/prodev-source.fixture.js";
 import { cleanupDeleteFlow, makeRecommendationDraft } from "./recommendation-approval/recommendation-approval.delete.fixtures.js";
-import { addItem } from "./recommendation-approval/recommendation-approval.fixtures.js";
+import { addItem, holdUnit, sleep } from "./recommendation-approval/recommendation-approval.fixtures.js";
 
 // T40 (be-approve): the Draft PO replace and the active PO check on a Draft PO that the approve made (README BR26, BR28;
 // flow.md → Mixing the two flows). A real approve makes the Draft PO, and the replace and the create run through the routes.
@@ -126,6 +126,25 @@ describe("a replace that keeps the Recommendation allocation (BR12, BR28, AC47)"
         expect(await codeOf(res)).toBe(FLOW_UNIT.code);
         expect(await prisma.purchaseOrder.count({ where: { supplier_id: supplier.id } })).toBe(posBefore);
     });
+
+    test("A3-R1-F4, S05: Given a token with the write permission of the IMPORT category only and a held unit lock of the LOCAL draft, then the replace answers 403 at once and does not wait for the unit lock", async () => {
+        const { po } = await recommendationDraft();
+        const body = await bodyOf(po.id);
+        const foreign = await createSigner("rr-foreign");
+        const foreignToken = await tokenFor(foreign, ["purchase:po:import:write"]);
+        const holder = await holdUnit(discontinueUnit(1, YEAR), async () => undefined);
+        let answer: number | "waiting" = "waiting";
+        const replacing = replace(po.slug, body, foreignToken);
+        try {
+            answer = await Promise.race([replacing.then((res) => res.status), sleep(1500).then((): "waiting" => "waiting")]);
+        } finally {
+            holder.release();
+            await holder.done.catch(() => undefined);
+            await replacing.catch(() => undefined);
+        }
+
+        expect(answer).toBe(403);
+    });
 });
 
 describe("a replace that drops, lowers, or adds an allocation (BR28, AC41, AC41b, AC41c, AB9, AB14)", () => {
@@ -195,6 +214,23 @@ describe("a replace that drops, lowers, or adds an allocation (BR28, AC41, AC41b
         const stored = await storedAllocations(po.id);
         expect(stored).toHaveLength(1);
         expect(stored[0]!.recommendation_sign_off_id).toBe(before.allocations[0]!.recommendation_sign_off_id);
+    });
+
+    test("A3-R1-F3, BR28: Given a legacy WO of 6 that a PO line already covers (a finished legacy unit), when Purchase replaces a Recommendation draft and adds a new line with an allocation of 6 from that WO, then 409 RECOMMENDATION_ALLOCATION_LOCKED, not RECOMMENDATION_LEGACY_CLOSED", async () => {
+        const { po } = await recommendationDraft();
+        const before = await poState(po.id);
+        const other = await addItem(discontinueUnit(2, YEAR), { suffix: "RR-FIN", quantity: 3 });
+        const otherUnit = (await prisma.item.findUniqueOrThrow({ where: { id: other.item.id }, select: { unit_id: true } })).unit_id;
+        const legacy = await legacyWorkOrder(other.item.id, 6);
+        const holder = await createSupplier("fin", "LOCAL");
+        await createPoLine({ key: "fin", supplierId: holder.id, currency: "IDR", itemId: other.item.id, allocations: [{ workOrderId: legacy.id, qty: 6 }] });
+        const legacyLine: LineBody = { item_id: other.item.id, unit_id: otherUnit, ordered_qty: 6, manual_qty: 0, unit_price: 10, allocations: [{ work_order_id: legacy.id, allocated_qty: 6 }] };
+
+        const res = await replace(po.slug, await bodyOf(po.id, (lines) => [...lines, legacyLine]));
+
+        expect(res.status).toBe(LOCKED.status);
+        expect(await codeOf(res)).toBe(LOCKED.code);
+        expect(await poState(po.id)).toEqual(before);
     });
 
     test("P3-R6-F6, BR28: Given a draft that holds a Recommendation line and a manual line, when Purchase replaces it and adds an allocation of a legacy WO to the manual line, then 409 RECOMMENDATION_ALLOCATION_LOCKED and the stored lines and allocations are unchanged", async () => {

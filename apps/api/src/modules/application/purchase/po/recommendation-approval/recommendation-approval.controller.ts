@@ -25,16 +25,20 @@ const logEntriesOf = (data: ResponseRecommendationApproveDTO): ActivityEntry[] =
         return [];
     });
 
+/** A stale empty confirmation that the request ended is a change too, also when the unit itself was skipped (S02, AC32; A2-R1-F1). */
+const endedEmptyEntriesOf = (labels: readonly string[]): ActivityEntry[] =>
+    labels.map((label) => ({ activity: "UPDATE", description: `Konfirmasi kosong Rekomendasi RM ${withoutControlChars(label)} diakhiri karena Work Order bertambah` }));
+
 export const approveHandler = async (c: ApprovalContext) => {
     const user = c.get("user");
-    const data = await recommendationApprovalService.approveRecommendationRequest({
+    const { data, endedEmptyLabels } = await recommendationApprovalService.approveRecommendationRequest({
         body: getValidated<RequestRecommendationApproveDTO>(c, "json"),
         actor: { id: user.id, email: user.email },
     });
     // A replay writes nothing, so it writes no log row either (AC32). One row per changed unit: a request of several units writes
     // them in one statement (D09, S22); a request of one unit uses the single call (the R002 form).
     if (!data.replayed) {
-        const entries = logEntriesOf(data);
+        const entries = [...endedEmptyEntriesOf(endedEmptyLabels), ...logEntriesOf(data)];
         const [single] = entries;
         if (entries.length === 1 && single) await logActivity(c, single.activity, single.description);
         else await logActivities(c, entries);

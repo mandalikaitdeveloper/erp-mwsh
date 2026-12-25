@@ -42,6 +42,8 @@ const approved = async (res: Response) => ResponseRecommendationApproveSchema.pa
 const writtenRows = async () => ({
     approvers: await prisma.recommendationSignOff.count({ where: { role: "APPROVER", signer_email: { endsWith: "@wosg.test" } } }),
     approvedWorkOrders: await prisma.rMWorkOrder.count({ where: { status: "APPROVED", item: { sku: { startsWith: "WOSG-" } } } }),
+    // The WO change rows too (A2-R1-F10): a skipped unit writes no `APPROVED` change row.
+    workOrderChanges: await prisma.rMWorkOrderChange.count({ where: { item: { sku: { startsWith: "WOSG-" } } } }),
     purchaseOrders: await prisma.purchaseOrder.count(),
     allocations: await prisma.pOWorkOrderAllocation.count({ where: { recommendation_sign_off_id: { not: null } } }),
     events: await prisma.recommendationUnitEvent.count({ where: { actor_email: { endsWith: "@wosg.test" } } }),
@@ -364,7 +366,8 @@ describe("idempotency (BR12, S11, AC16, AC16d, AC16e, AB2, AB13)", () => {
         const replay = await approved(await approve(body));
 
         expect(replay).toEqual({ ...data, replayed: true });
-        expect((await writtenRows()).requests).toBe(1);
+        // Before the request, after the first response, and after the replay, every count is the same, the WO change rows included.
+        expect(await writtenRows()).toEqual({ ...before, requests: 1 });
     });
 });
 

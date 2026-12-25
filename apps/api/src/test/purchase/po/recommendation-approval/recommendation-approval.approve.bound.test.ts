@@ -98,6 +98,12 @@ describe("the 2000-WO bound (S15, AC54, AC54b, AB11)", () => {
         expect(inserts("po_work_order_allocations")).toBe(3);
         expect(inserts("purchase_order_items")).toBe(3);
         expect(inserts("purchase_orders")).toBe(1);
+        // The WO approval (flow.md:326-340, A2-R1-F11): three chunks of the WO update and of the change rows, and every row stored.
+        const updates = (table: string) => statements.filter((text) => new RegExp(`UPDATE\\s+(?:"public"\\.)?"?${table}"?\\s+SET`).test(text)).length;
+        expect(updates("rm_work_orders")).toBe(3);
+        expect(inserts("rm_work_order_changes")).toBe(3);
+        expect(await prisma.rMWorkOrder.count({ where: { status: "APPROVED", source: "DISCONTINUE", month: unit.month, year: unit.year } })).toBe(2500);
+        expect(await prisma.rMWorkOrderChange.count({ where: { type: "APPROVED", unit_scope: "DISCONTINUE", month: unit.month, year: unit.year } })).toBe(2500);
         expect(await prisma.pOWorkOrderAllocation.count({ where: { recommendation_sign_off_id: { not: null } } })).toBe(2500);
     }, 300_000);
 
