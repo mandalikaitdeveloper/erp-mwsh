@@ -729,11 +729,13 @@ this table and the review tables; each track appends only to its own table.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| baseline | T26 | claude:opus-5-5 (orchestrator, QA) | `74e2963530` | `check:bun`; api `gate`; shared `gate`; api `test`; api `test:migration`; web `gate`; web `test:ui`; `check-parity --strict`; `git fetch origin main staging`; `check:security --base 72f15a9da9 --head HEAD` | 0 / 0 / 0 / 0 / 1 → 0 / 0 / 0 / 0 / 0 / 0 | api 13569 pass 0 fail; migration first run 1445 pass, 1 fail: the beforeEach hook of `qc-penyerahan-to-handovers.migration.test.ts` timed out at 120 s (not a D9 file); the file alone 20 pass, the full `test:migration` again 1445 pass 0 fail; web logic 7176, arch 13, UI 6572 pass; parity 0 error; `security-quality: PASS (91 changed files, 2 security scope(s))`. Evidence match by scope: be file newest line `46447fd1f2` → HEAD has no non-test change in apps/api or packages (only the T21 test and its fixture); fe file newest line `37fa9f6796` → HEAD has no non-test change in apps/web (only the T22 test); same findings (none), so both evidence files stand and no update runs |
 
 ### Ledger review-code-branch
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| review-CODE | T27 r1 | codex:gpt-6.2-sol high (CLI, 2 slices) | `74e2963530` | `codex exec -s read-only` | — | launched: X1 integration of the cancel contract, X2 migration, records, lesson L657 and its skill line |
 
 ### Ledger qa
 
