@@ -303,11 +303,11 @@ describe("AC16i: a replay returns its first result before the 2000-WO bound (BR1
 
     test("[M78-7] AC16i: a bulk approve of 3 units with key K approves 1900 WOs; after the delete, the revise, and 200 real General saves the units hold 2100 WOs; K again returns the stored result with replayed true, and a new key answers 422 RECOMMENDATION_BATCH_TOO_LARGE", async () => {
         const supplier = await createSupplier("t78i", "LOCAL");
-        // 1900 WOs: one real item of 5 kg and quantity-0 WOs in each unit (a WO of quantity 0 counts for the bound, flow.md → bounds).
+        // 1900 WOs, every one above 0 (T1-R1-F6): one real item of 5 kg and WOs of 1 kg in each unit, so the approve signs all 1900.
         const bulkPerUnit = [632, 632, 633];
         for (const [index, unit] of units.entries()) {
             await addItem(unit, { suffix: `T78I${index}`, quantity: 5, supplierId: supplier.id });
-            await bulkItems(`T78IB${index}`, bulkPerUnit[index]!, supplier.id, unit);
+            await bulkItems(`T78IB${index}`, bulkPerUnit[index]!, supplier.id, unit, 1);
         }
         const firstSubmits: Array<Awaited<ReturnType<typeof submitNow>>> = [];
         for (const unit of units) firstSubmits.push(await submitNow(unit));
@@ -319,8 +319,11 @@ describe("AC16i: a replay returns its first result before the 2000-WO bound (BR1
         const res = await approve(body);
         expect(res.status).toBe(200);
         const first = await approved(res);
-        expect(first).toMatchObject({ replayed: false, approved_count: 3, draft_po_count: 1 });
+        // 1900 lines of 1900 distinct items, at most 100 lines per Draft PO (BR11): 19 Draft POs.
+        expect(first).toMatchObject({ replayed: false, approved_count: 3, draft_po_count: 19 });
         expect(await prisma.rMWorkOrder.count({ where: { month: { in: [1, 2, 3] }, year: YEAR } })).toBe(1900);
+        // The approve signed every one of the 1900 WOs (T78: the 1900 WOs approve before the revise).
+        expect(await prisma.rMWorkOrder.count({ where: { month: { in: [1, 2, 3] }, year: YEAR, status: "APPROVED" } })).toBe(1900);
         await deleteDrafts(first.results.flatMap((row) => row.draft_pos.map((po) => po.po_slug)).filter((slug, index, all) => all.indexOf(slug) === index));
         for (const unit of units) expect((await postRevise(reviseBody(unit, (await approverOf(unit)).id), ppicToken)).status).toBe(200);
 
@@ -582,6 +585,12 @@ describe("AC43: 201 ready units of 5 WOs each (BR8, S22)", () => {
         if (secondPage?.next_cursor !== null) pageProblems.push("second page has a cursor");
         // The last ready unit in the cursor order: the Projection with the highest id (the kind and the month are the same for all 201 units).
         const lastKey = projections.map((projection) => projection.id).sort()[200]!;
+        // The second page holds exactly the last unit, and the unit appears on no earlier page (a cursor that repeats a unit fails here; T1-R1-F7).
+        const firstKeys = firstPage.units.map((row) => row.unit.key);
+        if (firstKeys.includes(lastKey)) pageProblems.push("first page holds the last unit");
+        if (new Set(firstKeys).size !== firstKeys.length) pageProblems.push("first page repeats a unit");
+        if (secondPage?.units.map((row) => row.unit.key).join(",") !== lastKey) pageProblems.push(`second page holds ${secondPage?.units.map((row) => row.unit.key).join(",")}, not ${lastKey}`);
+        if (secondPage?.units.some((row) => firstKeys.includes(row.unit.key))) pageProblems.push("second page repeats a unit of the first page");
 
         // The approve of the first 200 units (1000 WOs, within both bounds): the draft grouping is required because 200 units share one supplier.
         const res = await approve({ idempotency_key: crypto.randomUUID(), grouping: "MERGE", units: entriesOf(firstPage) });

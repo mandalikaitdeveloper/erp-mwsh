@@ -256,7 +256,7 @@ describe("the revise against the PO cancel (M75-1, M75-2; PM1)", () => {
         const line = po.po_item_ids[0]!;
         await prisma.purchaseOrderItem.update({ where: { id: line }, data: { manual_qty: 0, rm_uom_snapshot: "ROLL" } });
         const unit = groupUnit(1);
-        const { approver, wo } = await approvedUnitOnLine(unit, line, 10);
+        const { approver, wo } = await approvedUnitOnLine(unit, line, 10, "T32L", { sameItem: true });
         expect(await openQtyOfPoLine(line)).toBe(10);
         const before = await reviseRows();
         const deadlocks = watchDeadlocks();
@@ -303,7 +303,7 @@ describe("the revise against the PO cancel (M75-1, M75-2; PM1)", () => {
         await prisma.purchaseOrderItem.update({ where: { id: l1 }, data: { manual_qty: 0 } });
         const receipt = await seedItemReceipt(po, { item_index: 0, qty: 10 });
         const unit = groupUnit(2);
-        const { approver } = await approvedUnitOnLine(unit, l1, 10);
+        const { approver } = await approvedUnitOnLine(unit, l1, 10, "T32L", { sameItem: true });
         expect(await openQtyOfPoLine(l1)).toBe(0);
         expect(await openQtyOfPoLine(l2)).toBe(5);
         const supplierId = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { supplier_id: true } })).supplier_id;
@@ -342,6 +342,37 @@ describe("the revise against the PO cancel (M75-1, M75-2; PM1)", () => {
         expect((await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: l1 }, select: { cancelled_qty: true } })).cancelled_qty.toNumber()).toBe(0);
         expect(await openQtyOfPoLine(l1)).toBe(0);
         expect(await openQtyOfPoLine(l2)).toBe(0);
+    }, 90_000);
+
+    test("M75-1, case C (T1-R1-F3): Given a held connection keeps ONLY the PO row (no supplier row, no cancel), the revise waits on that PO row, and the held connection settles the line before it commits, then the revise reads the open quantity after the commit and succeeds (200); a revise that did not lock the PO row FOR SHARE would read open_qty 10 and answer 409", async () => {
+        const po = await seedItemOrderedPo([10]);
+        const line = po.po_item_ids[0]!;
+        await prisma.purchaseOrderItem.update({ where: { id: line }, data: { manual_qty: 0 } });
+        const unit = groupUnit(4);
+        const { approver } = await approvedUnitOnLine(unit, line, 10, "T32L", { sameItem: true });
+        expect(await openQtyOfPoLine(line)).toBe(10);
+        const deadlocks = watchDeadlocks();
+        // The change of the held connection: it settles the whole line as cancelled, in its own transaction, before the PO row is released.
+        const holder = track(await holdRows(
+            (tx) => tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${po.po_id} FOR UPDATE`,
+            (tx) => tx.purchaseOrderItem.update({ where: { id: line }, data: { cancelled_qty: 10 } }),
+        ));
+
+        const revising = revise(unit, approver.id);
+        const afterRevise = await waitForWaiters(1, [unit]);
+
+        // The revise holds the unit lock, passed the supplier row (nobody holds it), and waits on the PO row of the held connection alone.
+        expect(afterRevise[0]!.kind).toBe("ROW");
+        expect(afterRevise[0]!.blockedBy).toEqual([holder.pid]);
+        expect(await openQtyOfPoLine(line)).toBe(10);
+        holder.release();
+        const reviseRes = await revising;
+
+        expect(deadlocks()).toBe(0);
+        expect(reviseRes.status).toBe(200);
+        expect((await dataOf<{ stage: string }>(reviseRes)).stage).toBe("REVISION_REQUIRED");
+        expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
+        expect(await openQtyOfPoLine(line)).toBe(0);
     }, 90_000);
 });
 

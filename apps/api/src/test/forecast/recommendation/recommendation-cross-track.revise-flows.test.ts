@@ -19,7 +19,7 @@ import { discontinueUnit, openQtyOfPoLine, poStatusOfLine } from "../sign-off/re
 import { createSigner } from "../sign-off/sign-off.fixtures.js";
 import { dataOf, postJson, tokenFor } from "../sign-off/sign-off.route-helpers.js";
 import { fingerprintNow, lifecycleNow, stageNow, unitBody } from "./recommendation.action.fixtures.js";
-import { postRevise, reviseBody } from "./recommendation.revise.fixtures.js";
+import { postRevise, putLineOnItemOf, reviseBody } from "./recommendation.revise.fixtures.js";
 
 // T76 (integration, BE): the revise flows of N17 end to end through the real endpoints on the merged branch (plan T76, PJ6, P1-R7-F2).
 // A flow starts from an APPROVED unit (the stage fixture or a real approve), then uses only routes: the revise, the WO save of T24, the submit,
@@ -56,7 +56,9 @@ beforeAll(async () => {
 beforeEach(async () => {
     await cleanup();
     const ppic = await createSigner("t76-ppic");
-    const manager = await createSigner("t76-manager");
+    // The manager has an active signature, so a test can match the signature of the new approval snapshot (T1-R1-F5).
+    const manager = await createSigner("t76-manager", { signature: true });
+    managerSignatureId = manager.signatureId;
     const purchaser = await createSigner("t76-purchaser");
     const corrector = await createSigner("t76-corrector");
     ppicToken = await tokenFor(ppic, ["forecast:rm:submit", "forecast:rm:workorder-write"]);
@@ -74,6 +76,8 @@ const errorOf = async (res: Response) => (await res.json()) as ErrorBody;
 const authed = (token: string, body?: unknown) => ({
     headers: { "content-type": "application/json", Authorization: `Bearer ${token}` }, ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
+
+let managerSignatureId: string | null = null;
 
 const approverOf = async (unit: SignOffUnit) => prisma.recommendationSignOff.findFirstOrThrow({
     where: { scope: unit.scope, month: unit.month, year: unit.year, role: "APPROVER", ended_at: null },
@@ -160,6 +164,7 @@ async function settledUnit(month: number, lines: LineSpec[]) {
     await prisma.purchaseOrderItem.updateMany({ where: { id: { in: po.po_item_ids } }, data: { manual_qty: 0 } });
     const { maker, approver } = await setRecommendationStage(unit, "APPROVED");
     for (const [index, entry] of settled.entries()) {
+        await putLineOnItemOf(po.po_item_ids[index]!, entry.workOrder.id);
         await prisma.pOWorkOrderAllocation.create({
             data: {
                 work_order_id: entry.workOrder.id, po_item_id: po.po_item_ids[index]!, allocated_qty: lines[index]!.quantity, created_by: ACTOR,
@@ -192,7 +197,7 @@ const draftLinesOf = async (workOrderId: number) => (await draftLines()).filter(
 
 const workOrdersOf = (unit: SignOffUnit) => prisma.rMWorkOrder.findMany({
     where: { month: unit.month, year: unit.year, item: { sku: { startsWith: "WOSG-" } } },
-    select: { id: true, status: true, quantity: true, approved_by: true, approved_at: true, approved_by_name: true }, orderBy: { id: "asc" },
+    select: { id: true, status: true, quantity: true, approved_by: true, approved_at: true, approved_by_name: true, approved_signature_id: true }, orderBy: { id: "asc" },
 });
 
 /** After a new approve: every WO of the unit above 0 is APPROVED (BR16), and the unit has the new APPROVER row. */
@@ -238,6 +243,7 @@ describe("AC23, AC23d, AC23e: the revise, the WO save, the submit, and the appro
         await prisma.purchaseOrderItem.updateMany({ where: { id: { in: po.po_item_ids } }, data: { manual_qty: 0 } });
         const { approver } = await setRecommendationStage(unit, "APPROVED");
         for (const [index, workOrder] of [first.workOrder, second.workOrder].entries()) {
+            await putLineOnItemOf(po.po_item_ids[index]!, workOrder.id);
             await prisma.pOWorkOrderAllocation.create({
                 data: {
                     work_order_id: workOrder.id, po_item_id: po.po_item_ids[index]!, allocated_qty: workOrder.quantity, created_by: ACTOR,
@@ -270,6 +276,15 @@ describe("AC23, AC23d, AC23e: the revise, the WO save, the submit, and the appro
         expect(approvers[0]!.ended_at).not.toBeNull();
         expect(approvers[1]!.ended_at).toBeNull();
         expect(approvers[1]!.signer_email).toBe("t76-manager@wosg.test");
+        // The snapshot of each WO is the new APPROVER row: email, name, and signature id (AC23d; T1-R1-F5). The manager has an active signature,
+        // so a write of `approved_signature_id` that is dropped leaves null here and fails.
+        expect(managerSignatureId).not.toBeNull();
+        expect(approvers[1]!.user_signature_id).toBe(managerSignatureId);
+        for (const row of after) {
+            expect(row.approved_by).toBe(approvers[1]!.signer_email);
+            expect(row.approved_by_name).toBe(approvers[1]!.signer_name);
+            expect(row.approved_signature_id).toBe(approvers[1]!.user_signature_id);
+        }
         // No new Draft PO line, and the two allocations are as they were.
         expect((await draftLines()).length).toBe(linesBefore);
         expect(await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: { in: [first.workOrder.id, second.workOrder.id] } } })).toBe(2);
