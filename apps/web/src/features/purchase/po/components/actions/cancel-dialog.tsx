@@ -225,6 +225,10 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     const failureMessage = cancel.status === "failure" ? poFailureMessage(cancel.error) : null;
     // "Periksa Data" resets the inputs, but "Kirim Ulang" still sends the saved payload: name its quantities (R2-F1, DS-M07).
     const resendPayload = uncertain && cancel.canResend && cancel.attempt?.payload.kind === "cancel" ? cancel.attempt.payload.body : null;
+    // The list names the line as it was when the payload was built: "Periksa Data" adopts a newer view, and an amend may have
+    // changed the unit since (QA2-F3). The stored view of the payload is that snapshot.
+    const sentView = cancel.attempt ? savedForms.get(cancel.attempt.payload)?.view ?? view : view;
+    const sentLineOf = (slug: string) => (sentView.items ?? []).find((line) => line.slug === slug);
 
     return (
         <><Dialog open={open} onOpenChange={requestClose}>
@@ -243,7 +247,7 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                         <ul className="mt-1 flex flex-col gap-0.5 text-muted-foreground">
                             {resendPayload.cancellations.map((entry) => {
                                 // `cancel_unit` is a contract marker ("LINE"); the screen names the unit of the PO line.
-                                const line = lineOf(entry.item_slug);
+                                const line = sentLineOf(entry.item_slug);
                                 return <li key={entry.item_slug}>{`${lineSku(line ?? {})} · ${formatQuantityWithUnit(entry.cancel_qty, line?.unit.name)}`}</li>;
                             })}
                         </ul>

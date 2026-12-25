@@ -566,6 +566,33 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
     });
 
+    // QA2-F3 (DS-M07, AC23): an amend changed the line unit before "Periksa Data"; the resend list names the unit of the stored payload.
+    test("QA2-F3: Periksa Data adopts version 4 with the unit PCS, and the resend list still shows 2 ROLL, the payload that Kirim Ulang sends", async () => {
+        const reloaded = detailOf({
+            version: 4,
+            items: [line({ qty: 2, open: 2, unitName: "PCS", itemUnitName: "PCS", ratio: { n: "1", d: "1" } })],
+        });
+        cancelMock.mockRejectedValueOnce(lost());
+        detailMock.mockResolvedValue(reloaded);
+        renderDialog(detailOf({ items: [line({ qty: 2, open: 2 })] }));
+        reason();
+        type("Manual", "2");
+        save();
+        await screen.findByText("Status penyimpanan belum pasti");
+        expect(screen.getByText("SHR-10 · 2 ROLL")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        // The reload is adopted: the line now shows version 4 in PCS.
+        expect(await screen.findByText("Open 2 PCS")).toBeDefined();
+        expect(screen.getByText("Akan dikirim ulang")).toBeDefined();
+        expect(screen.getByText("SHR-10 · 2 ROLL")).toBeDefined();
+        expect(screen.queryByText("SHR-10 · 2 PCS")).toBeNull();
+        cancelMock.mockRejectedValueOnce(lost());
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(cancelMock).toHaveBeenCalledTimes(2));
+        expect(sentBodies()[1]).toEqual(sentBodies()[0]);
+        expect(sentBodies()[1]).toMatchObject({ expected_version: 3, cancellations: [{ item_slug: "poi-a", cancel_qty: 2 }] });
+    });
+
     // X1-R1-F1 (DS-M07, AC23): "Periksa Data" and "Kirim Ulang" never overlap, and the quantity in flight stays on screen.
     describe("Periksa Data and Kirim Ulang", () => {
         const reloadedOne = () => detailOf({
