@@ -11,6 +11,7 @@ Skill: frontend-security-review
 Findings: none
 Remediation: none needed
 Re-review: `bun run check:security -- --base 635ad3cbfe --head HEAD` (evidence commit 545f31e2b5) printed `security-quality: PASS (108 changed files, 1 security scope(s))`, exit 0.
+Re-review: after the CODE review r1 fixes (T61, commit `bfa63f24f9`), self-review of the changed controls: no finding. Act-as now disables the four signed actions in the panel and the Sheet (UX only; the API stays the authority). A request that left keeps its first body and key, and the actor and act-as session are still checked before each send. The old per-WO approve and correction open only for an unfinished legacy unit. The report query of the Discontinue CSV copies only the fields of the strict contract. The new link "Buka" takes a server unit key and typed search values, and shows only for the read key of its screen. The shared signature preview keeps `safeSignatureSrc`. No token, storage, redirect, `VITE_` variable, or raw HTML changed. `bun run check:security -- --base 635ad3cbfe --head HEAD` (code commit `bfa63f24f9`) printed `security-quality: PASS (115 changed files, 1 security scope(s))`, exit 0.
 
 Status: PASS
 
