@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { withoutControlText } from "../../lib/control-text.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
@@ -278,7 +279,12 @@ export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof ty
 
 export const RequestPurchaseOrderDeleteSchema = z.object({
   expected_version: z.number().int().positive(),
-  reason: z.string({ error: "Catatan penghapusan tidak boleh kosong" }).trim().min(1, "Catatan penghapusan tidak boleh kosong").max(500, "Catatan penghapusan maksimal 500 karakter").nullable().optional(),
+  // BR17, AB6, S26: the Unicode control characters (`\p{Cc}`, also U+0085) and the line and paragraph separators go before the length
+  // check, so a reason of such characters is empty (400), and a stored reason holds no character that splits a log line.
+  reason: z.string({ error: "Catatan penghapusan tidak boleh kosong" })
+    .transform(withoutControlText)
+    .pipe(z.string().trim().min(1, "Catatan penghapusan tidak boleh kosong").max(500, "Catatan penghapusan maksimal 500 karakter"))
+    .nullable().optional(),
 }).strict();
 export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderDeleteSchema>;
 

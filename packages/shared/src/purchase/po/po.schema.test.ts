@@ -1278,6 +1278,16 @@ describe("Catatan messages of the PO request reason fields (BR8, AC12)", () => {
     expect(messagesAt(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: long }), "reason")).toEqual(["Catatan penghapusan maksimal 500 karakter"]);
   });
 
+  // A3-R2-F1 (BR17, AB6, S26): a reason of Unicode control or line separator characters is no reason; inside a text they are removed.
+  test("the delete reason loses every Unicode control and line separator character before the check", () => {
+    for (const bad of ["\u0007", "\u0085", "\u2028", "\u2029", " \u0085\u2028 ", "\u007f", "\u009f"]) {
+      expect(messagesAt(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: bad }), "reason")).toEqual(["Catatan penghapusan tidak boleh kosong"]);
+    }
+    const parsed = RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: "Salah\u0085 supplier\u2028 lagi" });
+    expect(parsed.success && parsed.data.reason).toBe("Salah supplier lagi");
+    expect(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: null }).success).toBe(true);
+  });
+
 });
 
 describe("PO number edit additions (T4: BR2, BR3, BR6, BR11, BR12)", () => {

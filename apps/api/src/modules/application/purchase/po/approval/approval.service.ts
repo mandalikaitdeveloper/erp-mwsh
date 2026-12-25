@@ -1,5 +1,7 @@
 import { prisma } from "../../../../../config/prisma.js";
-import { Prisma } from "@prisma/client";
+import { Prisma, type RecommendationSignOffScope, type RmPlanningGroup } from "@prisma/client";
+import { changeRowUnitIdentityOf, resolveChangeRowUnits, type ChangeRowUnitIdentity, type ChangeRowUnitSource } from "../../../forecast/internal/sign-off/recommendation-unit-identity.shared.js";
+import { unitKeyOfShape } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { correctionRequestKey, decisionRequestKey, findDecisionReplay, storeDecisionRequest, type DecisionRequestKey, type DecisionResult } from "../../internal/purchase-request-replay.shared.js";
 import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectionInputDTO, type ResponsePurchaseOrderApprovalPreviewDTO } from "@erp/shared/purchase/approval/approval.schema";
@@ -60,10 +62,15 @@ async function publishLockedPurchaseOrder(
     await tx.purchaseOrderCharge.deleteMany({ where: { po_id: po.id } });
     await tx.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: po.id } });
     await createChargesAndPaymentTerms(tx, po.id, locked.totals.resolvedCharges, locked.terms);
-    const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { slug: true } });
+    const supplier = await tx.supplier.findUniqueOrThrow({ where: { id: po.supplier_id }, select: { slug: true, name: true } });
     const allocations = await tx.pOWorkOrderAllocation.findMany({
         where: { po_item: { po_id: po.id } },
-        include: { work_order: true, po_item: { select: { item_id: true, rm: { select: { slug: true } } } } },
+        include: {
+            work_order: true,
+            po_item: { select: { item_id: true, rm: { select: { slug: true } } } },
+            // BR22: the APPROVER row of a Recommendation allocation names its unit for the `PO_ALLOCATED` event.
+            recommendation_sign_off: { select: { id: true, seq: true, scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true } },
+        },
     });
     // BR2, BR3 (T7): approve and the flag-off submit check the date rule before the number is allocated.
     assertPurchaseOrderDateAllowed(allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)), po.po_date);
@@ -86,8 +93,11 @@ async function publishLockedPurchaseOrder(
     }
     await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: fromVersion }, after: { status: "ORDERED", version: fromVersion + 1, po_number: poNumber, exchange_rate: po.exchange_rate.toNumber(), exchange_rate_history_id: masterSnapshotId }, created_by: actorEmail } });
     if (allocations.length > 0) {
+        // BR22, A29 (flow.md step 6.3): each change row stores the unit identity at the time of the change. One batched read for all rows (D09).
+        const identityOf = await changeRowIdentitiesOf(tx, allocations);
         await tx.rMWorkOrderChange.createMany({
             data: allocations.map((allocation) => ({
+                ...(identityOf.get(allocation.id) ?? changeRowUnitIdentityOf(null)),
                 // An item Work Order keys its history by item (BR3); an old row keeps `rm_id` (N4).
                 ...(allocation.work_order.item_id !== null
                     ? { item_id: allocation.work_order.item_id, item_type: allocation.work_order.item_type }
@@ -106,7 +116,56 @@ async function publishLockedPurchaseOrder(
                 created_by: actorEmail,
             })),
         });
+        await writeAllocatedEvents(tx, allocations, { slug: po.slug, number: poNumber, supplierName: supplier.name }, actorEmail);
     }
+}
+
+type AllocationWithWorkOrder = { id: string; work_order: { item_id: string | null; month: number; year: number; source: "GENERAL" | "PRODEV" | "DISCONTINUE"; prodev_projection_id: string | null } };
+
+/** The input of the unit identity helper for one WO; null for an old row (`rm_id`) or a Prodev WO without a Projection, which has no unit. */
+const allocationUnitSource = (workOrder: AllocationWithWorkOrder["work_order"]): ChangeRowUnitSource | null => {
+    if (workOrder.item_id === null) return null;
+    const { month, year } = workOrder;
+    if (workOrder.source === "PRODEV") return workOrder.prodev_projection_id ? { source: "PRODEV", itemId: workOrder.item_id, projectionId: workOrder.prodev_projection_id, month, year } : null;
+    return { source: workOrder.source, itemId: workOrder.item_id, month, year };
+};
+
+/** The unit identity of the change row of each allocation (BR22, A29), keyed by the allocation id. One batched read (D09). */
+const changeRowIdentitiesOf = async (tx: Prisma.TransactionClient, allocations: readonly AllocationWithWorkOrder[]): Promise<Map<string, ChangeRowUnitIdentity>> => {
+    const sources = allocations.flatMap((allocation) => {
+        const source = allocationUnitSource(allocation.work_order);
+        return source === null ? [] : [{ id: allocation.id, source }];
+    });
+    const identities = await resolveChangeRowUnits(tx, sources.map((entry) => entry.source));
+    return new Map(sources.flatMap((entry, index) => (identities[index] ? [[entry.id, identities[index] as ChangeRowUnitIdentity] as const] : [])));
+};
+
+/**
+ * One `PO_ALLOCATED` unit event per PO and unit (flow.md step 6.3, A25). The unit is the one of the APPROVER row that the
+ * allocation carries, as in the draft delete; a unit that holds several APPROVER rows takes the first by `seq`. An allocation
+ * without a Recommendation link (a legacy or manual WO) has no unit and writes no event.
+ */
+async function writeAllocatedEvents(
+    tx: Prisma.TransactionClient,
+    allocations: ReadonlyArray<{ recommendation_sign_off: { id: string; seq: bigint; scope: RecommendationSignOffScope; planning_group: RmPlanningGroup | null; prodev_projection_id: string | null; month: number; year: number } | null }>,
+    po: { slug: string; number: string; supplierName: string },
+    actorEmail: string,
+): Promise<void> {
+    const firstOfUnit = new Map<string, NonNullable<(typeof allocations)[number]["recommendation_sign_off"]>>();
+    for (const signOff of allocations.flatMap((allocation) => (allocation.recommendation_sign_off ? [allocation.recommendation_sign_off] : []))) {
+        const key = unitKeyOfShape(signOff);
+        const current = firstOfUnit.get(key);
+        if (!current || signOff.seq < current.seq) firstOfUnit.set(key, signOff);
+    }
+    if (firstOfUnit.size === 0) return;
+    // The unit key order (scope, group, period) makes the order of the rows stable.
+    await tx.recommendationUnitEvent.createMany({
+        data: [...firstOfUnit.entries()].sort(([left], [right]) => left.localeCompare(right)).map(([, signOff]) => ({
+            scope: signOff.scope, planning_group: signOff.planning_group, prodev_projection_id: signOff.prodev_projection_id,
+            month: signOff.month, year: signOff.year, event_type: "PO_ALLOCATED" as const, actor_email: actorEmail,
+            sign_off_id: signOff.id, po_slug: po.slug, po_number: po.number, supplier_name: po.supplierName.slice(0, 100),
+        })),
+    });
 }
 
 /** Builds the response in the transaction, stores it with the key, and returns it (BR13, data.md). */
