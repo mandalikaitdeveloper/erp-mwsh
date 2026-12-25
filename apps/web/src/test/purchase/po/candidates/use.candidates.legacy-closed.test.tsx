@@ -21,6 +21,7 @@ vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeo
 const apiFetchMock = vi.mocked(apiFetch);
 const ITEM_ID = "3f2b8a10-6c1d-4e55-9a7b-0d4c2e1f8a90";
 const ROW = { workOrderId: 1, label: "SKU-A" };
+const NO_GUARD = () => null;
 const LIST_KEY = candidatesKeys.list("LOCAL", { month: 1, year: 2027 });
 const PO_LIST_KEY = purchasePoKeys.list({});
 const PO_DETAIL_KEY = purchasePoKeys.detail("po-a");
@@ -67,7 +68,7 @@ describe("closed legacy unit (PJ2, P4-R7-F5, P4-R8-F5, AC56)", () => {
             name: "Tambah ke PO",
             method: "POST",
             useHook: (wrapper) => {
-                const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+                const { result } = renderHook(() => useActionAddRmCandidateToPo(NO_GUARD), { wrapper });
                 return { run: () => act(async () => { await result.current.submit({ scope: "LOCAL", itemId: ITEM_ID, ...ROW, body: addBody }).catch(() => undefined); }), error: () => result.current.firstSendFailure?.error ?? result.current.error };
             },
         },
@@ -141,7 +142,7 @@ describe("a lost 'Tambah ke PO' answer, then 'Kirim Ulang' (P4-R9-F5, PK3, P1-R1
     test("the resend keeps the key and the payload, and takes the replayed PO as the success", async () => {
         const current = { ...fullDraftPoFixture, category: "LOCAL" as const };
         apiFetchMock.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce(current);
-        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(NO_GUARD), { wrapper });
 
         await act(async () => { await result.current.submit({ scope: "LOCAL", itemId: ITEM_ID, ...ROW, body: addBody }).catch(() => undefined); });
         expect(result.current.status).toBe("uncertain");
@@ -157,7 +158,7 @@ describe("a lost 'Tambah ke PO' answer, then 'Kirim Ulang' (P4-R9-F5, PK3, P1-R1
     test("a resend after the last allocation closed the unit replays 200 and never needs a new key", async () => {
         // The first request committed and closed the legacy unit; its answer was lost. The same key replays the first result.
         apiFetchMock.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "LOCAL" });
-        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(NO_GUARD), { wrapper });
 
         await act(async () => { await result.current.submit({ scope: "LOCAL", itemId: ITEM_ID, ...ROW, body: addBody }).catch(() => undefined); });
         await act(async () => { await result.current.resend(); });
@@ -169,7 +170,7 @@ describe("a lost 'Tambah ke PO' answer, then 'Kirim Ulang' (P4-R9-F5, PK3, P1-R1
 
     test("a resend that the server refuses with a listed code ends the uncertain state and shows the refusal", async () => {
         apiFetchMock.mockRejectedValueOnce(new Error("network")).mockRejectedValueOnce(closed());
-        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(NO_GUARD), { wrapper });
 
         await act(async () => { await result.current.submit({ scope: "LOCAL", itemId: ITEM_ID, ...ROW, body: addBody }).catch(() => undefined); });
         await act(async () => { await result.current.resend().catch(() => undefined); });
@@ -180,7 +181,7 @@ describe("a lost 'Tambah ke PO' answer, then 'Kirim Ulang' (P4-R9-F5, PK3, P1-R1
 
     test("a 429 on the resend keeps the key and the payload for another resend", async () => {
         apiFetchMock.mockRejectedValueOnce(new Error("network")).mockRejectedValueOnce(new ApiClientError(429, "Terlalu banyak permintaan", { code: "RATE_LIMITED" })).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "LOCAL" });
-        const { result } = renderHook(() => useActionAddRmCandidateToPo(), { wrapper });
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(NO_GUARD), { wrapper });
 
         await act(async () => { await result.current.submit({ scope: "LOCAL", itemId: ITEM_ID, ...ROW, body: addBody }).catch(() => undefined); });
         await act(async () => { await result.current.resend().catch(() => undefined); });

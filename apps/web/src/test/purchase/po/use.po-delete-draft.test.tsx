@@ -17,6 +17,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
 
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { useFormPurchaseOrder } from "@/features/purchase/po/use.po";
+import { useActionPoDeleteDraft } from "@/features/purchase/po/use.po-delete-draft";
 
 type Variables = { slug: string; expected_version: number; reason?: string };
 
@@ -88,16 +89,22 @@ describe("useFormPurchaseOrder → remove (Hapus Draft)", () => {
         expect(queryClient.getQueryState(purchasePoKeys.list({ page: 1, take: 10 }))?.isInvalidated).toBe(true);
     });
 
-    test("DS-M07: probeDraft reads the draft: a hit is EXISTS with the fresh detail in the cache, a 404 is GONE, any other failure rethrows", async () => {
-        const { hook, queryClient } = setup();
+    test("DS-M07, P2-R3-F1: the probe reads the draft: a hit is EXISTS with the fresh detail in the cache, a 404 of the PO domain is GONE, any other failure rethrows", async () => {
+        const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+        const { result } = renderHook(() => useActionPoDeleteDraft("po-a", () => null), { wrapper });
         detailMock.mockResolvedValueOnce({ slug: "po-a", version: 5 });
-        await expect(hook.result.current.probeDraft("po-a")).resolves.toEqual({ state: "EXISTS", po: { slug: "po-a", version: 5 } });
+        await expect(result.current.probe()).resolves.toEqual({ state: "EXISTS", po: { slug: "po-a", version: 5 } });
         expect(queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a", version: 5 });
-        detailMock.mockRejectedValueOnce(new ApiClientError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
-        await expect(hook.result.current.probeDraft("po-a")).resolves.toEqual({ state: "GONE" });
+        detailMock.mockRejectedValueOnce(new ApiClientError(404, "PO tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND" }));
+        await expect(result.current.probe()).resolves.toEqual({ state: "GONE" });
+        // The route layer also answers 404 NOT_FOUND, with the error name "Not Found": it proves nothing about the draft.
+        const routeLayer = new ApiClientError(404, "The requested resource does not exist", { success: false, error: "Not Found", code: "NOT_FOUND", path: "/api/app/purchase/po/po-a" });
+        detailMock.mockRejectedValueOnce(routeLayer);
+        await expect(result.current.probe()).rejects.toBe(routeLayer);
         const failure = new ApiClientError(500, "Gagal", { success: false, code: "INTERNAL_SERVER_ERROR" });
         detailMock.mockRejectedValueOnce(failure);
-        await expect(hook.result.current.probeDraft("po-a")).rejects.toBe(failure);
+        await expect(result.current.probe()).rejects.toBe(failure);
     });
 
     test("Given a 400 for the reason, then the lists stay as they are", async () => {

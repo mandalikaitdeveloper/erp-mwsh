@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { AlertTriangle, GitCompareArrows } from "lucide-react";
@@ -34,11 +34,10 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { formatCurrencyAmount, formatExchangeRate, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import {
     useActionAddRmCandidateToPo,
-    useAddToPoAccess,
     useRmCandidateSuppliers,
     type AddToPoCommand,
 } from "../use.candidates";
-import { AddToPoNotice, useAddToPoContext, useNotifyAdded } from "./add-to-po-outcome";
+import { AddToPoNotice, useNotifyAdded } from "./add-to-po-outcome";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import type {
     ResponsePurchaseRmCandidateBucketDTO,
@@ -121,30 +120,47 @@ export function RmSupplierCompareDialog({
         scope,
         workOrderStatus === "DRAFT" || !canReadPo ? null : itemId,
     );
-    const readDenied = !canReadPo || (isError && error instanceof ApiClientError && error.status === 403);
-    // The PO list page holds the attempt (`AddToPoProvider`); a sheet that no page hosts holds its own.
-    const ownHook = useActionAddRmCandidateToPo();
-    const pageHook = useAddToPoContext();
-    const addToPo = pageHook ?? ownHook;
+    // A 403 of the supplier read stays until a read succeeds (P2-R3-F5): a later 503 never gives the access back.
+    const [supplierDenied, setSupplierDenied] = useState(false);
+    const supplierDeniedRef = useRef(false);
+    useEffect(() => {
+        if (isError && error instanceof ApiClientError && error.status === 403) supplierDeniedRef.current = true;
+        else if (data !== undefined && !isError) supplierDeniedRef.current = false;
+        setSupplierDenied(supplierDeniedRef.current);
+    }, [isError, error, data]);
+    useEffect(() => { supplierDeniedRef.current = false; setSupplierDenied(false); }, [itemId]);
+    const readDenied = !canReadPo || supplierDenied;
+    // The access that "Kirim Ulang" needs, read live right before the request leaves (R37, FS01). The read reason comes first.
+    const liveResendReason = (): string | null => {
+        if (!has(poPermission(scope, "read")) || supplierDeniedRef.current) return `Perlu akses baca PO ${categoryLabel}`;
+        return (canDraft ?? has(createPerm)) ? null : `Perlu akses tulis PO ${categoryLabel}`;
+    };
+    // The sheet owns its attempt: it lasts as long as the sheet is open.
+    const addToPo = useActionAddRmCandidateToPo(liveResendReason);
     // An attempt of this sheet's own row (uncertain or running) shows the notice. An attempt of another row blocks the add
-    // with a reason, because the page holds one attempt at a time (P1-R1-F4).
+    // with a reason, because the sheet holds one attempt at a time (P1-R1-F4).
     const attempt = addToPo.attempt;
     const ownAttempt = attempt !== null && attempt.payload.itemId === itemId && attempt.payload.workOrderId === workOrderId ? attempt : null;
     const otherAttempt = attempt !== null && ownAttempt === null ? attempt : null;
     const addUncertain = ownAttempt !== null && (addToPo.status === "uncertain" || addToPo.resending);
     const otherReason = otherAttempt === null ? null : `Tambah ke PO untuk ${otherAttempt.payload.label} belum pasti. Buka Detail baris itu untuk memastikan.`;
     const blockedReason = accessReason ?? otherReason ?? addBlockedReason;
-    // "Kirim Ulang" needs the read and the write access, and no 403 on the supplier read (P1-R2-F2, R37).
-    const sharedAccess = useAddToPoAccess(ownAttempt === null ? null : ownAttempt.payload);
-    const resendAccess = { allowed: sharedAccess.allowed && canCreate, reason: sharedAccess.reason ?? (canCreate ? null : `Perlu akses tulis PO ${categoryLabel}`) };
+    const resendBlockedReason = addUncertain ? liveResendReason() : null;
     const setError = useSetAtom(errorAtom);
     const notifyAdded = useNotifyAdded();
     const [closeConfirm, setCloseConfirm] = useState(false);
-    // A sheet with an unknown result asks before it closes; the attempt stays on the page either way.
+    // A sheet with an unknown result asks before it closes. A confirmed close ends the attempt; the server keeps the data safe
+    // (a stale version answers 409, and the idempotency key replays a committed add).
     const requestOpenChange = (next: boolean) => {
         if (!next && addUncertain) return setCloseConfirm(true);
         onOpenChange(next);
     };
+    // A sheet that closes for any other reason (the row left the list, a 403 reread) ends the attempt with it. A send that is
+    // still running cannot be discarded: its answer lands in the slot, and the next open of that row shows it.
+    useEffect(() => {
+        if (!open) addToPo.discard();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of `open` ends the attempt
+    }, [open]);
     const [qty, setQty] = useState(defaultQty);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
     // After a conflict the buyer reviews the reloaded quotes and WO row, and confirms again by hand.
@@ -278,7 +294,7 @@ export function RmSupplierCompareDialog({
                             } : undefined}
                         />
                     )}
-                    {addUncertain && <AddToPoNotice outcome={addToPo} access={resendAccess} onAdded={added} />}
+                    {addUncertain && <AddToPoNotice outcome={addToPo} blockedReason={resendBlockedReason} onAdded={added} />}
                     {workOrderStatus === "DRAFT" ? (
                         <div className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-warning">
                             <AlertTriangle className="size-4 shrink-0" aria-hidden />
@@ -460,9 +476,14 @@ export function RmSupplierCompareDialog({
             open={closeConfirm}
             onOpenChange={setCloseConfirm}
             title="Tutup tanpa memastikan status?"
-            description="Status Tambah ke PO belum pasti. Pemberitahuan tetap ada di halaman sampai hasilnya jelas."
+            description="Status Tambah ke PO belum pasti. Periksa draf PO dan daftar kebutuhan setelah sheet ditutup."
             confirmLabel="Tutup"
-            onConfirm={() => { setCloseConfirm(false); onOpenChange(false); }}
+            onConfirm={() => {
+                // A send that is still running cannot be discarded: its key and payload stay.
+                if (!addToPo.discard()) return;
+                setCloseConfirm(false);
+                onOpenChange(false);
+            }}
         />
         </>
     );

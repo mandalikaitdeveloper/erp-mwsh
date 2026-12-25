@@ -56,16 +56,12 @@ vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
     };
 });
 // The card has its own tests (candidates-card.test.tsx); the page decides which cards show and their period.
-vi.mock("@/features/purchase/po/candidates/components/candidates-card", async () => {
-    const { useAddToPoContext } = await import("@/features/purchase/po/candidates/components/add-to-po-outcome");
-    return {
-        PurchaseOrderCandidatesCard: (props: { category: string; categoryLabel?: string; period?: { month: number; year: number }; onPeriodChange: (month: number, year: number) => void }) => {
-            // The page holds the "Tambah ke PO" attempt: the card of every category reads the same one (P1-R2-F1).
-            candidatesCardMock({ ...props, addToPoHeldByPage: useAddToPoContext() !== null });
-            return <section aria-label={`Kebutuhan dari WO ${props.category}`} />;
-        },
-    };
-});
+vi.mock("@/features/purchase/po/candidates/components/candidates-card", () => ({
+    PurchaseOrderCandidatesCard: (props: { category: string; categoryLabel?: string; period?: { month: number; year: number }; onPeriodChange: (month: number, year: number) => void }) => {
+        candidatesCardMock(props);
+        return <section aria-label={`Kebutuhan dari WO ${props.category}`} />;
+    },
+}));
 import { PurchaseOrderListPage } from "@/features/purchase/po/components";
 
 const row = (slug: string, status: string) => ({
@@ -561,14 +557,6 @@ describe("tab Kebutuhan WO: category picker and tab limits (T62, BR21, AC56, R25
         hold(PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localRead);
         renderList({});
         expect(woCard()?.category).toBe("LOCAL");
-    });
-});
-
-describe("the page holds the 'Tambah ke PO' attempt (P1-R2-F1, P2-R2-F5)", () => {
-    test("the card of the tab Kebutuhan WO reads an attempt that the page provides, so it outlives the card", () => {
-        renderList({});
-        const card = candidatesCardMock.mock.calls.at(-1)?.[0] as { addToPoHeldByPage: boolean } | undefined;
-        expect(card?.addToPoHeldByPage).toBe(true);
     });
 });
 

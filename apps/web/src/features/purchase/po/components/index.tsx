@@ -15,7 +15,6 @@ import { PurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderStatusRadio } from "./po-status-radio";
 import { PoManualCategoryDialog } from "./po-manual-category-dialog";
 import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
-import { AddToPoProvider, AddToPoRecovery } from "../candidates/components/add-to-po-outcome";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -161,10 +160,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
 
     return (
-        // The page holds the one "Tambah ke PO" attempt: it outlives the sheet, the row, the category, and the tab (P1-R2-F1).
-        <AddToPoProvider>
         <div className="flex w-full min-w-0 flex-col gap-4">
-            <AddToPoRecovery />
             <PurchaseOrderListHeader
                 category={category}
                 categories={pickerCategories}
@@ -259,6 +255,5 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                 onPick={(picked) => { setPickingCategory(false); openManual(picked); }}
             />
         </div>
-        </AddToPoProvider>
     );
 }

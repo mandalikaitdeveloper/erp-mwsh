@@ -2,8 +2,7 @@
 // T63 (BR17, AC24 screen part, DS-M07, DS-M06): the Hapus Draft dialog asks for a reason when the draft holds a
 // Recommendation line, keeps the same body for "Kirim Ulang", and reads a 404 after the resend as "Draft sudah dihapus".
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -24,6 +23,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
 }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true }) }));
 vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
     return { ...actual, useSetAtom: () => setErrorMock };
@@ -120,7 +120,7 @@ describe("PoDeleteDraftDialog: the reason (BR17, AC24 screen part)", () => {
     });
 
     test("Given a first-attempt 404, then the server message shows and it is not read as a deleted draft", async () => {
-        deleteDraftMock.mockRejectedValue(apiError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
+        deleteDraftMock.mockRejectedValue(apiError(404, "PO tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND" }));
         renderDialog(recommendationDraft());
         fireEvent.change(reasonBox(), { target: { value: "Salah" } });
         fireEvent.click(confirm());
@@ -179,7 +179,7 @@ describe("PoDeleteDraftDialog: lost answer (DS-M07, FF02)", () => {
 
     test("AC24: Given a lost answer, when 'Kirim Ulang' answers 404, then the dialog reads 'Draft sudah dihapus' and offers the list", async () => {
         await loseFirstAnswer(renderDialog(recommendationDraft()));
-        deleteDraftMock.mockRejectedValueOnce(apiError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
+        deleteDraftMock.mockRejectedValueOnce(apiError(404, "PO tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND" }));
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         expect(await screen.findByText("Draft sudah dihapus")).toBeDefined();
         expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
@@ -218,19 +218,21 @@ describe("PoDeleteDraftDialog: lost answer (DS-M07, FF02)", () => {
 
     test("DS-M07: Given a lost answer, when 'Periksa Data' finds the draft gone (404), then the dialog reads 'Draft sudah dihapus'", async () => {
         await loseFirstAnswer(renderDialog(recommendationDraft()));
-        detailMock.mockRejectedValueOnce(apiError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
+        detailMock.mockRejectedValueOnce(apiError(404, "PO tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND" }));
         fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
         expect(await screen.findByText("Draft sudah dihapus")).toBeDefined();
         expect(deleteDraftMock).toHaveBeenCalledTimes(1);
     });
 
-    test("DS-M07, P2-R1-F2, P2-R1-F10: Given a lost answer, when 'Periksa Data' reads a newer version, then the next confirmation sends that version without a new `po` prop", async () => {
-        await loseFirstAnswer(renderDialog(recommendationDraft({ version: 3 })));
+    test("DS-M07, P2-R1-F2, P2-R1-F10: Given a lost answer, when 'Periksa Data' reads a newer version, then the next confirmation sends that version at once", async () => {
+        const view = await loseFirstAnswer(renderDialog(recommendationDraft({ version: 3 })));
         detailMock.mockResolvedValueOnce(recommendationDraft({ version: 5 }));
         fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
         await waitFor(() => expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull());
         expect(reasonBox().readOnly).toBe(false);
-        // The prop of the dialog still holds version 3 here: the version comes from the fresh detail, not from `rerender`.
+        // The check stored the fresh detail in the cache, and the page renders it as the new `po`. The user asked for that check,
+        // so the next click confirms the new version without a second question.
+        view.update(recommendationDraft({ version: 5 }));
         deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 5 });
         fireEvent.click(confirm());
         await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
@@ -266,7 +268,7 @@ describe("PoDeleteDraftDialog: lost answer (DS-M07, FF02)", () => {
 
     test("P2-R1-F4: Given 'Draft sudah dihapus', then Escape leaves for the list like the button does", async () => {
         await loseFirstAnswer(renderDialog(recommendationDraft()));
-        deleteDraftMock.mockRejectedValueOnce(apiError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" }));
+        deleteDraftMock.mockRejectedValueOnce(apiError(404, "PO tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND" }));
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await screen.findByText("Draft sudah dihapus");
         fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
@@ -276,11 +278,10 @@ describe("PoDeleteDraftDialog: lost answer (DS-M07, FF02)", () => {
 });
 
 describe("PoDeleteDraftDialog: the confirmation reads one detail (P2-R2-F3, FD05)", () => {
-    test("a newer detail that reached the cache after the dialog opened is not deleted unseen: the first click asks again, the second sends the new version", async () => {
+    test("a newer draft on the screen than the one the dialog opened on is not deleted unseen: the first click asks again, the second sends the new version", async () => {
         const view = renderDialog(recommendationDraft({ version: 3 }));
         fireEvent.change(reasonBox(), { target: { value: "Salah supplier" } });
-        // A refetch stores version 5 in the cache. The screen has not rendered it yet when the user clicks (the render lags the cache).
-        view.queryClient.setQueryData(purchasePoKeys.detail("po-a"), recommendationDraft({ version: 5 }));
+        view.update(recommendationDraft({ version: 5 }));
         fireEvent.click(confirm());
 
         expect(await screen.findByText(/Draf berubah/)).toBeDefined();
@@ -292,9 +293,9 @@ describe("PoDeleteDraftDialog: the confirmation reads one detail (P2-R2-F3, FD05
         expect(sent()).toEqual([["po-a", { expected_version: 5, reason: "Salah supplier" }]]);
     });
 
-    test("the reason rule of the shown detail decides: a detail that now holds a Recommendation line asks for the reason", async () => {
+    test("the reason rule of the shown draft decides: a draft that now holds a Recommendation line asks for the reason", async () => {
         const view = renderDialog(draft({ version: 3, has_recommendation_lines: false }));
-        await act(async () => { view.queryClient.setQueryData(purchasePoKeys.detail("po-a"), recommendationDraft({ version: 4 })); });
+        view.update(recommendationDraft({ version: 3 }));
         expect(await screen.findByText("Alasan *")).toBeDefined();
     });
 

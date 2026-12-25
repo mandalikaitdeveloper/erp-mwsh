@@ -1,42 +1,58 @@
-// P2-R2-F8 (FF01, FF02): the form validates a filled reason with the field of the shared delete contract. The form adds only
-// the rules of an empty reason and of a required reason.
+// P2-R2-F8, P2-R3-F7 (FF01, FF02): the form schema is the field `reason` of the shared delete request schema, and the textarea limit
+// has the same source. The form adds only the rule of a blank reason and of a required reason.
 import { describe, expect, test } from "vitest";
 import { RequestPurchaseOrderDeleteSchema } from "@erp/shared/purchase/po/po.schema";
-import { DELETE_REASON_REQUIRED, createDeleteDraftFormSchema, toDeleteDraftRequest } from "@/features/purchase/po/delete-draft-form.schema";
+import {
+    DELETE_REASON_MAX_LENGTH,
+    DELETE_REASON_REQUIRED,
+    DeleteDraftFormSchema,
+    deleteDraftResolver,
+    toDeleteDraftRequest,
+} from "@/features/purchase/po/delete-draft-form.schema";
 
 const shared = RequestPurchaseOrderDeleteSchema.shape.reason;
 const sharedMessage = (reason: string): string | undefined => {
     const parsed = shared.safeParse(reason);
     return parsed.success ? undefined : parsed.error.issues[0]?.message;
 };
-const formMessage = (reason: string, required: boolean): string | undefined => {
-    const parsed = createDeleteDraftFormSchema(required).safeParse({ reason });
-    return parsed.success ? undefined : parsed.error.issues[0]?.message;
+const formMessage = async (reason: string, required: boolean): Promise<string | undefined> => {
+    const result = await deleteDraftResolver(() => required)({ reason }, undefined, { fields: {}, shouldUseNativeValidation: false } as never);
+    return result.errors.reason?.message;
 };
 
-describe("createDeleteDraftFormSchema", () => {
-    test("a filled reason fails with the very message of the shared field (the limit lives in the contract)", () => {
-        const tooLong = "x".repeat(501);
-        expect(sharedMessage(tooLong)).toBeDefined();
-        expect(formMessage(tooLong, false)).toBe(sharedMessage(tooLong));
-        expect(formMessage(tooLong, true)).toBe(sharedMessage(tooLong));
+describe("the form schema has one source: the shared delete request (P2-R3-F7)", () => {
+    test("the form schema is a pick of the shared request schema, not a new object", () => {
+        expect(Object.keys(DeleteDraftFormSchema.shape)).toEqual(["reason"]);
+        expect(DeleteDraftFormSchema.shape.reason).toBe(shared);
     });
 
-    test("a filled reason passes exactly when the shared field accepts it", () => {
+    test("the limit of the textarea is the maximum of the shared field", () => {
+        expect(DELETE_REASON_MAX_LENGTH).toBe(500);
+        expect(DELETE_REASON_MAX_LENGTH).toBe(shared.unwrap().unwrap().maxLength);
+    });
+
+    test("a filled reason fails with the very message of the shared field", async () => {
+        const tooLong = "x".repeat(DELETE_REASON_MAX_LENGTH + 1);
+        expect(sharedMessage(tooLong)).toBeDefined();
+        expect(await formMessage(tooLong, false)).toBe(sharedMessage(tooLong));
+        expect(await formMessage(tooLong, true)).toBe(sharedMessage(tooLong));
+    });
+
+    test("a filled reason passes exactly when the shared field accepts it", async () => {
         for (const reason of ["Salah supplier", "  Salah supplier  ", "x".repeat(500), ` ${"x".repeat(500)} `]) {
-            expect(formMessage(reason, true), JSON.stringify(reason)).toBe(sharedMessage(reason));
+            expect(await formMessage(reason, true), JSON.stringify(reason)).toBe(sharedMessage(reason));
         }
     });
 
-    test("an empty or blank reason: optional passes, required says 'Alasan penghapusan wajib diisi'", () => {
+    test("a blank reason: optional passes, required says 'Alasan penghapusan wajib diisi'", async () => {
         for (const reason of ["", "   "]) {
-            expect(formMessage(reason, false)).toBeUndefined();
-            expect(formMessage(reason, true)).toBe(DELETE_REASON_REQUIRED);
+            expect(await formMessage(reason, false)).toBeUndefined();
+            expect(await formMessage(reason, true)).toBe(DELETE_REASON_REQUIRED);
         }
         expect(DELETE_REASON_REQUIRED).toBe("Alasan penghapusan wajib diisi");
     });
 
-    test("toDeleteDraftRequest sends the version alone for an empty reason, and the trimmed reason otherwise", () => {
+    test("toDeleteDraftRequest sends the version alone for a blank reason, and the trimmed reason otherwise", () => {
         expect(toDeleteDraftRequest({ reason: "  " }, 3)).toEqual({ expected_version: 3 });
         expect(toDeleteDraftRequest({ reason: " Salah " }, 3)).toEqual({ expected_version: 3, reason: "Salah" });
     });

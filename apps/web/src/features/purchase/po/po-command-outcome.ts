@@ -1,8 +1,30 @@
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 
+/**
+ * A resend that the access check stopped right before the request left (R37, FS01). Nothing went out: the attempt stays unknown
+ * with its first key and body, and the message is the access reason.
+ */
+export class ResendBlockedError extends Error {
+    constructor(reason: string) {
+        super(reason);
+        this.name = "ResendBlockedError";
+    }
+}
+
+/**
+ * A 404 that the PO domain answered (`NotFoundError`: the PO does not exist). The route layer answers 404 for any path it does not
+ * know, with the error name "Not Found" and the code NOT_FOUND too, so the status and the code alone prove nothing.
+ */
+export function isPoNotFound(error: unknown): boolean {
+    if (!(error instanceof ApiClientError) || error.status !== 404) return false;
+    const body = error.body;
+    return typeof body === "object" && body !== null && "error" in body && body.error === "NotFoundError";
+}
+
 export function poOutcomeDescription(reloadError: unknown, error: unknown, noDuplicate = "Data tidak akan tersimpan dua kali."): string {
     if (reloadError instanceof Error) return reloadError.message;
+    if (error instanceof ResendBlockedError) return error.message;
     if (error instanceof ApiOutcomeUnknownError && error.reason === "identity") return "Sesi berubah. Muat ulang halaman.";
     if (error instanceof ApiClientError && ([401, 403, 404].includes(error.status) || classifyMutationOutcome(error) !== "uncertain")) return error.message;
     return `Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. ${noDuplicate}`;

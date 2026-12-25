@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
-// The detail page of a draft and the Hapus Draf flow (T63, T65): the page holds the delete attempt from the first send
-// (P2-R1-F3), every way out of "Draft sudah dihapus" leads to the list (P2-R1-F4), the real detail guard decides on the
-// read key of the PO category (P2-R1-F11), and the reason is optional for a draft without a Recommendation line (P2-R1-F12).
+// The detail page of a draft and the Hapus Draf dialog (T63, T65): every way out of "Draft sudah dihapus" leads to the list (P2-R1-F4),
+// the real detail guard decides on the read key of the PO category (P2-R1-F11), and the reason is optional for a draft without a
+// Recommendation line (P2-R1-F12). The attempt lives in the dialog (user decision 2026-12-25).
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -43,7 +43,7 @@ const draft = (over: Record<string, unknown> = {}) => ({
     ...over,
 });
 const lost = () => new ApiOutcomeUnknownError("network", new Error("offline"));
-const notFound = () => new ApiClientError(404, "PO tidak ditemukan", { success: false, code: "NOT_FOUND" });
+const notFound = () => new ApiClientError(404, "PO tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND" });
 
 function renderPage(permissions: string[], po = draft()) {
     detail.mockReset().mockResolvedValue(po);
@@ -71,74 +71,6 @@ const openDeleteDialog = async () => {
 beforeEach(() => { deleteDraft.mockReset(); });
 afterEach(cleanup);
 
-describe("the page holds the delete attempt (P2-R1-F3)", () => {
-    test("a lost answer, then a detail refetch that answers 404: the status, the check, and 'Kirim Ulang' stay on screen", async () => {
-        deleteDraft.mockRejectedValueOnce(lost());
-        const { client, po } = renderPage([READ_LOCAL, DELETE_LOCAL]);
-        await openDeleteDialog();
-        fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Salah supplier" } });
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
-        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
-
-        // The refetch finds the draft gone: the detail itself cannot render any more.
-        detail.mockRejectedValue(notFound());
-        await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
-
-        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
-        expect(screen.getByRole("button", { name: "Periksa Data" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
-        expect(screen.queryByText("Gagal memuat PO.")).toBeNull();
-
-        // "Kirim Ulang" sends the first body again. A 404 proves the first request: the list is the only exit.
-        deleteDraft.mockRejectedValueOnce(notFound());
-        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
-        expect(await screen.findByText("Draft sudah dihapus")).toBeDefined();
-        expect(deleteDraft.mock.calls[1]?.[1]).toEqual(deleteDraft.mock.calls[0]?.[1]);
-        expect(deleteDraft.mock.calls[0]?.[1]).toEqual({ expected_version: po.version, reason: "Salah supplier" });
-    });
-
-    test("'Periksa Data' on the recovery panel finds the draft gone and offers the list", async () => {
-        deleteDraft.mockRejectedValueOnce(lost());
-        const { client, po, router } = renderPage([READ_LOCAL, DELETE_LOCAL]);
-        await openDeleteDialog();
-        fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Salah supplier" } });
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
-        await screen.findByText("Status penyimpanan belum pasti");
-        detail.mockRejectedValue(notFound());
-        await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
-
-        // The router settles the route after the failed refetch; the panel is queried again once it has.
-        await screen.findByRole("button", { name: "Periksa Data" });
-        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
-        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Kembali ke Daftar" }));
-
-        await waitFor(() => expect(router.state.location.pathname).toBe("/purchase/draft/local"));
-    });
-});
-
-describe("a resend from the recovery panel that succeeds leaves for the list (P2-R2-F4)", () => {
-    test("the detail failed to load, 'Kirim Ulang' deletes the draft: the page goes to the list, not back to 'Gagal memuat PO'", async () => {
-        deleteDraft.mockRejectedValueOnce(lost());
-        const { client, po, router } = renderPage([READ_LOCAL, DELETE_LOCAL]);
-        await openDeleteDialog();
-        fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Salah supplier" } });
-        fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
-        await screen.findByText("Status penyimpanan belum pasti");
-        // A temporary failure of the detail read (not a 404): the panel stays.
-        detail.mockRejectedValue(new ApiClientError(503, "Layanan sibuk", { success: false, code: "UNAVAILABLE" }));
-        await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
-        await screen.findByRole("button", { name: "Kirim Ulang" });
-        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
-
-        deleteDraft.mockResolvedValueOnce({ deleted_slug: po.slug, matched_version: po.version });
-        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
-
-        await waitFor(() => expect(router.state.location.pathname).toBe("/purchase/draft/local"));
-        expect(screen.queryByText("Gagal memuat PO.")).toBeNull();
-    });
-});
-
 describe("every way out of 'Draft sudah dihapus' leads to the list (P2-R1-F4)", () => {
     const reachGone = async () => {
         deleteDraft.mockRejectedValueOnce(lost()).mockRejectedValueOnce(notFound());
@@ -162,6 +94,19 @@ describe("every way out of 'Draft sudah dihapus' leads to the list (P2-R1-F4)", 
         expect(client.getQueryData(purchasePoKeys.detail(po.slug))).toBeDefined();
         unmount();
         expect(client.getQueryData(purchasePoKeys.detail(po.slug))).toBeUndefined();
+    });
+
+    test("'Periksa Data' that finds the draft gone offers the list too", async () => {
+        deleteDraft.mockRejectedValueOnce(lost());
+        const { router } = renderPage([READ_LOCAL, DELETE_LOCAL]);
+        await openDeleteDialog();
+        fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Salah supplier" } });
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+        detail.mockRejectedValue(notFound());
+        await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Periksa Data" })); });
+        fireEvent.click(await screen.findByRole("button", { name: "Kembali ke Daftar" }));
+        await waitFor(() => expect(router.state.location.pathname).toBe("/purchase/draft/local"));
     });
 });
 

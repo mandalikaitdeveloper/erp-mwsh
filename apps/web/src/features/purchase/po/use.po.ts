@@ -41,21 +41,12 @@ import { currentUserAtom } from "@/features/auth/auth.store";
 import { readPurchaseOrderViewMode, writePurchaseOrderViewMode, type PurchaseOrderViewMode } from "./po-view-mode";
 
 type DeleteDraftResult = { deleted_slug: string; matched_version: number };
-type DeleteDraftVariables = { slug: string; expected_version: number; reason?: string | null; identity?: string; onSend?: () => void };
-
-/** The identity of a delete changed before its request left: nothing went out (P2-R1-F5). */
-export class PoDeleteIdentityChangedError extends Error {
-    constructor() {
-        super("The identity that confirmed the delete is not the current one.");
-        this.name = "PoDeleteIdentityChangedError";
-    }
-}
 
 /**
  * `exceptDetailSlug`: a PO that the server no longer has keeps its cached detail. A refetch of it answers 404, and the
  * detail page would replace the open dialog with its load error.
  */
-const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>, exceptDetailSlug?: string): Promise<void> => {
+export const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>, exceptDetailSlug?: string): Promise<void> => {
     const keptDetailKey = exceptDetailSlug === undefined ? null : purchasePoKeys.detail(exceptDetailSlug);
     await Promise.all([
         queryClient.invalidateQueries({
@@ -495,7 +486,6 @@ export function usePurchaseOrderTableState(params: PurchaseOrderTableStateParams
  */
 export function useFormPurchaseOrder() {
     const queryClient = useQueryClient();
-    const store = useStore();
     const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
     const keyRef = useRef<string>(crypto.randomUUID());
     const lastPayloadRef = useRef<string | null>(null);
@@ -545,39 +535,18 @@ export function useFormPurchaseOrder() {
             void invalidate();
         },
     });
-    // `reason` is required for a Recommendation draft (BR17); a lost answer reaches the dialog as the unknown-outcome error (DS-M07).
-    // `identity`: the session that confirmed the delete (FS12). The send and every resend check it right before the request goes out,
-    // so a send that waited offline never goes out under a session that began meanwhile (P2-R1-F5). `onSend`: the request leaves now.
-    const remove = useMutation<DeleteDraftResult, ApiClientError, DeleteDraftVariables>({
-        mutationFn: ({ slug, expected_version, reason, identity, onSend }) => {
-            const isCurrent = identity === undefined ? undefined : () => authScopeFromStore(store) === identity;
-            if (isCurrent && !isCurrent()) throw new PoDeleteIdentityChangedError();
-            onSend?.();
-            return poService.deleteDraft(slug, reason === undefined || reason === null ? { expected_version } : { expected_version, reason }, isCurrent);
-        },
+    // `reason` is required for a Recommendation draft (BR17). The Hapus Draf dialog sends through `useActionPoDeleteDraft`
+    // (the outcome layer); this mutation is the plain writer that T20 counts.
+    const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number; reason?: string }>({
+        mutationFn: ({ slug, expected_version, reason }) => poService.deleteDraft(slug, reason === undefined ? { expected_version } : { expected_version, reason }),
         onSuccess: () => void invalidate(),
         // A 404 after "Kirim Ulang" means the first request committed: the lists must stop showing the draft.
         onError: (error, { slug }) => {
             if (error.status === 404) void invalidatePurchaseAndForecast(queryClient, slug);
         },
     });
-    /**
-     * DS-M07 "Periksa Data" after a lost delete answer: does the server still hold the draft? A read that bypasses the detail
-     * cache. A hit stores the fresh detail in the cache, so the next confirmation reads its version and status (P2-R1-F2).
-     */
-    const probeDraft = useCallback(async (slug: string): Promise<{ state: "EXISTS"; po: ResponsePurchaseOrderDTO } | { state: "GONE" }> => {
-        try {
-            const po = await poService.detail(slug);
-            queryClient.setQueryData(purchasePoKeys.detail(slug), po);
-            return { state: "EXISTS", po };
-        } catch (error) {
-            if (!(error instanceof ApiClientError) || error.status !== 404) throw error;
-            void invalidatePurchaseAndForecast(queryClient, slug);
-            return { state: "GONE" };
-        }
-    }, [queryClient]);
 
-    return { create, replace, updateFinancials, remove, probeDraft };
+    return { create, replace, updateFinancials, remove };
 }
 
 /**

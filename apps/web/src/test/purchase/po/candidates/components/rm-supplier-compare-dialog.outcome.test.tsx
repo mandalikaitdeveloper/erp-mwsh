@@ -76,24 +76,6 @@ describe("a lost 'Tambah ke PO' answer (P1-R1-F4)", () => {
         await waitFor(() => expect(screen.queryByText("Status Tambah ke PO belum pasti")).toBeNull());
     });
 
-    test("a close and a reopen keep the uncertain state, and the resend still carries the first key and quantity", async () => {
-        const base = addThatLosesItsAnswer();
-        const view = render(sheet(), { wrapper });
-        fireEvent.click(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" }));
-        await screen.findByText("Status Tambah ke PO belum pasti");
-
-        view.rerender(sheet({ open: false }));
-        view.rerender(sheet({ open: true }));
-        expect(await screen.findByText("Status Tambah ke PO belum pasti")).toBeDefined();
-        expect((await screen.findByRole("button", { name: "Tambah ke PO Supplier A" }) as HTMLButtonElement).disabled).toBe(true);
-
-        apiFetchMock.mockImplementation((path, options) => String(path) === ADD_PATH ? Promise.resolve(fullDraftPoFixture) : base(path, options));
-        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
-        await waitFor(() => expect(adds()).toHaveLength(2));
-        expect(sentOf(1).idempotency_key).toBe(sentOf(0).idempotency_key);
-        expect(sentOf(1).qty).toBe(sentOf(0).qty);
-    });
-
     test("the answer of a 502 without a body is uncertain too, not a plain failure", async () => {
         const base = apiFetchMock.getMockImplementation()!;
         apiFetchMock.mockImplementation((path, options) => String(path) === ADD_PATH ? Promise.reject(new ApiClientError(502, "Bad Gateway")) : base(path, options));

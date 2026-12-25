@@ -44,9 +44,8 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { PurchaseOrderPaymentResponseDTO, PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/po/po.schema";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { PurchaseOrderCommand, PurchaseOrderCommandSlot, PurchaseOrderCommandTarget } from "../use.po-command";
-import type { PoDeleteDraftFlow } from "../use.po-delete-draft";
 
-type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void; /** The Hapus Draf flow of the page: it holds the first request of a delete from the first send (P2-R1-F3). */ deleteFlow?: PoDeleteDraftFlow };
+type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void };
 
 /** Starts the PO print in the click task; a print that cannot start shows its message inline (AC47). */
 function printDocument(po: ResponsePurchaseOrderDTO, setPrintError: (message: string | null) => void): void {
@@ -104,7 +103,7 @@ const WIZARD_STEP_OF_SECTION: Record<"general" | "items", "supplier" | "material
   general: "supplier", items: "material",
 };
 
-function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult, deleteFlow }: { po: ResponsePurchaseOrderDTO } & Required<Pick<CommandProps, "slot">> & CommandProps) {
+function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult }: { po: ResponsePurchaseOrderDTO } & Required<Pick<CommandProps, "slot">> & CommandProps) {
   const navigate = useNavigate();
   const [requestCorrectionOpen, setRequestCorrectionOpen] = useState(false);
   const [localEditor, setLocalEditor] = useState<PurchaseOrderCommand["kind"] | null>(null);
@@ -197,7 +196,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             onAmend={() => setEditor("amend")}
             onCancel={() => setCancelOpen(true)}
             onDeleted={() => void navigate({ to: listRoute })}
-            {...(deleteFlow === undefined ? {} : { deleteFlow })}
             attemptKind={slot.attempt?.target.kind ?? null}
           />
         }
@@ -342,9 +340,9 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   );
 }
 
-export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorChange, onRefreshResult, deleteFlow }: { po: ResponsePurchaseOrderDTO } & CommandProps) {
+export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorChange, onRefreshResult }: { po: ResponsePurchaseOrderDTO } & CommandProps) {
   usePageTitle("Pesanan Pembelian (PO)");
   const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
   const slot = suppliedSlot ?? localSlot;
-  return po.status === "CANCELLED" && slot.attempt === null ? <PurchaseOrderCancelledSummary po={po} /> : <PurchaseOrderActiveDetail po={po} slot={slot} editor={editor} onEditorChange={onEditorChange} onRefreshResult={onRefreshResult} {...(deleteFlow === undefined ? {} : { deleteFlow })} />;
+  return po.status === "CANCELLED" && slot.attempt === null ? <PurchaseOrderCancelledSummary po={po} /> : <PurchaseOrderActiveDetail po={po} slot={slot} editor={editor} onEditorChange={onEditorChange} onRefreshResult={onRefreshResult} />;
 }

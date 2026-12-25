@@ -1,23 +1,35 @@
-import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import type { Resolver } from "react-hook-form";
 import { RequestPurchaseOrderDeleteSchema, type RequestPurchaseOrderDeleteDTO } from "@erp/shared/purchase/po/po.schema";
 
 export const DELETE_REASON_REQUIRED = "Alasan penghapusan wajib diisi";
 
+/** The form schema is the field `reason` of the shared request schema: its trim, minimum, maximum, and messages are the only rules. */
+export const DeleteDraftFormSchema = RequestPurchaseOrderDeleteSchema.pick({ reason: true });
+/** The form keeps the wire field name; the text is always a string. */
+export type DeleteDraftFormValues = { reason: string };
+
+/** The limit of the reason, read from the shared field: the textarea and the validation have one source (FF02). */
+export const DELETE_REASON_MAX_LENGTH: number = RequestPurchaseOrderDeleteSchema.shape.reason.unwrap().unwrap().maxLength ?? 500;
+
 /**
- * The form of Hapus Draf (BR17, FF01, FF02). It keeps the wire field name `reason`, and the text is always a string here. A filled
- * reason is validated by the field of the shared contract itself (trim, minimum, maximum, and its messages), so a change of the
- * limit reaches the form. The form adds two rules only: an empty reason is allowed, and it is required when the draft holds a
- * Recommendation line (`has_recommendation_lines`). UX only: the server validates the same rule (FA01).
+ * The resolver of the Hapus Draf form (BR17, FF01, FF02). A filled reason is validated by `DeleteDraftFormSchema`. The form
+ * adds one rule: a blank reason is allowed, and it is refused when the draft holds a Recommendation line (`isRequired`, read at
+ * each submit, so it follows the draft that the dialog shows). UX only: the server validates the same rule (FA01).
  */
-export const createDeleteDraftFormSchema = (reasonRequired: boolean) => z.object({ reason: z.string() }).superRefine((value, ctx) => {
-    if (value.reason.trim() === "") {
-        if (reasonRequired) ctx.addIssue({ code: "custom", path: ["reason"], message: DELETE_REASON_REQUIRED });
-        return;
-    }
-    const shared = RequestPurchaseOrderDeleteSchema.shape.reason.safeParse(value.reason);
-    if (!shared.success) for (const issue of shared.error.issues) ctx.addIssue({ code: "custom", path: ["reason"], message: issue.message });
-});
-export type DeleteDraftFormValues = z.input<ReturnType<typeof createDeleteDraftFormSchema>>;
+export function deleteDraftResolver(isRequired: () => boolean): Resolver<DeleteDraftFormValues> {
+    type Result = Awaited<ReturnType<Resolver<DeleteDraftFormValues>>>;
+    const filled = zodResolver(DeleteDraftFormSchema);
+    return async (values, context, options): Promise<Result> => {
+        if ((values.reason ?? "").trim() === "") {
+            if (isRequired()) return { values: {}, errors: { reason: { type: "required", message: DELETE_REASON_REQUIRED } } };
+            return { values: { reason: "" }, errors: {} };
+        }
+        const checked = await filled({ reason: values.reason }, context, options as never);
+        if (Object.keys(checked.errors).length > 0) return { values: {}, errors: { reason: checked.errors.reason } };
+        return { values, errors: {} };
+    };
+}
 
 /** The wire body: the version of the draft the form read, and the trimmed reason when there is one. */
 export function toDeleteDraftRequest(values: DeleteDraftFormValues, expectedVersion: number): RequestPurchaseOrderDeleteDTO {
