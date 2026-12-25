@@ -2,10 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { recommendationUnitKey, type RecommendationUnitsFilterDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Label } from "@/components/ui/label";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -13,13 +10,14 @@ import { useAtomValue } from "jotai";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { isActAsAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
 import { cn } from "@/lib/utils";
-import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { PERMISSIONS } from "@/shared/permissions";
 import { recommendationKeys } from "../recommendation.queries";
 import { useRecommendationCommandSlot, useRecommendationUnits } from "../use.recommendation";
 import type { ApproveMonth } from "./recommendation-approve-dialog";
-import { RecommendationSheetDialogs, sheetDialogMonths, type SheetDialog } from "./recommendation-sheet-dialogs";
+import { MonthFilter, monthKey } from "./recommendation-sheet-month-filter";
+import { RecommendationSheetDialogs, RecommendationUnitReadKeeper, sheetDialogMonths, type SheetDialog } from "./recommendation-sheet-dialogs";
 import {
     isConfirmableEmpty,
     isWaitingApproval,
@@ -37,8 +35,6 @@ import { UNCERTAIN_TITLE } from "./recommendation-result";
 
 type BulkId = "approve" | "reject" | "confirmEmpty" | "approveAll";
 
-const monthKey = ({ month, year }: ApproveMonth): string => `${year}-${month}`;
-
 /** The month keys of a cached Sheet read, or an empty list when the key is not a Sheet read. */
 function readMonthKeys(queryKey: QueryKey): string[] {
     const query = queryKey[2];
@@ -49,35 +45,6 @@ function readMonthKeys(queryKey: QueryKey): string[] {
             : []);
 }
 const ATTEMPT_TITLES = { sending: "Permintaan sedang dikirim", uncertain: UNCERTAIN_TITLE, failed: "Permintaan ditolak server" } as const;
-
-/** The filter "Bulan": up to 12 months, never fewer than one. The selection of rows stays when the months change (ui.md → Screen design decisions). */
-function MonthFilter({ options, months, onChange }: { options: ApproveMonth[]; months: ApproveMonth[]; onChange: (months: ApproveMonth[]) => void }) {
-    const chosen = new Set(months.map(monthKey));
-    const toggle = (option: ApproveMonth, checked: boolean) => {
-        const next = options.filter((candidate) => (monthKey(candidate) === monthKey(option) ? checked : chosen.has(monthKey(candidate))));
-        if (next.length > 0) onChange(next);
-    };
-    return (
-        <Popover>
-            <PopoverTrigger asChild>
-                <Button type="button" variant="outline" size="sm" className="self-start">
-                    Bulan: {months.map(({ month, year }) => formatSignOffPeriod(month, year)).join(", ")}
-                </Button>
-            </PopoverTrigger>
-            <PopoverContent align="start" aria-label="Pilih bulan" className="grid w-64 gap-2">
-                {options.map((option) => {
-                    const id = `sheet-month-${monthKey(option)}`;
-                    return (
-                        <div key={id} className="flex items-center gap-2">
-                            <Checkbox id={id} checked={chosen.has(monthKey(option))} disabled={chosen.has(monthKey(option)) && chosen.size === 1} onCheckedChange={(next) => toggle(option, next === true)} />
-                            <Label htmlFor={id} className="text-sm font-normal">{formatSignOffPeriod(option.month, option.year)}</Label>
-                        </div>
-                    );
-                })}
-            </PopoverContent>
-        </Popover>
-    );
-}
 
 /** A bulk button that explains itself: disabled by `aria-disabled`, so a click or a pointer on it names the reason (DS-G05). */
 function BulkButton({ label, state, variant, onPress, onPoint }: {
@@ -135,6 +102,9 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     const [dialog, setDialog] = useState<SheetDialog | null>(null);
     const lastDialog = useRef<SheetDialog | null>(null);
     const [savedStale, setSavedStale] = useState(false);
+    // The months of the units in a confirmed save whose refresh failed: "Coba Lagi" reads these again, not only the filter on screen.
+    const [staleMonths, setStaleMonths] = useState<ApproveMonth[]>([]);
+    const committedMonths = useRef<ApproveMonth[]>([]);
 
     const query = { months, filter };
     const units = useRecommendationUnits(open ? query : null);
@@ -276,10 +246,14 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     };
 
     const reload = () => void units.refetch();
-    // The reads that "Periksa Data" and the refresh of a save target: the list on screen, and every cached read that holds a month of
-    // the units in the stored request (F1-R1-F3). A read of another month is not a proof for these units.
-    const requestMonths = new Set(sheetDialogMonths(dialog).map(monthKey));
-    const requestReadKeys: QueryKey[] = [recommendationKeys.units(query)];
+    // The reads that "Periksa Data" and the refresh of a save target (F1-R1-F3, FE-R2-F4): the list on screen, and one read for each
+    // month of the units in the stored request that the list on screen does not hold. A kept read (RecommendationUnitReadKeeper)
+    // stays in the cache, so the check never passes on the month on screen alone. Cached reads that hold such a month join them.
+    const screenMonths = new Set(months.map(monthKey));
+    const requestMonths = new Map<string, ApproveMonth>();
+    for (const month of [...sheetDialogMonths(dialog), ...staleMonths]) requestMonths.set(monthKey(month), month);
+    const keptMonths = [...requestMonths.values()].filter((month) => !screenMonths.has(monthKey(month)));
+    const requestReadKeys: QueryKey[] = [recommendationKeys.units(query), ...keptMonths.map((month) => recommendationKeys.units({ months: [month], filter: "ALL" }))];
     if (requestMonths.size > 0) {
         for (const { queryKey } of queryClient.getQueryCache().findAll({ queryKey: [...recommendationKeys.all, "units"] })) {
             const holdsMonth = readMonthKeys(queryKey).some((key) => requestMonths.has(key));
@@ -293,10 +267,20 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
         refreshQueryKeys: requestReadKeys,
         // The save is confirmed: the selection of this moment is processed and leaves at once. A unit that the user ticks while the
         // refresh runs stays, because the result of the refresh only sets the stale notice (F1-R1-F4).
-        onCommitted: () => setSelected(new Map()),
-        onRefreshResult: (fresh: boolean) => setSavedStale(!fresh),
+        onCommitted: () => {
+            committedMonths.current = [...requestMonths.values()];
+            setSelected(new Map());
+        },
+        onRefreshResult: (fresh: boolean) => {
+            setSavedStale(!fresh);
+            setStaleMonths(fresh ? [] : committedMonths.current);
+        },
         savedStale,
-        onRetryRefresh: () => void units.refetch().then((result) => setSavedStale(result.isError)),
+        // The failed targets are read again together: the list on screen and the months of the saved request.
+        onRetryRefresh: () => void refetchQueryTargetsFresh(queryClient, requestReadKeys).then((fresh) => {
+            setSavedStale(!fresh);
+            if (fresh) setStaleMonths([]);
+        }),
     };
 
     if (!has(PERMISSIONS.forecastRm.approve)) return null;
@@ -381,6 +365,7 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
                     </SheetFooter>
                 </SheetContent>
             </Sheet>
+            {keptMonths.map((month) => <RecommendationUnitReadKeeper key={monthKey(month)} month={month} />)}
             <RecommendationSheetDialogs dialog={dialog} base={base} sheetMonths={months} />
         </>
     );
