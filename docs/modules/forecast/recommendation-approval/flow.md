@@ -199,6 +199,10 @@ locks in ascending id. A write that moves no WO (the group stays, or no WO exist
    lock set is not complete: roll back and answer 409 `RECOMMENDATION_LOCK_SET_CHANGED` (the user repeats the save). A WO
    of a month that the first read did not see can have been created and submitted in between (AC40c). The month set is
    read after the item lock, and a General WO writer holds that lock until its commit, so every committed WO is seen.
+   After the write (step 6), the actual group of every item that now holds a General WO must equal the predicted group,
+   also for an item that had no WO at the first read. An inline supplier that another writer created as `IMPORT` after
+   the prediction gives such an item another group than the one that was locked: roll back with 409
+   `RECOMMENDATION_LOCK_SET_CHANGED` (CODE branch review r2, BE-R2-F1).
 4. Refuse when the move carries a WO of a legacy unit that is not finished, or a WO that is APPROVED or holds an
    allocation: 409 `RECOMMENDATION_LOCKED` (A28, AC40d). Such a WO cannot enter a new-flow unit, and the batch approval
    needs a DRAFT WO. The legacy unit finishes in the old flow first.
@@ -359,7 +363,9 @@ after the locks and then writes only the units that can be written, in one trans
    allocations on non-CANCELLED POs (`fetchReservedByWorkOrder`, `po.service.ts:960-979`). This applies to a first
    approval too, so one rule covers BR10 and BR16. The quantity is then cut down (floor) to the precision of the item unit:
    whole units for an FG item, 2 decimals for an RM item (`itemUnitQuantity`, BR15). A fraction that a D9 close left on an
-   FG allocation therefore never makes a line that the Draft PO write refuses with 422 (B2-R1-F1). A line with quantity 0
+   FG allocation therefore never makes a line that the Draft PO write refuses with 422 (B2-R1-F1). The unit read (detail and
+   list, the `RATE_MISSING` blocker), the preview, and the approve take this floor from one function (`floorToItemUnit`), so a
+   remainder under 1 PCS never shows `RATE_MISSING` and never skips a unit that makes no line (BE-R2-F2). A line with quantity 0
    or below, also after the floor, is not created. A unit whose lines are all 0 is still approved (AC23d), and it creates no
    Draft PO.
 5. **Group the lines** (BR9, Q32, Q33): the key is supplier and currency (the currency of the `item_suppliers` link of
