@@ -105,5 +105,5 @@ Skill: frontend-security-review
 
 Findings: none
 Remediation: none needed
-Re-review: pending the scan of the committed range
+Re-review: no finding to fix. Scan of the committed range, `bun run check:security -- --base 635ad3cbfe --head HEAD` (exit 0): `security-quality: PASS (36 changed files, 1 security scope(s))`
 Status: PASS
