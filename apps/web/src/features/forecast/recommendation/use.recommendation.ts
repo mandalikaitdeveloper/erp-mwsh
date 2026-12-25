@@ -115,6 +115,8 @@ export interface RecommendationCommandOptions {
     /** The reads that stay mounted after the dialog closes (L547). Their failed refresh shows the saved-but-stale notice. */
     refreshQueryKeys?: readonly QueryKey[];
     onRefreshResult?: (fresh: boolean) => void;
+    /** Runs once when the server confirmed the save, before the reads refresh. */
+    onCommitted?: () => void;
 }
 
 /**
@@ -217,7 +219,8 @@ export function useActionRecommendationCommand<TResponse>(kind: RecommendationCo
         // An approve and a revise change the Kandidat WO totals (ui.md:35, AC53).
         const candidates = kind === "approve" || kind === "revise" ? [candidatesKeys.all] : [];
         invalidatePrefixes(queryClient, [...RECOMMENDATION_LIST_PREFIXES, ...RECOMMENDATION_PO_PREFIXES, ...candidates]);
-    }, [kind, queryClient]);
+        options.onCommitted?.();
+    }, [kind, queryClient, options.onCommitted]);
     return useCommandOutcome<RecommendationCommand, TResponse, string, RecommendationCommandTarget>({
         execute,
         readIdentity: () => {

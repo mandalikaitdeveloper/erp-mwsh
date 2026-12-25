@@ -10,6 +10,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAtomValue } from "jotai";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { isActAsAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { recommendationKeys } from "../recommendation.queries";
 import { useRecommendationCommandSlot, useRecommendationUnits } from "../use.recommendation";
 import type { ApproveMonth } from "./recommendation-approve-dialog";
-import { RecommendationSheetDialogs, type SheetDialog } from "./recommendation-sheet-dialogs";
+import { RecommendationSheetDialogs, sheetDialogMonths, type SheetDialog } from "./recommendation-sheet-dialogs";
 import {
     isConfirmableEmpty,
     isWaitingApproval,
@@ -37,6 +38,16 @@ import { UNCERTAIN_TITLE } from "./recommendation-result";
 type BulkId = "approve" | "reject" | "confirmEmpty" | "approveAll";
 
 const monthKey = ({ month, year }: ApproveMonth): string => `${year}-${month}`;
+
+/** The month keys of a cached Sheet read, or an empty list when the key is not a Sheet read. */
+function readMonthKeys(queryKey: QueryKey): string[] {
+    const query = queryKey[2];
+    if (typeof query !== "object" || query === null || !("months" in query) || !Array.isArray(query.months)) return [];
+    return query.months.flatMap((month: unknown) =>
+        typeof month === "object" && month !== null && "month" in month && "year" in month && typeof month.month === "number" && typeof month.year === "number"
+            ? [monthKey({ month: month.month, year: month.year })]
+            : []);
+}
 const ATTEMPT_TITLES = { sending: "Permintaan sedang dikirim", uncertain: UNCERTAIN_TITLE, failed: "Permintaan ditolak server" } as const;
 
 /** The filter "Bulan": up to 12 months, never fewer than one. The selection of rows stays when the months change (ui.md → Screen design decisions). */
@@ -113,6 +124,7 @@ interface SelectedRow {
 export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMonth }) {
     const { has } = usePermissions();
     const actAs = useAtomValue(isActAsAtom);
+    const queryClient = useQueryClient();
     const slot = useRecommendationCommandSlot();
     const options = useMemo(() => sheetMonthOptions(readMonth), [readMonth]);
     const [open, setOpen] = useState(false);
@@ -264,13 +276,25 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     };
 
     const reload = () => void units.refetch();
+    // The reads that "Periksa Data" and the refresh of a save target: the list on screen, and every cached read that holds a month of
+    // the units in the stored request (F1-R1-F3). A read of another month is not a proof for these units.
+    const requestMonths = new Set(sheetDialogMonths(dialog).map(monthKey));
+    const requestReadKeys: QueryKey[] = [recommendationKeys.units(query)];
+    if (requestMonths.size > 0) {
+        for (const { queryKey } of queryClient.getQueryCache().findAll({ queryKey: [...recommendationKeys.all, "units"] })) {
+            const holdsMonth = readMonthKeys(queryKey).some((key) => requestMonths.has(key));
+            if (holdsMonth && !requestReadKeys.some((known) => JSON.stringify(known) === JSON.stringify(queryKey))) requestReadKeys.push(queryKey);
+        }
+    }
     const base = {
         slot,
         onClose: () => setDialog(null),
         onReload: reload,
-        refreshQueryKeys: [recommendationKeys.units(query)],
-        // A write committed: its rows are not what the user selected any more.
-        onRefreshResult: (fresh: boolean) => { setSavedStale(!fresh); setSelected(new Map()); },
+        refreshQueryKeys: requestReadKeys,
+        // The save is confirmed: the selection of this moment is processed and leaves at once. A unit that the user ticks while the
+        // refresh runs stays, because the result of the refresh only sets the stale notice (F1-R1-F4).
+        onCommitted: () => setSelected(new Map()),
+        onRefreshResult: (fresh: boolean) => setSavedStale(!fresh),
         savedStale,
         onRetryRefresh: () => void units.refetch().then((result) => setSavedStale(result.isError)),
     };

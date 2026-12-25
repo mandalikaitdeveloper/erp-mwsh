@@ -654,6 +654,24 @@ describe("Mulai Revisi dialog (AC21, AC22, BR15, ui.md → Mulai Revisi dialog)"
         expect(items[1]).toContain("RM-005: 5 LTR");
     });
 
+    test("F1-R1-F5 (FU07, DS-W03): the blocking PO shows the standard status label, for one line and for several lines", async () => {
+        posts[REVISE_PATH] = () => {
+            throw rejection(409, "RECOMMENDATION_HAS_OPEN_PO", { details: { blocking_pos: [
+                { po_slug: "po-2", po_number: "PO-0012", supplier_name: "PT Botol", status: "PENDING_APPROVAL", open_qty: 10, item_sku: null, unit_name: null },
+                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 10, item_sku: "RM-010", unit_name: "KG" },
+                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 3, item_sku: "RM-003", unit_name: "PCS" },
+            ] } });
+        };
+        const open = await openRevise();
+        click("Mulai Revisi", open);
+        const list = await within(open).findByRole("list", { name: "PO yang menahan revisi" });
+        const items = within(list).getAllByRole("listitem").map((item) => item.textContent ?? "");
+        expect(items[0]).toContain("Status Menunggu Persetujuan");
+        expect(items[0]).not.toContain("PENDING_APPROVAL");
+        expect(items[1]).toContain("Status Dipesan");
+        expect(items[1]).not.toContain("ORDERED");
+    });
+
     test("409 stale shows the Alert with Muat Ulang", async () => {
         posts[REVISE_PATH] = () => { throw rejection(409, "SIGN_OFF_STALE"); };
         const open = await openRevise();

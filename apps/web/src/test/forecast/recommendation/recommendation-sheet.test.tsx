@@ -1109,3 +1109,118 @@ describe("Sheet after T61 r2", () => {
         for (const path of [APPROVE_PATH, PREVIEW_PATH, CONFIRM_EMPTY_PATH, "/forecast/recommendation/reject"]) expect(callsTo(path)).toHaveLength(0);
     });
 });
+
+// ═══ CODE branch review r1, slice F1 (F1-R1-F2, F3, F4) ═════════════════════════════════════════════════════════════
+
+describe("Sheet after the CODE branch review r1 (F1-R1-F2, F1-R1-F3, F1-R1-F4)", () => {
+    const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+    const counts = { all: 2, ready: 2, empty: 1, not_ready: 0, done: 0 };
+
+    test("F1-R1-F2 (BR8, H01): a unit that the EMPTY read and the READY read both hold makes both lists read again, so no preview holds a unit twice", async () => {
+        server = readyRows(2);
+        const base = api.apiFetch.getMockImplementation()!;
+        let emptyReads = 0;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            // The first EMPTY read saw unit 1 before PPIC filled its WO; the READY read saw it after the submit.
+            if (path === UNITS_PATH && options?.searchParams?.filter === "EMPTY" && (emptyReads += 1) === 1) {
+                return ResponseRecommendationUnitsSchema.parse({ units: [emptyRow(1)], next_cursor: null, counts });
+            }
+            return base(path, options);
+        });
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button("Setujui Semua yang Siap (2)"));
+        const open = await approveDialog();
+
+        expect(emptyReads).toBeGreaterThanOrEqual(2);
+        expect(unitsQueries().filter((query) => query.filter === "READY").length).toBeGreaterThanOrEqual(2);
+        expect(within(open).queryByRole("checkbox", { name: /Konfirmasi juga/ })).toBeNull();
+        for (const call of callsTo(PREVIEW_PATH)) expect(new Set(keysOf(bodyOf(call))).size).toBe(bodyOf(call).units.length);
+        expect(keysOf(lastBody(PREVIEW_PATH))).toEqual([guid(1), guid(2)]);
+    }, 30_000);
+
+    test("F1-R1-F2: a conflict that the re-read does not clear shows the read error with 'Coba Lagi' and leaves the empty units out of the batch", async () => {
+        server = readyRows(2);
+        const base = api.apiFetch.getMockImplementation()!;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path === UNITS_PATH && options?.searchParams?.filter === "EMPTY") {
+                return ResponseRecommendationUnitsSchema.parse({ units: [emptyRow(1)], next_cursor: null, counts });
+            }
+            return base(path, options);
+        });
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button("Setujui Semua yang Siap (2)"));
+
+        expect(await screen.findByText("Daftar unit tidak dapat dimuat", {}, { timeout: 8000 })).toBeTruthy();
+        // The pair stays inconsistent after one re-read: no batch holds unit 1 twice, and no empty unit joins it.
+        await waitFor(() => expect(callsTo(PREVIEW_PATH).length).toBeGreaterThan(0));
+        for (const call of callsTo(PREVIEW_PATH)) expect(entryModes(bodyOf(call)).every((mode) => mode === "SIGNED")).toBe(true);
+        expect(screen.queryByRole("checkbox", { name: /Konfirmasi juga/ })).toBeNull();
+        expect(unitsQueries().filter((query) => query.filter === "EMPTY")).toHaveLength(2);
+    }, 30_000);
+
+    test("F1-R1-F3 (DS-M07, FS12): 'Periksa Data' reads the month of the units in the lost request, not the month that the Sheet filter shows now", async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: unitAt(2, 2) })];
+        const base = api.apiFetch.getMockImplementation()!;
+        let approves = 0;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path === APPROVE_PATH && (approves += 1) === 1) throw lostAnswer();
+            return base(path, options);
+        });
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
+        // The ticked unit of January stays selected when the filter moves to February only.
+        select("Prodev 1");
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Januari 2027" }));
+        await waitFor(() => expect(unitsQueries().at(-1)?.months).toBe("2-2027"));
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByLabelText("Memuat daftar unit")).toBeNull());
+        fireEvent.click(button("Setujui (1)"));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
+        await within(open).findByRole("button", { name: "Kirim Ulang" });
+
+        const before = unitsQueries().length;
+        fireEvent.click(within(open).getByRole("button", { name: "Periksa Data" }));
+        await waitFor(() => expect(unitsQueries().slice(before).map((query) => query.months)).toContain("1-2027"));
+        // The first body and key stay for the resend.
+        fireEvent.click(within(open).getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(2));
+        expect(bodyOf(callsTo(APPROVE_PATH)[1])).toEqual(bodyOf(callsTo(APPROVE_PATH)[0]));
+    }, 30_000);
+
+    test("F1-R1-F4: a unit that the user ticks while the refresh of an earlier approve runs stays selected when the refresh ends", async () => {
+        server = readyRows(2);
+        const base = api.apiFetch.getMockImplementation()!;
+        let release: () => void = () => {};
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let gated = false;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path === UNITS_PATH && gated) await gate;
+            const answer = await base(path, options);
+            if (path === APPROVE_PATH) gated = true;
+            return answer;
+        });
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1");
+        fireEvent.click(button("Setujui (1)"));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
+        // The refresh of the list still runs; the user picks unit 2 now.
+        expect(screen.getByText("0 dipilih")).toBeTruthy();
+        select("Prodev 2");
+        expect(screen.getByText("1 dipilih")).toBeTruthy();
+
+        release();
+        await waitFor(() => expect(unitsQueries().length).toBeGreaterThan(1));
+        await act(async () => { await client.isFetching(); });
+        expect(screen.getByText("1 dipilih")).toBeTruthy();
+        expect((rowCheckbox("Prodev 2") as HTMLInputElement).getAttribute("aria-checked")).toBe("true");
+    }, 30_000);
+});
