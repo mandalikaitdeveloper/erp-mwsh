@@ -92,7 +92,7 @@ test("a changed detail version does not change the uncertain amend snapshot", as
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
     expect(screen.getByText(new RegExp(`Versi ${po.version} ·`))).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
-    expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+    expect(await screen.findByText("Versi PO ini sudah berubah.")).toBeDefined();
     expect(amend.mock.calls[0]?.[1]).toEqual(amend.mock.calls[1]?.[1]);
     expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", true);
     detail.mockResolvedValue({ ...po, version: po.version + 1 });
@@ -366,7 +366,7 @@ test("AC34: after a lost close, Kirim Ulang 409 keeps the dialog over a CANCELLE
     expect(await within(dialog).findByText("Dibatalkan 10 kg")).toBeDefined();
     expect(detail).toHaveBeenCalledTimes(2);
     expect(cancel.mock.calls[0]?.[1]).toEqual(cancel.mock.calls[1]?.[1]);
-    expect(screen.queryByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeNull();
+    expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
     expect(screen.queryByText("Cancelled At")).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
     expect(await screen.findByText("Cancelled At")).toBeDefined();
@@ -478,7 +478,7 @@ test.each(["first send", "resend"] as const)("a 409 on the %s with a failed relo
         detail.mockRejectedValueOnce(new Error("offline"));
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
     }
-    expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+    expect(await screen.findByText("Versi PO ini sudah berubah.")).toBeDefined();
     const dialog = screen.getByRole("dialog", { name: "Batalkan Sisa PO" });
     // R3-F2: the notice shows while the first GET still runs. Wait until the detail query is in the error state and the button is on.
     await waitFor(() => expect(client.getQueryState(purchasePoKeys.detail(po.slug))?.status).toBe("error"));
@@ -488,7 +488,7 @@ test.each(["first send", "resend"] as const)("a 409 on the %s with a failed relo
     expect(within(dialog).getByText("Open 10 kg")).toBeDefined();
     fireEvent.click(within(dialog).getByRole("button", { name: "Muat Ulang Data" }));
     expect(await within(dialog).findByText("Dibatalkan 10 kg")).toBeDefined();
-    expect(screen.queryByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeNull();
+    expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
 });
 
 test("a 409 whose reload is refused (403) still leaves the dialog: the access-loss handling stays", async () => {

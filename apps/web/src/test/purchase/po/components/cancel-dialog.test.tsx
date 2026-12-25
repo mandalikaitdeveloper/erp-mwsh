@@ -407,7 +407,7 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         const sentLine = () => screen.getByText("SHR-10 · Sachet Shrink 10").closest("[data-cancel-line]") as HTMLElement;
         await waitFor(() => expect(within(sentLine()).getByText("Dibatalkan 2 ROLL")).toBeDefined());
         expect(detailMock).toHaveBeenCalledTimes(1);
-        expect(screen.queryByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeNull();
+        expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
         expect(sentBodies()).toEqual([sentBodies()[0], sentBodies()[0]]);
         expect(within(sentLine()).getByText("WO #41 (12/2026) · dibatalkan 100 PCS · sisa 0 ROLL")).toBeDefined();
         expect(within(sentLine()).queryByRole("checkbox")).toBeNull();
@@ -428,7 +428,7 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         save();
         expect(await screen.findByText("Dibatalkan 2 ROLL")).toBeDefined();
         expect(detailMock).toHaveBeenCalledTimes(1);
-        expect(screen.queryByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeNull();
+        expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 
@@ -444,13 +444,13 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         reason();
         fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
         save();
-        expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+        expect(await screen.findByText("Versi PO ini sudah berubah.")).toBeDefined();
         await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
         expect(screen.queryByText("Dibatalkan 2 ROLL")).toBeNull();
         fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
         expect(await screen.findByText("Dibatalkan 2 ROLL")).toBeDefined();
         expect(detailMock).toHaveBeenCalledTimes(2);
-        expect(screen.queryByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeNull();
+        expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
     });
 
     // F1-R1-F3, F2-R1-F2 (AC23): a partly cancelled line stays open; its saved quantities show, its input stays.
@@ -518,6 +518,70 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         expect(detailMock).toHaveBeenCalledTimes(1);
         expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
         expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    });
+
+    // X1-R1-F1 (DS-M07, AC23): "Periksa Data" and "Kirim Ulang" never overlap, and the quantity in flight stays on screen.
+    describe("Periksa Data and Kirim Ulang", () => {
+        const reloadedOne = () => detailOf({
+            version: 4,
+            items: [line({ qty: 2, open: 1, cancelled: 1, allocations: [{ work_order_id: 41, allocated_qty: 100, cancelled_qty: 100, active_qty: 0 }] })],
+            capacity: { "poi-a": { room_qty: 1, allocations: { "41": 0 } } },
+        });
+        const lostPartial = async () => {
+            cancelMock.mockRejectedValueOnce(lost());
+            renderDialog(ac8());
+            reason();
+            type("Batal alokasi WO 41", "1");
+            save();
+            await screen.findByText("Status penyimpanan belum pasti");
+        };
+
+        test("while Periksa Data reads, both buttons are locked, a click on Kirim Ulang sends nothing, and the typed quantity stays", async () => {
+            let resolveRead!: (po: ResponsePurchaseOrderDTO) => void;
+            detailMock.mockReturnValueOnce(new Promise<ResponsePurchaseOrderDTO>((resolve) => { resolveRead = resolve; }));
+            await lostPartial();
+            fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+            await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
+            expect(screen.getByRole("button", { name: "Periksa Data" })).toHaveProperty("disabled", true);
+            expect(screen.getByRole("button", { name: "Kirim Ulang" })).toHaveProperty("disabled", true);
+            fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+            fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+            expect(cancelMock).toHaveBeenCalledTimes(1);
+            expect(detailMock).toHaveBeenCalledTimes(1);
+            expect(valueOf("Batal alokasi WO 41")).toBe("1");
+            await act(async () => { resolveRead(reloadedOne()); });
+            const sentLine = screen.getByText("SHR-10 · Sachet Shrink 10").closest("[data-cancel-line]") as HTMLElement;
+            expect(await within(sentLine).findByText("Dibatalkan 1 ROLL")).toBeDefined();
+            await waitFor(() => expect(screen.getByRole("button", { name: "Kirim Ulang" })).toHaveProperty("disabled", false));
+            expect(screen.getByRole("button", { name: "Periksa Data" })).toHaveProperty("disabled", false);
+        });
+
+        test("a failed Periksa Data unlocks both buttons and keeps the typed quantity", async () => {
+            detailMock.mockRejectedValueOnce(new Error("offline"));
+            await lostPartial();
+            fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+            await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
+            await waitFor(() => expect(screen.getByRole("button", { name: "Kirim Ulang" })).toHaveProperty("disabled", false));
+            expect(screen.getByRole("button", { name: "Periksa Data" })).toHaveProperty("disabled", false);
+            expect(valueOf("Batal alokasi WO 41")).toBe("1");
+        });
+
+        test("while Kirim Ulang runs, Periksa Data is locked and sends no read", async () => {
+            let resolveSend!: (po: ResponsePurchaseOrderDTO) => void;
+            cancelMock.mockRejectedValueOnce(lost()).mockReturnValueOnce(new Promise<ResponsePurchaseOrderDTO>((resolve) => { resolveSend = resolve; }));
+            renderDialog(ac8());
+            reason();
+            type("Batal alokasi WO 41", "1");
+            save();
+            await screen.findByText("Status penyimpanan belum pasti");
+            fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+            await waitFor(() => expect(cancelMock).toHaveBeenCalledTimes(2));
+            expect(screen.getByRole("button", { name: "Periksa Data" })).toHaveProperty("disabled", true);
+            fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+            expect(detailMock).not.toHaveBeenCalled();
+            expect(valueOf("Batal alokasi WO 41")).toBe("1");
+            await act(async () => { resolveSend(reloadedOne()); });
+        });
     });
 
     // R5-F1 (DS-M07, AC23): a retry read and a save never overlap.

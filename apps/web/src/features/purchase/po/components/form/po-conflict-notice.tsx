@@ -10,7 +10,7 @@ type PoConflictNoticeProps = {
 export function PoConflictNotice({ reloading, onReload, failed = false }: PoConflictNoticeProps) {
     return (
         <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
-            <p className="font-semibold">Versi PO ini sudah berubah oleh pengguna lain.</p>
+            <p className="font-semibold">Versi PO ini sudah berubah.</p>
             <p>
                 Data akan dimuat ulang ke versi terbaru dan formulir direset. Perubahan yang belum
                 disimpan perlu diterapkan ulang setelah data terbaru dimuat.

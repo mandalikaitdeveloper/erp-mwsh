@@ -27,6 +27,23 @@ import { CASES, CASE_IDS, cleanupCancelDialogCases, coverageShapeOf, identityOf,
 // random QC identities (the seed helpers of the receipt, the Incoming, and the coverage warehouse).
 // To record the file after a change of the code: PO_CANCEL_DIALOG_RECORD=1 bun test --serial src/test/purchase/po/po.cancel-dialog.integration.test.ts
 // bun test --serial src/test/purchase/po/po.cancel-dialog.integration.test.ts
+//
+// Case to golden row (X1-R1-F4). The golden rows G1–G20 run in `src/test/golden/po-cancel-allocation-unit.golden.test.ts` on the
+// cancel helpers; the cases here run the same numbers on the real routes. A case with "-" has no golden row: its AC is a route or UI check.
+//   C1  AC1                G1 first step only (1 ROLL of the allocation: 100 PCS). The fixture holds one step, so the second step
+//                          of G1 (a second 1 ROLL, total 200 PCS, allocation closed) stays in the golden suite alone.
+//   C2  AC8, AC22          -
+//   C3  AC8                -
+//   C4  AC7 (1), AC9       G3 (partial 2 ROLL, then the close of 1 ROLL)
+//   C5  AC7 (2), AC9       G4 (partial 1 unit, then the close of 2)
+//   C6  AC7 (3), AC29 (1)  G5 for step a (partial 2.99 ROLL); step b (the close of 0.01 ROLL) has no golden row
+//   C7  AC12               G11 (the close with the empty split)
+//   C8  AC13               G15
+//   C9  AC14               G13
+//   C10 AC15               G14
+//   C11 AC26 (1)           -
+//   C12 AC32               -
+//   C13 AC26 (2)           -
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_PATH = join(HERE, "po.cancel-dialog.fixture.json");
@@ -239,6 +256,19 @@ const normalize = (value: unknown, path: string[] = []): unknown => {
     return value;
 };
 
+// ─── What the PATCH answer and the GET after it must agree on (X1-R1-F3) ───────────────────────────────────────────────────
+const PO_QUANTITY_KEYS = ["ordered_qty", "net_received_qty", "missing_qty", "cancelled_qty", "open_qty", "item_quantities"] as const;
+const LINE_QUANTITY_KEYS = ["slug", "ordered_qty", "net_received_qty", "missing_qty", "cancelled_qty", "open_qty", "manual_qty", "allocations"] as const;
+const pick = (source: Json, keys: readonly string[]): Json => Object.fromEntries(keys.map((key) => [key, source[key]]));
+/** The status, the version, the quantities of the PO and of each line (with its allocations), and `cancel_capacity`. */
+const agreedValuesOf = (data: Json): Json => ({
+    status: data.status,
+    version: data.version,
+    ...pick(data, PO_QUANTITY_KEYS),
+    cancel_capacity: data.cancel_capacity,
+    items: (data.items as Json[]).map((item) => pick(item, LINE_QUANTITY_KEYS)),
+});
+
 // ─── Stored rows and readers ───────────────────────────────────────────────────────────────────────────────────────────────
 const storedOf = async (seeded: SeededCase) => {
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: seeded.po_id }, select: { status: true, version: true } });
@@ -271,7 +301,16 @@ const workOrderReadersOf = async (seeded: SeededCase): Promise<{ remaining: numb
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 // ─── The fixture file ──────────────────────────────────────────────────────────────────────────────────────────────────────
-type RecordedStep = StepSpec & { expected_version: number; before: unknown; response?: unknown; error_body?: unknown; kandidat_remaining: number[]; ordered_covered: number[] };
+type RecordedStep = StepSpec & {
+    expected_version: number;
+    before: unknown;
+    response?: unknown;
+    /** The raw GET of the PO right after a 200 step: T22 serves it to the page, apart from the PATCH answer (X1-R1-F3). */
+    detail_after?: unknown;
+    error_body?: unknown;
+    kandidat_remaining: number[];
+    ordered_covered: number[];
+};
 type FixtureFile = { description: string; cases: Record<string, { ac: string; seed: unknown; steps: RecordedStep[] }> };
 const recorded: FixtureFile = { description: "", cases: {} };
 const FILE_DESCRIPTION = "Raw JSON of the PO cancel dialog cases C1–C13 (plan N17), recorded from the real GET and PATCH routes by po.cancel-dialog.integration.test.ts. "
@@ -329,7 +368,7 @@ describe("the cases of N17 on the real routes (AC1–AC36)", () => {
             const lineSlug = seeded.po_item_slugs[0]!;
             const beforeOf: Record<string, Json> = {};
 
-            for (const [stepIndex, step] of STEPS[id].entries()) {
+            for (const step of STEPS[id]) {
                 if (step.action === "COUNT_LOT") await countLot(incomingSlug!, MATCHES_SJ);
                 const current = await getDetail(seeded.po_slug);
                 expect(current.status).toBe(200);
@@ -365,6 +404,13 @@ describe("the cases of N17 on the real routes (AC1–AC36)", () => {
                     const data = dataOf(response);
                     assertRawDetailShape(data);
                     recordedStep.response = normalize(data);
+                    // The GET after the PATCH reads the same status, version, quantities, and capacity as the PATCH answer.
+                    const after = await getDetail(seeded.po_slug);
+                    expect(after.status).toBe(200);
+                    const afterData = dataOf(after);
+                    assertRawDetailShape(afterData);
+                    expect(agreedValuesOf(afterData)).toEqual(agreedValuesOf(data));
+                    recordedStep.detail_after = normalize(afterData);
                 } else {
                     if (step.error === undefined) expect(typeof response.body.message).toBe("string");
                     else expect(response.body.message).toBe(step.error.message);
@@ -391,13 +437,6 @@ describe("the cases of N17 on the real routes (AC1–AC36)", () => {
                 recordedStep.kandidat_remaining = readers.remaining;
                 recordedStep.ordered_covered = readers.covered;
                 steps.push(recordedStep);
-
-                // The PO detail after a 200 step is the raw response; it is also what the next GET reads.
-                if (step.status === 200 && stepIndex === STEPS[id].length - 1) {
-                    const after = await getDetail(seeded.po_slug);
-                    expect(after.status).toBe(200);
-                    assertRawDetailShape(dataOf(after));
-                }
             }
 
             if (RECORD) {
@@ -411,6 +450,7 @@ describe("the cases of N17 on the real routes (AC1–AC36)", () => {
             for (const step of fixtureCase!.steps) {
                 expect(ResponsePurchaseOrderSchema.safeParse(normalizeBack(step.before)).success).toBe(true);
                 if (step.response !== undefined) expect(ResponsePurchaseOrderSchema.safeParse(normalizeBack(step.response)).success).toBe(true);
+                if (step.detail_after !== undefined) expect(ResponsePurchaseOrderSchema.safeParse(normalizeBack(step.detail_after)).success).toBe(true);
             }
         }, 120_000);
     }

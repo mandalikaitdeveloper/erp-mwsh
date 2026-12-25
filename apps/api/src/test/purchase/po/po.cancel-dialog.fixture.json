@@ -509,6 +509,211 @@
               "format": "GENERAL"
             },
             "viewer_can_decide": false
+          },
+          "detail_after": {
+            "slug": "pcdlg-po-01",
+            "po_number": "PCDLG-C01",
+            "supplier": {
+              "slug": "pcdlg-supplier-01",
+              "code": "PCDLG-S-01",
+              "name": "PCDLG-Supplier 01",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "ORDERED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-01",
+              "name": "PCDLG-Gudang 01"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 2,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 2000,
+            "total_amount_idr": 2000,
+            "subtotal_amount": 2000,
+            "subtotal_amount_idr": 2000,
+            "supplier_payable_amount": 2000,
+            "supplier_payable_amount_idr": 2000,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 3,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 1,
+            "open_qty": 2,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 2
+            },
+            "item_quantities": {
+              "pcdlg-line-01": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 2
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-01": {
+                "room_qty": 2,
+                "allocations": {
+                  "9320011": 1
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-01",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000001",
+                  "sku": "PCDLG-ITEM-01",
+                  "name": "PCDLG-Item 01",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "100",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311012,
+                  "name": "PCS"
+                },
+                "item_unit_qty": 300,
+                "unit": {
+                  "id": 9311011,
+                  "name": "ROLL"
+                },
+                "unit_locked": false,
+                "ordered_qty": 3,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 1,
+                "open_qty": 2,
+                "manual_qty": 1,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 3000,
+                "line_total_idr": 3000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320011,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 200,
+                    "cancelled_qty": 100,
+                    "active_qty": 100
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 2
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 2000,
+                "amount_idr": 2000
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-01": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": null,
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
           }
         }
       ]
@@ -819,6 +1024,211 @@
             0
           ],
           "response": {
+            "slug": "pcdlg-po-02",
+            "po_number": "PCDLG-C02",
+            "supplier": {
+              "slug": "pcdlg-supplier-02",
+              "code": "PCDLG-S-02",
+              "name": "PCDLG-Supplier 02",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "CANCELLED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-02",
+              "name": "PCDLG-Gudang 02"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 2,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 0,
+            "total_amount_idr": 0,
+            "subtotal_amount": 0,
+            "subtotal_amount_idr": 0,
+            "supplier_payable_amount": 0,
+            "supplier_payable_amount_idr": 0,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": "po-cancel-dialog@test.local",
+            "cancelled_at": "<timestamp>",
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 2,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 2,
+            "open_qty": 0,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0
+            },
+            "item_quantities": {
+              "pcdlg-line-02": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 0
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-02": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320021": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-02",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000002",
+                  "sku": "PCDLG-ITEM-02",
+                  "name": "PCDLG-Item 02",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "100",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311022,
+                  "name": "PCS"
+                },
+                "item_unit_qty": 200,
+                "unit": {
+                  "id": 9311021,
+                  "name": "ROLL"
+                },
+                "unit_locked": false,
+                "ordered_qty": 2,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 2,
+                "open_qty": 0,
+                "manual_qty": 1,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 2000,
+                "line_total_idr": 2000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320021,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 100,
+                    "cancelled_qty": 100,
+                    "active_qty": 0
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "CANCELLED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-02": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "STATUS",
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
+          },
+          "detail_after": {
             "slug": "pcdlg-po-02",
             "po_number": "PCDLG-C02",
             "supplier": {
@@ -1786,6 +2196,211 @@
               "format": "GENERAL"
             },
             "viewer_can_decide": false
+          },
+          "detail_after": {
+            "slug": "pcdlg-po-03",
+            "po_number": "PCDLG-C03",
+            "supplier": {
+              "slug": "pcdlg-supplier-03",
+              "code": "PCDLG-S-03",
+              "name": "PCDLG-Supplier 03",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "ORDERED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-03",
+              "name": "PCDLG-Gudang 03"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 2,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 1000,
+            "total_amount_idr": 1000,
+            "subtotal_amount": 1000,
+            "subtotal_amount_idr": 1000,
+            "supplier_payable_amount": 1000,
+            "supplier_payable_amount_idr": 1000,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 2,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 1,
+            "open_qty": 1,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 1
+            },
+            "item_quantities": {
+              "pcdlg-line-03": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 1
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-03": {
+                "room_qty": 1,
+                "allocations": {
+                  "9320031": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-03",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000003",
+                  "sku": "PCDLG-ITEM-03",
+                  "name": "PCDLG-Item 03",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "100",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311032,
+                  "name": "PCS"
+                },
+                "item_unit_qty": 200,
+                "unit": {
+                  "id": 9311031,
+                  "name": "ROLL"
+                },
+                "unit_locked": false,
+                "ordered_qty": 2,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 1,
+                "open_qty": 1,
+                "manual_qty": 1,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 2000,
+                "line_total_idr": 2000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320031,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 100,
+                    "cancelled_qty": 100,
+                    "active_qty": 0
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 1
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 1000,
+                "amount_idr": 1000
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-03": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": null,
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
           }
         }
       ]
@@ -2298,6 +2913,211 @@
               "format": "GENERAL"
             },
             "viewer_can_decide": false
+          },
+          "detail_after": {
+            "slug": "pcdlg-po-04",
+            "po_number": "PCDLG-C04",
+            "supplier": {
+              "slug": "pcdlg-supplier-04",
+              "code": "PCDLG-S-04",
+              "name": "PCDLG-Supplier 04",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "ORDERED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-04",
+              "name": "PCDLG-Gudang 04"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 2,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 1000,
+            "total_amount_idr": 1000,
+            "subtotal_amount": 1000,
+            "subtotal_amount_idr": 1000,
+            "supplier_payable_amount": 1000,
+            "supplier_payable_amount_idr": 1000,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 3,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 2,
+            "open_qty": 1,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 1
+            },
+            "item_quantities": {
+              "pcdlg-line-04": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 1
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-04": {
+                "room_qty": 1,
+                "allocations": {
+                  "9320041": 1
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-04",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000004",
+                  "sku": "PCDLG-ITEM-04",
+                  "name": "PCDLG-Item 04",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "3"
+                },
+                "item_unit": {
+                  "id": 9311042,
+                  "name": "KG"
+                },
+                "item_unit_qty": 1,
+                "unit": {
+                  "id": 9311041,
+                  "name": "ROLL"
+                },
+                "unit_locked": false,
+                "ordered_qty": 3,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 2,
+                "open_qty": 1,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 3000,
+                "line_total_idr": 3000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320041,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 1,
+                    "cancelled_qty": 0.67,
+                    "active_qty": 0.33
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 1
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 1000,
+                "amount_idr": 1000
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-04": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": null,
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
           }
         },
         {
@@ -2559,6 +3379,225 @@
             0
           ],
           "response": {
+            "slug": "pcdlg-po-04",
+            "po_number": "PCDLG-C04",
+            "supplier": {
+              "slug": "pcdlg-supplier-04",
+              "code": "PCDLG-S-04",
+              "name": "PCDLG-Supplier 04",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "CANCELLED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-04",
+              "name": "PCDLG-Gudang 04"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 3,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 0,
+            "total_amount_idr": 0,
+            "subtotal_amount": 0,
+            "subtotal_amount_idr": 0,
+            "supplier_payable_amount": 0,
+            "supplier_payable_amount_idr": 0,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": "po-cancel-dialog@test.local",
+            "cancelled_at": "<timestamp>",
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 3,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 3,
+            "open_qty": 0,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0
+            },
+            "item_quantities": {
+              "pcdlg-line-04": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 0
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-04": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320041": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-04",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000004",
+                  "sku": "PCDLG-ITEM-04",
+                  "name": "PCDLG-Item 04",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "3"
+                },
+                "item_unit": {
+                  "id": 9311042,
+                  "name": "KG"
+                },
+                "item_unit_qty": 1,
+                "unit": {
+                  "id": 9311041,
+                  "name": "ROLL"
+                },
+                "unit_locked": false,
+                "ordered_qty": 3,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 3,
+                "open_qty": 0,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 3000,
+                "line_total_idr": 3000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320041,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 1,
+                    "cancelled_qty": 1,
+                    "active_qty": 0
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              },
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 2,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 3,
+                  "status": "CANCELLED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-04": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "STATUS",
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
+          },
+          "detail_after": {
             "slug": "pcdlg-po-04",
             "po_number": "PCDLG-C04",
             "supplier": {
@@ -3288,6 +4327,211 @@
               "format": "GENERAL"
             },
             "viewer_can_decide": false
+          },
+          "detail_after": {
+            "slug": "pcdlg-po-05",
+            "po_number": "PCDLG-C05",
+            "supplier": {
+              "slug": "pcdlg-supplier-05",
+              "code": "PCDLG-S-05",
+              "name": "PCDLG-Supplier 05",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "ORDERED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-05",
+              "name": "PCDLG-Gudang 05"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 2,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 2000,
+            "total_amount_idr": 2000,
+            "subtotal_amount": 2000,
+            "subtotal_amount_idr": 2000,
+            "supplier_payable_amount": 2000,
+            "supplier_payable_amount_idr": 2000,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 3,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 1,
+            "open_qty": 2,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 2
+            },
+            "item_quantities": {
+              "pcdlg-line-05": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 2
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-05": {
+                "room_qty": 2,
+                "allocations": {
+                  "9320051": 2
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-05",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000005",
+                  "sku": "PCDLG-ITEM-05",
+                  "name": "PCDLG-Item 05",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "300"
+                },
+                "item_unit": {
+                  "id": 9311052,
+                  "name": "KG"
+                },
+                "item_unit_qty": 0.01,
+                "unit": {
+                  "id": 9311051,
+                  "name": "UNIT"
+                },
+                "unit_locked": false,
+                "ordered_qty": 3,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 1,
+                "open_qty": 2,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 3000,
+                "line_total_idr": 3000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320051,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.01,
+                    "cancelled_qty": 0,
+                    "active_qty": 0.01
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 2
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 2000,
+                "amount_idr": 2000
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-05": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": null,
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
           }
         },
         {
@@ -3549,6 +4793,225 @@
             0
           ],
           "response": {
+            "slug": "pcdlg-po-05",
+            "po_number": "PCDLG-C05",
+            "supplier": {
+              "slug": "pcdlg-supplier-05",
+              "code": "PCDLG-S-05",
+              "name": "PCDLG-Supplier 05",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "CANCELLED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-05",
+              "name": "PCDLG-Gudang 05"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 3,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 0,
+            "total_amount_idr": 0,
+            "subtotal_amount": 0,
+            "subtotal_amount_idr": 0,
+            "supplier_payable_amount": 0,
+            "supplier_payable_amount_idr": 0,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": "po-cancel-dialog@test.local",
+            "cancelled_at": "<timestamp>",
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 3,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 3,
+            "open_qty": 0,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0
+            },
+            "item_quantities": {
+              "pcdlg-line-05": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 0
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-05": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320051": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-05",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000005",
+                  "sku": "PCDLG-ITEM-05",
+                  "name": "PCDLG-Item 05",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "300"
+                },
+                "item_unit": {
+                  "id": 9311052,
+                  "name": "KG"
+                },
+                "item_unit_qty": 0.01,
+                "unit": {
+                  "id": 9311051,
+                  "name": "UNIT"
+                },
+                "unit_locked": false,
+                "ordered_qty": 3,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 3,
+                "open_qty": 0,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 3000,
+                "line_total_idr": 3000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320051,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.01,
+                    "cancelled_qty": 0.01,
+                    "active_qty": 0
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              },
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 2,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 3,
+                  "status": "CANCELLED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-05": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "STATUS",
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
+          },
+          "detail_after": {
             "slug": "pcdlg-po-05",
             "po_number": "PCDLG-C05",
             "supplier": {
@@ -4278,6 +5741,211 @@
               "format": "GENERAL"
             },
             "viewer_can_decide": false
+          },
+          "detail_after": {
+            "slug": "pcdlg-po-06",
+            "po_number": "PCDLG-C06",
+            "supplier": {
+              "slug": "pcdlg-supplier-06",
+              "code": "PCDLG-S-06",
+              "name": "PCDLG-Supplier 06",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "ORDERED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-06",
+              "name": "PCDLG-Gudang 06"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 2,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 10,
+            "total_amount_idr": 10,
+            "subtotal_amount": 10,
+            "subtotal_amount_idr": 10,
+            "supplier_payable_amount": 10,
+            "supplier_payable_amount_idr": 10,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 3,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 2.99,
+            "open_qty": 0.01,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0.01
+            },
+            "item_quantities": {
+              "pcdlg-line-06": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 0.01
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-06": {
+                "room_qty": 0.01,
+                "allocations": {
+                  "9320061": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-06",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000006",
+                  "sku": "PCDLG-ITEM-06",
+                  "name": "PCDLG-Item 06",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "3"
+                },
+                "item_unit": {
+                  "id": 9311062,
+                  "name": "KG"
+                },
+                "item_unit_qty": 1,
+                "unit": {
+                  "id": 9311061,
+                  "name": "ROLL"
+                },
+                "unit_locked": false,
+                "ordered_qty": 3,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 2.99,
+                "open_qty": 0.01,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 3000,
+                "line_total_idr": 3000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320061,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 1,
+                    "cancelled_qty": 1,
+                    "active_qty": 0
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0.01
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 10,
+                "amount_idr": 10
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-06": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": null,
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
           }
         },
         {
@@ -4539,6 +6207,225 @@
             0
           ],
           "response": {
+            "slug": "pcdlg-po-06",
+            "po_number": "PCDLG-C06",
+            "supplier": {
+              "slug": "pcdlg-supplier-06",
+              "code": "PCDLG-S-06",
+              "name": "PCDLG-Supplier 06",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "CANCELLED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-06",
+              "name": "PCDLG-Gudang 06"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 3,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 0,
+            "total_amount_idr": 0,
+            "subtotal_amount": 0,
+            "subtotal_amount_idr": 0,
+            "supplier_payable_amount": 0,
+            "supplier_payable_amount_idr": 0,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": "po-cancel-dialog@test.local",
+            "cancelled_at": "<timestamp>",
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 3,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 3,
+            "open_qty": 0,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0
+            },
+            "item_quantities": {
+              "pcdlg-line-06": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 0
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-06": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320061": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-06",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000006",
+                  "sku": "PCDLG-ITEM-06",
+                  "name": "PCDLG-Item 06",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "3"
+                },
+                "item_unit": {
+                  "id": 9311062,
+                  "name": "KG"
+                },
+                "item_unit_qty": 1,
+                "unit": {
+                  "id": 9311061,
+                  "name": "ROLL"
+                },
+                "unit_locked": false,
+                "ordered_qty": 3,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 3,
+                "open_qty": 0,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 3000,
+                "line_total_idr": 3000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320061,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 1,
+                    "cancelled_qty": 1,
+                    "active_qty": 0
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              },
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 2,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 3,
+                  "status": "CANCELLED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-06": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "STATUS",
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
+          },
+          "detail_after": {
             "slug": "pcdlg-po-06",
             "po_number": "PCDLG-C06",
             "supplier": {
@@ -5335,6 +7222,231 @@
               "format": "GENERAL"
             },
             "viewer_can_decide": false
+          },
+          "detail_after": {
+            "slug": "pcdlg-po-07",
+            "po_number": "PCDLG-C07",
+            "supplier": {
+              "slug": "pcdlg-supplier-07",
+              "code": "PCDLG-S-07",
+              "name": "PCDLG-Supplier 07",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "CANCELLED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-07",
+              "name": "PCDLG-Gudang 07"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 2,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 0,
+            "total_amount_idr": 0,
+            "subtotal_amount": 0,
+            "subtotal_amount_idr": 0,
+            "supplier_payable_amount": 0,
+            "supplier_payable_amount_idr": 0,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": "po-cancel-dialog@test.local",
+            "cancelled_at": "<timestamp>",
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 0.02,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 0.02,
+            "open_qty": 0,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0
+            },
+            "item_quantities": {
+              "pcdlg-line-07": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 0
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-07": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320071": 0,
+                  "9320072": 0,
+                  "9320073": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-07",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000007",
+                  "sku": "PCDLG-ITEM-07",
+                  "name": "PCDLG-Item 07",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "3",
+                  "d": "2"
+                },
+                "item_unit": {
+                  "id": 9311072,
+                  "name": "KG"
+                },
+                "item_unit_qty": 0.03,
+                "unit": {
+                  "id": 9311071,
+                  "name": "UNIT"
+                },
+                "unit_locked": false,
+                "ordered_qty": 0.02,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 0.02,
+                "open_qty": 0,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 20,
+                "line_total_idr": 20,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320071,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.01,
+                    "cancelled_qty": 0.01,
+                    "active_qty": 0
+                  },
+                  {
+                    "work_order_id": 9320072,
+                    "month": 2,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.01,
+                    "cancelled_qty": 0.01,
+                    "active_qty": 0
+                  },
+                  {
+                    "work_order_id": 9320073,
+                    "month": 3,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.01,
+                    "cancelled_qty": 0.01,
+                    "active_qty": 0
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "CANCELLED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-07": {
+                "manual_reason": null,
+                "wo_open_qty": 3000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "STATUS",
+            "po_date_rule": {
+              "kind": "UP_TO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
           }
         }
       ]
@@ -5744,6 +7856,283 @@
             0.09
           ],
           "response": {
+            "slug": "pcdlg-po-08",
+            "po_number": "PCDLG-C08",
+            "supplier": {
+              "slug": "pcdlg-supplier-08",
+              "code": "PCDLG-S-08",
+              "name": "PCDLG-Supplier 08",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "RECEIVED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-08",
+              "name": "PCDLG-Gudang 08"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 3,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 10,
+            "total_amount_idr": 10,
+            "subtotal_amount": 10,
+            "subtotal_amount_idr": 10,
+            "supplier_payable_amount": 10,
+            "supplier_payable_amount_idr": 10,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 0.02,
+            "net_received_qty": 0.01,
+            "missing_qty": 0,
+            "cancelled_qty": 0.01,
+            "open_qty": 0,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0.01,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0
+            },
+            "item_quantities": {
+              "pcdlg-line-08": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0.01,
+                "open_qty": 0
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-08": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320081": 0,
+                  "9320082": 0,
+                  "9320083": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-08",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000008",
+                  "sku": "PCDLG-ITEM-08",
+                  "name": "PCDLG-Item 08",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "10",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311082,
+                  "name": "KG"
+                },
+                "item_unit_qty": 0.2,
+                "unit": {
+                  "id": 9311081,
+                  "name": "UNIT"
+                },
+                "unit_locked": true,
+                "ordered_qty": 0.02,
+                "net_received_qty": 0.01,
+                "missing_qty": 0,
+                "cancelled_qty": 0.01,
+                "open_qty": 0,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 20,
+                "line_total_idr": 20,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320081,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.03,
+                    "cancelled_qty": 0.03,
+                    "active_qty": 0
+                  },
+                  {
+                    "work_order_id": 9320082,
+                    "month": 2,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.08,
+                    "cancelled_qty": 0,
+                    "active_qty": 0.08
+                  },
+                  {
+                    "work_order_id": 9320083,
+                    "month": 3,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.09,
+                    "cancelled_qty": 0,
+                    "active_qty": 0.09
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0.01,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0
+                }
+              }
+            ],
+            "receipts": [
+              {
+                "slug": "<slug>",
+                "receipt_number": "<receipt_number>",
+                "type": "RECEIPT",
+                "warehouse": {
+                  "slug": "<slug>",
+                  "name": "<name>"
+                },
+                "receipt_date": "<timestamp>",
+                "original_receipt_slug": null,
+                "created_by": "po-item-qc-fixture@test.local",
+                "created_at": "<timestamp>",
+                "qc_incoming": null,
+                "items": [
+                  {
+                    "slug": "<slug>",
+                    "po_item_slug": "pcdlg-line-08",
+                    "item": {
+                      "id": "c0de1000-0000-4000-8000-000000000008",
+                      "sku": "PCDLG-ITEM-08",
+                      "name": "PCDLG-Item 08",
+                      "type": "RM"
+                    },
+                    "item_unit_ratio": {
+                      "n": "10",
+                      "d": "1"
+                    },
+                    "item_unit": {
+                      "id": 9311082,
+                      "name": "KG"
+                    },
+                    "item_unit_qty": 0.1,
+                    "unit": {
+                      "id": 9311081,
+                      "name": "UNIT"
+                    },
+                    "type": "RECEIPT",
+                    "qty": 0.01,
+                    "missing_qty": 0,
+                    "over_receipt_reason": null,
+                    "reversal_reason": null,
+                    "reversal_of_item_slug": null,
+                    "reversed_by_item_slug": null,
+                    "is_reversible": true,
+                    "created_by": "po-item-qc-fixture@test.local",
+                    "created_at": "<timestamp>",
+                    "qc_lot": null,
+                    "count_adjustment_qty": 0
+                  }
+                ]
+              }
+            ],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 2,
+                  "status": "PARTIALLY_RECEIVED"
+                },
+                "after": {
+                  "version": 3,
+                  "status": "RECEIVED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 10,
+                "amount_idr": 10
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-08": {
+                "manual_reason": null,
+                "wo_open_qty": 3000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "STATUS",
+            "po_date_rule": {
+              "kind": "UP_TO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
+          },
+          "detail_after": {
             "slug": "pcdlg-po-08",
             "po_number": "PCDLG-C08",
             "supplier": {
@@ -6703,6 +9092,283 @@
               "format": "GENERAL"
             },
             "viewer_can_decide": false
+          },
+          "detail_after": {
+            "slug": "pcdlg-po-09",
+            "po_number": "PCDLG-C09",
+            "supplier": {
+              "slug": "pcdlg-supplier-09",
+              "code": "PCDLG-S-09",
+              "name": "PCDLG-Supplier 09",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "RECEIVED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-09",
+              "name": "PCDLG-Gudang 09"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 3,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 10,
+            "total_amount_idr": 10,
+            "subtotal_amount": 10,
+            "subtotal_amount_idr": 10,
+            "supplier_payable_amount": 10,
+            "supplier_payable_amount_idr": 10,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 0.02,
+            "net_received_qty": 0.01,
+            "missing_qty": 0,
+            "cancelled_qty": 0.01,
+            "open_qty": 0,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0.01,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0
+            },
+            "item_quantities": {
+              "pcdlg-line-09": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0.01,
+                "open_qty": 0
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-09": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320091": 0,
+                  "9320092": 0,
+                  "9320093": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-09",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000009",
+                  "sku": "PCDLG-ITEM-09",
+                  "name": "PCDLG-Item 09",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "6",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311092,
+                  "name": "KG"
+                },
+                "item_unit_qty": 0.12,
+                "unit": {
+                  "id": 9311091,
+                  "name": "UNIT"
+                },
+                "unit_locked": true,
+                "ordered_qty": 0.02,
+                "net_received_qty": 0.01,
+                "missing_qty": 0,
+                "cancelled_qty": 0.01,
+                "open_qty": 0,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 20,
+                "line_total_idr": 20,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320091,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.02,
+                    "cancelled_qty": 0.02,
+                    "active_qty": 0
+                  },
+                  {
+                    "work_order_id": 9320092,
+                    "month": 2,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.05,
+                    "cancelled_qty": 0,
+                    "active_qty": 0.05
+                  },
+                  {
+                    "work_order_id": 9320093,
+                    "month": 3,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.05,
+                    "cancelled_qty": 0,
+                    "active_qty": 0.05
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0.01,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0
+                }
+              }
+            ],
+            "receipts": [
+              {
+                "slug": "<slug>",
+                "receipt_number": "<receipt_number>",
+                "type": "RECEIPT",
+                "warehouse": {
+                  "slug": "<slug>",
+                  "name": "<name>"
+                },
+                "receipt_date": "<timestamp>",
+                "original_receipt_slug": null,
+                "created_by": "po-item-qc-fixture@test.local",
+                "created_at": "<timestamp>",
+                "qc_incoming": null,
+                "items": [
+                  {
+                    "slug": "<slug>",
+                    "po_item_slug": "pcdlg-line-09",
+                    "item": {
+                      "id": "c0de1000-0000-4000-8000-000000000009",
+                      "sku": "PCDLG-ITEM-09",
+                      "name": "PCDLG-Item 09",
+                      "type": "RM"
+                    },
+                    "item_unit_ratio": {
+                      "n": "6",
+                      "d": "1"
+                    },
+                    "item_unit": {
+                      "id": 9311092,
+                      "name": "KG"
+                    },
+                    "item_unit_qty": 0.06,
+                    "unit": {
+                      "id": 9311091,
+                      "name": "UNIT"
+                    },
+                    "type": "RECEIPT",
+                    "qty": 0.01,
+                    "missing_qty": 0,
+                    "over_receipt_reason": null,
+                    "reversal_reason": null,
+                    "reversal_of_item_slug": null,
+                    "reversed_by_item_slug": null,
+                    "is_reversible": true,
+                    "created_by": "po-item-qc-fixture@test.local",
+                    "created_at": "<timestamp>",
+                    "qc_lot": null,
+                    "count_adjustment_qty": 0
+                  }
+                ]
+              }
+            ],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 2,
+                  "status": "PARTIALLY_RECEIVED"
+                },
+                "after": {
+                  "version": 3,
+                  "status": "RECEIVED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 10,
+                "amount_idr": 10
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-09": {
+                "manual_reason": null,
+                "wo_open_qty": 3000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "STATUS",
+            "po_date_rule": {
+              "kind": "UP_TO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
           }
         }
       ]
@@ -7135,6 +9801,293 @@
             0.04
           ],
           "response": {
+            "slug": "pcdlg-po-10",
+            "po_number": "PCDLG-C10",
+            "supplier": {
+              "slug": "pcdlg-supplier-10",
+              "code": "PCDLG-S-10",
+              "name": "PCDLG-Supplier 10",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "RECEIVED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-10",
+              "name": "PCDLG-Gudang 10"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 3,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 10,
+            "total_amount_idr": 10,
+            "subtotal_amount": 10,
+            "subtotal_amount_idr": 10,
+            "supplier_payable_amount": 10,
+            "supplier_payable_amount_idr": 10,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 0.02,
+            "net_received_qty": 0.01,
+            "missing_qty": 0,
+            "cancelled_qty": 0.01,
+            "open_qty": 0,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0.01,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0
+            },
+            "item_quantities": {
+              "pcdlg-line-10": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0.01,
+                "open_qty": 0
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-10": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320101": 0,
+                  "9320102": 0,
+                  "9320103": 0,
+                  "9320104": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-10",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000010",
+                  "sku": "PCDLG-ITEM-10",
+                  "name": "PCDLG-Item 10",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "5",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311102,
+                  "name": "KG"
+                },
+                "item_unit_qty": 0.1,
+                "unit": {
+                  "id": 9311101,
+                  "name": "UNIT"
+                },
+                "unit_locked": true,
+                "ordered_qty": 0.02,
+                "net_received_qty": 0.01,
+                "missing_qty": 0,
+                "cancelled_qty": 0.01,
+                "open_qty": 0,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 20,
+                "line_total_idr": 20,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320101,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.01,
+                    "cancelled_qty": 0.01,
+                    "active_qty": 0
+                  },
+                  {
+                    "work_order_id": 9320102,
+                    "month": 2,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.01,
+                    "cancelled_qty": 0.01,
+                    "active_qty": 0
+                  },
+                  {
+                    "work_order_id": 9320103,
+                    "month": 3,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.04,
+                    "cancelled_qty": 0,
+                    "active_qty": 0.04
+                  },
+                  {
+                    "work_order_id": 9320104,
+                    "month": 4,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.04,
+                    "cancelled_qty": 0,
+                    "active_qty": 0.04
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0.01,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0
+                }
+              }
+            ],
+            "receipts": [
+              {
+                "slug": "<slug>",
+                "receipt_number": "<receipt_number>",
+                "type": "RECEIPT",
+                "warehouse": {
+                  "slug": "<slug>",
+                  "name": "<name>"
+                },
+                "receipt_date": "<timestamp>",
+                "original_receipt_slug": null,
+                "created_by": "po-item-qc-fixture@test.local",
+                "created_at": "<timestamp>",
+                "qc_incoming": null,
+                "items": [
+                  {
+                    "slug": "<slug>",
+                    "po_item_slug": "pcdlg-line-10",
+                    "item": {
+                      "id": "c0de1000-0000-4000-8000-000000000010",
+                      "sku": "PCDLG-ITEM-10",
+                      "name": "PCDLG-Item 10",
+                      "type": "RM"
+                    },
+                    "item_unit_ratio": {
+                      "n": "5",
+                      "d": "1"
+                    },
+                    "item_unit": {
+                      "id": 9311102,
+                      "name": "KG"
+                    },
+                    "item_unit_qty": 0.05,
+                    "unit": {
+                      "id": 9311101,
+                      "name": "UNIT"
+                    },
+                    "type": "RECEIPT",
+                    "qty": 0.01,
+                    "missing_qty": 0,
+                    "over_receipt_reason": null,
+                    "reversal_reason": null,
+                    "reversal_of_item_slug": null,
+                    "reversed_by_item_slug": null,
+                    "is_reversible": true,
+                    "created_by": "po-item-qc-fixture@test.local",
+                    "created_at": "<timestamp>",
+                    "qc_lot": null,
+                    "count_adjustment_qty": 0
+                  }
+                ]
+              }
+            ],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 2,
+                  "status": "PARTIALLY_RECEIVED"
+                },
+                "after": {
+                  "version": 3,
+                  "status": "RECEIVED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 10,
+                "amount_idr": 10
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-10": {
+                "manual_reason": null,
+                "wo_open_qty": 4000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "STATUS",
+            "po_date_rule": {
+              "kind": "UP_TO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
+          },
+          "detail_after": {
             "slug": "pcdlg-po-10",
             "po_number": "PCDLG-C10",
             "supplier": {
@@ -8199,6 +11152,211 @@
               "format": "GENERAL"
             },
             "viewer_can_decide": false
+          },
+          "detail_after": {
+            "slug": "pcdlg-po-11",
+            "po_number": "PCDLG-C11",
+            "supplier": {
+              "slug": "pcdlg-supplier-11",
+              "code": "PCDLG-S-11",
+              "name": "PCDLG-Supplier 11",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "ORDERED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-11",
+              "name": "PCDLG-Gudang 11"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 2,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 60000,
+            "total_amount_idr": 60000,
+            "subtotal_amount": 60000,
+            "subtotal_amount_idr": 60000,
+            "supplier_payable_amount": 60000,
+            "supplier_payable_amount_idr": 60000,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 100,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 40,
+            "open_qty": 60,
+            "qc": {
+              "active_incoming_qty": 60,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 60
+            },
+            "item_quantities": {
+              "pcdlg-line-11": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 60
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-11": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320111": 60
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-11",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000011",
+                  "sku": "PCDLG-ITEM-11",
+                  "name": "PCDLG-Item 11",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311112,
+                  "name": "PCS"
+                },
+                "item_unit_qty": 100,
+                "unit": {
+                  "id": 9311111,
+                  "name": "PCS"
+                },
+                "unit_locked": false,
+                "ordered_qty": 100,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 40,
+                "open_qty": 60,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 100000,
+                "line_total_idr": 100000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320111,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 100,
+                    "cancelled_qty": 40,
+                    "active_qty": 60
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 60,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 60
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 60000,
+                "amount_idr": 60000
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-11": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "HAS_QC_INCOMING",
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
           }
         }
       ]
@@ -8508,6 +11666,211 @@
             0
           ],
           "response": {
+            "slug": "pcdlg-po-12",
+            "po_number": "PCDLG-C12",
+            "supplier": {
+              "slug": "pcdlg-supplier-12",
+              "code": "PCDLG-S-12",
+              "name": "PCDLG-Supplier 12",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "ORDERED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-12",
+              "name": "PCDLG-Gudang 12"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 2,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 100,
+            "total_amount_idr": 100,
+            "subtotal_amount": 100,
+            "subtotal_amount_idr": 100,
+            "supplier_payable_amount": 100,
+            "supplier_payable_amount_idr": 100,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 0.4,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 0.3,
+            "open_qty": 0.1,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 0,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 0,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0.1
+            },
+            "item_quantities": {
+              "pcdlg-line-12": {
+                "shipped_qty": 0,
+                "in_qc_qty": 0,
+                "received_qty": 0,
+                "open_qty": 0.1
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-12": {
+                "room_qty": 0.1,
+                "allocations": {
+                  "9320121": 0
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-12",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000012",
+                  "sku": "PCDLG-ITEM-12",
+                  "name": "PCDLG-Item 12",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311122,
+                  "name": "KG"
+                },
+                "item_unit_qty": 0.4,
+                "unit": {
+                  "id": 9311121,
+                  "name": "KG"
+                },
+                "unit_locked": false,
+                "ordered_qty": 0.4,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 0.3,
+                "open_qty": 0.1,
+                "manual_qty": 0.3,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 400,
+                "line_total_idr": 400,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320121,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 0.1,
+                    "cancelled_qty": 0.1,
+                    "active_qty": 0
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 0,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 0,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0.1
+                }
+              }
+            ],
+            "receipts": [],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 1,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 2,
+                  "status": "ORDERED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 100,
+                "amount_idr": 100
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-12": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": null,
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
+          },
+          "detail_after": {
             "slug": "pcdlg-po-12",
             "po_number": "PCDLG-C12",
             "supplier": {
@@ -9664,6 +13027,269 @@
               "format": "GENERAL"
             },
             "viewer_can_decide": false
+          },
+          "detail_after": {
+            "slug": "pcdlg-po-13",
+            "po_number": "PCDLG-C13",
+            "supplier": {
+              "slug": "pcdlg-supplier-13",
+              "code": "PCDLG-S-13",
+              "name": "PCDLG-Supplier 13",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "ORDERED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-13",
+              "name": "PCDLG-Gudang 13"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 3,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 60000,
+            "total_amount_idr": 60000,
+            "subtotal_amount": 60000,
+            "subtotal_amount_idr": 60000,
+            "supplier_payable_amount": 60000,
+            "supplier_payable_amount_idr": 60000,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 100,
+            "net_received_qty": 0,
+            "missing_qty": 0,
+            "cancelled_qty": 40,
+            "open_qty": 60,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 30,
+              "count_adjustment_qty": 0,
+              "in_qc_qty": 30,
+              "supplier_received_qty": 0,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 60
+            },
+            "item_quantities": {
+              "pcdlg-line-13": {
+                "shipped_qty": 30,
+                "in_qc_qty": 30,
+                "received_qty": 0,
+                "open_qty": 60
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-13": {
+                "room_qty": 30,
+                "allocations": {
+                  "9320131": 60
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-13",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000013",
+                  "sku": "PCDLG-ITEM-13",
+                  "name": "PCDLG-Item 13",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311132,
+                  "name": "PCS"
+                },
+                "item_unit_qty": 100,
+                "unit": {
+                  "id": 9311131,
+                  "name": "PCS"
+                },
+                "unit_locked": true,
+                "ordered_qty": 100,
+                "net_received_qty": 0,
+                "missing_qty": 0,
+                "cancelled_qty": 40,
+                "open_qty": 60,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 100000,
+                "line_total_idr": 100000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320131,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 100,
+                    "cancelled_qty": 40,
+                    "active_qty": 60
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 30,
+                  "count_adjustment_qty": 0,
+                  "in_qc_qty": 30,
+                  "supplier_received_qty": 0,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 60
+                }
+              }
+            ],
+            "receipts": [
+              {
+                "slug": "<slug>",
+                "receipt_number": "<receipt_number>",
+                "type": "RECEIPT",
+                "warehouse": {
+                  "slug": "<slug>",
+                  "name": "<name>"
+                },
+                "receipt_date": "<timestamp>",
+                "original_receipt_slug": null,
+                "created_by": "qc-system@test.local",
+                "created_at": "<timestamp>",
+                "qc_incoming": {
+                  "slug": "<slug>",
+                  "incoming_number": "<incoming_number>"
+                },
+                "items": [
+                  {
+                    "slug": "<slug>",
+                    "po_item_slug": "pcdlg-line-13",
+                    "item": {
+                      "id": "c0de1000-0000-4000-8000-000000000013",
+                      "sku": "PCDLG-ITEM-13",
+                      "name": "PCDLG-Item 13",
+                      "type": "RM"
+                    },
+                    "item_unit_ratio": {
+                      "n": "1",
+                      "d": "1"
+                    },
+                    "item_unit": {
+                      "id": 9311132,
+                      "name": "PCS"
+                    },
+                    "item_unit_qty": 30,
+                    "unit": {
+                      "id": 9311131,
+                      "name": "PCS"
+                    },
+                    "type": "RECEIPT",
+                    "qty": 30,
+                    "missing_qty": 0,
+                    "over_receipt_reason": null,
+                    "reversal_reason": null,
+                    "reversal_of_item_slug": null,
+                    "reversed_by_item_slug": null,
+                    "is_reversible": false,
+                    "created_by": "qc-system@test.local",
+                    "created_at": "<timestamp>",
+                    "qc_lot": {
+                      "slug": "<slug>",
+                      "lot_code": "<lot_code>"
+                    },
+                    "count_adjustment_qty": 0
+                  }
+                ]
+              }
+            ],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 2,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 3,
+                  "status": "ORDERED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 60000,
+                "amount_idr": 60000
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-13": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "HAS_RECEIPT",
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
           }
         },
         {
@@ -9984,6 +13610,283 @@
             30
           ],
           "response": {
+            "slug": "pcdlg-po-13",
+            "po_number": "PCDLG-C13",
+            "supplier": {
+              "slug": "pcdlg-supplier-13",
+              "code": "PCDLG-S-13",
+              "name": "PCDLG-Supplier 13",
+              "currency": "IDR"
+            },
+            "category": "LOCAL",
+            "source": "MANUAL",
+            "status": "RECEIVED",
+            "destination_warehouse": {
+              "slug": "pcdlg-wh-13",
+              "name": "PCDLG-Gudang 13"
+            },
+            "currency": "IDR",
+            "exchange_rate": 1,
+            "exchange_rate_date": null,
+            "exchange_rate_history_id": null,
+            "rate_locked": true,
+            "version": 5,
+            "po_date": "<timestamp>",
+            "expected_delivery_date": null,
+            "notes": null,
+            "total_amount": 30000,
+            "total_amount_idr": 30000,
+            "subtotal_amount": 30000,
+            "subtotal_amount_idr": 30000,
+            "supplier_payable_amount": 30000,
+            "supplier_payable_amount_idr": 30000,
+            "payment_status": "UNPAID",
+            "ordered_by": "po-cancel-dialog-seed@test.local",
+            "ordered_at": "<timestamp>",
+            "cancelled_by": null,
+            "cancelled_at": null,
+            "created_by": "po-cancel-dialog-seed@test.local",
+            "updated_by": "po-cancel-dialog@test.local",
+            "created_at": "<timestamp>",
+            "updated_at": "<timestamp>",
+            "item_count": 1,
+            "ordered_qty": 100,
+            "net_received_qty": 30,
+            "missing_qty": 0,
+            "cancelled_qty": 70,
+            "open_qty": 0,
+            "qc": {
+              "active_incoming_qty": 0,
+              "received_qc_qty": 30,
+              "count_adjustment_qty": 30,
+              "in_qc_qty": 30,
+              "supplier_received_qty": 30,
+              "legacy_settled_missing_qty": 0,
+              "supplier_open_qty": 0
+            },
+            "item_quantities": {
+              "pcdlg-line-13": {
+                "shipped_qty": 30,
+                "in_qc_qty": 30,
+                "received_qty": 30,
+                "open_qty": 0
+              }
+            },
+            "cancel_capacity": {
+              "pcdlg-line-13": {
+                "room_qty": 0,
+                "allocations": {
+                  "9320131": 30
+                }
+              }
+            },
+            "reject_followups": [],
+            "items": [
+              {
+                "slug": "pcdlg-line-13",
+                "item": {
+                  "id": "c0de1000-0000-4000-8000-000000000013",
+                  "sku": "PCDLG-ITEM-13",
+                  "name": "PCDLG-Item 13",
+                  "type": "RM"
+                },
+                "item_unit_ratio": {
+                  "n": "1",
+                  "d": "1"
+                },
+                "item_unit": {
+                  "id": 9311132,
+                  "name": "PCS"
+                },
+                "item_unit_qty": 100,
+                "unit": {
+                  "id": 9311131,
+                  "name": "PCS"
+                },
+                "unit_locked": true,
+                "ordered_qty": 100,
+                "net_received_qty": 30,
+                "missing_qty": 0,
+                "cancelled_qty": 70,
+                "open_qty": 0,
+                "manual_qty": 0,
+                "unit_price": 1000,
+                "unit_price_idr": 1000,
+                "line_total": 100000,
+                "line_total_idr": 100000,
+                "expected_delivery_date": null,
+                "estimated_arrival_date": "<timestamp>",
+                "notes": null,
+                "override_reason": null,
+                "allocations": [
+                  {
+                    "work_order_id": 9320131,
+                    "month": 1,
+                    "year": 2026,
+                    "approved_qty": 1000,
+                    "allocated_qty": 100,
+                    "cancelled_qty": 70,
+                    "active_qty": 30
+                  }
+                ],
+                "qc": {
+                  "active_incoming_qty": 0,
+                  "received_qc_qty": 30,
+                  "count_adjustment_qty": 30,
+                  "in_qc_qty": 30,
+                  "supplier_received_qty": 30,
+                  "legacy_settled_missing_qty": 0,
+                  "supplier_open_qty": 0
+                }
+              }
+            ],
+            "receipts": [
+              {
+                "slug": "<slug>",
+                "receipt_number": "<receipt_number>",
+                "type": "RECEIPT",
+                "warehouse": {
+                  "slug": "<slug>",
+                  "name": "<name>"
+                },
+                "receipt_date": "<timestamp>",
+                "original_receipt_slug": null,
+                "created_by": "qc-system@test.local",
+                "created_at": "<timestamp>",
+                "qc_incoming": {
+                  "slug": "<slug>",
+                  "incoming_number": "<incoming_number>"
+                },
+                "items": [
+                  {
+                    "slug": "<slug>",
+                    "po_item_slug": "pcdlg-line-13",
+                    "item": {
+                      "id": "c0de1000-0000-4000-8000-000000000013",
+                      "sku": "PCDLG-ITEM-13",
+                      "name": "PCDLG-Item 13",
+                      "type": "RM"
+                    },
+                    "item_unit_ratio": {
+                      "n": "1",
+                      "d": "1"
+                    },
+                    "item_unit": {
+                      "id": 9311132,
+                      "name": "PCS"
+                    },
+                    "item_unit_qty": 30,
+                    "unit": {
+                      "id": 9311131,
+                      "name": "PCS"
+                    },
+                    "type": "RECEIPT",
+                    "qty": 30,
+                    "missing_qty": 0,
+                    "over_receipt_reason": null,
+                    "reversal_reason": null,
+                    "reversal_of_item_slug": null,
+                    "reversed_by_item_slug": null,
+                    "is_reversible": false,
+                    "created_by": "qc-system@test.local",
+                    "created_at": "<timestamp>",
+                    "qc_lot": {
+                      "slug": "<slug>",
+                      "lot_code": "<lot_code>"
+                    },
+                    "count_adjustment_qty": 30
+                  }
+                ]
+              }
+            ],
+            "timeline": [
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 2,
+                  "status": "ORDERED"
+                },
+                "after": {
+                  "version": 3,
+                  "status": "ORDERED"
+                }
+              },
+              {
+                "type": "REMAINDER_CANCELLED",
+                "reason": "Supplier tidak bisa kirim sisa",
+                "actor": "po-cancel-dialog@test.local",
+                "created_at": "<timestamp>",
+                "before": {
+                  "version": 4,
+                  "status": "PARTIALLY_RECEIVED"
+                },
+                "after": {
+                  "version": 5,
+                  "status": "RECEIVED"
+                }
+              }
+            ],
+            "timeline_legacy_skipped": false,
+            "charges": [],
+            "charge_breakdown": {
+              "third_party": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "landed_cost": {
+                "amount": 30000,
+                "amount_idr": 30000
+              },
+              "input_vat": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "prepaid_tax": {
+                "amount": 0,
+                "amount_idr": 0
+              },
+              "period_expense": {
+                "amount": 0,
+                "amount_idr": 0
+              }
+            },
+            "payment_terms": [],
+            "payments": [],
+            "payment_summary": {
+              "total_amount": 0,
+              "paid_amount": 0,
+              "remaining_amount": 0
+            },
+            "approvals": [],
+            "pending_submission": null,
+            "no_additional_charges": false,
+            "vat_exempt": false,
+            "published_without_approval": false,
+            "completeness_missing": null,
+            "item_extras": {
+              "pcdlg-line-13": {
+                "manual_reason": null,
+                "wo_open_qty": 1000
+              }
+            },
+            "amend_choice_changes": [],
+            "number_change_block": "STATUS",
+            "po_date_rule": {
+              "kind": "WO_MONTH",
+              "month": "<now>",
+              "year": "<now>"
+            },
+            "retired_po_numbers": [],
+            "number_series": {
+              "prefix": "POL",
+              "format": "GENERAL"
+            },
+            "viewer_can_decide": false
+          },
+          "detail_after": {
             "slug": "pcdlg-po-13",
             "po_number": "PCDLG-C13",
             "supplier": {

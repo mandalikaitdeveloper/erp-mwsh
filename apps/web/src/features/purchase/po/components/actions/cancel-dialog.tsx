@@ -190,15 +190,28 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
             if (result.sent) finish();
         } catch { /* The slot holds the outcome. */ }
     });
+    // "Periksa Data" and "Kirim Ulang" never overlap (X1-R1-F1): the read resets the inputs, so a resend that started meanwhile
+    // would carry a quantity that the dialog no longer shows. The ref guards the handlers, the state locks the buttons.
+    const [checkingData, setCheckingData] = useState(false);
+    const checking = useRef(false);
     const resend = async () => {
+        if (checking.current) return;
         try {
             const result = await cancel.resend();
             if (result.sent) finish();
         } catch { /* The slot holds the outcome. */ }
     };
     const checkData = async () => {
-        const latest = (await cancel.checkData()) ? cancel.cachedDetail() : undefined;
-        if (latest) adopt(latest);
+        if (checking.current || cancel.isSaving) return;
+        checking.current = true;
+        setCheckingData(true);
+        try {
+            const latest = (await cancel.checkData()) ? cancel.cachedDetail() : undefined;
+            if (latest) adopt(latest);
+        } catch { /* The notice shows the failed read through reloadError. */ } finally {
+            checking.current = false;
+            setCheckingData(false);
+        }
     };
     const requestClose = (next: boolean) => {
         if (next) return onOpenChange(true);
@@ -219,7 +232,7 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                     </DialogDescription>
                 </DialogHeader>
                 {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={poOutcomeDescription(cancel.reloadError, cancel.error)}
-                    actionLabel="Periksa Data" onAction={() => void checkData()} disabled={cancel.isSaving} />}
+                    actionLabel="Periksa Data" onAction={() => void checkData()} disabled={cancel.isSaving || checkingData} />}
                 {!uncertain && isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reloadAndAdopt()} />}
                 {/* The conflict and the uncertain notices are the dialog's own recovery messages; without one, the read failure shows here. */}
                 {readFailure && !uncertain && !isStale && (
@@ -252,7 +265,7 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                         <Button type="button" variant="outline" size="sm" disabled={cancel.isSaving} onClick={() => requestClose(false)}>
                             {uncertain ? "Tutup" : "Batal"}
                         </Button>
-                        {uncertain ? cancel.canResend && <Button type="button" size="sm" disabled={cancel.isSaving} onClick={() => void resend()}>Kirim Ulang</Button> : (
+                        {uncertain ? cancel.canResend && <Button type="button" size="sm" disabled={cancel.isSaving || checkingData} onClick={() => void resend()}>Kirim Ulang</Button> : (
                             <Button type="submit" size="sm" variant="success" disabled={cancel.isSaving || isReloading || isStale || retryingRead}>
                                 {cancel.isSaving ? "Memproses..." : "Simpan Pembatalan"}
                             </Button>

@@ -417,7 +417,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Revisi" } });
         fireEvent.change(screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10"), { target: { value: "110" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
-        expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+        expect(await screen.findByText("Versi PO ini sudah berubah.")).toBeDefined();
         expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", true);
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(amendMock).toHaveBeenCalledTimes(1);

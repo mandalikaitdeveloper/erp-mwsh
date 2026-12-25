@@ -16,6 +16,10 @@ import { PurchaseOrderDetailPage } from "@/features/purchase/po/components/po-de
 
 // T22 (plan N17): the PO detail page and the cancel dialog against the raw JSON that T21 recorded from the real routes.
 // The file is read as a file; the web app never imports across the apps.
+//
+// Case to golden row (X1-R1-F4): the same mapping as the header of `apps/api/src/test/purchase/po/po.cancel-dialog.integration.test.ts`.
+//   C1 → G1 first step only (the fixture holds one step); C4 → G3; C5 → G4; C6 step a → G5; C7 → G11; C8 → G15; C9 → G13; C10 → G14.
+//   C2, C3, C11, C12, and C13 have no golden row (their AC is a route or UI check).
 
 const apiFetchMock = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api", async (importOriginal) => ({
@@ -44,6 +48,8 @@ type FixtureStep = {
     expected_version: number;
     before: unknown;
     response?: unknown;
+    /** The raw GET of the PO right after the step (200 steps only): the page reads it apart from the PATCH answer (X1-R1-F3). */
+    detail_after?: unknown;
     error_body?: unknown;
 };
 type FixtureCase = { ac: string; steps: FixtureStep[] };
@@ -83,6 +89,8 @@ const expectedCall = (step: FixtureStep) => [`/purchase/po/${slugOf(step)}/cance
     throwOnUnknownOutcome: true,
 })];
 const slugOf = (step: FixtureStep) => parsePo(step.before).slug;
+/** The PATCH of a 200 step: it answers with the recorded PATCH body, and every GET after it reads the recorded GET body (X1-R1-F3). */
+const commits = (step: FixtureStep) => () => { server.detail = step.detail_after; return step.response; };
 
 beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -178,9 +186,39 @@ async function expectAfter(step: FixtureStep) {
     expect(linesTableCell("Open")).toBe(formatQuantity(line.open_qty));
 }
 
+const PO_QUANTITY_KEYS = ["ordered_qty", "net_received_qty", "missing_qty", "cancelled_qty", "open_qty", "item_quantities"] as const;
+const LINE_QUANTITY_KEYS = ["slug", "ordered_qty", "net_received_qty", "missing_qty", "cancelled_qty", "open_qty", "manual_qty", "allocations"] as const;
+const pick = (source: Record<string, unknown>, keys: readonly string[]) => Object.fromEntries(keys.map((key) => [key, source[key]]));
+/** The status, the version, the quantities of the PO and of each line, and `cancel_capacity` (the same list as the api T21 test). */
+const agreedValuesOf = (raw: unknown) => {
+    const data = raw as Record<string, unknown>;
+    return {
+        status: data.status, version: data.version, ...pick(data, PO_QUANTITY_KEYS), cancel_capacity: data.cancel_capacity,
+        items: (data.items as Array<Record<string, unknown>>).map((item) => pick(item, LINE_QUANTITY_KEYS)),
+    };
+};
+
+/** After a 200 step the page reads the PO again: the cache then holds the GET body, which must agree with the PATCH answer (X1-R1-F3). */
+async function expectGetAgreesWithPatch(step: FixtureStep) {
+    const slug = parsePo(step.response).slug;
+    const readsBefore = detailReadsOf(slug).length;
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(slug) }); });
+    expect(detailReadsOf(slug)).toHaveLength(readsBefore + 1);
+    const read = client.getQueryData<ResponsePurchaseOrderDTO>(purchasePoKeys.detail(slug));
+    expect(read).toEqual(parsePo(step.detail_after));
+    expect(agreedValuesOf(read)).toEqual(agreedValuesOf(parsePo(step.response)));
+}
+
+describe("the GET after each 200 step agrees with the PATCH answer (X1-R1-F3)", () => {
+    test.each(sentSteps)("$title: status, version, quantities, and cancel_capacity are the same", ({ step }) => {
+        expect(step.detail_after).toBeDefined();
+        expect(agreedValuesOf(step.detail_after)).toEqual(agreedValuesOf(step.response));
+    });
+});
+
 describe("PO cancel dialog, typed path on every step (N17)", () => {
     test.each(sentSteps.filter(({ step }) => step.resend_of === undefined))("$title: the typed buckets send exactly the file body", async ({ step }) => {
-        server.patches.push(() => { server.detail = step.response; return step.response; });
+        server.patches.push(commits(step));
         const { po } = renderPage(step.before);
         const dialog = await openDialog();
         expectRooms(dialog, po, step.form);
@@ -192,6 +230,7 @@ describe("PO cancel dialog, typed path on every step (N17)", () => {
         await waitFor(() => expect(cancelCallsOf(po.slug)).toHaveLength(1));
         expect(cancelCallsOf(po.slug)).toEqual([expectedCall(step)]);
         await expectAfter(step);
+        await expectGetAgreesWithPatch(step);
     });
 
     test.each(blockedSteps)("$title: the typed total above the room shows its field message and sends nothing", async ({ step }) => {
@@ -209,7 +248,7 @@ describe("PO cancel dialog, typed path on every step (N17)", () => {
 
 describe("PO cancel dialog, the 'Batalkan sisa' checkbox on each close step (N17)", () => {
     test.each(closeSteps)("$title: the checkbox fills the split of the file and sends the empty split", async ({ step }) => {
-        server.patches.push(() => { server.detail = step.response; return step.response; });
+        server.patches.push(commits(step));
         const { po } = renderPage(step.before);
         const dialog = await openDialog();
         expectRooms(dialog, po, step.form);
@@ -222,6 +261,7 @@ describe("PO cancel dialog, the 'Batalkan sisa' checkbox on each close step (N17
         await waitFor(() => expect(cancelCallsOf(po.slug)).toHaveLength(1));
         expect(cancelCallsOf(po.slug)).toEqual([expectedCall(step)]);
         await expectAfter(step);
+        await expectGetAgreesWithPatch(step);
     });
 
     test.each(disabledCheckboxSteps)("$title: the checkbox is off with the room-known text and its partial offer", async ({ step }) => {
@@ -232,6 +272,34 @@ describe("PO cancel dialog, the 'Batalkan sisa' checkbox on each close step (N17
         expect(within(dialog).getByRole("checkbox", { name: "Batalkan sisa" })).toHaveProperty("disabled", true);
         expect(within(dialog).getByText(/Tidak bisa batalkan semua sisa: sebagian sisa masih tertahan Incoming/)).toBeDefined();
         expect(within(dialog).getByText(`Anda bisa membatalkan sebagian sampai ${formatQuantityWithUnit(step.form.line_room, unit)}.`)).toBeDefined();
+    });
+
+    // X1-R1-F2 (AC26): the dialog loaded a bound of 100 PCS; an Incoming took 60 PCS after that read, so the server refuses the close.
+    test("C11: the loaded bound is 100 PCS, the PATCH answers the 422 of C11, and the field of the line shows the server message", async () => {
+        const step = fixture.cases.C11!.steps[0]!;
+        const loaded = structuredClone(step.before) as { cancel_capacity: Record<string, { room_qty: number; allocations: Record<string, number> }> };
+        const po = parsePo(step.before);
+        const line = po.items![0]!;
+        loaded.cancel_capacity[line.slug] = { room_qty: 100, allocations: Object.fromEntries(line.allocations.map((allocation) => [String(allocation.work_order_id), 100])) };
+        const refusal = step.error_body as { message: string; details: Array<{ path: Array<string | number>; message: string }> };
+        expect(step.status).toBe(422);
+        expect(refusal.details).toEqual([{ path: ["cancellations", 0, "cancel_qty"], message: refusal.message }]);
+        server.patches.push(() => { throw new ApiClientError(422, refusal.message, step.error_body); });
+        renderPage(loaded);
+        const dialog = await openDialog();
+        expect(within(dialog).getByText("Bisa dibatalkan 100 PCS")).toBeDefined();
+        reason(dialog);
+        const checkbox = within(dialog).getByRole("checkbox", { name: "Batalkan sisa" });
+        expect(checkbox).toHaveProperty("disabled", false);
+        fireEvent.click(checkbox);
+        save(dialog);
+        await waitFor(() => expect(cancelCallsOf(po.slug)).toHaveLength(1));
+        expect(cancelCallsOf(po.slug)).toEqual([expectedCall(step)]);
+        const message = await within(dialog).findByText(refusal.message);
+        expect(message.closest("[data-cancel-line]")?.getAttribute("data-cancel-line")).toBe(line.slug);
+        expect(screen.getByRole("dialog", { name: "Batalkan Sisa PO" })).toBeDefined();
+        expect(store.get(notificationAtom).message).not.toBe("PO disimpan.");
+        expect(within(dialog).getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", false);
     });
 
     test("C11 and C13 name their partial offer: 40 PCS and 70 PCS (AC26)", async () => {
@@ -247,7 +315,7 @@ describe("PO cancel dialog, the 'Batalkan sisa' checkbox on each close step (N17
 describe("PO cancel dialog, values that only the browser can break (N17)", () => {
     test("C12 (AC32): 0.10 + 0.20 is 0.30 in the body, not a float sum", async () => {
         const step = fixture.cases.C12!.steps[0]!;
-        server.patches.push(() => { server.detail = step.response; return step.response; });
+        server.patches.push(commits(step));
         const { po } = renderPage(step.before);
         const dialog = await openDialog();
         reason(dialog);
@@ -264,7 +332,7 @@ describe("PO cancel dialog, values that only the browser can break (N17)", () =>
 
     test("C8 (AC13): the lines table shows Dibatalkan 0,01 and Open 0 after the close", async () => {
         const step = fixture.cases.C8!.steps[0]!;
-        server.patches.push(() => { server.detail = step.response; return step.response; });
+        server.patches.push(commits(step));
         const { po } = renderPage(step.before);
         const dialog = await openDialog();
         reason(dialog);
@@ -278,7 +346,7 @@ describe("PO cancel dialog, values that only the browser can break (N17)", () =>
 
     test("C7 (AC12): the close of 0.02 ends the PO as CANCELLED and the summary shows", async () => {
         const step = fixture.cases.C7!.steps[0]!;
-        server.patches.push(() => { server.detail = step.response; return step.response; });
+        server.patches.push(commits(step));
         const { po } = renderPage(step.before);
         const dialog = await openDialog();
         reason(dialog);
@@ -297,7 +365,7 @@ describe("PO cancel dialog, a resend after a lost answer (AC22, AC23, AC34)", ()
         expect(resend.resend_of).toBe("a");
         expect(resend.body).toEqual(first.body);
         // The first send commits on the server, but its answer is lost.
-        server.patches.push(() => { server.detail = first.response; throw new ApiOutcomeUnknownError("network", new TypeError("offline")); });
+        server.patches.push(() => { server.detail = first.detail_after; throw new ApiOutcomeUnknownError("network", new TypeError("offline")); });
         const conflict = resend.error_body as { message: string };
         server.patches.push(() => { throw new ApiClientError(409, conflict.message, resend.error_body); });
         const { po } = renderPage(first.before);
