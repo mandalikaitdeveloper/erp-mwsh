@@ -25,6 +25,7 @@ import {
     type RecommendationCommandSlot,
 } from "../use.recommendation";
 import { BLOCKER_ACTION_TEXT, BLOCKER_OWNER_LABELS } from "./blocker-text";
+import { RecommendationApproveDialog } from "./recommendation-approve-dialog";
 import { RecommendationCommandDialog, settleRecommendationResult, type RecommendationFailureView } from "./recommendation-command-dialog";
 import { RecommendationSignaturePreview } from "./recommendation-signature-preview";
 import type { RecommendationPanelDialogContext } from "./recommendation-unit-panel";
@@ -39,7 +40,7 @@ export interface RecommendationDialogUnit {
 export type RecommendationRejectDialogUnit = RecommendationDialogUnit & { maker_sign_off_id: string };
 export type RecommendationReviseDialogUnit = RecommendationDialogUnit & { approver_sign_off_id: string };
 
-interface RecommendationDialogBase {
+export interface RecommendationDialogBase {
     /** The attempt slot of the host that stays mounted: the unit panel or the Sheet (L547). */
     slot: RecommendationCommandSlot;
     onClose: () => void;
@@ -249,8 +250,8 @@ export function RecommendationReviseDialog(props: RecommendationSingleUnitDialog
 /* ─── The dialogs of the unit panel ─────────────────────────────────────── */
 
 /**
- * The dialogs that the unit panel opens for the four actions of T55. The panel gives the open action and the attempt slot;
- * each dialog mounts only while its action is open, so one open is one key. "Setujui" belongs to T56.
+ * The dialogs that the unit panel opens for its five actions (the four of T55 and "Setujui" of T56). The panel gives the
+ * open action and the attempt slot; each dialog mounts only while its action is open, so one open is one key.
  */
 export function RecommendationSignedDialogs({ action, view, slot, onClose, onReload, refreshQueryKeys, onRefreshResult, savedStale, onRetryRefresh }: RecommendationPanelDialogContext) {
     const base = { slot, onClose, onReload, refreshQueryKeys, onRefreshResult, savedStale, onRetryRefresh };
@@ -264,6 +265,16 @@ export function RecommendationSignedDialogs({ action, view, slot, onClose, onRel
             return view.maker ? <RecommendationRejectDialog {...base} units={[{ ...unit, maker_sign_off_id: view.maker.sign_off_id }]} /> : null;
         case "revise":
             return view.approver ? <RecommendationReviseDialog {...base} unit={{ ...unit, approver_sign_off_id: view.approver.sign_off_id }} /> : null;
+        case "approve":
+            // One unit of the panel: its ready row is built from the unit read, with the maker sign-off id of that read.
+            return view.maker ? (
+                <RecommendationApproveDialog
+                    {...base}
+                    scope="selection"
+                    ready={[{ ...unit, maker_sign_off_id: view.maker.sign_off_id, work_order_count: view.totals.work_order_count }]}
+                    empty={[]}
+                />
+            ) : null;
         default:
             return null;
     }

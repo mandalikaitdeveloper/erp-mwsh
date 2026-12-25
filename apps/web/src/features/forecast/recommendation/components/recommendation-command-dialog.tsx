@@ -68,6 +68,9 @@ interface Props<TResponse, TValues extends FieldValues> {
     /** The refresh after a commit failed: the notice shows here while "Hasil" is open, and on the page after "Tutup" (FQ08). */
     savedStale?: boolean;
     onRetryRefresh?: () => void;
+    /** Disables the confirm button while the dialog waits for a read or a choice (DS-G05); the reason shows beside it. */
+    confirmDisabled?: boolean;
+    confirmDisabledReason?: string | null;
     children?: ReactNode;
 }
 
@@ -86,7 +89,7 @@ const UNCERTAIN_CLOSE_TEXT = "Periksa data sebelum mengirim lagi agar tidak gand
  */
 export function RecommendationCommandDialog<TResponse, TValues extends FieldValues = FieldValues>({
     title, description, action, outcome, send, confirmLabel, confirmVariant, settle, onClose, onReload, onRejected, renderFailure,
-    formMethods, savedStale = false, onRetryRefresh, children,
+    formMethods, savedStale = false, onRetryRefresh, confirmDisabled = false, confirmDisabledReason = null, children,
 }: Props<TResponse, TValues>) {
     const notify = useSetAtom(notificationAtom);
     const setErrorToast = useSetAtom(errorAtom);
@@ -176,13 +179,20 @@ export function RecommendationCommandDialog<TResponse, TValues extends FieldValu
                             {!uncertain && failure && (custom ? custom.content : <FailureAlert error={failure} action={action} onReload={reload} />)}
                             {children}
                             <DialogFooter>
+                                {!uncertain && !terminal && confirmDisabled && confirmDisabledReason && (
+                                    <span id="recommendation-confirm-reason" className="mr-auto self-center text-xs text-muted-foreground">{confirmDisabledReason}</span>
+                                )}
                                 <Button type="button" variant="outline" size="sm" disabled={outcome.isSaving} onClick={requestClose}>{closeLabel}</Button>
                                 {terminal ? null : uncertain ? (
                                     outcome.canResend && (
                                         <Button type="button" size="sm" disabled={outcome.isSaving || checking} onClick={() => void run()}>Kirim Ulang</Button>
                                     )
                                 ) : (
-                                    <Button type="submit" size="sm" variant={confirmVariant} disabled={outcome.isSaving || checking}>
+                                    <Button
+                                        type="submit" size="sm" variant={confirmVariant}
+                                        disabled={outcome.isSaving || checking || confirmDisabled}
+                                        aria-describedby={confirmDisabled && confirmDisabledReason ? "recommendation-confirm-reason" : undefined}
+                                    >
                                         {outcome.isSaving ? "Menyimpan..." : confirmLabel}
                                     </Button>
                                 )}
