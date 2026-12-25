@@ -355,8 +355,11 @@ after the locks and then writes only the units that can be written, in one trans
       6. A non-IDR supplier line has no valid rate snapshot: `RATE_MISSING`.
 4. **Compute the lines** of each passing unit. Line quantity = WO quantity − Σ(allocated − cancelled) over the WO's
    allocations on non-CANCELLED POs (`fetchReservedByWorkOrder`, `po.service.ts:960-979`). This applies to a first
-   approval too, so one rule covers BR10 and BR16. A line with quantity 0 or below is not created. A unit whose lines
-   are all 0 is still approved (AC23d), and it creates no Draft PO.
+   approval too, so one rule covers BR10 and BR16. The quantity is then cut down (floor) to the precision of the item unit:
+   whole units for an FG item, 2 decimals for an RM item (`itemUnitQuantity`, BR15). A fraction that a D9 close left on an
+   FG allocation therefore never makes a line that the Draft PO write refuses with 422 (B2-R1-F1). A line with quantity 0
+   or below, also after the floor, is not created. A unit whose lines are all 0 is still approved (AC23d), and it creates no
+   Draft PO.
 5. **Group the lines** (BR9, Q32, Q33): the key is supplier and currency (the currency of the `item_suppliers` link of
    that item and supplier). `SEPARATE` adds the Priority of the WO. Inside a key, the lines go to Draft PO slots:
    one item once per Draft PO, in WO id order. The second WO of the same item takes the next slot, which is a second

@@ -63,11 +63,12 @@ export async function waitingUnit(unit: SignOffUnit, specs: ItemSpec[]) {
  * A revised unit whose WO holds an allocation on a PO line of `supplierId`, so the remainder is `quantity - allocated` (0 by default).
  * The unit is REVISION_REQUIRED with a new MAKER row, and the SIGNED entry matches it (the shape of AC23d).
  */
-export async function coveredUnit(unit: SignOffUnit, key: string, supplierId: number, options: { quantity?: number; allocated?: number } = {}) {
-    const item = await createCandidateItem(key, supplierId);
+export async function coveredUnit(unit: SignOffUnit, key: string, supplierId: number, options: { quantity?: number; allocated?: number; item?: { id: string; sku: string } } = {}) {
+    const item = options.item ?? await createCandidateItem(key, supplierId);
     const quantity = options.quantity ?? 100;
     const allocated = options.allocated ?? quantity;
-    const workOrder = await createFlowWorkOrder({ itemId: item.id, quantity, month: unit.month, year: unit.year, status: "APPROVED" });
+    const itemType = (await prisma.item.findUniqueOrThrow({ where: { id: item.id }, select: { type: true } })).type;
+    const workOrder = await createFlowWorkOrder({ itemId: item.id, quantity, month: unit.month, year: unit.year, status: "APPROVED", itemType });
     const { item: line } = await createPoLine({ key, supplierId, currency: "IDR", itemId: item.id, allocations: [], orderedQty: allocated });
     await setRecommendationStage(unit, "REVISION_REQUIRED", { allocations: [{ workOrderId: workOrder.id, poItemId: line.id, allocatedQty: allocated }] });
     const fingerprint = (await loadUnitContent(prisma, unit)).fingerprint;

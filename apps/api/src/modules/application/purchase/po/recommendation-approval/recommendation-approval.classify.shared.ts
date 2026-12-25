@@ -145,7 +145,7 @@ const openEntriesOf = (classified: readonly ClassifiedEntry[]): ClassifiedEntry[
 /** The reads of the content checks for the open entries. Every WO row of a unit is read, also a WO of quantity 0 (its period counts, BR8). */
 type Content = {
     workOrders: Map<number, WorkOrderRow>;
-    items: Map<string, { id: string; sku: string; name: string }>;
+    items: Map<string, { id: string; sku: string; name: string; type: "FG" | "RM" }>;
     links: Map<string, Link[]>;
 };
 
@@ -162,7 +162,7 @@ const readContent = async (
     // The items, suppliers, and rates matter only for a WO above 0: a WO of 0 is never signed, bought, or priced.
     const itemIds = [...new Set([...workOrders.values()].filter((row) => row.quantity.gt(0)).map((row) => row.item_id))];
     const items = new Map((await readInChunks(itemIds, (part) =>
-        db.item.findMany({ where: { id: { in: part.map(String) } }, select: { id: true, sku: true, name: true } }))).map((row) => [row.id, row]));
+        db.item.findMany({ where: { id: { in: part.map(String) } }, select: { id: true, sku: true, name: true, type: true } }))).map((row) => [row.id, row]));
     // An active preferred supplier link of each item (BR5). A deleted supplier never counts. The partial unique index allows
     // one preferred row per item; the count stays a count, so two rows would still be refused.
     const links = new Map<string, Link[]>();
@@ -174,6 +174,14 @@ const readContent = async (
     }
     return { workOrders, items, links };
 };
+
+/**
+ * The remainder of a WO cut down to the precision of its item unit: whole units for an FG item, 2 decimals for an RM item
+ * (`itemUnitQuantity`, BR15). A fraction that a D9 close left on an allocation never makes a line that the Draft PO write refuses with
+ * 422 and rolls the whole batch back (B2-R1-F1). The part under one unit is not bought: the line is not made (flow.md step 4).
+ */
+const floorToItemUnit = (remaining: Prisma.Decimal, type: "FG" | "RM"): Prisma.Decimal =>
+    remaining.toDecimalPlaces(type === "FG" ? 0 : 2, Prisma.Decimal.ROUND_DOWN);
 
 /** The WO rows of a unit: all of them, and the ones above 0. */
 const workOrdersOf = (state: RecommendationUnitState, workOrders: ReadonlyMap<number, WorkOrderRow>) => {
@@ -294,7 +302,7 @@ export const classifyEntries = async (
         passing.push(item);
     }
 
-    // Step 4: the line of a WO is its quantity minus what the non-CANCELLED POs already reserve; a line of 0 or below is not made.
+    // Step 4: the line of a WO is its quantity minus what the non-CANCELLED POs already reserve, cut down to the item unit; a line of 0 or below is not made.
     const passingWorkOrders = passing.flatMap((item) => workOrdersOf(unitStateOf(states, item.unit), workOrders).positive);
     const reserved = new Map<number, Prisma.Decimal>();
     for (const part of chunk(passingWorkOrders.map((row) => row.id), CHUNK)) {
@@ -303,10 +311,11 @@ export const classifyEntries = async (
     const built = passing.map((item) => {
         const { positive } = workOrdersOf(unitStateOf(states, item.unit), workOrders);
         const lines = positive.flatMap((row): PlanLine[] => {
-            const remaining = row.quantity.minus(reserved.get(row.id) ?? 0);
             const link = links.get(row.item_id)?.[0];
             const info = items.get(row.item_id);
-            if (!remaining.gt(0) || !link || !info) return [];
+            if (!link || !info) return [];
+            const remaining = floorToItemUnit(row.quantity.minus(reserved.get(row.id) ?? 0), info.type);
+            if (!remaining.gt(0)) return [];
             return [{
                 workOrderId: row.id, itemId: row.item_id, sku: info.sku, name: info.name, supplierId: link.supplierId, currency: link.currency,
                 priority: row.priority, quantity: remaining, minBuy: link.minBuy, month: row.month, year: row.year,

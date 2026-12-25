@@ -37,13 +37,14 @@ export async function createFlowWorkOrder(options: {
   source?: WorkOrderSource;
   status?: "DRAFT" | "APPROVED";
   projectionId?: string;
+  itemType?: "FG" | "RM";
 }) {
   const approved = options.status === "APPROVED"
     ? { status: "APPROVED" as const, approved_by: ACTOR, approved_at: new Date(), approved_by_name: "Flow Approver" }
     : { status: "DRAFT" as const };
   return prisma.rMWorkOrder.create({
     data: {
-      item_id: options.itemId, item_type: "RM", source: options.source ?? "DISCONTINUE", month: options.month, year: options.year,
+      item_id: options.itemId, item_type: options.itemType ?? "RM", source: options.source ?? "DISCONTINUE", month: options.month, year: options.year,
       prodev_projection_id: options.projectionId ?? null, quantity: new Prisma.Decimal(options.quantity), created_by: ACTOR, updated_by: ACTOR,
       ...approved,
     },
