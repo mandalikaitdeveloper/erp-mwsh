@@ -818,6 +818,7 @@ and no later `APPROVED` row blocks T23.
 | review-CODE | T67 r4 | codex:gpt-6.2-sol high (CLI, 2 slices, delta-only) | `38a019854d` | `codex exec -s read-only` | 0 | REVISE (no high; 5 medium defects, 4 low) on the simplified code; record `docs/reviews/2026-12-24-recommendation-approval-code-fe-purchase-r4.md` |
 | fix | T67 r4 | claude:sonnet-5-5 (Orca worker ctx_b7cabefe563f, dispatch ctx_e37729b73c2e) | `38a019854d` → `c2f5af5a24`, `00da4bf395` | full web `test:logic`; web `test:ui` purchase and auth; web typecheck; `check:conventions`; `check:arch`; `check:security` | 0 / 0 / 0 / 0 / 0 / 0 | 9 of 9 fixed inside the simplification; 7581 logic and 1597 UI pass; shared primitives unchanged |
 | review-CODE | T67 r5 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `00da4bf395` | `codex exec -s read-only` | 0 | REVISE (3 medium, 1 low; no high); record `docs/reviews/2026-12-24-recommendation-approval-code-fe-purchase-r5.md` |
+| fix | T67 r5 | claude:sonnet-5-5 (Orca worker ctx_b7cabefe563f, dispatch ctx_3f5ac2623f6f) | `00da4bf395` → `a8b80524c3`, `0ad76d48e9` | full web `test:logic`; web `test:ui` purchase and auth; web typecheck; `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | 4 of 4 fixed, 6 RED tests seen first; 7581 logic and 1602 UI pass; shared primitives unchanged |
 
 ### Ledger — integration
 
