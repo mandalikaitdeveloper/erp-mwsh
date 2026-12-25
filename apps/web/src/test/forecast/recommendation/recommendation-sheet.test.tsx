@@ -15,7 +15,7 @@ import {
     type ResponseRecommendationUnitsDTO,
     type ResponseRecommendationUnitsRowDTO,
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { recommendationKeys } from "@/features/forecast/recommendation/recommendation.queries";
 import { notificationAtom } from "@/shared/store";
@@ -609,6 +609,9 @@ describe("Sheet after T61 r1: months and dialogs", () => {
 
         expect(within(again).getByRole("checkbox", { name: "Januari 2027" }).getAttribute("aria-checked")).toBe("true");
         expect(within(again).getByRole("checkbox", { name: "Februari 2027" }).getAttribute("aria-checked")).toBe("false");
+        // T61 r2 (R3-R2-F4, ui.md:189): the new scope still needs its "Perbarui Pratinjau" after a failed read.
+        expect(within(again).getByText("Perbarui pratinjau dulu")).toBeTruthy();
+        expect(within(again).getByRole("button", { name: /^Setujui \(/ }).hasAttribute("disabled")).toBe(true);
     });
 
     test("R3-R1-F8: the Sheet opens on the month that the screen shows now, also after the period changed before the first open", async () => {
@@ -696,5 +699,158 @@ describe("Sheet after T61 r1: months and dialogs", () => {
 
         expect(await within(open).findByText("RM-005 (Bibit Melati) — Supplier belum tersedia")).toBeTruthy();
         expect(screen.getByRole("dialog", { name: APPROVE_TITLE })).toBeTruthy();
+    });
+});
+
+// ═══ T61 r2 (R2-R2-F1, F5, F8; R3-R2-F1, F2, F3, F5, F6) ═══════════════════════════════════════════════════════════
+
+describe("Sheet after T61 r2", () => {
+    const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+
+    test("R2-R2-F1: a failed re-read of the ready list keeps Setujui Semua open with Kirim Ulang and its close confirmation", async () => {
+        server = readyRows(2);
+        const base = api.apiFetch.getMockImplementation()!;
+        let approves = 0;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path === APPROVE_PATH) {
+                approves += 1;
+                if (approves === 1) throw lostAnswer();
+            }
+            return base(path, options);
+        });
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui Semua yang Siap (2)" }));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (2)" }));
+        await within(open).findByRole("button", { name: "Kirim Ulang" });
+
+        failUnits = (query) => query.filter === "READY";
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+
+        const still = await screen.findByRole("dialog", { name: APPROVE_TITLE });
+        expect(within(still).getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
+        expect(within(still).getByText("Daftar unit tidak dapat dimuat")).toBeTruthy();
+        fireEvent.click(within(still).getByRole("button", { name: "Tutup" }));
+        expect(screen.getByText("Tutup tanpa memastikan status?")).toBeTruthy();
+    });
+
+    test("R2-R2-F5, R3-R2-F3: a selected unit of another month, out of view, still goes first by the order of the server", async () => {
+        server = [sheetRow(1, { work_order_count: 1500 }), sheetRow(2, { unit: unitAt(2, 2), work_order_count: 1500 })];
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
+        select("Prodev 1", "Prodev 2");
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Januari 2027" }));
+        await waitFor(() => expect(unitsQueries().at(-1)?.months).toBe("2-2027"));
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByLabelText("Memuat daftar unit")).toBeNull());
+
+        fireEvent.click(button("Setujui (2)"));
+        await approveDialog();
+
+        expect(keysOf(lastBody(PREVIEW_PATH))).toEqual([guid(1)]);
+    });
+
+    test("R3-R2-F2: a unit that a reload proved gone stays out of the actions after a change of tab", async () => {
+        server = [sheetRow(1), sheetRow(2)];
+        renderSheet();
+        await loadedSheet();
+        openTab(/^Siap/);
+        await waitFor(() => expect(rowCheckbox("Prodev 1")).toBeTruthy());
+        select("Prodev 1");
+        Object.assign(server[0]!, { stage: "APPROVED", ready: false });
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+        await waitFor(() => expect(button(/^Setujui \(/).getAttribute("aria-disabled")).toBe("true"));
+
+        openTab(/^Kosong/);
+        await waitFor(() => expect(screen.getByText("Tidak ada unit kosong")).toBeTruthy());
+
+        expect(button(/^Setujui \(/).getAttribute("aria-disabled")).toBe("true");
+        expect(button(/^Tolak \(/).getAttribute("aria-disabled")).toBe("true");
+    });
+
+    test("R3-R2-F2: a unit that an insertion pushed to the next page is held as unverified, and is usable again when it loads", async () => {
+        server = readyRows(60);
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 50");
+        server.unshift(sheetRow(900));
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+
+        await waitFor(() => expect(button(/^Setujui \(/).getAttribute("aria-disabled")).toBe("true"));
+        expect(screen.getByText("1 pilihan belum terverifikasi. Muat lebih banyak untuk memeriksanya.")).toBeTruthy();
+
+        fireEvent.click(await screen.findByRole("button", { name: "Muat lebih banyak" }));
+        await waitFor(() => expect(button("Setujui (1)").getAttribute("aria-disabled")).toBe("false"));
+    });
+
+    test("R3-R2-F5: 'Buka' closes the Sheet, so the panel of the other unit is not hidden behind it", async () => {
+        permission.keys = new Set(["forecast:rm:read", "forecast:rm:approve", "prodev:read"]);
+        server = [sheetRow(1)];
+        renderSheet();
+        const sheet = await loadedSheet();
+
+        fireEvent.click(within(sheet).getByRole("link", { name: "Buka" }));
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Persetujuan Rekomendasi" })).toBeNull());
+    });
+
+    test("R2-R2-F8: a failed refresh after Setujui shows the saved-but-stale notice in Hasil and on the Sheet after Hasil closes", async () => {
+        server = readyRows(2);
+        const base = api.apiFetch.getMockImplementation()!;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path !== APPROVE_PATH) return base(path, options);
+            const units = options!.json!.units;
+            return ResponseRecommendationApproveSchema.parse({
+                results: [
+                    { unit: units[0]!.unit, label: "Prodev 1", result: "APPROVED", cause: null, draft_pos: [] },
+                    { unit: units[1]!.unit, label: "Prodev 2", result: "SKIPPED", cause: "SIGN_OFF_STALE", draft_pos: [] },
+                ],
+                approved_count: 1, already_approved_count: 0, confirmed_empty_count: 0, draft_po_count: 1, skipped_count: 1, replayed: false,
+            });
+        });
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2");
+        fireEvent.click(button("Setujui (2)"));
+        const open = await approveDialog();
+        failUnits = () => true;
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (2)" }));
+
+        expect(await within(open).findByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
+        fireEvent.click(within(open).getAllByRole("button", { name: "Tutup" }).at(-1)!);
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Hasil|Setujui/ })).toBeNull());
+        expect(await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
+    });
+
+    // R3-R2-F6, FQ02, FQ04, T59: each deny cell of the Sheet is tried: no dialog and no request leave.
+    test.each([
+        ["PPIC", ["forecast:rm:read", "forecast:rm:submit"]],
+        ["Reader", ["forecast:rm:read"]],
+        ["Purchase", ["purchase:po:local:read"]],
+        ["Admin Forecast", ["forecast:rm:unfinalize"]],
+    ])("R3-R2-F6: %s has no Sheet button and sends nothing", (_role, keys) => {
+        permission.keys = new Set(keys);
+        renderSheet();
+
+        expect(screen.queryByRole("button", { name: "Persetujuan Bulan" })).toBeNull();
+        expect(callsTo(UNITS_PATH)).toHaveLength(0);
+    });
+
+    test("R3-R2-F6: under act-as, a tried approve, reject, confirm-empty, and approve-all open no dialog and send no request", async () => {
+        server = [sheetRow(1), emptyRow(2)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2");
+        act(() => { store.set(actAsTokenAtom, "act-as-token"); });
+
+        for (const name of [/^Setujui \(/, /^Tolak \(/, /^Konfirmasi Kosong \(/, /^Setujui Semua yang Siap \(/]) fireEvent.click(button(name));
+
+        expect(screen.queryByRole("dialog", { name: /^(Setujui|Tolak|Konfirmasi)/ })).toBeNull();
+        for (const path of [APPROVE_PATH, PREVIEW_PATH, CONFIRM_EMPTY_PATH, "/forecast/recommendation/reject"]) expect(callsTo(path)).toHaveLength(0);
     });
 });

@@ -13,6 +13,7 @@ import {
 } from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
 import type { RecommendationUnitRefDTO, ResponseRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
 class ResizeObserverMock {
@@ -44,6 +45,7 @@ import {
     type ApproveReadyRow,
     type RecommendationApproveDialogProps,
 } from "@/features/forecast/recommendation/components/recommendation-approve-dialog";
+import { RecommendationApprovePreview } from "@/features/forecast/recommendation/components/recommendation-approve-preview";
 import { RecommendationUnitPanel, type RecommendationPanelDialogContext } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
 import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
 import { PO_READ_KEY } from "@/features/forecast/recommendation/components/po-read-key";
@@ -760,6 +762,105 @@ describe("Setujui dialog: the scope follows the batch (R2-R1-F5, F6, F7)", () =>
 
         expect(within(open).getByRole("checkbox", { name: "Februari 2027" })).toBeTruthy();
         expect(within(open).getByText("Prodev 9: Belum diajukan PPIC")).toBeTruthy();
+    });
+});
+
+describe("Setujui dialog: grouping, counts, scope text, and waiting units (T61 r2)", () => {
+    test("R2-R2-F2: the grouping is locked once the send starts, and a lost answer shows the grouping of the stored payload", async () => {
+        previews = (body) => previewOf({ unit_count: body.units.length, merge_po_count: 2, separate_po_count: 3, grouping_required: true });
+        approves = vi.fn()
+            .mockImplementationOnce(() => { throw lost(); })
+            .mockImplementationOnce(() => approveAnswer({ approved_count: 3, draft_po_count: 2 }, [], true));
+        renderDialog();
+        const open = await previewLoaded();
+        choose(open, /Gabung per supplier/);
+        click(/^Setujui \(3\)$/, open);
+        await within(open).findByText("Status penyimpanan belum pasti");
+
+        const separate = within(open).getByRole("radio", { name: /Pisah per supplier/ });
+        const merge = within(open).getByRole("radio", { name: /Gabung per supplier/ });
+        expect(separate.hasAttribute("disabled")).toBe(true);
+        fireEvent.click(separate);
+        expect(merge.getAttribute("aria-checked")).toBe("true");
+        click("Kirim Ulang", open);
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(2));
+        expect(bodyOf(callsTo(APPROVE_PATH)[1]).grouping).toBe("MERGE");
+    });
+
+    test("R2-R2-F3: a new preview of the same units replaces the counts of an older 409", async () => {
+        previews = (body) => previewOf({ unit_count: body.units.length, merge_po_count: 2, separate_po_count: 2 });
+        approves = () => { throw rejection(409, "RECOMMENDATION_GROUPING_REQUIRED", { details: { merge_po_count: 1, separate_po_count: 4 } }); };
+        renderDialog();
+        const open = await previewLoaded();
+        click(/^Setujui \(3\)$/, open);
+        expect(await within(open).findByRole("radio", { name: /Gabung per supplier dan mata uang: 1 Draft PO/ })).toBeTruthy();
+
+        previews = (body) => previewOf({ unit_count: body.units.length, merge_po_count: 1, separate_po_count: 2 });
+        click("Perbarui Pratinjau", open);
+
+        expect(await within(open).findByRole("radio", { name: /Pisah per supplier, mata uang, dan Priority: 2 Draft PO/ })).toBeTruthy();
+        expect(within(open).queryByRole("radio", { name: /: 4 Draft PO/ })).toBeNull();
+    });
+
+    test("R2-R2-F4: the scope line takes the months of the entries that the batch sends, and the waiting unit is named apart", async () => {
+        renderDialog({ scope: "selection", ready: [...readyRows(1, 1200, 1, 0), ...readyRows(1, 1200, 2, 1)] });
+        const open = await previewLoaded();
+
+        expect(within(open).getByText("Cakupan: 1 unit di Januari 2027")).toBeTruthy();
+        expect(within(open).getByText("1 unit siap menunggu aksi berikutnya")).toBeTruthy();
+    });
+
+    test("R2-R2-F4: a batch of empty units only says that no Draft PO follows", async () => {
+        renderDialog({ scope: "selection", ready: readyRows(1, 5), empty: emptyRows(1, 2500) });
+        const open = await dialog();
+        fireEvent.click(await within(open).findByRole("checkbox", { name: /Konfirmasi juga 1 unit kosong/ }));
+
+        expect(await within(open).findByText("Konfirmasi unit kosong. Tidak ada Draft PO yang dibuat.")).toBeTruthy();
+        expect(within(open).queryByText("Persetujuan Manager SC membuat Draft PO per supplier.")).toBeNull();
+    });
+
+    test("R2-R2-F6: a selected unit that waits keeps its cause on screen when the month scope leaves no unit to send", async () => {
+        renderDialog({
+            scope: "selection", ready: readyRows(1, 5, 1),
+            notReady: [{ label: "Prodev 9", cause: "Belum diajukan PPIC", month: { month: 2, year: 2027 } }],
+        });
+        const open = await previewLoaded();
+
+        fireEvent.click(within(open).getByRole("checkbox", { name: "Januari 2027" }));
+
+        expect(within(open).getByText("Prodev 9: Belum diajukan PPIC")).toBeTruthy();
+        expect(within(open).getByText(/1 unit tidak dikirim/)).toBeTruthy();
+    });
+
+    test("R2-R2-F7: a MOQ line keeps its DOM node when the preview reorders the notes", () => {
+        const note = (item: string, quantity: number) => ({ item_id: ITEM_ID, sku: item, name: `Item ${item}`, quantity, min_buy: 100 });
+        const view = render(<RecommendationApprovePreview preview={previewOf({ min_buy_notes: [note("A", 20), note("B", 30)] })} notReady={[]} />);
+        const nodeOfA = screen.getByText(/Item A/);
+
+        view.rerender(<RecommendationApprovePreview preview={previewOf({ min_buy_notes: [note("B", 30), note("A", 20)] })} notReady={[]} />);
+
+        expect(screen.getByText(/Item A/)).toBe(nodeOfA);
+    });
+
+    test("R2-R2-F7: two identical MOQ lines still show twice", () => {
+        const same = { item_id: ITEM_ID, sku: "A", name: "Item A", quantity: 20, min_buy: 100 };
+        render(<RecommendationApprovePreview preview={previewOf({ min_buy_notes: [same, same] })} notReady={[]} />);
+
+        expect(screen.getAllByText(/Item A/)).toHaveLength(2);
+    });
+});
+
+describe("Setujui dialog: act-as and the hand-off through the Sheet (T61 r2)", () => {
+    test("R3-R2-F1: an act-as session that starts while the dialog is open holds Setujui with the reason and sends nothing", async () => {
+        renderDialog({ ready: readyRows(2) });
+        const open = await previewLoaded();
+
+        act(() => { store.set(actAsTokenAtom, "act-as-token"); });
+
+        expect(confirm().disabled).toBe(true);
+        expect(within(open).getByText("Tidak bisa dilakukan saat act-as")).toBeTruthy();
+        fireEvent.click(confirm());
+        expect(callsTo(APPROVE_PATH)).toHaveLength(0);
     });
 });
 

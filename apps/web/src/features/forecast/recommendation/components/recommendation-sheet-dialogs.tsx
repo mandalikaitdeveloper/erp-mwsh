@@ -56,7 +56,10 @@ function ApproveAllDialog({ base, sheetMonths }: { base: RecommendationDialogBas
     const readyRows = useMemo(() => sheetApproveRows(ready.rows).ready, [ready.rows]);
     const emptyRows = useMemo(() => sheetApproveRows(empty.rows).empty, [empty.rows]);
 
-    if (ready.isError || empty.isError) {
+    const readFailed = ready.isError || empty.isError;
+    // While the slot holds a request, a failed re-read never replaces the dialog: it would drop "Kirim Ulang" and the close
+    // confirmation. The dialog shows the failure itself (R2-R2-F1).
+    if (readFailed && base.slot.attempt === null) {
         return (
             <Dialog open onOpenChange={(open) => { if (!open) base.onClose(); }}>
                 <DialogContent className="sm:max-w-md">
@@ -81,6 +84,7 @@ function ApproveAllDialog({ base, sheetMonths }: { base: RecommendationDialogBas
             monthOptions={sheetMonths}
             initialMonths={months}
             keepOpenOnItemRows
+            readFailed={readFailed ? { onRetry: () => { ready.refetch(); empty.refetch(); } } : undefined}
             onMonthsChange={(next) => setMonths(next.slice().sort(byMonth))}
             loading={ready.loading || empty.loading}
         />

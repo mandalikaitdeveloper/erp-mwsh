@@ -467,6 +467,25 @@ describe("ForecastRmList", () => {
         vi.unstubAllGlobals();
     });
 
+    // T61 r2 (R3-R2-F6, BR27, AC59): the unit finishes after the screen loaded and the dialog is already open; the refresh after the
+    // 409 closes it, and the toolbar and the review button leave with it.
+    test("closes an open Work Order review dialog when the unit read says that the legacy unit finished", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.stage = "DRAFT";
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
+        expect(screen.getByRole("dialog", { name: /Tinjau Work Order Kain Katun/ })).toBeTruthy();
+
+        planningMocks.stage = "DIRILIS";
+        planningMocks.legacyFinished = true;
+        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull());
+        expect(screen.queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
+    });
+
     test("closes the Work Order review dialog when the period scope changes, and keeps it closed after", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         // The old review opens only for a legacy unit that has not finished (T61 r1, BR27).

@@ -840,8 +840,14 @@ describe("the unit panel after T61 r1", () => {
         const notice = within(panel).getByRole("alert");
         expect(notice.textContent).toContain("Permintaan unit lain belum selesai");
         expect(notice.textContent).toContain("Januari 2027");
-        expect(within(panel).getByRole("button", { name: "Tolak" }).hasAttribute("disabled")).toBe(true);
+        // T61 r2 (R1-R2-F4): the request of the first unit holds nothing of this unit. Its own actions stay live, with their own slot.
+        expect(within(panel).getByRole("button", { name: "Tolak" }).hasAttribute("disabled")).toBe(false);
         expect(within(panel).queryByRole("button", { name: "Buka Dialog" })).toBeNull();
+        fireEvent.click(within(panel).getByRole("button", { name: "Tolak" }));
+        const febDialog = await screen.findByRole("dialog");
+        expect(within(febDialog).getByText("Tolak Rekomendasi FFO Februari 2027?")).toBeTruthy();
+        click("Batal", febDialog);
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
         rerenderWith(RM_UNIT);
         fireEvent.click(await screen.findByRole("button", { name: "Buka Dialog" }));
@@ -849,6 +855,65 @@ describe("the unit panel after T61 r1", () => {
         click("Kirim Ulang", reopened);
         await waitFor(() => expect(callsTo(REJECT_PATH)).toHaveLength(2));
         expect(bodyOf(callsTo(REJECT_PATH)[1])).toEqual(bodyOf(callsTo(REJECT_PATH)[0]));
+    });
+
+    // T61 r2 (R3-R2-F1, BR19, FS01): the session can change to act-as after the dialog opened; the dialog must not send.
+    test.each([
+        ["Ajukan", { stage: "DRAFT" }, "forecast:rm:submit", SUBMIT_PATH],
+        ["Tolak", { stage: "WAITING_APPROVAL", ...withMaker("Rina PPIC") }, "forecast:rm:approve", REJECT_PATH],
+        ["Konfirmasi Kosong", { stage: "DRAFT", empty: true, totals: { work_order_count: 0, priority_count: 0, non_priority_count: 0 } }, "forecast:rm:approve", CONFIRM_EMPTY_PATH],
+    ] as const)("%s: an act-as session that starts while the dialog is open holds the confirm button with the reason", async (label, unit, key, path) => {
+        permission.keys = new Set(["forecast:rm:read", key]);
+        unitResponse = newFlowUnit(unit);
+        renderPanel();
+        await panelReady();
+        click(label);
+        const open = await dialog();
+        if (label === "Tolak") fireEvent.change(within(open).getByLabelText(/Alasan/), { target: { value: "Qty terlalu besar" } });
+
+        act(() => { store.set(actAsTokenAtom, "act-as-token"); });
+
+        const confirmButton = within(open).getByRole("button", { name: label });
+        expect(confirmButton.hasAttribute("disabled")).toBe(true);
+        expect(within(open).getByText("Tidak bisa dilakukan saat act-as")).toBeTruthy();
+        fireEvent.click(confirmButton);
+        expect(callsTo(path)).toHaveLength(0);
+    });
+
+    test("an act-as session that starts while Mulai Revisi is open keeps its confirm button live (Q39)", async () => {
+        unitResponse = newFlowUnit({ stage: "APPROVED", ...withMaker("Rina PPIC"), ...withApprover("Budi Manager") });
+        renderPanel();
+        await panelReady();
+        click("Mulai Revisi");
+        const open = await dialog();
+
+        act(() => { store.set(actAsTokenAtom, "act-as-token"); });
+
+        expect(within(open).getByRole("button", { name: "Mulai Revisi" }).hasAttribute("disabled")).toBe(false);
+    });
+
+    // T61 r2 (R1-R2-F3, FS12): Back can show another period that is already in the cache while the dialog of the first one stays open.
+    test("R1-R2-F3: an open dialog checks and reloads the unit of its own open, not the unit now on screen", async () => {
+        unitResponse = newFlowUnit({ stage: "DRAFT" });
+        const FEB = { ...RM_UNIT, month: 2 };
+        posts[SUBMIT_PATH] = vi.fn().mockImplementationOnce(() => { throw lost(); }).mockImplementationOnce(() => submitOk(true));
+        const tree = (unit: typeof RM_UNIT) => <RecommendationUnitPanel unit={unit} renderLegacy={() => <p>panel lama</p>} renderDialog={(context) => <RecommendationSignedDialogs {...context} />} />;
+        const view = providers(tree(RM_UNIT));
+        await panelReady();
+        client.setQueryData(recommendationKeys.unit(FEB), newFlowUnit({ stage: "DRAFT", label: "FFO Februari 2027" }, FEB));
+        click("Ajukan");
+        const open = await dialog();
+        click("Ajukan", open);
+        await within(open).findByRole("button", { name: "Kirim Ulang" });
+
+        view.rerender(<JotaiProvider store={store}><QueryClientProvider client={client}>{tree(FEB)}</QueryClientProvider></JotaiProvider>);
+        const still = screen.getByRole("dialog");
+        const before = callsTo(`${BASE}/unit`).length;
+        click("Periksa Data", still);
+
+        await waitFor(() => expect(callsTo(`${BASE}/unit`).length).toBeGreaterThan(before));
+        const read = callsTo(`${BASE}/unit`).at(-1)?.[1] as { searchParams: { month: number } };
+        expect(read.searchParams.month).toBe(1);
     });
 
     describe("act-as denies the four signed actions and keeps Mulai Revisi (BR19, ui.md → Permission matrix)", () => {

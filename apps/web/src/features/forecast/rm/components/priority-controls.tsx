@@ -99,6 +99,8 @@ interface PriorityMenuProps {
     onDone?: () => void;
     /** Selected rows of other pages that this action leaves out: the targets are the WOs of the page on screen (R1-R1-F8). */
     offPageCount?: number;
+    /** Selected rows on the page that have no WO: the action skips them (R1-R2-F5). */
+    noWorkOrderCount?: number;
 }
 
 /**
@@ -114,7 +116,15 @@ export function PriorityMenu(props: PriorityMenuProps) {
     return <PriorityMenuBody {...props} canPriority={canPriority} />;
 }
 
-function PriorityMenuBody({ unit, targets, variant, subject, children, onDone, offPageCount = 0, canPriority }: PriorityMenuProps & { canPriority: boolean }) {
+function PriorityMenuBody({ unit, targets, variant, subject, children, onDone, offPageCount = 0, noWorkOrderCount = 0, canPriority }: PriorityMenuProps & { canPriority: boolean }) {
+    // Every partial run names the WO count that it changes and what it skips, before it runs (DS-G05, R1-R2-F5).
+    const skippedNote = offPageCount > 0 || noWorkOrderCount > 0
+        ? [
+            `Hanya ${targets.length} WO yang diubah.`,
+            noWorkOrderCount > 0 ? `${noWorkOrderCount} pilihan tanpa WO dilewati.` : null,
+            offPageCount > 0 ? `${offPageCount} pilihan di halaman lain tidak ikut.` : null,
+        ].filter(Boolean).join(" ")
+        : null;
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
     const unitRead = useRecommendationUnit(unit).data;
@@ -169,10 +179,8 @@ function PriorityMenuBody({ unit, targets, variant, subject, children, onDone, o
                             </DropdownMenuSubContent>
                         </DropdownMenuSub>
                     )}
-                    {canPriority && offPageCount > 0 && (
-                        <p className="px-2 py-1.5 text-xs text-muted-foreground">
-                            Hanya {targets.length} WO di halaman ini. {offPageCount} pilihan di halaman lain tidak ikut.
-                        </p>
+                    {canPriority && skippedNote !== null && (
+                        <p className="px-2 py-1.5 text-xs text-muted-foreground">{skippedNote}</p>
                     )}
                     {typeof children === "function" ? children({ unit: unitRead }) : children}
                 </DropdownMenuContent>

@@ -167,7 +167,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
                     renderSelectedActions={() => (
                         <Can perm={PERMISSIONS.forecastRm.read}>
                             <div className="flex flex-wrap items-center gap-2" aria-label="Laporan terpilih">
-                                <PriorityMenu variant="bulk" unit={{ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }} targets={priorityTargets} offPageCount={selection.selectedIds.length - selectedOnPage} onDone={selection.clearSelection} />
+                                <PriorityMenu variant="bulk" unit={{ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }} targets={priorityTargets} offPageCount={selection.selectedIds.length - selectedOnPage} noWorkOrderCount={selectedOnPage - priorityTargets.length} onDone={selection.clearSelection} />
                                 <Button size="sm" variant="outline" disabled={report.isPending || selection.selectedCount === 0} onClick={() => exportCsv("SELECTED")}>
                                     <Download className="mr-2 size-4" aria-hidden />CSV Terpilih
                                 </Button>

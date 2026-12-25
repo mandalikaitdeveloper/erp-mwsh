@@ -63,6 +63,8 @@ export interface RecommendationApproveDialogProps extends RecommendationDialogBa
      * panel (AC5). The Sheet has no strip, so it sets this (R2-R1-F10).
      */
     keepOpenOnItemRows?: boolean;
+    /** "all-ready" only: the re-read of the ready list failed; the dialog stays and shows it with a retry (R2-R2-F1). */
+    readFailed?: { onRetry: () => void };
 }
 
 /** The text of a preview that failed: a request error has its own text, any other answer the generic one (R2-R1-F11). */
@@ -105,7 +107,9 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
     const [months, setMonths] = useState<ApproveMonth[]>(() => (scope === "all-ready" && props.initialMonths ? [...props.initialMonths] : options));
     const chosenKeys = months.map(monthKey).sort().join(",");
     // The preview that ran belongs to one month scope; a month change needs "Perbarui Pratinjau" (S4-R2-F5, S4-R3-F5).
-    const [previewedKeys, setPreviewedKeys] = useState(chosenKeys);
+    // A dialog that remounts with a narrower month scope (after a failed read) starts from the scope of the first open, so the new
+    // scope still needs its "Perbarui Pratinjau" (ui.md:189, R3-R2-F4).
+    const [previewedKeys, setPreviewedKeys] = useState(() => (scope === "all-ready" && props.initialMonths ? options.map(monthKey).sort().join(",") : chosenKeys));
     const scopeChanged = previewedKeys !== chosenKeys;
 
     const inMonths = ({ unit }: { unit: ApproveMonth }) => months.some((chosen) => monthKey(chosen) === monthKey(unit));
@@ -130,11 +134,14 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
     // The counts of a 409 and the chosen grouping belong to the batch that made them: a new batch uses its own preview (R2-R1-F5).
     const batchKey = entries.map((entry) => `${entry.mode}:${recommendationUnitKey(entry.unit)}`).join("|");
     const [chosen, setChosen] = useState<{ batchKey: string; value: RecommendationApproveGroupingDTO } | null>(null);
-    const grouping = chosen?.batchKey === batchKey ? chosen.value : undefined;
+    // While a request is held, the choice is the grouping of its stored payload, and the radio group is locked (R2-R2-F2).
+    const heldGrouping = heldAttempt?.payload.kind === "approve" ? heldAttempt.payload.body.grouping : undefined;
+    const grouping = heldEntries !== null ? heldGrouping : chosen?.batchKey === batchKey ? chosen.value : undefined;
     const setGrouping = (value: RecommendationApproveGroupingDTO | undefined) => setChosen(value === undefined ? null : { batchKey, value });
     // 409 RECOMMENDATION_GROUPING_REQUIRED: the counts changed after the preview, so the choice shows again with them.
-    const [conflict, setConflict] = useState<{ batchKey: string; counts: RecommendationGroupingRequiredDetailsDTO } | null>(null);
-    const conflictCounts = conflict?.batchKey === batchKey ? conflict.counts : null;
+    // The counts belong to the batch and to the preview that they answered: a newer preview of the same units replaces them (R2-R2-F3).
+    const [conflict, setConflict] = useState<{ batchKey: string; previewAt: number; counts: RecommendationGroupingRequiredDetailsDTO } | null>(null);
+    const conflictCounts = conflict?.batchKey === batchKey && conflict.previewAt === preview.dataUpdatedAt ? conflict.counts : null;
     const counts = conflictCounts ?? (previewReady && preview.data ? { merge_po_count: preview.data.merge_po_count, separate_po_count: preview.data.separate_po_count } : null);
     const choiceShown = counts !== null && (conflictCounts !== null || counts.merge_po_count !== counts.separate_po_count);
 
@@ -154,7 +161,8 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
     const sentEmpty = entries.length - sentReady;
     const emptyOnly = entries.length > 0 && sentReady === 0;
     const waitingText = approveBatchWaitingText(batch.waiting);
-    const monthsText = months.slice().sort(byMonth).map(({ month, year }) => formatSignOffPeriod(month, year)).join(", ");
+    // The months of the scope line are those of the entries that the batch sends; with none, the months of the filter (R2-R2-F4).
+    const monthsText = (entries.length > 0 ? monthsOf(entries) : months.slice().sort(byMonth)).map(({ month, year }) => formatSignOffPeriod(month, year)).join(", ");
     const scopeText = sentEmpty > 0 && sentReady > 0
         ? `Cakupan: ${sentReady} unit siap dan ${sentEmpty} unit kosong di ${monthsText}`
         : emptyOnly
@@ -215,7 +223,7 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
     return (
         <RecommendationCommandDialog
             title={single ? `Setujui Rekomendasi ${single.label}?` : `Setujui ${entries.length} unit Rekomendasi?`}
-            description="Persetujuan Manager SC membuat Draft PO per supplier."
+            description={emptyOnly ? "Konfirmasi unit kosong. Tidak ada Draft PO yang dibuat." : "Persetujuan Manager SC membuat Draft PO per supplier."}
             action="approve"
             outcome={outcome}
             send={() => key === null || entries.length === 0
@@ -231,7 +239,7 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
             onRejected={(error: ApiClientError) => {
                 const moved = recommendationGroupingRequired(error);
                 if (moved !== null) {
-                    setConflict({ batchKey, counts: moved });
+                    setConflict({ batchKey, previewAt: preview.dataUpdatedAt, counts: moved });
                     return true;
                 }
                 // 422 supplier or rate: the dialog closes and the strip lists the item rows after the unit read (AC5).
@@ -274,6 +282,24 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
                 </Button>
             </fieldset>
 
+            {/* The read of the ready list failed while a request is held: the dialog stays, with Kirim Ulang (R2-R2-F1). */}
+            {props.readFailed && (
+                <Alert variant="destructive">
+                    <AlertDescription className="flex items-center justify-between gap-3">
+                        <span>Daftar unit tidak dapat dimuat</span>
+                        <Button type="button" variant="outline" size="sm" onClick={props.readFailed.onRetry}>Coba Lagi</Button>
+                    </AlertDescription>
+                </Alert>
+            )}
+            {/* A selected unit that waits keeps its cause on screen even when the scope sends no unit and so has no preview (R2-R2-F6). */}
+            {!(previewReady && preview.data) && scopedNotReady.length > 0 && (
+                <div className="flex flex-col gap-1 text-sm">
+                    <p className="text-muted-foreground">{scopedNotReady.length} unit tidak dikirim:</p>
+                    <ul aria-label="Unit yang tidak dikirim" className="flex flex-col gap-0.5">
+                        {scopedNotReady.map((row) => <li key={`${row.label}-${row.cause}`}>{row.label}: {row.cause}</li>)}
+                    </ul>
+                </div>
+            )}
             {previewBody !== null && preview.isError && (
                 <Alert variant="destructive"><AlertDescription>{previewErrorText(preview.error)}</AlertDescription></Alert>
             )}
@@ -293,11 +319,11 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
                     className="gap-2"
                 >
                     <Label className="flex items-center gap-2 text-sm font-normal">
-                        <RadioGroupItem value="MERGE" />
+                        <RadioGroupItem value="MERGE" disabled={scopeLocked} />
                         {MERGE_LABEL}: {counts.merge_po_count} Draft PO
                     </Label>
                     <Label className="flex items-center gap-2 text-sm font-normal">
-                        <RadioGroupItem value="SEPARATE" />
+                        <RadioGroupItem value="SEPARATE" disabled={scopeLocked} />
                         {SEPARATE_LABEL}: {counts.separate_po_count} Draft PO
                     </Label>
                 </RadioGroup>

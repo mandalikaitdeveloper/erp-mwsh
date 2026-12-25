@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useForm, type FieldValues, type UseFormReturn } from "react-hook-form";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
+import { isActAsAtom } from "@/features/auth/auth.store";
+import { ACT_AS_REASON } from "./recommendation-unit-actions";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -101,6 +103,9 @@ export function RecommendationCommandDialog<TResponse, TValues extends FieldValu
     const [checking, setChecking] = useState(false);
     const uncertain = outcome.status === "uncertain" || Boolean(outcome.resending);
     const rejected = outcome.firstSendFailure ?? outcome.postReplayRejection;
+    // An act-as session can start while the dialog is open: the four signed actions then neither confirm nor resend (BR19, R3-R2-F1).
+    // Mulai Revisi follows its key (Q39).
+    const actAsDenied = useAtomValue(isActAsAtom) && action !== "revise";
 
     useEffect(() => {
         if (!rejected) return;
@@ -121,6 +126,7 @@ export function RecommendationCommandDialog<TResponse, TValues extends FieldValu
         else onClose();
     };
     const run = async () => {
+        if (actAsDenied) return;
         setFailure(null);
         try {
             const answer = uncertain ? await outcome.resend() : await send();
@@ -179,19 +185,19 @@ export function RecommendationCommandDialog<TResponse, TValues extends FieldValu
                             {!uncertain && failure && (custom ? custom.content : <FailureAlert error={failure} action={action} onReload={reload} />)}
                             {children}
                             <DialogFooter>
-                                {!uncertain && !terminal && confirmDisabled && confirmDisabledReason && (
-                                    <span id="recommendation-confirm-reason" className="mr-auto self-center text-xs text-muted-foreground">{confirmDisabledReason}</span>
+                                {!terminal && (actAsDenied || (!uncertain && confirmDisabled && confirmDisabledReason)) && (
+                                    <span id="recommendation-confirm-reason" className="mr-auto self-center text-xs text-muted-foreground">{actAsDenied ? ACT_AS_REASON : confirmDisabledReason}</span>
                                 )}
                                 <Button type="button" variant="outline" size="sm" disabled={outcome.isSaving} onClick={requestClose}>{closeLabel}</Button>
                                 {terminal ? null : uncertain ? (
                                     outcome.canResend && (
-                                        <Button type="button" size="sm" disabled={outcome.isSaving || checking} onClick={() => void run()}>Kirim Ulang</Button>
+                                        <Button type="button" size="sm" disabled={outcome.isSaving || checking || actAsDenied} aria-describedby={actAsDenied ? "recommendation-confirm-reason" : undefined} onClick={() => void run()}>Kirim Ulang</Button>
                                     )
                                 ) : (
                                     <Button
                                         type="submit" size="sm" variant={confirmVariant}
-                                        disabled={outcome.isSaving || checking || confirmDisabled}
-                                        aria-describedby={confirmDisabled && confirmDisabledReason ? "recommendation-confirm-reason" : undefined}
+                                        disabled={outcome.isSaving || checking || confirmDisabled || actAsDenied}
+                                        aria-describedby={actAsDenied || (confirmDisabled && confirmDisabledReason) ? "recommendation-confirm-reason" : undefined}
                                     >
                                         {outcome.isSaving ? "Menyimpan..." : confirmLabel}
                                     </Button>

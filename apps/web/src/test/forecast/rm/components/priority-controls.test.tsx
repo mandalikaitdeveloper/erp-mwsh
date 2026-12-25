@@ -140,7 +140,26 @@ describe("PriorityMenu: the selection menu Aksi (AC3, AB7)", () => {
 
         openMenu("Aksi");
 
-        expect(await screen.findByText("Hanya 1 WO di halaman ini. 2 pilihan di halaman lain tidak ikut.")).toBeTruthy();
+        expect(await screen.findByText("Hanya 1 WO yang diubah. 2 pilihan di halaman lain tidak ikut.")).toBeTruthy();
+    });
+
+    // T61 r2 (R1-R2-F5, DS-G05): every partial run names the count before it runs, also a row without a WO on the same page.
+    test("names the selected rows without a WO that the action skips, with the WO count it will change", async () => {
+        wrap(<PriorityMenu variant="bulk" unit={UNIT} targets={[targets[0]!]} noWorkOrderCount={2} />);
+        await unitLoaded();
+
+        openMenu("Aksi");
+
+        expect(await screen.findByText("Hanya 1 WO yang diubah. 2 pilihan tanpa WO dilewati.")).toBeTruthy();
+    });
+
+    test("names both kinds of skipped rows in one line", async () => {
+        wrap(<PriorityMenu variant="bulk" unit={UNIT} targets={[targets[0]!]} noWorkOrderCount={1} offPageCount={4} />);
+        await unitLoaded();
+
+        openMenu("Aksi");
+
+        expect(await screen.findByText("Hanya 1 WO yang diubah. 1 pilihan tanpa WO dilewati. 4 pilihan di halaman lain tidak ikut.")).toBeTruthy();
     });
 
     test("shows no page note when every selected row is on the page", async () => {

@@ -97,6 +97,12 @@ function BulkButton({ label, state, variant, onPress, onPoint }: {
  * server tabs, the append list, and the four bulk buttons. The host stays mounted, so it owns the attempt slot of the
  * dialogs that it opens (L547). The button that opens it shows only for `forecast:rm:approve`.
  */
+const kindOrder = (kind: string): number => (kind === "DISCONTINUE" ? 0 : kind === "PRODEV" ? 1 : 2);
+
+/** The order of the server: year, month, kind, key. The Sheet sorts a whole selection by it, whatever list the rows came from. */
+const serverOrder = (a: SheetRow, b: SheetRow): number =>
+    a.unit.year - b.unit.year || a.unit.month - b.unit.month || kindOrder(a.unit.kind) - kindOrder(b.unit.kind) || a.unit.key.localeCompare(b.unit.key);
+
 /** A ticked row with the list read that it came from: a later read of the same list can prove that the unit is gone (R3-R1-F5). */
 interface SelectedRow {
     row: SheetRow;
@@ -133,21 +139,32 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     // A selected row shows the values of the newest read of its unit. A row that the same list, read again, no longer holds
     // is gone: it leaves the actions (R3-R1-F5). The rows go to the actions in the order of the table (R3-R1-F6, R2-R1-F8).
     const readKey = JSON.stringify([monthsKey, filter]);
-    const { selectedRows, goneCount } = useMemo(() => {
-        const position = new Map(rows.map((row, index) => [recommendationUnitKey(row.unit), index] as const));
+    // The proof is kept for each unit: a unit that a settled and complete read of its own list no longer holds is gone for good,
+    // also after a change of tab. While more pages wait, an absent unit may only have moved to the next page: it is
+    // unverified and holds the actions until it loads (R3-R2-F2).
+    const [goneKeys, setGoneKeys] = useState<ReadonlySet<string>>(new Set());
+    const { selectedRows, unverifiedCount, newlyGone } = useMemo(() => {
+        const byKey = new Map(rows.map((row) => [recommendationUnitKey(row.unit), row] as const));
         const settled = open && units.data !== undefined && !units.isFetching;
-        const taken: Array<{ row: SheetRow; index: number }> = [];
-        let gone = 0;
-        [...selected].forEach(([key, entry], order) => {
-            const index = position.get(key);
-            if (index === undefined && settled && entry.readKey === readKey && units.dataUpdatedAt >= entry.readAt) {
-                gone += 1;
-                return;
+        const taken: SheetRow[] = [];
+        const proved: string[] = [];
+        let unverified = 0;
+        for (const [key, entry] of selected) {
+            if (goneKeys.has(key)) continue;
+            const fresh = byKey.get(key);
+            if (fresh === undefined && settled && entry.readKey === readKey && units.dataUpdatedAt >= entry.readAt) {
+                if (units.hasNextPage) unverified += 1;
+                else proved.push(key);
+                continue;
             }
-            taken.push({ row: index === undefined ? entry.row : rows[index]!, index: index ?? rows.length + order });
-        });
-        return { selectedRows: taken.sort((a, b) => a.index - b.index).map((item) => item.row), goneCount: gone };
-    }, [selected, rows, open, units.data, units.isFetching, units.dataUpdatedAt, readKey]);
+            taken.push(fresh ?? entry.row);
+        }
+        // The order of the server for the whole selection, also for a unit out of view: year, month, kind, key (R2-R2-F5, R3-R2-F3).
+        return { selectedRows: taken.sort(serverOrder), unverifiedCount: unverified, newlyGone: proved };
+    }, [selected, rows, goneKeys, open, units.data, units.isFetching, units.dataUpdatedAt, units.hasNextPage, readKey]);
+    // Keeps the proof in state while rendering, never through an effect (FT05): the next render has nothing new to add.
+    if (newlyGone.length > 0) setGoneKeys((previous) => new Set([...previous, ...newlyGone]));
+    const goneCount = goneKeys.size + newlyGone.length;
     const bulk = sheetBulkStates({ selected: selectedRows, counts, actAs });
     const selectedKeys = useMemo(() => new Set(selected.keys()), [selected]);
 
@@ -175,26 +192,35 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
         }),
     };
 
-    const toggleRow = (row: SheetRow, checked: boolean) => setSelected((previous) => {
-        const next = new Map(previous);
-        if (checked) next.set(recommendationUnitKey(row.unit), { row, readKey, readAt: units.dataUpdatedAt });
-        else next.delete(recommendationUnitKey(row.unit));
-        return next;
-    });
-    const toggleAll = (checked: boolean) => setSelected((previous) => {
-        const next = new Map(previous);
-        for (const row of rows) {
+    // A unit that the user ticks again is in the list now, so its old proof of absence ends.
+    const forgetGone = (keys: readonly string[]) => setGoneKeys((previous) => (keys.some((key) => previous.has(key)) ? new Set([...previous].filter((key) => !keys.includes(key))) : previous));
+    const toggleRow = (row: SheetRow, checked: boolean) => {
+        if (checked) forgetGone([recommendationUnitKey(row.unit)]);
+        setSelected((previous) => {
+            const next = new Map(previous);
             if (checked) next.set(recommendationUnitKey(row.unit), { row, readKey, readAt: units.dataUpdatedAt });
             else next.delete(recommendationUnitKey(row.unit));
-        }
-        return next;
-    });
+            return next;
+        });
+    };
+    const toggleAll = (checked: boolean) => {
+        if (checked) forgetGone(rows.map((row) => recommendationUnitKey(row.unit)));
+        setSelected((previous) => {
+            const next = new Map(previous);
+            for (const row of rows) {
+                if (checked) next.set(recommendationUnitKey(row.unit), { row, readKey, readAt: units.dataUpdatedAt });
+                else next.delete(recommendationUnitKey(row.unit));
+            }
+            return next;
+        });
+    };
     const changeOpen = (next: boolean) => {
         setOpen(next);
         // The Sheet opens on the month that the screen shows now, also after the period changed while it was closed (R3-R1-F8).
         if (next) setMonths([readMonth]);
         if (!next) {
             setSelected(new Map());
+            setGoneKeys(new Set());
             setPointed(null);
         }
     };
@@ -254,6 +280,9 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
                                 {goneCount > 0 && (
                                     <p role="status" className="text-xs text-muted-foreground">{goneCount} pilihan tidak lagi ada di daftar. Pilih lagi bila perlu.</p>
                                 )}
+                                {unverifiedCount > 0 && (
+                                    <p role="status" className="text-xs text-muted-foreground">{unverifiedCount} pilihan belum terverifikasi. Muat lebih banyak untuk memeriksanya.</p>
+                                )}
                                 {listError && (
                                     <Alert variant="destructive">
                                         <AlertDescription className="flex items-center justify-between gap-3">
@@ -271,7 +300,7 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
                                 ) : rows.length === 0 && !listError ? (
                                     <p className="py-6 text-center text-sm text-muted-foreground">{tab.emptyText}</p>
                                 ) : (
-                                    <RecommendationSheetTable rows={rows} selectedKeys={selectedKeys} onToggle={toggleRow} onToggleAll={toggleAll} />
+                                    <RecommendationSheetTable rows={rows} selectedKeys={selectedKeys} onToggle={toggleRow} onToggleAll={toggleAll} onOpenUnit={() => changeOpen(false)} />
                                 )}
                                 {units.isFetchNextPageError && (
                                     <Alert variant="destructive"><AlertDescription>Halaman berikutnya tidak dapat dimuat</AlertDescription></Alert>

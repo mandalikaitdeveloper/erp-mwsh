@@ -3,7 +3,7 @@
 // row proved against the screen. The rows of ui.md → Elements and → States have their tests in the files named in the T59
 // report; this file holds the two tables that no other file proves row by row.
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -222,6 +222,12 @@ describe("Permission matrix under act-as: the four signed actions are held with 
             expect(found.hasAttribute("disabled"), `${role}, ${scenario.name}: ${name} disabled`).toBe(denied);
             expect(Boolean(found.getAttribute("aria-describedby")), `${role}, ${scenario.name}: ${name} reason`).toBe(denied);
         }
+        // T61 r2 (R3-R2-F6): each denied control is tried. No dialog opens (Mulai Revisi is the one live control and is not tried here).
+        for (const name of ALL_ACTIONS.filter((candidate) => candidate !== "Mulai Revisi")) {
+            const found = screen.queryByRole("button", { name });
+            if (found) fireEvent.click(found);
+        }
+        expect(screen.queryByRole("dialog"), `${role}, ${scenario.name}: a denied control opened a dialog`).toBeNull();
         // No request leaves for a denied control: the panel only reads.
         expect(api.apiFetch.mock.calls.every(([path]) => !String(path).includes("/submit") && !String(path).includes("/reject") && !String(path).includes("/confirm-empty") && !String(path).includes("/approve"))).toBe(true);
     });

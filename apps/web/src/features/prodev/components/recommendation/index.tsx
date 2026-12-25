@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { MonthPicker } from "@/components/ui/form/month-picker";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
 import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
@@ -28,6 +29,8 @@ interface Props {
 
 type Dialog = "corrections" | "work-order" | null;
 
+const NO_SELECTION: ReadonlySet<string> = new Set();
+
 /**
  * Rekomendasi Material tab: the Prodev Recommendation per component item, bulk corrections, and draft Work Orders for
  * the chosen period (BR10). Page, take, search, and period live in the route URL (FD04).
@@ -35,7 +38,17 @@ type Dialog = "corrections" | "work-order" | null;
 export function RecommendationTab({ id, canEdit }: Props) {
     const { search: searchInput, setSearch, queryParams, period, setPeriod, setPage, setPageSize, priority, setPriority } =
         useProdevRecommendationState();
-    const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+    // The selection belongs to the period that it was made in: a change of the URL period (the picker, Back, or Forward)
+    // makes the old selection void, so the Priority menu never takes a WO of another month (R1-R2-F2, FD04, BR2).
+    const periodKey = `${period.year}-${period.month}`;
+    const [selection, setSelection] = useState<{ periodKey: string; ids: ReadonlySet<string> }>({ periodKey, ids: NO_SELECTION });
+    const selected = selection.periodKey === periodKey ? selection.ids : NO_SELECTION;
+    const setSelected = (update: ReadonlySet<string> | ((previous: ReadonlySet<string>) => ReadonlySet<string>)) =>
+        setSelection((previous) => ({
+            periodKey,
+            ids: typeof update === "function" ? update(previous.periodKey === periodKey ? previous.ids : NO_SELECTION) : update,
+        }));
+    const canPriority = usePermissions().has(PERMISSIONS.forecastRm.submit);
     const [dialog, setDialog] = useState<Dialog>(null);
 
     const recommendation = useProdevRecommendation(id, queryParams);
@@ -103,19 +116,21 @@ export function RecommendationTab({ id, canEdit }: Props) {
                                 variant="bulk"
                                 unit={{ kind: "PRODEV", key: id, ...period }}
                                 targets={priorityTargets}
+                                noWorkOrderCount={selectedRows.length - priorityTargets.length}
                                 onDone={() => setSelected(new Set())}
                             />
                         )}
                         {canEdit && (
-                            <>
-                                <Button size="sm" variant="outline" disabled={!hasSelection || locked} onClick={() => setDialog("corrections")}>
-                                    Bulk koreksi
-                                </Button>
-                                <div className="flex items-center gap-2">
-                                    <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Periode WO</span>
-                                    <MonthPicker value={period} onChange={(next) => { setSelected(new Set()); setPeriod(next); }} className="w-44" />
-                                </div>
-                            </>
+                            <Button size="sm" variant="outline" disabled={!hasSelection || locked} onClick={() => setDialog("corrections")}>
+                                Bulk koreksi
+                            </Button>
+                        )}
+                        {/* The period of the WO is also the period of the Priority: its holder must reach it (R1-R2-F1). */}
+                        {(canEdit || canPriority) && (
+                            <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Periode WO</span>
+                                <MonthPicker value={period} onChange={(next) => { setSelected(new Set()); setPeriod(next); }} className="w-44" />
+                            </div>
                         )}
                         <RecommendationMonthSheet readMonth={period} />
                         <Can perm={PERMISSIONS.prodev.read}>

@@ -166,14 +166,16 @@ function renderTab(options: { permissions?: string[]; canEdit?: boolean } = {}) 
     store.set(currentUserAtom, makeUser(options.permissions ?? MANAGE));
     // The tab mounts the Sheet "Persetujuan Bulan" (T59), whose hooks need a query client.
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    render(
+    const tree = () => (
         <JotaiProvider store={store}>
             <QueryClientProvider client={client}>
                 <RecommendationTab id={ID} canEdit={options.canEdit ?? true} />
             </QueryClientProvider>
-        </JotaiProvider>,
+        </JotaiProvider>
     );
-    return { store };
+    const view = render(tree());
+    // The URL state is faked: a change of `hooks.urlState.period` plus `rerender` is a Back or Forward of the browser.
+    return { store, rerender: () => view.rerender(tree()) };
 }
 
 function projection(overrides: Partial<ResponseProdevProjectionDTO> = {}): ResponseProdevProjectionDTO {
@@ -327,6 +329,28 @@ describe("prodev Rekomendasi RM, table", () => {
         fireEvent.click(screen.getByRole("button", { name: "Jan" }));
 
         expect(hooks.urlState.setPeriod).toHaveBeenCalledTimes(1);
+    });
+
+    // T61 r2 (R1-R2-F1, FS01, BR3): a holder of forecast:rm:submit without prodev:manage must reach the period of the WO to change.
+    it("shows the period picker to a Priority holder who cannot edit, and keeps the edit buttons off", () => {
+        renderTab({ permissions: [PERMISSIONS.prodev.read, PERMISSIONS.forecastRm.submit], canEdit: false });
+
+        expect(screen.getByText("Periode WO")).toBeTruthy();
+        expect(queryButton("Bulk koreksi")).toBeNull();
+        expect(queryButton("Buat Draft WO")).toBeNull();
+    });
+
+    // T61 r2 (R1-R2-F2, FD04, BR2): the selection belongs to its period, also when Back or Forward changes the URL.
+    it("drops the selection when the period of the URL changes without the picker", async () => {
+        const view = renderTab();
+        await selectRows("RM-A");
+        expect((screen.getByRole("checkbox", { name: "Pilih RM-A" }) as HTMLElement).getAttribute("aria-checked")).toBe("true");
+
+        hooks.urlState.period = { month: MONTH === 12 ? 1 : MONTH + 1, year: YEAR };
+        view.rerender();
+
+        expect((screen.getByRole("checkbox", { name: "Pilih RM-A" }) as HTMLElement).getAttribute("aria-checked")).toBe("false");
+        expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("hides every edit control when the user cannot edit", () => {

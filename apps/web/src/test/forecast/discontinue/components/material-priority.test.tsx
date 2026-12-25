@@ -180,7 +180,7 @@ describe("Discontinue material tab: Priority", () => {
         const toolbar = await screen.findByLabelText("Laporan terpilih");
         fireEvent.keyDown(within(toolbar).getByRole("button", { name: "Aksi" }), { key: "Enter" });
 
-        expect(await screen.findByText("Hanya 0 WO di halaman ini. 3 pilihan di halaman lain tidak ikut.")).toBeTruthy();
+        expect(await screen.findByText("Hanya 0 WO yang diubah. 3 pilihan di halaman lain tidak ikut.")).toBeTruthy();
     });
 
     it("a user without forecast:rm:submit sees the column but no menu; the menu adds no unit read and no write", async () => {

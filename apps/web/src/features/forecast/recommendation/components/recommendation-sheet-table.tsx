@@ -61,19 +61,20 @@ function BlockerCell({ row }: { row: SheetRow }) {
  * The row action "Buka": it goes to the screen of the unit, and shows only for a reader of that screen (ui.md:308, DS-G04).
  * The Prodev screen needs `prodev:read`; the RM and Discontinue screens need `forecast:rm:read`.
  */
-function OpenUnitLink({ row }: { row: SheetRow }) {
+function OpenUnitLink({ row, onOpen }: { row: SheetRow; onOpen: () => void }) {
     const { has } = usePermissions();
     const { kind, key, month, year } = row.unit;
+    const className = "text-sm font-semibold text-primary hover:underline";
     if (kind === "PRODEV") {
         if (!has(PERMISSIONS.prodev.read)) return null;
-        return <Link to="/prodev/$id" params={{ id: key }} search={{ tab: "rekomendasi", month, year }} className="text-sm font-semibold text-primary hover:underline">Buka</Link>;
+        return <Link to="/prodev/$id" params={{ id: key }} search={{ tab: "rekomendasi", month, year }} className={className} onClick={onOpen}>Buka</Link>;
     }
     if (!has(PERMISSIONS.forecastRm.read)) return null;
     if (kind === "DISCONTINUE") {
-        return <Link to="/forecast/discontinue" search={{ tab: "material", month, year, page: 1, take: 20, order: "asc" }} className="text-sm font-semibold text-primary hover:underline">Buka</Link>;
+        return <Link to="/forecast/discontinue" search={{ tab: "material", month, year, page: 1, take: 20, order: "asc" }} className={className} onClick={onOpen}>Buka</Link>;
     }
     const group = RM_GROUPS.find((candidate) => candidate === key);
-    return <Link to="/forecast/rm" search={{ group, start_month: month, start_year: year }} className="text-sm font-semibold text-primary hover:underline">Buka</Link>;
+    return <Link to="/forecast/rm" search={{ group, start_month: month, start_year: year }} className={className} onClick={onOpen}>Buka</Link>;
 }
 
 const RM_GROUPS = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;
@@ -83,13 +84,15 @@ interface RecommendationSheetTableProps {
     selectedKeys: ReadonlySet<string>;
     onToggle: (row: SheetRow, checked: boolean) => void;
     onToggleAll: (checked: boolean) => void;
+    /** "Buka" was used: the Sheet closes, so the panel of the other unit is not hidden behind it (R3-R2-F5). */
+    onOpenUnit: () => void;
 }
 
 /**
  * The table of the Sheet "Persetujuan Bulan" (ui.md → Persetujuan Bulan, row "Table row"). The row checkbox is enabled for
  * every row, whatever the stage: the bulk buttons decide which selected rows they take.
  */
-export function RecommendationSheetTable({ rows, selectedKeys, onToggle, onToggleAll }: RecommendationSheetTableProps) {
+export function RecommendationSheetTable({ rows, selectedKeys, onToggle, onToggleAll, onOpenUnit }: RecommendationSheetTableProps) {
     const allSelected = rows.length > 0 && rows.every((row) => selectedKeys.has(recommendationUnitKey(row.unit)));
     return (
         <Table>
@@ -132,7 +135,7 @@ export function RecommendationSheetTable({ rows, selectedKeys, onToggle, onToggl
                                 ) : <span className="text-muted-foreground">–</span>}
                             </TableCell>
                             <TableCell className="tabular-nums">{row.draft_po_count}</TableCell>
-                            <TableCell><OpenUnitLink row={row} /></TableCell>
+                            <TableCell><OpenUnitLink row={row} onOpen={onOpenUnit} /></TableCell>
                         </TableRow>
                     );
                 })}

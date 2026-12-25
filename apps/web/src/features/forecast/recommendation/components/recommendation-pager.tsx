@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -8,9 +7,8 @@ import { Button } from "@/components/ui/button";
 export function useLastValidPage(page: number, total: number | undefined, take: number, setPage: (page: number) => void): { pastEnd: boolean } {
     const lastPage = Math.max(1, Math.ceil((total ?? 0) / take));
     const pastEnd = total !== undefined && page > lastPage;
-    useEffect(() => {
-        if (pastEnd) setPage(lastPage);
-    }, [pastEnd, lastPage, setPage]);
+    // The state of this component moves during the render, not through an effect (FT05, R1-R2-F6): React renders again at once.
+    if (pastEnd) setPage(lastPage);
     return { pastEnd };
 }
 

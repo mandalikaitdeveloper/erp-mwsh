@@ -18,6 +18,22 @@ interface Props {
     emptyOnly?: boolean;
 }
 
+type MoqNote = ResponseRecommendationApprovePreviewDTO["min_buy_notes"][number];
+
+/**
+ * The key of a MOQ line comes from its data, so a new order of the notes keeps each DOM node (FT08, R2-R2-F7). Only lines with
+ * identical data (one item on two WOs, BR11) take a number of occurrence, which is stable for them.
+ */
+function moqKeys(notes: readonly MoqNote[]): Array<{ key: string; note: MoqNote }> {
+    const seen = new Map<string, number>();
+    return notes.map((note) => {
+        const base = `${note.item_id}:${note.quantity}:${note.min_buy}`;
+        const occurrence = (seen.get(base) ?? 0) + 1;
+        seen.set(base, occurrence);
+        return { key: occurrence === 1 ? base : `${base}#${occurrence}`, note };
+    });
+}
+
 /**
  * The preview of the Setujui dialog (ui.md → Setujui dialog, rows Summary and MOQ info list): the totals, the units that
  * are not sent and why, the units that the server will skip with their cause, owner, and action, and the lines under
@@ -62,8 +78,8 @@ export function RecommendationApprovePreview({ preview, notReady, emptyOnly = fa
                     <p className="text-muted-foreground">Info qty di bawah minimum beli: {preview.min_buy_notes.length} item</p>
                     <ul aria-label="Info qty di bawah minimum beli" className="flex flex-col gap-0.5">
                         {/* One item can sit on two WOs (BR11): each line has its own key and its own quantity (R2-R1-F13). */}
-                        {preview.min_buy_notes.map((note, index) => (
-                            <li key={`${note.item_id}-${index}`}>{note.name} ({note.sku}): qty {formatQuantity(note.quantity)}, minimum beli {formatQuantity(note.min_buy)}</li>
+                        {moqKeys(preview.min_buy_notes).map(({ key, note }) => (
+                            <li key={key}>{note.name} ({note.sku}): qty {formatQuantity(note.quantity)}, minimum beli {formatQuantity(note.min_buy)}</li>
                         ))}
                     </ul>
                 </div>
