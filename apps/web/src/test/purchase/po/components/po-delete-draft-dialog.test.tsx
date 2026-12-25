@@ -2,7 +2,8 @@
 // T63 (BR17, AC24 screen part, DS-M07, DS-M06): the Hapus Draft dialog asks for a reason when the draft holds a
 // Recommendation line, keeps the same body for "Kirim Ulang", and reads a 404 after the resend as "Draft sudah dihapus".
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -47,7 +48,7 @@ function renderDialog(po: ResponsePurchaseOrderDTO) {
     const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
     const element = (current: ResponsePurchaseOrderDTO) => <PoDeleteDraftDialog po={current} open onOpenChange={onOpenChange} onDeleted={onDeleted} />;
     const view = render(element(po), { wrapper });
-    return { ...view, update: (next: ResponsePurchaseOrderDTO) => view.rerender(element(next)) };
+    return { ...view, queryClient, update: (next: ResponsePurchaseOrderDTO) => view.rerender(element(next)) };
 }
 
 const reasonBox = () => screen.getByRole("textbox") as HTMLTextAreaElement;
@@ -274,6 +275,38 @@ describe("PoDeleteDraftDialog: lost answer (DS-M07, FF02)", () => {
     });
 });
 
+describe("PoDeleteDraftDialog: the confirmation reads one detail (P2-R2-F3, FD05)", () => {
+    test("a newer detail that reached the cache after the dialog opened is not deleted unseen: the first click asks again, the second sends the new version", async () => {
+        const view = renderDialog(recommendationDraft({ version: 3 }));
+        fireEvent.change(reasonBox(), { target: { value: "Salah supplier" } });
+        // A refetch stores version 5 in the cache. The screen has not rendered it yet when the user clicks (the render lags the cache).
+        view.queryClient.setQueryData(purchasePoKeys.detail("po-a"), recommendationDraft({ version: 5 }));
+        fireEvent.click(confirm());
+
+        expect(await screen.findByText(/Draf berubah/)).toBeDefined();
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 5 });
+        fireEvent.click(confirm());
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(sent()).toEqual([["po-a", { expected_version: 5, reason: "Salah supplier" }]]);
+    });
+
+    test("the reason rule of the shown detail decides: a detail that now holds a Recommendation line asks for the reason", async () => {
+        const view = renderDialog(draft({ version: 3, has_recommendation_lines: false }));
+        await act(async () => { view.queryClient.setQueryData(purchasePoKeys.detail("po-a"), recommendationDraft({ version: 4 })); });
+        expect(await screen.findByText("Alasan *")).toBeDefined();
+    });
+
+    test("a detail that did not change between the open and the click sends at once (regression)", async () => {
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
+        renderDialog(draft({ version: 3 }));
+        fireEvent.click(confirm());
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(sent()).toEqual([["po-a", { expected_version: 3 }]]);
+    });
+});
+
 describe("PoDeleteDraftDialog: the form and the confirmation (P2-R1-F7, P2-R1-F8)", () => {
     test("P2-R1-F8: the dialog asks 'Hapus Draf PO ini?' and offers 'Hapus Draf' and 'Batal'", () => {
         renderDialog(draft());
@@ -297,7 +330,8 @@ describe("PoDeleteDraftDialog: the form and the confirmation (P2-R1-F7, P2-R1-F8
         renderDialog(draft());
         fireEvent.change(reasonBox(), { target: { value: "x".repeat(501) } });
         fireEvent.click(confirm());
-        expect(await screen.findByText("Alasan penghapusan maksimal 500 karakter")).toBeDefined();
+        // The limit and its text come from the shared delete contract (P2-R2-F8).
+        expect(await screen.findByText("Catatan penghapusan maksimal 500 karakter")).toBeDefined();
         expect(deleteDraftMock).not.toHaveBeenCalled();
     });
 

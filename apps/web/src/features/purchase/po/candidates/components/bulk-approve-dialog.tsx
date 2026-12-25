@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { useAtomValue } from "jotai";
+import { isActAsAtom } from "@/features/auth/auth.store";
+import { ACT_AS_APPROVE_REASON } from "../use.candidates";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -33,7 +36,17 @@ export function BulkApproveDialog({ eligible, skipped, offPageCount = 0, isPendi
     const [review, setReview] = useState<Review | null>(null);
     const [category, setCategory] = useState<PurchaseOrderCategoryDTO | null>(null);
     const triggerLabel = bulkApproveActionLabel(eligible);
+    // The WO approve is `forbidActAs` (api.md:252): the dialog applies the rule for every caller, Forecast included (P1-R2-F4).
+    const actAs = useAtomValue(isActAsAtom);
     if (review === null && triggerLabel === null) return null;
+    if (review === null && actAs) {
+        return (
+            <span className="flex flex-wrap items-center gap-2">
+                <Button size="sm" disabled>{triggerLabel}</Button>
+                <span className="text-xs text-muted-foreground">{ACT_AS_APPROVE_REASON}</span>
+            </span>
+        );
+    }
 
     const categories = review ? bulkApproveCategories(review.eligible) : [];
     const { confirmed, overLimitCount, otherCategoryCount } = confirmBulkApprove(review?.eligible ?? [], category);
@@ -100,12 +113,13 @@ export function BulkApproveDialog({ eligible, skipped, offPageCount = 0, isPendi
                         {overLimitCount > 0 && <p>{overLimitCount} WO melebihi batas {BULK_APPROVE_MAX_ROWS} WO per pengajuan.</p>}
                     </div>
                 )}
+                {actAs && <p role="alert" className="text-sm text-destructive">{ACT_AS_APPROVE_REASON}</p>}
                 {changed && confirmed.length > 0 && !isPending && (
                     <p role="alert" className="text-sm text-destructive">Pilihan atau data WO berubah. Tutup dialog dan tinjau kembali.</p>
                 )}
                 <DialogFooter>
                     <Button size="sm" variant="outline" disabled={isPending} onClick={() => setOpen(false)}>Batal</Button>
-                    <Button size="sm" disabled={!category || confirmed.length === 0 || changed || isPending}
+                    <Button size="sm" disabled={!category || confirmed.length === 0 || changed || isPending || actAs}
                         onClick={async () => { if (category && await onApprove(category, confirmed)) setReview(null); }}>
                         {isPending ? "Menyetujui..." : category ? `Setujui ${confirmed.length} WO` : "Setujui WO"}
                     </Button>

@@ -11,6 +11,7 @@ import { isAllocationConflict, isLegacyClosed } from "./candidates.errors";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
 import {
     BULK_APPROVE_MAX_ROWS,
     bulkApproveToast,
@@ -58,9 +59,14 @@ type AddToPoBody = RequestPurchaseRmCandidateDraftActionDTO extends infer Body
     ? Body extends RequestPurchaseRmCandidateDraftActionDTO ? Omit<Body, "idempotency_key"> : never
     : never;
 
-export type AddToPoCommand = { scope: PurchaseOrderCategoryDTO; itemId: string; body: AddToPoBody };
-/** What the attempt is for: the RM and the WO of the open sheet, and the label the sheet of another row shows (P1-R1-F4). */
-export type AddToPoTarget = { itemId: string; workOrderId: number; label: string };
+/**
+ * The whole attempt: the category, the RM and the WO it is for, the label that other screens show, and the body. A resend sends
+ * exactly this. The page holds the attempt, so the command names its own row (P1-R1-F4, P1-R2-F1).
+ */
+export type AddToPoCommand = { scope: PurchaseOrderCategoryDTO; itemId: string; workOrderId: number; label: string; body: AddToPoBody };
+/** The page holds one attempt for every row: the row is in the command, so the target carries nothing. */
+export type AddToPoTarget = { kind: "add-to-po" };
+const ADD_TO_PO_TARGET: AddToPoTarget = { kind: "add-to-po" };
 
 // The answers that prove a resend was refused. The first request did not commit either: a committed first request replays 200.
 const ADD_TO_PO_POST_REPLAY_CODES = [
@@ -73,36 +79,45 @@ const ADD_TO_PO_POST_REPLAY_CODES = [
 ] as const;
 
 /**
- * Add To PO through the outcome layer (P1-R1-F4, FS10, DS-M07). The hook owns one attempt slot, and the sheet that holds it
- * stays mounted while the list is. A lost answer keeps the key and the payload of the first request: "Kirim Ulang" sends
- * them unchanged until a proving answer arrives, also after the sheet closed and opened again. A changed payload cannot
- * make a new key meanwhile. A committed add refreshes the candidate, PO, and Recommendation reads (BR16, BR22).
+ * Add To PO through the outcome layer (P1-R1-F4, FS10, DS-M07). The hook owns one attempt slot. The PO list page holds it
+ * (`AddToPoProvider`), so the attempt outlives the sheet, the row, and the category. A lost answer keeps the key and the
+ * payload of the first request: "Kirim Ulang" sends them unchanged until a proving answer arrives. A changed payload cannot
+ * make a new key meanwhile. A committed add refreshes the candidate, PO, and Recommendation reads (BR16, BR22), and a reread
+ * that fails shows as `status === "refresh-failed"` (P1-R2-F6).
  */
-export function useActionAddRmCandidateToPo(target: AddToPoTarget) {
+export function useActionAddRmCandidateToPo() {
     const store = useStore();
     useAuthScope();
     const queryClient = useQueryClient();
     const slot = useCommandAttemptSlot<AddToPoCommand, string, AddToPoTarget>();
     const readIdentity = useCallback(() => authScopeFromStore(store), [store]);
-    const refreshAfterCommit = useCallback(() => {
-        void Promise.all([
-            queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
-            queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
-            invalidateRecommendationReads(queryClient),
-        ]);
-    }, [queryClient]);
     // "Periksa Data" reads what a buyer compares: the candidate rows and the PO reads that a screen holds open now.
     const checkTargets = useCallback(
         () => [candidatesKeys.all, purchasePoKeys.all].flatMap((queryKey) => queryClient.getQueryCache().findAll({ queryKey, type: "active" }).map((query) => query.queryKey)),
         [queryClient],
     );
+    // The invalidations below refetch the active reads once (T20 counts them). When one of those reads ends in an error, the
+    // add is saved but the screen is stale: the hook reports it as `refresh-failed` (P1-R2-F6, P2-R2-F9).
+    const [refreshFailed, setRefreshFailed] = useState(false);
+    const refreshAfterCommit = useCallback(() => {
+        setRefreshFailed(false);
+        void Promise.all([
+            queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
+            queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+            invalidateRecommendationReads(queryClient),
+        ]).then(() => {
+            const failed = [candidatesKeys.all, purchasePoKeys.all].some((queryKey) =>
+                queryClient.getQueryCache().findAll({ queryKey, type: "active" }).some((query) => query.state.status === "error"));
+            setRefreshFailed(failed);
+        });
+    }, [queryClient]);
     const outcome = useCommandOutcome<AddToPoCommand, ResponsePurchaseOrderDTO, string, AddToPoTarget>({
         execute: (command, key, isCurrent) =>
             candidatesService.addCandidateToDraft(command.scope, command.itemId, { ...command.body, idempotency_key: key } as RequestPurchaseRmCandidateDraftActionDTO, isCurrent),
         readIdentity,
         ownerGuard: true,
         slot,
-        target,
+        target: ADD_TO_PO_TARGET,
         postReplayCodes: ADD_TO_PO_POST_REPLAY_CODES,
         refreshQueryKeys: [],
         checkQueryKeys: checkTargets,
@@ -123,7 +138,34 @@ export function useActionAddRmCandidateToPo(target: AddToPoTarget) {
         () => resendOutcome().catch((error: unknown) => { refreshOnConflict(error); throw error; }),
         [resendOutcome, refreshOnConflict],
     );
-    return { ...outcome, submit, resend };
+    const { checkData: checkOutcome } = outcome;
+    /** "Periksa Data" and "Muat Ulang": read the targets again; a fresh read ends the `refresh-failed` state. */
+    const checkData = useCallback(async (): Promise<boolean> => {
+        const fresh = await checkOutcome();
+        if (fresh) setRefreshFailed(false);
+        return fresh;
+    }, [checkOutcome]);
+    const status = refreshFailed && outcome.attempt === null && outcome.status !== "saving" ? ("refresh-failed" as const) : outcome.status;
+    return { ...outcome, status, submit, resend, checkData };
+}
+
+export type AddToPoOutcome = ReturnType<typeof useActionAddRmCandidateToPo>;
+
+/**
+ * Whether this session may send the held attempt again now (R37, FS01): the read and the write access of its category, and no
+ * 403 on the supplier read of its RM. Otherwise "Kirim Ulang" is blocked, the attempt stays for the check, and `reason` says
+ * why. The read access comes first. The supplier query here only reads the cache (`enabled: false`): it never fetches.
+ */
+export function useAddToPoAccess(command: Pick<AddToPoCommand, "scope" | "itemId"> | null): { allowed: boolean; reason: string | null } {
+    const { has } = usePermissions();
+    const scope = command?.scope ?? "LOCAL";
+    const supplier = useQuery({ ...candidatesQueries.suppliers(scope, command?.itemId ?? ""), enabled: false });
+    if (command === null) return { allowed: true, reason: null };
+    const label = PURCHASE_ORDER_CATEGORY_LABELS[scope];
+    const supplierDenied = supplier.error instanceof ApiClientError && supplier.error.status === 403;
+    if (!has(poPermission(scope, "read")) || supplierDenied) return { allowed: false, reason: `Perlu akses baca PO ${label}` };
+    if (!has(poPermission(scope, "write"))) return { allowed: false, reason: `Perlu akses tulis PO ${label}` };
+    return { allowed: true, reason: null };
 }
 
 /**

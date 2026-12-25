@@ -9,8 +9,8 @@ import { purchasePoKeys } from "./po.queries";
 import { PoDeleteIdentityChangedError, useActionPurchaseOrder, useFormPurchaseOrder } from "./use.po";
 
 export type PoDeleteDraftPhase = "idle" | "sending" | "uncertain" | "gone";
-/** The first request of the delete: its body and the identity that confirmed it. A resend sends exactly this. */
-export type PoDeleteDraftAttempt = { identity: string; body: RequestPurchaseOrderDeleteDTO };
+/** The first request of the delete: the PO it was for, its body, and the identity that confirmed it. A resend sends exactly this. */
+export type PoDeleteDraftAttempt = { slug: string; identity: string; body: RequestPurchaseOrderDeleteDTO };
 
 export type PoDeleteDraftResult =
     | { kind: "deleted" }
@@ -28,17 +28,20 @@ export type PoDeleteDraftCheck = { state: "EXISTS"; po: ResponsePurchaseOrderDTO
 
 export const SESSION_CHANGED_MESSAGE = "Sesi berubah. Muat ulang halaman.";
 const CHECK_FAILED_MESSAGE = "Data draf belum bisa diperiksa. Coba lagi.";
-// A resend answered with one of these proves the first request: 404 the draft is gone, 409 the version is stale, 400 and 422 the body
-// is refused. Any other answer (401, 403, 429, 5xx) is about the resend alone, so the result of the first request stays unknown.
-const PROVING_STATUSES: readonly number[] = [400, 409, 422];
+// A resend that the server answers with a body and one of these statuses proves the body was refused, so the first request did not
+// commit either. A 404 with a body proves the draft is gone, a 409 with a body that the version is stale. Any other answer (401, 403,
+// 429, 5xx) is about the resend alone, and an answer without a body proves nothing: the result of the first request stays unknown.
+const REFUSING_STATUSES: readonly number[] = [400, 422];
 
 /**
  * The Hapus Draf flow of one PO, held by the detail page from the first send (P2-R1-F1 to F5, DS-M07, FS12). The page owns it,
  * so a refetch that answers 404 after a lost answer cannot take the status or the check path away with the dialog.
- * - A lost answer keeps the first body for "Kirim Ulang" until an answer proves the result (`classifyMutationOutcome`).
+ * - A lost answer keeps the first body for "Kirim Ulang" until an answer proves the result (`classifyMutationOutcome` first:
+ *   an answer without a body never ends the unknown state, P2-R2-F2).
  * - "Periksa Data" stores the fresh detail in the cache, and a 409 reloads it: a new confirmation reads the newest version.
- * - The attempt carries the identity that confirmed it. The send and each resend check it right before the request goes out.
- * - A deleted or gone draft leaves no cached detail behind once the page unmounts.
+ * - The attempt carries the PO slug and the identity that confirmed it. The send, the resend, the check, and the eviction use
+ *   that slug only. The detail of another PO sees an idle flow (P1-R2-F3, P2-R2-F1).
+ * - A deleted or gone draft leaves no cached detail behind once the page unmounts or moves to another PO.
  */
 export function useActionPoDeleteDraft(slug: string) {
     const store = useStore();
@@ -50,37 +53,43 @@ export function useActionPoDeleteDraft(slug: string) {
     const [attempt, setAttemptState] = useState<PoDeleteDraftAttempt | null>(null);
     const [message, setMessage] = useState<string | null>(null);
     const [checking, setChecking] = useState(false);
-    const [reloading, setReloading] = useState(false);
+    const [reloadingSlug, setReloadingSlug] = useState<string | null>(null);
     // The lock lives in a ref, so a call captured in an earlier render sees the same state as a new one.
-    const live = useRef<{ phase: PoDeleteDraftPhase; attempt: PoDeleteDraftAttempt | null; busy: boolean; reloading: boolean }>({ phase: "idle", attempt: null, busy: false, reloading: false });
-    const ended = useRef(false);
+    const live = useRef<{ phase: PoDeleteDraftPhase; attempt: PoDeleteDraftAttempt | null; busy: boolean; reloadingSlug: string | null }>({ phase: "idle", attempt: null, busy: false, reloadingSlug: null });
+    const currentSlug = useRef(slug);
+    currentSlug.current = slug;
+    const endedSlug = useRef<string | null>(null);
 
     const commit = useCallback((next: { phase?: PoDeleteDraftPhase; attempt?: PoDeleteDraftAttempt | null }) => {
         if (next.phase !== undefined) { live.current.phase = next.phase; setPhaseState(next.phase); }
         if (next.attempt !== undefined) { live.current.attempt = next.attempt; setAttemptState(next.attempt); }
     }, []);
 
-    useEffect(() => () => {
-        // The draft is gone: its detail would answer 404 for the next reader. It leaves the cache with the page.
-        if (ended.current) queryClient.removeQueries({ queryKey: purchasePoKeys.detail(slug), exact: true });
+    useEffect(() => {
+        setMessage(null);
+        return () => {
+            // The draft is gone: its detail would answer 404 for the next reader. It leaves the cache with the page or when the page moves on.
+            if (endedSlug.current !== null) queryClient.removeQueries({ queryKey: purchasePoKeys.detail(endedSlug.current), exact: true });
+            endedSlug.current = null;
+        };
     }, [queryClient, slug]);
 
-    const reload = useCallback(() => {
-        live.current.reloading = true;
-        setReloading(true);
-        void refreshAfterConflict(slug).catch(() => undefined).finally(() => {
-            live.current.reloading = false;
-            setReloading(false);
+    const reload = useCallback((target: string) => {
+        live.current.reloadingSlug = target;
+        setReloadingSlug(target);
+        void refreshAfterConflict(target).catch(() => undefined).finally(() => {
+            if (live.current.reloadingSlug === target) live.current.reloadingSlug = null;
+            setReloadingSlug((held) => (held === target ? null : held));
         });
-    }, [refreshAfterConflict, slug]);
+    }, [refreshAfterConflict]);
 
     const run = useCallback(async (current: PoDeleteDraftAttempt, resend: boolean): Promise<PoDeleteDraftResult> => {
         live.current.busy = true;
         setMessage(null);
         commit({ phase: "sending" });
         try {
-            await remove.mutateAsync({ slug, ...current.body, identity: current.identity });
-            ended.current = true;
+            await remove.mutateAsync({ slug: current.slug, ...current.body, identity: current.identity });
+            endedSlug.current = current.slug;
             commit({ phase: "idle", attempt: null });
             return { kind: "deleted" };
         } catch (error) {
@@ -90,44 +99,53 @@ export function useActionPoDeleteDraft(slug: string) {
                 commit(resend ? { phase: "uncertain" } : { phase: "idle", attempt: null });
                 return { kind: "identity" };
             }
-            const status = error instanceof ApiClientError ? error.status : null;
+            // Classify first: an answer without a body (or a lost one) proves nothing, whatever its status says.
+            const withBody = classifyMutationOutcome(error) === "failure";
+            const status = withBody && error instanceof ApiClientError ? error.status : null;
+            if (!withBody) {
+                commit({ phase: "uncertain" });
+                return { kind: "uncertain" };
+            }
             // Only a resend reads 404 as the proof that the first request committed (T63). A 404 on the first send is a refusal.
             if (status === 404 && resend) {
-                ended.current = true;
+                endedSlug.current = current.slug;
                 commit({ phase: "gone" });
                 return { kind: "gone" };
             }
             if (status === 409) {
                 commit({ phase: "idle", attempt: null });
-                reload();
+                reload(current.slug);
                 return { kind: "conflict" };
             }
-            const proven = resend ? status !== null && PROVING_STATUSES.includes(status) : classifyMutationOutcome(error) === "failure";
-            if (proven) {
+            if (!resend || (status !== null && REFUSING_STATUSES.includes(status))) {
                 commit({ phase: "idle", attempt: null });
                 return { kind: "rejected", error };
             }
-            // Unknown: the body stays. An answer that is about this request only shows its text.
-            if (error instanceof ApiClientError && classifyMutationOutcome(error) === "failure") setMessage(error.message);
+            // A resend answered with something about this request only: the body stays, and the text shows.
+            if (error instanceof ApiClientError) setMessage(error.message);
             commit({ phase: "uncertain" });
             return { kind: "uncertain" };
         } finally {
             live.current.busy = false;
         }
-    }, [commit, reload, remove, slug]);
+    }, [commit, reload, remove]);
 
     const start = useCallback((body: RequestPurchaseOrderDeleteDTO): Promise<PoDeleteDraftResult> => {
-        if (live.current.busy || live.current.phase !== "idle" || live.current.reloading) return Promise.resolve({ kind: "blocked" });
+        const target = currentSlug.current;
+        if (live.current.busy || live.current.phase === "sending" || live.current.reloadingSlug === target) return Promise.resolve({ kind: "blocked" });
+        const held = live.current.attempt;
+        // A held attempt of another PO is dropped: the buyer moved on, and it must never be sent from here.
+        if (held !== null && held.slug === target && live.current.phase !== "idle") return Promise.resolve({ kind: "blocked" });
         // The lock is set before the first await: a second click finds the flow busy.
         live.current.busy = true;
-        const next: PoDeleteDraftAttempt = { identity: authScopeFromStore(store), body };
-        commit({ attempt: next });
+        const next: PoDeleteDraftAttempt = { slug: target, identity: authScopeFromStore(store), body };
+        commit({ attempt: next, phase: "idle" });
         return run(next, false);
     }, [commit, run, store]);
 
     const resend = useCallback((): Promise<PoDeleteDraftResult> => {
         const held = live.current.attempt;
-        if (held === null || live.current.busy || live.current.phase !== "uncertain") return Promise.resolve({ kind: "blocked" });
+        if (held === null || held.slug !== currentSlug.current || live.current.busy || live.current.phase !== "uncertain") return Promise.resolve({ kind: "blocked" });
         if (held.identity !== authScopeFromStore(store)) {
             setMessage(SESSION_CHANGED_MESSAGE);
             return Promise.resolve({ kind: "identity" });
@@ -138,14 +156,17 @@ export function useActionPoDeleteDraft(slug: string) {
 
     /** DS-M07 "Periksa Data": does the server still hold the draft? A hit ends the uncertain state and refreshes the detail. */
     const check = useCallback(async (): Promise<PoDeleteDraftCheck> => {
+        const target = currentSlug.current;
+        const held = live.current.attempt;
+        const mine = held !== null && held.slug === target;
         setChecking(true);
         setMessage(null);
         try {
-            const result = await probeDraft(slug);
+            const result = await probeDraft(target);
             if (result.state === "GONE") {
-                ended.current = true;
-                commit({ phase: "gone" });
-            } else {
+                endedSlug.current = target;
+                if (mine) commit({ phase: "gone" });
+            } else if (mine) {
                 // The lost request did not commit. The user may delete again, from the fresh version.
                 commit({ phase: "idle", attempt: null });
             }
@@ -156,26 +177,31 @@ export function useActionPoDeleteDraft(slug: string) {
         } finally {
             setChecking(false);
         }
-    }, [commit, probeDraft, slug]);
+    }, [commit, probeDraft]);
 
     /** The user accepts to leave the unknown result (after the close confirmation). The first body is dropped. */
     const dismiss = useCallback(() => {
-        if (live.current.busy) return;
+        const held = live.current.attempt;
+        if (live.current.busy || held === null || held.slug !== currentSlug.current) return;
         setMessage(null);
         commit({ phase: "idle", attempt: null });
     }, [commit]);
 
-    const identityChanged = attempt !== null && attempt.identity !== scope;
+    // The detail of another PO sees an idle flow: the attempt belongs to the PO that was confirmed.
+    const mine = attempt !== null && attempt.slug === slug ? attempt : null;
+    const shownPhase: PoDeleteDraftPhase = mine !== null ? phase : "idle";
+    const identityChanged = mine !== null && mine.identity !== scope;
+    const reloading = reloadingSlug === slug;
     return {
-        phase,
-        attempt,
+        phase: shownPhase,
+        attempt: mine,
         /** The text under the form: the last answer that is about one request only, or the session notice. */
-        message: identityChanged && phase === "uncertain" ? SESSION_CHANGED_MESSAGE : message,
+        message: identityChanged && shownPhase === "uncertain" ? SESSION_CHANGED_MESSAGE : message,
         checking,
         reloading,
-        isSending: phase === "sending",
+        isSending: shownPhase === "sending",
         identityChanged,
-        canResend: phase === "uncertain" && attempt !== null && !identityChanged,
+        canResend: shownPhase === "uncertain" && mine !== null && !identityChanged,
         start,
         resend,
         check,

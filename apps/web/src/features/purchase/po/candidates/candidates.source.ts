@@ -18,6 +18,9 @@ export function candidateSourceLabel(source: ResponsePurchaseRmCandidateWorkOrde
 /** Info strip of a list that holds a new-flow row (ui.md → Kandidat WO tab, AC28). */
 export const RECOMMENDATION_TOTALS_NOTE = "Halaman ini hanya menampilkan total pembelian. Persetujuan ada di Rekomendasi.";
 
+/** The hint of the old row actions. It belongs to a legacy row; a list with a new-flow row shows it on those rows only (P1-R2-F7). */
+export const LEGACY_ROW_HINT = "Setujui atau koreksi WO draf sebelum menambahkannya ke draf.";
+
 /**
  * The old row actions (WO approve, correction, "Tambah ke PO") stay for a legacy row only (BR21). `work_order_flow` is
  * optional on the wire; only the value RECOMMENDATION marks a row as a new-flow totals row, and the server refuses an

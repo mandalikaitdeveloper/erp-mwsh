@@ -39,7 +39,8 @@ export function PoDeleteDraftRecovery({ flow, onDeleted }: { flow: PoDeleteDraft
             <PoDeleteDraftNotice flow={flow} />
             {flow.message && <p role="alert" className="text-sm text-destructive">{flow.message}</p>}
             {flow.canResend && (
-                <Button type="button" variant="destructive" size="sm" className="font-bold" disabled={busy} onClick={() => void flow.resend()}>
+                // A resend that commits ends the delete here: the detail is not on screen, so the list is the way on (P2-R2-F4).
+                <Button type="button" variant="destructive" size="sm" className="font-bold" disabled={busy} onClick={() => void flow.resend().then((result) => { if (result.kind === "deleted") onDeleted(); })}>
                     {flow.isSending ? "Memproses..." : "Kirim Ulang"}
                 </Button>
             )}

@@ -117,6 +117,28 @@ describe("the page holds the delete attempt (P2-R1-F3)", () => {
     });
 });
 
+describe("a resend from the recovery panel that succeeds leaves for the list (P2-R2-F4)", () => {
+    test("the detail failed to load, 'Kirim Ulang' deletes the draft: the page goes to the list, not back to 'Gagal memuat PO'", async () => {
+        deleteDraft.mockRejectedValueOnce(lost());
+        const { client, po, router } = renderPage([READ_LOCAL, DELETE_LOCAL]);
+        await openDeleteDialog();
+        fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Salah supplier" } });
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
+        await screen.findByText("Status penyimpanan belum pasti");
+        // A temporary failure of the detail read (not a 404): the panel stays.
+        detail.mockRejectedValue(new ApiClientError(503, "Layanan sibuk", { success: false, code: "UNAVAILABLE" }));
+        await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+        await screen.findByRole("button", { name: "Kirim Ulang" });
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+
+        deleteDraft.mockResolvedValueOnce({ deleted_slug: po.slug, matched_version: po.version });
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() => expect(router.state.location.pathname).toBe("/purchase/draft/local"));
+        expect(screen.queryByText("Gagal memuat PO.")).toBeNull();
+    });
+});
+
 describe("every way out of 'Draft sudah dihapus' leads to the list (P2-R1-F4)", () => {
     const reachGone = async () => {
         deleteDraft.mockRejectedValueOnce(lost()).mockRejectedValueOnce(notFound());

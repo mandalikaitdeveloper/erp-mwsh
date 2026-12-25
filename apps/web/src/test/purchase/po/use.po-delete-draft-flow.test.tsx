@@ -247,3 +247,98 @@ describe("the deleted draft detail is evicted after the page unmounts (P2-R1-F4)
         expect(client.getQueryData(purchasePoKeys.detail("po-a"))).toBeDefined();
     });
 });
+
+describe("the attempt is bound to the slug of the confirmation (P1-R2-F3, P2-R2-F1)", () => {
+    const mountMoving = () => {
+        const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
+        return renderHook(({ slug }: { slug: string }) => useActionPoDeleteDraft(slug), { wrapper, initialProps: { slug: "po-a" } });
+    };
+
+    test("the detail moves from draft A to draft B while A is unknown: the flow of B is idle and 'Kirim Ulang' never sends to B", async () => {
+        deleteDraftMock.mockRejectedValueOnce(lost());
+        const view = mountMoving();
+        await act$(() => view.result.current.start(BODY));
+        view.rerender({ slug: "po-b" });
+
+        expect(view.result.current.phase).toBe("idle");
+        expect(view.result.current.attempt).toBeNull();
+        expect(view.result.current.canResend).toBe(false);
+        const outcome = await act$(() => view.result.current.resend());
+        expect(outcome.kind).toBe("blocked");
+        expect(deleteDraftMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("back on draft A the recovery returns, and the resend goes to A with the first body", async () => {
+        deleteDraftMock.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
+        const view = mountMoving();
+        await act$(() => view.result.current.start(BODY));
+        view.rerender({ slug: "po-b" });
+        view.rerender({ slug: "po-a" });
+
+        expect(view.result.current.phase).toBe("uncertain");
+        const outcome = await act$(() => view.result.current.resend());
+        expect(outcome.kind).toBe("deleted");
+        expect(deleteDraftMock.mock.calls[1]?.[0]).toBe("po-a");
+        expect(deleteDraftMock.mock.calls[1]?.[1]).toEqual(BODY);
+    });
+
+    test("a new confirmation on B while A is unknown drops A and sends to B only", async () => {
+        deleteDraftMock.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ deleted_slug: "po-b", matched_version: 7 });
+        const view = mountMoving();
+        await act$(() => view.result.current.start(BODY));
+        view.rerender({ slug: "po-b" });
+        const outcome = await act$(() => view.result.current.start({ expected_version: 7 }));
+        expect(outcome.kind).toBe("deleted");
+        expect(deleteDraftMock.mock.calls[1]?.[0]).toBe("po-b");
+    });
+
+    test("Periksa Data of the held attempt reads the slug of that attempt", async () => {
+        deleteDraftMock.mockRejectedValueOnce(lost());
+        const view = mountMoving();
+        await act$(() => view.result.current.start(BODY));
+        detailMock.mockRejectedValueOnce(apiError(404, { success: false, code: "NOT_FOUND" }));
+        await act$(() => view.result.current.check());
+        expect(detailMock.mock.calls[0]?.[0]).toBe("po-a");
+    });
+
+    test("only the slug that ended is evicted when the page moves on", async () => {
+        deleteDraftMock.mockRejectedValueOnce(lost()).mockRejectedValueOnce(apiError(404, { success: false, code: "NOT_FOUND" }));
+        const view = mountMoving();
+        client.setQueryData(purchasePoKeys.detail("po-a"), draft(3));
+        client.setQueryData(purchasePoKeys.detail("po-b"), { ...draft(1), slug: "po-b" });
+        await act$(() => view.result.current.start(BODY));
+        await act$(() => view.result.current.resend());
+        view.rerender({ slug: "po-b" });
+
+        expect(client.getQueryData(purchasePoKeys.detail("po-a"))).toBeUndefined();
+        expect(client.getQueryData(purchasePoKeys.detail("po-b"))).toBeDefined();
+    });
+});
+
+describe("a response without a body proves nothing (P2-R2-F2)", () => {
+    test.each([[404], [409], [400], [422]])("a %i without a body on the resend keeps the attempt and the phase", async (status) => {
+        deleteDraftMock.mockRejectedValueOnce(lost()).mockRejectedValueOnce(bodylessError(status));
+        const { result } = mount();
+        await act$(() => result.current.start(BODY));
+        const outcome = await act$(() => result.current.resend());
+        expect(outcome.kind).toBe("uncertain");
+        expect(result.current.phase).toBe("uncertain");
+        expect(result.current.attempt?.body).toEqual(BODY);
+        expect(result.current.canResend).toBe(true);
+    });
+
+    test("a 409 without a body on the first send is uncertain, not a conflict", async () => {
+        deleteDraftMock.mockRejectedValueOnce(bodylessError(409));
+        const { result } = mount();
+        const outcome = await act$(() => result.current.start(BODY));
+        expect(outcome.kind).toBe("uncertain");
+        expect(result.current.reloading).toBe(false);
+    });
+
+    test("a 404 with a body on the resend still proves the first request (regression)", async () => {
+        deleteDraftMock.mockRejectedValueOnce(lost()).mockRejectedValueOnce(apiError(404, { success: false, code: "NOT_FOUND" }));
+        const { result } = mount();
+        await act$(() => result.current.start(BODY));
+        expect((await act$(() => result.current.resend())).kind).toBe("gone");
+    });
+});

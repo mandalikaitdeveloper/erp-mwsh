@@ -6,7 +6,7 @@ import { candidatesApproversQueries } from "../candidates-approvers.queries";
 import { candidatesQueries } from "../candidates.queries";
 import { printCandidates } from "../candidates-print";
 import { candidatesNeedLiveRate } from "../candidates.totals";
-import { isLegacyFlowRow } from "../candidates.source";
+import { LEGACY_ROW_HINT, isLegacyFlowRow } from "../candidates.source";
 import { CandidatesApprovers } from "./candidates-approvers";
 import { CandidatesUnits } from "./candidates-units";
 import { RmCandidatesList } from "./candidates-list";
@@ -66,8 +66,10 @@ export function PurchaseOrderCandidatesCard({
             scope={category}
             viewKey={`${category}:${period?.year ?? ""}-${period?.month ?? ""}`}
             title={categoryLabel ? `Kebutuhan dari WO (${categoryLabel})` : "Kebutuhan dari WO"}
-            subtitle={printError ?? (rows.some(isLegacyFlowRow)
-                ? "WO periode terpilih yang belum seluruhnya masuk draf. Setujui atau koreksi WO draf sebelum menambahkannya ke draf."
+            // A new-flow row can hold a WO that is fully allocated: a list with one says so in a summary, and the old hint moves to the
+            // legacy rows (P1-R2-F7). A list of legacy rows only keeps the old text.
+            subtitle={printError ?? (rows.some(isLegacyFlowRow) && !rows.some((row) => !isLegacyFlowRow(row))
+                ? `WO periode terpilih yang belum seluruhnya masuk draf. ${LEGACY_ROW_HINT}`
                 : "Total kebutuhan pembelian dari WO periode terpilih.")}
             headerAction={
                 <div className="flex shrink-0 items-center gap-2">

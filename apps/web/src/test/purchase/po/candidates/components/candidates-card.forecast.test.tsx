@@ -114,6 +114,29 @@ describe("PurchaseOrderCandidatesCard for a forecast key (P4-R3-F10, BR21)", () 
         expect(screen.getByText(/Setujui atau koreksi WO draf sebelum menambahkannya ke draf/)).toBeDefined();
     });
 
+    test("P1-R2-F7: a mixed list uses the summary subtitle, and the approve or correct hint sits on the legacy DRAFT row only", async () => {
+        granted = new Set([PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localCandidateApprove]);
+        const legacyDraft: ResponsePurchaseRmCandidateBucketDTO = {
+            ...row, ...itemFields("rm-l", "RM L", "RM-L"), work_order_id: 5, work_order_flow: "LEGACY", work_order_status: "DRAFT", allocated_qty: 0, remaining_qty: 100,
+        };
+        apiFetchMock.mockImplementation((path) => {
+            if (String(path).endsWith("/approvers")) return Promise.resolve(approversPayload);
+            return String(path) === "/purchase/po/candidates/general/local"
+                ? Promise.resolve([row, legacyDraft])
+                : Promise.reject(new Error(`unexpected ${String(path)}`));
+        });
+        renderCard();
+        await screen.findByText("RM A");
+
+        expect(screen.getByText("Total kebutuhan pembelian dari WO periode terpilih.")).toBeDefined();
+        expect(screen.queryByText(/belum seluruhnya masuk draf/)).toBeNull();
+        const hint = "Setujui atau koreksi WO draf sebelum menambahkannya ke draf.";
+        const legacyRow = screen.getByText("RM-L").closest("tr") as HTMLElement;
+        const newRow = screen.getByText("RM-A").closest("tr") as HTMLElement;
+        expect(within(legacyRow).getByText(hint)).toBeDefined();
+        expect(within(newRow).queryByText(hint)).toBeNull();
+    });
+
     test("a token with the purchase read key and a candidate key still loads the approvers (regression)", async () => {
         granted = new Set([PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localCandidateApprove]);
         renderCard();

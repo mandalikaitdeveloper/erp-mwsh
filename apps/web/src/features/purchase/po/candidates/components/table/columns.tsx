@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateRowSourceLabel, candidateUnitName, isLegacyFlowRow } from "@/features/purchase/po/candidates/candidates.source";
+import { LEGACY_ROW_HINT, candidateRowSourceLabel, candidateUnitName, isLegacyFlowRow } from "@/features/purchase/po/candidates/candidates.source";
 import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
 import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import {
@@ -185,14 +185,20 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, detailReason, onD
             cell: ({ row }) => !isLegacyFlowRow(row.original) ? null : !showDetail ? (
                 <span className="whitespace-normal text-xs text-muted-foreground">{detailReason}</span>
             ) : (
-                <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Detail ${rowName(row.original, sourcedItems)}`}
-                    onClick={() => onDetail(row.original.work_order_id)}
-                >
-                    Detail
-                </Button>
+                <div className="flex flex-col items-start gap-1">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Detail ${rowName(row.original, sourcedItems)}`}
+                        onClick={() => onDetail(row.original.work_order_id)}
+                    >
+                        Detail
+                    </Button>
+                    {/* A list with a new-flow row has no list-wide hint, so the DRAFT legacy row carries it (P1-R2-F7). */}
+                    {showTotals && row.original.work_order_status === "DRAFT" && (
+                        <span className="max-w-48 whitespace-normal text-[10px] text-muted-foreground">{LEGACY_ROW_HINT}</span>
+                    )}
+                </div>
             ),
         } satisfies ColumnDef<Row>]
         : []),
