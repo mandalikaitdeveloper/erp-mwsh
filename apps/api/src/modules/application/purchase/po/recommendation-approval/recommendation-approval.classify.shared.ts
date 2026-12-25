@@ -6,6 +6,7 @@ import { RmPlanningGroupSchema } from "@erp/shared/forecast/rm/rm-planning.schem
 import type { RecommendationApproveEntryDTO } from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
 import { chunk } from "../../../../../lib/utils/chunk.js";
 import { ValidationError } from "../../../../../lib/errors.js";
+import { floorToItemUnit } from "../../../../../lib/item-unit-quantity.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { unitKeyOf, type RecommendationUnitState } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { findApprovalRateSnapshot, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
@@ -174,14 +175,6 @@ const readContent = async (
     }
     return { workOrders, items, links };
 };
-
-/**
- * The remainder of a WO cut down to the precision of its item unit: whole units for an FG item, 2 decimals for an RM item
- * (`itemUnitQuantity`, BR15). A fraction that a D9 close left on an allocation never makes a line that the Draft PO write refuses with
- * 422 and rolls the whole batch back (B2-R1-F1). The part under one unit is not bought: the line is not made (flow.md step 4).
- */
-const floorToItemUnit = (remaining: Prisma.Decimal, type: "FG" | "RM"): Prisma.Decimal =>
-    remaining.toDecimalPlaces(type === "FG" ? 0 : 2, Prisma.Decimal.ROUND_DOWN);
 
 /** The WO rows of a unit: all of them, and the ones above 0. */
 const workOrdersOf = (state: RecommendationUnitState, workOrders: ReadonlyMap<number, WorkOrderRow>) => {

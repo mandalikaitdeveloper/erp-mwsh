@@ -6,6 +6,7 @@ import type {
     RecommendationMakerDTO,
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { RmPlanningGroupSchema } from "@erp/shared/forecast/rm/rm-planning.schema";
+import { floorToItemUnit } from "../../../../lib/item-unit-quantity.js";
 import { presignUrl } from "../../../../lib/s3.js";
 import { supplierCoverageCtes } from "../../../../lib/purchase-coverage/coverage.js";
 import { fetchReservedByWorkOrder } from "../../../../lib/purchase-coverage/work-order-reserved.js";
@@ -73,18 +74,18 @@ const loadWorkOrders = async (db: Prisma.TransactionClient, ids: readonly number
     return facts;
 };
 
-type ItemFact = { sku: string; name: string; preferred: number; nonIdr: boolean };
+type ItemFact = { sku: string; name: string; type: "FG" | "RM"; preferred: number; nonIdr: boolean };
 
 /** The SKU, the name, and the active preferred suppliers of each item (BR5). One item read and one supplier read per chunk. */
 const loadItemFacts = async (db: Prisma.TransactionClient, itemIds: readonly string[]): Promise<Map<string, ItemFact>> => {
     const facts = new Map<string, ItemFact>();
     for (const part of chunked(itemIds)) {
-        const items = await db.item.findMany({ where: { id: { in: part } }, select: { id: true, sku: true, name: true } });
+        const items = await db.item.findMany({ where: { id: { in: part } }, select: { id: true, sku: true, name: true, type: true } });
         const suppliers = await db.itemSupplier.findMany({
             where: { item_id: { in: part }, is_preferred: true, supplier: { deleted_at: null } },
             select: { item_id: true, currency: true },
         });
-        for (const item of items) facts.set(item.id, { sku: item.sku, name: item.name, preferred: 0, nonIdr: false });
+        for (const item of items) facts.set(item.id, { sku: item.sku, name: item.name, type: item.type, preferred: 0, nonIdr: false });
         for (const row of suppliers) {
             const fact = facts.get(row.item_id);
             if (!fact) continue;
@@ -293,7 +294,11 @@ export const loadUnitReads = async (
     for (const part of chunked([...new Set(rateOrders.map((fact) => fact.id))])) {
         for (const [id, total] of await fetchReservedByWorkOrder(db, part)) reserved.set(id, total);
     }
-    const hasRemainder = (fact: WorkOrderFact): boolean => fact.quantity.minus(reserved.get(fact.id) ?? 0).gt(0);
+    // BE-R2-F2: the same remainder as the approve and its preview (`floorToItemUnit`): an FG remainder under 1 PCS makes no line.
+    const hasRemainder = (fact: WorkOrderFact): boolean => {
+        const type = itemFacts.get(fact.item_id)?.type;
+        return type !== undefined && floorToItemUnit(fact.quantity.minus(reserved.get(fact.id) ?? 0), type).gt(0);
+    };
 
     const approved = units.filter((unit) => stateOf(unit).flow === "RECOMMENDATION" && stateOf(unit).approvalStage === "APPROVED");
     const posByUnit = await loadUnitPos(db, new Map(approved.map((unit) => [unitKeyOf(unit), stateOf(unit).workOrderIds] as const)));
