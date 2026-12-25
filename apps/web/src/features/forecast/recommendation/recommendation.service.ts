@@ -1,8 +1,12 @@
 import {
     ResponseRecommendationConfirmEmptySchema,
+    ResponseRecommendationDraftPoListSchema,
+    ResponseRecommendationHistoryListSchema,
     ResponseRecommendationRejectSchema,
     ResponseRecommendationReviseSchema,
     ResponseRecommendationSubmitSchema,
+    ResponseRecommendationUnitSchema,
+    ResponseRecommendationUnitsSchema,
     type QueryRecommendationDraftPosDTO,
     type QueryRecommendationHistoryDTO,
     type QueryRecommendationUnitDTO,
@@ -28,20 +32,22 @@ import { apiFetch } from "@/lib/api";
 // (docs/modules/forecast/recommendation-approval/api.md). The approve lives in purchase/po/recommendation-approval.
 const BASE = "/forecast/recommendation";
 
+// Every read goes through its response schema: the wire carries each `zDate` field (signed_at, occurred_at) as an ISO string, and the
+// schema turns it into a `Date` for the signature boxes and the history table (R4-H1).
 export const unit = (query: QueryRecommendationUnitDTO): Promise<ResponseRecommendationUnitDTO> =>
-    apiFetch<ResponseRecommendationUnitDTO>(`${BASE}/unit`, { searchParams: query });
+    apiFetch<unknown>(`${BASE}/unit`, { searchParams: query }).then((response) => ResponseRecommendationUnitSchema.parse(response));
 
 export const draftPos = (query: QueryRecommendationDraftPosDTO): Promise<ResponseRecommendationDraftPoListDTO> =>
-    apiFetch<ResponseRecommendationDraftPoListDTO>(`${BASE}/unit/draft-pos`, { searchParams: query });
+    apiFetch<unknown>(`${BASE}/unit/draft-pos`, { searchParams: query }).then((response) => ResponseRecommendationDraftPoListSchema.parse(response));
 
 export const history = (query: QueryRecommendationHistoryDTO): Promise<ResponseRecommendationHistoryListDTO> =>
-    apiFetch<ResponseRecommendationHistoryListDTO>(`${BASE}/unit/history`, { searchParams: query });
+    apiFetch<unknown>(`${BASE}/unit/history`, { searchParams: query }).then((response) => ResponseRecommendationHistoryListSchema.parse(response));
 
 /** The Sheet list. `months` goes on the wire as a comma list of `month-year` pairs, for example `1-2027,2-2027`. */
 export const units = ({ months, ...query }: QueryRecommendationUnitsDTO): Promise<ResponseRecommendationUnitsDTO> =>
-    apiFetch<ResponseRecommendationUnitsDTO>(`${BASE}/units`, {
+    apiFetch<unknown>(`${BASE}/units`, {
         searchParams: { months: months.map(({ month, year }) => `${month}-${year}`).join(","), ...query },
-    });
+    }).then((response) => ResponseRecommendationUnitsSchema.parse(response));
 
 // No idempotency key: the row versions guard the Priority write (api.md:77).
 export const setWorkOrderPriority = (body: RequestRecommendationWorkOrderPriorityDTO): Promise<ResponseRecommendationWorkOrderPriorityDTO> =>

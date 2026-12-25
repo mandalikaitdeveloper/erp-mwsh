@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { recommendationUnitKey, type RecommendationUnitsFilterDTO, type ResponseRecommendationUnitsRowDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import type { RecommendationUnitsSheetQuery } from "../recommendation.queries";
 import { useRecommendationUnits } from "../use.recommendation";
 import { RecommendationApproveDialog, type ApproveEmptyRow, type ApproveMonth, type ApproveReadyRow } from "./recommendation-approve-dialog";
 import type { ApproveNotReadyRow } from "./recommendation-approve-preview";
@@ -38,15 +39,15 @@ export function sheetDialogMonths(dialog: SheetDialog | null): ApproveMonth[] {
 }
 
 /**
- * Keeps the Sheet read of one month alive while a dialog or a failed refresh needs it (FE-R2-F4). A read of a month that left the
+ * Keeps one Sheet read alive while a dialog, a held request, or a failed refresh needs it (FE-R2-F4, R4-F3). A read of a month that left the
  * filter can leave the cache after its cache time; "Periksa Data" and the refresh of a save then read the month again.
  */
 export interface RecommendationUnitReadKeeperProps {
-    month: ApproveMonth;
+    query: RecommendationUnitsSheetQuery;
 }
 
-export function RecommendationUnitReadKeeper({ month }: RecommendationUnitReadKeeperProps) {
-    useRecommendationUnits({ months: [month], filter: "ALL" });
+export function RecommendationUnitReadKeeper({ query }: RecommendationUnitReadKeeperProps) {
+    useRecommendationUnits(query);
     return null;
 }
 

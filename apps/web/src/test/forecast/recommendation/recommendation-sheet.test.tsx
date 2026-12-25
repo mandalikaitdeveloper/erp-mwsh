@@ -1452,3 +1452,113 @@ describe("Sheet after the CODE branch review r3 (R3-F2, R3-F3, R3-F4)", () => {
         expect(within(screen.getByRole("dialog", { name: APPROVE_TITLE })).getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     }, 30_000);
 });
+
+// ═══ CODE branch review r4, slice FE (R4-F1, R4-F2, R4-F3) ══════════════════════════════════════════════════════════
+
+describe("Sheet after the CODE branch review r4 (R4-F1, R4-F2, R4-F3)", () => {
+    const NOTICE = "Tersimpan, tetapi data gagal dimuat ulang";
+    const settleReads = async () => {
+        await waitFor(() => expect(client.isFetching({ queryKey: [...recommendationKeys.all, "units"] })).toBe(0));
+        await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+    };
+    /** The Sheet shows the months after the click order of `steps`: the label of one month is clicked in the open "Bulan" filter. */
+    const toggleMonths = async (...labels: string[]) => {
+        fireEvent.click(button(/^Bulan:/));
+        for (const label of labels) fireEvent.click(await screen.findByRole("checkbox", { name: label }));
+    };
+
+    test("R4-F1 (DS-M07, FS12): a cached read of the month of the payload that also holds a month outside the payload is not a refresh target", async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: unitAt(2, 2) }), sheetRow(3, { unit: unitAt(3, 3) })];
+        renderSheet();
+        await loadedSheet();
+        // The read of January and February stays in the cache; then the Sheet moves to March, and the ticked February unit stays.
+        await toggleMonths("Februari 2027");
+        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
+        select("Prodev 2");
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Maret 2027" }));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Januari 2027" }));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(unitsQueries().at(-1)?.months).toBe("3-2027"));
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByLabelText("Memuat daftar unit")).toBeNull());
+
+        fireEvent.click(button("Setujui (1)"));
+        const open = await approveDialog();
+        // From now on the read of January and February together fails. The payload holds February only.
+        failUnits = (query) => query.months === "1-2027,2-2027";
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(1));
+        expect(keysOf(lastBody(APPROVE_PATH))).toEqual([guid(2)]);
+        await settleReads();
+
+        expect(screen.queryByText(NOTICE)).toBeNull();
+    }, 30_000);
+
+    test("R4-F2 (DS-M07, FS12): a fresh read of another tab does not clear the notice of a read that still fails", async () => {
+        server = [sheetRow(1), sheetRow(2)];
+        renderSheet();
+        await loadedSheet();
+        // Save A on the tab "Semua": its refresh of that read fails.
+        select("Prodev 1");
+        fireEvent.click(button("Setujui (1)"));
+        const first = await approveDialog();
+        failUnits = (query) => query.filter === "ALL";
+        fireEvent.click(within(first).getByRole("button", { name: "Setujui (1)" }));
+        const notice = await screen.findByText(NOTICE, {}, { timeout: 8000 });
+        expect(notice).toBeTruthy();
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
+
+        // Save B on the tab "Siap": its refresh reads another list and succeeds.
+        openTab(/^Siap/);
+        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
+        select("Prodev 2");
+        fireEvent.click(button("Setujui (1)"));
+        const second = await approveDialog();
+        fireEvent.click(within(second).getByRole("button", { name: "Setujui (1)" }));
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(2));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
+        await settleReads();
+
+        // The read of the tab "Semua" still fails, so the notice stays.
+        expect(screen.getByText(NOTICE)).toBeTruthy();
+        // "Coba Lagi" reads it again, and only its fresh answer ends the notice.
+        failUnits = () => false;
+        fireEvent.click(within(screen.getByText(NOTICE).closest("[role]") as HTMLElement).getByRole("button", { name: "Coba Lagi" }));
+        await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
+    }, 30_000);
+
+    test("R4-F3 (FS12): 'Periksa Data' of a held 'Setujui Semua yang Siap' request reads the month of its payload after the Sheet left that month", async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: unitAt(2, 2) })];
+        const base = api.apiFetch.getMockImplementation()!;
+        let approves = 0;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path === APPROVE_PATH && (approves += 1) === 1) throw new ApiOutcomeUnknownError("network", new TypeError("offline"));
+            return base(path, options);
+        });
+        renderSheet();
+        await loadedSheet();
+        // The Sheet shows the tab "Siap" of both months; no read of the tab "Semua" of January stays in the cache.
+        await toggleMonths("Februari 2027");
+        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
+        openTab(/^Siap/);
+        await waitFor(() => expect(unitsQueries().at(-1)).toMatchObject({ months: "1-2027,2-2027", filter: "READY" }));
+        act(() => { client.removeQueries({ queryKey: recommendationKeys.units({ months: [READ_MONTH], filter: "ALL" }) }); });
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        fireEvent.click(await screen.findByRole("button", { name: /^Setujui Semua yang Siap/ }));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (2)" }));
+        await within(open).findByRole("button", { name: "Kirim Ulang" });
+
+        // The Sheet moves to February while the held request keeps both months.
+        fireEvent.click(screen.getByRole("button", { name: /^Bulan:/, hidden: true }));
+        const filterJanuary = (await screen.findAllByRole("checkbox", { name: "Januari 2027", hidden: true })).find((box) => !open.contains(box));
+        fireEvent.click(filterJanuary!);
+        await waitFor(() => expect(unitsQueries().at(-1)?.months).toBe("2-2027"));
+
+        const before = unitsQueries().length;
+        fireEvent.click(within(open).getByRole("button", { name: "Periksa Data" }));
+        await waitFor(() => expect(unitsQueries().slice(before).map((query) => query.months)).toContain("1-2027"));
+        await waitFor(() => expect(within(open).getByRole("button", { name: "Periksa Data" }).hasAttribute("disabled")).toBe(false));
+        expect(within(open).queryByText("Data terbaru gagal dimuat. Coba lagi.")).toBeNull();
+    }, 30_000);
+});

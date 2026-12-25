@@ -30,6 +30,7 @@ vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: 
 vi.mock("@/features/forecast/rm/note/components/rm-note-dialog", () => ({ RmNoteDialog: () => null }));
 vi.mock("@/features/forecast/rm/note/components/rm-note-history-dialog", () => ({ RmNoteHistoryDialog: () => null }));
 
+import { newFlowUnit } from "../../recommendation/unit-panel.fixtures";
 import { MaterialTab } from "@/features/forecast/discontinue/components/material-tab";
 import type { WorkOrderSaveSlot } from "@/features/forecast/discontinue/use.discontinue-material";
 
@@ -59,7 +60,7 @@ beforeEach(() => {
         isLoading: false, isError: false, error: null, refetch: vi.fn(),
     });
     mocks.apiFetch.mockImplementation(async (path: string) => {
-        if (path === "/forecast/recommendation/unit") return { unit: UNIT, flow: "RECOMMENDATION", stage: "DRAFT", legacy_finished: null, blockers: [] };
+        if (path === "/forecast/recommendation/unit") return newFlowUnit({}, UNIT);
         if (path === "/forecast/recommendation/work-orders/priority") return { updated_count: 2, rows: [] };
         return {};
     });

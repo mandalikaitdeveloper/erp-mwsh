@@ -19,6 +19,7 @@ vi.mock("@/features/prodev/use.projection", () => ({
     useActionProdevProjection: () => ({ discardWorkOrders: { mutateAsync: mocks.discard, isPending: false } }),
 }));
 
+import { newFlowUnit } from "../../forecast/recommendation/unit-panel.fixtures";
 import { RecommendationTable } from "@/features/prodev/components/recommendation/recommendation-table";
 
 const ID = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
@@ -56,7 +57,7 @@ function renderTable(rows: ResponseProdevRecommendationDTO[], permissions: AuthU
 
 beforeEach(() => {
     mocks.apiFetch.mockImplementation(async (path: string) => {
-        if (path === "/forecast/recommendation/unit") return { unit: UNIT, flow: "RECOMMENDATION", stage: "DRAFT", legacy_finished: null, blockers: [] };
+        if (path === "/forecast/recommendation/unit") return newFlowUnit({}, UNIT);
         if (path === "/forecast/recommendation/work-orders/priority") return { updated_count: 1, rows: [] };
         return {};
     });
