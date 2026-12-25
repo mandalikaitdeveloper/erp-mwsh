@@ -135,7 +135,10 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
     const heldEntries = heldAttempt?.payload.kind === "approve" ? heldAttempt.payload.body.units : null;
     const entries = heldEntries ?? batch.entries;
 
-    const previewBody = !scopeChanged && !props.loading && entries.length > 0 ? { units: entries } : null;
+    // No new preview while the ready list and the empty list disagree or cannot be read (FE-R2-F3, BR8). A held request keeps its
+    // stored entries, so its preview and its resend stay.
+    const listsConsistent = !props.readFailed || heldEntries !== null;
+    const previewBody = !scopeChanged && !props.loading && listsConsistent && entries.length > 0 ? { units: entries } : null;
     const preview = useRecommendationApprovalPreview(previewBody);
     const previewReady = previewBody !== null && preview.isSuccess && !preview.isFetching;
 

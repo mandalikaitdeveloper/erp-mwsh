@@ -1154,10 +1154,11 @@ describe("Sheet after the CODE branch review r1 (F1-R1-F2, F1-R1-F3, F1-R1-F4)",
 
         expect(await screen.findByText("Daftar unit tidak dapat dimuat", {}, { timeout: 8000 })).toBeTruthy();
         // The pair stays inconsistent after one re-read: no batch holds unit 1 twice, and no empty unit joins it.
-        await waitFor(() => expect(callsTo(PREVIEW_PATH).length).toBeGreaterThan(0));
-        for (const call of callsTo(PREVIEW_PATH)) expect(entryModes(bodyOf(call)).every((mode) => mode === "SIGNED")).toBe(true);
         expect(screen.queryByRole("checkbox", { name: /Konfirmasi juga/ })).toBeNull();
         expect(unitsQueries().filter((query) => query.filter === "EMPTY")).toHaveLength(2);
+        // FE-R2-F3: no preview runs while the lists are inconsistent, so no Draft PO count shows beside the read error.
+        expect(callsTo(PREVIEW_PATH)).toHaveLength(0);
+        expect(screen.queryByText(/Draft PO dibuat otomatis/)).toBeNull();
     }, 30_000);
 
     test("F1-R1-F3 (DS-M07, FS12): 'Periksa Data' reads the month of the units in the lost request, not the month that the Sheet filter shows now", async () => {
@@ -1219,8 +1220,121 @@ describe("Sheet after the CODE branch review r1 (F1-R1-F2, F1-R1-F3, F1-R1-F4)",
 
         release();
         await waitFor(() => expect(unitsQueries().length).toBeGreaterThan(1));
-        await act(async () => { await client.isFetching(); });
+        // FE-R2-F5: `isFetching()` is a number; wait until no unit list is loading, then check that unit 2 stays selected.
+        await waitFor(() => expect(client.isFetching({ queryKey: [...recommendationKeys.all, "units"] })).toBe(0));
         expect(screen.getByText("1 dipilih")).toBeTruthy();
         expect((rowCheckbox("Prodev 2") as HTMLInputElement).getAttribute("aria-checked")).toBe("true");
+    }, 30_000);
+});
+
+// ═══ CODE branch review r2, slice FE (FE-R2-F2, FE-R2-F4) ═══════════════════════════════════════════════════════════
+
+describe("Sheet after the CODE branch review r2 (FE-R2-F2, FE-R2-F4)", () => {
+    const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+    const counts = { all: 2, ready: 2, empty: 1, not_ready: 0, done: 0 };
+    const FEBRUARY_UNIT = () => unitAt(2, 2);
+
+    test("FE-R2-F2 (BR8): the re-read of an older month scope that ends after a newer one never replaces the verdict of the newer scope", async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: FEBRUARY_UNIT() })];
+        const base = api.apiFetch.getMockImplementation()!;
+        let release: () => void = () => {};
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let scopeAEmptyReads = 0;
+        let gatedRead = false;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            const query = options?.searchParams;
+            if (path === UNITS_PATH && query?.filter === "EMPTY") {
+                // Every scope keeps one unit in both lists: the conflict never clears.
+                const answer = ResponseRecommendationUnitsSchema.parse({
+                    units: [query.months.includes("1-2027") ? emptyRow(1) : emptyRow(2, { unit: FEBRUARY_UNIT() })], next_cursor: null, counts,
+                });
+                // The re-read of scope A (January and February) waits; the first read of scope A does not.
+                if (query.months === "1-2027,2-2027" && (scopeAEmptyReads += 1) === 2) {
+                    gatedRead = true;
+                    await gate;
+                }
+                return answer;
+            }
+            return base(path, options);
+        });
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui Semua yang Siap (2)" }));
+        const open = await screen.findByRole("dialog", { name: APPROVE_TITLE });
+        await waitFor(() => expect(gatedRead).toBe(true));
+
+        // The user moves to February while the re-read of scope A still runs. Scope B reads, re-reads, and settles on its conflict.
+        fireEvent.click(within(open).getByRole("checkbox", { name: "Januari 2027" }));
+        expect(await within(open).findByRole("button", { name: "Coba Lagi" }, { timeout: 8000 })).toBeTruthy();
+
+        release();
+        await act(async () => { await Promise.resolve(); });
+        await waitFor(() => expect(client.isFetching()).toBe(0));
+        // The late answer of scope A is ignored: the dialog still shows the read error of scope B with its retry.
+        expect(within(open).getByRole("button", { name: "Coba Lagi" })).toBeTruthy();
+        expect(within(open).queryByText("Memuat unit...")).toBeNull();
+    }, 30_000);
+
+    /** Opens the Sheet on January and February, ticks unit 1 (January), moves the filter to February, and lets the January reads expire. */
+    const tickJanuaryThenShowFebruary = async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: FEBRUARY_UNIT() })];
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
+        select("Prodev 1");
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Januari 2027" }));
+        await waitFor(() => expect(unitsQueries().at(-1)?.months).toBe("2-2027"));
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByLabelText("Memuat daftar unit")).toBeNull());
+        // The reads that held January are past their cache time (the default is five minutes) and leave the cache.
+        act(() => {
+            client.removeQueries({
+                predicate: (query) => {
+                    const months = (query.queryKey[2] as { months?: Array<{ month: number }> } | undefined)?.months;
+                    return months?.some((month) => month.month === 1) ?? false;
+                },
+            });
+        });
+        fireEvent.click(button("Setujui (1)"));
+        return approveDialog();
+    };
+
+    test("FE-R2-F4 (DS-M07, FS12): 'Periksa Data' reads the month of the units in the lost request even when its cached read has expired", async () => {
+        const base = api.apiFetch.getMockImplementation()!;
+        let approves = 0;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path === APPROVE_PATH && (approves += 1) === 1) throw lostAnswer();
+            return base(path, options);
+        });
+        const open = await tickJanuaryThenShowFebruary();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
+        await within(open).findByRole("button", { name: "Kirim Ulang" });
+
+        const before = unitsQueries().length;
+        fireEvent.click(within(open).getByRole("button", { name: "Periksa Data" }));
+        await waitFor(() => expect(unitsQueries().slice(before).map((query) => query.months)).toContain("1-2027"));
+        await waitFor(() => expect(within(open).getByRole("button", { name: "Periksa Data" }).hasAttribute("disabled")).toBe(false));
+        expect(within(open).queryByText("Data terbaru gagal dimuat. Coba lagi.")).toBeNull();
+    }, 30_000);
+
+    test("FE-R2-F4 (FS12): 'Coba Lagi' after a saved approve reads again the month whose read failed, not only the month on screen", async () => {
+        const open = await tickJanuaryThenShowFebruary();
+        // From now on the January reads fail, so the refresh after the confirmed save is not fresh.
+        failUnits = (query) => query.months.includes("1-2027");
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
+        const notice = await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang", {}, { timeout: 8000 });
+        expect(notice).toBeTruthy();
+
+        failUnits = () => false;
+        const before = unitsQueries().length;
+        fireEvent.click(within(notice.closest("[role]") as HTMLElement).getByRole("button", { name: "Coba Lagi" }));
+        await waitFor(() => expect(unitsQueries().slice(before).map((query) => query.months)).toContain("1-2027"));
+        await waitFor(() => expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull());
     }, 30_000);
 });
