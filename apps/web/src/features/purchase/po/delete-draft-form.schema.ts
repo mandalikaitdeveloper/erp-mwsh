@@ -10,9 +10,14 @@ export const DeleteDraftFormSchema = RequestPurchaseOrderDeleteSchema.pick({ rea
 /** The form keeps the wire field name; the text is always a string. */
 export type DeleteDraftFormValues = { reason: string };
 
-/** The maximum that a delete request schema sets for its reason; undefined when it sets none. No local fallback (FF02). */
-export function reasonMaxLengthOf(request: { shape: { reason: z.ZodOptional<z.ZodNullable<z.ZodString>> } }): number | undefined {
-    return request.shape.reason.unwrap().unwrap().maxLength ?? undefined;
+/**
+ * The maximum that a delete request schema sets for its reason; undefined when it sets none. No local fallback (FF02).
+ * The shared reason is a pipe (control text removal, then the string rules): the limit is on the output string of the pipe.
+ */
+export function reasonMaxLengthOf(request: {
+    shape: { reason: z.ZodOptional<z.ZodNullable<z.ZodPipe<z.ZodType<string>, z.ZodString>>> };
+}): number | undefined {
+    return request.shape.reason.unwrap().unwrap().out.maxLength ?? undefined;
 }
 
 /** The limit of the textarea, read from the shared field: the textarea and the validation have one source (FF02). */

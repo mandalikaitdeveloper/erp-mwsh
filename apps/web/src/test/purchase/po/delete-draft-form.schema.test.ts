@@ -29,12 +29,12 @@ describe("the form schema has one source: the shared delete request (P2-R3-F7)",
     });
 
     test("the limit of the textarea is the maximum of the shared field", () => {
-        expect(DELETE_REASON_MAX_LENGTH).toBe(shared.unwrap().unwrap().maxLength ?? undefined);
+        expect(DELETE_REASON_MAX_LENGTH).toBe(shared.unwrap().unwrap().out.maxLength ?? undefined);
     });
 
     // R5-F4: the reader of the limit has no local fallback; it follows the field it is given.
     test("a field with a maximum gives that maximum, and a field without one gives undefined", () => {
-        const field = (reason: z.ZodString) => ({ shape: { reason: reason.nullable().optional() } });
+        const field = (reason: z.ZodString) => ({ shape: { reason: z.string().pipe(reason).nullable().optional() } });
         expect(reasonMaxLengthOf(field(z.string().max(120)))).toBe(120);
         expect(reasonMaxLengthOf(field(z.string()))).toBeUndefined();
     });
