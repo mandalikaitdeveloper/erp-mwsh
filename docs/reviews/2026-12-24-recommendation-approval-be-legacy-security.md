@@ -14,6 +14,7 @@ Findings: 1 (Low, 🟡 should fix): `apps/api/src/modules/application/purchase/p
 Disposition: rejected, A19/AC49, constant statements, one period (orchestrator, 2026-12-25). The design asks for no row cap on this read (A19, AC49: totals over 501 WOs, no 500 cap). The read is scoped to one category and one period. Its statement count is constant (D09), proven by `candidates.totals.test.ts:256` (501 APPROVED WOs return 501 rows with the same number of statements as one WO). Its rows are the WOs of that one period, which the planning data bounds. Only a holder of `forecast:rm:submit` or `forecast:rm:approve` reaches it.
 Remediation: none needed (finding rejected with evidence). No production code changed in T50.
 Re-review: the source is the source of `36225c0b08` (no production change in T50; the evidence file is the only change after it).
+Re-review: CODE review r2 fixes (T51), code at `719bba51c2` (range `635ad3cbfe..719bba51c2`, contract commit `a02e874df5`). `bun run check:security -- --base 635ad3cbfe --head HEAD` PASS (43 changed files, 1 security scope). Changed since `b5cc977016`: (1) a new add-to-draft request answers 503 `RECOMMENDATION_NOT_RELEASED` after the permission check and the replay (L1-R2-F1; the sign and revoke paths wait for the be-basis owner, checkpoint); (2) the four supplier price fields are `null` (hidden), never 0 or IDR, and the shared row schema is nullable for them (L1-R2-F2, L2-R2-F2); (3) the price access is decided per row: the read key of the category opens both flows, a candidate key opens the legacy rows only (L1-R2-F3); (4) the unit rule runs in SQL before the page limit, the 403 is one `EXISTS`, and the two unit-wide id lookups use one array parameter (L1-R2-F4); (5) the backfill reads the legacy unit identities once (L2-R2-F1). No new route, no new permission key, no raw query without a tagged template, no dependency change. The SQL fragment `inLegacyUnitSql` takes no user text: the bucket group, the month, and the year are bound parameters; the SKU prefixes come from the shared constant. The Coverage lines below are updated.
 Re-review: CODE review r1 fixes (T51), code at `b5cc977016` (range `635ad3cbfe..b5cc977016`). `bun run check:security -- --base 635ad3cbfe --head HEAD` PASS (32 changed files, 1 security scope). Changed since `36225c0b08`: (1) the old approve refuses 409 `STALE_RM_WORK_ORDER` for a WO that was not visible at the first read of the lock set (L1-R1-F1, no write without a unit lock); (2) the three candidate writes, the bulk approve, and the three Forecast RM writes answer 503 `RECOMMENDATION_NOT_RELEASED` after the permission check (L1-R1-F2); (3) a token without a key of the category gets `unit_price` 0, `currency` "IDR", `min_buy` and `locked_rate` null (L1-R1-F3, S05); (4) the totals read and the approvers read each run in one read-only `RepeatableRead` transaction (L1-R1-F4, F5); (5) the legacy scan has no page loop: one query for the open WOs, one batch for their units, one for the legacy keys (L1-R1-F6); (6) the backfill checks the legacy set inside its transaction and rolls back on a gap (L2-R1-F1). No new route, no new permission key, no raw query without a tagged template, no dependency change. The Coverage lines below are updated for these changes.
 `bun run check:security -- --base 635ad3cbfe --head HEAD` on `c19f8a14f0`: exit 0, `security-quality: PASS (27 changed files, 1 security scope(s))`.
 Status: PASS
@@ -78,23 +79,25 @@ None.
   Tests: `candidates.legacy-closing.test.ts`, `recommendation-approval.migration.test.ts`.
 - N+1: not found — `resolveUnitFlows` reads all units in one set-based pass (D09). `classifyOpenWorkOrders` never loops per row.
   The totals read uses one query for the scope, one for the units, one for the sums. `insertGeneralUnits` is one set-based `unnest`
-  insert. See finding 1 for the missing hard take. After the CODE review r1 fix the legacy read has no page loop:
-  `findVisibleOpenWorkOrders` reads the open WOs, their units, and the legacy keys in one batch each, then classifies in one batch.
-  `candidates.totals.test.ts` (L1-R1-F6) counts the statements for 1 and for 1200 WOs.
+  insert. See finding 1 for the missing hard take. After the CODE review r2 fix (L1-R2-F4) the unit rule of the legacy read runs in
+  SQL (`findEligibleOpenWorkOrderIds`, `inLegacyUnitSql`), so a WO of a unit of the new flow takes no page and no query. The ids are
+  classified in pages of `MAX_CANDIDATES`, so no statement binds one id per WO of the bucket (`candidates.legacy-params.test.ts`). The SQL
+  rule agrees with `unitsOfWorkOrders` for every shape (`candidates.legacy-scope.test.ts`). `candidates.totals.test.ts` counts the
+  statements for 1 and for 1200 new-flow WOs.
 - A01 Access control / API1 / API5 / API7: not found — every changed route keeps a permission middleware first (BSEC001). The
   `listCandidates` refinement reads the key of its own category (`PURCHASE_ORDER_PERMISSIONS[category]`). S05: the WO-id match
   of `approveItemWorkOrder` and `approveWorkOrder` now includes item, month, and year, so a WO of another period answers 404 before
   any unit answer (no unit-flow oracle). The actor comes from the token. No outbound request (S21 n/a).
   By design (BR21, R36): a holder of a forecast key reads the supplier name and slug of every category without a purchase read
   key. The row carries no price and no PO data (`active_po` is null for a new-flow row). After the CODE review r1 fix (L1-R1-F3) the
-  four price fields are neutral for a token that holds no key of the category (read, candidate-approve, or candidate-correction) and
-  is not the system role: `unit_price` 0, `currency` "IDR", `min_buy` null, `locked_rate` null. The test reads the raw response
-  (`candidates.totals.test.ts`, "S05: supplier price data of the rows").
+  four price fields are `null` (hidden; the shared schema is nullable for them, L1-R2-F2) for a token that has no access to the row.
+  The access is per row (L1-R2-F3): the read key of the category (and the system role) opens both flows, a candidate key of the category
+  (approve or correction) opens the legacy rows only. The tests read the raw response (`candidates.totals.test.ts`, "S05").
 - A02 Misconfiguration / API8: not found — no config, CORS, header, or body-limit change. No debug route.
 - A03 Supply chain: not found — no dependency change (`apps/api/package.json` adds one script line only).
 - A04 Cryptography: n/a — no secret, token, or password code in the range.
 - A05 Injection: not found — every raw query is a tagged template or `Prisma.sql`: `findTotalsScopeIds`, `loadAllocatedTotals`,
-  `findOpenWorkOrderRefs` (`excludeIds` is bound as `::int[]`), `resolveUnitFlows`, and the backfill (`unnest` arrays and typed
+  `findEligibleOpenWorkOrderIds` and `existsLegacyOpenWorkOrder` (`excludeIds` is bound as `::int[]`), `resolveUnitFlows`, and the backfill (`unnest` arrays and typed
   casts, no interpolation). No `$queryRawUnsafe`. `Prisma.raw` is not used. No user text in a log message.
 - A06 Insecure design / API6: not found — the abuse-case walk below. The server decides the flow, the stage, and the totals. The
   request carries ids, month, year, and quantities only.
@@ -110,8 +113,8 @@ None.
 - API3 Object properties: not found — responses go through `ResponsePurchaseRmCandidateBucketSchema.array().parse(...)`. The new
   fields (`allocated_qty`, `work_order_flow`) are server-computed. A new-flow row has `correction: null`, `active_po: null`.
 - API4 Resource consumption: found — finding 1 (no hard take on the new-flow totals). The other reads are bounded:
-  the legacy rows shown are capped at `MAX_CANDIDATES` 500. After the CODE review r1 fix (L1-R1-F6) the open WOs of one bucket and one
-  month are read in one query, which the planning data of that month bounds, as for the totals read. The backfill transaction has `timeout: 120_000`; it is a CLI, not a request path.
+  the legacy rows shown are capped at `MAX_CANDIDATES` 500, and the ids are read and classified in pages of 500 eligible WOs after the
+  CODE review r2 fix (L1-R2-F4). A hidden eligible WO (the DRAFT unit of a legacy WO) still takes a page; a WO of the new flow never does. The backfill transaction has `timeout: 120_000`; it is a CLI, not a request path.
 - API9 Inventory: n/a — no route added; the integration OpenAPI is untouched.
 - API10 Third-party APIs: n/a — no third-party call.
 
