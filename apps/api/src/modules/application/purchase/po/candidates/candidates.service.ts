@@ -37,7 +37,6 @@ import { computeRecommendationStates, findLegacyWorkOrderIds, loadStages, lockUn
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { findTotalsScopeIds, findWorkOrderFlows, loadAllocatedTotals } from "./candidates.totals.shared.js";
 import { readInSnapshot } from "./candidates.snapshot.shared.js";
-import { existsLegacyOpenWorkOrder } from "./candidates.open-work-orders.shared.js";
 import { findVisibleOpenWorkOrders } from "./candidates.units.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { findMergeDrafts, listSuppliersForItemWithClient } from "../suppliers/suppliers.service.js";
@@ -421,8 +420,6 @@ const listCandidatesForSupplierWhere = async (
   const year = query.year ?? now.getFullYear();
   const bucket = supplierSqlFor(supplierWhere);
   const readUnitStates = (units: readonly SignOffUnit[]) => computeRecommendationStates(db, units);
-  // R36, AC28d: one existence query decides the 403, before any scan (L1-R2-F4).
-  if (!forecastReader && !(await existsLegacyOpenWorkOrder(db, bucket, month, year))) throw new ForbiddenError(legacyClosedMessage);
 
   // BR21, A19: a holder of a forecast key reads the totals of every Work Order of a unit of the new flow that is APPROVED or holds an
   // allocation. Nothing drops or caps these rows. The legacy scan below leaves them out, so they never take one of its pages.
@@ -433,8 +430,10 @@ const listCandidatesForSupplierWhere = async (
   // Review F1, r2 F4: scope to the bucket, drop fully allocated Work Orders, order, and limit in SQL,
   // so the 500-row cap bounds the ids the database returns.
   // BR24, BR30: the Work Orders of a DRAFT unit are not listed; legacy Work Orders stay. BR27: so does an unfinished legacy unit only.
-  const { visibleIds, releasedIds } = await findVisibleOpenWorkOrders(db, bucket, month, year, actor, { readStates: readUnitStates, excludeIds: recommendationIds });
-  // R36, AC28d: a token with only old candidate keys reads unfinished legacy units only. With none left it gets 403.
+  const { visibleIds, releasedIds, units: legacyUnits } = await findVisibleOpenWorkOrders(db, { bucket, month, year }, actor, { readStates: readUnitStates, excludeIds: recommendationIds });
+  // R36, AC28d, R3-F2: a token with only old candidate keys reads unfinished legacy units only. With none left it gets 403. "Finished" is the
+  // state of the unit content (`resolveUnitFlows`), the same as the sign-off: the unit list is the answer, not a filter of the candidates.
+  if (!forecastReader && legacyUnits.length === 0) throw new ForbiddenError(legacyClosedMessage);
   const allIds = [...visibleIds, ...recommendationIds];
   const rowsRead = allIds.length === 0 ? [] : await db.rMWorkOrder.findMany({
     where: {

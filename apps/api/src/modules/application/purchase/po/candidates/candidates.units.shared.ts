@@ -8,7 +8,7 @@ import {
 } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { resolveUnitFlows, type UnitFlowState } from "../../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
 import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
-import { MAX_CANDIDATES, findEligibleOpenWorkOrderIds, type CandidateBucket } from "./candidates.open-work-orders.shared.js";
+import { MAX_CANDIDATES, findEligibleOpenWorkOrderIds, findLegacyUnitsWithOpenWorkOrders, type OpenWorkOrderScope } from "./candidates.open-work-orders.shared.js";
 
 /**
  * Unit view of the candidates list and the approvers response (BR24, BR30). Only the unfinished legacy units are read here
@@ -69,60 +69,31 @@ const findIdsWithLiveAllocation = async (db: Prisma.TransactionClient, ids: read
 };
 
 /**
- * Classifies the open Work Orders of a bucket: the visible ids, and one entry per unfinished legacy unit that has an open Work
- * Order (BR21, BR27). A Work Order of a unit of the new flow or of a finished legacy unit is never visible. A Work Order that
- * is in no unit (an item with no planning group) stays in the old rules.
- * Batched: the number of queries does not depend on the number of units (D09).
+ * What the code knows of a set of units, read once per request in one snapshot (R3-F3): the stage state of each unit, which legacy units are
+ * unfinished, and the response entry of each unfinished legacy unit. A scan of many pages reuses it, so the content of a big unit is read
+ * once, not once per page.
  */
-export const classifyOpenWorkOrders = async (
+export type UnitFacts = {
+  states: Map<string, RecommendationUnitState>;
+  /** Keys of the unfinished legacy units (BR27). A unit of the new flow and a finished legacy unit are not in it. */
+  unfinished: Set<string>;
+  entries: ResponseApproversUnitDTO[];
+};
+
+/** The response entry of each unit, in one batch: the labels, the approved counts, and the live allocations (D09). */
+const buildUnitEntries = async (
   db: Prisma.TransactionClient,
-  openIds: readonly number[],
+  members: ReadonlyArray<{ unit: SignOffUnit; state: RecommendationUnitState }>,
   actor: RequestUser,
-  readStates: UnitStateReader = (units) => computeRecommendationStates(db, units),
-): Promise<OpenWorkOrderUnits> => {
-  if (openIds.length === 0) return { visibleIds: [], releasedIds: new Set(), units: [] };
-  // Item Work Orders only (BR4): an old RM Work Order (`rm_id`) is not a candidate and cannot be allocated (S9a BR1).
-  // General, Prodev, and Discontinue item rows each resolve to their own unit.
-  const refs = await db.rMWorkOrder.findMany({
-    where: { id: { in: [...openIds] }, item_id: { not: null } },
-    select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },
-  });
-  const unitOfRef = await unitsOfWorkOrders(db, refs);
-  const legacy = await findLegacyWorkOrderIds(db, refs.map((ref) => ref.id));
-  const distinct = new Map<string, SignOffUnit>();
-  for (const unit of unitOfRef) if (unit) distinct.set(unitKeyOf(unit), unit);
-  const allStates = distinct.size === 0 ? new Map<string, RecommendationUnitState>() : await readStates([...distinct.values()]);
-  // BR21, BR27: only an unfinished legacy unit is read here. The closing guard reads the allocations of the legacy units in one query.
-  const legacyUnits = [...distinct.values()].filter((unit) => allStates.get(unitKeyOf(unit))?.flow === "LEGACY");
-  const flows = legacyUnits.length === 0 ? new Map<string, UnitFlowState>() : await resolveUnitFlows(db, legacyUnits);
-  const states = new Map([...allStates].filter(([key, state]) => state.flow === "LEGACY" && flows.get(key)?.finished === false));
-
-  const visible = new Set<number>();
-  const releasedIds = new Set<number>();
-  refs.forEach((ref, index) => {
-    const unit = unitOfRef[index];
-    const state = unit ? allStates.get(unitKeyOf(unit)) : undefined;
-    // A unit of the new flow or a finished legacy unit gives no row.
-    if (unit && !states.has(unitKeyOf(unit))) return;
-    const stage = state?.stage ?? "DRAFT";
-    if (legacy.has(ref.id) || stage !== "DRAFT") visible.add(ref.id);
-    if (legacy.has(ref.id) || stage === "DIRILIS") releasedIds.add(ref.id);
-  });
-
-  const projectionIds = [...states.keys()].flatMap((key) => {
-    const unit = distinct.get(key);
-    return unit?.scope === "PRODEV" ? [unit.projectionId] : [];
-  });
-  const labels = await loadProdevProjectionLabels(db, projectionIds);
+): Promise<ResponseApproversUnitDTO[]> => {
+  const labels = await loadProdevProjectionLabels(db, members.flatMap(({ unit }) => (unit.scope === "PRODEV" ? [unit.projectionId] : [])));
   const prodevNames = new Map([...labels].map(([id, label]) => [id, label.name]));
-
   // One read of the approved Work Orders and one of the PO allocations for all units (D09).
-  const actionable = [...states.values()].filter((state) => state.stage !== "DRAFT");
-  const approved = await findApprovedIds(db, actionable.flatMap((state) => state.workOrderIds));
-  const allocated = await findIdsWithLiveAllocation(db, [...states.values()].filter((state) => state.stage === "DIRILIS").flatMap((state) => state.workOrderIds));
+  const actionable = members.filter(({ state }) => state.stage !== "DRAFT");
+  const approved = await findApprovedIds(db, actionable.flatMap(({ state }) => state.workOrderIds));
+  const allocated = await findIdsWithLiveAllocation(db, members.filter(({ state }) => state.stage === "DIRILIS").flatMap(({ state }) => state.workOrderIds));
 
-  const units = [...states].map(([key, state]): ResponseApproversUnitDTO => {
-    const unit = distinct.get(key) as SignOffUnit;
+  const units = members.map(({ unit, state }): ResponseApproversUnitDTO => {
     const base = { kind: unit.scope, key: naturalKeyOf(unit), label: labelOf(unit, prodevNames), wo_count: state.workOrderIds.length };
     if (state.stage === "DRAFT") return { ...base, stage: "DRAFT" };
     const approvedCount = state.workOrderIds.filter((id) => approved.has(id)).length;
@@ -137,8 +108,64 @@ export const classifyOpenWorkOrders = async (
       can_revoke: mayAct && state.stage === "DIRILIS" && !state.workOrderIds.some((id) => allocated.has(id)),
     };
   });
-  units.sort((left, right) => KIND_ORDER[left.kind] - KIND_ORDER[right.kind] || left.label.localeCompare(right.label));
-  return { visibleIds: openIds.filter((id) => visible.has(id)), releasedIds, units };
+  return units.sort((left, right) => KIND_ORDER[left.kind] - KIND_ORDER[right.kind] || left.label.localeCompare(right.label));
+};
+
+/**
+ * The facts of `units` (BR21, BR27). Only an unfinished legacy unit is read as a source of rows. The closing guard reads the allocations of
+ * the legacy units in one query, and decides "finished" on the unit content, as the sign-off does (R3-F2).
+ */
+const computeUnitFacts = async (
+  db: Prisma.TransactionClient,
+  units: ReadonlyMap<string, SignOffUnit>,
+  actor: RequestUser,
+  readStates: UnitStateReader,
+): Promise<UnitFacts> => {
+  const states = units.size === 0 ? new Map<string, RecommendationUnitState>() : await readStates([...units.values()]);
+  const legacyUnits = [...units.values()].filter((unit) => states.get(unitKeyOf(unit))?.flow === "LEGACY");
+  const flows = legacyUnits.length === 0 ? new Map<string, UnitFlowState>() : await resolveUnitFlows(db, legacyUnits);
+  const unfinishedUnits = legacyUnits.filter((unit) => flows.get(unitKeyOf(unit))?.finished === false);
+  const entries = await buildUnitEntries(db, unfinishedUnits.map((unit) => ({ unit, state: states.get(unitKeyOf(unit)) as RecommendationUnitState })), actor);
+  return { states, unfinished: new Set(unfinishedUnits.map(unitKeyOf)), entries };
+};
+
+/**
+ * Classifies the open Work Orders of a bucket: the visible ids, and one entry per unfinished legacy unit that has an open Work
+ * Order (BR21, BR27). A Work Order of a unit of the new flow or of a finished legacy unit is never visible. A Work Order that
+ * is in no unit (an item with no planning group) stays in the old rules.
+ * Batched: the number of queries does not depend on the number of units (D09). A caller that scans many pages passes the `facts` of
+ * the units once, so each page reads only its own Work Orders.
+ */
+export const classifyOpenWorkOrders = async (
+  db: Prisma.TransactionClient,
+  openIds: readonly number[],
+  actor: RequestUser,
+  readStates: UnitStateReader = (units) => computeRecommendationStates(db, units),
+  facts?: UnitFacts,
+): Promise<OpenWorkOrderUnits> => {
+  if (openIds.length === 0) return { visibleIds: [], releasedIds: new Set(), units: [] };
+  // Item Work Orders only (BR4): an old RM Work Order (`rm_id`) is not a candidate and cannot be allocated (S9a BR1).
+  // General, Prodev, and Discontinue item rows each resolve to their own unit.
+  const refs = await db.rMWorkOrder.findMany({
+    where: { id: { in: [...openIds] }, item_id: { not: null } },
+    select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+  });
+  const unitOfRef = await unitsOfWorkOrders(db, refs);
+  const legacy = await findLegacyWorkOrderIds(db, refs.map((ref) => ref.id));
+  const known = facts ?? await computeUnitFacts(db, new Map(unitOfRef.flatMap((unit) => (unit ? [[unitKeyOf(unit), unit] as const] : []))), actor, readStates);
+
+  const visible = new Set<number>();
+  const releasedIds = new Set<number>();
+  refs.forEach((ref, index) => {
+    const unit = unitOfRef[index];
+    const state = unit ? known.states.get(unitKeyOf(unit)) : undefined;
+    // A unit of the new flow or a finished legacy unit gives no row.
+    if (unit && !known.unfinished.has(unitKeyOf(unit))) return;
+    const stage = state?.stage ?? "DRAFT";
+    if (legacy.has(ref.id) || stage !== "DRAFT") visible.add(ref.id);
+    if (legacy.has(ref.id) || stage === "DIRILIS") releasedIds.add(ref.id);
+  });
+  return { visibleIds: openIds.filter((id) => visible.has(id)), releasedIds, units: known.entries };
 };
 
 /**
@@ -146,31 +173,31 @@ export const classifyOpenWorkOrders = async (
  * (a Work Order of a unit of the new flow never goes on, BR21, BR27) runs in SQL before the page limit (L1-R2-F4): the ids are read in
  * pages of MAX_CANDIDATES eligible Work Orders in list order, and each page is classified in a batch, until the visible cap or the end.
  * So no Work Order of the new flow, however many there are, takes a page or a query, and no statement carries an id per Work Order of
- * the bucket. Hidden eligible Work Orders (the DRAFT unit of a legacy Work Order, BR24) still take a page each. `units` holds every unfinished
- * legacy unit seen in the scanned pages. The loop is per page, never per row. `excludeIds` are Work Orders that another read already
- * owns (the totals of the new flow).
+ * the bucket. Hidden eligible Work Orders (the DRAFT unit of a legacy Work Order, BR24) still take a page each, but only for their own rows.
+ * `units` holds EVERY unfinished legacy unit with an open Work Order in the bucket and month: they come from one unit query, never from the
+ * pages (R3-F1), so the cap of the shown rows never hides a unit box. The stage and the closing of each unit are read once (R3-F3).
+ * `excludeIds` are Work Orders that another read already owns (the totals of the new flow).
  */
 export const findVisibleOpenWorkOrders = async (
   db: Prisma.TransactionClient,
-  bucket: CandidateBucket,
-  month: number,
-  year: number,
+  scope: OpenWorkOrderScope,
   actor: RequestUser,
   options: { readStates?: UnitStateReader; excludeIds?: readonly number[] } = {},
 ): Promise<OpenWorkOrderUnits> => {
+  const readStates = options.readStates ?? ((units: readonly SignOffUnit[]) => computeRecommendationStates(db, units));
+  const period = { month: scope.month, year: scope.year };
+  const candidates = (await findLegacyUnitsWithOpenWorkOrders(db, scope)).map((identity): SignOffUnit => ({ ...identity, ...period }));
+  const facts = await computeUnitFacts(db, new Map(candidates.map((unit) => [unitKeyOf(unit), unit])), actor, readStates);
   const visibleIds: number[] = [];
   const releasedIds = new Set<number>();
-  const units = new Map<string, ResponseApproversUnitDTO>();
-  for (let page = 0; visibleIds.length < MAX_CANDIDATES; page += 1) {
-    const open = await findEligibleOpenWorkOrderIds(db, bucket, month, year, page * MAX_CANDIDATES, options.excludeIds);
+  for (let offset = 0; visibleIds.length < MAX_CANDIDATES; offset += MAX_CANDIDATES) {
+    const open = await findEligibleOpenWorkOrderIds(db, scope, { offset, excludeIds: options.excludeIds });
     if (open.length === 0) break;
-    const classified = await classifyOpenWorkOrders(db, open, actor, options.readStates);
+    const classified = await classifyOpenWorkOrders(db, open, actor, readStates, facts);
     visibleIds.push(...classified.visibleIds.slice(0, MAX_CANDIDATES - visibleIds.length));
     for (const id of classified.releasedIds) releasedIds.add(id);
-    for (const unit of classified.units) units.set(unit.key, unit);
     if (open.length < MAX_CANDIDATES) break;
   }
   const shown = new Set(visibleIds);
-  const sorted = [...units.values()].sort((left, right) => KIND_ORDER[left.kind] - KIND_ORDER[right.kind] || left.label.localeCompare(right.label));
-  return { visibleIds, releasedIds: new Set([...releasedIds].filter((id) => shown.has(id))), units: sorted };
+  return { visibleIds, releasedIds: new Set([...releasedIds].filter((id) => shown.has(id))), units: facts.entries };
 };

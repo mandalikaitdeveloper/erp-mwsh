@@ -1,13 +1,13 @@
 import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Client } from "pg";
-import prisma from "../../../../config/prisma.js";
 import { listApprovers } from "../../../../modules/application/purchase/po/candidates/candidates.approvers.service.js";
 import { listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { cleanupLegacyUnits } from "../../../fixtures/recommendation-units.js";
-import { cleanupSignOff, createItemRm, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { cleanupSignOff, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { bulkWorkOrders, vacuumBulkTables } from "./candidates.bulk.fixture.js";
 
 // L1-R2-F4 (D09): no statement of the legacy read carries one bind parameter per Work Order. PostgreSQL refuses a statement above
 // 65535 parameters, so a legacy unit of 70000 open WOs would fail both reads. The periods of this file are in 2041.
@@ -25,32 +25,34 @@ afterAll(cleanup);
 describe("no statement carries a bind parameter per Work Order", () => {
   useApprovalRelease();
 
-  /** The most bind parameters that one statement of `run` sends. */
+  /**
+   * The most bind parameters that one statement of `run` sends. It throws when the spy captured no statement with parameters: a probe that
+   * saw nothing would report 0 and pass every limit (R3-F4).
+   */
   const maxParameters = async (run: () => Promise<unknown>): Promise<number> => {
     const spy = spyOn(Client.prototype, "query");
     spy.mockClear();
+    let counts: number[];
     try {
       await run();
-      return Math.max(0, ...spy.mock.calls.map(([query]) => {
+      counts = spy.mock.calls.map(([query]) => {
         const config: unknown = query;
         return typeof config === "object" && config !== null && "values" in config && Array.isArray(config.values) ? config.values.length : 0;
-      }));
+      }).filter((count) => count > 0);
     } finally {
       spy.mockRestore();
     }
+    if (counts.length === 0) throw new Error("the probe captured no statement with bind parameters");
+    return Math.max(...counts);
   };
 
+  test("the probe fails when it captures nothing (R3-F4)", async () => {
+    await expect(maxParameters(async () => undefined)).rejects.toThrow("captured no statement");
+  });
+
   test("Given 1200 open WOs of one legacy Discontinue unit, then the list and the approvers read send at most two ids per shown row in one statement (1050), never one per Work Order of the unit", async () => {
-    const template = await createItemRm("LSBIG", "FP_LOCAL");
-    const source = await prisma.item.findUniqueOrThrow({ where: { id: template.id } });
-    const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: template.id, is_preferred: true } });
-    const skus = Array.from({ length: 1200 }, (_, index) => `WOSG-LSBIG-${String(index).padStart(4, "0")}`);
-    await prisma.item.createMany({ data: skus.map((sku) => ({ sku, name: `WOSG ${sku}`, type: "RM" as const, category_id: source.category_id, unit_id: source.unit_id, updated_by: source.updated_by })) });
-    const created = await prisma.item.findMany({ where: { sku: { in: skus } }, select: { id: true } });
-    await prisma.itemSupplier.createMany({ data: created.map((item) => ({ item_id: item.id, supplier_id: link.supplier_id, currency: link.currency, unit_price: link.unit_price, lead_time: link.lead_time, is_preferred: true })) });
-    await prisma.rMWorkOrder.createMany({ data: created.map((item) => ({ item_id: item.id, item_type: "RM" as const, ...BIG, source: "DISCONTINUE" as const, quantity: 10, status: "DRAFT" as const, created_by: EMAIL, updated_by: EMAIL })) });
-    const first = await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: created[0]!.id, ...BIG } });
-    await submitUnitsOf([first.id]); // the unit is a legacy unit at DIAJUKAN: every WO of it is visible
+    const ids = await bulkWorkOrders({ count: 1200, prefix: "LSBIG", period: BIG, source: "DISCONTINUE", email: EMAIL });
+    await submitUnitsOf([ids[0]!]); // the unit is a legacy unit at DIAJUKAN: every WO of it is visible
 
     let rows: Awaited<ReturnType<typeof listCandidates>> = [];
     let approvers: Awaited<ReturnType<typeof listApprovers>> | undefined;
@@ -64,8 +66,6 @@ describe("no statement carries a bind parameter per Work Order", () => {
     expect(approversMax).toBeLessThanOrEqual(1050);
 
     await cleanup();
-    await prisma.$executeRaw`VACUUM (ANALYZE) "item_suppliers"`;
-    await prisma.$executeRaw`VACUUM (ANALYZE) "rm_work_orders"`;
-    await prisma.$executeRaw`VACUUM (ANALYZE) "items"`;
+    await vacuumBulkTables();
   }, 180_000);
 });

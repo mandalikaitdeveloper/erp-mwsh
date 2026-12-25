@@ -43,7 +43,7 @@ export const listApprovers = async (
     const readStates = (units: readonly SignOffUnit[]) => computeRecommendationStates(db, units);
     // BR24, BR30: only the WOs of DIAJUKAN or DIRILIS units and legacy WOs give approvers; a DRAFT unit gives label, stage, and count.
     // BR27: the unit list holds the unfinished legacy units, so a new-flow unit and a finished legacy unit never reach it.
-    const { visibleIds, units } = await findVisibleOpenWorkOrders(db, { isFragrance: is_fragrance, source: source ?? null }, query.month, query.year, actor, { readStates });
+    const { visibleIds, units } = await findVisibleOpenWorkOrders(db, { bucket: { isFragrance: is_fragrance, source: source ?? null }, month: query.month, year: query.year }, actor, { readStates });
     const approvers = await loadApprovers(db, visibleIds);
     // The same view function as the RM Recommendation, for an unfinished legacy main group only. A STALE or UNSIGNED unit already has
     // no signer and no image.

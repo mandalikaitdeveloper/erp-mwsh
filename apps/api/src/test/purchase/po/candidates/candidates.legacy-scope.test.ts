@@ -3,7 +3,7 @@ import prisma from "../../../../config/prisma.js";
 import { findLegacyUnitKeys, type SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { unitKeyOf, unitsOfWorkOrders } from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import {
-  existsLegacyOpenWorkOrder, findEligibleOpenWorkOrderIds, type CandidateBucket,
+  findEligibleOpenWorkOrderIds, findLegacyUnitsWithOpenWorkOrders, type CandidateBucket,
 } from "../../../../modules/application/purchase/po/candidates/candidates.open-work-orders.shared.js";
 import { cleanupLegacyUnits, markLegacyUnits } from "../../../fixtures/recommendation-units.js";
 import { cleanupSignOff, createItemRm, createWorkOrder } from "../../../forecast/sign-off/sign-off.fixtures.js";
@@ -17,6 +17,7 @@ import { cleanupPurchaseProdev, createCandidateItem, createSupplier } from "./pr
 const EMAIL = "wosg.legscope@wosg.test";
 const LOCAL: CandidateBucket = { isFragrance: false, source: "LOCAL" };
 const PERIOD = { month: 3, year: 2041 };
+const SCOPE = { bucket: LOCAL, ...PERIOD };
 
 async function cleanup() {
   await cleanupLegacyUnits();
@@ -39,7 +40,7 @@ async function eligibleByCode(workOrderIds: number[]): Promise<number[]> {
   });
 }
 const eligibleBySql = (ids: number[]) =>
-  prisma.$transaction(async (tx) => (await findEligibleOpenWorkOrderIds(tx, LOCAL, PERIOD.month, PERIOD.year, 0)).filter((id) => ids.includes(id)).sort((a, b) => a - b));
+  prisma.$transaction(async (tx) => (await findEligibleOpenWorkOrderIds(tx, SCOPE, { offset: 0 })).filter((id) => ids.includes(id)).sort((a, b) => a - b));
 
 /** One WO of every shape of the unit rule, in one bucket and one month. */
 async function matrix() {
@@ -85,17 +86,17 @@ describe("the SQL unit filter agrees with the unit rules of the code", () => {
     }
   }, 120_000);
 
-  test("the existence check for a legacy unit is true only when a legacy unit has an open WO in the bucket and month", async () => {
+  test("the unit query names exactly the legacy units that have an open WO in the bucket and month (R3-F1)", async () => {
     const { units, tester } = await matrix();
     try {
-      const exists = () => prisma.$transaction((tx) => existsLegacyOpenWorkOrder(tx, LOCAL, PERIOD.month, PERIOD.year));
+      const names = () => prisma.$transaction(async (tx) => (await findLegacyUnitsWithOpenWorkOrders(tx, SCOPE)).map((identity) => unitKeyOf({ ...identity, month: PERIOD.month, year: PERIOD.year })).sort());
 
-      expect(await exists()).toBe(false);
-      await markLegacyUnits([units.prodev as SignOffUnit]);
-      expect(await exists()).toBe(true);
+      expect(await names()).toEqual([]);
+      await markLegacyUnits([units.prodev as SignOffUnit, units.tester as SignOffUnit, units.discontinue as SignOffUnit]);
+      expect(await names()).toEqual([units.discontinue, units.prodev, units.tester].map((unit) => unitKeyOf(unit as SignOffUnit)).sort());
       await cleanupLegacyUnits();
-      await markLegacyUnits([{ scope: "DISCONTINUE", month: PERIOD.month + 1, year: PERIOD.year }]);
-      expect(await exists()).toBe(false);
+      await markLegacyUnits([{ scope: "DISCONTINUE", month: PERIOD.month + 1, year: PERIOD.year }, units.general as SignOffUnit]);
+      expect(await names()).toEqual([unitKeyOf(units.general as SignOffUnit)]);
     } finally {
       await prisma.item.update({ where: { id: tester.id }, data: { sku: "WOSG-LS2" } });
     }
