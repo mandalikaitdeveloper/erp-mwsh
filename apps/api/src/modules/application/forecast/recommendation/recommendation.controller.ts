@@ -10,6 +10,7 @@ import type {
     QueryRecommendationUnitsDTO,
     RequestRecommendationConfirmEmptyDTO,
     RequestRecommendationRejectDTO,
+    RequestRecommendationReviseDTO,
     RequestRecommendationSubmitDTO,
     RequestRecommendationWorkOrderPriorityDTO,
 } from "./recommendation.schema.js";
@@ -62,7 +63,22 @@ export const submitHandler = async (c: Context) => {
     return sendSuccess(c, { ...result, replayed }, replayed ? 200 : 201);
 };
 
-const unitText = ({ kind, key, month, year }: { kind: string; key: string; month: number; year: number }): string => `${kind} ${key} ${month}/${year}`;
+/**
+ * POST revise (BR16, BR25, AC35): the first success answers 200 and writes one activity log row with the actor and the unit. A
+ * replay answers 200 with the stored first result and writes no row (N10). Under act-as the logger records the real actor and the
+ * account acted as; the revise is not a signature (BR19).
+ */
+export const reviseHandler = async (c: Context) => {
+    const body = getValidated<RequestRecommendationReviseDTO>(c, "json");
+    const { result, replayed } = await recommendationService.reviseUnit(c.get("user") as RequestUser, body);
+    if (!replayed) {
+        const { kind, key, month, year } = body.unit;
+        await logActivity(c, "UPDATE", `Revise Recommendation unit ${kind} ${key} ${month}/${year}: sign-off ${body.approver_sign_off_id}, ${result.reset_work_order_count} Work Order set to DRAFT`);
+    }
+    return sendSuccess(c, { ...result, replayed }, 200);
+};
+
+const unitText =({ kind, key, month, year }: { kind: string; key: string; month: number; year: number }): string => `${kind} ${key} ${month}/${year}`;
 
 /**
  * POST reject (BR13, BR25, AC32): the first success answers 200 and writes one activity log row per rejected unit, in one call,

@@ -33,17 +33,31 @@ export type LockedPo = {
     supplier_deleted_at: Date | null;
 };
 
+/**
+ * Locks the PO row with the supplier row first, each in its own statement (recommendation-approval flow.md → Lock order, item 4;
+ * T32, N16, P2-R9-F1): the revise holds the supplier row before it asks for the PO row, so a writer that holds the PO row and then
+ * asks for the supplier row would deadlock with it. The return value and the answers are those of the one-statement lock. The
+ * supplier of a draft can change under the PO row lock, so the pair is taken again when the PO row names another supplier. The
+ * same steps live in `lockPurchaseOrderSupplierFirst` of Purchase; QC has no import edge to that file (arch slices).
+ */
 export async function lockPurchaseOrder(tx: QCClient, poId: string): Promise<LockedPo> {
-    const [row] = await tx.$queryRaw<LockedPo[]>`
-        SELECT po.id, po.slug, po.status, po.version,
-            supplier.source, supplier.is_fragrance, supplier.deleted_at AS supplier_deleted_at
-        FROM purchase_orders po
-        JOIN suppliers supplier ON supplier.id = po.supplier_id
-        WHERE po.id = ${poId}
-        FOR UPDATE OF po, supplier
-    `;
-    if (!row) throw qcNotFound("PO tidak ditemukan");
-    return row;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+        const [head] = await tx.$queryRaw<Array<{ supplier_id: number }>>`SELECT supplier_id FROM purchase_orders WHERE id = ${poId}`;
+        if (!head) throw qcNotFound("PO tidak ditemukan");
+        await tx.$queryRaw`SELECT id FROM suppliers WHERE id = ${head.supplier_id} FOR UPDATE`;
+        const [row] = await tx.$queryRaw<Array<LockedPo & { locked_supplier_id: number }>>`
+            SELECT po.id, po.slug, po.status, po.version,
+                supplier.source, supplier.is_fragrance, supplier.deleted_at AS supplier_deleted_at, po.supplier_id AS locked_supplier_id
+            FROM purchase_orders po
+            JOIN suppliers supplier ON supplier.id = po.supplier_id
+            WHERE po.id = ${poId}
+            FOR UPDATE OF po
+        `;
+        if (!row) throw qcNotFound("PO tidak ditemukan");
+        const { locked_supplier_id: lockedSupplierId, ...locked } = row;
+        if (lockedSupplierId === head.supplier_id) return locked;
+    }
+    throw stateInvalid("Supplier PO berubah saat dikunci. Coba lagi.");
 }
 
 const RECEIVABLE_PO_STATUSES: readonly PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVED"];

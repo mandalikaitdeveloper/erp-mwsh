@@ -20,15 +20,19 @@ import {
 } from "./recommendation.bulk.shared.js";
 import { enumerateUnits, loadUnitReads, naturalKeyOf, unitRefOf as unitRef, type UnitRead } from "./recommendation.read.shared.js";
 import { loadDraftPos, loadHistoryPage } from "./recommendation.history.shared.js";
+import { findLinkedLines, loadBlockingPos, lockLinkedPurchaseOrders, resetApprovedWorkOrders } from "./recommendation.revise.shared.js";
 import { lockAndCheckSuppliers } from "./recommendation.submit.shared.js";
 import {
     ResponseRecommendationConfirmEmptySchema,
     ResponseRecommendationRejectSchema,
+    ResponseRecommendationReviseSchema,
     ResponseRecommendationSubmitSchema,
     type RequestRecommendationConfirmEmptyDTO,
     type RequestRecommendationRejectDTO,
+    type RequestRecommendationReviseDTO,
     type ResponseRecommendationConfirmEmptyDTO,
     type ResponseRecommendationRejectDTO,
+    type ResponseRecommendationReviseDTO,
     type QueryRecommendationDraftPosDTO,
     type QueryRecommendationHistoryDTO,
     type QueryRecommendationUnitDTO,
@@ -492,6 +496,62 @@ export const confirmEmptyUnits = async (actor: RequestUser, body: RequestRecomme
                 confirmed_empty_count: accepted.length,
                 skipped_count: entries.length - accepted.length,
             };
+        },
+    });
+};
+
+const StoredReviseSchema = ResponseRecommendationReviseSchema.omit({ replayed: true });
+type StoredRevise = Omit<ResponseRecommendationReviseDTO, "replayed">;
+
+/**
+ * POST revise: PPIC starts a revision of an APPROVED unit (BR15, BR16). Lock order of flow.md → Lock order, row Revise: the unit
+ * lock EXCLUSIVE (2, from `runRecommendationAction`), the supplier rows of the linked POs `FOR SHARE` (3), the PO rows `FOR SHARE`
+ * (4), then the WO rows `FOR UPDATE` (7). The checks come after the key lookups, in the order of flow.md → Replay and
+ * idempotency: the flow, the stage (5), the APPROVER id (6), then the content (7): every linked PO line must have open quantity 0,
+ * read after the PO locks so a receipt or a cancel that committed during the wait counts (a read before the locks would refuse a
+ * revise that is allowed now). Then the two sign-off rows end with `REVISED`, the APPROVED WOs go to DRAFT with one `RESET` change
+ * row each, and the allocations stay. It creates no sign-off row. It is allowed under act-as (BR19).
+ */
+export const reviseUnit = async (actor: RequestUser, body: RequestRecommendationReviseDTO): Promise<RecommendationActionOutcome<StoredRevise>> => {
+    const unit = unitOfQuery(body.unit);
+    const approverId = body.approver_sign_off_id.toLowerCase();
+    const request = actionRequestKey({
+        action: "revise",
+        actorId: actor.id,
+        idempotencyKey: body.idempotency_key,
+        canonicalRequest: { unit: unitRef(unit), approver_sign_off_id: approverId },
+    });
+    return runRecommendationAction<StoredRevise>(prisma, {
+        request,
+        lock: { units: [unit], supplierCategory: false, actorEmail: actor.email },
+        parse: (stored) => StoredReviseSchema.parse(stored),
+        run: async (tx) => {
+            if (unit.scope === "PRODEV") {
+                const projection = await tx.prodevProjection.findUnique({ where: { id: unit.projectionId }, select: { id: true } });
+                if (!projection) throw new NotFoundError("Projection tidak ditemukan");
+            }
+            const state = (await computeRecommendationStates(tx, [unit])).get(unitKeyOf(unit)) as RecommendationUnitState;
+            const refusal = flowAndStageRefusal(state, ["APPROVED"]);
+            if (refusal) throw refusal.error;
+            if (state.approver?.id !== approverId || state.maker === null) throw staleRefusal().error;
+            const lines = await findLinkedLines(tx, state.workOrderIds);
+            await lockLinkedPurchaseOrders(tx, lines);
+            await lockWorkOrderRows(tx, state.workOrderIds);
+            const blockingPos = await loadBlockingPos(tx, lines);
+            if (blockingPos.length > 0) {
+                throw new ConflictError(
+                    "Unit ini masih punya PO dengan qty terbuka", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_HAS_OPEN_PO, { blocking_pos: blockingPos },
+                );
+            }
+            const endedIds = [state.maker.id, state.approver.id];
+            const ended = await tx.recommendationSignOff.updateManyAndReturn({
+                where: { id: { in: endedIds }, ended_at: null },
+                data: { ended_at: new Date(), ended_by: actor.email, end_reason: "REVISED" },
+                select: { id: true },
+            });
+            if (ended.length !== endedIds.length) throw staleRefusal().error;
+            const resetCount = await resetApprovedWorkOrders(tx, unit, state.workOrderIds, actor.email);
+            return { unit: unitRef(unit), stage: "REVISION_REQUIRED", ended_sign_off_ids: endedIds, reset_work_order_count: resetCount };
         },
     });
 };

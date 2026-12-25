@@ -13,7 +13,7 @@ import {
 } from "../../../../../lib/errors.js";
 import type { ResponsePurchaseReceiptDTO } from "./receipt.schema.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import { assertPurchaseOrderPermission, stalePurchaseOrder } from "../../internal/purchase-order.shared.js";
+import { assertPurchaseOrderPermission, lockPurchaseOrderSupplierFirst, stalePurchaseOrder } from "../../internal/purchase-order.shared.js";
 
 // QC cutover (contract §11): a new receipt of any receivable PO goes through QC Incoming.
 const qcReceiptRequired = () =>
@@ -236,14 +236,13 @@ const postReversalTransaction = async (
   data: ReverseReceiptInput,
   actor: RequestUser,
 ): Promise<ReceiptPostResult> => {
-  const [lockedPo] = await tx.$queryRaw<LockedPoRow[]>`
-    SELECT po.id, po.slug, po.status, po.version,
-      supplier.source AS supplier_source, supplier.is_fragrance AS supplier_is_fragrance
-    FROM purchase_orders po
-    JOIN suppliers supplier ON supplier.id = po.supplier_id
-    WHERE po.id = ${poId}
-    FOR UPDATE OF po, supplier
-  `;
+  // The supplier row first, then the PO row, in two statements: the revise holds the supplier row before it asks for the PO row
+  // (flow.md → Lock order, item 4; T32, SC6). The guards below keep their place and order after the locks (SF1).
+  const lockedPo = await lockPurchaseOrderSupplierFirst<LockedPoRow>(
+    tx,
+    Prisma.sql`po.id = ${poId}`,
+    Prisma.sql`po.id, po.slug, po.status, po.version, supplier.source AS supplier_source, supplier.is_fragrance AS supplier_is_fragrance`,
+  );
   if (!lockedPo) {
     throw new NotFoundError("PO tidak ditemukan", "PURCHASE_PO_NOT_FOUND");
   }

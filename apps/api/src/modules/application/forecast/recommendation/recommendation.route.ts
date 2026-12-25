@@ -11,11 +11,12 @@ import {
     QueryRecommendationUnitsSchema,
     RequestRecommendationConfirmEmptySchema,
     RequestRecommendationRejectSchema,
+    RequestRecommendationReviseSchema,
     RequestRecommendationSubmitSchema,
     RequestRecommendationWorkOrderPrioritySchema,
 } from "./recommendation.schema.js";
 import {
-    confirmEmptyHandler, draftPosHandler, historyHandler, priorityHandler, rejectHandler, requireReleased, submitHandler, unitHandler, unitsHandler,
+    confirmEmptyHandler, draftPosHandler, historyHandler, priorityHandler, rejectHandler, requireReleased, reviseHandler, submitHandler, unitHandler, unitsHandler,
 } from "./recommendation.controller.js";
 
 // Mounted at /recommendation in forecast.route.ts, before /:item_id. Each route runs the key, then the 503 guard (N9), then
@@ -71,6 +72,15 @@ recommendationRoute.post(
     requireReleased,
     validate("json", RequestRecommendationSubmitSchema, 400),
     submitHandler,
+);
+
+// The revise is not a signature (BR19, AC35): `forecast:rm:submit` and no `forbidActAs`; an act-as session that holds the key may start it.
+recommendationRoute.post(
+    "/revise",
+    requirePerm(PERMISSIONS.forecastRm.submit),
+    requireReleased,
+    validate("json", RequestRecommendationReviseSchema, 400),
+    reviseHandler,
 );
 
 // Reject and confirm empty are the signed actions of Manager SC (BR13, BR14): `forecast:rm:approve`, then the act-as refusal
