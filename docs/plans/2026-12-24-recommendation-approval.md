@@ -824,6 +824,7 @@ and no later `APPROVED` row blocks T23.
 | fix | T67 r5 | claude:sonnet-5-5 (Orca worker ctx_b7cabefe563f, dispatch ctx_3f5ac2623f6f) | `00da4bf395` → `a8b80524c3`, `0ad76d48e9` | full web `test:logic`; web `test:ui` purchase and auth; web typecheck; `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | 4 of 4 fixed, 6 RED tests seen first; 7581 logic and 1602 UI pass; shared primitives unchanged |
 | review-CODE | T67 r6 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `0ad76d48e9` | `codex exec -s read-only` | 0 | REVISE (2 medium, 1 low; no high); record `docs/reviews/2026-12-24-recommendation-approval-code-fe-purchase-r6.md` |
 | fix | T67 r6 | claude:sonnet-5-5 (Orca worker ctx_b7cabefe563f, dispatch ctx_ebc22bf34498) | `0ad76d48e9` → `b9435bc14a`, `830f38be26` | full web `test:logic`; web `test:ui` purchase and auth; web typecheck; `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | 3 of 3 fixed, 7 RED tests seen first; 7585 logic and 1606 UI pass; shared primitives unchanged |
+| review-CODE | T67 r7 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `830f38be26` | `codex exec -s read-only` | 0 | REVISE (1 medium: the deferred eviction after a proving 404); record `docs/reviews/2026-12-24-recommendation-approval-code-fe-purchase-r7.md` |
 
 ### Ledger — integration
 
