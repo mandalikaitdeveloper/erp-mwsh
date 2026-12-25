@@ -15,10 +15,23 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     detail: (...args: unknown[]) => detailMock(...args),
 }));
 
-import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { createStore } from "jotai";
+import { Route as EditRoute } from "@/app/(application)/purchase/po/$slug/edit";
+import { Route as DetailRoute } from "@/app/(application)/purchase/po/$slug/index";
+import { currentUserAtom } from "@/features/auth/auth.store";
+import { assertPurchaseOrderNotGone, purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { useActionPoDeleteDraft } from "@/features/purchase/po/use.po-delete-draft";
 
 type Body = { expected_version: number; reason?: string };
+
+const isGone = (client: QueryClient): boolean => {
+    try {
+        assertPurchaseOrderNotGone(client, "po-a");
+        return false;
+    } catch {
+        return true;
+    }
+};
 
 function setup() {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -97,9 +110,11 @@ describe("useActionPoDeleteDraft (Hapus Draft)", () => {
         await expect(result.current.probe()).rejects.toBe(failure);
     });
 
-    // R6-F2: the hook owns the eviction of a draft that is proved gone: at once when its dialog is gone, and when the hook goes
-    // away when the dialog is still mounted (a refetch of the gone detail would replace the screen that holds the outcome).
-    describe("the detail of a draft that is proved gone leaves the cache with the hook (R6-F2)", () => {
+    // R6-F2, R7-F1: the hook owns the cleanup of a draft that is proved gone. At once it marks the slug gone, and the loaders of the
+    // detail and the edit route refuse a marked slug, so a browser back never serves the cached draft. The cached detail itself
+    // stays while the dialog is mounted (the detail page observes it; a removed entry would drop the dialog with its message)
+    // and leaves when the hook goes away.
+    describe("the detail of a draft that is proved gone is never served again (R6-F2, R7-F1)", () => {
         const domain404 = () => new ApiClientError(404, "Purchase Order tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND" });
         const lostThen = async (): Promise<ReturnType<typeof setup>> => {
             deleteDraftMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new Error("offline")));
@@ -109,24 +124,52 @@ describe("useActionPoDeleteDraft (Hapus Draft)", () => {
             return mounted;
         };
 
-        test("a 404 of the PO domain on the resend: the detail stays while the hook is mounted and leaves when the hook goes away", async () => {
+        const loaderContext = (queryClient: QueryClient) => {
+            const store = createStore();
+            store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: [], profile: { first_name: "A", last_name: null, photo: null } });
+            return { context: { store, queryClient }, params: { slug: "po-a" } } as never;
+        };
+
+        test("a 404 of the PO domain on the resend: the slug is marked at once, the detail stays while the hook is mounted and leaves with it", async () => {
             const mounted = await lostThen();
+            expect(isGone(mounted.queryClient)).toBe(false);
             deleteDraftMock.mockRejectedValueOnce(domain404());
             await act(async () => { await mounted.hook.result.current.resend().catch(() => undefined); });
+            expect(isGone(mounted.queryClient)).toBe(true);
             expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a" });
 
             mounted.hook.unmount();
             expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toBeUndefined();
         });
 
-        test("a probe that finds the draft gone: the detail leaves when the hook goes away", async () => {
+        test("a probe that finds the draft gone marks the slug at once and evicts with the hook", async () => {
             const mounted = await lostThen();
             detailMock.mockRejectedValueOnce(domain404());
             await act(async () => { await mounted.hook.result.current.probe(); });
-            expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a" });
+            expect(isGone(mounted.queryClient)).toBe(true);
 
             mounted.hook.unmount();
             expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toBeUndefined();
+        });
+
+        test.each([
+            ["edit", EditRoute],
+            ["detail", DetailRoute],
+        ])("the %s route loader after the proof (a browser back) refuses the gone draft and never reads the cache", async (_name, route) => {
+            const mounted = await lostThen();
+            deleteDraftMock.mockRejectedValueOnce(domain404());
+            await act(async () => { await mounted.hook.result.current.resend().catch(() => undefined); });
+
+            const loader = route.options.loader as (args: never) => unknown;
+            await expect(Promise.resolve().then(() => loader(loaderContext(mounted.queryClient)))).rejects.toMatchObject({ status: 404 });
+            expect(detailMock).not.toHaveBeenCalled();
+        });
+
+        test("an unknown answer marks nothing: the loader serves the cache as before", async () => {
+            const mounted = await lostThen();
+            expect(isGone(mounted.queryClient)).toBe(false);
+            const loader = EditRoute.options.loader as (args: never) => unknown;
+            await expect(Promise.resolve().then(() => loader(loaderContext(mounted.queryClient)))).resolves.toEqual({ slug: "po-a" });
         });
 
         test("a success: the detail leaves when the hook goes away", async () => {

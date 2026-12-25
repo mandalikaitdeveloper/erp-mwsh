@@ -6,6 +6,7 @@ import type {
     QueryPurchaseOrderApprovalDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { QueryPurchaseOrderItemOptionsDTO } from "@erp/shared/purchase/po/item-options.schema";
+import { ApiClientError } from "@/lib/api";
 import * as poService from "./po.service";
 
 /** Rows per fetched page of the lines feed; the "Termasuk Prodev" lookup asks once per page of this size. */
@@ -28,6 +29,23 @@ export const purchasePoKeys = {
     approvalPreview: (slug: string) => [...purchasePoKeys.all, "approval-preview", slug] as const,
     approvalPreviewAt: (slug: string, version: number) => [...purchasePoKeys.approvalPreview(slug), version] as const,
 };
+
+// The POs that an answer proved gone, per QueryClient (it dies with the client; a deleted slug never comes back). The loaders of
+// the detail and the edit route read the cache, so they ask here first: a browser back must not show a deleted draft (R7-F1).
+const goneDetails = new WeakMap<object, Set<string>>();
+
+export function markPurchaseOrderGone(client: object, slug: string): void {
+    const marked = goneDetails.get(client) ?? new Set<string>();
+    marked.add(slug);
+    goneDetails.set(client, marked);
+}
+
+/** Throws the 404 of the PO domain for a slug that an answer proved gone; the route error boundary shows it. */
+export function assertPurchaseOrderNotGone(client: object, slug: string): void {
+    if (goneDetails.get(client)?.has(slug)) {
+        throw new ApiClientError(404, "Purchase Order tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND", message: "Purchase Order tidak ditemukan" });
+    }
+}
 
 export const poQueries = {
     // The link ends after a few minutes, so each open reads a new one and the cache keeps none.

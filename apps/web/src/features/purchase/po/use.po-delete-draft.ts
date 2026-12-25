@@ -6,7 +6,7 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { accessRefusal, isPoNotFound, ResendBlockedError, routeNotFoundAsUnknown, sendWithLiveAccess } from "./po-command-outcome";
-import { purchasePoKeys } from "./po.queries";
+import { markPurchaseOrderGone, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import { invalidatePurchaseAndForecast } from "./use.po";
 
@@ -43,8 +43,10 @@ export function useActionPoDeleteDraft(slug: string, resendGuard: () => string |
     }, []);
     // The PO that an answer proved gone (a success, a 404 of the PO domain, or a probe that found it gone). The hook owns its
     // cleanup, whether the dialog is still mounted or not (P2-R4-F4, R5-F3, R6-F2). The lists are invalidated once per answer
-    // (R6-F3). The cached detail stays while the dialog is mounted: a refetch of it answers 404 and would replace the screen
-    // that holds the outcome. It leaves at once when the dialog is gone, and when this hook goes away otherwise.
+    // (R6-F3). No reader may be served the gone draft from the cache: it is marked gone at once, and the loaders of the detail and
+    // the edit route refuse a marked slug, so a browser back never shows it (R7-F1). The cached detail itself cannot leave while
+    // the dialog is mounted: the detail page observes it, and a removed entry makes the page rebuild it, answer 404, and drop the
+    // dialog with the message it shows. It leaves at once when the dialog is gone, and when this hook goes away otherwise.
     const goneSlug = useRef<string | null>(null);
     const evictGone = useCallback(() => {
         if (goneSlug.current !== null) queryClient.removeQueries({ queryKey: purchasePoKeys.detail(goneSlug.current), exact: true });
@@ -52,6 +54,7 @@ export function useActionPoDeleteDraft(slug: string, resendGuard: () => string |
     useEffect(() => () => evictGone(), [evictGone]);
     const cleanAfterGone = useCallback((confirmed: string) => {
         void invalidatePurchaseAndForecast(queryClient, confirmed);
+        markPurchaseOrderGone(queryClient, confirmed);
         goneSlug.current = confirmed;
         if (!activeRef.current) evictGone();
     }, [queryClient, evictGone]);

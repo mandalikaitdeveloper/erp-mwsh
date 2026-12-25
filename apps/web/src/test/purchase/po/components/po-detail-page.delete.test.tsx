@@ -60,7 +60,7 @@ function renderPage(permissions: string[], po = draft()) {
     const store = createStore();
     store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions, profile: { first_name: "A", last_name: null, photo: null } });
     const view = render(<Provider store={store}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);
-    return { ...view, client, router, po };
+    return { ...view, client, router, po, store, permissions };
 }
 
 const openDeleteDialog = async () => {
@@ -89,9 +89,15 @@ describe("every way out of 'Draft sudah dihapus' leads to the list (P2-R1-F4)", 
         await waitFor(() => expect(router.state.location.pathname).toBe("/purchase/draft/local"));
     });
 
-    test("the deleted draft leaves no cached detail once the page unmounts", async () => {
-        const { client, po, unmount } = await reachGone();
+    // R7-F1: the page observes the detail while the message shows. A removed entry makes it rebuild the query, answer 404, and drop the
+    // dialog with its message, so the entry stays until the page unmounts. The loaders refuse the slug meanwhile (the hook tests).
+    test("the message survives a render of the page, and the deleted draft leaves no cached detail once the page unmounts", async () => {
+        const { client, po, store, permissions, unmount } = await reachGone();
         expect(client.getQueryData(purchasePoKeys.detail(po.slug))).toBeDefined();
+        await act(async () => {
+            store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: [...permissions], profile: { first_name: "A", last_name: null, photo: null } });
+        });
+        expect(screen.getByText("Draft sudah dihapus")).toBeDefined();
         unmount();
         expect(client.getQueryData(purchasePoKeys.detail(po.slug))).toBeUndefined();
     });
