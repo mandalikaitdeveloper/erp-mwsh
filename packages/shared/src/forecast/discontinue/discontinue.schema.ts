@@ -210,6 +210,8 @@ export const QueryDiscontinueMaterialReportSchema = z.object({
   search,
   sortBy: z.enum(DISCONTINUE_MATERIAL_SORT_KEYS).optional(),
   order: z.enum(["asc", "desc"]).optional(),
+  // recommendation-approval (BR2, AC3; DESIGN.md DS-B02): the report holds every row that passes the screen filter.
+  priority: z.enum(RM_WORK_ORDER_PRIORITY).optional(),
 }).strict();
 export type QueryDiscontinueMaterialReportDTO = z.infer<typeof QueryDiscontinueMaterialReportSchema>;
 

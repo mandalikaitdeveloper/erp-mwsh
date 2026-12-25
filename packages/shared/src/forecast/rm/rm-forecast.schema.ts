@@ -336,6 +336,8 @@ const rmReportQuery = z.object({
   po_months: z.number().int().min(1).max(12).optional(),
   is_others: z.boolean().optional(),
   temporary_view: z.boolean().optional(),
+  // recommendation-approval (BR2, AC3; DESIGN.md DS-B02): the report holds every row that passes the screen filter.
+  priority: z.enum(RM_WORK_ORDER_PRIORITY).optional(),
 }).strict().superRefine((query, context) => {
   const year = query.start_year ?? query.year;
   const month = query.start_month ?? query.month;

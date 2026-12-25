@@ -81,6 +81,17 @@ describe("AC16 material CSV on items", () => {
     expect(csv.slice(1).split("\r\n")).toEqual(["SKU,Priority", `${a.sku},`, `${s.sku},PRIORITY`, ""]);
   });
 
+  test("R3-R1-F10: the priority filter keeps the rows whose WO has that Priority, like the screen list; a row with no WO is in neither result", async () => {
+    const { a, s } = await seed();
+    await prisma.rMWorkOrder.updateMany({ where: { item_id: s.id, source: "DISCONTINUE" }, data: { priority: "PRIORITY" } });
+    const lines = async (priority?: "PRIORITY" | "NON_PRIORITY") =>
+      (await reportCsv({ scope: "ALL", query: { ...PERIOD, ...(priority ? { priority } : {}) }, columns: ["sku"] })).toString("utf8").slice(1).split("\r\n");
+
+    expect(await lines("PRIORITY")).toEqual(["SKU", s.sku, ""]);
+    expect(await lines("NON_PRIORITY")).toEqual(["SKU", ""]);
+    expect(await lines()).toEqual(["SKU", a.sku, s.sku, ""]);
+  });
+
   test("rm-notes AC9, AB6: the Catatan column carries the item note of the view's month, formula-guarded", async () => {
     const { s } = await seed();
     await prisma.rmPlanningNote.create({ data: { item_id: s.id, item_type: "RM", ...PERIOD, note: "@cmd, cek", created_by: ACTOR, updated_by: ACTOR } });

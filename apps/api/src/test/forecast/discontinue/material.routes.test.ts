@@ -5,7 +5,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { ResponseDiscontinueMaterialSchema, ResponseDiscontinueWorkOrderSaveSchema } from "@erp/shared/forecast/discontinue/discontinue.schema";
-import { ACTOR, PERIOD, cleanupDiscontinue, createItemFg, createItemRm, setItemAnchor, setItemRecipe } from "./discontinue.fixtures.js";
+import { ACTOR, PERIOD, cleanupDiscontinue, createItemDiscontinueOrder, createItemFg, createItemRm, setItemAnchor, setItemRecipe } from "./discontinue.fixtures.js";
 
 const BASE = "/api/app/forecast/discontinue/materials";
 const PERIOD_QUERY = `month=${PERIOD.month}&year=${PERIOD.year}`;
@@ -128,6 +128,22 @@ describe("CSV report (BR14, S18)", () => {
     expect((await call("POST", "/report/csv", readToken, { scope: "SELECTED", selected_ids: [stranger.id], query: { ...PERIOD } })).status).toBe(409);
     expect((await call("POST", "/report/csv", readToken, { scope: "SELECTED", selected_ids: ["fdisc-rm-slug"], query: { ...PERIOD } })).status).toBe(400);
     expect((await call("POST", "/report/csv", readToken, { scope: "ALL", query: { ...PERIOD, page: 1 } })).status).toBe(400);
+  });
+
+  test("R3-R1-F10: the query takes the priority filter; a value outside the enum is 400", async () => {
+    const { a } = await seed();
+    const order = await createItemDiscontinueOrder(a, 7);
+    await prisma.rMWorkOrder.update({ where: { id: order.id }, data: { priority: "PRIORITY" } });
+
+    const filtered = await call("POST", "/report/csv", readToken, { scope: "ALL", query: { ...PERIOD, priority: "NON_PRIORITY" }, columns: ["sku"] });
+    const matching = await call("POST", "/report/csv", readToken, { scope: "ALL", query: { ...PERIOD, priority: "PRIORITY" }, columns: ["sku"] });
+    const bad = await call("POST", "/report/csv", readToken, { scope: "ALL", query: { ...PERIOD, priority: "HIGH" }, columns: ["sku"] });
+
+    expect(filtered.status).toBe(200);
+    // `Response.text()` already strips the BOM.
+    expect((await filtered.text()).split("\r\n")).toEqual(["SKU", ""]);
+    expect((await matching.text()).split("\r\n")).toEqual(["SKU", a.sku, ""]);
+    expect(bad.status).toBe(400);
   });
 
   test("a body over 16 MiB is 413", async () => {

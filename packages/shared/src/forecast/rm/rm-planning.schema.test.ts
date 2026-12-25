@@ -96,6 +96,8 @@ describe("RM planning query contract", () => {
       "open_po_monthly", "total_po", "supplier_group", "source", "total_need_two_months",
       // rm-notes A1: the "Catatan" column of the CSV and print reports.
       "note",
+      // recommendation-approval BR2: the WO Priority of the read month ("Priority").
+      "work_order_priority",
     ]) {
       expect(RmPlanningColumnSchema.safeParse(column).success).toBe(true);
     }
