@@ -4,7 +4,8 @@ import { hashRequest } from "../../../../lib/idempotency.js";
 import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
 import type { RatioText } from "@erp/shared/lib/unit-ratio";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
-import { Prisma, type POWorkOrderAllocation } from "@prisma/client";
+import { Prisma, type POWorkOrderAllocation, type RecommendationSignOffScope, type RmPlanningGroup, type RMWorkOrderPriority } from "@prisma/client";
+import { loadProdevProjectionLabels } from "../internal/prodev-projection.shared.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
 import type { CompletenessInput } from "./approval/completeness.utils.js";
 import { PurchaseOrderStatus } from "@erp/shared/enums";
@@ -111,6 +112,61 @@ function resolvePurchaseExchangeRate(input: {
         "Kurs wajib diisi untuk supplier non-IDR",
     );
 }
+const SOURCE_MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"] as const;
+const SOURCE_GROUP_LABEL: Record<RmPlanningGroup, string> = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" };
+
+type RecommendationLines = NonNullable<ResponsePurchaseOrderDTO["recommendation_lines"]>;
+type RecommendationLineInput = {
+    slug: string;
+    allocations: ReadonlyArray<{ work_order_id: number; recommendation_sign_off_id: string | null; work_order_priority: RMWorkOrderPriority | null }>;
+};
+
+/**
+ * The Recommendation fields of the detail (BR18, BR22, api.md): per line slug with a Recommendation allocation, the Priority
+ * snapshot of the allocation (BR11, not the WO Priority now) and the source units with their WO ids. The unit of an allocation is the
+ * one of its APPROVER row. One read of the APPROVER rows, and one of the Prodev names when a unit is a Prodev unit, for the whole
+ * PO (D09). A line without such an allocation is not in the map. The unit label is the one of the approve dialog.
+ */
+async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readonly RecommendationLineInput[]): Promise<RecommendationLines> {
+    const signOffIds = [...new Set(lines.flatMap((line) => line.allocations.flatMap((allocation) => (allocation.recommendation_sign_off_id ? [allocation.recommendation_sign_off_id] : []))))];
+    if (signOffIds.length === 0) return {};
+    const signOffs = new Map((await db.recommendationSignOff.findMany({
+        where: { id: { in: signOffIds } },
+        select: { id: true, scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true },
+    })).map((row) => [row.id, row] as const));
+    const prodevNames = await loadProdevProjectionLabels(db, [...signOffs.values()].flatMap((row) => (row.prodev_projection_id ? [row.prodev_projection_id] : [])));
+    type Unit = { scope: RecommendationSignOffScope; planning_group: RmPlanningGroup | null; prodev_projection_id: string | null; month: number; year: number };
+    const period = (unit: Unit): string => `${unit.year}-${String(unit.month).padStart(2, "0")}`;
+    const keyOf = (unit: Unit): string => `${unit.scope}:${unit.planning_group ?? unit.prodev_projection_id ?? ""}:${period(unit)}`;
+    const labelOf = (unit: Unit): string => {
+        const periodLabel = `${SOURCE_MONTHS[unit.month - 1]} ${unit.year}`;
+        if (unit.scope === "RM_GROUP") return `${SOURCE_GROUP_LABEL[unit.planning_group as RmPlanningGroup]} ${periodLabel}`;
+        if (unit.scope === "PRODEV") return `Prodev ${prodevNames.get(unit.prodev_projection_id ?? "")?.name ?? "Projection"} ${periodLabel}`;
+        return `Discontinue ${periodLabel}`;
+    };
+    const result: RecommendationLines = {};
+    for (const line of lines) {
+        const sources = new Map<string, { unit: Unit; ids: number[] }>();
+        let priority: RMWorkOrderPriority | null = null;
+        for (const allocation of line.allocations) {
+            const unit = allocation.recommendation_sign_off_id ? signOffs.get(allocation.recommendation_sign_off_id) : undefined;
+            if (!unit || !allocation.work_order_priority) continue;
+            // One line, one Priority (BR11): a line that mixes the two (a manual add) reads as PRIORITY.
+            if (priority !== "PRIORITY") priority = allocation.work_order_priority;
+            const entry = sources.get(keyOf(unit)) ?? { unit, ids: [] };
+            entry.ids.push(allocation.work_order_id);
+            sources.set(keyOf(unit), entry);
+        }
+        if (priority === null || sources.size === 0) continue;
+        result[line.slug] = {
+            priority,
+            source_units: [...sources.entries()].sort(([left], [right]) => left.localeCompare(right))
+                .map(([, entry]) => ({ label: labelOf(entry.unit), work_order_ids: entry.ids.sort((left, right) => left - right) })),
+        };
+    }
+    return result;
+}
+
 export async function resolveDetail(
     slug: string,
     actor: RequestUser,
@@ -360,6 +416,7 @@ export async function resolveDetail(
         approvals: po.approvals,
         completeness_missing: completenessMissing,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
+        recommendation_lines: await recommendationLinesOf(db, po.items),
         number_change_block: numberChangeBlock,
         po_date_rule: purchaseOrderDateRule(po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)))),
         retired_po_numbers: retiredNumbers.map((row) => row.po_number),

@@ -22,6 +22,8 @@ export const S1_EDGES_BE_APPROVE: S1EdgeSegment = {
     // row, the stage message, the unit content type, and the unit key), and 1 at T37: one through E2 (the service runs the
     // approve through `runRecommendationAction`, the key check order of `recommendation-action-request.shared.ts`), and 2 at T38:
     // both through E2 (the draft delete takes the unit locks with `lockUnitsOfWorkOrderIds` and checks the locked units again with
-    // `assertLockedWorkOrderUnits`, and it names the unit of a stored allocation with `unitKeyOfShape`).
-    coveredImportChange: 16,
+    // `assertLockedWorkOrderUnits`, and it names the unit of a stored allocation with `unitKeyOfShape`), and 2 at T39: both
+    // through E2 (the commercial approval takes the unit identity of a `PO_ALLOCATED` change row with
+    // `recommendation-unit-identity.shared`, and names the unit of an allocation for its event with `unitKeyOfShape`).
+    coveredImportChange: 18,
 };
