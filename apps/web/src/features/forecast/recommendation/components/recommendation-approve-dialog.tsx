@@ -135,10 +135,10 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
     const heldEntries = heldAttempt?.payload.kind === "approve" ? heldAttempt.payload.body.units : null;
     const entries = heldEntries ?? batch.entries;
 
-    // No new preview while the ready list and the empty list disagree or cannot be read (FE-R2-F3, BR8). A held request keeps its
-    // stored entries, so its preview and its resend stay.
-    const listsConsistent = !props.readFailed || heldEntries !== null;
-    const previewBody = !scopeChanged && !props.loading && listsConsistent && entries.length > 0 ? { units: entries } : null;
+    // No preview query runs while the ready list and the empty list disagree or cannot be read, not even for a held request: a new
+    // preview and its Draft PO counts would show beside the read error (FE-R2-F3, R3-F4, BR8). The held request keeps its stored
+    // entries for "Kirim Ulang"; the resend needs no preview.
+    const previewBody = !scopeChanged && !props.loading && !props.readFailed && entries.length > 0 ? { units: entries } : null;
     const preview = useRecommendationApprovalPreview(previewBody);
     const previewReady = previewBody !== null && preview.isSuccess && !preview.isFetching;
 

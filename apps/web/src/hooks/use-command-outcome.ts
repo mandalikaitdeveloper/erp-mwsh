@@ -40,6 +40,11 @@ interface UseCommandOutcomeOptions<TPayload, TResponse, TIdentity, TTarget> {
   checkQueryKeys?: KeyGetter
   onRefreshResult?: (fresh: boolean) => void
   onCommit?: () => void
+  /**
+   * Runs right after `onCommit` and returns the callback for the refresh result of THIS commit. A second save can start
+   * while the refresh of the first one runs, so a callback of the options (`onRefreshResult`) cannot tell which commit it judges.
+   */
+  onCommitRefresh?: () => ((fresh: boolean) => void) | undefined
 }
 
 interface MutationVariables<TPayload, TIdentity, TTarget> {
@@ -186,8 +191,10 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
   const afterCommit = useCallback(() => {
     const current = optionsRef.current
     let fresh: Promise<boolean>
+    let ofThisCommit: ((fresh: boolean) => void) | undefined
     try {
       current.onCommit?.()
+      ofThisCommit = current.onCommitRefresh?.()
       fresh = refreshKeys(current.refreshQueryKeys)
     } catch {
       fresh = Promise.resolve(false)
@@ -195,6 +202,7 @@ export function useCommandOutcome<TPayload, TResponse, TIdentity, TTarget>(
     void fresh.then((isFresh) => {
       try {
         current.onRefreshResult?.(isFresh)
+        ofThisCommit?.(isFresh)
       } finally {
         if (!isFresh) setStatus('refresh-failed')
       }

@@ -41,7 +41,11 @@ export function sheetDialogMonths(dialog: SheetDialog | null): ApproveMonth[] {
  * Keeps the Sheet read of one month alive while a dialog or a failed refresh needs it (FE-R2-F4). A read of a month that left the
  * filter can leave the cache after its cache time; "Periksa Data" and the refresh of a save then read the month again.
  */
-export function RecommendationUnitReadKeeper({ month }: { month: ApproveMonth }) {
+export interface RecommendationUnitReadKeeperProps {
+    month: ApproveMonth;
+}
+
+export function RecommendationUnitReadKeeper({ month }: RecommendationUnitReadKeeperProps) {
     useRecommendationUnits({ months: [month], filter: "ALL" });
     return null;
 }

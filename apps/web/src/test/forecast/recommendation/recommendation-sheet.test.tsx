@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { focusManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ReactNode } from "react";
@@ -1336,5 +1336,119 @@ describe("Sheet after the CODE branch review r2 (FE-R2-F2, FE-R2-F4)", () => {
         fireEvent.click(within(notice.closest("[role]") as HTMLElement).getByRole("button", { name: "Coba Lagi" }));
         await waitFor(() => expect(unitsQueries().slice(before).map((query) => query.months)).toContain("1-2027"));
         await waitFor(() => expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull());
+    }, 30_000);
+});
+
+// ═══ CODE branch review r3, slice FE (R3-F2, R3-F3, R3-F4) ══════════════════════════════════════════════════════════
+
+describe("Sheet after the CODE branch review r3 (R3-F2, R3-F3, R3-F4)", () => {
+    const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+    const readFailure = () => new ApiClientError(500, "INTERNAL", { code: "INTERNAL" });
+    const NOTICE = "Tersimpan, tetapi data gagal dimuat ulang";
+
+    /** The Sheet shows February only; unit 1 (January) stays ticked from the time that January was shown. */
+    const februaryOnScreen = async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: unitAt(2, 2) })];
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
+        select("Prodev 1");
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Januari 2027" }));
+        await waitFor(() => expect(unitsQueries().at(-1)?.months).toBe("2-2027"));
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByLabelText("Memuat daftar unit")).toBeNull());
+    };
+
+    test("R3-F2 (DS-M07, FS12): a month that the user left out of the payload in the dialog is not a refresh target, so its failed read shows no notice", async () => {
+        await februaryOnScreen();
+        select("Prodev 2");
+        fireEvent.click(button("Setujui (2)"));
+        const open = await approveDialog();
+        // The user clears January in the dialog: the payload holds unit 2 only.
+        fireEvent.click(within(open).getByRole("checkbox", { name: "Januari 2027" }));
+        fireEvent.click(within(open).getByRole("button", { name: "Perbarui Pratinjau" }));
+        await within(open).findByText(/Draft PO dibuat otomatis/, {}, { timeout: 8000 });
+        failUnits = (query) => query.months.includes("1-2027");
+
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(1));
+        expect(keysOf(lastBody(APPROVE_PATH))).toEqual([guid(2)]);
+        await waitFor(() => expect(client.isFetching({ queryKey: [...recommendationKeys.all, "units"] })).toBe(0));
+
+        expect(screen.queryByText(NOTICE)).toBeNull();
+    }, 30_000);
+
+    test("R3-F3 (FS12): the failed refresh of an earlier save keeps its own month when a later save has ended, and 'Coba Lagi' reads that month", async () => {
+        await februaryOnScreen();
+        const base = api.apiFetch.getMockImplementation()!;
+        let release: () => void = () => {};
+        const gate = new Promise<void>((resolve) => { release = resolve; });
+        let gated = false;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            // From the first save on, every January read waits and then fails.
+            if (path === UNITS_PATH && gated && options?.searchParams?.months.includes("1-2027")) {
+                await gate;
+                throw readFailure();
+            }
+            const answer = await base(path, options);
+            if (path === APPROVE_PATH) gated = true;
+            return answer;
+        });
+        // Save A: unit 1 (January). Its refresh of January waits.
+        fireEvent.click(button("Setujui (1)"));
+        const first = await approveDialog();
+        fireEvent.click(within(first).getByRole("button", { name: "Setujui (1)" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
+        // Save B: unit 2 (February) runs and ends while the refresh of A still waits.
+        select("Prodev 2");
+        fireEvent.click(button("Setujui (1)"));
+        const second = await approveDialog();
+        fireEvent.click(within(second).getByRole("button", { name: "Setujui (1)" }));
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(2));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
+        await waitFor(() => expect(client.isFetching({ queryKey: [...recommendationKeys.all, "units"], predicate: (query) => !JSON.stringify(query.queryKey).includes('"month":1,') }) ).toBe(0));
+
+        release();
+        const notice = await screen.findByText(NOTICE, {}, { timeout: 8000 });
+        failUnits = () => false;
+        gated = false;
+        const before = unitsQueries().length;
+        fireEvent.click(within(notice.closest("[role]") as HTMLElement).getByRole("button", { name: "Coba Lagi" }));
+
+        await waitFor(() => expect(unitsQueries().slice(before).map((query) => query.months)).toContain("1-2027"));
+        await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
+    }, 30_000);
+
+    test("R3-F4 (BR8): while the ready list cannot be read, a held request runs no new preview when the window gets focus again", async () => {
+        server = readyRows(2);
+        const base = api.apiFetch.getMockImplementation()!;
+        let approves = 0;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path === APPROVE_PATH && (approves += 1) === 1) throw lostAnswer();
+            return base(path, options);
+        });
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui Semua yang Siap (2)" }));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (2)" }));
+        await within(open).findByRole("button", { name: "Kirim Ulang" });
+        failUnits = (query) => query.filter === "READY";
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+        await within(await screen.findByRole("dialog", { name: APPROVE_TITLE })).findByText("Daftar unit tidak dapat dimuat");
+        await waitFor(() => expect(client.isFetching()).toBe(0));
+
+        const before = callsTo(PREVIEW_PATH).length;
+        await act(async () => {
+            focusManager.setFocused(false);
+            focusManager.setFocused(true);
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        });
+
+        expect(callsTo(PREVIEW_PATH)).toHaveLength(before);
+        // The stored request stays for the resend.
+        expect(within(screen.getByRole("dialog", { name: APPROVE_TITLE })).getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     }, 30_000);
 });

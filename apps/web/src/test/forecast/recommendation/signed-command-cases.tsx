@@ -12,7 +12,9 @@ import {
     type RecommendationCommandOptions,
     type RecommendationCommandSlot,
     type RecommendationCommandUnit,
+    type RecommendationRefreshKeys,
 } from "@/features/forecast/recommendation/use.recommendation";
+import type { RecommendationUnitRefDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { LIFECYCLE_ID, UNIT, UNIT_B, unitResponse } from "./fixtures";
@@ -80,7 +82,7 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
     );
     const sentBody = { ...body, idempotency_key: DIALOG_KEY };
 
-    function setup(initial: { units?: RecommendationCommandUnit[]; refreshQueryKeys?: readonly QueryKey[]; onRefreshResult?: (fresh: boolean) => void } = {}) {
+    function setup(initial: { units?: RecommendationCommandUnit[]; refreshQueryKeys?: RecommendationRefreshKeys; onRefreshResult?: RecommendationCommandOptions["onRefreshResult"] } = {}) {
         return renderHook(({ units }: { units: RecommendationCommandUnit[] }) => {
             const slot = useRecommendationCommandSlot();
             const outcome = useHook({ slot, units, refreshQueryKeys: initial.refreshQueryKeys, onRefreshResult: initial.onRefreshResult });
@@ -461,9 +463,23 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             const report = vi.fn();
             const { result } = setup({ refreshQueryKeys: [unitKey], onRefreshResult: report });
             await act(async () => { expect(await result.current.outcome.submit(body, DIALOG_KEY)).toMatchObject({ sent: true }); });
-            await waitFor(() => expect(report).toHaveBeenCalledWith(false));
+            // R3-F3: the result names the units of its own save.
+            await waitFor(() => expect(report).toHaveBeenCalledWith(false, [expect.objectContaining({ month: UNIT.month, year: UNIT.year })]));
             await waitFor(() => expect(result.current.outcome.status).toBe("refresh-failed"));
             await client.cancelQueries();
+        });
+
+        test("R3-F2: a function of refresh keys gets the units of the confirmed save, and the result of that refresh gets the same units", async () => {
+            service.mockResolvedValueOnce(response);
+            const keysOf = vi.fn((units: readonly RecommendationUnitRefDTO[]) => [["probe", units.map((unit) => unit.month).join(",")]] as QueryKey[]);
+            const report = vi.fn();
+            const { result } = setup({ refreshQueryKeys: keysOf, onRefreshResult: report });
+            await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY); });
+            await waitFor(() => expect(report).toHaveBeenCalledTimes(1));
+            // A target that does not exist is not fresh; the point is the units that the function and the result were given.
+            const committed = report.mock.calls[0]![1] as RecommendationUnitRefDTO[];
+            expect(committed).toHaveLength(1);
+            expect(keysOf).toHaveBeenLastCalledWith(committed);
         });
 
         test("a commit marks the Recommendation reads, the preview, the three list prefixes, and the PO list and detail stale", async () => {

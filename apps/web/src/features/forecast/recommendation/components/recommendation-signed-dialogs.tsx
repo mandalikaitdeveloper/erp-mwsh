@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import type { QueryKey } from "@tanstack/react-query";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TextareaForm } from "@/components/ui/form/text.area";
@@ -25,6 +24,7 @@ import {
     useRecommendationDialogKey,
     type RecommendationCommandOptions,
     type RecommendationCommandSlot,
+    type RecommendationRefreshKeys,
 } from "../use.recommendation";
 import { BLOCKER_ACTION_TEXT, BLOCKER_OWNER_LABELS, groupPosBySlug, lineQuantityText, poHeadline } from "./blocker-text";
 import { RecommendationApproveDialog } from "./recommendation-approve-dialog";
@@ -52,10 +52,10 @@ export interface RecommendationDialogBase {
     /** Reads the unit again. A stale answer calls it through "Muat Ulang". */
     onReload: () => void;
     /** The reads that stay mounted after the dialog closes. Their failed refresh shows the saved-but-stale notice. */
-    refreshQueryKeys?: readonly QueryKey[];
-    onRefreshResult?: (fresh: boolean) => void;
+    refreshQueryKeys?: RecommendationRefreshKeys;
+    onRefreshResult?: RecommendationCommandOptions["onRefreshResult"];
     /** A confirmed save: the host clears the selection of this moment, before the refresh runs (F1-R1-F4). */
-    onCommitted?: () => void;
+    onCommitted?: RecommendationCommandOptions["onCommitted"];
     savedStale?: boolean;
     onRetryRefresh?: () => void;
 }

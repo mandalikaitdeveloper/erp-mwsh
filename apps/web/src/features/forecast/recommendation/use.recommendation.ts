@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { skipToken, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import {
@@ -108,15 +108,22 @@ export type RecommendationCommandSlot = CommandAttemptSlot<RecommendationCommand
 /** A unit of the action with the lifecycle id that the screen read: both are part of the send check. */
 export type RecommendationCommandUnit = { unit: RecommendationUnitRefDTO; lifecycle_id: string | null };
 
+/**
+ * The reads that a save refreshes. A function gets the units of the request itself (the units of the stored payload for a
+ * resend), never the units that a dialog showed before the user left some out (R3-F2).
+ */
+export type RecommendationRefreshKeys = readonly QueryKey[] | ((units: readonly RecommendationUnitRefDTO[]) => readonly QueryKey[]);
+
 export interface RecommendationCommandOptions {
     /** The attempt slot of the component that stays mounted (the unit panel or the Sheet), never of the dialog. */
     slot: RecommendationCommandSlot;
     units: readonly RecommendationCommandUnit[];
     /** The reads that stay mounted after the dialog closes (L547). Their failed refresh shows the saved-but-stale notice. */
-    refreshQueryKeys?: readonly QueryKey[];
-    onRefreshResult?: (fresh: boolean) => void;
-    /** Runs once when the server confirmed the save, before the reads refresh. */
-    onCommitted?: () => void;
+    refreshQueryKeys?: RecommendationRefreshKeys;
+    /** The result of the refresh of one save, with the units of that save: a later save never changes which units it judges (R3-F3). */
+    onRefreshResult?: (fresh: boolean, committed: readonly RecommendationUnitRefDTO[]) => void;
+    /** Runs once when the server confirmed the save, before the reads refresh. It gets the units of that save. */
+    onCommitted?: (committed: readonly RecommendationUnitRefDTO[]) => void;
 }
 
 /**
@@ -215,14 +222,35 @@ export function useActionRecommendationCommand<TResponse>(kind: RecommendationCo
     useAuthScope();
     const queryClient = useQueryClient();
     const ownsAttempt = useCallback((attempt: RecommendationCommandAttempt) => attempt.target.kind === kind, [kind]);
+    // The units of the save that the server confirmed last. The slot allows one request at a time, so the commit that follows reads them.
+    const committedUnits = useRef<readonly RecommendationUnitRefDTO[] | null>(null);
     const onCommit = useCallback(() => {
         // An approve and a revise change the Kandidat WO totals (ui.md:35, AC53).
         const candidates = kind === "approve" || kind === "revise" ? [candidatesKeys.all] : [];
         invalidatePrefixes(queryClient, [...RECOMMENDATION_LIST_PREFIXES, ...RECOMMENDATION_PO_PREFIXES, ...candidates]);
-        options.onCommitted?.();
-    }, [kind, queryClient, options.onCommitted]);
+    }, [kind, queryClient]);
+    const onCommitRefresh = () => {
+        const committed = committedUnits.current ?? [];
+        options.onCommitted?.(committed);
+        return options.onRefreshResult ? (fresh: boolean) => options.onRefreshResult?.(fresh, committed) : undefined;
+    };
+    // A check ("Periksa Data") before any commit reads the units of the stored request; a refresh after the commit reads those of the save.
+    const refreshKeys = options.refreshQueryKeys;
+    const refreshQueryKeys = typeof refreshKeys === "function"
+        ? () => {
+            const held = options.slot.get();
+            const heldUnits = held && ownsAttempt(held) ? recommendationCommandUnits(held.payload) : null;
+            return refreshKeys(committedUnits.current ?? heldUnits ?? options.units.map(({ unit }) => unit));
+        }
+        : refreshKeys ?? [];
+    const run: Execute<TResponse> = async (command, key, isCurrent) => {
+        committedUnits.current = null;
+        const response = await execute(command, key, isCurrent);
+        committedUnits.current = recommendationCommandUnits(command);
+        return response;
+    };
     return useCommandOutcome<RecommendationCommand, TResponse, string, RecommendationCommandTarget>({
-        execute,
+        execute: run,
         readIdentity: () => {
             const held = options.slot.get();
             return heldCommandIdentity(authScopeFromStore(store), held && ownsAttempt(held) ? held : undefined, options.units);
@@ -233,9 +261,9 @@ export function useActionRecommendationCommand<TResponse>(kind: RecommendationCo
         target: { kind },
         ownsAttempt,
         postReplayCodes: RECOMMENDATION_POST_REPLAY_CODES[kind],
-        refreshQueryKeys: options.refreshQueryKeys ?? [],
+        refreshQueryKeys,
         onCommit,
-        onRefreshResult: options.onRefreshResult,
+        onCommitRefresh,
     });
 }
 
