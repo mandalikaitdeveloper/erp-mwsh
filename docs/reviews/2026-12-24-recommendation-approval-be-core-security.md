@@ -5,19 +5,19 @@ Branch: feature/recommendation-approval-v3-be-core
 Plan: docs/plans/2026-12-24-recommendation-approval.md (T33)
 Position: BE (Orca worker, task `task_8e8bb52109e3`; this run is the `self-review BE` of be-core)
 Reviewer: claude:claude-sonnet-5-5, the model that also built T24–T32. The Codex CODE review of T34 reads the same range.
-Range: `635ad3cbfe..eb099856a6` (the Fork SHA to the head of T32)
+Range: `635ad3cbfe..eb099856a6` (the Fork SHA to the head of T32), plus the F1 fix `baac78fc66` (one controller line and one test)
 Commits: T24–T32 (68 files, 9 production services and helpers, 18 test files). The last two commits are
 `a5cb76bf26` (T32 revise and the supplier-first PO lock order) and `eb099856a6` (T32 body limit).
 
 Scope: apps/api (forecast/recommendation: route, controller, service, read, history, bulk, submit, revise, blockers, limits; forecast/internal/sign-off/recommendation-group-move.shared.ts; forecast/rm: the WO writers, the Priority filter and fields, the below-allocated rule; forecast/discontinue/material; prodev/work-order, prodev/recommendation; item: item save, bulk plan_purchase, trash and restore, import upsert; suppliers: save, delete, restore, import upsert, Fragrance; purchase: the supplier-first PO lock; qc/incoming: the arrival PO lock)
 Skill: backend-security-review
-Findings: 1 open, severity Low (0 High, 0 Medium, 1 Low).
+Findings: 1 found, severity Low (0 High, 0 Medium, 1 Low); disposition accepted and fixed (flow §7), none open.
 1. `apps/api/src/modules/application/forecast/recommendation/recommendation.controller.ts:94` — the reject controller puts the raw `body.reason` (user text, 1–500 characters, only trimmed) into the activity log description. The log keeps line breaks, tabs, and other control characters of the user text (S26, L139). The sibling controller `forecast/discontinue/discontinue.controller.ts:31-41` strips them with `withoutControlChars` (`lib/log-text.ts`). The test at `recommendation.reject.routes.test.ts:185` checks only that the reason is in the log.
-Remediation: pending (T33 changes no production code). Fix in the continuation launch: wrap `body.reason` in `withoutControlChars(...)` at `recommendation.controller.ts:94` (the other two logs of the controller carry only enums, numbers, and validated unit keys), and add a route test with a reason that holds `\n` and `\t`: the activity row holds none of them, while `end_note` keeps the full reason.
-Re-review: pending the fix; this record adds no code. `bun run check:security -- --base 635ad3cbfe --head HEAD` on `a8afefa4f0` (source of `eb099856a6` plus this record): exit 1, `security-quality: FAIL (0 finding(s), 1 evidence error(s))`, the evidence error is `Evidence must contain exact Status: PASS`. The scan finds no code finding. It fails only because the status is OPEN while F1 is open. The continuation launch applies the fix, writes `Status: PASS`, and records the PASS line here.
-Status: OPEN (1 low finding; the checkpoint hands it back to the orchestrator)
+Remediation: accepted and fixed in `baac78fc66` (orchestrator disposition of F1). `rejectHandler` now logs `withoutControlChars(body.reason)` from `lib/log-text.ts`; `end_note` keeps the full reason. The other logs of the controller carry no free text: revise logs ids and a count, confirm-empty has no note field, priority and submit log enums, numbers, and validated unit keys. New route test `recommendation.reject.routes.test.ts` "S26, L139": a reason with `\n`, `\r\n`, `\t`, and DEL. RED before the fix: `Expected to contain: "reason: Qty RM-003INFO forgedterlalubesar"`, `Received: "... reason: Qty RM-003\nINFO forged\r\n\tterlalu<DEL>besar"` (1 fail). GREEN after: the reject file, 24 pass, 0 fail. API typecheck exit 0. The Unicode-wide helper of be-approve joins at the merge phase; this fix uses `withoutControlChars`, as `discontinue.controller.ts` does.
+Re-review: the first scan, `bun run check:security -- --base 635ad3cbfe --head HEAD` on `a8afefa4f0`, failed with `Evidence must contain exact Status: PASS` and 0 code findings (the status was OPEN). After the fix `baac78fc66` the source is that of `baac78fc66` (the controller line and the test only; the rest of the reviewed range is unchanged). The PASS line is recorded below after the second scan.
+Status: PASS
 
-Status rule: PASS needs no open finding. One low finding is open, so the status is OPEN. be-core adds eight routes under
+Status rule: PASS means no open finding. F1 is fixed. be-core adds eight routes under
 `/api/app/forecast/recommendation`, no permission key, no migration, and no job. It adds lock steps to nine existing writers.
 
 ## Routes reviewed
@@ -45,7 +45,7 @@ None.
 
 1. **`recommendation.controller.ts:94` — raw reject reason in the activity log (S26, L139).** Low. The log row is written
    with the actor email of the token, so the effect is a forged or multi-line text in the activity list, not a privilege
-   gain. The full reason also stays in `recommendation_sign_offs.end_note` by design. Fix as under Findings.
+   gain. The full reason also stays in `recommendation_sign_offs.end_note` by design. Fixed in `baac78fc66` (see Remediation).
 
 ## Items checked in depth
 
@@ -115,7 +115,7 @@ None.
 | BR3, A14, AB15 (group move, Trash, restore, supplier writers) | `test/item/item-group-move.test.ts`, `item-import-group-move.test.ts`, `item-trash-recommendation.test.ts`, `test/suppliers/supplier-group-move.test.ts`, `supplier-group-move.routes.test.ts` |
 | BR16, AC23b (below-allocated) | `test/forecast/rm/rm-forecast.work-order-guards.test.ts`, `test/prodev/work-order/work-order.guards.test.ts`, `test/forecast/discontinue/material-work-order.guards.test.ts` |
 | AB1, AB2, AB3, AB4, AB6, AB8, AB9, AB14 | not in be-core: the approve, the Draft PO delete, and the PO replace belong to be-approve and be-legacy (T35–T50) |
-| S26 (reject reason in the log) | no test: the finding above adds one |
+| S26, L139 (reject reason in the log) | `recommendation.reject.routes.test.ts` ("S26, L139", added with the fix `baac78fc66`) |
 
 ## Coverage (owasp.md)
 
@@ -134,7 +134,7 @@ None.
   and the fingerprint binds a decision to the content the signer saw.
 - A07 Authentication / API2: n/a. No token or session change.
 - A08 Data integrity: not found. Conditional writes (`ended_at: null`, version), row-count checks, and the migration CHECKs of be-basis back the rules.
-- A09 Logging and alerting: found, one low finding (control characters of the reject reason in the activity log, S26/L139).
+- A09 Logging and alerting: found, one low finding (control characters of the reject reason in the activity log, S26/L139), fixed in `baac78fc66`.
 - A10 Exceptional conditions: not found. Refusals are typed 4xx errors before a write; a throw rolls back the transaction.
 - API3 Object properties: not found. Strict request schemas (400 on an unknown field); responses are mapped DTOs.
 - API4 Resource consumption: not found. Body limit, unit and row caps, the 2000-WO bound, the list window, and chunked statements.
@@ -148,7 +148,7 @@ None.
 | PATCH work-orders/priority | ok: strict body; unit, item, and stage come from the database | ok: version check, one change row per version | ok: 403 without `forecast:rm:submit` | ok: a WO of another unit 409 (AB7) | ok: 1–500 rows, positive ids and versions | ok: WAITING_APPROVAL and APPROVED 409 `RECOMMENDATION_LOCKED` | n/a |
 | POST submit | ok: fingerprint and lifecycle id bound; the server reads the content and the suppliers | ok: idempotency key, EXCLUSIVE lock | ok: 403; act-as 403 | ok: Projection not found 404 after the key check | n/a | ok: only DRAFT and REVISION_REQUIRED | n/a |
 | POST revise | ok: APPROVER id bound; the server reads the PO side | ok: idempotency key, EXCLUSIVE lock | ok: 403 | ok: Projection not found 404 | n/a | ok: only APPROVED; open PO quantity 409 with the PO list | n/a |
-| POST reject | ok: fingerprint and MAKER id bound | ok: idempotency key, guarded `ended_at IS NULL` update | ok: 403 for `forecast:rm:submit` only; act-as 403 | ok: Projection not found 404 | ok: 1–200 units, reason 1–500 | ok: only WAITING_APPROVAL | 🟡 reason with control characters reaches the activity log (F1) |
+| POST reject | ok: fingerprint and MAKER id bound | ok: idempotency key, guarded `ended_at IS NULL` update | ok: 403 for `forecast:rm:submit` only; act-as 403 | ok: Projection not found 404 | ok: 1–200 units, reason 1–500 | ok: only WAITING_APPROVAL | ok after `baac78fc66`: the log line strips control characters (F1) |
 | POST confirm-empty | ok: lifecycle id and fingerprint bound | ok: idempotency key, EXCLUSIVE lock | ok: 403; act-as 403 | ok: Projection not found 404 | ok: 1–200 units, one month | ok: only DRAFT and REVISION_REQUIRED; NOT_EMPTY 422 | n/a |
 | GET unit, draft-pos, history, units | n/a | n/a | ok: scope key before the id lookup (AB10); `units` needs approve | ok: 403 for a Projection that exists or not | ok: window cap, take 100 | n/a | n/a |
 | Writers with new locks (item save, bulk plan_purchase, Trash, restore, import, supplier save, delete, restore, PO receipt reversal, QC arrival) | ok: keys unchanged | ok: unit locks, row locks, version checks | ok: keys unchanged | n/a | unchanged | ok: a locked unit answers 409 `RECOMMENDATION_LOCKED` | n/a |
@@ -157,4 +157,5 @@ None.
 
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck` on `eb099856a6`: exit 0 (`/tmp/recommendation-revision/be-core/T33-typecheck.log`).
 - `NODE_ENV=test bun test --serial --isolate src/test/forecast/recommendation/ src/test/purchase/po/po.lock-order.test.ts src/test/purchase/tracking/tracking.po-lock.test.ts src/test/qc/incoming/incoming.po-lock-order.test.ts` on `eb099856a6`: exit 0, 252 pass, 0 fail, 17 files (`/tmp/recommendation-revision/be-core/T33-tests.log`).
+- After the F1 fix, `baac78fc66`: `NODE_ENV=test bun test --serial --isolate src/test/forecast/recommendation/recommendation.reject.routes.test.ts`: exit 0, 24 pass; API typecheck: exit 0.
 - No full gate here (T33 row). The BSEC scan line is recorded under `Re-review:` after the commit.
