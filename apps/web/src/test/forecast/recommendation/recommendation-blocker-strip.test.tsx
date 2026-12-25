@@ -165,8 +165,8 @@ describe("RecommendationBlockerStrip: one Alert with the cause, the owners, and 
         render(
             <RecommendationBlockerStrip
                 blockers={[
-                    blocker({ cause: "DRAFT_PO_OPEN", owners: ["PURCHASE"], action: "DELETE_DRAFT_WITH_REASON", pos: [{ po_slug: "dpo-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT", open_qty: 40 }] }),
-                    blocker({ cause: "PO_PENDING_APPROVAL", owners: ["PURCHASE"], action: "REQUEST_CORRECTION_THEN_DELETE", pos: [{ po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status: "PENDING_APPROVAL", open_qty: 40 }] }),
+                    blocker({ cause: "DRAFT_PO_OPEN", owners: ["PURCHASE"], action: "DELETE_DRAFT_WITH_REASON", pos: [{ po_slug: "dpo-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT", open_qty: 40, item_sku: null, unit_name: null }] }),
+                    blocker({ cause: "PO_PENDING_APPROVAL", owners: ["PURCHASE"], action: "REQUEST_CORRECTION_THEN_DELETE", pos: [{ po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status: "PENDING_APPROVAL", open_qty: 40, item_sku: null, unit_name: null }] }),
                 ]}
                 rejectNote={null}
             />,
