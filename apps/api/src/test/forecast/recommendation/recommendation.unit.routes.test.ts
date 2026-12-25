@@ -385,15 +385,17 @@ describe("GET unit: PO blockers of an APPROVED unit (BR15, BR17, BR18)", () => {
     });
     if (status === "CANCELLED") await cancelPoOfLine(line.id, 10);
     else if (status !== "DRAFT") await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status, po_number: poNumber } });
-    return { unit, po, supplier };
+    // D2 (merge CODE r1): each entry names the SKU and the unit of its PO line.
+    const lineItem = await prisma.item.findUniqueOrThrow({ where: { id: items[0]!.id }, select: { sku: true, unit: { select: { name: true } } } });
+    return { unit, po, supplier, line: { item_sku: lineItem.sku, unit_name: lineItem.unit.name } };
   }
 
   test("Given a Draft PO of the unit, then DRAFT_PO_CREATED and DRAFT_PO_OPEN list it with a null po_number and the open quantity", async () => {
-    const { unit, po, supplier } = await approvedWithPo(1, "t27v", "DRAFT", null);
+    const { unit, po, supplier, line } = await approvedWithPo(1, "t27v", "DRAFT", null);
 
     const read = await readUnit(unit);
 
-    const pos = [{ po_slug: po.slug, po_number: null, supplier_name: supplier.name, status: "DRAFT" as const, open_qty: 10 }];
+    const pos = [{ po_slug: po.slug, po_number: null, supplier_name: supplier.name, status: "DRAFT" as const, open_qty: 10, ...line }];
     expect(blockerOf(read, "DRAFT_PO_CREATED")).toEqual({ cause: "DRAFT_PO_CREATED", owners: ["PURCHASE"], action: "VIEW_DRAFT_PO", pos });
     expect(blockerOf(read, "DRAFT_PO_OPEN")).toEqual({ cause: "DRAFT_PO_OPEN", owners: ["PURCHASE"], action: "DELETE_DRAFT_WITH_REASON", pos });
     expect(causesOf(read)).not.toContain("PO_PENDING_APPROVAL");
@@ -401,24 +403,24 @@ describe("GET unit: PO blockers of an APPROVED unit (BR15, BR17, BR18)", () => {
   });
 
   test("Given a PO that waits for the commercial approval, then PO_PENDING_APPROVAL lists it", async () => {
-    const { unit, po, supplier } = await approvedWithPo(2, "t27w", "PENDING_APPROVAL", "PO-T27-0002");
+    const { unit, po, supplier, line } = await approvedWithPo(2, "t27w", "PENDING_APPROVAL", "PO-T27-0002");
 
     const read = await readUnit(unit);
 
     expect(blockerOf(read, "PO_PENDING_APPROVAL")).toEqual({
       cause: "PO_PENDING_APPROVAL", owners: ["PURCHASE"], action: "REQUEST_CORRECTION_THEN_DELETE",
-      pos: [{ po_slug: po.slug, po_number: "PO-T27-0002", supplier_name: supplier.name, status: "PENDING_APPROVAL", open_qty: 10 }],
+      pos: [{ po_slug: po.slug, po_number: "PO-T27-0002", supplier_name: supplier.name, status: "PENDING_APPROVAL", open_qty: 10, ...line }],
     });
   });
 
   test("Given an ordered PO with quantity open, then PO_OPEN_QTY lists the PO with its number, supplier, status, and open_qty", async () => {
-    const { unit, po, supplier } = await approvedWithPo(3, "t27x", "ORDERED", "PO-T27-0003");
+    const { unit, po, supplier, line } = await approvedWithPo(3, "t27x", "ORDERED", "PO-T27-0003");
 
     const read = await readUnit(unit);
 
     expect(blockerOf(read, "PO_OPEN_QTY")).toEqual({
       cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY",
-      pos: [{ po_slug: po.slug, po_number: "PO-T27-0003", supplier_name: supplier.name, status: "ORDERED", open_qty: 10 }],
+      pos: [{ po_slug: po.slug, po_number: "PO-T27-0003", supplier_name: supplier.name, status: "ORDERED", open_qty: 10, ...line }],
     });
   });
 
@@ -536,13 +538,18 @@ describe("C2-R2-F1, R3-F1: every PO cause keeps the open quantity of each PO lin
     const { unit, items, orders } = await ffoUnit(9, [10, 3], "T34R");
     const supplier = await createSupplier("t34r1", "LOCAL");
     const first = await createPoLine({ key: "t34r1", supplierId: supplier.id, currency: "IDR", itemId: items[0]!.id, allocations: [{ workOrderId: orders[0]!.id, qty: 10 }] });
-    const firstItem = await prisma.item.findUniqueOrThrow({ where: { id: items[0]!.id }, select: { unit_id: true } });
+    const firstItem = await prisma.item.findUniqueOrThrow({ where: { id: items[0]!.id }, select: { sku: true, unit_id: true, unit: { select: { name: true } } } });
+    const secondUnitId = await otherUnitId(firstItem.unit_id);
     const line = await prisma.purchaseOrderItem.create({
       data: {
-        slug: `${SUPPLIER_PREFIX}line-t34r1b`, po_id: first.po.id, item_id: items[1]!.id, item_type: "RM", unit_id: await otherUnitId(firstItem.unit_id),
+        slug: `${SUPPLIER_PREFIX}line-t34r1b`, po_id: first.po.id, item_id: items[1]!.id, item_type: "RM", unit_id: secondUnitId,
         item_unit_ratio_n: 1, item_unit_ratio_d: 1, rm_name_snapshot: "T34 second unit", ordered_qty: 3, unit_price: 10,
       },
     });
+    const secondItem = {
+      sku: (await prisma.item.findUniqueOrThrow({ where: { id: items[1]!.id }, select: { sku: true } })).sku,
+      unit: await prisma.unit.findUniqueOrThrow({ where: { id: secondUnitId }, select: { name: true } }),
+    };
     await prisma.pOWorkOrderAllocation.create({ data: { work_order_id: orders[1]!.id, po_item_id: line.id, allocated_qty: 3, created_by: ACTOR_EMAIL } });
     const { approver } = await setRecommendationStage(unit, "APPROVED");
     await prisma.pOWorkOrderAllocation.updateMany({
@@ -556,6 +563,9 @@ describe("C2-R2-F1, R3-F1: every PO cause keeps the open quantity of each PO lin
       const pos = blockerOf(read, cause)?.pos ?? [];
       expect({ cause, slugs: pos.map((po) => po.po_slug) }).toEqual({ cause, slugs: [first.po.slug, first.po.slug] });
       expect({ cause, quantities: pos.map((po) => po.open_qty).sort((left, right) => left - right) }).toEqual({ cause, quantities: [3, 10] });
+      // D2 (merge CODE r1): each entry names the SKU and the unit of its own line, so 3 and 10 are not matched by guess.
+      expect({ cause, lines: [...pos].sort((left, right) => left.open_qty - right.open_qty).map((po) => [po.open_qty, po.item_sku, po.unit_name]) })
+        .toEqual({ cause, lines: [[3, secondItem.sku, secondItem.unit.name], [10, firstItem.sku, firstItem.unit.name]] });
     }
     const sheet = await dataOf<{ units: Array<{ unit: { key: string; month: number }; draft_po_count: number }> }>(await get(unitsUrl(`9-${YEAR}`), await tokenWith([KEY.approve])));
     expect(sheet.units.find((row) => row.unit.key === "FFO" && row.unit.month === 9)?.draft_po_count).toBe(1);

@@ -45,6 +45,7 @@ export const lockLinkedPurchaseOrders = async (tx: Prisma.TransactionClient, lin
 };
 
 type PoHeaderRow = { id: string; slug: string; po_number: string | null; status: PurchaseOrderStatus; supplier_name: string };
+type LineFactRow = { id: string; item_sku: string | null; unit_name: string | null };
 
 const wireQuantity = (value: Prisma.Decimal): number => Number(value.toFixed(2)) + 0;
 
@@ -64,6 +65,14 @@ export const loadBlockingPos = async (tx: Prisma.TransactionClient, lines: reado
         FROM "purchase_orders" po JOIN "suppliers" supplier ON supplier.id = po.supplier_id
         WHERE po.id = ANY(${[...new Set(openLines.map((row) => row.po_id))]}::text[]) AND po.status <> 'CANCELLED'`);
     const headerById = new Map(headers.map((header) => [header.id, header]));
+    // D2: the SKU and the unit of each open line; a legacy line without an item or a unit gets null (the unit falls back to the snapshot).
+    const lineFacts = await tx.$queryRaw<LineFactRow[]>(Prisma.sql`
+        SELECT poi.id, item.sku AS item_sku, COALESCE(unit.name, poi.rm_uom_snapshot) AS unit_name
+        FROM "purchase_order_items" poi
+        LEFT JOIN "items" item ON item.id = poi.item_id
+        LEFT JOIN "units" unit ON unit.id = poi.unit_id
+        WHERE poi.id = ANY(${openLines.map((row) => row.po_item_id)}::text[])`);
+    const factsById = new Map(lineFacts.map((fact) => [fact.id, fact]));
     return openLines
         .flatMap((row) => { const header = headerById.get(row.po_id); return header ? [{ header, line: row }] : []; })
         .sort((left, right) => left.header.slug.localeCompare(right.header.slug) || left.line.po_item_id.localeCompare(right.line.po_item_id))
@@ -73,6 +82,8 @@ export const loadBlockingPos = async (tx: Prisma.TransactionClient, lines: reado
             supplier_name: header.supplier_name,
             status: header.status,
             open_qty: wireQuantity(line.open_qty),
+            item_sku: factsById.get(line.po_item_id)?.item_sku ?? null,
+            unit_name: factsById.get(line.po_item_id)?.unit_name ?? null,
         }));
 };
 

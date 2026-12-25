@@ -176,8 +176,13 @@ describe("released: the revise", () => {
 
     const error = (await res.json()) as { code: string; details: { blocking_pos: unknown[] } };
     expect([res.status, error.code]).toEqual([409, "RECOMMENDATION_HAS_OPEN_PO"]);
+    // D2 (merge CODE r1): the entry names the SKU and the unit of its PO line.
+    const lineItem = await prisma.item.findUniqueOrThrow({ where: { id: seeded[0]!.item.id }, select: { sku: true, unit: { select: { name: true } } } });
     expect(error.details.blocking_pos).toEqual([
-      { po_slug: poLines[0]!.po.slug, po_number: null, supplier_name: poLines[0]!.supplier.name, status: "DRAFT", open_qty: 10 },
+      {
+        po_slug: poLines[0]!.po.slug, po_number: null, supplier_name: poLines[0]!.supplier.name, status: "DRAFT", open_qty: 10,
+        item_sku: lineItem.sku, unit_name: lineItem.unit.name,
+      },
     ]);
     await unchanged(unit, seeded.map((entry) => entry.order.id), body.idempotency_key);
   });
@@ -201,10 +206,17 @@ describe("released: the revise", () => {
 
     const res = await postRevise(reviseBody(unit, approver.id), submitToken);
 
-    const error = (await res.json()) as { code: string; details: { blocking_pos: Array<{ po_slug: string; open_qty: number }> } };
+    const error = (await res.json()) as { code: string; details: { blocking_pos: Array<{ po_slug: string; open_qty: number; item_sku: string | null; unit_name: string | null }> } };
     expect([res.status, error.code]).toEqual([409, "RECOMMENDATION_HAS_OPEN_PO"]);
     expect(error.details.blocking_pos.map((po) => po.po_slug)).toEqual([poLines[0]!.po.slug, poLines[0]!.po.slug]);
     expect(error.details.blocking_pos.map((po) => po.open_qty).sort((left, right) => left - right)).toEqual([3, 10]);
+    // D2 (merge CODE r1): each entry names the SKU and the unit of its own line.
+    const firstSku = await prisma.item.findUniqueOrThrow({ where: { id: seeded[0]!.item.id }, select: { sku: true, unit: { select: { name: true } } } });
+    const secondSku = await prisma.item.findUniqueOrThrow({ where: { id: second.item.id }, select: { sku: true } });
+    const secondUnit = await prisma.unit.findUniqueOrThrow({ where: { id: secondUnitId }, select: { name: true } });
+    expect([...error.details.blocking_pos].sort((left, right) => left.open_qty - right.open_qty).map((po) => [po.open_qty, po.item_sku, po.unit_name])).toEqual([
+      [3, secondSku.sku, secondUnit.name], [10, firstSku.sku, firstSku.unit.name],
+    ]);
   });
 
   test("BR15: every linked PO with open quantity is listed, a settled PO is not listed, and a CANCELLED PO never blocks", async () => {

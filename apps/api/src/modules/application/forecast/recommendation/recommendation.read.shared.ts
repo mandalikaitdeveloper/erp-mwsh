@@ -140,7 +140,7 @@ const loadSignatureUrls = async (db: Prisma.TransactionClient, rows: readonly Re
  * shared coverage reader (flow.md → Revise).
  */
 const loadUnitPos = async (db: Prisma.TransactionClient, workOrderIdsByUnit: ReadonlyMap<string, readonly number[]>): Promise<Map<string, UnitPo[]>> => {
-    type Link = { work_order_id: number; po_item_id: string; po_slug: string; po_number: string | null; supplier_name: string; status: PurchaseOrderStatus; open_qty: string };
+    type Link = { work_order_id: number; po_item_id: string; po_slug: string; po_number: string | null; supplier_name: string; status: PurchaseOrderStatus; open_qty: string; item_sku: string | null; unit_name: string | null };
     const unitOfWorkOrder = new Map([...workOrderIdsByUnit].flatMap(([key, ids]) => ids.map((id) => [id, key] as const)));
     const linksOfUnit = new Map<string, Map<string, Link>>();
     for (const part of chunked([...unitOfWorkOrder.keys()])) {
@@ -150,18 +150,21 @@ const loadUnitPos = async (db: Prisma.TransactionClient, workOrderIdsByUnit: Rea
                 FROM po_work_order_allocations a
                 WHERE a.work_order_id = ANY(${part}::int[])
             ),
-            items AS (
+            line_rows AS (
                 SELECT poi.id, poi.ordered_qty, poi.cancelled_qty
                 FROM purchase_order_items poi
                 WHERE poi.id IN (SELECT po_item_id FROM links)
             ),
-            ${supplierCoverageCtes(Prisma.sql`items`)}
+            ${supplierCoverageCtes(Prisma.sql`line_rows`)}
             SELECT links.work_order_id, links.po_item_id, po.slug AS po_slug, po.po_number, s.name AS supplier_name,
-                   po.status::text AS status, coverage.open_qty::text AS open_qty
+                   po.status::text AS status, coverage.open_qty::text AS open_qty,
+                   item.sku AS item_sku, COALESCE(unit.name, poi.rm_uom_snapshot) AS unit_name
             FROM links
             JOIN purchase_order_items poi ON poi.id = links.po_item_id
             JOIN purchase_orders po ON po.id = poi.po_id
             JOIN suppliers s ON s.id = po.supplier_id
+            LEFT JOIN items item ON item.id = poi.item_id
+            LEFT JOIN units unit ON unit.id = poi.unit_id
             JOIN supplier_coverage coverage ON coverage.po_item_id = poi.id
             WHERE po.status <> 'CANCELLED'
         `);
@@ -178,7 +181,7 @@ const loadUnitPos = async (db: Prisma.TransactionClient, workOrderIdsByUnit: Rea
     for (const [key, lines] of linksOfUnit) {
         pos.set(key, [...lines.values()]
             .sort((left, right) => left.po_slug.localeCompare(right.po_slug) || left.po_item_id.localeCompare(right.po_item_id))
-            .map((line) => ({ po_slug: line.po_slug, po_number: line.po_number, supplier_name: line.supplier_name, status: line.status, open_qty: Number(line.open_qty) })));
+            .map((line) => ({ po_slug: line.po_slug, po_number: line.po_number, supplier_name: line.supplier_name, status: line.status, open_qty: Number(line.open_qty), item_sku: line.item_sku, unit_name: line.unit_name })));
     }
     return pos;
 };
