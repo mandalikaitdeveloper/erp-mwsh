@@ -66,8 +66,10 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   active_po: z.object({ slug: z.string().nullable(), po_number: z.string().nullable(), status: z.enum(PurchaseOrderStatus), supplier_slug: z.string().nullable() }).nullable().optional(),
   correction: ResponsePurchaseRmCandidateCorrectionSchema,
   supplier_slug: z.string(), supplier_name: z.string(), source: z.enum(SupplierSource),
-  // Preferred-supplier price so the bucket page can show estimated totals.
-  unit_price: z.number().nonnegative(), currency: z.enum(SupplierCurrency),
+  // Preferred-supplier price so the bucket page can show estimated totals. All four price fields are null when the token has no
+  // PO read access to the row (recommendation approval BR21, L1-R2-F2): null means hidden, never a price. A consumer that
+  // estimates a price skips the row.
+  unit_price: z.number().nonnegative().nullable(), currency: z.enum(SupplierCurrency).nullable(),
   min_buy: z.number().nonnegative().nullable(),
   // Snapshot locked at Work Order approval; null for DRAFT or pre-lock rows.
   locked_rate: ResponsePurchaseRmCandidateLockedRateSchema,
