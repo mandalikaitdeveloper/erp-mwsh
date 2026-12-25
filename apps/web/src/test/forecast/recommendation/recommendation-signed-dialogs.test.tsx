@@ -642,7 +642,8 @@ describe("Mulai Revisi dialog (AC21, AC22, BR15, ui.md → Mulai Revisi dialog)"
 // ═══ The panel keeps the outcome ════════════════════════════════════════════
 
 describe("the unit panel after a dialog (FQ08, L547)", () => {
-    test("a commit whose refresh fails shows the saved-but-stale notice on the panel, and Coba Lagi reads again", async () => {
+    // T61 r5 (R5-F2): the panel has no warning of its own. A failed refresh after a commit is a failed unit read: the standard error state shows.
+    test("a commit whose refresh fails leaves the unit query error state on the panel, and Coba Lagi reads again", async () => {
         unitResponse = newFlowUnit({ stage: "DRAFT" });
         posts[SUBMIT_PATH] = () => { unitReadFails = true; return submitOk(); };
         renderPanel();
@@ -650,13 +651,14 @@ describe("the unit panel after a dialog (FQ08, L547)", () => {
         click("Ajukan");
         click("Ajukan", await dialog());
 
-        expect(await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(await screen.findByText("Data terbaru gagal dimuat")).toBeTruthy();
+        expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull();
         unitReadFails = false;
         const before = unitReads();
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
         await waitFor(() => expect(unitReads()).toBeGreaterThan(before));
-        await waitFor(() => expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("Data terbaru gagal dimuat")).toBeNull());
     });
 
     test("a dialog that unmounts while its request runs leaves the outcome on the panel; Buka Dialog restores the uncertain state", async () => {
@@ -904,8 +906,8 @@ describe("the unit panel after T61 r1", () => {
         expect(within(panel).getAllByRole("alert")).toHaveLength(3);
     });
 
-    // T61 r3 (S1-R3-F3, FD05): the warning after a saved request belongs to the unit that failed to reload.
-    test("S1-R3-F3: Coba Lagi after the dialog closes reads the unit of the request, and the warning ends only when that read works", async () => {
+    // T61 r3 (S1-R3-F3, FD05), changed by T61 r5 (R5-F2, R5-F3): the failed refresh stays on the unit query that failed, with no warning state of its own.
+    test("S1-R3-F3: a failed refresh of the request's unit shows the unit query error state on that unit, and Coba Lagi reads only that unit", async () => {
         unitResponse = newFlowUnit({ stage: "DRAFT" });
         answerEachMonthOwnUnit("DRAFT");
         const FEB = { ...RM_UNIT, month: 2 };
@@ -928,24 +930,25 @@ describe("the unit panel after T61 r1", () => {
         });
         click("Kirim Ulang", screen.getByRole("dialog"));
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        expect(await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
-
-        // T61 r4 (R4-F2): opening and cancelling the dialog of another unit never takes the warning from the unit that failed.
-        click("Ajukan");
-        click("Batal", await dialog());
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        expect(screen.getByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
+        // T61 r5 (R5-F2, R5-F3): no cross-unit warning. The failed read belongs to the January query, so the February panel stays clean.
+        await waitFor(() => expect(callsTo(`${BASE}/unit`).some(([, options]) => (options as { searchParams: { month: number } }).searchParams.month === 1)).toBe(true));
+        expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull();
+        expect(screen.queryByText("Data terbaru gagal dimuat")).toBeNull();
 
-        const monthsRead =() => callsTo(`${BASE}/unit`).map(([, options]) => (options as { searchParams: { month: number } }).searchParams.month);
+        // The standard error state of the January query shows when the user goes back to January, and Coba Lagi reads January only.
+        view.rerender(<JotaiProvider store={store}><QueryClientProvider client={client}>{tree(RM_UNIT)}</QueryClientProvider></JotaiProvider>);
+        expect(await screen.findByText("Data terbaru gagal dimuat")).toBeTruthy();
+        const monthsRead = () => callsTo(`${BASE}/unit`).map(([, options]) => (options as { searchParams: { month: number } }).searchParams.month);
         const before = monthsRead().length;
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
         await waitFor(() => expect(monthsRead().length).toBeGreaterThan(before));
         expect(monthsRead().slice(before).every((month) => month === 1)).toBe(true);
-        expect(screen.getByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
+        expect(screen.getByText("Data terbaru gagal dimuat")).toBeTruthy();
 
         januaryFails = false;
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
-        await waitFor(() => expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("Data terbaru gagal dimuat")).toBeNull());
     });
 
     // T61 r2 (R3-R2-F1, BR19, FS01): the session can change to act-as after the dialog opened; the dialog must not send.

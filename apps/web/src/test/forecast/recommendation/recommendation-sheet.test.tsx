@@ -954,6 +954,57 @@ describe("Sheet after T61 r2", () => {
         expect(within(hasil).getByText("Isi berubah setelah diajukan")).toBeTruthy();
     });
 
+    // T61 r5 (R5-F1): the Sheet tracks no page time. The server refuses a stale fingerprint (BR7, BR8, BR13); the Sheet shows the cause and reads the list again.
+    test("R5-F1: a 409 SIGN_OFF_STALE for the one selected unit shows its cause, and Muat Ulang reads the list again", async () => {
+        server = readyRows(1);
+        const base = api.apiFetch.getMockImplementation()!;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path === APPROVE_PATH) throw new ApiClientError(409, "SIGN_OFF_STALE", { code: "SIGN_OFF_STALE" });
+            return base(path, options);
+        });
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1");
+        fireEvent.click(button("Setujui (1)"));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
+
+        expect(await within(open).findByText("Rekomendasi sudah berubah. Muat ulang data.")).toBeTruthy();
+        const before = callsTo(UNITS_PATH).length;
+        fireEvent.click(within(open).getByRole("button", { name: "Muat Ulang" }));
+
+        await waitFor(() => expect(callsTo(UNITS_PATH).length).toBeGreaterThan(before));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Setujui/ })).toBeNull());
+    });
+
+    test("R5-F1: a unit that the server skips shows its cause in Hasil, and the list is read again after the commit", async () => {
+        server = readyRows(2);
+        const base = api.apiFetch.getMockImplementation()!;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path !== APPROVE_PATH) return base(path, options);
+            const units = options!.json!.units;
+            return ResponseRecommendationApproveSchema.parse({
+                results: [
+                    { unit: units[0]!.unit, label: "Prodev 1", result: "APPROVED", cause: null, draft_pos: [] },
+                    { unit: units[1]!.unit, label: "Prodev 2", result: "SKIPPED", cause: "SIGN_OFF_STALE", draft_pos: [] },
+                ],
+                approved_count: 1, already_approved_count: 0, confirmed_empty_count: 0, draft_po_count: 1, skipped_count: 1, replayed: false,
+            });
+        });
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2");
+        fireEvent.click(button("Setujui (2)"));
+        const open = await approveDialog();
+        const before = callsTo(UNITS_PATH).length;
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (2)" }));
+
+        const hasil = await screen.findByRole("dialog", { name: "Hasil" });
+        expect(within(hasil).getByText("Prodev 2")).toBeTruthy();
+        expect(within(hasil).getByText("Isi berubah setelah diajukan")).toBeTruthy();
+        await waitFor(() => expect(callsTo(UNITS_PATH).length).toBeGreaterThan(before));
+    });
+
     // S2-R3-F4: "Buka" from Forecast RM to another group or period of the same route.
     test("S2-R3-F4: 'Buka' of another RM group and period passes the route parameters and closes the Sheet", async () => {
         permission.keys = new Set(["forecast:rm:read", "forecast:rm:approve"]);

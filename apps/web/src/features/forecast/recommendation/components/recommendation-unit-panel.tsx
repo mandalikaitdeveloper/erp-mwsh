@@ -38,12 +38,8 @@ export interface RecommendationPanelDialogContext {
     onClose: () => void;
     /** Reads the unit again ("Muat Ulang" of a stale answer). */
     onReload: () => void;
-    /** The unit read that stays mounted after the dialog closes: a failed refresh of it makes the saved-but-stale notice (FQ08). */
+    /** The unit read that stays mounted after the dialog closes. A failed refresh of it is a failed unit read: the panel shows its standard error state (R5-F2). */
     refreshQueryKeys: readonly QueryKey[];
-    onRefreshResult: (fresh: boolean) => void;
-    /** True after a commit whose refresh failed. The open dialog shows the notice, and the panel shows it once no dialog is open. */
-    savedStale: boolean;
-    onRetryRefresh: () => void;
 }
 
 export interface RecommendationUnitPanelProps {
@@ -131,8 +127,6 @@ interface NewFlowPanelProps {
 }
 
 /** The unit identity of a dialog: the fields of the read of its open, which may not be the unit on screen now (R1-R2-F3). */
-const sameUnit = (a: QueryRecommendationUnitDTO, b: QueryRecommendationUnitDTO): boolean => recommendationUnitKey(a) === recommendationUnitKey(b);
-
 const dialogUnitOf = ({ kind, key, month, year }: NewFlowUnitView["unit"]): QueryRecommendationUnitDTO => ({ kind, key, month, year });
 
 function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, renderDialog }: NewFlowPanelProps) {
@@ -140,22 +134,11 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
     const actAs = useAtomValue(isActAsAtom);
     const queryClient = useQueryClient();
     const [opened, setOpened] = useState<OpenedDialog | null>(null);
-    // The warning after a saved request keeps the unit that failed to reload. Opening or cancelling another dialog never changes it;
-    // only a good read of that unit ends it (R4-F2, S1-R3-F3).
-    const [stale, setStale] = useState<QueryRecommendationUnitDTO | null>(null);
     // "Periksa Data", "Muat Ulang", and the refresh after a replay follow the unit of the open dialog (R1-R2-F3).
+    // A failed refresh is a failed read of that unit query: the panel of that unit shows the standard error state (R5-F2, R5-F3).
     const dialogUnit = dialogUnitOf(opened?.view.unit ?? view.unit);
     const dialogUnitKey = recommendationKeys.unit(dialogUnit);
     const reloadDialogUnit = () => void queryClient.refetchQueries({ queryKey: dialogUnitKey });
-    const retryRefresh = () => {
-        if (stale === null) return;
-        const staleKey = recommendationKeys.unit(stale);
-        void queryClient.refetchQueries({ queryKey: staleKey }).then(() => {
-            if (queryClient.getQueryState(staleKey)?.status !== "error") setStale((current) => (current !== null && sameUnit(current, stale) ? null : current));
-        });
-    };
-    const savedStale = stale !== null;
-    const dialogSavedStale = stale !== null && sameUnit(stale, dialogUnit);
     // A request holds only the actions of its own unit: each unit has its own slot, so no count of held requests limits another unit (S1-R3-F2).
     const unitKey = recommendationUnitKey(view.unit);
     const buttons = recommendationPanelButtons(view, {
@@ -183,11 +166,8 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
                 <h3 className="text-sm font-semibold text-foreground">{view.label}</h3>
                 <RecommendationStagePill stage={view.stage} />
             </div>
-            {readStale && !savedStale && (
+            {readStale && (
                 <MutationOutcomeNotice title="Data terbaru gagal dimuat" description="Angka dan tombol di bawah memakai data lama." actionLabel="Coba Lagi" onAction={onReload} />
-            )}
-            {savedStale && opened === null && (
-                <MutationOutcomeNotice title="Tersimpan, tetapi data gagal dimuat ulang" actionLabel="Coba Lagi" onAction={retryRefresh} />
             )}
             {opened === null && slots.held().map(({ unitKey: heldKey, attempt }) => <AttemptNotice key={heldKey} attempt={attempt} unitKey={heldKey} unit={view.unit} onOpen={reopen} />)}
             <RecommendationBlockerStrip blockers={view.blockers} rejectNote={view.reject_note} />
@@ -220,9 +200,6 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
             {renderDialog?.({
                 action: opened?.action ?? null, view: opened?.view ?? view, slot: dialogSlot, onClose: () => setOpened(null), onReload: reloadDialogUnit,
                 refreshQueryKeys: [dialogUnitKey],
-                // The callback keeps the unit of this open, so a late answer names the unit that it refreshed.
-                onRefreshResult: (fresh) => setStale((current) => (fresh ? (current !== null && sameUnit(current, dialogUnit) ? null : current) : dialogUnit)),
-                savedStale: dialogSavedStale, onRetryRefresh: retryRefresh,
             })}
         </section>
     );

@@ -578,7 +578,7 @@ describe("Setujui from the unit panel: 422 on supplier and the hand-off (AC5, R3
     test.each([
         ["Konfirmasi Kosong", "/forecast/recommendation/confirm-empty", { stage: "DRAFT", empty: true, totals: { work_order_count: 0, priority_count: 0, non_priority_count: 0 } }, "forecast:rm:approve"],
         ["Mulai Revisi", "/forecast/recommendation/revise", { stage: "APPROVED", ...withMaker("Rina PPIC") }, "forecast:rm:submit"],
-    ] as const)("%s: a commit whose refresh fails shows the saved-but-stale notice on the page that stays", async (label, path, unit, key) => {
+    ] as const)("%s: a commit whose refresh fails leaves the unit query error state on the page that stays, and Coba Lagi reads again", async (label, path, unit, key) => {
         permission.keys = new Set(["forecast:rm:read", key]);
         unitResponse = newFlowUnit({ ...unit, ...(label === "Mulai Revisi" ? withApprover() : {}) });
         const base = api.apiFetch.getMockImplementation()!;
@@ -598,8 +598,15 @@ describe("Setujui from the unit panel: 422 on supplier and the hand-off (AC5, R3
         fireEvent.click(screen.getByRole("button", { name: label }));
         click(label, await dialog());
 
-        expect(await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        // T61 r5 (R5-F2): the standard error state of the unit query, not a warning state of the panel.
+        expect(await screen.findByText("Data terbaru gagal dimuat")).toBeTruthy();
+        expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull();
+        unitReadFails = false;
+        const before = api.apiFetch.mock.calls.filter(([called]) => called === UNIT_PATH).length;
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        await waitFor(() => expect(api.apiFetch.mock.calls.filter(([called]) => called === UNIT_PATH).length).toBeGreaterThan(before));
+        await waitFor(() => expect(screen.queryByText("Data terbaru gagal dimuat")).toBeNull());
     });
 });
 

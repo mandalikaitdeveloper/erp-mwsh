@@ -312,8 +312,8 @@ export function RecommendationReviseDialog(props: RecommendationSingleUnitDialog
  * The dialogs that the unit panel opens for its five actions (the four of T55 and "Setujui" of T56). The panel gives the
  * open action and the attempt slot; each dialog mounts only while its action is open, so one open is one key.
  */
-export function RecommendationSignedDialogs({ action, view, slot, onClose, onReload, refreshQueryKeys, onRefreshResult, savedStale, onRetryRefresh }: RecommendationPanelDialogContext) {
-    const base = { slot, onClose, onReload, refreshQueryKeys, onRefreshResult, savedStale, onRetryRefresh };
+export function RecommendationSignedDialogs({ action, view, slot, onClose, onReload, refreshQueryKeys }: RecommendationPanelDialogContext) {
+    const base = { slot, onClose, onReload, refreshQueryKeys };
     const unit: RecommendationDialogUnit = {
         unit: view.unit, label: view.label, fingerprint: view.fingerprint, lifecycle_id: view.lifecycle_id, work_order_count: view.totals.work_order_count,
     };
