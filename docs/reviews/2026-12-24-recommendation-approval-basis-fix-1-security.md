@@ -12,7 +12,7 @@ Scope: apps/api/src/modules/application/forecast/internal/sign-off/
 Skill: backend-security-review
 Findings: none. Severity count: High 0, Medium 0, Low 0.
 Remediation: none needed.
-Re-review: pending the first scan of this evidence file.
+Re-review: code at `4b27572c97` (range `635ad3cbfe..4b27572c97`). `bun run check:security -- --base 635ad3cbfe --head HEAD` on `938a62b2aa`: exit 0, `security-quality: PASS (17 changed files, 1 security scope(s))`. No production change after `4b27572c97`; the evidence file is the only change after it. No new route, no new permission key, no raw query, no dependency change.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open.
