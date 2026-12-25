@@ -203,7 +203,7 @@ describe("actions by stage and permission (AC31, AC51, ui.md → Unit panel)", (
     });
 
     test("Mulai Revisi stays enabled while Purchase POs block it: the dialog lists them on the 409", async () => {
-        unitResponse = newFlowUnit({ stage: "APPROVED", blockers: [blocker({ cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY", pos: [{ po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status: "ORDERED", open_qty: 40 }] })] });
+        unitResponse = newFlowUnit({ stage: "APPROVED", blockers: [blocker({ cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY", pos: [{ po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status: "ORDERED", open_qty: 40, item_sku: null, unit_name: null }] })] });
         renderPanel();
         await loaded();
         expect((button("Mulai Revisi") as HTMLButtonElement).disabled).toBe(false);

@@ -93,8 +93,14 @@ export function groupPosBySlug(pos: readonly BlockerPo[]): BlockerPoGroup[] {
     return [...groups.values()];
 }
 
-/** The quantity text of the lines of one PO that has more than one line: "Baris 1: qty terbuka 10". */
-export const lineQuantityText = (line: BlockerPo, index: number): string => `Baris ${index + 1}: qty terbuka ${formatQuantity(line.open_qty)}`;
+/**
+ * The quantity text of one PO line: "<SKU>: <open_qty> <unit>" (D2, merge CODE r1), so two lines of one PO in other units are not
+ * matched by guess. A legacy line without an item or a unit drops the missing part: "qty terbuka 10".
+ */
+export const lineQuantityText = (line: BlockerPo): string => {
+    const quantity = `${formatQuantity(line.open_qty)}${line.unit_name ? ` ${line.unit_name}` : ""}`;
+    return line.item_sku ? `${line.item_sku}: ${quantity}` : `qty terbuka ${quantity}`;
+};
 
 /**
  * The lines of one cause: the cause text, then one line for each PO or item row that the cause names. The lines of a PO
@@ -115,8 +121,8 @@ export function blockerLines(blocker: RecommendationBlockerDTO, rejectNote: stri
         case "PO_OPEN_QTY":
             return groups.length > 0
                 ? groups.flatMap(({ po, lines }) => lines.length === 1
-                    ? [`${text}: ${poHeadline(po)}, qty terbuka ${formatQuantity(po.open_qty)}`]
-                    : [`${text}: ${poHeadline(po)}`, ...lines.map(lineQuantityText)])
+                    ? [`${text}: ${poHeadline(po)}, ${lineQuantityText(po)}`]
+                    : [`${text}: ${poHeadline(po)}`, ...lines.map((line) => lineQuantityText(line))])
                 : [text];
         default:
             return [text];

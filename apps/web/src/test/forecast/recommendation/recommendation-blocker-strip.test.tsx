@@ -116,14 +116,15 @@ describe("RecommendationBlockerStrip: one Alert with the cause, the owners, and 
 
     test("PO_OPEN_QTY shows po_number, supplier_name, and open_qty of each pos[] entry (SE2)", () => {
         const pos: NonNullable<RecommendationBlockerDTO["pos"]> = [
-            { po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status: "ORDERED", open_qty: 40 },
-            { po_slug: "po-13", po_number: "PO-0013", supplier_name: "CV Harum", status: "PARTIALLY_RECEIVED", open_qty: 15 },
+            { po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status: "ORDERED", open_qty: 40, item_sku: "RM-040", unit_name: "KG" },
+            // A legacy line without an item or a unit keeps the plain quantity text.
+            { po_slug: "po-13", po_number: "PO-0013", supplier_name: "CV Harum", status: "PARTIALLY_RECEIVED", open_qty: 15, item_sku: null, unit_name: null },
         ];
         render(<RecommendationBlockerStrip blockers={[blocker({ cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY", pos })]} rejectNote={null} />);
         const lines = within(strip()).getAllByRole("listitem").map((item) => item.textContent ?? "").join("\n");
         expect(lines).toContain("PO-0012");
         expect(lines).toContain("PT Wangi");
-        expect(lines).toContain("qty terbuka 40");
+        expect(lines).toContain("RM-040: 40 KG");
         expect(lines).toContain("PO-0013");
         expect(lines).toContain("CV Harum");
         expect(lines).toContain("qty terbuka 15");
@@ -131,10 +132,11 @@ describe("RecommendationBlockerStrip: one Alert with the cause, the owners, and 
     });
 
     test("ARC item (be-core r3): the entries of one PO line group by po_slug, so each PO shows once for every PO cause", () => {
+        // D2: the two lines of one PO have other SKUs and other units, so 10 and 3 are not matched by guess.
         const wangi = (open_qty: number, status: "DRAFT" | "PENDING_APPROVAL" | "ORDERED" = "ORDERED") =>
-            ({ po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status, open_qty });
-        const harum = { po_slug: "po-13", po_number: "PO-0013", supplier_name: "CV Harum", status: "ORDERED" as const, open_qty: 15 };
-        const draft = (open_qty: number) => ({ po_slug: "dpo-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT" as const, open_qty });
+            ({ po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status, open_qty, item_sku: open_qty === 10 ? "RM-010" : "RM-003", unit_name: open_qty === 10 ? "KG" : "PCS" });
+        const harum = { po_slug: "po-13", po_number: "PO-0013", supplier_name: "CV Harum", status: "ORDERED" as const, open_qty: 15, item_sku: "RM-015", unit_name: "LTR" };
+        const draft = (open_qty: number) => ({ po_slug: "dpo-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT" as const, open_qty, item_sku: null, unit_name: null });
 
         render(
             <RecommendationBlockerStrip
@@ -154,9 +156,9 @@ describe("RecommendationBlockerStrip: one Alert with the cause, the owners, and 
         expect(text.match(/PO menunggu persetujuan: PO-0012 — PT Wangi/g)).toHaveLength(1);
         expect(text.match(/PO berjalan: PO-0012 — PT Wangi/g)).toHaveLength(1);
         // Each line of a PO with several lines keeps its own quantity under the one PO; a PO with one line keeps its single line.
-        expect(text).toContain("Baris 1: qty terbuka 10");
-        expect(text).toContain("Baris 2: qty terbuka 3");
-        expect(text).toContain("PO berjalan: PO-0013 — CV Harum, qty terbuka 15");
+        expect(text).toContain("RM-010: 10 KG");
+        expect(text).toContain("RM-003: 3 PCS");
+        expect(text).toContain("PO berjalan: PO-0013 — CV Harum, RM-015: 15 LTR");
     });
 
     test("DRAFT_PO_OPEN names a draft without a number as Draft, and PO_PENDING_APPROVAL asks for a correction", () => {

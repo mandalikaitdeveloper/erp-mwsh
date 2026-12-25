@@ -596,9 +596,9 @@ describe("Mulai Revisi dialog (AC21, AC22, BR15, ui.md → Mulai Revisi dialog)"
     test("409 HAS_OPEN_PO shows the blocking POs with their owner and action, and the footer holds only Tutup (AC21)", async () => {
         posts[REVISE_PATH] = () => {
             throw rejection(409, "RECOMMENDATION_HAS_OPEN_PO", { details: { blocking_pos: [
-                { po_slug: "dpo-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT", open_qty: 40 },
-                { po_slug: "po-2", po_number: "PO-0012", supplier_name: "PT Botol", status: "PENDING_APPROVAL", open_qty: 10 },
-                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 5 },
+                { po_slug: "dpo-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT", open_qty: 40, item_sku: null, unit_name: null },
+                { po_slug: "po-2", po_number: "PO-0012", supplier_name: "PT Botol", status: "PENDING_APPROVAL", open_qty: 10, item_sku: null, unit_name: null },
+                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 5, item_sku: null, unit_name: null },
             ] } });
         };
         const open = await openRevise();
@@ -621,9 +621,9 @@ describe("Mulai Revisi dialog (AC21, AC22, BR15, ui.md → Mulai Revisi dialog)"
     test("409 HAS_OPEN_PO groups the entries of one PO by po_slug: one card per PO, each line under it with its own quantity (ARC item)", async () => {
         posts[REVISE_PATH] = () => {
             throw rejection(409, "RECOMMENDATION_HAS_OPEN_PO", { details: { blocking_pos: [
-                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 10 },
-                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 3 },
-                { po_slug: "po-4", po_number: "PO-0014", supplier_name: "PT Botol", status: "ORDERED", open_qty: 5 },
+                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 10, item_sku: "RM-010", unit_name: "KG" },
+                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 3, item_sku: "RM-003", unit_name: "PCS" },
+                { po_slug: "po-4", po_number: "PO-0014", supplier_name: "PT Botol", status: "ORDERED", open_qty: 5, item_sku: "RM-005", unit_name: "LTR" },
             ] } });
         };
         const open = await openRevise();
@@ -633,10 +633,10 @@ describe("Mulai Revisi dialog (AC21, AC22, BR15, ui.md → Mulai Revisi dialog)"
         const items = within(list).getAllByRole("listitem").map((item) => item.textContent ?? "");
         expect(items).toHaveLength(2);
         expect(items[0]).toContain("PO-0013");
-        expect(items[0]).toContain("Baris 1: qty terbuka 10");
-        expect(items[0]).toContain("Baris 2: qty terbuka 3");
+        expect(items[0]).toContain("RM-010: 10 KG");
+        expect(items[0]).toContain("RM-003: 3 PCS");
         expect(items[1]).toContain("PO-0014");
-        expect(items[1]).toContain("qty terbuka 5");
+        expect(items[1]).toContain("RM-005: 5 LTR");
     });
 
     test("409 stale shows the Alert with Muat Ulang", async () => {

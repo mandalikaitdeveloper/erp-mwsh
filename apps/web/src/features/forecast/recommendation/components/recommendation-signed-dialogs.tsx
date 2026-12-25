@@ -5,7 +5,6 @@ import type { QueryKey } from "@tanstack/react-query";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TextareaForm } from "@/components/ui/form/text.area";
-import { formatQuantity } from "@/lib/utils";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { handleApiFormError } from "@/lib/utils/error";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
@@ -272,11 +271,11 @@ const failureOfOpenPo = (error: ApiClientError): RecommendationFailureView | nul
                         <li key={po.po_slug} className="flex flex-col gap-0.5 rounded-md border border-border p-2">
                             <span className="font-medium text-foreground">{poHeadline(po)}</span>
                             {lines.length === 1
-                                ? <span className="text-muted-foreground">Status {po.status}, qty terbuka {formatQuantity(po.open_qty)}</span>
+                                ? <span className="text-muted-foreground">Status {po.status}, {lineQuantityText(po)}</span>
                                 : (
                                     <>
                                         <span className="text-muted-foreground">Status {po.status}</span>
-                                        {lines.map((line, index) => <span key={index} className="text-muted-foreground">{lineQuantityText(line, index)}</span>)}
+                                        {lines.map((line, index) => <span key={index} className="text-muted-foreground">{lineQuantityText(line)}</span>)}
                                     </>
                                 )}
                             <span className="text-muted-foreground">Pemilik: {BLOCKER_OWNER_LABELS.PURCHASE}. Aksi: {blockingPoAction(po.status)}.</span>

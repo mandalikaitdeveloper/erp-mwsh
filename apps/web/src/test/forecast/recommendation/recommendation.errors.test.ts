@@ -24,7 +24,7 @@ describe("recommendation error details", () => {
     it("reads the current stage, the blocking POs, and the item rows", () => {
         expect(recommendationWrongStage(apiError(409, "RECOMMENDATION_WRONG_STAGE", { current_stage: "APPROVED" }))).toBe("APPROVED");
         expect(recommendationWrongStage(apiError(409, "RECOMMENDATION_WRONG_STAGE", { current_stage: "OPEN" }))).toBeNull();
-        const po = { po_slug: "po-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT", open_qty: 5 };
+        const po = { po_slug: "po-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT", open_qty: 5, item_sku: "RM-1", unit_name: "KG" };
         expect(recommendationBlockingPos(apiError(409, "RECOMMENDATION_HAS_OPEN_PO", { blocking_pos: [po] }))).toEqual([po]);
         expect(recommendationBlockingPos(apiError(409, "SIGN_OFF_STALE", { blocking_pos: [po] }))).toBeNull();
         const row = { item_id: "4f3d8a6c-9b0e-4fb1-8c2d-435e6f708192", sku: "RM-1", name: "Lilac", cause: "NO_PREFERRED_SUPPLIER" };
