@@ -16,6 +16,7 @@ import {
   PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, markLegacyUnitsOf, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf,
 } from "../../forecast/sign-off/sign-off.fixtures.js";
 import { unitShape } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { itemPlanningFixture } from "../../forecast/rm/fixtures/item-planning.fixture.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -141,6 +142,9 @@ describe("draft create and replace (AC46, AB7)", () => {
 });
 
 describe("AB11: allocation against approver revoke", () => {
+  // The revoke is a write: it needs the release, else it answers 503 before the lock (L1-R2-F1, BR20, N19).
+  useApprovalRelease();
+
   test("an allocation that waits for a running revoke sees the unit DIAJUKAN and fails with 422", async () => {
     const { rm, wo, supplierSlug } = await approvedWorkOrder("AL7");
     await releaseUnitsOf([wo.id]);

@@ -21,6 +21,7 @@ const BASE = "/api/app/forecast/rm/sign-off";
 const FINALIZE = ["forecast:rm:finalize"];
 const READ = ["forecast:rm:read"];
 const LOCAL = ["purchase:po:local:candidate-approve"];
+const IMPORT = ["purchase:po:import:candidate-approve"];
 const BODY = { group: "FP_LOCAL", ...PERIOD };
 const UNIT: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
 
@@ -61,12 +62,14 @@ const CHECKS: Check[] = [
 
 const bodyFor = async (check: Check) => (check.withFingerprint ? { ...BODY, fingerprint: await fingerprint() } : BODY);
 const signerFor = (check: Check) => (check.role === "MAKER" ? planner : approver);
+const activityCount = (signer: SignerFixture) => prisma.loggingActivity.count({ where: { email: signer.email } });
 
 describe("before the release (approval_released_at is null)", () => {
   for (const check of CHECKS) {
     test(`${check.name}: a new write answers 503 RECOMMENDATION_NOT_RELEASED and stores nothing`, async () => {
       await seedUnit(check.stage);
       const before = await prisma.recommendationSignOff.findMany({ where: { scope: "RM_GROUP", planning_group: "FP_LOCAL", ...PERIOD }, orderBy: { id: "asc" } });
+      const activityBefore = await activityCount(signerFor(check));
 
       const res = await postJson(check.path, await bodyFor(check), await tokenFor(signerFor(check), check.perms));
 
@@ -74,12 +77,16 @@ describe("before the release (approval_released_at is null)", () => {
       expect(await codeOf(res)).toBe(RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_RELEASED);
       const after = await prisma.recommendationSignOff.findMany({ where: { scope: "RM_GROUP", planning_group: "FP_LOCAL", ...PERIOD }, orderBy: { id: "asc" } });
       expect(after).toEqual(before);
+      // A refused request writes no activity log entry (S02).
+      expect(await activityCount(signerFor(check))).toBe(activityBefore);
     });
   }
 
-  test("approver sign and approver revoke: a token without the candidate-approve key still answers 403 first", async () => {
+  test("approver sign and approver revoke: a token with only another category approver key still answers 403 first", async () => {
     await seedUnit("DIAJUKAN");
-    const token = await tokenFor(approver, FINALIZE);
+    // The route accepts any approver key (requireAnyPerm); only `assertApproverKey` refuses an IMPORT key for an FP_LOCAL unit.
+    // The release guard must stay below it: a guard above it would answer 503 here.
+    const token = await tokenFor(approver, IMPORT);
     const body = { ...BODY, fingerprint: await fingerprint() };
 
     expect((await postJson(`${BASE}/approver`, body, token)).status).toBe(403);

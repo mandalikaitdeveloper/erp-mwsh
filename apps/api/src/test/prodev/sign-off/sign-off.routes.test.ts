@@ -42,7 +42,7 @@ afterAll(cleanup);
 // Sign, revoke, and the approver routes are writes: they need the release (L1-R2-F1, BR20, N19).
 useApprovalRelease();
 
-const base =(id: string) => `/api/app/prodev/projections/${id}/sign-off`;
+const base = (id: string) => `/api/app/prodev/projections/${id}/sign-off`;
 const fingerprint = async (projectionId: string) =>
   (await loadUnitContent(prisma, { scope: "PRODEV", projectionId, ...PERIOD })).fingerprint;
 const activeRows = () => prisma.recommendationSignOff.findMany({ where: { ended_at: null, signer_email: { endsWith: "@wosg.test" } } });
