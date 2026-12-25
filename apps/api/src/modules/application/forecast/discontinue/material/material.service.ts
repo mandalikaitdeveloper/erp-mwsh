@@ -456,7 +456,11 @@ export const buildMaterialReportCsv = async (
     const period = { month: query.month, year: query.year };
     assertWithinMaxRows(request.scope === "ALL" ? await countMaterialCandidates(db, period) : request.selected_ids.length, maxRows);
     assertWithinMaxRows(await countMaterialReadRows(db, period), maxRows);
-    let rows = filterAndSortMaterials(await loadMaterialRows(db, period, maxRows), request.scope === "ALL" ? query : { sortBy: query.sortBy, order: query.order });
+    // SELECTED keeps the Priority filter of the screen (DS-B02): a selected row that left it is a 409 below, like the RM report.
+    let rows = filterAndSortMaterials(
+        await loadMaterialRows(db, period, maxRows),
+        request.scope === "ALL" ? query : { sortBy: query.sortBy, order: query.order, priority: query.priority },
+    );
     if (request.scope === "SELECTED") {
         const selected = new Set(request.selected_ids);
         rows = rows.filter((row) => selected.has(row.item_id));

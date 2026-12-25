@@ -92,6 +92,22 @@ describe("AC16 material CSV on items", () => {
     expect(await lines()).toEqual(["SKU", a.sku, s.sku, ""]);
   });
 
+  test("D1 (merge CODE r1): SELECTED applies the priority filter first, so a selected row that left the filter is 409 and a row inside it is kept", async () => {
+    const { a, s } = await seed();
+    await prisma.rMWorkOrder.updateMany({ where: { item_id: s.id, source: "DISCONTINUE" }, data: { priority: "PRIORITY" } });
+
+    // `s` is PRIORITY: a PRIORITY filter keeps it, a NON_PRIORITY filter leaves it out, and the selection no longer holds.
+    const kept = (await reportCsv({ scope: "SELECTED", selected_ids: [s.id], query: { ...PERIOD, priority: "PRIORITY" }, columns: ["sku"] })).toString("utf8");
+    expect(kept.slice(1).split("\r\n")).toEqual(["SKU", s.sku, ""]);
+    await expect(reportCsv({ scope: "SELECTED", selected_ids: [s.id], query: { ...PERIOD, priority: "NON_PRIORITY" }, columns: ["sku"] }))
+      .rejects.toMatchObject({ statusCode: 409, message: "Pilihan data berubah. Refresh dan pilih ulang." });
+    // A row without a WO is in neither Priority result (AC3), so it is 409 under any priority filter and exported without one.
+    await expect(reportCsv({ scope: "SELECTED", selected_ids: [a.id], query: { ...PERIOD, priority: "PRIORITY" }, columns: ["sku"] }))
+      .rejects.toMatchObject({ statusCode: 409 });
+    const without = (await reportCsv({ scope: "SELECTED", selected_ids: [a.id], query: { ...PERIOD }, columns: ["sku"] })).toString("utf8");
+    expect(without.slice(1).split("\r\n")).toEqual(["SKU", a.sku, ""]);
+  });
+
   test("rm-notes AC9, AB6: the Catatan column carries the item note of the view's month, formula-guarded", async () => {
     const { s } = await seed();
     await prisma.rmPlanningNote.create({ data: { item_id: s.id, item_type: "RM", ...PERIOD, note: "@cmd, cek", created_by: ACTOR, updated_by: ACTOR } });
