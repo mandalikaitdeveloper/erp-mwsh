@@ -1,0 +1,505 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import type { ReactNode } from "react";
+import {
+    ResponseRecommendationApprovePreviewSchema,
+    ResponseRecommendationApproveSchema,
+} from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
+import {
+    ResponseRecommendationUnitsSchema,
+    type RecommendationUnitRefDTO,
+    type ResponseRecommendationUnitsDTO,
+    type ResponseRecommendationUnitsRowDTO,
+} from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { ApiClientError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
+
+class ResizeObserverMock {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+}
+globalThis.ResizeObserver = ResizeObserverMock;
+// Radix Popover and Select call these in jsdom.
+Element.prototype.scrollIntoView = vi.fn();
+Element.prototype.hasPointerCapture = vi.fn(() => false);
+
+const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: api.apiFetch }));
+
+const permission = vi.hoisted(() => ({ keys: new Set<string>() }));
+vi.mock("@/features/auth/use.permissions", () => {
+    const has = (key: string) => permission.keys.has(key);
+    return { usePermissions: () => ({ has, hasAny: (keys: string[]) => keys.some(has), hasAll: (keys: string[]) => keys.every(has) }) };
+});
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ to, params, children, ...rest }: { to: string; params?: Record<string, string>; children: ReactNode }) => {
+        const path = Object.entries(params ?? {}).reduce((acc, [key, value]) => acc.replace(`$${key}`, value), to);
+        return <a href={path} {...rest}>{children}</a>;
+    },
+}));
+
+import { RecommendationMonthSheet } from "@/features/forecast/recommendation/components/recommendation-sheet";
+import { isConfirmableEmpty } from "@/features/forecast/recommendation/components/recommendation-sheet-rows";
+import { confirmedEmptyRow, draftRow, emptyRow, guid, legacyEmptyRow, sheetRow, staleRow, unitAt } from "./sheet-rows.fixtures";
+
+const UNITS_PATH = "/forecast/recommendation/units";
+const PREVIEW_PATH = "/purchase/po/recommendation-approval/preview";
+const APPROVE_PATH = "/purchase/po/recommendation-approval/approve";
+const CONFIRM_EMPTY_PATH = "/forecast/recommendation/confirm-empty";
+const READ_MONTH = { month: 1, year: 2027 };
+/** "Setujui 3 unit Rekomendasi?" for a batch, "Setujui Rekomendasi Prodev 4?" for one unit. */
+const APPROVE_TITLE = /^Setujui .+\?$/;
+
+// ─── fake server: one unit list that every tab, every page, and every action reads ──────────────────────────────────
+
+type UnitsQuery = { months: string; filter: "ALL" | "READY" | "EMPTY" | "NOT_READY" | "DONE"; cursor?: string; limit: number };
+type EntryBody = { mode: "SIGNED" | "EMPTY"; unit: RecommendationUnitRefDTO };
+type ApproveBody = { units: EntryBody[]; grouping?: string; idempotency_key?: string };
+
+let server: ResponseRecommendationUnitsRowDTO[];
+let failUnits: (query: UnitsQuery) => boolean;
+
+const isDone = (row: ResponseRecommendationUnitsRowDTO) => row.flow === "RECOMMENDATION" && (row.stage === "APPROVED" || row.stage === "CONFIRMED_EMPTY");
+const TABS: Record<UnitsQuery["filter"], (row: ResponseRecommendationUnitsRowDTO) => boolean> = {
+    ALL: () => true,
+    READY: (row) => row.ready,
+    EMPTY: isConfirmableEmpty,
+    NOT_READY: (row) => !row.ready && !isDone(row) && !isConfirmableEmpty(row),
+    DONE: isDone,
+};
+
+function unitsAnswer(query: UnitsQuery): ResponseRecommendationUnitsDTO {
+    const months = query.months.split(",");
+    const scope = server.filter((row) => months.includes(`${row.unit.month}-${row.unit.year}`));
+    const rows = scope.filter(TABS[query.filter]);
+    const start = query.cursor ? Number(query.cursor) : 0;
+    const end = start + query.limit;
+    const count = (filter: UnitsQuery["filter"]) => scope.filter(TABS[filter]).length;
+    return ResponseRecommendationUnitsSchema.parse({
+        units: rows.slice(start, end),
+        next_cursor: end < rows.length ? String(end) : null,
+        counts: { all: count("ALL"), ready: count("READY"), empty: count("EMPTY"), not_ready: count("NOT_READY"), done: count("DONE") },
+    });
+}
+
+const callsTo = (path: string) => api.apiFetch.mock.calls.filter(([called]) => called === path);
+const unitsQueries = (): UnitsQuery[] => callsTo(UNITS_PATH).map(([, options]) => (options as { searchParams: UnitsQuery }).searchParams);
+const bodyOf = (call: unknown[] | undefined): ApproveBody => (call?.[1] as { json: ApproveBody }).json;
+const lastBody = (path: string): ApproveBody => bodyOf(callsTo(path).at(-1));
+const keysOf = (body: ApproveBody) => body.units.map((entry) => entry.unit.key);
+const entryModes = (body: ApproveBody) => body.units.map((entry) => entry.mode);
+
+const previewOf = (body: ApproveBody) => ResponseRecommendationApprovePreviewSchema.parse({
+    unit_count: body.units.length, work_order_count: body.units.length * 5, merge_po_count: 1, separate_po_count: 1, grouping_required: false,
+    empty_unit_count: 0, skipped: [], min_buy_notes: [],
+});
+function approveAnswer(body: ApproveBody) {
+    const signed = body.units.filter((entry) => entry.mode === "SIGNED");
+    const empty = body.units.filter((entry) => entry.mode === "EMPTY");
+    for (const entry of body.units) {
+        const row = server.find((candidate) => candidate.unit.key === entry.unit.key);
+        if (row) Object.assign(row, { stage: entry.mode === "SIGNED" ? "APPROVED" : "CONFIRMED_EMPTY", ready: false, empty: entry.mode === "EMPTY" });
+    }
+    return ResponseRecommendationApproveSchema.parse({
+        results: body.units.map((entry) => ({
+            unit: entry.unit, label: `Prodev ${entry.unit.key.slice(-4)}`, result: entry.mode === "SIGNED" ? "APPROVED" : "CONFIRMED_EMPTY", cause: null, draft_pos: [],
+        })),
+        approved_count: signed.length, already_approved_count: 0, confirmed_empty_count: empty.length, draft_po_count: signed.length ? 1 : 0, skipped_count: 0, replayed: false,
+    });
+}
+
+beforeEach(() => {
+    api.apiFetch.mockReset();
+    permission.keys = new Set(["forecast:rm:read", "forecast:rm:approve"]);
+    server = [];
+    failUnits = () => false;
+    api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+        if (path === UNITS_PATH) {
+            if (failUnits(options!.searchParams!)) throw new ApiClientError(500, "INTERNAL", { code: "INTERNAL" });
+            return unitsAnswer(options!.searchParams!);
+        }
+        if (path === PREVIEW_PATH) return previewOf(options!.json!);
+        if (path === APPROVE_PATH) return approveAnswer(options!.json!);
+        if (path === CONFIRM_EMPTY_PATH) {
+            const units = options!.json!.units;
+            return {
+                results: units.map((entry) => ({ unit: entry.unit, label: `Prodev ${entry.unit.key.slice(-4)}`, result: "CONFIRMED_EMPTY", cause: null })),
+                confirmed_empty_count: units.length, skipped_count: 0, replayed: false,
+            };
+        }
+        if (path === "/me/signature") return { id: "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918", url: "https://files.example.com/sig.png", created_at: "2026-12-01T00:00:00.000Z" };
+        throw new Error(`no handler for ${path}`);
+    });
+});
+
+// ─── helpers ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+let store: ReturnType<typeof createStore>;
+function renderSheet() {
+    store = createStore();
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return render(<JotaiProvider store={store}><QueryClientProvider client={client}><RecommendationMonthSheet readMonth={READ_MONTH} /></QueryClientProvider></JotaiProvider>);
+}
+const openSheet = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Persetujuan Bulan" }));
+    return screen.findByRole("dialog", { name: "Persetujuan Rekomendasi" });
+};
+/** The Sheet is open and its first page is on screen. */
+const loadedSheet = async () => {
+    const sheet = await openSheet();
+    await waitFor(() => expect(within(sheet).queryByLabelText("Memuat daftar unit")).toBeNull());
+    return sheet;
+};
+const rowCheckbox = (label: string) => screen.getByRole("checkbox", { name: `Pilih ${label}` });
+const select = (...labels: string[]) => labels.forEach((label) => fireEvent.click(rowCheckbox(label)));
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const openTab = (name: string | RegExp) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0, ctrlKey: false });
+const approveDialog = async () => {
+    const open = await screen.findByRole("dialog", { name: APPROVE_TITLE });
+    await within(open).findByText(/Draft PO dibuat otomatis/, {}, { timeout: 8000 });
+    return open;
+};
+const confirm = (name: string | RegExp = /^Setujui \(\d+\)$/) => button(name) as HTMLButtonElement;
+const readyRows = (count: number, from = 1) => Array.from({ length: count }, (_, index) => sheetRow(from + index));
+
+// ═══ Open, tabs, rows ═══════════════════════════════════════════════════════════════════════════════════════════════
+
+describe("Sheet Persetujuan Bulan: open, tab counts, and rows (AC9, AC43c)", () => {
+    test("the header button shows only for forecast:rm:approve", () => {
+        permission.keys = new Set(["forecast:rm:read", "forecast:rm:submit"]);
+        renderSheet();
+        expect(screen.queryByRole("button", { name: "Persetujuan Bulan" })).toBeNull();
+    });
+
+    test("opens on the read month, tab Semua, 50 rows a page, and shows the counts of the server on the five tabs (AC9, AC43c)", async () => {
+        server = [...readyRows(3), emptyRow(4), emptyRow(5), draftRow(6), draftRow(7), staleRow(8), sheetRow(9, { stage: "APPROVED", ready: false })];
+        renderSheet();
+        await loadedSheet();
+        expect(unitsQueries()[0]).toEqual({ months: "1-2027", filter: "ALL", limit: 50 });
+        for (const name of ["Semua (9)", "Siap (3)", "Kosong (2)", "Belum Siap (3)", "Selesai (1)"]) expect(screen.getByRole("tab", { name })).toBeTruthy();
+        expect(screen.getByRole("tab", { name: "Semua (9)" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.getAllByRole("checkbox", { name: /^Pilih Prodev/ })).toHaveLength(9);
+    });
+
+    test("a row shows its label, stage, WO and Priority counts, the maker, and the Draft PO count", async () => {
+        server = [sheetRow(1, { draft_po_count: 2 })];
+        renderSheet();
+        await loadedSheet();
+        const row = screen.getByRole("row", { name: /Prodev 1/ });
+        expect(within(row).getByText("Prodev 1")).toBeTruthy();
+        expect(within(row).getByText("Menunggu Approval")).toBeTruthy();
+        const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
+        const cell = (header: string) => within(row).getAllByRole("cell")[headers.indexOf(header)]?.textContent;
+        expect(cell("WO")).toBe("5");
+        expect(cell("Priority")).toBe("2");
+        expect(cell("Non-Priority")).toBe("3");
+        expect(cell("Draft PO")).toBe("2");
+        expect(within(row).getByText("Rina PPIC")).toBeTruthy();
+    });
+
+    test("the cell Penghambat shows the first cause and a badge +n that opens every cause with its owner and action (BR24)", async () => {
+        server = [draftRow(1, {
+            blockers: [
+                { cause: "NOT_SUBMITTED", owners: ["PPIC"], action: "SUBMIT" },
+                { cause: "SUPPLIER_MISSING", owners: ["PURCHASE"], action: "SET_PREFERRED_SUPPLIER" },
+                { cause: "RATE_MISSING", owners: ["ADMIN_KURS"], action: "REFRESH_RATE" },
+            ],
+        })];
+        renderSheet();
+        await loadedSheet();
+        const row = screen.getByRole("row", { name: /Prodev 1/ });
+        expect(within(row).getByText("Belum diajukan PPIC")).toBeTruthy();
+        fireEvent.click(within(row).getByRole("button", { name: "+2" }));
+        const popover = await screen.findByRole("dialog", { name: "Semua penghambat" });
+        expect(within(popover).getByText(/Supplier belum tersedia/)).toBeTruthy();
+        expect(within(popover).getByText(/Pemilik: Purchase. Aksi: Atur supplier utama item./)).toBeTruthy();
+        expect(within(popover).getByText(/Pemilik: Admin Kurs. Aksi: Perbarui kurs./)).toBeTruthy();
+    });
+
+    test("a legacy row shows its old stage and 'alur lama', can be selected, and is never counted as ready", async () => {
+        server = [sheetRow(1, { flow: "LEGACY", stage: "DIAJUKAN", legacy_finished: false, ready: false, blockers: [{ cause: "LEGACY", owners: ["PPIC", "MANAGER_SC"], action: "NO_ACTION" }] })];
+        renderSheet();
+        await loadedSheet();
+        const row = screen.getByRole("row", { name: /Prodev 1/ });
+        expect(within(row).getByText("Diajukan (alur lama)")).toBeTruthy();
+        select("Prodev 1");
+        expect(screen.getByText("1 dipilih")).toBeTruthy();
+        expect(confirm().getAttribute("aria-disabled")).toBe("true");
+    });
+
+    test("a tab reads its own filter from the server and shows its empty text", async () => {
+        server = [draftRow(1)];
+        renderSheet();
+        await loadedSheet();
+        openTab(/^Siap/);
+        expect(await screen.findByText("Tidak ada unit siap")).toBeTruthy();
+        expect(unitsQueries().at(-1)).toEqual({ months: "1-2027", filter: "READY", limit: 50 });
+    });
+
+    test("a failed list shows the Alert with 'Coba Lagi', which reads again", async () => {
+        server = readyRows(2);
+        failUnits = () => true;
+        renderSheet();
+        await openSheet();
+        expect(await screen.findByText("Daftar unit tidak dapat dimuat")).toBeTruthy();
+        failUnits = () => false;
+        fireEvent.click(button("Coba Lagi"));
+        expect(await screen.findByRole("checkbox", { name: "Pilih Prodev 1" })).toBeTruthy();
+    });
+});
+
+// ═══ Append list (AC43) ═════════════════════════════════════════════════════════════════════════════════════════════
+
+describe("Sheet: the append list 'Muat lebih banyak' (AC43, A26)", () => {
+    test("appends the next page with the cursor of the first answer, keeps the rows, and hides the button at the end", async () => {
+        server = readyRows(120);
+        renderSheet();
+        await loadedSheet();
+        expect(screen.getAllByRole("checkbox", { name: /^Pilih Prodev/ })).toHaveLength(50);
+        fireEvent.click(button("Muat lebih banyak"));
+        await waitFor(() => expect(screen.getAllByRole("checkbox", { name: /^Pilih Prodev/ })).toHaveLength(100));
+        expect(unitsQueries().map((query) => query.cursor)).toEqual([undefined, "50"]);
+        fireEvent.click(button("Muat lebih banyak"));
+        await waitFor(() => expect(screen.getAllByRole("checkbox", { name: /^Pilih Prodev/ })).toHaveLength(120));
+        expect(unitsQueries().map((query) => query.cursor)).toEqual([undefined, "50", "100"]);
+        expect(screen.queryByRole("button", { name: "Muat lebih banyak" })).toBeNull();
+    });
+
+    test("a failed next page keeps the loaded rows and shows 'Muat lebih banyak' again with a row-level Alert", async () => {
+        server = readyRows(80);
+        renderSheet();
+        await loadedSheet();
+        failUnits = (query) => query.cursor === "50";
+        fireEvent.click(button("Muat lebih banyak"));
+        expect(await screen.findByText("Halaman berikutnya tidak dapat dimuat")).toBeTruthy();
+        expect(screen.getAllByRole("checkbox", { name: /^Pilih Prodev/ })).toHaveLength(50);
+        expect(button("Muat lebih banyak")).toBeTruthy();
+    });
+});
+
+// ═══ Bulk buttons: conditions and reasons ═══════════════════════════════════════════════════════════════════════════
+
+describe("Sheet: the four bulk buttons, their conditions and their reasons (DS-G05, AC61)", () => {
+    test("with no selection 'Setujui (0)', 'Tolak (0)', and 'Konfirmasi Kosong (0)' are disabled and say 'Pilih unit dulu' when tried", async () => {
+        server = readyRows(2);
+        renderSheet();
+        await loadedSheet();
+        for (const name of ["Setujui (0)", "Tolak (0)", "Konfirmasi Kosong (0)"]) expect(button(name).getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(button("Tolak (0)"));
+        expect(screen.getByText("Pilih unit dulu")).toBeTruthy();
+        expect(screen.queryByRole("dialog", { name: /Tolak/ })).toBeNull();
+    });
+
+    test("the reason line names the button that the user points at", async () => {
+        server = [draftRow(1), sheetRow(2)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1");
+        fireEvent.mouseEnter(button("Setujui (0)"));
+        expect(screen.getByText("Pilih unit yang siap disetujui")).toBeTruthy();
+        fireEvent.mouseEnter(button("Tolak (0)"));
+        expect(screen.getByText("Pilih unit yang menunggu approval")).toBeTruthy();
+        fireEvent.mouseEnter(button("Konfirmasi Kosong (0)"));
+        expect(screen.getByText("Pilih unit kosong")).toBeTruthy();
+    });
+
+    test("AC61: one legacy empty unit gives 'Unit lama diselesaikan di alur lama', not 'hanya untuk satu bulan'", async () => {
+        server = [legacyEmptyRow(1)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1");
+        fireEvent.click(button("Konfirmasi Kosong (0)"));
+        expect(screen.getByText("Unit lama diselesaikan di alur lama")).toBeTruthy();
+        expect(screen.queryByText("Konfirmasi Kosong hanya untuk satu bulan")).toBeNull();
+    });
+
+    test("AC61: new-flow empty units of January and February give 'Konfirmasi Kosong hanya untuk satu bulan'", async () => {
+        server = [emptyRow(1), emptyRow(2, { unit: unitAt(2, 2) })];
+        renderSheet();
+        await openSheet();
+        // The second month joins the Sheet through the filter "Bulan" (the selection stays when the months change).
+        await waitFor(() => expect(screen.getByRole("checkbox", { name: "Pilih Prodev 1" })).toBeTruthy());
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(screen.getByRole("checkbox", { name: "Pilih Prodev 2" })).toBeTruthy());
+        select("Prodev 1", "Prodev 2");
+        fireEvent.click(button(/^Konfirmasi Kosong \(\d+\)$/));
+        expect(screen.getByText("Konfirmasi Kosong hanya untuk satu bulan")).toBeTruthy();
+    });
+
+    test("AC61: a legacy empty unit and one new-flow empty unit of one month give an enabled 'Konfirmasi Kosong (1)'", async () => {
+        server = [legacyEmptyRow(1), emptyRow(2)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2");
+        expect(button("Konfirmasi Kosong (1)").getAttribute("aria-disabled")).not.toBe("true");
+    });
+
+    test("'Setujui Semua yang Siap' never says 'Pilih unit dulu': with counts.ready 0 it says 'Tidak ada unit siap'", async () => {
+        server = [draftRow(1)];
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button("Setujui Semua yang Siap (0)"));
+        expect(screen.getByText("Tidak ada unit siap")).toBeTruthy();
+        expect(screen.queryByText("Pilih unit dulu")).toBeNull();
+    });
+});
+
+// ═══ Setujui (n): the selection (AC9, AC43c) ════════════════════════════════════════════════════════════════════════
+
+describe("Sheet: Setujui (n) takes the selected rows and reads no unit list (AC9, AC43c)", () => {
+    test("AC9: 3 ready, 1 empty, and 1 DRAFT unit selected: the DRAFT unit is named 'Belum diajukan PPIC', the box shows unchecked, and the tick adds the empty unit", async () => {
+        server = [...readyRows(3), emptyRow(4), draftRow(5)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2", "Prodev 3", "Prodev 4", "Prodev 5");
+        const readsBefore = unitsQueries().length;
+        fireEvent.click(confirm("Setujui (3)"));
+        const open = await approveDialog();
+        expect(unitsQueries()).toHaveLength(readsBefore); // the dialog open sends no unit read
+        expect(within(open).getByText("Prodev 5: Belum diajukan PPIC")).toBeTruthy();
+        const box = within(open).getByRole("checkbox", { name: "Konfirmasi juga 1 unit kosong" });
+        expect(box.getAttribute("aria-checked")).toBe("false");
+        expect(entryModes(lastBody(PREVIEW_PATH))).toEqual(["SIGNED", "SIGNED", "SIGNED"]);
+
+        fireEvent.click(box);
+        await waitFor(() => expect(entryModes(lastBody(PREVIEW_PATH))).toEqual(["EMPTY", "SIGNED", "SIGNED", "SIGNED"]));
+        await waitFor(() => expect(within(open).getByRole("button", { name: "Setujui (4)" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (4)" }));
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(1));
+        expect(entryModes(lastBody(APPROVE_PATH))).toEqual(["EMPTY", "SIGNED", "SIGNED", "SIGNED"]);
+        expect(unitsQueries().every((query) => query.filter === "ALL")).toBe(true);
+    });
+
+    test("AC43c: the box counts only the new-flow empty unit when the selection also holds a legacy empty unit and a confirmed one", async () => {
+        server = [legacyEmptyRow(1), confirmedEmptyRow(2), emptyRow(3), sheetRow(4)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2", "Prodev 3", "Prodev 4");
+        fireEvent.click(confirm("Setujui (1)"));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("checkbox", { name: "Konfirmasi juga 1 unit kosong" }));
+        await waitFor(() => expect(keysOf(lastBody(PREVIEW_PATH))).toEqual([guid(3), guid(4)]));
+        expect(entryModes(lastBody(PREVIEW_PATH))).toEqual(["EMPTY", "SIGNED"]);
+    });
+
+    test("AC43c: the tab Kosong and the Konfirmasi Kosong dialog count only the new-flow empty unit", async () => {
+        server = [legacyEmptyRow(1), confirmedEmptyRow(2), emptyRow(3), sheetRow(4)];
+        renderSheet();
+        await loadedSheet();
+        expect(screen.getByRole("tab", { name: "Kosong (1)" })).toBeTruthy();
+        select("Prodev 1", "Prodev 2", "Prodev 3");
+        fireEvent.click(button("Konfirmasi Kosong (1)"));
+        const open = await screen.findByRole("dialog", { name: "Konfirmasi Prodev 3 kosong?" });
+        fireEvent.click(within(open).getByRole("button", { name: "Konfirmasi Kosong" }));
+        await waitFor(() => expect(callsTo(CONFIRM_EMPTY_PATH)).toHaveLength(1));
+        expect(keysOf(lastBody(CONFIRM_EMPTY_PATH))).toEqual([guid(3)]);
+    });
+
+    test("Tolak (n) opens the Tolak dialog for the selected units in Menunggu Approval", async () => {
+        server = [sheetRow(1), staleRow(2), draftRow(3)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2", "Prodev 3");
+        fireEvent.click(button("Tolak (2)"));
+        expect(await screen.findByRole("dialog", { name: "Tolak 2 unit Rekomendasi?" })).toBeTruthy();
+    });
+
+    test("the filter Bulan keeps the selection when the months change", async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: unitAt(2, 2) })];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1");
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(unitsQueries().at(-1)?.months).toBe("1-2027,2-2027"));
+        expect(await screen.findByText("1 dipilih")).toBeTruthy();
+    });
+});
+
+// ═══ Setujui Semua yang Siap: the server list (AC43, AC43c) ═════════════════════════════════════════════════════════
+
+describe("Sheet: Setujui Semua yang Siap reads the ready units from the server in pages (AC43, AC43c)", () => {
+    test("AC43 (P4-R3-F7): 201 ready units of 5 WOs: the first request holds 200 units, the dialog shows the unit that waits, the second action sends the last unit", async () => {
+        server = readyRows(201);
+        renderSheet();
+        await loadedSheet();
+        expect(screen.getAllByRole("checkbox", { name: /^Pilih Prodev/ })).toHaveLength(50); // one loaded Sheet page
+        fireEvent.click(button("Setujui Semua yang Siap (201)"));
+        const open = await approveDialog();
+
+        expect(within(open).getByText("1 unit siap menunggu aksi berikutnya")).toBeTruthy();
+        const dialogReads = unitsQueries().filter((query) => query.filter === "READY");
+        expect(dialogReads.map((query) => query.cursor)).toEqual([undefined, "50", "100", "150", "200"]);
+        expect(keysOf(lastBody(PREVIEW_PATH))).toHaveLength(200);
+        await waitFor(() => expect(within(open).getByRole("button", { name: "Setujui (200)" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (200)" }));
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(1));
+        expect(lastBody(APPROVE_PATH).units).toHaveLength(200);
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
+        expect(store.get(notificationAtom).message).toContain("200 unit disetujui");
+
+        // The second action: the list is read again and holds the last unit only.
+        const last = guid(201);
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui Semua yang Siap (1)" }));
+        const second = await approveDialog();
+        expect(within(second).queryByText(/menunggu aksi berikutnya/)).toBeNull();
+        await waitFor(() => expect(within(second).getByRole("button", { name: "Setujui (1)" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(within(second).getByRole("button", { name: "Setujui (1)" }));
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(2));
+        expect(keysOf(lastBody(APPROVE_PATH))).toEqual([last]);
+    }, 30_000);
+
+    test("AC43c (P4-R6-F5): with 200 stale units on the server, the batch fills from filter=READY and holds no stale unit", async () => {
+        server = [...Array.from({ length: 200 }, (_, index) => staleRow(index + 1)), ...readyRows(3, 201)];
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button("Setujui Semua yang Siap (3)"));
+        await approveDialog();
+        expect(unitsQueries().some((query) => query.filter === "READY")).toBe(true);
+        expect(keysOf(lastBody(PREVIEW_PATH)).some((key) => Number(key.slice(-12)) <= 200)).toBe(false);
+        expect(keysOf(lastBody(PREVIEW_PATH))).toEqual([guid(201), guid(202), guid(203)]);
+    }, 30_000);
+
+    test("AC43c (P4-R6-F5): the box counts the empty units of the server list and the entries come from filter=EMPTY over every page, also the unit of the second page", async () => {
+        server = [...Array.from({ length: 51 }, (_, index) => emptyRow(index + 1)), legacyEmptyRow(900), confirmedEmptyRow(901), sheetRow(1000)];
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button("Setujui Semua yang Siap (1)"));
+        const open = await approveDialog();
+        const box = await within(open).findByRole("checkbox", { name: "Konfirmasi juga 51 unit kosong" });
+        const emptyReads = unitsQueries().filter((query) => query.filter === "EMPTY");
+        expect(emptyReads).toEqual([
+            { months: "1-2027", filter: "EMPTY", limit: 50 },
+            { months: "1-2027", filter: "EMPTY", limit: 50, cursor: "50" },
+        ]);
+        fireEvent.click(box);
+        await waitFor(() => expect(lastBody(PREVIEW_PATH).units).toHaveLength(52));
+        const body = lastBody(PREVIEW_PATH);
+        expect(entryModes(body).filter((mode) => mode === "EMPTY")).toHaveLength(51);
+        expect(keysOf(body)).toContain(guid(51)); // the empty unit that sits only on the second page
+        expect(keysOf(body)).not.toContain(guid(900));
+        expect(keysOf(body)).not.toContain(guid(901));
+        expect(body.units.at(-1)).toMatchObject({ mode: "SIGNED", unit: { key: guid(1000) } });
+    }, 30_000);
+
+    test("a month change in the dialog reads the ready units of the chosen months again", async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: unitAt(2, 2) })];
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(screen.getByRole("checkbox", { name: "Pilih Prodev 2" })).toBeTruthy());
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui Semua yang Siap (2)" }));
+        const open = await approveDialog();
+        expect(keysOf(lastBody(PREVIEW_PATH))).toEqual([guid(1), guid(2)]);
+        fireEvent.click(within(open).getByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(unitsQueries().some((query) => query.months === "1-2027" && query.filter === "READY")).toBe(true));
+    }, 30_000);
+});

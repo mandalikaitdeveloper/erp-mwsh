@@ -1,0 +1,107 @@
+import { recommendationUnitKey } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { STAGE_LABELS } from "@/components/signature/unit-stage";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { StatusPill } from "@/components/ui/status-pill";
+import { Button } from "@/components/ui/button";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { formatSignatureDate } from "@/lib/utils/print-signature";
+import { BLOCKER_ACTION_TEXT, blockerLines, itemRowLine, ownersText } from "./blocker-text";
+import { RecommendationStagePill } from "./recommendation-stage-pill";
+import type { SheetRow } from "./recommendation-sheet-rows";
+
+/** The stage of a row: the new-flow pill, or the old stage with "alur lama" for a unit that finishes in the old flow (BR20). */
+function RowStage({ row }: { row: SheetRow }) {
+    if (row.flow === "RECOMMENDATION") return <RecommendationStagePill stage={row.stage} />;
+    return <StatusPill className="border-border bg-muted text-muted-foreground">{STAGE_LABELS[row.stage]} (alur lama)</StatusPill>;
+}
+
+/** The cell "Penghambat": the first cause and a badge "+n" that opens every cause with its owner and action (BR24). */
+function BlockerCell({ row }: { row: SheetRow }) {
+    const [first, ...rest] = row.blockers;
+    if (!first) return <span className="text-muted-foreground">–</span>;
+    return (
+        <div className="flex items-center gap-2">
+            <span className="text-sm">{blockerLines(first, null)[0]}</span>
+            {rest.length > 0 && (
+                <Popover>
+                    <PopoverTrigger asChild>
+                        <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs">+{rest.length}</Button>
+                    </PopoverTrigger>
+                    <PopoverContent aria-label="Semua penghambat" className="w-80">
+                        <ul className="flex flex-col gap-2 text-sm">
+                            {row.blockers.map((blocker, index) => (
+                                <li key={`${blocker.cause}-${index}`} className="flex flex-col gap-0.5">
+                                    {blockerLines(blocker, null).map((line) => <span key={line} className="font-medium text-foreground">{line}</span>)}
+                                    {(blocker.rows ?? []).map((item) => <span key={item.item_id} className="text-muted-foreground">{itemRowLine(item)}</span>)}
+                                    <span className="text-muted-foreground">Pemilik: {ownersText(blocker.owners)}. Aksi: {BLOCKER_ACTION_TEXT[blocker.action]}.</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </PopoverContent>
+                </Popover>
+            )}
+        </div>
+    );
+}
+
+interface RecommendationSheetTableProps {
+    rows: readonly SheetRow[];
+    selectedKeys: ReadonlySet<string>;
+    onToggle: (row: SheetRow, checked: boolean) => void;
+    onToggleAll: (checked: boolean) => void;
+}
+
+/**
+ * The table of the Sheet "Persetujuan Bulan" (ui.md → Persetujuan Bulan, row "Table row"). The row checkbox is enabled for
+ * every row, whatever the stage: the bulk buttons decide which selected rows they take.
+ */
+export function RecommendationSheetTable({ rows, selectedKeys, onToggle, onToggleAll }: RecommendationSheetTableProps) {
+    const allSelected = rows.length > 0 && rows.every((row) => selectedKeys.has(recommendationUnitKey(row.unit)));
+    return (
+        <Table>
+            <TableHeader>
+                <TableRow>
+                    <TableHead className="w-8">
+                        <Checkbox aria-label="Pilih semua unit yang dimuat" checked={allSelected} onCheckedChange={(next) => onToggleAll(next === true)} />
+                    </TableHead>
+                    <TableHead>Unit</TableHead>
+                    <TableHead>Tahap</TableHead>
+                    <TableHead>WO</TableHead>
+                    <TableHead>Priority</TableHead>
+                    <TableHead>Non-Priority</TableHead>
+                    <TableHead>Penghambat</TableHead>
+                    <TableHead>Dibuat Oleh</TableHead>
+                    <TableHead>Draft PO</TableHead>
+                </TableRow>
+            </TableHeader>
+            <TableBody>
+                {rows.map((row) => {
+                    const key = recommendationUnitKey(row.unit);
+                    return (
+                        <TableRow key={key} data-state={selectedKeys.has(key) ? "selected" : undefined}>
+                            <TableCell>
+                                <Checkbox aria-label={`Pilih ${row.label}`} checked={selectedKeys.has(key)} onCheckedChange={(next) => onToggle(row, next === true)} />
+                            </TableCell>
+                            <TableCell className="font-semibold">{row.label}</TableCell>
+                            <TableCell><RowStage row={row} /></TableCell>
+                            <TableCell className="tabular-nums">{row.work_order_count}</TableCell>
+                            <TableCell className="tabular-nums">{row.priority_count}</TableCell>
+                            <TableCell className="tabular-nums">{row.non_priority_count}</TableCell>
+                            <TableCell><BlockerCell row={row} /></TableCell>
+                            <TableCell>
+                                {row.maker ? (
+                                    <div className="flex flex-col">
+                                        <span>{row.maker.signer_name}</span>
+                                        <span className="text-xs text-muted-foreground">{formatSignatureDate(row.maker.signed_at, true)}</span>
+                                    </div>
+                                ) : <span className="text-muted-foreground">–</span>}
+                            </TableCell>
+                            <TableCell className="tabular-nums">{row.draft_po_count}</TableCell>
+                        </TableRow>
+                    );
+                })}
+            </TableBody>
+        </Table>
+    );
+}
