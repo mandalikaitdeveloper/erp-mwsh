@@ -33,13 +33,15 @@ const signOffWhere = (unit: SignOffUnit): Prisma.RecommendationSignOffWhereInput
 });
 
 /**
- * One row per allocation of the latest APPROVER row of the unit (BR22). The latest row (greatest `seq`) is the active one, or
- * after a revise the ended one, whose allocations stay on their PO (BR16). A unit with no APPROVER row has no row.
+ * One row per allocation of EVERY APPROVER row of the unit identity, whatever the approval cycle (BR11, BR16, BR22; C2-R1-F2).
+ * An allocation stays on its PO after a revise (BR16), so the PO of the first approval still shows after a second approval that
+ * made a new PO, or none. Each row keeps the Priority that its allocation stored. A unit with no APPROVER row has no row.
  */
 export const loadDraftPos = async (db: Db, unit: SignOffUnit, page: number, take: number): Promise<ResponseRecommendationDraftPoListDTO> => {
-    const approver = await db.recommendationSignOff.findFirst({ where: { ...signOffWhere(unit), role: "APPROVER" }, orderBy: { seq: "desc" }, select: { id: true } });
-    if (!approver) return { items: [], total: 0, page, take };
-    const where: Prisma.POWorkOrderAllocationWhereInput = { recommendation_sign_off_id: approver.id, work_order: { item_id: { not: null } } };
+    const where: Prisma.POWorkOrderAllocationWhereInput = {
+        recommendation_sign_off: { ...signOffWhere(unit), role: "APPROVER" },
+        work_order: { item_id: { not: null } },
+    };
     const total = await db.pOWorkOrderAllocation.count({ where });
     const rows = await db.pOWorkOrderAllocation.findMany({
         where,

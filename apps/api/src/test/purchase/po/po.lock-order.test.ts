@@ -104,8 +104,12 @@ describe("the receipt reversal takes the supplier row, then the PO row, on its w
   useApprovalRelease();
 
   test("SC6, P2-R26-F1: a legacy partly received PO; the reversal waits on the supplier row and holds no PO row; the revise of a unit with an allocation on that PO runs while it waits; the reversal then answers 409 PURCHASE_RECEIPT_LEGACY_REVERSAL_REFUSED and no row changes", async () => {
-    const { po, receipt } = await partlyReceivedPo();
-    const { approver } = await approvedUnitOnLine(unit, po.po_item_ids[0]!, 6);
+    // C3-R1-F7 (P2-R28-F3): two lines on the same PO. Line 0 is the partly received legacy line that the reversal targets. Line 1
+    // is closed (open quantity 0) and holds the allocation of the unit, so the revise commits while the reversal waits.
+    const po = await seedOrderedPo({ version: 1, ordered_quantities: [10, 5] });
+    const receipt = await seedLegacyReceipt(po, [{ item_index: 0, qty: 4 }]);
+    await prisma.purchaseOrderItem.update({ where: { id: po.po_item_ids[1]! }, data: { cancelled_qty: 5 } });
+    const { approver } = await approvedUnitOnLine(unit, po.po_item_ids[1]!, 5);
     const item = receipt.items[0]!;
 
     const run = await withSupplierShareHeld(
@@ -118,8 +122,9 @@ describe("the receipt reversal takes the supplier row, then the PO row, on its w
     );
 
     expect(run.probe).toEqual({ ok: true });
-    // The line has open quantity 6, so the revise answers its 409 without a wait and without a deadlock.
-    expect(run.during).toEqual({ status: 409, code: "RECOMMENDATION_HAS_OPEN_PO" });
+    // The revise holds the supplier row and the PO row `FOR SHARE` and commits; the waiting reversal holds neither (no deadlock).
+    expect(run.during).toEqual({ status: 200, code: undefined });
+    expect((await prisma.recommendationSignOff.findUniqueOrThrow({ where: { id: approver.id } })).end_reason).toBe("REVISED");
     expect(run.settled.ok).toBe(true);
     if (run.settled.ok) expect(await errorOf(run.settled.value)).toEqual({ status: 409, code: "PURCHASE_RECEIPT_LEGACY_REVERSAL_REFUSED" });
     expect(await prisma.purchaseReceiptItem.count({ where: { reversal_of_item_id: item.id } })).toBe(0);

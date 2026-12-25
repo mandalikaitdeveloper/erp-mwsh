@@ -5,6 +5,7 @@ import { loadUnitContent, type SignOffUnit } from "../../modules/application/for
 import { bulkUpsertItemBatch } from "../../modules/application/item/import/bulk/bulk.upsert.js";
 import type { ItemImportRecord } from "../../modules/application/item/import/import.schema.js";
 import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
+import { traceStatements } from "../fixtures/statements.js";
 import { setRecommendationStage } from "../fixtures/recommendation-units.js";
 import { REVISION_ALLOCATION_QTY, cancelPoOfLine, cleanupRecommendationFlow, createFlowWorkOrder, discontinueUnit } from "../forecast/sign-off/recommendation-flow.fixtures.js";
 import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../purchase/po/candidates/prodev-source.fixture.js";
@@ -198,6 +199,24 @@ describe("AC40e: an import row that moves a WO of an item to another planning gr
         expect(await contentIds(FFO)).toContain(wo.id);
     });
 
+    test("C1-R1-F10 held lock: a row with a supplier cell that moves the WO waits on the unit lock and holds neither the supplier row nor the item row; the supplier lock comes after the unit lock", async () => {
+        const { rm, wo } = await seedItem("NONE");
+        const record = await supplierCellRecord(rm.id);
+        const supplierCode = record.purchase!.supplier_code;
+        const hold = await holdLock((tx) => lockUnits(tx, [IMPORT], "EXCLUSIVE"));
+        const waiting = settle(importBatch([record]));
+        await waitForLockWaiters(1);
+
+        const supplierFree = await prisma.$queryRaw`SELECT id FROM suppliers WHERE code = ${supplierCode} FOR UPDATE NOWAIT`;
+        const itemFree = await prisma.$queryRaw`SELECT id FROM items WHERE id = ${rm.id} FOR UPDATE NOWAIT`;
+        await hold.release();
+
+        expect(supplierFree).toHaveLength(1);
+        expect(itemFree).toHaveLength(1);
+        expect(await waiting).toMatchObject({ value: expect.anything() });
+        expect(await contentIds(LOCAL)).toContain(wo.id);
+    });
+
     test("AC40f: a WO of a new month inserted after the first read and before the item locks: 409 RECOMMENDATION_LOCK_SET_CHANGED, the batch rolls back", async () => {
         const { rm } = await seedItem("NONE");
         const record = await toFragranceOil(rm.id);
@@ -211,6 +230,41 @@ describe("AC40e: an import row that moves a WO of an item to another planning gr
         expect(await waiting).toMatchObject({ error: SET_CHANGED });
         expect(await categoryOf(rm.id)).toBe(before);
     });
+});
+
+describe("C1-R1-F11 (N4, D09): the statement count of a batch that moves WOs and restores items with WOs", () => {
+    /** `size` RM items with a WO each; 40% are in Trash (restore rows). Every record moves its item from FP_IMPORT to FFO. */
+    async function movers(size: number): Promise<ItemImportRecord[]> {
+        const records: ItemImportRecord[] = [];
+        for (let index = 0; index < size; index += 1) {
+            const { rm } = await seedItem("NONE");
+            if (index % 5 < 2) await markTrashed(rm.id);
+            records.push(await toFragranceOil(rm.id));
+        }
+        return records;
+    }
+
+    test("20 rows and 100 rows send the same statements, every WO moves, and each move writes its pair of events", async () => {
+        const smallRecords = await movers(20);
+        const small = await traceStatements(() => importBatch(smallRecords));
+        const largeRecords = await movers(100);
+        const large = await traceStatements(() => importBatch(largeRecords));
+
+        expect(small.result).toMatchObject({ updated: 12, restored: 8, errors: [] });
+        expect(large.result).toMatchObject({ updated: 60, restored: 40, errors: [] });
+        // The VALUES list of a batch INSERT grows with the rows, so a statement is named by its first 90 characters.
+        const countsOf = (statements: readonly string[]) => {
+            const counts: Record<string, number> = {};
+            for (const text of statements.filter((entry) => /rm_work_orders|recommendation_unit_events|recommendation_sign_offs/.test(entry))) {
+                const key = text.replace(/\s+/g, " ").replace(/\$\d+/g, "$").slice(0, 90);
+                counts[key] = (counts[key] ?? 0) + 1;
+            }
+            return counts;
+        };
+        expect(countsOf(large.statements)).toEqual(countsOf(small.statements));
+        expect(await prisma.recommendationUnitEvent.count({ where: { actor_email: ACTOR, event_type: "WO_MOVED_OUT" } })).toBe(120);
+        expect(await prisma.recommendationUnitEvent.count({ where: { actor_email: ACTOR, event_type: "WO_MOVED_IN" } })).toBe(120);
+    }, 120_000);
 });
 
 describe("P2-R5-F2: the restore rows of the item import follow the Trash and restore guard", () => {

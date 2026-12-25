@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { Project, SyntaxKind } from "ts-morph";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { discontinueUnit } from "../sign-off/recommendation-flow.fixtures.js";
@@ -28,10 +29,26 @@ afterAll(cleanupT27);
 const routeFiles = (): string[] =>
   (existsSync(FOLDER) ? readdirSync(FOLDER) : []).filter((name) => name.endsWith(".route.ts")).sort();
 
-/** One registration is the text from `Route.get(` (or post, patch, put, delete) to the closing `);` of its call. */
-const registrations = (source: string): Array<{ method: string; path: string; text: string }> =>
-  [...source.matchAll(/\w+Route\.(get|post|patch|put|delete)\(\s*"([^"]*)"([\s\S]*?)\n?\);/g)]
-    .map((match) => ({ method: match[1]!, path: match[2]!, text: match[0] }));
+const ROUTE_METHODS: ReadonlySet<string> = new Set(["get", "post", "patch", "put", "delete", "all", "on", "use"]);
+
+/**
+ * The registrations of a route file, found in the TypeScript AST (C2-R1-F10, N9): every call `<anything>.get|post|patch|put|
+ * delete|all|on|use(...)` on any variable, with a string or template path in any quote style, and `app.route(...)` mounts. A
+ * registration is the call itself; `text` is its source, and `middleware` holds the names of the call arguments after the path
+ * in order (a call argument such as `requirePerm(...)` gives its callee name), so a handler without `requireReleased` fails whatever its
+ * variable is named.
+ */
+const registrations = (source: string): Array<{ method: string; path: string; text: string; middleware: string[] }> => {
+  const file = new Project({ useInMemoryFileSystem: true, skipAddingFilesFromTsConfig: true }).createSourceFile("route.ts", source);
+  return file.getDescendantsOfKind(SyntaxKind.CallExpression).flatMap((call) => {
+    const callee = call.getExpression();
+    if (!callee.isKind(SyntaxKind.PropertyAccessExpression) || !ROUTE_METHODS.has(callee.getName())) return [];
+    const [first, ...rest] = call.getArguments();
+    if (!first || !(first.isKind(SyntaxKind.StringLiteral) || first.isKind(SyntaxKind.NoSubstitutionTemplateLiteral))) return [];
+    const middleware = rest.map((argument) => argument.isKind(SyntaxKind.CallExpression) ? argument.getExpression().getText() : argument.getText());
+    return [{ method: callee.getName(), path: first.getLiteralText(), text: call.getText(), middleware }];
+  });
+};
 
 describe("N9: the route files of forecast/recommendation hold the 503 guard", () => {
   test("Given the folder, then it has a route file and every registration of every route file names requireReleased", () => {
@@ -41,7 +58,7 @@ describe("N9: the route files of forecast/recommendation hold the 503 guard", ()
       const found = registrations(readFileSync(join(FOLDER, file), "utf8"));
       expect(found.length).toBeGreaterThan(0);
       for (const route of found) {
-        expect({ file, route: `${route.method} ${route.path}`, guarded: route.text.includes("requireReleased") })
+        expect({ file, route: `${route.method} ${route.path}`, guarded: route.middleware.includes("requireReleased") })
           .toEqual({ file, route: `${route.method} ${route.path}`, guarded: true });
       }
     }
@@ -50,14 +67,29 @@ describe("N9: the route files of forecast/recommendation hold the 503 guard", ()
   test("Given the guard sits after the permission check, then requireReleased comes after the key middleware and before validate", () => {
     for (const file of routeFiles()) {
       for (const route of registrations(readFileSync(join(FOLDER, file), "utf8"))) {
-        const perm = Math.max(route.text.indexOf("requirePerm("), route.text.indexOf("requireAnyPerm("));
-        const guard = route.text.indexOf("requireReleased");
-        const validate = route.text.indexOf("validate(");
+        const perm = Math.max(route.middleware.indexOf("requirePerm"), route.middleware.indexOf("requireAnyPerm"));
+        const guard = route.middleware.indexOf("requireReleased");
+        const validate = route.middleware.indexOf("validate");
         expect(perm).toBeGreaterThanOrEqual(0);
         expect(guard).toBeGreaterThan(perm);
         if (validate >= 0) expect(validate).toBeGreaterThan(guard);
       }
     }
+  });
+
+  test("C2-R1-F10: the finder sees a registration on a variable of any name and with a single-quoted path, and a handler without the guard fails", () => {
+    const source = [
+      "const anyName = new Hono();",
+      "anyName.get('/unit', requirePerm(KEY), requireReleased, handler);",
+      "anyName.post(\"/submit\", requirePerm(KEY), handler);",
+      "anyName.patch(`/priority`, requirePerm(KEY), requireReleased, validate('json', schema), handler);",
+    ].join("\n");
+
+    const found = registrations(source);
+
+    expect(found.map((route) => [route.method, route.path, route.middleware.includes("requireReleased")])).toEqual([
+      ["get", "/unit", true], ["post", "/submit", false], ["patch", "/priority", true],
+    ]);
   });
 });
 

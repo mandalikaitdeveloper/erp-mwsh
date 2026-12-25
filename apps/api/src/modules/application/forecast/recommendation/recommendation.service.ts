@@ -9,20 +9,21 @@ import type { RequestUser } from "../../../../types/index.js";
 import { actionRequestKey, runRecommendationAction, type RecommendationActionOutcome } from "../internal/sign-off/recommendation-action-request.shared.js";
 import { WRITER_GATE, assertApprovalReleased, assertLockedWorkOrderUnits } from "../internal/sign-off/recommendation-gate.shared.js";
 import {
-    assertUnitStage, computeRecommendationStates, computeRecommendationStatesSnapshot, lockUnits, unitKeyOf, unitsOfWorkOrders, type RecommendationUnitState,
+    assertUnitStage, computeRecommendationStates, lockUnits, unitKeyOf, unitsOfWorkOrders, type RecommendationUnitState,
 } from "../internal/sign-off/recommendation-stage.shared.js";
 import { changeRowUnitIdentityOf } from "../internal/sign-off/recommendation-unit-identity.shared.js";
 import { findActiveSignature, resolveAccountName } from "../internal/sign-off/sign-off.shared.js";
 import { findLegacyUnitKeys, type SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
 import {
-    actionResultOf, flowAndStageRefusal, loadContentUnderBound, loadUnitLabels, lockWorkOrderRows, notEmptyRefusal, staleRefusal, throwIfSingleRefused,
+    actionResultOf, flowAndStageRefusal, loadContentUnderBound, loadUnitLabels, lockProjectionRows, lockWorkOrderRows, notEmptyRefusal, staleRefusal, throwIfSingleRefused,
     type Refusal,
 } from "./recommendation.bulk.shared.js";
-import { enumerateUnits, loadUnitReads, naturalKeyOf, unitRefOf as unitRef, type UnitRead } from "./recommendation.read.shared.js";
+import { chunked, enumerateUnits, loadUnitReads, naturalKeyOf, unitRefOf as unitRef, type UnitRead } from "./recommendation.read.shared.js";
 import { loadDraftPos, loadHistoryPage } from "./recommendation.history.shared.js";
 import { findLinkedLines, loadBlockingPos, lockLinkedPurchaseOrders, resetApprovedWorkOrders } from "./recommendation.revise.shared.js";
 import { lockAndCheckSuppliers } from "./recommendation.submit.shared.js";
 import {
+    RecommendationUnitSchema,
     ResponseRecommendationConfirmEmptySchema,
     ResponseRecommendationRejectSchema,
     ResponseRecommendationReviseSchema,
@@ -68,14 +69,28 @@ const assertCanReadScope = (actor: RequestUser, scope: keyof typeof SCOPE_READ_K
 };
 
 /**
- * Runs the reads of the facts around a unit in one read-only `RepeatableRead` transaction, so the strip does not mix two
- * moments. The stage itself comes from `computeRecommendationStatesSnapshot` of be-basis (B1-R1-F2).
+ * Runs ALL the reads of one response in one read-only `RepeatableRead` transaction (BR4, BR22, A29; C2-R1-F1): the existence of
+ * the Projection, the stage and the fingerprint, the membership of the WOs, the Priority counts, and the history come from one
+ * snapshot. A PATCH that commits between two statements never gives a fingerprint of one moment and a count of another.
  */
 const readOnly = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
     prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         return run(tx);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+
+/**
+ * The states of many units inside the snapshot of `readOnly`, in batches of at most 1000 units (C2-R1-F9): the stage reader of
+ * be-basis binds four parameters for each Prodev unit, so one call for all units of 12 months can pass the 65,535-parameter
+ * limit of PostgreSQL (flow.md → bounds). The batches share the snapshot, so they never mix two moments.
+ */
+const statesInSnapshot = async (tx: Prisma.TransactionClient, units: readonly SignOffUnit[]): Promise<Map<string, RecommendationUnitState>> => {
+    const states = new Map<string, RecommendationUnitState>();
+    for (const part of chunked(units)) {
+        for (const [key, state] of await computeRecommendationStates(tx, part)) states.set(key, state);
+    }
+    return states;
+};
 
 const unitOfQuery = (query: Pick<QueryRecommendationUnitDTO, "kind" | "key" | "month" | "year">): SignOffUnit => {
     const { kind, key, month, year } = query;
@@ -93,21 +108,26 @@ const mapState = (state: RecommendationUnitState, read: UnitRead) =>
  * The unit of a read request. The key of the scope comes first, so a Projection that does not exist and one that the user may
  * not read both answer 403 (AC50); only then does a missing Projection answer 404.
  */
-const readableUnitOf = async (actor: RequestUser, query: QueryRecommendationUnitDTO): Promise<SignOffUnit> => {
+const readableUnitOf = (actor: RequestUser, query: QueryRecommendationUnitDTO): SignOffUnit => {
     assertCanReadScope(actor, query.kind);
-    const unit = unitOfQuery(query);
-    if (unit.scope === "PRODEV") {
-        const projection = await prisma.prodevProjection.findUnique({ where: { id: unit.projectionId }, select: { id: true } });
-        if (!projection) throw new NotFoundError("Projection tidak ditemukan");
-    }
-    return unit;
+    return unitOfQuery(query);
+};
+
+/** The 404 of a Projection that does not exist, read inside the snapshot of the response and after the scope check (C2-R1-F1). */
+const assertProjectionExists = async (tx: Prisma.TransactionClient, unit: SignOffUnit): Promise<void> => {
+    if (unit.scope !== "PRODEV") return;
+    const projection = await tx.prodevProjection.findUnique({ where: { id: unit.projectionId }, select: { id: true } });
+    if (!projection) throw new NotFoundError("Projection tidak ditemukan");
 };
 
 /** GET unit: the panel read of one unit in both flows (api.md → Request and response shape). */
 export const getUnit = async (actor: RequestUser, query: QueryRecommendationUnitDTO): Promise<ResponseRecommendationUnitDTO> => {
-    const unit = await readableUnitOf(actor, query);
-    const states = await computeRecommendationStatesSnapshot(prisma, [unit]);
-    const read = (await readOnly((tx) => loadUnitReads(tx, [unit], states))).get(unitKeyOf(unit)) as UnitRead;
+    const unit = readableUnitOf(actor, query);
+    const read = await readOnly(async (tx) => {
+        await assertProjectionExists(tx, unit);
+        const states = await statesInSnapshot(tx, [unit]);
+        return (await loadUnitReads(tx, [unit], states)).get(unitKeyOf(unit)) as UnitRead;
+    });
     return {
         unit: unitRef(unit),
         label: read.label,
@@ -125,8 +145,11 @@ export const getUnit = async (actor: RequestUser, query: QueryRecommendationUnit
 
 /** GET unit/draft-pos: one row per allocation of the unit (BR22, AC57). A legacy unit answers 200 with its rows (PF3). */
 export const listUnitDraftPos = async (actor: RequestUser, query: QueryRecommendationDraftPosDTO): Promise<ResponseRecommendationDraftPoListDTO> => {
-    const unit = await readableUnitOf(actor, query);
-    return readOnly((tx) => loadDraftPos(tx, unit, query.page, query.take));
+    const unit = readableUnitOf(actor, query);
+    return readOnly(async (tx) => {
+        await assertProjectionExists(tx, unit);
+        return loadDraftPos(tx, unit, query.page, query.take);
+    });
 };
 
 /**
@@ -134,9 +157,12 @@ export const listUnitDraftPos = async (actor: RequestUser, query: QueryRecommend
  * that the unit holds now come from the snapshot of be-basis; they place the change rows that carry no unit identity.
  */
 export const getUnitHistory = async (actor: RequestUser, query: QueryRecommendationHistoryDTO): Promise<ResponseRecommendationHistoryListDTO> => {
-    const unit = await readableUnitOf(actor, query);
-    const state = (await computeRecommendationStatesSnapshot(prisma, [unit])).get(unitKeyOf(unit)) as RecommendationUnitState;
-    return readOnly((tx) => loadHistoryPage(tx, unit, state.workOrderIds, query.page, query.take));
+    const unit = readableUnitOf(actor, query);
+    return readOnly(async (tx) => {
+        await assertProjectionExists(tx, unit);
+        const state = (await statesInSnapshot(tx, [unit])).get(unitKeyOf(unit)) as RecommendationUnitState;
+        return loadHistoryPage(tx, unit, state.workOrderIds, query.page, query.take);
+    });
 };
 
 type Cursor = readonly [year: number, month: number, kind: string, key: string];
@@ -148,11 +174,18 @@ const cursorOf = (unit: SignOffUnit): Cursor => [unit.year, unit.month, unit.sco
 
 const encodeCursor = (cursor: Cursor): string => Buffer.from(JSON.stringify(cursor)).toString("base64url");
 
+/**
+ * The keyset position of a cursor. The four elements must name a real unit: a year of 2000 to 2100, a month of 1 to 12, and a
+ * `kind` with a `key` that fits it (the planning group code, a Projection id, or DISCONTINUE). The same unit schema as the
+ * request bodies checks it, so a cursor that decodes to `[2027,13,"UNKNOWN","bad"]` answers 400 and never reaches the database
+ * as a position (H03, C2-R1-F8).
+ */
 const decodeCursor = (value: string): Cursor => {
     try {
         const parsed: unknown = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
         if (Array.isArray(parsed) && parsed.length === 4 && typeof parsed[0] === "number" && typeof parsed[1] === "number"
-            && typeof parsed[2] === "string" && typeof parsed[3] === "string") {
+            && typeof parsed[2] === "string" && typeof parsed[3] === "string"
+            && RecommendationUnitSchema.safeParse({ kind: parsed[2], key: parsed[3], month: parsed[1], year: parsed[0] }).success) {
             return [parsed[0], parsed[1], parsed[2], parsed[3]];
         }
     } catch {
@@ -196,16 +229,20 @@ const tabOf = (read: UnitRead): Tab => {
  * page (AC43, S2-R3-F8). `counts` cover every tab over all pages (AC43c).
  */
 export const listUnits = async (query: QueryRecommendationUnitsDTO): Promise<ResponseRecommendationUnitsDTO> => {
-    const units = (await enumerateUnits(prisma, query.months)).sort((left, right) => compareCursor(cursorOf(left), cursorOf(right)));
-    const states = await computeRecommendationStatesSnapshot(prisma, units);
-    const reads = await readOnly((tx) => loadUnitReads(tx, units, states));
-    const ordered = units.map((unit) => reads.get(unitKeyOf(unit)) as UnitRead);
+    // C2-R1-F8: a cursor that names no unit answers 400 before any database read.
+    const after = query.cursor ? decodeCursor(query.cursor) : null;
+    // C2-R1-F1, F9: the units, their states (in batches of 1000), and their reads come from one snapshot.
+    const ordered = await readOnly(async (tx) => {
+        const units = (await enumerateUnits(tx, query.months)).sort((left, right) => compareCursor(cursorOf(left), cursorOf(right)));
+        const states = await statesInSnapshot(tx, units);
+        const reads = await loadUnitReads(tx, units, states);
+        return units.map((unit) => reads.get(unitKeyOf(unit)) as UnitRead);
+    });
 
     const counts = { all: ordered.length, ready: 0, empty: 0, not_ready: 0, done: 0 };
     for (const read of ordered) counts[tabOf(read).toLowerCase() as "ready" | "empty" | "not_ready" | "done"] += 1;
 
     const filtered = query.filter === "ALL" ? ordered : ordered.filter((read) => tabOf(read) === query.filter);
-    const after = query.cursor ? decodeCursor(query.cursor) : null;
     const remaining = after ? filtered.filter((read) => compareCursor(cursorOf(read.unit), after) > 0) : filtered;
     const page = remaining.slice(0, query.limit);
     const last = page[page.length - 1];
@@ -315,10 +352,8 @@ export const submitUnit = async (actor: RequestUser, body: RequestRecommendation
         lock: { units: [unit], supplierCategory: true, actorEmail: actor.email },
         parse: (stored) => StoredSubmitSchema.parse(stored),
         run: async (tx) => {
-            if (unit.scope === "PRODEV") {
-                const projection = await tx.prodevProjection.findUnique({ where: { id: unit.projectionId }, select: { id: true } });
-                if (!projection) throw new NotFoundError("Projection tidak ditemukan");
-            }
+            // C3-R1-F2: the Projection row `FOR SHARE` comes after the unit lock and before the item rows of `lockAndCheckSuppliers`.
+            await lockProjectionRows(tx, [unit]);
             const state = (await computeRecommendationStates(tx, [unit])).get(unitKeyOf(unit)) as RecommendationUnitState;
             if (state.flow === "LEGACY") {
                 throw new ConflictError("Unit ini masih memakai alur lama", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_LEGACY_UNIT);
@@ -465,6 +500,8 @@ export const confirmEmptyUnits = async (actor: RequestUser, body: RequestRecomme
         parse: (stored) => StoredConfirmEmptySchema.parse(stored),
         assertBound: async (tx) => { contents = await loadContentUnderBound(tx, units); },
         run: async (tx) => {
+            // C3-R1-F3: every Projection of the request is locked and checked before the APPROVER rows are written.
+            await lockProjectionRows(tx, units);
             const labels = await loadUnitLabels(tx, units);
             await lockWorkOrderRows(tx, [...(contents?.values() ?? [])].flatMap((content) => content.workOrderIds));
             const states = await computeRecommendationStates(tx, units);

@@ -1,6 +1,9 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID } from "../../setup.js";
 import { computeRecommendationState, lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { saveWorkOrders } from "../../../modules/application/forecast/discontinue/material/material.service.js";
@@ -88,6 +91,38 @@ describe("Discontinue save: allocations (BR16, AC23b, AC52)", () => {
 
         expect(result.skipped.map((entry) => entry.code)).toEqual(["WORK_ORDER_HAS_PURCHASE_ALLOCATIONS"]);
         expect(Number((await orders())[0]?.quantity)).toBe(100);
+    });
+});
+
+describe("C1-R1-F9: the HTTP answers of the allocation guards (T24)", () => {
+    const post = async () => app.request("/api/app/forecast/discontinue/materials/work-orders", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-write"], is_system: false, email: SAVER.email })}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body()),
+    });
+
+    test("a computed target below the allocated quantity answers 422 WORK_ORDER_BELOW_ALLOCATED; the WO and the allocation stay whole", async () => {
+        const { a } = await seed(50);
+        const wo = await createItemDiscontinueOrder(a, 100);
+        await allocate(a.id, wo.id, 100, 40);
+
+        const res = await post();
+
+        expect([res.status, ((await res.json()) as { code?: string }).code]).toEqual([422, "WORK_ORDER_BELOW_ALLOCATED"]);
+        expect((await orders()).map((order) => [order.id, Number(order.quantity), order.version])).toEqual([[wo.id, 100, wo.version]]);
+        expect((await allocationsOf(wo.id)).map((row) => [Number(row.allocated_qty), Number(row.cancelled_qty)])).toEqual([[100, 40]]);
+    });
+
+    test("the Hapus of a WO with an allocation, also fully cancelled, answers 409; the WO and the allocation stay whole", async () => {
+        const { a } = await seed(null);
+        const wo = await createItemDiscontinueOrder(a, 100);
+        await allocate(a.id, wo.id, 100, 100);
+
+        const res = await post();
+
+        expect(res.status).toBe(409);
+        expect((await orders()).map((order) => order.id)).toEqual([wo.id]);
+        expect((await allocationsOf(wo.id)).map((row) => [Number(row.allocated_qty), Number(row.cancelled_qty)])).toEqual([[100, 100]]);
     });
 });
 

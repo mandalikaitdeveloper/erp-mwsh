@@ -1,13 +1,13 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
-import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
-import { BadRequestError, ConflictError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/errors.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { WRITER_GATE } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { assertUnitStage, endStaleEmptyConfirmations, lockUnits } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { changeRowUnitIdentityOf, type ChangeRowUnitIdentity } from "../../forecast/internal/sign-off/recommendation-unit-identity.shared.js";
 import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
+import { assertNotBelowAllocated as assertHeldNotAbove, findHeldAllocationQuantities } from "../../forecast/rm/internal/rm-work-order.shared.js";
 import { PLANNED_COMPONENT_SQL } from "../internal/prodev.component.shared.js";
 import { finishedProjection, lockOpenProjection, lockProjection, staleVersion } from "../internal/prodev.lock.shared.js";
 import {
@@ -54,26 +54,17 @@ const identityByPeriod = (units: readonly SignOffUnit[]): ((period: { month: num
 
 /**
  * BR16, AC23b: a new quantity cannot be below what the WO holds on PO lines, the sum of (allocated − cancelled) in the unit
- * of the item. 422 `WORK_ORDER_BELOW_ALLOCATED`, with the detail on the field `work_order_quantity`. One grouped read.
+ * of the item. 422 `WORK_ORDER_BELOW_ALLOCATED`, with the detail on the field `work_order_quantity`. One grouped read for the
+ * whole batch. The aggregation and the error shape are the ones of the General save (`rm-work-order.shared.ts`): one copy
+ * (AGENTS.md → Coding guidelines 3, C1-R1-F12).
  */
 const assertNotBelowAllocated = async (
     tx: Prisma.TransactionClient,
     changes: ReadonlyArray<{ workOrderId: number; quantity: number }>,
 ): Promise<void> => {
     if (changes.length === 0) return;
-    const rows = await tx.pOWorkOrderAllocation.groupBy({
-        by: ["work_order_id"],
-        where: { work_order_id: { in: changes.map((change) => change.workOrderId) } },
-        _sum: { allocated_qty: true, cancelled_qty: true },
-    });
-    const zero = new Prisma.Decimal(0);
-    const held = new Map(rows.map((row) => [row.work_order_id, (row._sum.allocated_qty ?? zero).minus(row._sum.cancelled_qty ?? zero)]));
-    for (const change of changes) {
-        const heldQuantity = held.get(change.workOrderId);
-        if (!heldQuantity || !heldQuantity.gt(change.quantity)) continue;
-        const message = `Qty tidak boleh di bawah qty yang sudah dialokasikan (${heldQuantity.toString()})`;
-        throw new ValidationError(message, [{ code: "custom", path: ["work_order_quantity"], message }], 422, RECOMMENDATION_APPROVAL_ERROR_CODE.WORK_ORDER_BELOW_ALLOCATED);
-    }
+    const held = await findHeldAllocationQuantities(tx, changes.map((change) => change.workOrderId));
+    for (const change of changes) assertHeldNotAbove(held, change.workOrderId, change.quantity);
 };
 const snapshot = (order: { quantity: Prisma.Decimal; status: string; version: number }) => ({
     quantity: order.quantity.toNumber(), status: order.status, version: order.version,

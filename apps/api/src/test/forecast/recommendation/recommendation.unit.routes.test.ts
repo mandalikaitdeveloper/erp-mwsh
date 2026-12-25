@@ -202,7 +202,8 @@ describe("GET unit: a legacy unit (PF3, BR20, BR27)", () => {
     const { unit } = await ffoUnit(1, [0], "T27L");
     await signLegacyUnit({ ...unit, year: YEAR }, "e".repeat(64), "DIAJUKAN");
 
-    expect(await readUnit(unit)).toMatchObject({ flow: "LEGACY", legacy_finished: true, empty: false });
+    // C2-R1-F4: the WO is 0, so the unit has no WO above 0: `empty` is true and the flow keeps it out of the empty confirmation.
+    expect(await readUnit(unit)).toMatchObject({ flow: "LEGACY", legacy_finished: true, empty: true });
   });
 });
 
@@ -458,5 +459,80 @@ describe("GET unit: the number of statements does not depend on the WOs of the u
     expect(bigTrace.result.status).toBe(200);
     expect((await dataOf<ResponseRecommendationUnitDTO>(bigTrace.result)).totals.work_order_count).toBe(500);
     expect(countByStatement(bigTrace.statements)).toEqual(countByStatement(smallTrace.statements));
+  });
+});
+
+describe("C2-R1-F1: one response reads one snapshot", () => {
+  const readOnlyStarts = (statements: readonly string[]) => statements.filter((text) => /SET TRANSACTION READ ONLY/i.test(text)).length;
+
+  test("GET unit runs the stage read and the facts read in ONE read-only transaction", async () => {
+    const { unit } = await ffoUnit(10, [5], "T34S");
+    await setRecommendationStage(unit, "WAITING_APPROVAL");
+
+    const trace = await traceStatements(() => get(unitUrl(unit), token));
+
+    expect(trace.result.status).toBe(200);
+    expect(readOnlyStarts(trace.statements)).toBe(1);
+  });
+
+  test("GET unit of a Projection: the existence read of the Projection runs inside the read-only transaction, after its start", async () => {
+    const rm = await createRmItem("T34SP");
+    const seeded = await seedProjection("T34 snapshot projection", [{ key: "T34SPM", bom: [{ component: rm, quantity: 1 }] }]);
+    const unit: SignOffUnit = { scope: "PRODEV", projectionId: seeded.projection.id, month: 6, year: 2031 };
+
+    const trace = await traceStatements(() => get(unitUrl(unit), token));
+
+    expect(trace.result.status).toBe(200);
+    const start = trace.statements.findIndex((text) => /SET TRANSACTION READ ONLY/i.test(text));
+    const existence = trace.statements.findIndex((text) => /prodev_projections/i.test(text) && /SELECT/i.test(text));
+    expect(readOnlyStarts(trace.statements)).toBe(1);
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(existence).toBeGreaterThan(start);
+  });
+});
+
+describe("C2-R1-F3: the PO blockers read the allocations of every approval cycle (BR15, BR24)", () => {
+  test("a PO of the first approval with quantity open still blocks after a second approval made a new Draft PO: PO_OPEN_QTY lists the first PO, DRAFT_PO_CREATED lists both", async () => {
+    const { unit, items, orders } = await ffoUnit(11, [10, 5], "T34P");
+    const firstSupplier = await createSupplier("t34p1", "LOCAL");
+    const first = await createPoLine({ key: "t34p1", supplierId: firstSupplier.id, currency: "IDR", itemId: items[0]!.id, allocations: [{ workOrderId: orders[0]!.id, qty: 10 }] });
+    const cycle1 = await setRecommendationStage(unit, "APPROVED");
+    await prisma.pOWorkOrderAllocation.updateMany({ where: { po_item_id: first.item.id }, data: { recommendation_sign_off_id: cycle1.approver!.id, work_order_priority: "NON_PRIORITY" } });
+    await prisma.purchaseOrder.update({ where: { id: first.po.id }, data: { status: "ORDERED", po_number: "PO-T34-0001" } });
+    const secondSupplier = await createSupplier("t34p2", "LOCAL");
+    const second = await createPoLine({ key: "t34p2", supplierId: secondSupplier.id, currency: "IDR", itemId: items[1]!.id, allocations: [{ workOrderId: orders[1]!.id, qty: 5 }] });
+    const cycle2 = await setRecommendationStage(unit, "APPROVED");
+    await prisma.pOWorkOrderAllocation.updateMany({ where: { po_item_id: second.item.id }, data: { recommendation_sign_off_id: cycle2.approver!.id, work_order_priority: "NON_PRIORITY" } });
+
+    const read = await readUnit(unit);
+
+    expect(blockerOf(read, "PO_OPEN_QTY")?.pos?.map((po) => po.po_slug)).toEqual([first.po.slug]);
+    expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos?.map((po) => po.po_slug).sort()).toEqual([first.po.slug, second.po.slug].sort());
+  });
+
+  test("a second approval without a new PO still shows the PO of the first approval", async () => {
+    const { unit, items, orders } = await ffoUnit(12, [10], "T34Q");
+    const supplier = await createSupplier("t34q1", "LOCAL");
+    const first = await createPoLine({ key: "t34q1", supplierId: supplier.id, currency: "IDR", itemId: items[0]!.id, allocations: [{ workOrderId: orders[0]!.id, qty: 10 }] });
+    const cycle1 = await setRecommendationStage(unit, "APPROVED");
+    await prisma.pOWorkOrderAllocation.updateMany({ where: { po_item_id: first.item.id }, data: { recommendation_sign_off_id: cycle1.approver!.id, work_order_priority: "NON_PRIORITY" } });
+    await setRecommendationStage(unit, "APPROVED");
+
+    const read = await readUnit(unit);
+
+    expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos?.map((po) => po.po_slug)).toEqual([first.po.slug]);
+  });
+});
+
+describe("C2-R1-F4: a legacy unit without a WO is empty but finishes in the old flow (BR14, AC43c, AC61)", () => {
+  test("the panel answers flow LEGACY, empty true, and a legacy blocker (never the empty confirmation)", async () => {
+    const unit = ffo(10);
+    await signLegacyUnit(unit, "9".repeat(64), "DIAJUKAN");
+
+    const read = await readUnit(unit);
+
+    expect(read).toMatchObject({ flow: "LEGACY", empty: true });
+    expect(causesOf(read)).toEqual(["LEGACY_FINISHED"]);
+    expect(causesOf(read)).not.toContain("EMPTY_CONFIRMATION_REQUIRED");
   });
 });

@@ -734,10 +734,6 @@ export const updateItemWithOutcome = async (
         const { row, saved } = await prisma.$transaction(async (tx) => {
             // F2 N3: the graph lock is the first statement of a save with a recipe (flow.md → Lock order).
             if (recipe) await takeDomainLock(tx, PRODUCTION_RECIPE_GRAPH);
-            // S8 BR12: a group change fences its groups first, as the group save of Settings does (group before item rows).
-            const groupChange: PreparedForecastChange | undefined = input.type === "FG" && input.data.forecast_change
-                ? await prepareForecastChange(tx, input.data.forecast_change, actorEmail)
-                : undefined;
             const suppliersInput = data.suppliers;
             // Recommendation approval BR3, A14 (flow.md → Planning group move, steps 1 and 2): a save that moves the item to
             // another planning group takes the EXCLUSIVE locks of the units of every month before the supplier and item rows.
@@ -749,6 +745,12 @@ export const updateItemWithOutcome = async (
                 : suppliersInput.length > 0
                     ? await resolveItemSuppliers(tx, suppliersInput)
                     : { rows: new Map(), createdSupplierIds: new Set(), incomingFragranceIds: [] };
+            // S8 BR12: a group change fences its groups before the item rows, as the group save of Settings does. C1-R1-F7: after
+            // the unit locks and the supplier rows, the order of the item import (units, suppliers, forecast groups, items), so
+            // the two writers never wait for each other's group row and unit lock.
+            const groupChange: PreparedForecastChange | undefined = input.type === "FG" && input.data.forecast_change
+                ? await prepareForecastChange(tx, input.data.forecast_change, actorEmail)
+                : undefined;
             // Step 2: lock the item row, then check live, the path type, and the version.
             const { locked, rows } = await lockEditRows(tx, id, recipe);
             if (!locked || locked.type !== input.type || locked.deleted_at !== null) throw itemNotFound();

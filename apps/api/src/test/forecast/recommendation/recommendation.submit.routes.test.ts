@@ -579,6 +579,35 @@ describe("released: the submit", () => {
   });
 });
 
+describe("C3-R1-F2: a Prodev submit locks the Projection row before the item rows (D14)", () => {
+  useApprovalRelease();
+
+  test("a Projection edit that holds the Projection row `FOR UPDATE` makes the submit wait before it locks the item and supplier rows; after the release the submit answers 201", async () => {
+    const rm = await createRmItem("T34SB");
+    const seeded = await seedProjection("T34 submit projection", [{ key: "T34SBM", bom: [{ component: rm, quantity: 1 }] }]);
+    await createProdevWorkOrder({ itemId: rm.id, projectionId: seeded.projection.id, quantity: 4, month: 6, year: 2031 });
+    const unit: SignOffUnit = { scope: "PRODEV", projectionId: seeded.projection.id, month: 6, year: 2031 };
+    const supplier = await prisma.supplier.create({ data: { code: "WOSG-T34SB", name: "WOSG T34 submit", slug: "wosg-t34-submit", is_fragrance: false, source: "LOCAL" }, select: { id: true } });
+    await prisma.itemSupplier.create({ data: { item_id: rm.id, supplier_id: supplier.id, unit_price: 1, currency: "IDR", is_preferred: true } });
+    const body = await bodyOf(unit);
+    const hold = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM prodev_projections WHERE id = ${seeded.projection.id} FOR UPDATE`; });
+    try {
+      const waiting = post(body, submitToken);
+      await waitForLockWaiters(1);
+
+      expect(await prisma.$queryRaw<Array<{ id: string }>>`SELECT id FROM items WHERE id = ${rm.id} FOR UPDATE NOWAIT`).toHaveLength(1);
+      expect(await prisma.$queryRaw<Array<{ id: number }>>`SELECT id FROM suppliers WHERE id = ${supplier.id} FOR UPDATE NOWAIT`).toHaveLength(1);
+      await hold.release();
+
+      expect((await waiting).status).toBe(201);
+      expect(await makerRowsOf(unit)).toHaveLength(1);
+    } finally {
+      await hold.release();
+      await prisma.itemSupplier.deleteMany({ where: { item_id: rm.id } });
+    }
+  });
+});
+
 describe("before the backfill (N9)", () => {
   test("503 RECOMMENDATION_NOT_RELEASED while approval_released_at is not stored; nothing is written", async () => {
     const unit = unitOf("FFO", 1);

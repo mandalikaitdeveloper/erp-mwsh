@@ -281,6 +281,25 @@ describe("released: the reject", () => {
     expect(await logsContaining(makerId)).toHaveLength(1);
   });
 
+  test("C3-R1-F6, N10 parallel: two identical requests that wait on the unit lock end the MAKER row once, store one result, and write one log row; one answers replayed true", async () => {
+    const unit = unitOf("FFO", 8);
+    const { makerId } = await waitingUnit(unit);
+    const body = await bodyOf([{ unit, makerId }]);
+    const hold = await holdLock((tx) => lockUnits(tx, [unit], "EXCLUSIVE"));
+    const first = post(body, approveToken);
+    const second = post(body, approveToken);
+    await waitForLockWaiters(2);
+    await hold.release();
+
+    const results = await Promise.all([first, second]);
+
+    expect(results.map((res) => res.status)).toEqual([200, 200]);
+    expect((await Promise.all(results.map(parseResult))).map((data) => data.replayed).sort()).toEqual([false, true]);
+    expect(await shapeOf(unit)).toEqual([["MAKER", "REJECTED", true]]);
+    expect(await actionRowsOf(body.idempotency_key)).toHaveLength(1);
+    expect(await logsContaining(makerId)).toHaveLength(1);
+  });
+
   test("AB13, N10: the same key with another reason answers 409 IDEMPOTENCY_CONFLICT and changes nothing; the same key of another actor does not replay and runs on its own state", async () => {
     const unit = unitOf("FFO", 7);
     const { makerId } = await waitingUnit(unit);

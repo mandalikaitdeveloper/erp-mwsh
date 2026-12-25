@@ -133,17 +133,22 @@ const loadSignatureUrls = async (db: Prisma.TransactionClient, rows: readonly Re
 };
 
 /**
- * The POs that hold an allocation of each APPROVER row and are not CANCELLED, keyed by the APPROVER row id (BR22). `open_qty`
- * is the open quantity of the PO lines in the unit of the PO line, from the shared coverage reader (flow.md → Revise).
+ * The POs that hold an allocation of any WO of each unit and are not CANCELLED, keyed by the unit key (BR15, BR22, BR24;
+ * C2-R1-F3). The allocations of every approval cycle count: a PO of the first cycle that still has open quantity after a second
+ * approval blocks the revise, and a second approval without a new PO still shows the old one. The caller passes the WO ids of
+ * the units from the same snapshot. `open_qty` is the open quantity of the PO lines in the unit of the PO line, from the
+ * shared coverage reader (flow.md → Revise).
  */
-const loadUnitPos = async (db: Prisma.TransactionClient, approverIds: readonly string[]): Promise<Map<string, UnitPo[]>> => {
-    const pos = new Map<string, UnitPo[]>();
-    for (const part of chunked(approverIds)) {
-        const rows = await db.$queryRaw<Array<{ sign_off_id: string; po_slug: string; po_number: string | null; supplier_name: string; status: PurchaseOrderStatus; open_qty: string }>>(Prisma.sql`
+const loadUnitPos = async (db: Prisma.TransactionClient, workOrderIdsByUnit: ReadonlyMap<string, readonly number[]>): Promise<Map<string, UnitPo[]>> => {
+    type Link = { work_order_id: number; po_item_id: string; po_slug: string; po_number: string | null; supplier_name: string; status: PurchaseOrderStatus; open_qty: string };
+    const unitOfWorkOrder = new Map([...workOrderIdsByUnit].flatMap(([key, ids]) => ids.map((id) => [id, key] as const)));
+    const linksOfUnit = new Map<string, Map<string, Link>>();
+    for (const part of chunked([...unitOfWorkOrder.keys()])) {
+        const rows = await db.$queryRaw<Link[]>(Prisma.sql`
             WITH links AS (
-                SELECT DISTINCT a.recommendation_sign_off_id, a.po_item_id
+                SELECT DISTINCT a.work_order_id, a.po_item_id
                 FROM po_work_order_allocations a
-                WHERE a.recommendation_sign_off_id = ANY(${part}::text[])
+                WHERE a.work_order_id = ANY(${part}::int[])
             ),
             items AS (
                 SELECT poi.id, poi.ordered_qty, poi.cancelled_qty
@@ -151,21 +156,31 @@ const loadUnitPos = async (db: Prisma.TransactionClient, approverIds: readonly s
                 WHERE poi.id IN (SELECT po_item_id FROM links)
             ),
             ${supplierCoverageCtes(Prisma.sql`items`)}
-            SELECT links.recommendation_sign_off_id AS sign_off_id, po.slug AS po_slug, po.po_number, s.name AS supplier_name,
-                   po.status::text AS status, SUM(coverage.open_qty)::text AS open_qty
+            SELECT links.work_order_id, links.po_item_id, po.slug AS po_slug, po.po_number, s.name AS supplier_name,
+                   po.status::text AS status, coverage.open_qty::text AS open_qty
             FROM links
             JOIN purchase_order_items poi ON poi.id = links.po_item_id
             JOIN purchase_orders po ON po.id = poi.po_id
             JOIN suppliers s ON s.id = po.supplier_id
             JOIN supplier_coverage coverage ON coverage.po_item_id = poi.id
             WHERE po.status <> 'CANCELLED'
-            GROUP BY links.recommendation_sign_off_id, po.slug, po.po_number, s.name, po.status
         `);
         for (const row of rows) {
-            const list = pos.get(row.sign_off_id) ?? [];
-            list.push({ po_slug: row.po_slug, po_number: row.po_number, supplier_name: row.supplier_name, status: row.status, open_qty: Number(row.open_qty) });
-            pos.set(row.sign_off_id, list);
+            const key = unitOfWorkOrder.get(row.work_order_id) as string;
+            const lines = linksOfUnit.get(key) ?? new Map<string, Link>();
+            lines.set(row.po_item_id, row);
+            linksOfUnit.set(key, lines);
         }
+    }
+    const pos = new Map<string, UnitPo[]>();
+    for (const [key, lines] of linksOfUnit) {
+        const byPo = new Map<string, UnitPo>();
+        for (const line of lines.values()) {
+            const known = byPo.get(line.po_slug);
+            if (known) known.open_qty += Number(line.open_qty);
+            else byPo.set(line.po_slug, { po_slug: line.po_slug, po_number: line.po_number, supplier_name: line.supplier_name, status: line.status, open_qty: Number(line.open_qty) });
+        }
+        pos.set(key, [...byPo.values()]);
     }
     return pos;
 };
@@ -208,12 +223,15 @@ export const enumerateUnits = async (
         { scope: "DISCONTINUE", month, year },
         ...RmPlanningGroupSchema.options.map((group): SignOffUnit => ({ scope: "RM_GROUP", group, month, year })),
     ]);
+    // C2-R1-F5 (BR1, C10): only a Projection that is OPEN shows in the Sheet, whatever rows it still holds. A FINISHED Projection
+    // keeps its WOs, sign-off rows, and legacy rows, and none of them brings it back.
     const withRows = await db.$queryRaw<Array<{ id: string; month: number; year: number }>>(Prisma.sql`
         SELECT DISTINCT u.prodev_projection_id AS id, u.month, u.year FROM (
             SELECT prodev_projection_id, month, year FROM rm_work_orders WHERE source = 'PRODEV' AND item_id IS NOT NULL AND prodev_projection_id IS NOT NULL
             UNION ALL SELECT prodev_projection_id, month, year FROM recommendation_sign_offs WHERE scope = 'PRODEV'
             UNION ALL SELECT prodev_projection_id, month, year FROM recommendation_legacy_units WHERE scope = 'PRODEV'
         ) u
+        JOIN prodev_projections pp ON pp.id = u.prodev_projection_id AND pp.status = 'OPEN'
         JOIN unnest(${months.map((entry) => entry.month)}::int[], ${months.map((entry) => entry.year)}::int[]) AS p(month, year)
           ON u.month = p.month AND u.year = p.year
     `);
@@ -258,14 +276,16 @@ export const loadUnitReads = async (
     const itemIds = [...new Set(checked.flatMap((unit) => ordersOf(unit).filter((fact) => fact.positive).map((fact) => fact.item_id)))];
     const itemFacts = await loadItemFacts(db, itemIds);
     const waiting = checked.filter((unit) => stateOf(unit).approvalStage === "WAITING_APPROVAL");
-    const finalized = await loadFinalizedPeriods(db, [...new Map(waiting.flatMap((unit) => ordersOf(unit).filter((fact) => fact.positive))
+    // C2-R1-F6 (BR8, BR24): the period check covers the period of EVERY WO of the unit, whatever its quantity (flow.md → Classify
+    // step); the supplier and rate checks above keep the quantity above 0.
+    const finalized = await loadFinalizedPeriods(db, [...new Map(waiting.flatMap((unit) => ordersOf(unit))
         .map((fact) => [workOrderPeriodKey(fact.item_id, fact.month, fact.year), { itemId: fact.item_id, month: fact.month, year: fact.year }] as const)).values()]);
     const waitingItems = new Set(waiting.flatMap((unit) => ordersOf(unit).filter((fact) => fact.positive).map((fact) => fact.item_id)));
     const needsRate = [...waitingItems].some((itemId) => itemFacts.get(itemId)?.nonIdr);
     const hasRate = needsRate ? (await findApprovalRateSnapshot(db)) !== null : true;
 
     const approved = units.filter((unit) => stateOf(unit).flow === "RECOMMENDATION" && stateOf(unit).approvalStage === "APPROVED");
-    const posByApprover = await loadUnitPos(db, approved.flatMap((unit) => { const approver = stateOf(unit).approver; return approver ? [approver.id] : []; }));
+    const posByUnit = await loadUnitPos(db, new Map(approved.map((unit) => [unitKeyOf(unit), stateOf(unit).workOrderIds] as const)));
     const rejectNotes = await loadRejectNotes(db, units.flatMap((unit) => {
         const state = stateOf(unit);
         return state.flow === "RECOMMENDATION" && state.approvalStage === "REVISION_REQUIRED" && state.latest ? [state.latest.id] : [];
@@ -279,7 +299,9 @@ export const loadUnitReads = async (
         const state = stateOf(unit);
         const own = ordersOf(unit);
         const legacy = state.flow === "LEGACY";
-        const empty = !legacy && !state.hasPositiveWorkOrder;
+        // C2-R1-F4 (BR14, AC43c, AC61): `empty` is the content of the unit only. The flow and the stage decide whether the EMPTY tab
+        // and the confirm action apply: a legacy unit without a WO is empty and still finishes in the old flow.
+        const empty = !state.hasPositiveWorkOrder;
         const rowOf = (fact: WorkOrderFact, cause: RecommendationItemRowDTO["cause"]): RecommendationItemRowDTO => {
             const item = itemFacts.get(fact.item_id);
             return { item_id: fact.item_id, sku: item?.sku ?? "", name: item?.name ?? "", cause };
@@ -293,8 +315,8 @@ export const loadUnitReads = async (
             ? positive.filter((fact) => itemFacts.get(fact.item_id)?.nonIdr).map((fact) => rowOf(fact, "RATE_MISSING"))
             : [];
         const periodFinalized = state.flow === "RECOMMENDATION" && state.approvalStage === "WAITING_APPROVAL"
-            && positive.some((fact) => finalized.has(workOrderPeriodKey(fact.item_id, fact.month, fact.year)));
-        const pos = state.approver && state.flow === "RECOMMENDATION" && state.approvalStage === "APPROVED" ? posByApprover.get(state.approver.id) ?? [] : [];
+            && own.some((fact) => finalized.has(workOrderPeriodKey(fact.item_id, fact.month, fact.year)));
+        const pos = state.approver && state.flow === "RECOMMENDATION" && state.approvalStage === "APPROVED" ? posByUnit.get(key) ?? [] : [];
         const legacyFinished = legacy ? flows.get(key)?.finished ?? false : null;
         const facts = {
             flow: state.flow, stage: state.approvalStage, empty,

@@ -49,30 +49,31 @@ type PoHeaderRow = { id: string; slug: string; po_number: string | null; status:
 const wireQuantity = (value: Prisma.Decimal): number => Number(value.toFixed(2)) + 0;
 
 /**
- * The POs that block a revise (BR15): a PO that is not CANCELLED and has open quantity on a linked line. The open quantity is
- * the `open_qty` of the coverage reader, in the unit of the PO line, summed over the linked lines of one PO. It reads after
- * the PO locks, so a receipt or a cancel that committed while the revise waited counts. Sorted by PO slug.
+ * The PO lines that block a revise (BR15): a line of a PO that is not CANCELLED and has open quantity. The refusal lists each
+ * PO line with its own `open_qty` in the unit of that line (flow.md → Revise and the open quantity check; C3-R1-F4). Two
+ * lines of one PO in different units (10 kg and 3 PCS) are two entries, never a sum of 13. It reads after the PO locks, so a
+ * receipt or a cancel that committed while the revise waited counts. Sorted by PO slug, then by line id.
  */
 export const loadBlockingPos = async (tx: Prisma.TransactionClient, lines: readonly LinkedLine[]): Promise<RecommendationBlockingPoDTO[]> => {
     if (lines.length === 0) return [];
     const coverage = await loadSupplierCoverageForItems(tx, [...new Set(lines.map((line) => line.po_item_id))]);
-    const openByPo = new Map<string, Prisma.Decimal>();
-    for (const row of coverage) {
-        if (row.open_qty.greaterThan(0)) openByPo.set(row.po_id, (openByPo.get(row.po_id) ?? new Prisma.Decimal(0)).plus(row.open_qty));
-    }
-    if (openByPo.size === 0) return [];
+    const openLines = coverage.filter((row) => row.open_qty.greaterThan(0));
+    if (openLines.length === 0) return [];
     const headers = await tx.$queryRaw<PoHeaderRow[]>(Prisma.sql`
         SELECT po.id, po.slug, po.po_number, po.status, supplier.name AS supplier_name
         FROM "purchase_orders" po JOIN "suppliers" supplier ON supplier.id = po.supplier_id
-        WHERE po.id = ANY(${[...openByPo.keys()]}::text[]) AND po.status <> 'CANCELLED'
-        ORDER BY po.slug`);
-    return headers.map((header) => ({
-        po_slug: header.slug,
-        po_number: header.po_number,
-        supplier_name: header.supplier_name,
-        status: header.status,
-        open_qty: wireQuantity(openByPo.get(header.id) as Prisma.Decimal),
-    }));
+        WHERE po.id = ANY(${[...new Set(openLines.map((row) => row.po_id))]}::text[]) AND po.status <> 'CANCELLED'`);
+    const headerById = new Map(headers.map((header) => [header.id, header]));
+    return openLines
+        .flatMap((row) => { const header = headerById.get(row.po_id); return header ? [{ header, line: row }] : []; })
+        .sort((left, right) => left.header.slug.localeCompare(right.header.slug) || left.line.po_item_id.localeCompare(right.line.po_item_id))
+        .map(({ header, line }) => ({
+            po_slug: header.slug,
+            po_number: header.po_number,
+            supplier_name: header.supplier_name,
+            status: header.status,
+            open_qty: wireQuantity(line.open_qty),
+        }));
 };
 
 type LockedOrderRow = { id: number; item_id: string; item_type: ItemType; month: number; year: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; version: number };

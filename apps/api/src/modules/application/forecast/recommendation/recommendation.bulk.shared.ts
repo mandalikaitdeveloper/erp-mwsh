@@ -81,6 +81,22 @@ export const lockWorkOrderRows = async (tx: Prisma.TransactionClient, workOrderI
 };
 
 /**
+ * The Projection rows of the Prodev units, `FOR SHARE` in ascending id, one statement per 1000 ids (C3-R1-F2, F3; flow.md →
+ * Lock order: after the unit locks (2), before the item rows (5)). A sign-off row of a Prodev unit points at its Projection, so a
+ * writer that holds the Projection row `FOR UPDATE` (the Projection edit, which locks the items next) must not wait for a writer
+ * that holds item rows and waits on the foreign key of the new row. A Projection that does not exist, or that a delete removed
+ * before this lock, answers 404 NOT_FOUND here and never reaches the insert as a 500 (api.md → Request errors).
+ */
+export const lockProjectionRows = async (tx: Prisma.TransactionClient, units: readonly SignOffUnit[]): Promise<void> => {
+    const ids = [...new Set(units.flatMap((unit) => (unit.scope === "PRODEV" ? [unit.projectionId] : [])))].sort();
+    let locked = 0;
+    for (const part of chunked(ids)) {
+        locked += (await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`SELECT id FROM "prodev_projections" WHERE id = ANY(${part}::text[]) ORDER BY id FOR SHARE`)).length;
+    }
+    if (locked !== ids.length) throw new NotFoundError("Projection tidak ditemukan");
+};
+
+/**
  * The label of each unit, keyed by `unitKeyOf`. It reads the Projection names in one pass, so a Projection that does not exist
  * answers 404 here (S01: the request names a unit that the server cannot find).
  */

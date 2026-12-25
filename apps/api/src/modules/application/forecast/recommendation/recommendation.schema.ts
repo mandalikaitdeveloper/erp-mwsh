@@ -3,6 +3,7 @@ export {
     QueryRecommendationHistorySchema,
     QueryRecommendationUnitSchema,
     QueryRecommendationUnitsSchema,
+    RecommendationUnitSchema,
     RequestRecommendationConfirmEmptySchema,
     RequestRecommendationRejectSchema,
     RequestRecommendationReviseSchema,

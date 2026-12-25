@@ -1,6 +1,9 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
+import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { encryptAccess } from "../../../lib/paseto.js";
+import { TEST_STAFF_ID } from "../../setup.js";
 import { computeRecommendationState, lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { setCorrections } from "../../../modules/application/prodev/recommendation/recommendation.service.js";
@@ -80,6 +83,24 @@ describe("Prodev upsert and discard: allocations (BR16)", () => {
 
         await expect(discard(projection.id, discardBody(wo), ACTOR)).rejects.toMatchObject({ statusCode: 409 });
 
+        expect(await current(wo.id)).not.toBeNull();
+        expect((await allocationsOf(wo.id)).map((row) => [Number(row.allocated_qty), Number(row.cancelled_qty)])).toEqual([[100, 100]]);
+    });
+});
+
+describe("C1-R1-F9: the HTTP answer of the discard guard (T24)", () => {
+    test("DELETE work-orders of a WO with a fully cancelled allocation answers 409; the WO and the allocation stay whole", async () => {
+        const { item, projection, wo } = await seed(100);
+        await allocate(item.id, wo.id, 100, 100);
+        const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["prodev:manage"], is_system: false, email: ACTOR });
+
+        const res = await app.request(`/api/app/prodev/projections/${projection.id}/work-orders`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify(discardBody(wo)),
+        });
+
+        expect(res.status).toBe(409);
         expect(await current(wo.id)).not.toBeNull();
         expect((await allocationsOf(wo.id)).map((row) => [Number(row.allocated_qty), Number(row.cancelled_qty)])).toEqual([[100, 100]]);
     });

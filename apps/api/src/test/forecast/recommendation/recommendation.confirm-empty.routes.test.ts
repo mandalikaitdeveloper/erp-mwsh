@@ -289,6 +289,41 @@ describe("released: the confirm empty", () => {
     expect(await logsContaining(`FFO 7/${YEAR}`)).toHaveLength(1);
   });
 
+  test("C3-R1-F6, N10 parallel: two identical requests that wait on the unit lock give one APPROVER row, one stored result, and one log row; one answers replayed true", async () => {
+    const unit = unitOf("FFO", 8);
+    const body = await bodyOf([{ unit }]);
+    const hold = await holdLock((tx) => lockUnits(tx, [unit], "EXCLUSIVE"));
+    const first = post(body, approveToken);
+    const second = post(body, approveToken);
+    await waitForLockWaiters(2);
+    await hold.release();
+
+    const results = await Promise.all([first, second]);
+
+    expect(results.map((res) => res.status)).toEqual([200, 200]);
+    expect((await Promise.all(results.map(parseResult))).map((data) => data.replayed).sort()).toEqual([false, true]);
+    expect(await rowsOf(unit)).toHaveLength(1);
+    expect(await actionRowsOf(body.idempotency_key)).toHaveLength(1);
+    expect(await logsContaining(`FFO 8/${YEAR}`)).toHaveLength(1);
+  });
+
+  test("C3-R1-F3: a Projection that a delete removes while the confirmation waits answers 404 (not a 500 from the foreign key) and writes no APPROVER row and no stored request", async () => {
+    const rm = await createRmItem("T34CE");
+    const seeded = await seedProjection("T34 confirm projection", [{ key: "T34CEM", bom: [{ component: rm, quantity: 1 }] }]);
+    const unit: SignOffUnit = { scope: "PRODEV", projectionId: seeded.projection.id, month: 6, year: 2031 };
+    const body = await bodyOf([{ unit }]);
+    const hold = await holdLock(async (tx) => { await tx.prodevProjection.delete({ where: { id: seeded.projection.id } }); });
+    const waiting = post(body, approveToken);
+    await waitForLockWaiters(1);
+    await hold.release();
+
+    const res = await waiting;
+
+    expect(res.status).toBe(404);
+    expect(await rowsOf(unit)).toEqual([]);
+    expect(await actionRowsOf(body.idempotency_key)).toEqual([]);
+  });
+
   test("AB13, N10: the same key with another payload answers 409 IDEMPOTENCY_CONFLICT and changes nothing; the same key of another actor does not replay and runs on its own state", async () => {
     const unit = unitOf("FFO", 8);
     const other = unitOf("FP_LOCAL", 8);

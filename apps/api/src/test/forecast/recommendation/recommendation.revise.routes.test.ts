@@ -4,6 +4,9 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { ResponseRecommendationReviseSchema, type ResponseRecommendationReviseDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
+import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { SUPPLIER_PREFIX } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs } from "../sign-off/sign-off.route-helpers.js";
@@ -179,6 +182,29 @@ describe("released: the revise", () => {
     await unchanged(unit, seeded.map((entry) => entry.order.id), body.idempotency_key);
   });
 
+  test("C3-R1-F4: one PO with two open lines (10 and 3) lists one entry per line with its own open quantity, never a sum of 13", async () => {
+    const unit = unitOf("FFO", 10);
+    const { approver, seeded, poLines } = await approvedUnit(unit, { quantities: [10, 3], lines: [{ wo: 0, quantity: 10, settled: false }] });
+    const second = seeded[1]!;
+    const secondItem = await prisma.item.findUniqueOrThrow({ where: { id: second.item.id }, select: { unit_id: true } });
+    const line = await prisma.purchaseOrderItem.create({
+      data: {
+        slug: `${SUPPLIER_PREFIX}line-t34f4b`, po_id: poLines[0]!.po.id, item_id: second.item.id, item_type: "RM", unit_id: secondItem.unit_id,
+        item_unit_ratio_n: 1, item_unit_ratio_d: 1, rm_name_snapshot: "T34 second line", ordered_qty: 3, unit_price: 10,
+      },
+    });
+    await prisma.pOWorkOrderAllocation.create({
+      data: { work_order_id: second.order.id, po_item_id: line.id, allocated_qty: 3, created_by: "t34.fixture@wosg.test", recommendation_sign_off_id: approver.id, work_order_priority: "NON_PRIORITY" },
+    });
+
+    const res = await postRevise(reviseBody(unit, approver.id), submitToken);
+
+    const error = (await res.json()) as { code: string; details: { blocking_pos: Array<{ po_slug: string; open_qty: number }> } };
+    expect([res.status, error.code]).toEqual([409, "RECOMMENDATION_HAS_OPEN_PO"]);
+    expect(error.details.blocking_pos.map((po) => po.po_slug)).toEqual([poLines[0]!.po.slug, poLines[0]!.po.slug]);
+    expect(error.details.blocking_pos.map((po) => po.open_qty).sort((left, right) => left - right)).toEqual([3, 10]);
+  });
+
   test("BR15: every linked PO with open quantity is listed, a settled PO is not listed, and a CANCELLED PO never blocks", async () => {
     const unit = unitOf("FFO", 1);
     const { approver, seeded, poLines } = await approvedUnit(unit, {
@@ -305,6 +331,25 @@ describe("released: the revise", () => {
 
     expect([res.status, ((await res.json()) as { message: string }).message]).toEqual([404, "Projection tidak ditemukan"]);
     expect(await actionRowsOf(body.idempotency_key)).toEqual([]);
+  });
+
+  test("C3-R1-F6, N10 parallel: two identical requests that wait on the unit lock revise once: one RESET row, one stored result, one log row; one answers replayed true", async () => {
+    const unit = unitOf("FFO", 9);
+    const { approver, seeded } = await approvedUnit(unit);
+    const body = reviseBody(unit, approver.id);
+    const hold = await holdLock((tx) => lockUnits(tx, [unit], "EXCLUSIVE"));
+    const first = postRevise(body, submitToken);
+    const second = postRevise(body, submitToken);
+    await waitForLockWaiters(2);
+    await hold.release();
+
+    const results = await Promise.all([first, second]);
+
+    expect(results.map((res) => res.status)).toEqual([200, 200]);
+    expect((await Promise.all(results.map(parseResult))).map((data) => data.replayed).sort()).toEqual([false, true]);
+    expect(await resetRowsOf([seeded[0]!.order.id])).toHaveLength(1);
+    expect(await actionRowsOf(body.idempotency_key)).toHaveLength(1);
+    expect(await logsContaining(`Revise Recommendation unit RM_GROUP FFO 9/2068: sign-off ${approver.id}`)).toHaveLength(1);
   });
 
   test("N10: the same request sent again answers 200 with the stored first result and replayed true; no second change, no second action request, no second log row", async () => {

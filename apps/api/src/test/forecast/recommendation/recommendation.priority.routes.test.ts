@@ -8,6 +8,7 @@ import type { SignOffUnit } from "../../../modules/application/forecast/internal
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
+import { saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { createRmItem } from "../../prodev/prodev.fixtures.js";
 import { createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs } from "../sign-off/sign-off.route-helpers.js";
@@ -106,6 +107,18 @@ describe("released: the Priority write", () => {
 
     expect([first.status, second.status]).toEqual([200, 200]);
     expect(await orderOf(order.id)).toMatchObject({ priority: "NON_PRIORITY", version: order.version + 2 });
+  });
+
+  test("C2-R1-F11, AC2: a WO that the normal save creates in the next month starts NON_PRIORITY while the WO of the month before stays PRIORITY", async () => {
+    const unit = ffo(3);
+    const { item, order } = await seedWo(unit);
+    expect((await patch(setBody(unit, [rowOf(order)], "PRIORITY"), submitToken)).status).toBe(200);
+
+    const next = await saveWorkOrder({ item_id: item.id, month: 4, year: YEAR, work_order_quantity: 7, expected_work_order_id: null, expected_version: 0 }, ACTOR_EMAIL);
+
+    expect(next.id).toBeDefined();
+    expect((await orderOf(next.id as number)).priority).toBe("NON_PRIORITY");
+    expect((await orderOf(order.id)).priority).toBe("PRIORITY");
   });
 
   test("AC32, P1-R5-F3: each written WO gets one PRIORITY_UPDATED row with the unit identity, the before and after Priority, and the actor; the activity log names the actor and the unit; the old WO history read returns the row", async () => {

@@ -27,7 +27,8 @@ import { findLegacyUnitKeys, unitKeyOf, type SignOffUnit } from "./sign-off-cont
  * The helper takes the database client as an argument: `forecast/internal` never imports the Prisma singleton (D1).
  */
 
-const lockSetChanged = () => new ConflictError(stageMessages.changed, RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_LOCK_SET_CHANGED);
+/** 409 RECOMMENDATION_LOCK_SET_CHANGED: what decides the lock set changed after the read that built it. The client repeats the write. */
+export const lockSetChanged = () => new ConflictError(stageMessages.changed, RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_LOCK_SET_CHANGED);
 const locked = (message: string = stageMessages.locked) => new ConflictError(message, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_LOCKED);
 
 const EXCLUDED_SKUS: readonly string[] = EXCLUDED_FORECAST_SKUS;
@@ -76,13 +77,14 @@ const monthKey = (period: { month: number; year: number }): string => `${period.
 const monthsOf = (state: ItemGroupState | undefined): string => (state ? state.months.map(monthKey).join(",") : "");
 
 /**
- * The planning group of each live item now, and the months in which it has a General WO (an item with an excluded SKU is in
- * no unit, so it has none). Two batched reads and one for the months, whatever the number of items (D09).
+ * The planning group of each live item now (each item in Trash with `trashed`: the item of a restore row), and the months in
+ * which it has a General WO (an item with an excluded SKU is in no unit, so it has none). Two batched reads and one for the
+ * months, whatever the number of items (D09).
  */
-const readItemGroupStates = async (tx: Prisma.TransactionClient, itemIds: readonly string[]): Promise<Map<string, ItemGroupState>> => {
+const readItemGroupStates = async (tx: Prisma.TransactionClient, itemIds: readonly string[], trashed = false): Promise<Map<string, ItemGroupState>> => {
     if (itemIds.length === 0) return new Map();
     const items = await tx.item.findMany({
-        where: { id: { in: [...itemIds] }, deleted_at: null },
+        where: { id: { in: [...itemIds] }, deleted_at: trashed ? { not: null } : null },
         select: { id: true, sku: true, type: true, plan_purchase: true },
     });
     const groups = await resolveItemPlanningGroups(tx, items);
@@ -145,14 +147,18 @@ export const lockGroupMoveUnits = async (
 ): Promise<GroupMoveFence> => {
     if (options.supplierCategory) await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
     const before = await readItemGroupStates(tx, [...destinations.keys()]);
-    const moves = [...destinations].flatMap(([itemId, to]): PlannedMove[] => {
-        const state = before.get(itemId);
-        return state && state.group !== to ? [{ itemId, from: state.group, to, months: state.months }] : [];
-    });
+    const moves = movesOf(destinations, before);
     const units = unitsOfMoves(moves);
     await lockUnits(tx, units, "EXCLUSIVE");
     return { destinations, before, moves, units };
 };
+
+/** The items whose predicted group differs from the group now. */
+const movesOf = (destinations: ReadonlyMap<string, RmPlanningGroupDTO>, before: ReadonlyMap<string, ItemGroupState>): PlannedMove[] =>
+    [...destinations].flatMap(([itemId, to]): PlannedMove[] => {
+        const state = before.get(itemId);
+        return state && state.group !== to ? [{ itemId, from: state.group, to, months: state.months }] : [];
+    });
 
 /**
  * Step 3: after the item row locks, read the group of each item and, for an item that moves, its months again. A difference
@@ -160,8 +166,8 @@ export const lockGroupMoveUnits = async (
  * with 409 RECOMMENDATION_LOCK_SET_CHANGED and the client repeats the save (AB15, AC40b, AC40c). An item that is missing or
  * in Trash in both reads is the caller's answer. A write that moves nothing still runs the group check (PV1).
  */
-export const assertGroupMoveFence = async (tx: Prisma.TransactionClient, fence: GroupMoveFence): Promise<void> => {
-    const now = await readItemGroupStates(tx, [...fence.destinations.keys()]);
+export const assertGroupMoveFence = async (tx: Prisma.TransactionClient, fence: GroupMoveFence, trashed = false): Promise<void> => {
+    const now = await readItemGroupStates(tx, [...fence.destinations.keys()], trashed);
     const moving = new Set(fence.moves.map((move) => move.itemId));
     for (const itemId of fence.destinations.keys()) {
         const first = fence.before.get(itemId);
@@ -325,13 +331,18 @@ const identityOf = (workOrders: ReadonlyArray<{ id: number; unit: SignOffUnit }>
  * Steps 1 and 2 of a Trash or a restore (flow.md → WO writer guards, AC40g): read, without a lock, the units that hold a WO
  * of the item, then take their EXCLUSIVE locks in one statement. Call it before the item row lock. `type` and `trashed` are
  * the route type and the Trash state that the write needs, so an id of another type never reaches a 409.
+ * A restore passes `supplierCategory`: the planning group of a trashed item follows its preferred supplier, and the supplier
+ * writers skip an item in Trash, so the restore takes the shared SUPPLIER_CATEGORY lock (lock 1) before it reads the units and
+ * keeps it until commit (C1-R1-F1).
  */
 export const lockUnitsOfItemWorkOrders = async (
     tx: Prisma.TransactionClient,
     itemId: string,
     type: ItemType,
     trashed: boolean,
+    options: { supplierCategory?: boolean } = {},
 ): Promise<ItemUnitFence> => {
+    if (options.supplierCategory) await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
     const workOrders = await unitsOfItemWorkOrders(tx, itemId, type, trashed);
     const units = unique((workOrders ?? []).map((wo) => wo.unit));
     await lockUnits(tx, units, "EXCLUSIVE");
@@ -352,6 +363,49 @@ export const guardItemTrashTransition = async (
 ): Promise<void> => {
     const now = await unitsOfItemWorkOrders(tx, fence.itemId, type, trashed);
     if (identityOf(now ?? []) !== fence.identity) throw lockSetChanged();
+    if (fence.units.length === 0) return;
+    const legacy = await findLegacyUnitKeys(tx, fence.units);
+    await assertUnitStage(tx, fence.units.filter((unit) => !legacy.has(unitKeyOf(unit))), WRITER_GATE);
+};
+
+/** The units that hold a WO of several items, and the identity of those WOs (the first read of a Trash of many items). */
+export type ItemsUnitFence = {
+    itemIds: readonly string[];
+    type: ItemType;
+    trashed: boolean;
+    /** The units that were locked. Empty when no item has a WO. */
+    units: readonly SignOffUnit[];
+    identity: string;
+};
+
+/**
+ * The Trash of several items in one write (the Prodev Projection edit and delete move the items that Prodev created to Trash,
+ * C3-R1-F1, BR3, BR15, BR16, D14): the same steps as `lockUnitsOfItemWorkOrders`, for the units of all the items at once. The
+ * EXCLUSIVE unit locks come from one statement in ascending key (lock 2), before any item row lock. Items that do not match
+ * `type` and `trashed` have no WO here: the caller's own checks answer them.
+ */
+export const lockUnitsOfItemsWorkOrders = async (
+    tx: Prisma.TransactionClient,
+    itemIds: readonly string[],
+    type: ItemType,
+    trashed: boolean,
+): Promise<ItemsUnitFence> => {
+    const byItem = await unitsOfItemsWorkOrders(tx, itemIds, type, trashed);
+    const workOrders = [...byItem.values()].flat();
+    const units = unique(workOrders.map((wo) => wo.unit));
+    await lockUnits(tx, units, "EXCLUSIVE");
+    return { itemIds, type, trashed, units, identity: identityOf(workOrders) };
+};
+
+/**
+ * After the item row locks: read the unit identity of every WO of the items again. A move of a group, a new WO, or a new month
+ * since the first read is a unit that this write did not lock: 409 RECOMMENDATION_LOCK_SET_CHANGED. Then refuse a new-flow unit
+ * that is WAITING_APPROVAL or APPROVED with 409 RECOMMENDATION_LOCKED, as `guardItemTrashTransition` does for one item (BR3).
+ * A legacy unit keeps its old rule.
+ */
+export const guardItemsTrashTransition = async (tx: Prisma.TransactionClient, fence: ItemsUnitFence): Promise<void> => {
+    const now = await unitsOfItemsWorkOrders(tx, fence.itemIds, fence.type, fence.trashed);
+    if (identityOf([...now.values()].flat()) !== fence.identity) throw lockSetChanged();
     if (fence.units.length === 0) return;
     const legacy = await findLegacyUnitKeys(tx, fence.units);
     await assertUnitStage(tx, fence.units.filter((unit) => !legacy.has(unitKeyOf(unit))), WRITER_GATE);
@@ -540,10 +594,34 @@ export const planItemBatchGroups = async (
     return { destinations, restoreDestinations };
 };
 
+/**
+ * The plan of an item import batch under the shared SUPPLIER_CATEGORY lock (lock 1). A batch with a supplier cell takes the lock
+ * before the first read. A batch with a restore row takes it too, because the planning group of a trashed item follows its
+ * preferred supplier and the supplier writers skip an item in Trash: the batch that found a restore row takes the lock and
+ * plans again, so the prediction never comes from before the lock (C1-R1-F1, F3). A batch of live items without a supplier
+ * cell takes none. The lock stays until commit.
+ */
+export const planItemBatch = async (
+    tx: Prisma.TransactionClient,
+    type: ItemType,
+    rows: readonly ItemRowGroupInput[],
+    options: { supplierCategory: boolean },
+): Promise<ItemBatchPlan> => {
+    if (options.supplierCategory) await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+    const plan = await planItemBatchGroups(tx, type, rows);
+    if (options.supplierCategory || plan.restoreDestinations.size === 0) return plan;
+    await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+    return planItemBatchGroups(tx, type, rows);
+};
+
 /** The locks of an item import batch. `lockItemBatchUnits` returns it; the later steps read it. */
 export type ItemBatchFence = {
     type: ItemType;
     move: GroupMoveFence;
+    /** The group move of the restore rows: a trashed item that a row restores into another planning group (A28, AC48). */
+    restoreMove: GroupMoveFence;
+    /** The Trash state of each item of the plan as the first read saw it: true for an item in Trash (a restore row). */
+    trashed: ReadonlyMap<string, boolean>;
     /** `id|unit key` of each WO of each trashed item that a row restores, as the first read saw it. */
     restoreIdentity: ReadonlyMap<string, string>;
     /** The units that a restore row of the item puts its WOs back into: the units of the stored group and of the new group. */
@@ -551,49 +629,62 @@ export type ItemBatchFence = {
 };
 
 /**
- * Steps 1 and 2 of an item import batch. Call it before the supplier and item row locks of the batch. With `supplierCategory`
- * (a batch that has a supplier cell) it takes the shared SUPPLIER_CATEGORY lock first (lock 1), as the item save does. It reads,
- * without a lock, the group of each item and its months (update rows) and the units that hold a WO of each trashed item
- * (restore rows), then takes the EXCLUSIVE locks of all those units in one statement (lock 2).
+ * Steps 1 and 2 of an item import batch. Call it after `planItemBatch` and before the supplier and item row locks of the
+ * batch. It reads, without a lock, the group of each item and its months (update rows), the group of each trashed item and its
+ * months (restore rows), and the units that hold a WO of each trashed item, then takes the EXCLUSIVE locks of all those units in
+ * one statement (lock 2).
  */
 export const lockItemBatchUnits = async (
     tx: Prisma.TransactionClient,
     type: ItemType,
     plan: ItemBatchPlan,
-    options: { supplierCategory: boolean },
 ): Promise<ItemBatchFence> => {
-    if (options.supplierCategory) await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
-    const before = await readItemGroupStates(tx, [...plan.destinations.keys()]);
-    const moves = [...plan.destinations].flatMap(([itemId, to]): PlannedMove[] => {
-        const state = before.get(itemId);
-        return state && state.group !== to ? [{ itemId, from: state.group, to, months: state.months }] : [];
-    });
     const restoreIds = [...plan.restoreDestinations.keys()];
+    const [before, restoreBefore] = await Promise.all([
+        readItemGroupStates(tx, [...plan.destinations.keys()]),
+        readItemGroupStates(tx, restoreIds, true),
+    ]);
+    const moves = movesOf(plan.destinations, before);
+    const restoreMoves = movesOf(plan.restoreDestinations, restoreBefore);
     const [stored, moved] = await Promise.all([
         unitsOfItemsWorkOrders(tx, restoreIds, type, true),
         unitsOfItemsWorkOrders(tx, restoreIds, type, true, plan.restoreDestinations),
     ]);
     const restoreUnits = new Map(restoreIds.map((id) => [id, unique([...(stored.get(id) ?? []), ...(moved.get(id) ?? [])].map((wo) => wo.unit))]));
     const moveUnits = unitsOfMoves(moves);
-    await lockUnits(tx, unique([...moveUnits, ...[...restoreUnits.values()].flat()]), "EXCLUSIVE");
+    const restoreMoveUnits = unitsOfMoves(restoreMoves);
+    await lockUnits(tx, unique([...moveUnits, ...restoreMoveUnits, ...[...restoreUnits.values()].flat()]), "EXCLUSIVE");
     return {
         type,
         move: { destinations: plan.destinations, before, moves, units: moveUnits },
+        restoreMove: { destinations: plan.restoreDestinations, before: restoreBefore, moves: restoreMoves, units: restoreMoveUnits },
+        trashed: new Map<string, boolean>([...[...plan.destinations.keys()].map((id): [string, boolean] => [id, false]), ...restoreIds.map((id): [string, boolean] => [id, true])]),
         restoreIdentity: new Map(restoreIds.map((id) => [id, identityOf(stored.get(id) ?? [])])),
         restoreUnits,
     };
 };
 
 /**
- * Step 3, after the item row locks: the group and the months of each live item, and the units that hold a WO of each trashed
- * item, are read again. A difference means a unit that this batch did not lock: 409 RECOMMENDATION_LOCK_SET_CHANGED.
+ * Step 3, after the item row locks. The Trash state of each item of the plan is read again: an item that the first read
+ * classified as live and that is in Trash now (or the other way) has the wrong lock set, and so does an item that the first
+ * read missed (C1-R1-F2). Then the group and the months of each live item, the group of each trashed item, and the units that
+ * hold a WO of each trashed item are read again. A difference means a unit that this batch did not lock: 409
+ * RECOMMENDATION_LOCK_SET_CHANGED. An item that no row holds any more is the caller's answer.
  */
 export const assertItemBatchFence = async (tx: Prisma.TransactionClient, fence: ItemBatchFence): Promise<void> => {
+    const ids = [...fence.trashed.keys()];
+    if (ids.length > 0) {
+        const rows = await tx.item.findMany({ where: { id: { in: ids }, type: fence.type }, select: { id: true, deleted_at: true } });
+        for (const row of rows) {
+            if ((row.deleted_at !== null) !== fence.trashed.get(row.id)) throw lockSetChanged();
+        }
+    }
     await assertGroupMoveFence(tx, fence.move);
-    const ids = [...fence.restoreIdentity.keys()];
-    if (ids.length === 0) return;
-    const now = await unitsOfItemsWorkOrders(tx, ids, fence.type, true);
-    for (const id of ids) {
+    await assertGroupMoveFence(tx, fence.restoreMove, true);
+    const restoreIds = [...fence.restoreIdentity.keys()];
+    if (restoreIds.length === 0) return;
+    const now = await unitsOfItemsWorkOrders(tx, restoreIds, fence.type, true);
+    for (const id of restoreIds) {
         if (identityOf(now.get(id) ?? []) !== fence.restoreIdentity.get(id)) throw lockSetChanged();
     }
 };
@@ -606,14 +697,16 @@ export type ItemBatchGuard = { move: GroupMoveFence; moved: MovedWorkOrder[]; re
 /**
  * Steps 4 and 5, before the first write, for the rows that the batch writes only: a WO of an unfinished legacy unit, an
  * APPROVED WO, or a WO with an allocation refuses the batch (A28), and a WAITING_APPROVAL or APPROVED unit refuses it (BR3).
- * A restore row follows the guard of the Trash and restore of T25: a legacy unit keeps its old rule.
+ * A restore row follows the guard of the Trash and restore of T25: a legacy unit keeps its old rule. A restore row that changes
+ * the planning group of its item is a move as well: its WOs follow the same A28 refusals and write the same move rows (C1-R1-F6).
  */
 export const guardItemBatch = async (tx: Prisma.TransactionClient, fence: ItemBatchFence, written: ItemBatchWritten): Promise<ItemBatchGuard> => {
+    const kept = <T>(entries: ReadonlyMap<string, T>) => new Map([...entries].filter(([id]) => written.itemIds.has(id)));
     const narrowed: GroupMoveFence = {
-        destinations: new Map([...fence.move.destinations].filter(([id]) => written.itemIds.has(id))),
-        before: new Map([...fence.move.before].filter(([id]) => written.itemIds.has(id))),
-        moves: fence.move.moves.filter((move) => written.itemIds.has(move.itemId)),
-        units: fence.move.units,
+        destinations: new Map([...kept(fence.move.destinations), ...kept(fence.restoreMove.destinations)]),
+        before: new Map([...kept(fence.move.before), ...kept(fence.restoreMove.before)]),
+        moves: [...fence.move.moves, ...fence.restoreMove.moves].filter((move) => written.itemIds.has(move.itemId)),
+        units: unique([...fence.move.units, ...fence.restoreMove.units]),
     };
     const moved = await guardGroupMove(tx, narrowed);
     const restoredUnits = unique([...written.restoredIds].flatMap((id) => fence.restoreUnits.get(id) ?? []));

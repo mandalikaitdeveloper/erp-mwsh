@@ -11,7 +11,7 @@ import { purchaseRowError } from "../import-purchase.shared.js";
 import type { ItemImportMode, ItemImportRecord } from "../import.schema.js";
 import { lockBatchGroups, readStoredGroups, writeBatchForecast } from "./bulk.forecast.shared.js";
 import {
-    assertItemBatchFence, guardItemBatch, lockItemBatchUnits, planItemBatchGroups, recordItemBatch,
+    assertItemBatchFence, guardItemBatch, lockItemBatchUnits, planItemBatch, recordItemBatch,
 } from "../../../forecast/internal/sign-off/recommendation-group-move.shared.js";
 import {
     lockBatchSuppliers,
@@ -133,18 +133,18 @@ export const bulkUpsertItemBatch = async (
     });
     // Recommendation approval PE3, A14, P2-R5-F2 (flow.md → WO writer guards): a row can change the planning group of its item (the
     // category, the setting, the supplier cell) and a restore row puts the WOs of a trashed item back into their units. The
-    // unit locks come first, before the supplier and item row locks; a batch with a supplier cell takes the shared
-    // SUPPLIER_CATEGORY lock before them, as the item save does. Skip mode writes no existing row and takes none of this.
+    // unit locks come first, before the supplier and item row locks. A batch with a supplier cell or a restore row takes the
+    // shared SUPPLIER_CATEGORY lock before its first read (C1-R1-F1, F3), as the item save does. Skip mode writes no existing
+    // row and takes none of this.
     const groupFence = mode === "skip" ? null : await lockItemBatchUnits(
         tx,
         type,
-        await planItemBatchGroups(tx, type, unique.map((item) => ({
+        await planItemBatch(tx, type, unique.map((item) => ({
             sku: item.record.sku,
             categorySlug: normalizeSlug(item.record.category.trim()),
             planPurchase: item.record.plan_purchase ?? undefined,
             supplierCode: supplierCodeOf(item.record),
-        }))),
-        { supplierCategory: codes.length > 0 },
+        })), { supplierCategory: codes.length > 0 }),
     );
     const suppliers = await lockBatchSuppliers(tx, [...new Set(codes)]);
 

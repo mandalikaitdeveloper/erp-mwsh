@@ -236,6 +236,62 @@ describe("GET unit/draft-pos: keys, scope, and the 503 guard (S05, AC50, AB10, N
   });
 });
 
+describe("C2-R1-F2: the rows of every approval cycle of the unit (BR11, BR16, BR22, AC23, AC23d)", () => {
+  /** An FFO unit approved twice. The first approval stamps a Draft PO of 60 kg; the second one stamps `second` (a PO of 20 kg) or nothing. */
+  async function twoApprovals(month: number, prefix: string, second: boolean) {
+    const unit = ffo(month);
+    const first = await createItemRm(`${prefix}A`, "FFO");
+    const firstOrder = await createWorkOrder(first.id, 60, { period: { month, year: YEAR } });
+    const firstSupplier = await createSupplier(`${prefix.toLowerCase()}a`, "LOCAL");
+    const firstPo = await createPoLine({
+      key: `${prefix.toLowerCase()}a`, supplierId: firstSupplier.id, currency: "IDR", itemId: first.id, allocations: [{ workOrderId: firstOrder.id, qty: 60 }],
+    });
+    const cycle1 = await setRecommendationStage(unit, "APPROVED");
+    await prisma.pOWorkOrderAllocation.updateMany({
+      where: { po_item_id: firstPo.item.id }, data: { recommendation_sign_off_id: cycle1.approver!.id, work_order_priority: "PRIORITY" },
+    });
+    let secondPo: Awaited<ReturnType<typeof createPoLine>> | null = null;
+    let secondOrder: Awaited<ReturnType<typeof createWorkOrder>> | null = null;
+    if (second) {
+      const item = await createItemRm(`${prefix}B`, "FFO");
+      secondOrder = await createWorkOrder(item.id, 20, { period: { month, year: YEAR } });
+      const supplier = await createSupplier(`${prefix.toLowerCase()}b`, "IMPORT");
+      secondPo = await createPoLine({
+        key: `${prefix.toLowerCase()}b`, supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: secondOrder.id, qty: 20 }],
+      });
+    }
+    // The second approval ends the rows of the first one (the stage fixture revokes them) and signs again.
+    const cycle2 = await setRecommendationStage(unit, "APPROVED");
+    if (secondPo) {
+      await prisma.pOWorkOrderAllocation.updateMany({
+        where: { po_item_id: secondPo.item.id }, data: { recommendation_sign_off_id: cycle2.approver!.id, work_order_priority: "NON_PRIORITY" },
+      });
+    }
+    return { unit, firstOrder, firstPo, secondOrder, secondPo, cycle1, cycle2 };
+  }
+
+  test("AC23 Given a second approval that made a new PO of 20 kg while the first PO still holds 60 kg, then the tab lists both POs, each with the Priority of its own allocation", async () => {
+    const { unit, firstOrder, firstPo, secondOrder, secondPo } = await twoApprovals(6, "T34F2", true);
+
+    const data = await readDraftPos(unit);
+
+    expect(data.total).toBe(2);
+    expect(data.items.map((row) => [row.work_order_id, row.po_slug, row.allocated_qty, row.work_order_priority])).toEqual([
+      [firstOrder.id, firstPo.po.slug, 60, "PRIORITY"],
+      [secondOrder!.id, secondPo!.po.slug, 20, "NON_PRIORITY"],
+    ]);
+  });
+
+  test("AC23d Given a second approval with no new PO, then the tab still lists the allocation of the first approval", async () => {
+    const { unit, firstOrder, firstPo, cycle1, cycle2 } = await twoApprovals(7, "T34F2D", false);
+
+    const data = await readDraftPos(unit);
+
+    expect(cycle1.approver!.id).not.toBe(cycle2.approver!.id);
+    expect(data.items.map((row) => [row.work_order_id, row.po_slug, row.allocated_qty])).toEqual([[firstOrder.id, firstPo.po.slug, 60]]);
+  });
+});
+
 describe("GET unit/draft-pos: the number of statements does not depend on the rows (D09, R18)", () => {
   test("Given one allocation and then 30 allocations in one unit, then each statement runs the same number of times", async () => {
     const small = await approvedUnit(11, "T28S", [{ quantity: 5, source: "LOCAL" }]);

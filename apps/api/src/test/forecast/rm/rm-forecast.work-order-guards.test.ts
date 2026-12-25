@@ -209,19 +209,38 @@ describe("EMPTY_ENDED (BR14b)", () => {
         const first = await createItemRm("EE4", "FFO");
         const second = await createItemRm("EE5", "FFO");
         const hold = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM recommendation_sign_offs WHERE id = ${approver!.id} FOR UPDATE`; });
-        const results = Promise.all([
-            saveWorkOrder(saveBody(first.id, 10, null), "wo.guards.first@wosg.test"),
-            saveWorkOrder(saveBody(second.id, 20, null), "wo.guards.second@wosg.test"),
-        ]);
+        // C1-R1-F8: the order is fixed. The first writer queues on the held row first, the second one queues behind it, so the
+        // lock goes to the first writer first. The second writer then finds the row ended and must change nothing on it.
+        const firstRun = saveWorkOrder(saveBody(first.id, 10, null), "wo.guards.first@wosg.test");
+        await waitForLockWaiters(1);
+        const secondRun = saveWorkOrder(saveBody(second.id, 20, null), "wo.guards.second@wosg.test");
         await waitForLockWaiters(2);
         await hold.release();
-        await results;
+        await Promise.all([firstRun, secondRun]);
 
         const rows = await prisma.recommendationSignOff.findMany({ where: { id: approver!.id } });
         expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({ end_reason: "EMPTY_ENDED" });
-        expect(["wo.guards.first@wosg.test", "wo.guards.second@wosg.test"]).toContain(rows[0]?.ended_by as string);
+        expect(rows[0]).toMatchObject({ end_reason: "EMPTY_ENDED", ended_by: "wo.guards.first@wosg.test" });
+        // Both WOs were saved, and the confirmation still names the first writer: the second writer did not overwrite `ended_by`.
+        expect(await prisma.rMWorkOrder.count({ where: { item_id: { in: [first.id, second.id] }, ...PERIOD } })).toBe(2);
         expect(await prisma.recommendationSignOff.count({ where: { scope: "RM_GROUP", planning_group: "FFO", ...PERIOD, end_reason: "EMPTY_ENDED" } })).toBe(1);
+    });
+});
+
+describe("C1-R1-F9: the HTTP answer of the reset guard (T24)", () => {
+    test("DELETE workorder/:item_id of a WO with a fully cancelled allocation answers 409; the WO and the allocation stay whole", async () => {
+        const { rm, wo } = await seed(100);
+        await allocate(rm.id, wo.id, 100, 100);
+        const token = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:workorder-write"], is_system: false, email: WRITER });
+
+        const res = await app.request(
+            `/api/app/forecast/rm/workorder/${rm.id}?month=${PERIOD.month}&year=${PERIOD.year}&work_order_id=${wo.id}&expected_version=${wo.version}`,
+            { method: "DELETE", headers: { Authorization: `Bearer ${token}` } },
+        );
+
+        expect(res.status).toBe(409);
+        expect(await current(wo.id)).not.toBeNull();
+        expect((await allocationsOf(wo.id)).map((row) => [Number(row.allocated_qty), Number(row.cancelled_qty)])).toEqual([[100, 100]]);
     });
 });
 

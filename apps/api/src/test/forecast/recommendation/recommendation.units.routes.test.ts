@@ -7,7 +7,7 @@ import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { traceStatements } from "../../fixtures/statements.js";
 import { createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
-import { createRmItem } from "../../prodev/prodev.fixtures.js";
+import { ACTOR as PRODEV_ACTOR, cleanupProdev, createGroup, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { createCandidateItem, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { createItemRm, createWorkOrder } from "../sign-off/sign-off.fixtures.js";
 import { createFlowWorkOrder, discontinueUnit, signLegacyUnit } from "../sign-off/recommendation-flow.fixtures.js";
@@ -143,7 +143,8 @@ describe("GET units: a page with both flows (PF3)", () => {
     const all = await read(`4-${YEAR}`);
 
     expect(tab.units.map((row) => `${row.unit.kind}:${row.unit.key}`)).toEqual(["DISCONTINUE:DISCONTINUE", "RM_GROUP:FFO", "RM_GROUP:FP_IMPORT"]);
-    expect(rowOf(all, legacyEmpty)).toMatchObject({ flow: "LEGACY", empty: false });
+    // C2-R1-F4: `empty` is the content only; the flow keeps the legacy unit out of the EMPTY tab.
+    expect(rowOf(all, legacyEmpty)).toMatchObject({ flow: "LEGACY", empty: true });
     expect(all.counts).toEqual({ all: 5, ready: 0, empty: 3, not_ready: 1, done: 1 });
   });
 });
@@ -327,5 +328,109 @@ describe("GET units: the number of statements does not depend on the number of u
     expect((await dataOf<ResponseRecommendationUnitsDTO>(one.result)).units).toHaveLength(5);
     expect((await dataOf<ResponseRecommendationUnitsDTO>(many.result)).units).toHaveLength(50);
     expect(countByStatement(many.statements)).toEqual(countByStatement(one.statements));
+  });
+});
+
+describe("C2-R1-F5: only a Projection that is OPEN shows in the Sheet (BR1, C10)", () => {
+  test("a FINISHED Projection that still holds a WO is not a row and is not counted; the OPEN control is", async () => {
+    const rm = await createRmItem("T34F5");
+    const finished = await seedProjection("T34 finished projection", [{ key: "T34F5M", bom: [{ component: rm, quantity: 1 }] }]);
+    await createProdevWorkOrder({ itemId: rm.id, projectionId: finished.projection.id, quantity: 4, month: 9, year: 2031 });
+    const before = await read("9-2031");
+    expect(before.units.some((row) => row.unit.kind === "PRODEV" && row.unit.key === finished.projection.id)).toBe(true);
+
+    await prisma.prodevProjection.update({ where: { id: finished.projection.id }, data: { status: "FINISHED", finished_at: new Date(), finished_by: "t34@wosg.test" } });
+    const after = await read("9-2031");
+
+    expect(after.units.some((row) => row.unit.kind === "PRODEV" && row.unit.key === finished.projection.id)).toBe(false);
+    expect(after.counts.all).toBe(before.counts.all - 1);
+  });
+});
+
+describe("C2-R1-F6: a finalized period of ANY WO of the unit is a cause, also for a WO of quantity 0 (BR8, BR24)", () => {
+  test("a unit with a WO of 30 in an open period and a WO of 0 in a finalized period is not ready and lists RM_PERIOD_FINALIZED", async () => {
+    const unit = disc(8);
+    await discontinueWithWo(unit, "T34F6A", 30);
+    const zero = await discontinueWithWo(unit, "T34F6B", 0);
+    await setRecommendationStage(unit, "WAITING_APPROVAL");
+    await setForecastStatus(zero.item, 8, YEAR, "FINALIZED");
+
+    const row = rowOf(await read(`8-${YEAR}`), unit)!;
+
+    expect(row.ready).toBe(false);
+    expect(row.blockers.map((blocker) => blocker.cause)).toContain("RM_PERIOD_FINALIZED");
+  });
+});
+
+describe("C2-R1-F8: a cursor must name a real unit (H03)", () => {
+  const cursorOf = (value: unknown[]) => Buffer.from(JSON.stringify(value)).toString("base64url");
+
+  for (const [label, value] of [
+    ["a month of 13 and an unknown kind", [2027, 13, "UNKNOWN", "bad"]],
+    ["a valid year and month with a key that does not fit the kind", [YEAR, 1, "RM_GROUP", "NOPE"]],
+    ["a year outside 2000 to 2100", [1999, 1, "DISCONTINUE", "DISCONTINUE"]],
+    ["a Prodev kind with a key that is no id", [YEAR, 1, "PRODEV", "not-a-guid"]],
+  ] as const) {
+    test(`${label}: 400 and no page`, async () => {
+      const res = await get(unitsUrl(`1-${YEAR}`, { cursor: cursorOf([...value]) }), token);
+
+      expect(res.status).toBe(400);
+      expect(await codeOf(res)).toBeDefined();
+    });
+  }
+
+  test("the cursor that the endpoint gave works (control)", async () => {
+    const first = await read(`1-${YEAR}`, { limit: "2" });
+
+    const second = await read(`1-${YEAR}`, { limit: "2", cursor: first.next_cursor! });
+
+    expect(second.units).toHaveLength(2);
+  });
+});
+
+describe("C2-R1-F9: the stage read of the Sheet runs in batches (S22, flow.md → bounds)", () => {
+  test("1,400 OPEN Projections over 12 months (16,800 Prodev units, above the 65,535-parameter limit of one statement) answer 200", async () => {
+    const reference = await createGroup("PRDV T34 mass ref");
+    const groups = await prisma.forecastGroup.createManyAndReturn({
+      data: Array.from({ length: 1400 }, (_, index) => ({ name: `PRDV T34 mass ${index}`, name_key: `PRDV T34 MASS ${index}`, created_by: PRODEV_ACTOR })),
+      select: { id: true },
+    });
+    await prisma.prodevProjection.createMany({
+      data: groups.map((groupRow) => ({
+        forecast_group_id: groupRow.id, reference_group_id: reference.id, launch_month: 1, launch_year: 2060, horizon: 12, created_by: PRODEV_ACTOR,
+      })),
+    });
+    try {
+      const res = await get(unitsUrl(Array.from({ length: 12 }, (_, index) => `${index + 1}-2060`).join(","), { limit: "200" }), token);
+
+      expect(res.status).toBe(200);
+      expect(ResponseRecommendationUnitsSchema.parse(await dataOf(res)).counts.all).toBe(12 * 5 + 1400 * 12);
+    } finally {
+      await cleanupProdev();
+    }
+  }, 240_000);
+});
+
+describe("C2-R1-F12: the four causes of NOT READY at once on GET units (T27, P2-R4-F7)", () => {
+  test("a WAITING_APPROVAL unit with a stale content, a finalized period, a missing rate, and two items without a supplier lists every cause with its owners, action, and rows", async () => {
+    const supplier = await createSupplier("t34u", "IMPORT");
+    const usd = await createCandidateItem("T34U1", supplier.id);
+    const none1 = await createItemRm("T34U2", "NONE");
+    const none2 = await createItemRm("T34U3", "NONE");
+    for (const item of [usd, none1, none2]) await createFlowWorkOrder({ itemId: item.id, quantity: 5, month: 7, year: YEAR, source: "GENERAL" });
+    const unit = group("FP_IMPORT", 7);
+    await setRecommendationStage(unit, "WAITING_APPROVAL", { fingerprint: "1".repeat(64) });
+    await setForecastStatus(usd, 7, YEAR, "FINALIZED");
+
+    const row = (await withoutValidRateSnapshot(() => read(`7-${YEAR}`))).units.find((entry) => entry.unit.kind === "RM_GROUP" && entry.unit.key === "FP_IMPORT")!;
+
+    expect(row.ready).toBe(false);
+    expect(row.blockers.map((blocker) => blocker.cause).sort()).toEqual(["RATE_MISSING", "RM_PERIOD_FINALIZED", "SIGN_OFF_STALE", "SUPPLIER_MISSING", "WAITING_APPROVAL"]);
+    expect(row.blockers.find((blocker) => blocker.cause === "SUPPLIER_MISSING")).toMatchObject({ owners: ["PURCHASE"], action: "SET_PREFERRED_SUPPLIER" });
+    expect(row.blockers.find((blocker) => blocker.cause === "SUPPLIER_MISSING")?.rows?.map((entry) => entry.item_id).sort()).toEqual([none1.id, none2.id].sort());
+    expect(row.blockers.find((blocker) => blocker.cause === "RATE_MISSING")).toMatchObject({ owners: ["ADMIN_KURS"], action: "REFRESH_RATE" });
+    expect(row.blockers.find((blocker) => blocker.cause === "RATE_MISSING")?.rows?.map((entry) => entry.item_id)).toEqual([usd.id]);
+    expect(row.blockers.find((blocker) => blocker.cause === "RM_PERIOD_FINALIZED")).toMatchObject({ owners: ["ADMIN_FORECAST"], action: "UNFINALIZE_PERIOD" });
+    expect(row.blockers.find((blocker) => blocker.cause === "SIGN_OFF_STALE")).toMatchObject({ owners: ["MANAGER_SC"], action: "REJECT_THEN_RESUBMIT" });
   });
 });
