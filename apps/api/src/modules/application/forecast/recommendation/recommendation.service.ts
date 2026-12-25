@@ -73,11 +73,21 @@ const assertCanReadScope = (actor: RequestUser, scope: keyof typeof SCOPE_READ_K
  * the Projection, the stage and the fingerprint, the membership of the WOs, the Priority counts, and the history come from one
  * snapshot. A PATCH that commits between two statements never gives a fingerprint of one moment and a count of another.
  */
-const readOnly = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
+/**
+ * The Prisma default timeout of a transaction is 5 s, and a large Sheet read (1,400 Projections over 12 months) can pass it. The
+ * read has an explicit timeout of 50 s, as the other large reads (`forecast.service.ts`), under the 60 s request timeout of the
+ * app (`app.ts`), and the same limit for each statement of the snapshot.
+ */
+export const RECOMMENDATION_READ_TX_OPTIONS = {
+    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 5_000, timeout: 50_000,
+} as const;
+
+export const readOnly = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
     prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SET LOCAL statement_timeout = '50s'`;
         await tx.$executeRaw`SET TRANSACTION READ ONLY`;
         return run(tx);
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    }, RECOMMENDATION_READ_TX_OPTIONS);
 
 /**
  * The states of many units inside the snapshot of `readOnly`, in batches of at most 1000 units (C2-R1-F9): the stage reader of
