@@ -106,4 +106,5 @@ Skill: frontend-security-review
 Findings: none
 Remediation: none needed
 Re-review: no finding to fix. Scan of the committed range, `bun run check:security -- --base 635ad3cbfe --head HEAD` (exit 0): `security-quality: PASS (36 changed files, 1 security scope(s))`
+Re-review: T67 r1 fixes (commit 7eed321dad, range `635ad3cbfe..7eed321dad`): the candidates and approvers caches are dropped on login, logout, and the cross-tab signal (FS02) and never render without the PO read key; the WO approve is refused in the UI under act-as (FS12); the delete attempt carries the confirming identity and checks it before each send (FS12); a lost "Tambah ke PO" and a lost delete keep their first key and body until an answer proves the result (FS10, FS12). No new storage, redirect, `VITE_*` value, HTML rendering, or dependency. Scan, `bun run check:security -- --base 635ad3cbfe --head HEAD` (exit 0): `security-quality: PASS (53 changed files, 1 security scope(s))`
 Status: PASS
