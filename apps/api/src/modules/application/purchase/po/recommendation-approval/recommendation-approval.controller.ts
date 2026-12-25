@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { logActivities, logActivity, type ActivityEntry } from "../../../../../lib/activity-logger.js";
 import { sendSuccess } from "../../../../../lib/api.response.js";
-import { withoutControlChars } from "../../../../../lib/log-text.js";
+import { withoutControlText } from "./recommendation-approval.label.shared.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type { RequestRecommendationApproveDTO, RequestRecommendationApprovePreviewDTO, ResponseRecommendationApproveDTO } from "./recommendation-approval.schema.js";
@@ -16,7 +16,7 @@ export const previewHandler = async (c: ApprovalContext) =>
 /** One log entry per unit that the approve changed (S02, BR25, AC32). The label comes before the user value (L652); the Projection name is stripped (L139). */
 const logEntriesOf = (data: ResponseRecommendationApproveDTO): ActivityEntry[] =>
     data.results.flatMap((row): ActivityEntry[] => {
-        const label = withoutControlChars(row.label);
+        const label = withoutControlText(row.label);
         if (row.result === "APPROVED") {
             const slugs = row.draft_pos.map((po) => po.po_slug).join(", ");
             return [{ activity: "CREATE", description: `Setujui Rekomendasi RM ${label}: ${row.draft_pos.length} Draft PO${slugs ? ` (${slugs})` : ""}` }];
@@ -27,7 +27,7 @@ const logEntriesOf = (data: ResponseRecommendationApproveDTO): ActivityEntry[] =
 
 /** A stale empty confirmation that the request ended is a change too, also when the unit itself was skipped (S02, AC32; A2-R1-F1). */
 const endedEmptyEntriesOf = (labels: readonly string[]): ActivityEntry[] =>
-    labels.map((label) => ({ activity: "UPDATE", description: `Konfirmasi kosong Rekomendasi RM ${withoutControlChars(label)} diakhiri karena Work Order bertambah` }));
+    labels.map((label) => ({ activity: "UPDATE", description: `Konfirmasi kosong Rekomendasi RM ${withoutControlText(label)} diakhiri karena Work Order bertambah` }));
 
 export const approveHandler = async (c: ApprovalContext) => {
     const user = c.get("user");

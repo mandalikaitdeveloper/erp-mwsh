@@ -9,7 +9,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import { cleanupRecommendationStages, setRecommendationStage } from "../../../fixtures/recommendation-units.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
-import { holdRows, waitUntilBlocked } from "../recommendation-approval/recommendation-approval.fixtures.js";
+import { holdRows, whileHeld } from "../recommendation-approval/recommendation-approval.fixtures.js";
 
 // T40 (be-approve): BR26 in the amend of a PO date (README BR26, AC34, AC34b; flow.md → Mixing the two flows). A PO line that holds a
 // Recommendation allocation is outside the one-active-PO-per-item-per-month rule, on both sides of the check. The ordinary PO is
@@ -170,13 +170,13 @@ describe("amendPurchaseOrder — CODE review r1 of be-approve (A3-R1-F1, A3-R1-F
             (tx) => tx.$executeRaw`SELECT id FROM rm_work_orders WHERE id = ${woNov} FOR UPDATE`,
         );
 
-        const pending = amend(po.slug, { expected_version: po.version, reason: "Harga master naik", items: [{ item_slug: line.slug, ordered_qty: 25, unit_price: 1100, sync_master_price: true }], payment_terms: [] });
-        await waitUntilBlocked();
-        writer.release();
-        const [amended, written] = await Promise.allSettled([pending, writer.done]);
+        // The wait counts only when the writer blocks the amend, and the writer is released and settled in every case (A3-R2-F2).
+        const { result, held } = await whileHeld(writer, () => amend(po.slug, {
+            expected_version: po.version, reason: "Harga master naik", items: [{ item_slug: line.slug, ordered_qty: 25, unit_price: 1100, sync_master_price: true }], payment_terms: [],
+        }));
 
-        expect(written.status).toBe("fulfilled");
-        expect(amended.status).toBe("fulfilled");
+        expect(held.status).toBe("fulfilled");
+        expect(result.status).toBe("fulfilled");
     });
 
     test("A3-R1-F2: Given line X holds a Recommendation allocation of 10 and a cancelled manual part of 5, when the amend moves the date to a month where an ordinary PO holds X and cuts X to 5 (its allocation goes), then 422 and nothing changes (BR26 reads the allocations that stay)", async () => {

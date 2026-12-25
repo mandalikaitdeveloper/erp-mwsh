@@ -165,14 +165,8 @@ export const approveInTransaction = async (tx: Prisma.TransactionClient, input: 
     const rate = await findApprovalRateSnapshot(tx);
     const rateRow = rate ? await tx.exchangeRateHistory.findUnique({ where: { id: rate.id }, select: { usd_sell: true, cny_sell: true, eur_sell: true, jpy_sell: true } }) : null;
 
-    const classified = await classifyEntries(tx, entries, states, { snapshot: rate });
-    for (const item of classified) {
-        if (item.outcome.type !== "SIGNED") continue;
-        const before = scope.supplierOfItem.get(unitKeyOf(item.unit));
-        if (before && [...item.outcome.supplierOfItem].every(([itemId, supplierId]) => before.get(itemId) === supplierId)) continue;
-        const state = states.get(unitKeyOf(item.unit));
-        item.outcome = { type: "SKIPPED", cause: "SUPPLIER_CHANGED", currentStage: state?.flow === "RECOMMENDATION" ? state.approvalStage : null, rows: [] };
-    }
+    // The classification compares the item to supplier map with the first read before the remainder and the rate (flow.md step 3.5).
+    const classified = await classifyEntries(tx, entries, states, { snapshot: rate, supplierBaseline: scope.supplierOfItem });
     const signed = signedOf(classified);
     const empties = classified.filter((item) => item.outcome.type === "EMPTY");
 

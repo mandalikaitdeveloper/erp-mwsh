@@ -231,7 +231,8 @@ const registrationsOf = (source: string): string[] => {
 const routeFilesWithoutGuard = (files: ReadonlyArray<{ name: string; text: string }>): string[] =>
     files.filter((file) => {
         const registrations = registrationsOf(file.text);
-        return registrations.length === 0 || registrations.some((args) => !GUARD.test(args));
+        // The guard must be an identifier of the arguments: the text of a string or template literal, such as a path, is removed first (A2-R2-F2).
+        return registrations.length === 0 || registrations.some((args) => !GUARD.test(args.replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, '""')));
     }).map((file) => file.name);
 
 describe("route guard test (N9)", () => {
@@ -249,13 +250,15 @@ describe("route guard test (N9)", () => {
         ])).toEqual(["b.route.ts"]);
     });
 
-    test("A2-R1-F7: Given the guard only in an import or a comment, or on one of two registrations, or no registration at all, then the check names the file", () => {
+    test("A2-R1-F7, A2-R2-F2: Given the guard only in an import or a comment, or on one of two registrations, or no registration at all, then the check names the file", () => {
         expect(routeFilesWithoutGuard([
             { name: "import.route.ts", text: "import { requireApprovalReleased } from './guard.js';\nroute.post('/y', handler);" },
             { name: "comment.route.ts", text: "// requireApprovalReleased\nroute.post('/y', handler);" },
             { name: "partial.route.ts", text: "route.post('/x', requireApprovalReleased, validate(schema), handler);\nroute.post('/y', handler);" },
             { name: "none.route.ts", text: "import { requireApprovalReleased } from './guard.js';" },
+            { name: "path.route.ts", text: "route.post('/requireApprovalReleased', handler);" },
+            { name: "template.route.ts", text: "route.post(`/requireApprovalReleased`, handler);" },
             { name: "full.route.ts", text: "route.post('/x', requireApprovalReleased, validate(schema), handler);\nroute.post('/y', requireApprovalReleased, handler);" },
-        ])).toEqual(["import.route.ts", "comment.route.ts", "partial.route.ts", "none.route.ts"]);
+        ])).toEqual(["import.route.ts", "comment.route.ts", "partial.route.ts", "none.route.ts", "path.route.ts", "template.route.ts"]);
     });
 });

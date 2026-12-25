@@ -136,24 +136,62 @@ export async function holdRows(
     let ready!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
     const locked = new Promise<void>((resolve) => { ready = resolve; });
+    let pid = 0;
     const done = prisma.$transaction(async (tx) => {
+        // The backend of the holder, so a test can wait for a lock that THIS connection blocks (A3-R2-F2).
+        [{ pid }] = await tx.$queryRaw<[{ pid: number }]>`SELECT pg_backend_pid() AS pid`;
         await take(tx);
         ready();
         await gate;
         await change(tx);
     }, { timeout: 30_000, maxWait: 10_000 });
     await Promise.race([locked, done]);
-    return { release, done };
+    return { release, done, pid };
 }
+
+export type LockHolder = { release: () => void; done: Promise<unknown>; pid: number };
+
+/**
+ * Runs `start` while `holder` holds its lock: waits until a backend that the holder blocks exists, releases the holder in every
+ * case (also when the wait fails), and returns both outcomes after both transactions ended. A failed wait is thrown after the
+ * release and the settle, so no holder stays open for the next test (A1-R2-F2, A3-R2-F2).
+ */
+export async function whileHeld<T>(holder: LockHolder, start: () => Promise<T>): Promise<{ result: PromiseSettledResult<T>; held: PromiseSettledResult<unknown> }> {
+    const pending = start();
+    let waitError: unknown = null;
+    try {
+        await waitUntilBlocked(holder.pid);
+    } catch (error) {
+        waitError = error;
+    } finally {
+        holder.release();
+    }
+    const [result, held] = await Promise.allSettled([pending, holder.done]);
+    if (waitError !== null) throw waitError;
+    return { result, held };
+}
+
+/** The value of a settled promise; the reason is thrown when it was rejected. */
+export const valueOf = <T>(settled: PromiseSettledResult<T>): T => {
+    if (settled.status === "rejected") throw settled.reason;
+    return settled.value;
+};
 
 export const holdUnit = (unit: SignOffUnit, change: (tx: Prisma.TransactionClient) => Promise<unknown>) =>
     holdRows((tx) => lockUnits(tx, [unit], "EXCLUSIVE"), change);
 
-/** Waits until a backend of this database waits for a lock: the approve has reached the lock of the other connection. */
-export async function waitUntilBlocked(): Promise<void> {
+/**
+ * Waits until a backend of this database waits for a lock: the approve has reached the lock of the other connection. With `holderPid`
+ * only a wait that this backend blocks counts (`pg_blocking_pids`), so an unrelated wait cannot release the holder too early.
+ */
+export async function waitUntilBlocked(holderPid?: number): Promise<void> {
     for (let attempt = 0; attempt < 100; attempt += 1) {
-        const [row] = await prisma.$queryRaw<Array<{ count: bigint }>>`
-            SELECT count(*) AS count FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`;
+        const [row] = holderPid === undefined
+            ? await prisma.$queryRaw<Array<{ count: bigint }>>`
+                SELECT count(*) AS count FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()`
+            : await prisma.$queryRaw<Array<{ count: bigint }>>`
+                SELECT count(*) AS count FROM pg_stat_activity
+                WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid() AND ${holderPid}::int = ANY(pg_blocking_pids(pid))`;
         if (row && row.count > 0n) return;
         await sleep(50);
     }

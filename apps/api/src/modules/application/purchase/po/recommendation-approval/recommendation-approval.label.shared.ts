@@ -9,6 +9,13 @@ import type { RmPlanningGroup } from "@prisma/client";
 const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"] as const;
 const GROUP_LABEL: Record<RmPlanningGroup, string> = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" };
 
+/**
+ * A user value or a Projection name for a log line, a stored reason, or a label: every Unicode control character (`\p{Cc}`: the C0 and
+ * C1 ranges, also U+0085) and the line and paragraph separators (U+2028, U+2029) go (S26, L139, A3-R2-F1). `lib/log-text.ts` removes
+ * only the ASCII ranges, so the Purchase delete and approve logs use this one.
+ */
+export const withoutControlText = (value: string): string => value.replace(/[\p{Cc}\u2028\u2029]/gu, "");
+
 export type UnitLabelPeriodFormat = "NAME" | "NUMBER";
 
 export type UnitLabelParts = {

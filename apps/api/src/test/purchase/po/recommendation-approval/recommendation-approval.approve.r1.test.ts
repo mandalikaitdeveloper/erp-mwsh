@@ -13,7 +13,7 @@ import {
 } from "../candidates/prodev-source.fixture.js";
 import { LAUNCH } from "../../../prodev/prodev.seed.js";
 import {
-    addItem, cleanupDecidedPos, coveredUnit, createSnapshot, draftPosOf, holdRows, only, signedEntry, waitingUnit, waitUntilBlocked,
+    addItem, cleanupDecidedPos, coveredUnit, createSnapshot, draftPosOf, holdRows, only, signedEntry, valueOf, waitingUnit, whileHeld,
 } from "./recommendation-approval.fixtures.js";
 
 // CODE review r1 of be-approve (T42): the approve fixes A1-R1-F1..F7 and A2-R1-F2..F6 at the service. Each test names its finding.
@@ -81,15 +81,11 @@ describe("A1-R1-F1: the Projection rows join the global lock order", () => {
             (tx) => tx.$executeRaw`SELECT id FROM items WHERE id = ${item.id} FOR SHARE`,
         );
 
-        const pending = approve([entry]);
-        await waitUntilBlocked();
-        writer.release();
         // Both settle before the assertion, so a deadlock victim never leaves a running transaction for the next test.
-        const [approved, written] = await Promise.allSettled([pending, writer.done]);
+        const { result, held } = await whileHeld(writer, () => approve([entry]));
 
-        expect(written.status).toBe("fulfilled");
-        expect(approved.status).toBe("fulfilled");
-        expect(approved.status === "fulfilled" ? approved.value : null).toMatchObject({ approved_count: 1, draft_po_count: 1 });
+        expect(held.status).toBe("fulfilled");
+        expect(valueOf(result)).toMatchObject({ approved_count: 1, draft_po_count: 1 });
     });
 });
 
@@ -108,13 +104,41 @@ describe("A1-R1-F2, A2-R1-F2: the lock set and the supplier map cover every WO a
             },
         );
 
-        const pending = approve([entry]);
-        await waitUntilBlocked();
-        holder.release();
-        await holder.done;
-        const outcome = await pending;
+        const { result, held } = await whileHeld(holder, () => approve([entry]));
 
-        expect(outcome.results[0]).toMatchObject({ result: "SKIPPED", cause: "SUPPLIER_CHANGED" });
+        expect(held.status).toBe("fulfilled");
+        expect(valueOf(result).results[0]).toMatchObject({ result: "SKIPPED", cause: "SUPPLIER_CHANGED" });
+        expect(await rowsWritten()).toEqual(before);
+    });
+
+    test("A1-R2-F1, A2-R2-F1: Given the preferred supplier of an item with a remainder of 10 changes from A to a USD supplier B while the approve waits, and no rate snapshot exists, then the unit is SKIPPED with SUPPLIER_CHANGED (not RATE_MISSING) and a single-unit request answers 409 RECOMMENDATION_SUPPLIER_CHANGED", async () => {
+        const a = await createSupplier("a", "IMPORT");
+        const b = await createSupplier("b", "IMPORT");
+        const unit = discontinueUnit(9, YEAR);
+        const { items, entry } = await waitingUnit(unit, [{ suffix: "SR1", quantity: 10, supplierId: a.id }]);
+        const itemId = items[0]!.item.id;
+        const before = await rowsWritten();
+        const swap = () => holdRows(
+            (tx) => tx.$executeRaw`SELECT id FROM items WHERE id = ${itemId} FOR UPDATE`,
+            async (tx) => {
+                await tx.itemSupplier.deleteMany({ where: { item_id: itemId } });
+                await tx.itemSupplier.create({ data: { item_id: itemId, supplier_id: b.id, unit_price: 10, currency: "USD", is_preferred: true } });
+            },
+        );
+
+        const batch = await whileHeld(await swap(), () => approve([entry]));
+
+        expect(batch.held.status).toBe("fulfilled");
+        expect(valueOf(batch.result).results[0]).toMatchObject({ result: "SKIPPED", cause: "SUPPLIER_CHANGED" });
+        expect(await rowsWritten()).toEqual(before);
+        // The link is B now. Put it back to A for the single-unit request, then swap again while the request waits.
+        await prisma.itemSupplier.deleteMany({ where: { item_id: itemId } });
+        await prisma.itemSupplier.create({ data: { item_id: itemId, supplier_id: a.id, unit_price: 10, currency: "IDR", is_preferred: true } });
+
+        const single = await whileHeld(await swap(), () => approveRecommendationRequest({ body: { idempotency_key: crypto.randomUUID(), units: [entry] }, actor: ACTOR }));
+
+        expect(single.held.status).toBe("fulfilled");
+        expect(single.result).toMatchObject({ status: "rejected", reason: { statusCode: 409, code: "RECOMMENDATION_SUPPLIER_CHANGED" } });
         expect(await rowsWritten()).toEqual(before);
     });
 
@@ -127,12 +151,10 @@ describe("A1-R1-F2, A2-R1-F2: the lock set and the supplier map cover every WO a
             (tx) => tx.pOWorkOrderAllocation.updateMany({ where: { work_order_id: wo.id }, data: { cancelled_qty: 10 } }),
         );
 
-        const pending = approve([entry]);
-        await waitUntilBlocked();
-        holder.release();
-        await holder.done;
-        const outcome = await pending;
+        const { result, held } = await whileHeld(holder, () => approve([entry]));
 
+        expect(held.status).toBe("fulfilled");
+        const outcome = valueOf(result);
         expect(outcome.results[0]).toMatchObject({ result: "APPROVED", cause: null });
         expect(outcome.draft_po_count).toBe(1);
         const added = await prisma.pOWorkOrderAllocation.findMany({ where: { work_order_id: wo.id, recommendation_sign_off_id: { not: null }, created_by: RECOMMENDATION_SYSTEM_ACTOR } });
@@ -185,12 +207,10 @@ describe("A1-R1-F4: one rate snapshot, chosen after the locks", () => {
             async (tx) => { second = await tx.exchangeRateHistory.create({ data: { usd_sell: 16200, cny_sell: 2200, eur_sell: 17500, jpy_sell: 100, fetched_at: new Date() } }); },
         );
 
-        const pending = approve([entry]);
-        await waitUntilBlocked();
-        holder.release();
-        await holder.done;
-        await pending;
+        const { result, held } = await whileHeld(holder, () => approve([entry]));
 
+        expect(held.status).toBe("fulfilled");
+        valueOf(result);
         expect(second).not.toBeNull();
         expect(second!.id).not.toBe(first.id);
         const approved = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: items[0]!.workOrder.id }, select: { exchange_rate_history_id: true } });

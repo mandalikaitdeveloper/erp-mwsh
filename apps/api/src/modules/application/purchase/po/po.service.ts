@@ -1717,11 +1717,14 @@ const assertAllocationStage = async (
     if (afterFlowUnitCheck === undefined) {
         await assertLegacyUnitsOpen(tx, unitsToOpen);
     } else {
+        // One read of the flows (A3-R2-F3). `assertLegacyUnitsOpen` runs again only to refuse: for a new-flow unit (409 FLOW_UNIT) or for a
+        // finished legacy unit (409 LEGACY_CLOSED), so a passing replace sums the allocations of the legacy units once.
         const flows = await resolveUnitFlows(tx, unitsToOpen);
-        const isLegacyFlow = (unit: (typeof unitsToOpen)[number]): boolean => flows.get(unitKeyOf(unit))?.flow === "LEGACY";
-        await assertLegacyUnitsOpen(tx, unitsToOpen.filter((unit) => !isLegacyFlow(unit)));
+        const newFlow = unitsToOpen.filter((unit) => flows.get(unitKeyOf(unit))?.flow !== "LEGACY");
+        if (newFlow.length > 0) await assertLegacyUnitsOpen(tx, newFlow);
         afterFlowUnitCheck();
-        await assertLegacyUnitsOpen(tx, unitsToOpen.filter(isLegacyFlow));
+        const finished = unitsToOpen.filter((unit) => flows.get(unitKeyOf(unit))?.finished === true);
+        if (finished.length > 0) await assertLegacyUnitsOpen(tx, finished);
     }
     const legacyIds = await findLegacyWorkOrderIds(tx, targetIds);
     await assertUnitStage(tx, targetUnits.filter((_unit, index) => !legacyIds.has(targetIds[index] as number)), ALLOCATION_GATE);

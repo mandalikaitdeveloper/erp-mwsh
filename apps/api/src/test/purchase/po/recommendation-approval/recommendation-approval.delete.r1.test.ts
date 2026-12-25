@@ -1,6 +1,8 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import type { SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { deleteDraftWithUnits } from "../../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
+import type { RequestUser } from "../../../../types/index.js";
 import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { postJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
@@ -78,7 +80,7 @@ describe("A3-R1-F6: the unit label in the delete log has no control character", 
         const item = await createCandidateItem("RDP1", supplier.id);
         const projection = await createOpenProjection("rdp", item);
         const { forecast_group_id } = await prisma.prodevProjection.findUniqueOrThrow({ where: { id: projection.projectionId }, select: { forecast_group_id: true } });
-        await prisma.forecastGroup.update({ where: { id: forecast_group_id }, data: { name: "Grup\nBaris" } });
+        await prisma.forecastGroup.update({ where: { id: forecast_group_id }, data: { name: "Grup\nBaris\u0085Lagi\u2028Akhir" } });
         await createProdevWo({ itemId: item.id, projectionId: projection.projectionId, quantity: 12, status: "DRAFT", month: LAUNCH.month, year: LAUNCH.year });
         const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.projectionId, month: LAUNCH.month, year: LAUNCH.year };
         const { entry } = await signedEntry(unit);
@@ -91,7 +93,32 @@ describe("A3-R1-F6: the unit label in the delete log has no control character", 
         expect(res.status).toBe(200);
         const logs = await prisma.loggingActivity.findMany({ where: { email: purchaser.email } });
         expect(logs).toHaveLength(1);
-        expect(logs[0]!.description).toContain("GrupBaris");
-        expect(logs[0]!.description).not.toMatch(/[\u0000-\u001f]/u);
+        // A3-R2-F1: the line break, U+0085, and U+2028 of the name are all gone.
+        expect(logs[0]!.description).toContain("GrupBarisLagiAkhir");
+        expect(logs[0]!.description).not.toMatch(/[\p{Cc}\u2028\u2029]/u);
+    });
+});
+
+describe("A3-R2-F1: the service refuses a reason of Unicode control characters", () => {
+    test("Given a reason of U+0085 sent straight to the service (no schema), then 400 and the draft stays; U+2028 and U+0085 inside a text are removed from the stored reason", async () => {
+        const { po } = await makeRecommendationDraft({ year: YEAR, months: [1], approveToken });
+        const actor: RequestUser = { id: "system", role: "staff", perms: [], email: purchaser.email, is_system: true };
+
+        await expect(deleteDraftWithUnits(po.slug, { expected_version: po.version, reason: "\u0085" }, actor, actor.email)).rejects.toMatchObject({ statusCode: 400 });
+        expect(await prisma.purchaseOrder.count({ where: { id: po.id } })).toBe(1);
+
+        const done = await deleteDraftWithUnits(po.slug, { expected_version: po.version, reason: "Salah\u0085 supplier\u2028 lagi" }, actor, actor.email);
+
+        expect(done.reason).toBe("Salah supplier lagi");
+        expect((await prisma.purchaseOrderDeletionAudit.findFirstOrThrow({ where: { purchase_order_id: po.id } })).reason).toBe("Salah supplier lagi");
+    });
+
+    test("Given a reason of U+0085 through the route, then 400 from the shared schema and the draft stays", async () => {
+        const { po } = await makeRecommendationDraft({ year: YEAR, months: [1], approveToken });
+
+        const res = await deleteDraftRequest(po.slug, { expected_version: po.version, reason: "\u0085" }, deleteToken);
+
+        expect(res.status).toBe(400);
+        expect(await prisma.purchaseOrder.count({ where: { id: po.id } })).toBe(1);
     });
 });

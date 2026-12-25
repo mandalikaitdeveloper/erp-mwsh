@@ -13,9 +13,8 @@ import { loadProdevProjectionLabels } from "../../internal/prodev-projection.sha
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
 import { assertLockedWorkOrderUnits, lockUnitsOfWorkOrderIds } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { unitKeyOfShape } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
-import { withoutControlChars } from "../../../../../lib/log-text.js";
 import { assertCategoryPermissionBeforeLocks, assertDraftPaymentTermsMutable } from "../po.service.js";
-import { recommendationUnitLabel } from "../recommendation-approval/recommendation-approval.label.shared.js";
+import { recommendationUnitLabel, withoutControlText } from "../recommendation-approval/recommendation-approval.label.shared.js";
 
 const auditMetadataSchema = z.object({
     category: z.enum(PurchaseOrderCategory).optional(),
@@ -183,7 +182,7 @@ export const deleteDraftWithUnits = async (
     actorEmail: string,
 ): Promise<DeleteDraftResult> => {
     // BR17, AB6: the reason without its control characters, then checked. A reason of control characters only is no reason.
-    const reason = withoutControlChars(body.reason ?? "").trim() || null;
+    const reason = withoutControlText(body.reason ?? "").trim() || null;
     const units = await prisma.$transaction(async (tx) => {
         // First statement (BR18, PV4): the supplier category reads of the unit lock set stay stable, as in the draft create.
         await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);

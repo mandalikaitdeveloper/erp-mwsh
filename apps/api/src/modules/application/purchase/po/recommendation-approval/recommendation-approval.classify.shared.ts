@@ -55,8 +55,6 @@ export type ClassifiedEntry = {
             workOrderCount: number;
             workOrderIds: number[];
             lines: PlanLine[];
-            /** The preferred supplier of every item with a WO above 0, also an item that has no line: the approve compares it after the locks (AC55). */
-            supplierOfItem: ReadonlyMap<string, number>;
         }
         | { type: "EMPTY" }
         | SkippedOutcome;
@@ -205,7 +203,7 @@ export const readApproveLockScope = async (
 ): Promise<ApproveLockScope> => {
     const classified = entries.map(normalizeApproveEntry).map((entry): ClassifiedEntry => {
         const unit = toSignOffUnit(entry.unit);
-        return { entry, unit, outcome: classifyByState(entry, unitStateOf(states, unit)) ?? { type: "SIGNED", workOrderCount: 0, workOrderIds: [], lines: [], supplierOfItem: new Map() } };
+        return { entry, unit, outcome: classifyByState(entry, unitStateOf(states, unit)) ?? { type: "SIGNED", workOrderCount: 0, workOrderIds: [], lines: [] } };
     });
     const open = openEntriesOf(classified);
     const scope: ApproveLockScope = { supplierIds: [], itemIds: [], workOrderIds: [], periods: [], supplierOfItem: new Map() };
@@ -246,12 +244,16 @@ export const classifyEntries = async (
     requested: readonly ApproveEntry[],
     states: ReadonlyMap<string, RecommendationUnitState>,
     /** The approve reads the rate snapshot once, after its locks, and passes it, so the check and the stored rate use one row (T36). Undefined: read it here, only when a line needs it. */
-    options: { snapshot?: RateSnapshot | null } = {},
+    options: {
+        snapshot?: RateSnapshot | null;
+        /** The item to supplier map of each unit from the first read (`ApproveLockScope.supplierOfItem`), keyed by `unitKeyOf`. The preview passes none. */
+        supplierBaseline?: ReadonlyMap<string, ReadonlyMap<string, number>>;
+    } = {},
 ): Promise<ClassifiedEntry[]> => {
     const classified = requested.map(normalizeApproveEntry).map((entry): ClassifiedEntry => {
         const unit = toSignOffUnit(entry.unit);
         const outcome = classifyByState(entry, unitStateOf(states, unit));
-        return { entry, unit, outcome: outcome ?? { type: "SIGNED", workOrderCount: 0, workOrderIds: [], lines: [], supplierOfItem: new Map() } };
+        return { entry, unit, outcome: outcome ?? { type: "SIGNED", workOrderCount: 0, workOrderIds: [], lines: [] } };
     });
     const open = openEntriesOf(classified);
     if (open.length === 0) return classified;
@@ -280,6 +282,13 @@ export const classifyEntries = async (
         const manySuppliers = ownItems.filter((id) => (links.get(id)?.length ?? 0) > 1);
         if (noSupplier.length > 0 || manySuppliers.length > 0) {
             item.outcome = skipped("SUPPLIER_MISSING", state, [...rowsOf(noSupplier, "NO_PREFERRED_SUPPLIER"), ...rowsOf(manySuppliers, "MULTIPLE_PREFERRED_SUPPLIERS")]);
+            continue;
+        }
+        // The approve compares the item to supplier map of its first read with the map under the locks, for every item with a WO above 0
+        // (also one with no line), before the remainder and the rate: a changed supplier answers its own code (flow.md step 3.5; A1-R2-F1).
+        const first = options.supplierBaseline?.get(unitKeyOf(item.unit));
+        if (options.supplierBaseline !== undefined && ownItems.some((id) => first?.get(id) !== links.get(id)?.[0]?.supplierId)) {
+            item.outcome = skipped("SUPPLIER_CHANGED", state);
             continue;
         }
         passing.push(item);
@@ -316,11 +325,7 @@ export const classifyEntries = async (
             item.outcome = skipped("RATE_MISSING", unitStateOf(states, item.unit), rowsOf(foreign.map((line) => line.itemId), "RATE_MISSING"));
             continue;
         }
-        const supplierOfItem = new Map(positive.flatMap((row): Array<[string, number]> => {
-            const link = links.get(row.item_id)?.[0];
-            return link ? [[row.item_id, link.supplierId]] : [];
-        }));
-        item.outcome = { type: "SIGNED", workOrderCount: positive.length, workOrderIds: positive.map((row) => row.id), lines, supplierOfItem };
+        item.outcome = { type: "SIGNED", workOrderCount: positive.length, workOrderIds: positive.map((row) => row.id), lines };
     }
     return classified;
 };

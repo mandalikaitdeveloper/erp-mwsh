@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { sendSuccess } from "../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import { logActivities, logActivity, type ActivityEntry } from "../../../../../lib/activity-logger.js";
-import { withoutControlChars } from "../../../../../lib/log-text.js";
+import { withoutControlText } from "../recommendation-approval/recommendation-approval.label.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type { ParamPurchaseOrderDTO, RequestPurchaseOrderDeleteDTO } from "../po.schema.js";
 import type { ParamPurchaseOrderDeletionAuditDTO, QueryPurchaseOrderDeletionAuditDTO } from "./deleted-draft.schema.js";
@@ -30,7 +30,7 @@ export const deleteDraftHandler = async (c: PurchaseContext) => {
     const reason = storedReason ?? "";
     const entries: ActivityEntry[] = units.length === 0
         ? [{ activity: "DELETE", description: `Purchase Order draft dihapus ${slug}` }]
-        : units.map(({ label }) => ({ activity: "DELETE", description: `Purchase Order draft dihapus ${slug} dari Rekomendasi RM ${withoutControlChars(label)}: ${reason}` }));
+        : units.map(({ label }) => ({ activity: "DELETE", description: `Purchase Order draft dihapus ${slug} dari Rekomendasi RM ${withoutControlText(label)}: ${reason}` }));
     const [single] = entries;
     if (entries.length === 1 && single) await logActivity(c, single.activity, single.description);
     else await logActivities(c, entries);
