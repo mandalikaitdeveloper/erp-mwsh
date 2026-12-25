@@ -27,6 +27,7 @@ import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoDraftRequirements } from "./po-draft-requirements";
 import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
+import { PurchaseOrderCancelledSources } from "./po-cancelled-sources";
 import { PurchaseOrderDetailActions } from "./po-detail-actions";
 import { PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
 import { PoRejectFollowups } from "./po-reject-followups";
@@ -91,6 +92,7 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
           ))}
         </CardContent>
       </Card>
+      <PurchaseOrderCancelledSources po={po} />
       {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {printError}
