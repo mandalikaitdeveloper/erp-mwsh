@@ -280,7 +280,7 @@ Batal @muted | Mulai Revisi @primary
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Mulai Revisi | the `idempotency_key` of this dialog open, the unit and its `approver_sign_off_id` | `POST /api/app/forecast/recommendation/revise` | `forecast:rm:submit` | AC21, AC22 |
-| Blocking PO list (shown on 409) | `blocking_pos[]`: `po_number` or "Draft", `supplier_name`, `status`, `open_qty` | – | – | AC21 |
+| Blocking PO list (shown on 409) | `blocking_pos[]`: `po_number` or "Draft", `supplier_name`, `status`, per line `item_sku`, `open_qty`, and `unit_name` ("<SKU>: <open_qty> <unit>") | – | – | AC21 |
 
 409 text: "Revisi belum bisa dimulai. PO berikut masih punya qty terbuka." The list tells the owner
 (Purchase) and the action per status: Draft → "hapus draft dengan alasan"; Pending Approval → "minta

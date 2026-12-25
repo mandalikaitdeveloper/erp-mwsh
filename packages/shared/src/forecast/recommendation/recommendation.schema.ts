@@ -177,10 +177,13 @@ export const RecommendationItemRowSchema = z.object({
 });
 export type RecommendationItemRowDTO = z.infer<typeof RecommendationItemRowSchema>;
 
-// One PO that blocks a revise, also the `blocking_pos[]` of 409 RECOMMENDATION_HAS_OPEN_PO (AC21). po_number is null for a draft.
+// One PO LINE that blocks a revise, also the `blocking_pos[]` of 409 RECOMMENDATION_HAS_OPEN_PO (AC21). po_number is null for a draft.
+// `item_sku` and `unit_name` name the line and the unit of `open_qty`; both are null for a legacy line without an item or a unit.
+// Nullable and additive, so a deployed client that does not know them keeps parsing (L034).
 export const RecommendationBlockingPoSchema = z.object({
   po_slug: z.string(), po_number: z.string().nullable(), supplier_name: z.string(),
   status: z.enum(PurchaseOrderStatus), open_qty: quantity,
+  item_sku: z.string().nullable(), unit_name: z.string().nullable(),
 });
 export type RecommendationBlockingPoDTO = z.infer<typeof RecommendationBlockingPoSchema>;
 

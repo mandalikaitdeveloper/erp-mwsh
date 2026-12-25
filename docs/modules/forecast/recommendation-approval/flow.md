@@ -400,7 +400,7 @@ Revise (BR15) reads the PO lines that hold an allocation of a WO of the unit, on
 line, in the unit of the PO line: `ordered − cancelled − receipts − corrections − missing`, not below 0. It is the same
 "Qty terbuka" that Purchase sees, so no conversion between the WO unit and the PO unit is needed, and the settled
 missing quantity (`legacySettledMissing`, `coverage.utils.ts:31-34`) counts as closed. The refusal lists each PO line
-with open quantity: number (or none for a draft), supplier, status, `open_qty` (AC21). A deleted Draft PO has no
+with open quantity: number (or none for a draft), supplier, status, `open_qty` (AC21), the SKU of the line, and its unit. A deleted Draft PO has no
 allocation, so it never blocks (AC22).
 
 The WO floor does not depend on receipts: it is the sum of (allocated − cancelled) of the allocations of that WO

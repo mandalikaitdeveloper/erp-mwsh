@@ -184,8 +184,10 @@ The schemas live in `@erp/shared`. This table names what each screen needs.
 - Counts: `approved_count` counts the units approved by this call. A unit that a new key finds already approved counts
   in `already_approved_count` and adds 0 to `draft_po_count`. A replay with the same key returns the counts of the
   first run. `draft_po_count` counts the Draft POs that this call created. A skipped unit counts in `skipped_count` only.
-- `409 RECOMMENDATION_HAS_OPEN_PO` carries `blocking_pos[]`: `po_number` (or null for a Draft), `supplier_name`,
-  `status`, `open_qty` (AC21).
+- `409 RECOMMENDATION_HAS_OPEN_PO` carries `blocking_pos[]`, one entry per PO line: `po_slug`, `po_number` (or null for a Draft),
+  `supplier_name`, `status`, `open_qty` (AC21), `item_sku` (the SKU of the PO line), and `unit_name` (the unit of the PO line and of
+  `open_qty`). `item_sku` and `unit_name` are nullable: a legacy line without an item or a unit gets null. They are additive, so
+  a deployed client that does not know them keeps parsing (L034). The `pos[]` of a PO cause in `blockers[]` has the same shape.
 - `422 RECOMMENDATION_SUPPLIER_MISSING` (submit, and a single-unit approve) and the cause `SUPPLIER_MISSING`
   (a unit in a multi-unit approve or in the preview) carry `rows[]`: `item_id`, `sku`, `name`, `cause` (an item row
   cause code, AC5).
