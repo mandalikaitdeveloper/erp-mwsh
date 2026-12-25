@@ -2,7 +2,12 @@ import type { Context, MiddlewareHandler } from "hono";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
-import type { QueryRecommendationUnitDTO, QueryRecommendationUnitsDTO } from "./recommendation.schema.js";
+import type {
+    QueryRecommendationDraftPosDTO,
+    QueryRecommendationHistoryDTO,
+    QueryRecommendationUnitDTO,
+    QueryRecommendationUnitsDTO,
+} from "./recommendation.schema.js";
 import * as recommendationService from "./recommendation.service.js";
 
 /**
@@ -17,6 +22,16 @@ export const requireReleased: MiddlewareHandler = async (_c, next) => {
 export const unitHandler = async (c: Context) => {
     const query = getValidated<QueryRecommendationUnitDTO>(c, "query");
     return sendSuccess(c, await recommendationService.getUnit(c.get("user") as RequestUser, query), 200);
+};
+
+export const draftPosHandler = async (c: Context) => {
+    const query = getValidated<QueryRecommendationDraftPosDTO>(c, "query");
+    return sendSuccess(c, await recommendationService.listUnitDraftPos(c.get("user") as RequestUser, query), 200);
+};
+
+export const historyHandler = async (c: Context) => {
+    const query = getValidated<QueryRecommendationHistoryDTO>(c, "query");
+    return sendSuccess(c, await recommendationService.getUnitHistory(c.get("user") as RequestUser, query), 200);
 };
 
 export const unitsHandler = async (c: Context) => {

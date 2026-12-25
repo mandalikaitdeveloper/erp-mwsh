@@ -85,6 +85,22 @@ describe("503 RECOMMENDATION_NOT_RELEASED before the backfill (BR20, A20, N9)", 
   });
 });
 
+describe("503 of the paged reads of the unit (T28, BR20, N9)", () => {
+  test("Given approval_released_at is null, then GET unit/draft-pos and GET unit/history answer 503 with the stable code, also for a token that holds a read key", async () => {
+    const token = await tokenWith([KEY.read]);
+    for (const path of ["draft-pos", "history"]) {
+      const res = await get(`${BASE}/unit/${path}?kind=DISCONTINUE&key=DISCONTINUE&month=1&year=${YEAR}`, token);
+      expect({ path, status: res.status }).toEqual({ path, status: 503 });
+      expect(await codeOf(res)).toBe("RECOMMENDATION_NOT_RELEASED");
+    }
+  });
+
+  test("Given a token with none of the read keys, then the 403 comes before the 503", async () => {
+    const res = await get(`${BASE}/unit/history?kind=DISCONTINUE&key=DISCONTINUE&month=1&year=${YEAR}`, await tokenWith([]));
+    expect(res.status).toBe(403);
+  });
+});
+
 describe("401, 403, and the public URL (released)", () => {
   useApprovalRelease();
 

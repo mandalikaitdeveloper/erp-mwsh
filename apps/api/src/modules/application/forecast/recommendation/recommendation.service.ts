@@ -8,9 +8,14 @@ import { assertApprovalReleased } from "../internal/sign-off/recommendation-gate
 import { computeRecommendationStatesSnapshot, unitKeyOf, type RecommendationUnitState } from "../internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
 import { enumerateUnits, loadUnitReads, naturalKeyOf, type UnitRead } from "./recommendation.read.shared.js";
+import { loadDraftPos, loadHistoryPage } from "./recommendation.history.shared.js";
 import type {
+    QueryRecommendationDraftPosDTO,
+    QueryRecommendationHistoryDTO,
     QueryRecommendationUnitDTO,
     QueryRecommendationUnitsDTO,
+    ResponseRecommendationDraftPoListDTO,
+    ResponseRecommendationHistoryListDTO,
     ResponseRecommendationUnitDTO,
     ResponseRecommendationUnitsDTO,
     ResponseRecommendationUnitsRowDTO,
@@ -59,14 +64,23 @@ const mapState = (state: RecommendationUnitState, read: UnitRead) =>
         ? { flow: "LEGACY" as const, stage: state.stage, legacy_finished: read.legacyFinished ?? false }
         : { flow: "RECOMMENDATION" as const, stage: state.approvalStage, legacy_finished: null };
 
-/** GET unit: the panel read of one unit in both flows (api.md → Request and response shape). */
-export const getUnit = async (actor: RequestUser, query: QueryRecommendationUnitDTO): Promise<ResponseRecommendationUnitDTO> => {
+/**
+ * The unit of a read request. The key of the scope comes first, so a Projection that does not exist and one that the user may
+ * not read both answer 403 (AC50); only then does a missing Projection answer 404.
+ */
+const readableUnitOf = async (actor: RequestUser, query: QueryRecommendationUnitDTO): Promise<SignOffUnit> => {
     assertCanReadScope(actor, query.kind);
     const unit = unitOfQuery(query);
     if (unit.scope === "PRODEV") {
         const projection = await prisma.prodevProjection.findUnique({ where: { id: unit.projectionId }, select: { id: true } });
         if (!projection) throw new NotFoundError("Projection tidak ditemukan");
     }
+    return unit;
+};
+
+/** GET unit: the panel read of one unit in both flows (api.md → Request and response shape). */
+export const getUnit = async (actor: RequestUser, query: QueryRecommendationUnitDTO): Promise<ResponseRecommendationUnitDTO> => {
+    const unit = await readableUnitOf(actor, query);
     const states = await computeRecommendationStatesSnapshot(prisma, [unit]);
     const read = (await readOnly((tx) => loadUnitReads(tx, [unit], states))).get(unitKeyOf(unit)) as UnitRead;
     return {
@@ -82,6 +96,22 @@ export const getUnit = async (actor: RequestUser, query: QueryRecommendationUnit
         blockers: read.blockers,
         ...mapState(read.state, read),
     } as ResponseRecommendationUnitDTO;
+};
+
+/** GET unit/draft-pos: one row per allocation of the unit (BR22, AC57). A legacy unit answers 200 with its rows (PF3). */
+export const listUnitDraftPos = async (actor: RequestUser, query: QueryRecommendationDraftPosDTO): Promise<ResponseRecommendationDraftPoListDTO> => {
+    const unit = await readableUnitOf(actor, query);
+    return readOnly((tx) => loadDraftPos(tx, unit, query.page, query.take));
+};
+
+/**
+ * GET unit/history: the sign-off events, the WO changes, and the unit events of one unit, newest first (BR22, AC48). The WOs
+ * that the unit holds now come from the snapshot of be-basis; they place the change rows that carry no unit identity.
+ */
+export const getUnitHistory = async (actor: RequestUser, query: QueryRecommendationHistoryDTO): Promise<ResponseRecommendationHistoryListDTO> => {
+    const unit = await readableUnitOf(actor, query);
+    const state = (await computeRecommendationStatesSnapshot(prisma, [unit])).get(unitKeyOf(unit)) as RecommendationUnitState;
+    return readOnly((tx) => loadHistoryPage(tx, unit, state.workOrderIds, query.page, query.take));
 };
 
 type Cursor = readonly [year: number, month: number, kind: string, key: string];

@@ -3,8 +3,13 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../lib/validator.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { QueryRecommendationUnitSchema, QueryRecommendationUnitsSchema } from "./recommendation.schema.js";
-import { requireReleased, unitHandler, unitsHandler } from "./recommendation.controller.js";
+import {
+    QueryRecommendationDraftPosSchema,
+    QueryRecommendationHistorySchema,
+    QueryRecommendationUnitSchema,
+    QueryRecommendationUnitsSchema,
+} from "./recommendation.schema.js";
+import { draftPosHandler, historyHandler, requireReleased, unitHandler, unitsHandler } from "./recommendation.controller.js";
 
 // Mounted at /recommendation in forecast.route.ts, before /:item_id. Each route runs the key, then the 503 guard (N9), then
 // the validation. `GET unit` accepts any key that can read a unit; the service checks the key of the scope from the `kind`
@@ -17,6 +22,22 @@ recommendationRoute.get(
     requireReleased,
     validate("query", QueryRecommendationUnitSchema, 400),
     unitHandler,
+);
+// The two paged reads of the unit panel use the key set of `GET unit` and the same scope check in the service (BR22, S05).
+const UNIT_READ_KEYS = [PERMISSIONS.forecastRm.read, PERMISSIONS.prodev.read, PERMISSIONS.forecastRm.submit, PERMISSIONS.forecastRm.approve] as const;
+recommendationRoute.get(
+    "/unit/draft-pos",
+    requireAnyPerm(...UNIT_READ_KEYS),
+    requireReleased,
+    validate("query", QueryRecommendationDraftPosSchema, 400),
+    draftPosHandler,
+);
+recommendationRoute.get(
+    "/unit/history",
+    requireAnyPerm(...UNIT_READ_KEYS),
+    requireReleased,
+    validate("query", QueryRecommendationHistorySchema, 400),
+    historyHandler,
 );
 recommendationRoute.get(
     "/units",
