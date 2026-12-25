@@ -22,6 +22,7 @@
         "item:gate": "bun scripts/item-gate/index.ts",
         "release:qc-lots": "bun scripts/release-qc-lots.ts",
         "qc:hold-backfill": "bun scripts/qc-hold-backfill.ts",
+        "recommendation:legacy-backfill": "bun scripts/recommendation-legacy-backfill.ts",
         "worker": "bun src/worker.ts",
         "worker:dev": "bun --hot src/worker.ts",
         "typecheck": "tsc --noEmit",
