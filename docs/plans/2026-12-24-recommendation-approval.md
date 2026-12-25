@@ -800,6 +800,7 @@ and no later `APPROVED` row blocks T23.
 | fix | T51 r4 | claude:sonnet-5-5 (Orca worker ctx_14e2140723b8, dispatch ctx_7f2d77958050) | `e8c8d1719d` → `c0d92c121b`, `addae30973` | candidates, `forecast/rm`, arch; `test:migration`; API typecheck; `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | 3 of 3 fixed, RED first (2); readers in batches of 1000 in one snapshot; 1069 pass |
 | review-CODE | T51 r5 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `addae30973` | `codex exec -s read-only` | 0 | REVISE (1 medium, 1 low); record `docs/reviews/2026-12-24-recommendation-approval-code-be-legacy-r5.md` |
 | fix | T51 r5 | claude:sonnet-5-5 (Orca worker ctx_14e2140723b8, dispatch ctx_2e877cd058b0) | `addae30973` → `c0aa149a64`, `2aa418308d` | candidates, `forecast/rm`, arch; `test:migration`; API typecheck; `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | 2 of 2 fixed, RED first; a unit across categories stays in every category read; 1070 pass |
+| review-CODE | T51 r6 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `2aa418308d` | `codex exec -s read-only` | 0 | APPROVED (no finding); record `docs/reviews/2026-12-24-recommendation-approval-code-be-legacy-r6.md` |\n| hand-off | T51 | orchestrator (be-legacy settled) | `2aa418308d` | – | – | be-legacy READY, not merged; T68 ARC items: the sign and revoke release guard (be-basis), the legacy guard helper move |
 
 ### Ledger — fe-recommendation
 
