@@ -13,6 +13,7 @@ Skill: backend-security-review
 Findings: none. Severity count: High 0, Medium 0, Low 0.
 Remediation: none needed.
 Re-review: code at `4b27572c97` (range `635ad3cbfe..4b27572c97`). `bun run check:security -- --base 635ad3cbfe --head HEAD` on `938a62b2aa`: exit 0, `security-quality: PASS (17 changed files, 1 security scope(s))`. No production change after `4b27572c97`; the evidence file is the only change after it. No new route, no new permission key, no raw query, no dependency change.
+Re-review: code at `d3eaf66986` (range `635ad3cbfe..d3eaf66986`), after the CODE review r1 low fixes (BF1-R1-F1 to F5). `bun run check:security -- --base 635ad3cbfe --head HEAD`: exit 0, `security-quality: PASS (18 changed files, 1 security scope(s))`. The only production change since `4b27572c97` is a doc comment in `sign-off.approver.shared.ts`; the other changes are tests. No new route, no new permission key, no raw query, no dependency change. Findings: none.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open.
