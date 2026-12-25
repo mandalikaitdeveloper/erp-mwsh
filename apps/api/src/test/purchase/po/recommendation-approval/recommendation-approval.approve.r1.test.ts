@@ -234,18 +234,18 @@ describe("A1-R1-F4: one rate snapshot, chosen after the locks", () => {
 });
 
 describe("A1-R1-F5: quantities stay exact from the plan to the stored line", () => {
-    test("Given a WO of 80000000000000 with an active allocation of 0.01, then the line and the allocation store 79999999999999.99", async () => {
+    test("Given a WO of 1000000000 (the PO line bound, BR28) with an active allocation of 0.01, then the line and the allocation store 999999999.99", async () => {
         const a = await createSupplier("a", "LOCAL");
         const unit = discontinueUnit(6, YEAR);
-        const { item, workOrder } = await addItem(unit, { suffix: "BIG1", quantity: 80_000_000_000_000, supplierId: a.id, price: 0 });
+        const { item, workOrder } = await addItem(unit, { suffix: "BIG1", quantity: 1_000_000_000, supplierId: a.id, price: 0 });
         await createPoLine({ key: "big", supplierId: a.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: workOrder.id, qty: 0.01 }] });
         const { entry } = await signedEntry(unit);
 
         await approve([entry]);
 
         const line = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { item_id: item.id, po: { created_by: RECOMMENDATION_SYSTEM_ACTOR } }, include: { allocations: true } });
-        expect(line.ordered_qty.toFixed(2)).toBe("79999999999999.99");
-        expect(only(line.allocations).allocated_qty.toFixed(2)).toBe("79999999999999.99");
+        expect(line.ordered_qty.toFixed(2)).toBe("999999999.99");
+        expect(only(line.allocations).allocated_qty.toFixed(2)).toBe("999999999.99");
     });
 });
 

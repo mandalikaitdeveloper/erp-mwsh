@@ -1,6 +1,7 @@
 import { Prisma, type ItemType } from "@prisma/client";
 import prisma from "../../../../../config/prisma.js";
-import { BadRequestError, ConflictError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
+import { WORK_ORDER_QUANTITY_MAX } from "@erp/shared/forecast/rm/rm-forecast.numeric";
 import { REPORT_MAX_ROWS } from "@erp/shared/report/report.schema";
 import { REPORT_TX_MAX_WAIT_MS, REPORT_TX_TIMEOUT_MS, assertSelectedMembership } from "../../../../../lib/table-report.js";
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../../lib/idempotency.js";
@@ -247,6 +248,17 @@ const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], p
 };
 
 /**
+ * BR28 (BE-R2-F3): the computed quantity of a row that the save writes is a WO quantity, so it takes the same upper bound as the
+ * other WO writers and as a PO line. The request schema cannot hold it, because the server computes the quantity (a component with
+ * a need ratio above 1 can pass the bound of its anchor). The save refuses the whole request, as the below-allocated rule does.
+ */
+const assertWithinWorkOrderBound = (row: MaterialRow, target: Prisma.Decimal): void => {
+    if (target.lte(WORK_ORDER_QUANTITY_MAX)) return;
+    const message = `Kuantitas Work Order ${row.sku} melebihi batas 1.000.000.000`;
+    throw new ValidationError(message, [{ code: "custom", path: ["work_order_quantity"], message }], 422);
+};
+
+/**
  * BR9 per material row: create a DRAFT for a new positive recommendation, update a DRAFT whose quantity
  * changed, delete a DRAFT at 0. A row that would change is skipped when its item period is finalized, its Work
  * Order has a PO allocation, or its Work Order is APPROVED. An unchanged row is not reported.
@@ -270,8 +282,9 @@ const planSave = (rows: MaterialRow[], locked: LockedState, period: Period, lega
             : legacy && order && locked.held.has(order.id)
                 ? "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS"
                 : order?.status === "APPROVED" ? "WORK_ORDER_APPROVED" : null;
-        if (code) plan.skipped.push({ item_id: row.item_id, sku: row.sku, code });
-        else if (!order) plan.creates.push({ item_id: row.item_id, item_type: row.item_type, quantity: target });
+        if (code) { plan.skipped.push({ item_id: row.item_id, sku: row.sku, code }); continue; }
+        assertWithinWorkOrderBound(row, target);
+        if (!order) plan.creates.push({ item_id: row.item_id, item_type: row.item_type, quantity: target });
         else if (target.lte(0)) plan.deletes.push(order);
         else plan.updates.push({ order, quantity: target });
     }

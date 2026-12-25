@@ -223,3 +223,55 @@ describe("Discontinue save: EMPTY_ENDED and the unit identity", () => {
         for (const row of rows) expect(identityOf(row)).toEqual(["DISCONTINUE", null, null]);
     });
 });
+
+// CODE branch review r2 (T85), BE-R2-F3: the computed quantity of a save is a WO quantity, so it takes the bound of the PO line
+// quantity (1,000,000,000, BR28). The request schema cannot see it, because the server computes the quantity from the anchors; an
+// anchor has its own bound, so a component with a need ratio of 2 reaches a target above the bound (anchor 500,000,001 x 2).
+describe("Discontinue save: the WO quantity bound (BR28, BE-R2-F3)", () => {
+    /** The anchor item A needs `anchor` (recipe quantity 1); the component B needs `anchor` times 2 (stock and Open PO are 0). */
+    async function seedRatio(anchor: number) {
+        const fg = await createItemFg("G1");
+        const a = await createItemRm("ga");
+        const b = await createItemRm("gb");
+        await setItemRecipe(fg.id, [{ componentId: a.id, quantity: 1 }, { componentId: b.id, quantity: 2 }]);
+        await setItemAnchor(fg, a, anchor);
+        return { fg, a, b };
+    }
+
+    test("a computed target of 1,000,000,002 (anchor 500,000,001, ratio 2) answers 422 with the quantity field and creates no WO", async () => {
+        await seedRatio(500_000_001);
+
+        await expect(saveWorkOrders(body(), SAVER)).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["work_order_quantity"] }] });
+
+        expect(await orders()).toEqual([]);
+        expect(await prisma.rMWorkOrderChange.count({ where: { item: { sku: { startsWith: "FDISC-" } } } })).toBe(0);
+        expect(await prisma.discontinueWorkOrderBatch.count({ where: PERIOD })).toBe(0);
+    });
+
+    test("a computed target of exactly 1,000,000,000 is saved", async () => {
+        await seedRatio(500_000_000);
+
+        expect(await saveWorkOrders(body(), SAVER)).toMatchObject({ created: 2, updated: 0, deleted: 0 });
+
+        expect((await orders()).map((order) => Number(order.quantity)).sort((left, right) => left - right)).toEqual([500_000_000, 1_000_000_000]);
+    });
+
+    test("a computed target above the bound for an existing WO answers 422 and leaves the WO as it was", async () => {
+        const { b } = await seedRatio(500_000_001);
+        const wo = await createItemDiscontinueOrder(b, 100);
+
+        await expect(saveWorkOrders(body(), SAVER)).rejects.toMatchObject({ statusCode: 422, details: [{ path: ["work_order_quantity"] }] });
+
+        expect((await orders()).map((order) => [order.id, Number(order.quantity), order.version])).toEqual([[wo.id, 100, wo.version]]);
+    });
+
+    test("a row that the save skips writes nothing, so an APPROVED WO is skipped and the bound does not refuse the save", async () => {
+        const { b } = await seedRatio(500_000_001);
+        const wo = await createItemDiscontinueOrder(b, 100, { status: "APPROVED" });
+        // A is a new WO of 500,000,001 (below the bound); only B, the APPROVED WO, would go above it and it is skipped.
+        const result = await saveWorkOrders(body(), SAVER);
+
+        expect(result).toMatchObject({ created: 1, updated: 0, deleted: 0, skipped: [{ code: "WORK_ORDER_APPROVED" }] });
+        expect((await orders()).map((order) => [order.id, Number(order.quantity)]).filter(([id]) => id === wo.id)).toEqual([[wo.id, 100]]);
+    });
+});

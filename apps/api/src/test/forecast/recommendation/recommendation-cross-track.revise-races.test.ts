@@ -301,9 +301,10 @@ describe("the revise against the PO cancel (M75-1, M75-2; PM1)", () => {
         const [l1, l2] = po.po_item_ids as [string, string];
         await prisma.purchaseOrderItem.updateMany({ where: { id: { in: [l1, l2] } }, data: { rm_uom_snapshot: "ROLL" } });
         await prisma.purchaseOrderItem.update({ where: { id: l1 }, data: { manual_qty: 0 } });
-        const receipt = await seedItemReceipt(po, { item_index: 0, qty: 10 });
         const unit = groupUnit(2);
+        // BE-R2-F5: `sameItem` moves L1 onto the item of the WO and throws on a mismatch. The identity is proven before the receipt exists.
         const { approver } = await approvedUnitOnLine(unit, l1, 10, "T32L", { sameItem: true });
+        const receipt = await seedItemReceipt(po, { item_index: 0, qty: 10 });
         expect(await openQtyOfPoLine(l1)).toBe(0);
         expect(await openQtyOfPoLine(l2)).toBe(5);
         const supplierId = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { supplier_id: true } })).supplier_id;

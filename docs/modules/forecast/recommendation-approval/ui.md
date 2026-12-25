@@ -416,6 +416,7 @@ is a screen state that the server does not send.
 | "Unit tidak kosong lagi" (`NOT_EMPTY`: a WO above 0 exists, so the empty confirmation does not fit) | – | Konfirmasi Kosong | Manager SC | "Muat ulang daftar" | design | unit cause `NOT_EMPTY` |
 | "Unit sudah disetujui" (`ALREADY_APPROVED`: a new key finds the unit approved, no Draft PO is added) | – | Setujui | Manager SC | "Lihat Draft PO" | design | unit cause `ALREADY_APPROVED` |
 | "PO masih berjalan: PO-0012" (`OPEN_PO`: an open PO blocks the action, BR17, BR18) | Revision Blocked | Mulai Revisi | Purchase | "Batalkan qty PO atau hapus draft" | §11.1 | unit cause `OPEN_PO` |
+| "Kuantitas melebihi batas 1.000.000.000" (`QUANTITY_OVER_LIMIT`: a line of the unit is above the bound of a PO line, BR28; a WO written before the bound) | – | Setujui (the unit is skipped) | PPIC | "Kurangi kuantitas Work Order" | design | unit cause `QUANTITY_OVER_LIMIT` |
 
 The cause code `EMPTY` (a unit without WO in a multi-unit approve with no `EMPTY` entry) has the text "Perlu
 konfirmasi kosong — Manager SC" of the row above. `SIGN_OFF_STALE` has the row "Isi berubah setelah diajukan".

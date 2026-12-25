@@ -367,7 +367,8 @@ after the locks and then writes only the units that can be written, in one trans
    list, the `RATE_MISSING` blocker), the preview, and the approve take this floor from one function (`floorToItemUnit`), so a
    remainder under 1 PCS never shows `RATE_MISSING` and never skips a unit that makes no line (BE-R2-F2). A line with quantity 0
    or below, also after the floor, is not created. A unit whose lines are all 0 is still approved (AC23d), and it creates no
-   Draft PO.
+   Draft PO. A unit with a line above 1,000,000,000 (the bound of a PO line, BR28) is skipped with `QUANTITY_OVER_LIMIT`
+   before step 6 (BE-R2-F3).
 5. **Group the lines** (BR9, Q32, Q33): the key is supplier and currency (the currency of the `item_suppliers` link of
    that item and supplier). `SEPARATE` adds the Priority of the WO. Inside a key, the lines go to Draft PO slots:
    one item once per Draft PO, in WO id order. The second WO of the same item takes the next slot, which is a second

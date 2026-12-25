@@ -10,6 +10,7 @@ import { floorToItemUnit } from "../../../../../lib/item-unit-quantity.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { unitKeyOf, type RecommendationUnitState } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { findApprovalRateSnapshot, workOrderPeriodKey } from "../../../forecast/rm/internal/rm-work-order.shared.js";
+import { WORK_ORDER_QUANTITY_MAX } from "@erp/shared/forecast/rm/rm-forecast.numeric";
 import { fetchReservedByWorkOrder } from "../po.service.js";
 import type { PlanLine } from "./recommendation-approval.plan.shared.js";
 
@@ -322,6 +323,12 @@ export const classifyEntries = async (
     const needsRate = built.some((entry) => entry.lines.some((line) => line.currency !== "IDR"));
     const snapshot = options.snapshot !== undefined ? options.snapshot : needsRate ? await findApprovalRateSnapshot(db) : null;
     for (const { item, positive, lines } of built) {
+        // BE-R2-F3 (BR28): a line above the bound of a PO line would fail the Draft PO write and roll the batch back, so the unit is
+        // skipped before it (a WO above the bound exists only from before the contract bound or from a write that skipped it).
+        if (lines.some((line) => line.quantity.gt(WORK_ORDER_QUANTITY_MAX))) {
+            item.outcome = skipped("QUANTITY_OVER_LIMIT", unitStateOf(states, item.unit));
+            continue;
+        }
         const foreign = lines.filter((line) => line.currency !== "IDR");
         if (foreign.length > 0 && !snapshot) {
             item.outcome = skipped("RATE_MISSING", unitStateOf(states, item.unit), rowsOf(foreign.map((line) => line.itemId), "RATE_MISSING"));
