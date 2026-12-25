@@ -658,6 +658,21 @@ describe("Forecast RM Priority (recommendation-approval BR2, api.md → Changed 
     expect(ResponseForecastRmSchema.parse({ ...row, work_order_priority: null, has_allocation: true }).has_allocation).toBe(true);
   });
 
+  test("the CSV and print report queries keep priority and refuse a value outside the enum (C2-R1-F7)", async () => {
+    const { RequestForecastRmReportSchema, RequestForecastRmPrintReportSchema } = await import("./rm-forecast.schema.ts");
+    for (const schema of [RequestForecastRmReportSchema, RequestForecastRmPrintReportSchema]) {
+      expect(schema.parse({ scope: "ALL", query: { priority: "PRIORITY" } }).query?.priority).toBe("PRIORITY");
+      expect(schema.parse({ scope: "ALL", query: { priority: "NON_PRIORITY" } }).query?.priority).toBe("NON_PRIORITY");
+      expect(schema.safeParse({ scope: "ALL", query: { priority: "HIGH" } }).success).toBe(false);
+      expect(schema.parse({ scope: "ALL", query: {} }).query).not.toHaveProperty("priority");
+    }
+  });
+
+  test("the report column list takes work_order_priority", async () => {
+    const { RequestForecastRmReportSchema } = await import("./rm-forecast.schema.ts");
+    expect(RequestForecastRmReportSchema.safeParse({ scope: "ALL", columns: ["sku", "work_order_priority"] }).success).toBe(true);
+  });
+
   test("an old row without the two fields still parses; a wrong Priority is refused", () => {
     const parsed = ResponseForecastRmSchema.parse(row);
     expect(parsed).not.toHaveProperty("work_order_priority");

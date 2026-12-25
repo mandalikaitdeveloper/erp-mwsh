@@ -380,6 +380,14 @@ describe("material Priority (recommendation-approval BR2, api.md → Changed beh
     expect(ok(ResponseDiscontinueMaterialSchema, { ...row, work_order_priority: "HIGH" })).toBe(false);
   });
 
+  test("the material report query keeps priority and refuses a value outside the enum (R3-R1-F10)", () => {
+    expect(QueryDiscontinueMaterialReportSchema.parse({ month: 1, year: 2027, priority: "PRIORITY" }).priority).toBe("PRIORITY");
+    expect(QueryDiscontinueMaterialReportSchema.parse({ month: 1, year: 2027, priority: "NON_PRIORITY" }).priority).toBe("NON_PRIORITY");
+    expect(ok(QueryDiscontinueMaterialReportSchema, { month: 1, year: 2027, priority: "HIGH" })).toBe(false);
+    expect(QueryDiscontinueMaterialReportSchema.parse({ month: 1, year: 2027 })).not.toHaveProperty("priority");
+    expect(RequestDiscontinueMaterialReportSchema.parse({ scope: "ALL", query: { month: 1, year: 2027, priority: "PRIORITY" } }).query?.priority).toBe("PRIORITY");
+  });
+
   test("the report column keys hold work_order_priority after work_order_quantity; note stays last", () => {
     expect([...DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS]).toEqual([
       "sku", "name", "uom", "stock", "open_po", "total_need", "recommendation",
