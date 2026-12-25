@@ -818,6 +818,7 @@ and no later `APPROVED` row blocks T23.
 | fix | T61 r2 | claude:sonnet-5-5 (Orca worker ctx_2af514b47ad7, dispatch ctx_6b9138527c46) | `86afb1233c` → `f91b211157`, `950da213be` | full web `test:logic`; web `test:ui`; web typecheck; `check:conventions`; `check:arch`; `check:security` | 0 / 0 / 0 / 0 / 0 / 0 | 20 of 20 fixed, RED logs, one mutation restored; 7665 logic and 1527 UI pass |
 | review-CODE | T61 r3 | codex:gpt-6.2-sol high (CLI, 2 slices, delta-only) | `950da213be` | `codex exec -s read-only` | 0 | REVISE (5 medium, 5 low; no high); record `docs/reviews/2026-12-24-recommendation-approval-code-fe-recommendation-r3.md` |
 | fix | T61 r3 | claude:sonnet-5-5 (Orca worker ctx_2af514b47ad7, dispatch ctx_758d138c032a) | `950da213be` → `9c8a29a4cc`, `263848cebe` | full web `test:logic`; web `test:ui`; web typecheck; `check:conventions`; `check:arch`; `check:security` | 0 / 0 / 0 / 0 / 0 / 0 | 10 of 10 fixed, RED logs, one mutation restored; 7665 logic and 1538 UI pass |
+| review-CODE | T61 r4 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `263848cebe` | `codex exec -s read-only` | 0 | REVISE (2 medium, 3 low; no high); record `docs/reviews/2026-12-24-recommendation-approval-code-fe-recommendation-r4.md` |
 
 ### Ledger — fe-purchase
 
