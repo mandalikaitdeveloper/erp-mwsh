@@ -685,6 +685,7 @@ this table and the review tables; each track appends only to its own table.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | merge | T20 | orchestrator (ARC) | `3c1a7aa130` → `2095348cb4` (merge `c383b226e1`, be), `d84a164b3c` (merge `fb12daf3f8`, fe) | `git merge --no-ff` (no `-m`, no conflict); API typecheck; API build; web typecheck | 0 / 0 / 0 / 0 | integration SHA `d84a164b3c`; the last track hand-off recorded; PRD row `built / ARC` |
+| build | T21 | claude:sonnet-5-5 (Orca worker ctx_36ba3fefa661) | `c1baf8af06` → `9b80e94980` | serial integration test; API typecheck; `check:conventions`; serial PO folder + `tracking.quantity-flag.test.ts` | 0 / 0 / 0 / 0 | cases C1–C13, 14 tests (RED without the fixture → GREEN after the record run); fixture JSON recorded by the test (`PO_CANCEL_DIALOG_RECORD=1`), normalized clock and requestId placeholders (T22 and T24 expect them); PO folder 1426 pass, 0 fail; M21-1…M21-7 each red then restored (scratch worktree removed); no production code; report `/tmp/po-cancel-allocation-unit/integration/t21-report.md` |
 
 ### Ledger review-code-be
 
