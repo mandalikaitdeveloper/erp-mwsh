@@ -151,8 +151,9 @@ const seedProdevAndDiscontinue = async (client: Client): Promise<void> => {
     await allocation(client, await workOrder(client, { rm_id: "rm-d4", source: "DISCONTINUE", month: 4, status: "APPROVED", approved_at: "2026-11-02 10:00:00" }));
     await signOff(client, { id: "so-seq-f", scope: "DISCONTINUE", planning_group: null, month: 5, signed_at: "2026-11-06 10:00:00", ...ended("REPLACED_STALE") });
     await workOrder(client, { rm_id: "rm-d5", source: "DISCONTINUE", month: 5 });
-    // A General sign-off and a General APPROVED WO: SQL cannot name their unit, so migration B must not insert them.
-    await signOff(client, { id: "so-seq-g", month: 12, signed_at: "2026-11-07 10:00:00" });
+    // A General sign-off (ended, so it names no legacy unit: the General fixtures of the script own that case) and a General
+    // APPROVED WO in the old-rows test: SQL cannot name their unit, so migration B must not insert them.
+    await signOff(client, { id: "so-seq-g", month: 12, signed_at: "2026-11-07 10:00:00", ...ended("REVOKED") });
 };
 
 /** The seq order that B must give: signed_at, then id. The fixtures tie so-seq-a and so-seq-b on signed_at. */
