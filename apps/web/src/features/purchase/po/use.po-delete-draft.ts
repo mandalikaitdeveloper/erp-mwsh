@@ -41,6 +41,13 @@ export function useActionPoDeleteDraft(slug: string, resendGuard: () => string |
         activeRef.current = true;
         return () => { activeRef.current = false; };
     }, []);
+    // The lists leave the stale state of a draft that is gone. The cached detail stays while its dialog is there: a refetch of it
+    // answers 404 and would replace the screen that holds the outcome. When the dialog is gone, nothing protects it, and its own
+    // cleanup has run already, so the cached detail of the confirmed PO leaves here (P2-R4-F4, R5-F3).
+    const cleanAfterGone = useCallback((confirmed: string) => {
+        void invalidatePurchaseAndForecast(queryClient, confirmed);
+        if (!activeRef.current) queryClient.removeQueries({ queryKey: purchasePoKeys.detail(confirmed), exact: true });
+    }, [queryClient]);
     const outcome = useCommandOutcome<PoDeleteDraftCommand, { deleted_slug: string; matched_version: number }, string, PoDeleteDraftTarget>({
         execute: (command, _key, isCurrent) => {
             // A DELETE that waited for the network leaves only while its dialog is still there (P1-R4-F1).
@@ -50,7 +57,11 @@ export function useActionPoDeleteDraft(slug: string, resendGuard: () => string |
             if (blocked !== null) throw new ResendBlockedError(blocked);
             return sendWithLiveAccess(isCurrent, () => guardRef.current(), (guard) => poService.deleteDraft(command.slug, command.body, guard))
                 // A 404 of the route layer on the resend proves nothing: the resend stays open (P1-R4-F5).
-                .catch((error: unknown) => { throw replay ? routeNotFoundAsUnknown(error) : error; });
+                .catch((error: unknown) => {
+                    // A 404 of the PO domain proves the draft is gone, with or without a dialog to see it (R5-F3).
+                    if (isPoNotFound(error)) cleanAfterGone(command.slug);
+                    throw replay ? routeNotFoundAsUnknown(error) : error;
+                });
         },
         readIdentity,
         ownerGuard: true,
@@ -59,13 +70,7 @@ export function useActionPoDeleteDraft(slug: string, resendGuard: () => string |
         ownsAttempt: (attempt) => attempt.target.slug === slug,
         postReplayCodes: DELETE_POST_REPLAY_CODES,
         refreshQueryKeys: [],
-        // The deleted draft keeps its cached detail while its dialog is there: a refetch of it answers 404 and would replace the
-        // screen that holds the outcome. A success after the dialog is gone has no screen to protect, and the cleanup of the dialog
-        // has run already, so the cached detail of the confirmed PO leaves here (P2-R4-F4).
-        onCommit: () => {
-            void invalidatePurchaseAndForecast(queryClient, slug);
-            if (!activeRef.current) queryClient.removeQueries({ queryKey: purchasePoKeys.detail(slug), exact: true });
-        },
+        onCommit: () => cleanAfterGone(slug),
     });
 
     /** DS-M07 "Periksa Data": does the server still hold the draft? A hit stores the fresh detail in the cache. */

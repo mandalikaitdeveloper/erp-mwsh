@@ -1,14 +1,14 @@
 // P2-R2-F8, P2-R3-F7 (FF01, FF02): the form schema is the field `reason` of the shared delete request schema, and the textarea limit
 // has the same source. The form adds only the rule of a blank reason and of a required reason.
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
+import { z } from "zod";
 import { RequestPurchaseOrderDeleteSchema } from "@erp/shared/purchase/po/po.schema";
 import {
     DELETE_REASON_MAX_LENGTH,
     DELETE_REASON_REQUIRED,
     DeleteDraftFormSchema,
     deleteDraftResolver,
+    reasonMaxLengthOf,
     toDeleteDraftRequest,
 } from "@/features/purchase/po/delete-draft-form.schema";
 
@@ -29,22 +29,23 @@ describe("the form schema has one source: the shared delete request (P2-R3-F7)",
     });
 
     test("the limit of the textarea is the maximum of the shared field", () => {
-        expect(DELETE_REASON_MAX_LENGTH).toBe(500);
-        expect(DELETE_REASON_MAX_LENGTH).toBe(shared.unwrap().unwrap().maxLength);
+        expect(DELETE_REASON_MAX_LENGTH).toBe(shared.unwrap().unwrap().maxLength ?? undefined);
     });
 
-    test("the limit has no local fallback: a contract without a maximum leaves it undefined (P2-R4-F5)", () => {
-        const source = readFileSync(fileURLToPath(new URL("../../../features/purchase/po/delete-draft-form.schema.ts", import.meta.url)), "utf8");
-        expect(source).not.toMatch(/\?\?\s*\d/);
-        const maxLength: number | undefined = DELETE_REASON_MAX_LENGTH;
-        expect(maxLength).toBe(shared.unwrap().unwrap().maxLength);
+    // R5-F4: the reader of the limit has no local fallback; it follows the field it is given.
+    test("a field with a maximum gives that maximum, and a field without one gives undefined", () => {
+        const field = (reason: z.ZodString) => ({ shape: { reason: reason.nullable().optional() } });
+        expect(reasonMaxLengthOf(field(z.string().max(120)))).toBe(120);
+        expect(reasonMaxLengthOf(field(z.string()))).toBeUndefined();
     });
 
+    // Contract-agnostic: the long text comes from the limit that the contract sets (or a very long text when it sets none),
+    // and the form must agree with the shared field in both cases.
     test("a filled reason fails with the very message of the shared field", async () => {
-        const tooLong = "x".repeat((DELETE_REASON_MAX_LENGTH ?? 500) + 1);
-        expect(sharedMessage(tooLong)).toBeDefined();
+        const tooLong = "x".repeat((DELETE_REASON_MAX_LENGTH ?? 5000) + 1);
         expect(await formMessage(tooLong, false)).toBe(sharedMessage(tooLong));
         expect(await formMessage(tooLong, true)).toBe(sharedMessage(tooLong));
+        if (DELETE_REASON_MAX_LENGTH !== undefined) expect(sharedMessage(tooLong)).toBeDefined();
     });
 
     test("a filled reason passes exactly when the shared field accepts it", async () => {

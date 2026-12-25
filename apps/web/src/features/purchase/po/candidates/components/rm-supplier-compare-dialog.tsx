@@ -35,6 +35,7 @@ import { formatCurrencyAmount, formatExchangeRate, formatIdr, formatQuantity, fo
 import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
+    useSupplierReadDenials,
     type AddToPoCommand,
 } from "../use.candidates";
 import { AddToPoNotice, useNotifyAdded } from "./add-to-po-outcome";
@@ -120,23 +121,26 @@ export function RmSupplierCompareDialog({
         scope,
         workOrderStatus === "DRAFT" || !canReadPo ? null : itemId,
     );
-    // A 403 of the supplier read stays until a read succeeds (P2-R3-F5): a later 503 never gives the access back.
-    const [supplierDenied, setSupplierDenied] = useState(false);
-    const supplierDeniedRef = useRef(false);
+    // A 403 of the supplier read stays until a read of that RM succeeds (P2-R3-F5): a later 503 never gives the access back.
+    // The answers are kept per category and RM, and recorded when they arrive (R5-F1).
+    const denials = useSupplierReadDenials();
     useEffect(() => {
-        if (isError && error instanceof ApiClientError && error.status === 403) supplierDeniedRef.current = true;
-        else if (data !== undefined && !isError) supplierDeniedRef.current = false;
-        setSupplierDenied(supplierDeniedRef.current);
-    }, [isError, error, data]);
-    useEffect(() => { supplierDeniedRef.current = false; setSupplierDenied(false); }, [itemId]);
-    const readDenied = !canReadPo || supplierDenied;
-    // The access that "Kirim Ulang" needs, read live right before the request leaves (R37, FS01). The read reason comes first.
-    const liveResendReason = (): string | null => {
-        if (!has(poPermission(scope, "read")) || supplierDeniedRef.current) return `Perlu akses baca PO ${categoryLabel}`;
-        return (canDraft ?? has(createPerm)) ? null : `Perlu akses tulis PO ${categoryLabel}`;
+        if (itemId === null) return;
+        if (isError && error instanceof ApiClientError && error.status === 403) denials.mark(scope, itemId, true);
+        else if (data !== undefined && !isError) denials.mark(scope, itemId, false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `denials.mark` is stable
+    }, [isError, error, data, itemId, scope]);
+    const readDenied = !canReadPo || (itemId !== null && denials.isDenied(scope, itemId));
+    // The access that a send needs, read live right before the request leaves (R37, FS01). It reads the category and the RM of
+    // the command, not the row on screen: the sheet may have moved on meanwhile (R5-F1). The read reason comes first.
+    const accessReasonOf = ({ scope: target, itemId: targetItem }: Pick<AddToPoCommand, "scope" | "itemId">): string | null => {
+        const label = PURCHASE_ORDER_CATEGORY_LABELS[target];
+        if (!has(poPermission(target, "read")) || denials.isDenied(target, targetItem)) return `Perlu akses baca PO ${label}`;
+        const canWrite = target === scope ? (canDraft ?? has(createPerm)) : has(poPermission(target, "write"));
+        return canWrite ? null : `Perlu akses tulis PO ${label}`;
     };
     // The sheet owns its attempt: it lasts as long as the sheet is open.
-    const addToPo = useActionAddRmCandidateToPo(liveResendReason);
+    const addToPo = useActionAddRmCandidateToPo(accessReasonOf);
     // An attempt of this sheet's own row (uncertain or running) shows the notice. An attempt of another row blocks the add
     // with a reason, because the sheet holds one attempt at a time (P1-R1-F4).
     const attempt = addToPo.attempt;
@@ -145,7 +149,7 @@ export function RmSupplierCompareDialog({
     const addUncertain = ownAttempt !== null && (addToPo.status === "uncertain" || addToPo.resending);
     const otherReason = otherAttempt === null ? null : `Tambah ke PO untuk ${otherAttempt.payload.label} belum pasti. Buka Detail baris itu untuk memastikan.`;
     const blockedReason = accessReason ?? otherReason ?? addBlockedReason;
-    const resendBlockedReason = addUncertain ? liveResendReason() : null;
+    const resendBlockedReason = addUncertain && ownAttempt !== null ? accessReasonOf(ownAttempt.payload) : null;
     const setError = useSetAtom(errorAtom);
     const notifyAdded = useNotifyAdded();
     const [closeConfirm, setCloseConfirm] = useState(false);
@@ -159,11 +163,20 @@ export function RmSupplierCompareDialog({
         onOpenChange(next);
     };
     // A sheet that closes for any other reason (the row left the list, a 403 reread) ends the attempt with it. A send that is
-    // still running cannot be discarded, so the attempt ends when that send ends, whatever its answer (P2-R4-F3).
+    // still running cannot be discarded, so the attempt ends when that send ends, whatever its answer (P2-R4-F3). The key of
+    // that attempt is kept, so it ends then even when another sheet is open by then; another attempt is never touched (R5-F2).
+    const attemptKey = addToPo.attempt?.key ?? null;
+    const abandonedKey = useRef<string | null>(null);
     useEffect(() => {
-        if (!open && !sending) addToPo.discard();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of `open` or of the send ends the attempt
-    }, [open, sending]);
+        if (!open && sending && attemptKey !== null) abandonedKey.current = attemptKey;
+    }, [open, sending, attemptKey]);
+    useEffect(() => {
+        if (sending) return;
+        if (!open) addToPo.discard();
+        else if (abandonedKey.current !== null && attemptKey === abandonedKey.current) addToPo.discard();
+        abandonedKey.current = null;
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of `open`, of the send, or of the held attempt ends it
+    }, [open, sending, attemptKey]);
     const [qty, setQty] = useState(defaultQty);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
     // After a conflict the buyer reviews the reloaded quotes and WO row, and confirms again by hand.

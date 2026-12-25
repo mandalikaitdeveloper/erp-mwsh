@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { skipToken, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useAtomValue, useSetAtom, useStore } from "jotai";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
@@ -54,6 +54,35 @@ export function useRmCandidateSuppliers(scope: PurchaseOrderCategoryDTO, itemId:
     });
 }
 
+/**
+ * The supplier reads that answered 403, per category and RM. A 403 stays until a read of that RM succeeds: a later 503 never
+ * gives the access back (P2-R3-F5). The cache subscription records an answer when it arrives, before any render, so a guard
+ * that runs in that window sees it; and it is keyed by the RM, so a sheet that moved to another RM reads the right one (R5-F1).
+ */
+export function useSupplierReadDenials() {
+    const queryClient = useQueryClient();
+    const denied = useRef(new Set<string>());
+    const [, setVersion] = useState(0);
+    const mark = useCallback((scope: string, itemId: string, isDenied: boolean) => {
+        const key = `${scope}|${itemId}`;
+        if (denied.current.has(key) === isDenied) return;
+        if (isDenied) denied.current.add(key);
+        else denied.current.delete(key);
+        setVersion((version) => version + 1);
+    }, []);
+    useEffect(() => queryClient.getQueryCache().subscribe((event) => {
+        if (event.type !== "updated") return;
+        const root = candidatesKeys.all.length;
+        const key = event.query.queryKey;
+        const [scope, itemId] = [key[root + 1], key[root + 2]];
+        if (key.length !== root + 3 || key[root] !== "suppliers" || typeof scope !== "string" || typeof itemId !== "string") return;
+        if (event.action.type === "error" && event.action.error instanceof ApiClientError && event.action.error.status === 403) mark(scope, itemId, true);
+        else if (event.action.type === "success") mark(scope, itemId, false);
+    }), [queryClient, mark]);
+    const isDenied = useCallback((scope: string, itemId: string) => denied.current.has(`${scope}|${itemId}`), []);
+    return { isDenied, mark };
+}
+
 // Distributes over the currency union, so the hook adds only the key and keeps each currency's fields.
 type AddToPoBody = RequestPurchaseRmCandidateDraftActionDTO extends infer Body
     ? Body extends RequestPurchaseRmCandidateDraftActionDTO ? Omit<Body, "idempotency_key"> : never
@@ -81,12 +110,12 @@ const ADD_TO_PO_POST_REPLAY_CODES = [
 /**
  * Add To PO through the outcome layer (P1-R1-F4, FS10, DS-M07), owned by the sheet: the attempt lasts as long as the sheet.
  * A lost answer keeps the key and the payload of the first request: "Kirim Ulang" sends them unchanged until a proving answer
- * arrives. A changed payload cannot make a new key meanwhile. `resendGuard` returns the access reason (or null) and runs right
- * before a resend leaves, also after a wait for the network, and before every physical send including the one after a token
- * refresh; a refusal sends nothing and keeps the attempt (R37, FS01).
+ * arrives. A changed payload cannot make a new key meanwhile. `resendGuard` gets the command of the attempt (its category and RM)
+ * and returns the access reason (or null). It runs before the first send and before every physical repeat, also after a wait for
+ * the network and after a token refresh; a refusal sends nothing and keeps the attempt (R37, FS01).
  * A committed add refreshes the candidate, PO, and Recommendation reads (BR16, BR22).
  */
-export function useActionAddRmCandidateToPo(resendGuard: () => string | null) {
+export function useActionAddRmCandidateToPo(resendGuard: (command: AddToPoCommand) => string | null) {
     const store = useStore();
     useAuthScope();
     const queryClient = useQueryClient();
@@ -108,10 +137,11 @@ export function useActionAddRmCandidateToPo(resendGuard: () => string | null) {
     }, [queryClient]);
     const outcome = useCommandOutcome<AddToPoCommand, ResponsePurchaseOrderDTO, string, AddToPoTarget>({
         execute: (command, key, isCurrent) => {
-            const blocked = slot.get()?.replay === true ? guardRef.current() : null;
+            // The access of the attempt (its category and RM) is read before the first send, and before every physical repeat,
+            // also the one after a token refresh (P1-R4-F2, R5-F1).
+            const blocked = guardRef.current(command);
             if (blocked !== null) throw new ResendBlockedError(blocked);
-            // The access is read again before every physical send, also the one after a token refresh (P1-R4-F2).
-            return sendWithLiveAccess(isCurrent, () => guardRef.current(), (guard) =>
+            return sendWithLiveAccess(isCurrent, () => guardRef.current(command), (guard) =>
                 candidatesService.addCandidateToDraft(command.scope, command.itemId, { ...command.body, idempotency_key: key } as RequestPurchaseRmCandidateDraftActionDTO, guard));
         },
         readIdentity,

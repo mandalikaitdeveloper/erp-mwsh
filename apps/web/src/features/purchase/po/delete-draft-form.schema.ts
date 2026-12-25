@@ -1,5 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Resolver } from "react-hook-form";
+import type { z } from "zod";
 import { RequestPurchaseOrderDeleteSchema, type RequestPurchaseOrderDeleteDTO } from "@erp/shared/purchase/po/po.schema";
 
 export const DELETE_REASON_REQUIRED = "Alasan penghapusan wajib diisi";
@@ -9,8 +10,13 @@ export const DeleteDraftFormSchema = RequestPurchaseOrderDeleteSchema.pick({ rea
 /** The form keeps the wire field name; the text is always a string. */
 export type DeleteDraftFormValues = { reason: string };
 
-/** The limit of the reason, read from the shared field: the textarea and the validation have one source (FF02). Undefined when the contract sets none. */
-export const DELETE_REASON_MAX_LENGTH: number | undefined = RequestPurchaseOrderDeleteSchema.shape.reason.unwrap().unwrap().maxLength ?? undefined;
+/** The maximum that a delete request schema sets for its reason; undefined when it sets none. No local fallback (FF02). */
+export function reasonMaxLengthOf(request: { shape: { reason: z.ZodOptional<z.ZodNullable<z.ZodString>> } }): number | undefined {
+    return request.shape.reason.unwrap().unwrap().maxLength ?? undefined;
+}
+
+/** The limit of the textarea, read from the shared field: the textarea and the validation have one source (FF02). */
+export const DELETE_REASON_MAX_LENGTH: number | undefined = reasonMaxLengthOf(RequestPurchaseOrderDeleteSchema);
 
 /**
  * The resolver of the Hapus Draf form (BR17, FF01, FF02). A filled reason is validated by `DeleteDraftFormSchema`. The form

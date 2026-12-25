@@ -214,6 +214,24 @@ describe("a dialog that is gone sends nothing and navigates nowhere (P1-R4-F1, P
     });
 });
 
+describe("a proving answer after the dialog is gone still cleans the lists and the cache (R5-F3)", () => {
+    test("the resend is answered with a 404 of the PO domain after the user moved on: lists are invalidated, the detail leaves the cache", async () => {
+        const view = await loseFirst();
+        client.setQueryData(poQueries.detail("po-a").queryKey, draft());
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+        let fail: (error: unknown) => void = () => undefined;
+        deleteDraftMock.mockReturnValueOnce(new Promise((_resolve, reject) => { fail = reject; }));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(2));
+        view.unmount();
+        await act(async () => { fail(domain404()); await new Promise((resolve) => setTimeout(resolve, 30)); });
+
+        expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["purchase-po"] }));
+        expect(client.getQueryData(poQueries.detail("po-a").queryKey)).toBeUndefined();
+        expect(onDeleted).not.toHaveBeenCalled();
+    });
+});
+
 describe("a generic validation answer does not end the unknown state (P1-R4-F3, P2-R4-F1)", () => {
     test("the route validator answers VALIDATION_ERROR on the resend: the attempt stays and 'Kirim Ulang' still works", async () => {
         await loseFirst();

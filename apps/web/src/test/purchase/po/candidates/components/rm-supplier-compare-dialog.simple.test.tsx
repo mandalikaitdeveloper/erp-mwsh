@@ -22,6 +22,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 
 import { ApiClientError, ApiOutcomeUnknownError, apiFetch } from "@/lib/api";
 import { RmSupplierCompareDialog } from "@/features/purchase/po/candidates/components/rm-supplier-compare-dialog";
+import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
@@ -46,10 +47,13 @@ const routes = {
 };
 let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-const sheet = (open = true, onOpenChange: (next: boolean) => void = () => {}) => (
-    <RmSupplierCompareDialog scope="LOCAL" itemId={ITEM_ID} itemSku="RM-A" defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={1} year={2027}
+const ITEM_B_ID = itemIdOf("rm-b");
+const SUPPLIERS_B_PATH = `/purchase/po/candidates/general/local/${ITEM_B_ID}/suppliers`;
+const sheetOf = (key: "rm-a" | "rm-b", open = true, onOpenChange: (next: boolean) => void = () => {}) => (
+    <RmSupplierCompareDialog scope="LOCAL" itemId={itemIdOf(key)} itemSku={key === "rm-a" ? "RM-A" : "RM-B"} defaultQty={10} remainingQty={10} workOrderId={7} workOrderVersion={1} month={1} year={2027}
         open={open} onOpenChange={onOpenChange} createPerm={PERMISSIONS.purchase.localWrite} />
 );
+const sheet = (open = true, onOpenChange: (next: boolean) => void = () => {}) => sheetOf("rm-a", open, onOpenChange);
 
 beforeEach(() => {
     apiFetchMock.mockReset();
@@ -58,6 +62,7 @@ beforeEach(() => {
     apiFetchMock.mockImplementation((path, options) => {
         const url = String(path);
         if (url === SUPPLIERS_PATH) return routes.suppliers();
+        if (url === SUPPLIERS_B_PATH) return Promise.resolve({ ...itemFields("rm-b", "RM B", "RM-B"), suppliers: [supplier()] });
         if (url === ADD_PATH) return routes.add(options as SendOptions);
         if (url === "/master/exchange-rates") return Promise.resolve(rates);
         return Promise.reject(new Error(`unexpected ${url}`));
@@ -206,6 +211,73 @@ describe("the access is read again before the resend that follows a token refres
         fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(adds()).toHaveLength(3));
         expect(sentOf(2)).toEqual(sentOf(0));
+    });
+});
+
+const forbidden = () => new ApiClientError(403, "Forbidden", { success: false, error: "ForbiddenError", code: "FORBIDDEN" });
+const supplierKey = candidatesKeys.suppliers("LOCAL", ITEM_ID);
+
+describe("every physical POST reads the access of the attempt, not of the row on screen (R5-F1)", () => {
+    test("the write key is lost while the first POST waits for the network: it never leaves", async () => {
+        render(sheet(), { wrapper });
+        const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        onlineManager.setOnline(false);
+        fireEvent.click(add);
+        granted = new Set([PERMISSIONS.purchase.localRead]);
+        onlineManager.setOnline(true);
+        await settle(60);
+        expect(adds()).toHaveLength(0);
+    });
+
+    test("the supplier read answers 403 while the token refreshes, before the sheet reacts: the second POST never leaves", async () => {
+        await addAndLose();
+        let sentAgain = 0;
+        routes.add = async (options) => {
+            routes.suppliers = () => Promise.reject(forbidden());
+            await client.refetchQueries({ queryKey: supplierKey, type: "all" });
+            if (options?.isCurrent?.beforeSend?.() === false) throw new ApiOutcomeUnknownError("identity", new ApiClientError(401, "stale"));
+            sentAgain += 1;
+            return fullDraftPoFixture;
+        };
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(adds()).toHaveLength(2));
+        await settle();
+        expect(sentAgain).toBe(0);
+    });
+
+    test("the sheet moves to another RM during the refresh: the 403 of the RM in the attempt still stops the second POST", async () => {
+        const view = await addAndLose();
+        let sentAgain = 0;
+        routes.add = async (options) => {
+            routes.suppliers = () => Promise.reject(forbidden());
+            await client.refetchQueries({ queryKey: supplierKey, type: "all" });
+            await act(async () => { view.rerender(sheetOf("rm-b")); });
+            if (options?.isCurrent?.beforeSend?.() === false) throw new ApiOutcomeUnknownError("identity", new ApiClientError(401, "stale"));
+            sentAgain += 1;
+            return fullDraftPoFixture;
+        };
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(adds()).toHaveLength(2));
+        await settle();
+        expect(sentAgain).toBe(0);
+    });
+});
+
+describe("the attempt of a sheet that was forced closed ends with its send, also when another sheet is open (R5-F2)", () => {
+    test("WO A leaves the list during its send, WO B opens, the answer of A is lost: B is not blocked", async () => {
+        let fail: (error: unknown) => void = () => undefined;
+        routes.add = () => new Promise((_resolve, reject) => { fail = reject; });
+        const view = render(sheetOf("rm-a"), { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" }));
+        await waitFor(() => expect(adds()).toHaveLength(1));
+
+        view.rerender(sheetOf("rm-a", false));
+        view.rerender(sheetOf("rm-b"));
+        await act(async () => { fail(new ApiOutcomeUnknownError("network", new Error("offline"))); await new Promise((resolve) => setTimeout(resolve, 30)); });
+
+        const addB = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect(screen.queryByText(/belum pasti/)).toBeNull();
+        expect((addB as HTMLButtonElement).disabled).toBe(false);
     });
 });
 
