@@ -163,7 +163,8 @@ The schemas live in `@erp/shared`. This table names what each screen needs.
 
 - `result`: `APPROVED`, `CONFIRMED_EMPTY`, `REJECTED`, `ALREADY_APPROVED`, `SKIPPED`. Exported by `@erp/shared`.
 - `cause` (stable codes): `LEGACY`, `WRONG_STAGE` (with `current_stage`), `SIGN_OFF_STALE`, `RM_PERIOD_FINALIZED`,
-  `SUPPLIER_MISSING`, `SUPPLIER_CHANGED`, `RATE_MISSING`, `OPEN_PO`, `NOT_EMPTY`, `EMPTY`, `ALREADY_APPROVED`
+  `SUPPLIER_MISSING`, `SUPPLIER_CHANGED`, `RATE_MISSING`, `OPEN_PO`, `NOT_EMPTY`, `EMPTY`, `ALREADY_APPROVED`,
+  `QUANTITY_OVER_LIMIT` (a line of the unit is above 1,000,000,000: BR28, BE-R2-F3)
   (`RECOMMENDATION_UNIT_CAUSE`).
 - Blocker codes. `@erp/shared` exports each list in this order (`forecast/recommendation/recommendation.schema.ts`).
   [ui.md](ui.md#blocking-indicators-br24) maps each code to its screen text.
@@ -295,7 +296,7 @@ categories for the totals.
 | 429 | `RATE_LIMIT_EXCEEDED` | The per-actor limit of preview and approve. The existing shared limiter sends this code (`middleware/rate.limit.ts:163`) with the header `Retry-After`; no new code (plan review r11, PN3) | implemented (`docs/plans/2026-12-24-recommendation-approval.md`) |
 
 In a multi-unit request the unit causes (`LEGACY`, `WRONG_STAGE`, `SIGN_OFF_STALE`, `RM_PERIOD_FINALIZED`,
-`SUPPLIER_MISSING`, `SUPPLIER_CHANGED`, `RATE_MISSING`, `NOT_EMPTY`, `EMPTY`) appear as `cause` of a `SKIPPED` unit, not
+`SUPPLIER_MISSING`, `SUPPLIER_CHANGED`, `RATE_MISSING`, `QUANTITY_OVER_LIMIT`, `NOT_EMPTY`, `EMPTY`) appear as `cause` of a `SKIPPED` unit, not
 as the response status. The request errors of [Request errors and unit causes](#request-errors-and-unit-causes) keep
 their status and store nothing.
 

@@ -71,6 +71,7 @@ export const RESULT_CAUSE_TEXT: Record<RecommendationUnitCauseDTO, ResultCauseTe
     NOT_EMPTY: { text: "Unit tidak kosong lagi", owners: ["MANAGER_SC"], action: "Muat ulang daftar" },
     EMPTY: { text: "Perlu konfirmasi kosong — Manager SC", owners: ["MANAGER_SC"], action: "Konfirmasi Kosong" },
     ALREADY_APPROVED: { text: "Unit sudah disetujui", owners: ["MANAGER_SC"], action: "Lihat Draft PO" },
+    QUANTITY_OVER_LIMIT: { text: "Kuantitas melebihi batas 1.000.000.000", owners: ["PPIC"], action: "Kurangi kuantitas Work Order" },
 };
 
 /**

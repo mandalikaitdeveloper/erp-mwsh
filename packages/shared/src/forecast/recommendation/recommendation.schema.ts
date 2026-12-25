@@ -33,7 +33,7 @@ export type RecommendationActionResultDTO = z.infer<typeof RecommendationActionR
 // The cause of a SKIPPED unit in a multi-unit request (api.md → Request errors and unit causes).
 export const RECOMMENDATION_UNIT_CAUSE = [
   "LEGACY", "WRONG_STAGE", "SIGN_OFF_STALE", "RM_PERIOD_FINALIZED", "SUPPLIER_MISSING", "SUPPLIER_CHANGED",
-  "RATE_MISSING", "OPEN_PO", "NOT_EMPTY", "EMPTY", "ALREADY_APPROVED",
+  "RATE_MISSING", "OPEN_PO", "NOT_EMPTY", "EMPTY", "ALREADY_APPROVED", "QUANTITY_OVER_LIMIT",
 ] as const;
 export const RecommendationUnitCauseSchema = z.enum(RECOMMENDATION_UNIT_CAUSE);
 export type RecommendationUnitCauseDTO = z.infer<typeof RecommendationUnitCauseSchema>;
