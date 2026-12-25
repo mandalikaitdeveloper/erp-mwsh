@@ -225,6 +225,24 @@ describe("Sheet Persetujuan Bulan: open, tab counts, and rows (AC9, AC43c)", () 
         expect(within(popover).getByText(/Pemilik: Admin Kurs. Aksi: Perbarui kurs./)).toBeTruthy();
     });
 
+    test("D3: one PO_OPEN_QTY over two PO lines opens a Rincian popover with the quantity of every line, not only line 0 (BR24)", async () => {
+        const line = (open_qty: number, item_sku: string, unit_name: string) =>
+            ({ po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status: "ORDERED", open_qty, item_sku, unit_name });
+        server = [sheetRow(1, {
+            ready: false,
+            blockers: [{ cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY", pos: [line(10, "RM-010", "KG"), line(3, "RM-003", "PCS")] }],
+        })];
+        renderSheet();
+        await loadedSheet();
+        const row = screen.getByRole("row", { name: /Prodev 1/ });
+        expect(within(row).getByText("PO berjalan: PO-0012 — PT Wangi")).toBeTruthy();
+        expect(within(row).getByText(/Pemilik: Purchase. Aksi: Batalkan qty PO./)).toBeTruthy();
+        fireEvent.click(within(row).getByRole("button", { name: "Rincian" }));
+        const popover = await screen.findByRole("dialog", { name: "Semua penghambat" });
+        expect(within(popover).getByText("RM-010: 10 KG")).toBeTruthy();
+        expect(within(popover).getByText("RM-003: 3 PCS")).toBeTruthy();
+    });
+
     test("a legacy row shows its old stage and 'alur lama', can be selected, and is never counted as ready", async () => {
         server = [sheetRow(1, { flow: "LEGACY", stage: "DIAJUKAN", legacy_finished: false, ready: false, blockers: [{ cause: "LEGACY", owners: ["PPIC", "MANAGER_SC"], action: "NO_ACTION" }] })];
         renderSheet();

@@ -19,7 +19,32 @@ function RowStage({ row }: { row: SheetRow }) {
     return <StatusPill className="border-border bg-muted text-muted-foreground">{STAGE_LABELS[row.stage]} (alur lama)</StatusPill>;
 }
 
-/** The cell "Penghambat": the first cause and a badge "+n" that opens every cause with its owner and action (BR24). */
+/** The popover that lists every line of every cause with its owner and action (BR24). */
+function BlockerDetailPopover({ blockers, label }: { blockers: SheetRow["blockers"]; label: string }) {
+    return (
+        <Popover>
+            <PopoverTrigger asChild>
+                <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs">{label}</Button>
+            </PopoverTrigger>
+            <PopoverContent aria-label="Semua penghambat" className="w-80">
+                <ul className="flex flex-col gap-2 text-sm">
+                    {blockers.map((blocker, index) => (
+                        <li key={`${blocker.cause}-${index}`} className="flex flex-col gap-0.5">
+                            {blockerLines(blocker, null).map((line, lineIndex) => <span key={`${lineIndex}-${line}`} className="font-medium text-foreground">{line}</span>)}
+                            {(blocker.rows ?? []).map((item) => <span key={item.item_id} className="text-muted-foreground">{itemRowLine(item)}</span>)}
+                            <span className="text-muted-foreground">Pemilik: {ownersText(blocker.owners)}. Aksi: {BLOCKER_ACTION_TEXT[blocker.action]}.</span>
+                        </li>
+                    ))}
+                </ul>
+            </PopoverContent>
+        </Popover>
+    );
+}
+
+/**
+ * The cell "Penghambat": the first cause and a badge "+n" that opens every cause with its owner and action (BR24). One cause
+ * that renders several lines (a PO with several lines) shows its headline and a "Rincian" button with the other lines (D3).
+ */
 function BlockerCell({ row }: { row: SheetRow }) {
     const [first, ...rest] = row.blockers;
     if (!first) return <span className="text-muted-foreground">–</span>;
@@ -27,7 +52,10 @@ function BlockerCell({ row }: { row: SheetRow }) {
     if (rest.length === 0) {
         return (
             <div className="flex flex-col">
-                <span className="text-sm">{blockerLines(first, null)[0]}</span>
+                <div className="flex items-center gap-2">
+                    <span className="text-sm">{blockerLines(first, null)[0]}</span>
+                    {blockerLines(first, null).length > 1 && <BlockerDetailPopover blockers={row.blockers} label="Rincian" />}
+                </div>
                 <span className="text-xs text-muted-foreground">Pemilik: {ownersText(first.owners)}. Aksi: {BLOCKER_ACTION_TEXT[first.action]}.</span>
             </div>
         );
@@ -35,24 +63,7 @@ function BlockerCell({ row }: { row: SheetRow }) {
     return (
         <div className="flex items-center gap-2">
             <span className="text-sm">{blockerLines(first, null)[0]}</span>
-            {rest.length > 0 && (
-                <Popover>
-                    <PopoverTrigger asChild>
-                        <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs">+{rest.length}</Button>
-                    </PopoverTrigger>
-                    <PopoverContent aria-label="Semua penghambat" className="w-80">
-                        <ul className="flex flex-col gap-2 text-sm">
-                            {row.blockers.map((blocker, index) => (
-                                <li key={`${blocker.cause}-${index}`} className="flex flex-col gap-0.5">
-                                    {blockerLines(blocker, null).map((line, lineIndex) => <span key={`${lineIndex}-${line}`} className="font-medium text-foreground">{line}</span>)}
-                                    {(blocker.rows ?? []).map((item) => <span key={item.item_id} className="text-muted-foreground">{itemRowLine(item)}</span>)}
-                                    <span className="text-muted-foreground">Pemilik: {ownersText(blocker.owners)}. Aksi: {BLOCKER_ACTION_TEXT[blocker.action]}.</span>
-                                </li>
-                            ))}
-                        </ul>
-                    </PopoverContent>
-                </Popover>
-            )}
+            <BlockerDetailPopover blockers={row.blockers} label={`+${rest.length}`} />
         </div>
     );
 }
