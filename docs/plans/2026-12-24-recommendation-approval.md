@@ -798,6 +798,7 @@ and no later `APPROVED` row blocks T23.
 | fix | T51 r3 | claude:sonnet-5-5 (Orca worker ctx_14e2140723b8, dispatch ctx_4a7c78f11308) | `6a211cc6c3` → `59e73d6d5f`, `ee10777a75`, `e8c8d1719d` | candidates, `forecast/rm`, arch; `test:migration`; API typecheck; `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | 5 of 5 fixed, RED first (3); 1067 pass, migration 1510 pass |
 | review-CODE | T51 r4 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `e8c8d1719d` | `codex exec -s read-only` | 0 | REVISE (2 medium, 1 low; no high); record `docs/reviews/2026-12-24-recommendation-approval-code-be-legacy-r4.md` |
 | fix | T51 r4 | claude:sonnet-5-5 (Orca worker ctx_14e2140723b8, dispatch ctx_7f2d77958050) | `e8c8d1719d` → `c0d92c121b`, `addae30973` | candidates, `forecast/rm`, arch; `test:migration`; API typecheck; `check:conventions`; `check:security` | 0 / 0 / 0 / 0 / 0 | 3 of 3 fixed, RED first (2); readers in batches of 1000 in one snapshot; 1069 pass |
+| review-CODE | T51 r5 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `addae30973` | `codex exec -s read-only` | 0 | REVISE (1 medium, 1 low); record `docs/reviews/2026-12-24-recommendation-approval-code-be-legacy-r5.md` |
 
 ### Ledger — fe-recommendation
 
