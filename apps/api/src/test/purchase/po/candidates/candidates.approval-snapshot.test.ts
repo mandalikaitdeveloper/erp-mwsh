@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { approveWorkOrder, approveWorkOrdersBulk } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { PERIOD, cleanupSignOff, createItemRm, createSigner, createWorkOrder, deleteSignature, submitUnitsOf, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, endActAs, postJson,
 } from "../../../forecast/sign-off/sign-off.route-helpers.js";
@@ -20,6 +21,8 @@ async function cleanup() {
   await cleanupSignOff();
   await cleanupActAsPair();
 }
+// T47 (N9): the old approve answers 503 before the release, so these tests run in the released state.
+useApprovalRelease();
 beforeEach(async () => {
   await cleanup();
   approverC = await createSigner("ApproverC", { signature: true });

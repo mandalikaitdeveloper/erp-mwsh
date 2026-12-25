@@ -6,6 +6,7 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { ResponseApproversSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent, type SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { loadApprovers } from "../../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
+import * as signOffShared from "../../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
 import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { cleanupRecommendationStages, markLegacyUnits, unitShape } from "../../../fixtures/recommendation-units.js";
 import {
@@ -184,5 +185,39 @@ describe("AC27e: the approvers collection of unfinished legacy units", () => {
     expect(data.units).toEqual([]);
     expect(data.sign_off.status).toBe("UNSIGNED");
     expect(data.approver_sign_off).toBeNull();
+  });
+});
+
+describe("one snapshot per read (L1-R1-F4)", () => {
+  useApprovalRelease();
+
+  test("AC27e: Given the last allocation closes main group A between the scan of the units and the reads of the approvers and boxes, then the response shows one state: A with both boxes and its approver", async () => {
+    const { who, itemA, woA } = await scenario();
+    const original = signOffShared.loadApprovers;
+    let fired = 0;
+    const spy = spyOn(signOffShared, "loadApprovers").mockImplementation(async (...args) => {
+      fired += 1;
+      // The writer commits on its own connection after the unit scan and before the approver read.
+      if (fired === 1) await finishUnitA(itemA.id, woA.id);
+      return original(...args);
+    });
+    try {
+      const res = await read(await tokenOf("purchase:po:local:read"));
+
+      expect(fired).toBeGreaterThan(0);
+      const data = await dataOf(res);
+      // The state before the writer. A response with the approver of A and empty boxes (or the reverse) never existed.
+      expect(data.sign_off).toMatchObject({ status: "VALID", signer_name: who.maker.name, signature_url: `https://cdn.test/${who.maker.signatureKey}` });
+      expect(data.approver_sign_off).toMatchObject({ signer_name: who.approver.name });
+      expect(data.approvers.map((row) => row.email).sort()).toEqual([who.filtered.email, who.shown.email].sort());
+      expect(data.units.map((unit) => unit.key).sort()).toEqual(["DISCONTINUE", "FP_LOCAL"]);
+    } finally {
+      spy.mockRestore();
+    }
+    // Control: the writer did commit, so the next read shows the state after it.
+    const after = await dataOf(await read(await tokenOf("purchase:po:local:read")));
+    expect(after.sign_off.status).toBe("UNSIGNED");
+    expect(after.units.map((unit) => unit.key)).toEqual(["DISCONTINUE"]);
+    expect(after.approvers.map((row) => row.email)).toEqual([who.shown.email]);
   });
 });

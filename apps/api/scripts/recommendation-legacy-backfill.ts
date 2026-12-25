@@ -11,13 +11,18 @@
  * One transaction. It takes the row lock of the release setting first and ends with no change when `approval_released_at`
  * already exists (exit 0), so a second run never adds a unit. Every write also carries the guard `approval_released_at IS NULL`.
  * The membership rows and the release time commit together, so a reader never sees one without the other.
+ *
+ * Completeness check (A20, L2-R1-F1): after the insert and before the release update, the same transaction proves that every
+ * WO that is APPROVED or holds an allocation, and every active sign-off, is inside the legacy set. A WO whose item is in
+ * Trash (or has no planning group) has no unit, so it is a gap. A gap stops the run: the transaction rolls back, nothing is
+ * stored, and the error names the WO ids and the sign-off units to settle. The operator fixes them and runs the script again.
  */
 import { Prisma, type PrismaClient } from "@prisma/client";
 import prisma, { closeDatabase } from "../src/config/prisma.js";
 import {
     unitKeyOf, unitsOfWorkOrders, type WorkOrderRef,
 } from "../src/modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
-import type { SignOffUnit } from "../src/modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { findLegacyUnitKeys, type SignOffUnit } from "../src/modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 
 export type LegacyBackfillRun = {
     outcome: "RELEASED" | "ALREADY_RELEASED";
@@ -30,6 +35,18 @@ export type LegacyBackfillRun = {
 export type LegacyBackfillHooks = { afterInsert?: () => Promise<void> };
 
 const TX_OPTIONS = { maxWait: 10_000, timeout: 120_000 };
+
+/** The legacy set is not complete: the rows to settle before the release can be stored. */
+export class LegacyBackfillGapError extends Error {
+    constructor(readonly workOrderIds: number[], readonly signOffUnits: string[]) {
+        const parts = [
+            workOrderIds.length > 0 ? `Work Order id(s) outside the legacy set (an item in Trash or without a planning group): ${workOrderIds.join(", ")}` : null,
+            signOffUnits.length > 0 ? `active sign-off unit(s) outside the legacy set: ${signOffUnits.join(", ")}` : null,
+        ].filter((part) => part !== null);
+        super(`recommendation:legacy-backfill: stopped, nothing was stored. ${parts.join("; ")}. Settle them (restore the item or fix its group), then run the script again.`);
+        this.name = "LegacyBackfillGapError";
+    }
+}
 
 type GeneralUnit = Extract<SignOffUnit, { scope: "RM_GROUP" }>;
 
@@ -66,6 +83,38 @@ const insertGeneralUnits = async (tx: Prisma.TransactionClient, units: readonly 
         WHERE EXISTS (SELECT 1 FROM "recommendation_release_settings" WHERE "id" = 1 AND "approval_released_at" IS NULL)
         ON CONFLICT DO NOTHING`;
 
+const unitOfSignOffRow = (row: { scope: SignOffUnit["scope"]; planning_group: string | null; prodev_projection_id: string | null; month: number; year: number }): SignOffUnit | null => {
+    if (row.scope === "RM_GROUP") return row.planning_group ? { scope: "RM_GROUP", group: row.planning_group as GeneralUnit["group"], month: row.month, year: row.year } : null;
+    if (row.scope === "PRODEV") return row.prodev_projection_id ? { scope: "PRODEV", projectionId: row.prodev_projection_id, month: row.month, year: row.year } : null;
+    return { scope: "DISCONTINUE", month: row.month, year: row.year };
+};
+
+/**
+ * The post-deploy checks of data.md → Migration notes 5, run inside the transaction (A20): the WOs that are APPROVED or hold an
+ * allocation (any source), and the active sign-offs, that no legacy unit holds. Two reads and one membership read, whatever the counts.
+ */
+const assertLegacySetComplete = async (tx: Prisma.TransactionClient): Promise<void> => {
+    const workOrders: WorkOrderRef[] = await tx.rMWorkOrder.findMany({
+        where: { OR: [{ status: "APPROVED" }, { po_allocations: { some: {} } }] },
+        select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+        orderBy: { id: "asc" },
+    });
+    const signOffRows = await tx.recommendationSignOff.findMany({
+        where: { ended_at: null },
+        select: { scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true },
+        distinct: ["scope", "planning_group", "prodev_projection_id", "month", "year"],
+    });
+    const workOrderUnits = await unitsOfWorkOrders(tx, workOrders);
+    const signOffUnits = signOffRows.map(unitOfSignOffRow);
+    const known = await findLegacyUnitKeys(tx, [...workOrderUnits, ...signOffUnits].filter((unit): unit is SignOffUnit => unit !== null));
+    const workOrderGaps = workOrders.flatMap((ref, index) => {
+        const unit = workOrderUnits[index];
+        return ref.id !== undefined && (!unit || !known.has(unitKeyOf(unit))) ? [ref.id] : [];
+    });
+    const signOffGaps = signOffUnits.flatMap((unit) => (unit && known.has(unitKeyOf(unit)) ? [] : [unit ? unitKeyOf(unit) : "unit without a key"]));
+    if (workOrderGaps.length > 0 || signOffGaps.length > 0) throw new LegacyBackfillGapError(workOrderGaps, [...new Set(signOffGaps)].sort());
+};
+
 export async function runLegacyBackfill(db: PrismaClient, hooks: LegacyBackfillHooks = {}): Promise<LegacyBackfillRun> {
     return db.$transaction(async (tx): Promise<LegacyBackfillRun> => {
         const [setting] = await tx.$queryRaw<Array<{ approval_released_at: Date | null }>>`
@@ -77,6 +126,7 @@ export async function runLegacyBackfill(db: PrismaClient, hooks: LegacyBackfillH
 
         const units = await findGeneralLegacyUnits(tx);
         const inserted = units.length > 0 ? await insertGeneralUnits(tx, units) : 0;
+        await assertLegacySetComplete(tx);
         await hooks.afterInsert?.();
 
         const [released] = await tx.$queryRaw<Array<{ approval_released_at: Date }>>`
@@ -96,6 +146,10 @@ export const reportOf = (run: LegacyBackfillRun): string =>
 if (import.meta.main) {
     try {
         console.log(reportOf(await runLegacyBackfill(prisma)));
+    } catch (error) {
+        // A gap is an expected stop: print the rows to settle, exit non-zero, and leave no stack trace.
+        console.error(error instanceof LegacyBackfillGapError ? error.message : error);
+        process.exitCode = 1;
     } finally {
         await closeDatabase();
     }

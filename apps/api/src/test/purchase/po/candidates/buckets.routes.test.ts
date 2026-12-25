@@ -811,7 +811,7 @@ describe("candidate Work Order approval and correction", () => {
     expect(await prisma.rMWorkOrderChange.count({ where: { item_id: rm.id, month: 8, year: 2026 } })).toBe(historyBefore);
   });
 
-  test("race: a correction without a Work Order waits while a Work Order is created, then is refused because the unit is DRAFT (BR29)", async () => {
+  test("race: a correction in a unit of the new flow waits while a Work Order is created, then answers 409 RECOMMENDATION_FLOW_UNIT, with or without that Work Order (BR21)", async () => {
     const { rm } = await draftFields(ITEM_ID.fragrance);
     const path = `/api/app/purchase/po/candidates/fragrance/${ITEM_ID.fragrance}/correction`;
     const cleanMonth9 = async () => {
@@ -829,6 +829,38 @@ describe("candidate Work Order approval and correction", () => {
       expect(((await correction.json()) as { code: string }).code).toBe("RECOMMENDATION_FLOW_UNIT");
       expect(await prisma.rMRecommendationCorrection.count({ where: { item_id: rm.id, month: 9, year: 2026 } })).toBe(0);
       expect((await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: rm.id, month: 9, year: 2026 } })).status).toBe("DRAFT");
+    } finally {
+      await cleanMonth9();
+    }
+  });
+
+  // L1-R1-F8 (T07): the unit is a legacy unit at DIAJUKAN, so the decision depends on the stage that the request reads after the item
+  // lock. The Work Order of the unit changes under that lock (its quantity, so the fingerprint of the MAKER row no longer matches).
+  // Before the commit the stage is DIAJUKAN and the call works (the control); after it the stage is DRAFT and the call is 422.
+  test("race: a correction in a DIAJUKAN legacy unit waits while its Work Order changes under the item lock, then is refused as DRAFT (BR29); without the change it works", async () => {
+    const { rm } = await draftFields(ITEM_ID.fragrance);
+    const path = `/api/app/purchase/po/candidates/fragrance/${ITEM_ID.fragrance}/correction`;
+    const cleanMonth9 = async () => {
+      await prisma.rMRecommendationCorrection.deleteMany({ where: { item_id: rm.id, month: 9, year: 2026 } });
+      await prisma.rMWorkOrderChange.deleteMany({ where: { item_id: rm.id, month: 9, year: 2026 } });
+      await prisma.rMWorkOrder.deleteMany({ where: { item_id: rm.id, month: 9, year: 2026 } });
+    };
+    await cleanMonth9();
+    try {
+      const workOrder = await prisma.rMWorkOrder.create({ data: { item_id: rm.id, item_type: "RM", month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
+      await submitUnitsOf([workOrder.id]); // a legacy unit, MAKER row signed against the content now (DIAJUKAN)
+
+      // Control: with no change in between, the correction of a DIAJUKAN legacy unit is saved and deleted.
+      expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
+      expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(200);
+
+      const correction = await raceBehindItemLock(rm.id, async (tx) => {
+        await tx.rMWorkOrder.update({ where: { id: workOrder.id }, data: { quantity: new Prisma.Decimal(60), version: { increment: 1 } } });
+      }, async () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 80, reason: null, expected_version: 0 }, "PUT"));
+
+      expect(correction.status).toBe(422);
+      expect(((await correction.json()) as { code: string }).code).toBe("RECOMMENDATION_NOT_SUBMITTED");
+      expect(await prisma.rMRecommendationCorrection.count({ where: { item_id: rm.id, month: 9, year: 2026 } })).toBe(0);
     } finally {
       await cleanMonth9();
     }

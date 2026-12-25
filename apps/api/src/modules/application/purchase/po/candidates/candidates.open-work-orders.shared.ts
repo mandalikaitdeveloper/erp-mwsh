@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 
-export const MAX_CANDIDATES = 500; // ponytail: fixed capacity; add pagination when a single bucket can exceed one selection view.
+export const MAX_CANDIDATES = 500; // ponytail: fixed capacity of the shown legacy rows; add pagination when a single bucket can exceed one selection view.
 
 export type CandidateBucket = { isFragrance: boolean; source: "LOCAL" | "IMPORT" | null };
 
@@ -12,21 +12,26 @@ export const preferredSupplierInBucket = (itemRef: Prisma.Sql, bucket: Candidate
           AND s.is_fragrance = ${bucket.isFragrance} ${bucket.source === null ? Prisma.empty : Prisma.sql`AND s.source = ${bucket.source}::"SupplierSource"`}
       )`;
 
+/** What decides the unit of an open Work Order (`unitsOfWorkOrders`). */
+export type OpenWorkOrderRef = { id: number; rm_id: string | null; item_id: string | null; month: number; year: number; source: "GENERAL" | "PRODEV" | "DISCONTINUE"; prodev_projection_id: string | null };
+
 /**
- * Ids of the Work Orders that the candidates list of a bucket and month shows (before its row-level filters):
- * open item Work Orders (BR4: `item_id` set, any source: General, Prodev (S9a BR12), or Discontinue (S9b BR11); the join to
- * `items` leaves out every old `rm_id` Work Order, so those are never candidates), DRAFT or APPROVED, preferred item supplier in the bucket (BR5), quantity left after the PO allocations,
- * capped at MAX_CANDIDATES. The list and the approvers read share it, so the approver boxes always match the shown rows (BR15).
+ * The open Work Orders of a bucket and month before their unit is known, in list order (BR4: `item_id` set, any source:
+ * General, Prodev (S9a BR12), or Discontinue (S9b BR11); the join to `items` leaves out every old `rm_id` Work Order, so those
+ * are never candidates; DRAFT or APPROVED; preferred item supplier in the bucket (BR5); quantity left after the PO allocations).
+ * There is no row limit here: the flow and the closing of the unit decide which Work Orders may be shown (BR21, BR27), so the
+ * limit of MAX_CANDIDATES applies to the Work Orders that pass that filter, never to the ones that do not (L1-R1-F6). One
+ * query, a few narrow columns per Work Order. The list and the approvers read share it, so the approver boxes always match
+ * the shown rows (BR15).
  */
-export const findOpenWorkOrderIds = (
-  db: Prisma.TransactionClient,
-  bucket: CandidateBucket,
-  month: number,
-  year: number,
-  offset = 0,
-  excludeIds: readonly number[] = [],
-): Promise<Array<{ id: number }>> => db.$queryRaw<Array<{ id: number }>>(Prisma.sql`
-    SELECT wo.id FROM "rm_work_orders" wo
+export const findOpenWorkOrderRefs = (
+    db: Prisma.TransactionClient,
+    bucket: CandidateBucket,
+    month: number,
+    year: number,
+    excludeIds: readonly number[] = [],
+): Promise<OpenWorkOrderRef[]> => db.$queryRaw<OpenWorkOrderRef[]>(Prisma.sql`
+    SELECT wo.id, wo.rm_id, wo.item_id, wo.month, wo.year, wo.source::text AS source, wo.prodev_projection_id FROM "rm_work_orders" wo
     JOIN "items" item ON item.id = wo.item_id AND item.deleted_at IS NULL
     WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED')
       AND ${preferredSupplierInBucket(Prisma.sql`wo.item_id`, bucket)}
@@ -39,5 +44,4 @@ export const findOpenWorkOrderIds = (
       ), 0)
       ${excludeIds.length === 0 ? Prisma.empty : Prisma.sql`AND wo.id <> ALL(${[...excludeIds]}::int[])`}
     ORDER BY item.name ASC, item.sku ASC, wo.id ASC
-    LIMIT ${MAX_CANDIDATES} OFFSET ${offset}
   `);

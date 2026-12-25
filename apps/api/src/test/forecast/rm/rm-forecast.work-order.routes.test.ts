@@ -9,6 +9,7 @@ import * as rmForecastService from "../../../modules/application/forecast/rm/rm-
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { cleanupLegacyRows, createLegacyRm, createLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 import { cleanupLegacyUnits, markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { cleanupUnitFixtures, submitUnitsOf } from "../sign-off/sign-off.fixtures.js";
@@ -153,6 +154,7 @@ describe("DELETE /workorder/:item_id (AC24)", () => {
 });
 
 describe("POST /workorder/:item_id/approve (AC17b)", () => {
+    useApprovalRelease();
     const approveBody = (order: { id: number; version: number }) => ({ ...PERIOD, work_order_id: order.id, expected_version: order.version });
 
     test("401 without a token; 403 without any candidate-approve key", async () => {
@@ -238,6 +240,7 @@ describe("POST /workorder/:item_id/approve (AC17b)", () => {
 });
 
 describe("PUT and DELETE /workorder/:item_id/correction (AC17b)", () => {
+    useApprovalRelease();
     const saveCorrection = { ...PERIOD, quantity: 12, reason: "Koreksi", expected_version: 0 };
     const deleteCorrection = { ...PERIOD, expected_version: 1 };
 
@@ -277,10 +280,45 @@ describe("PUT and DELETE /workorder/:item_id/correction (AC17b)", () => {
     });
 });
 
+// L1-R1-F2, N9: before `approval_released_at` is stored, the three old Forecast RM writes answer 503 RECOMMENDATION_NOT_RELEASED, after the
+// permission check and before the unit classification, as the two T48 reads do. This describe holds no release fixture: the setting is null.
+describe("N9: the Forecast RM approve and correction answer 503 before the release", () => {
+    const NOT_RELEASED = { month: 6, year: 2027 };
+    const answer = async (res: Response) => ({ status: res.status, ...((await res.json()) as { code?: string }) });
+    const storedState = async (orderId: number) => ({
+        order: await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: orderId }, select: { status: true, version: true, approved_by: true } }),
+        corrections: await prisma.rMRecommendationCorrection.count({ where: { item_id: itemId } }),
+        history: await prisma.rMWorkOrderChange.count({ where: { item_id: itemId } }),
+    });
+
+    test("approve, correction save, and correction delete answer 503 for the key of the bucket, and change no WO, correction, or history row", async () => {
+        expect((await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).approval_released_at).toBeNull();
+        const order = await prisma.rMWorkOrder.create({ data: { item_id: itemId, item_type: "RM", ...NOT_RELEASED, quantity: 10, status: "DRAFT", created_by: EMAIL, updated_by: EMAIL } });
+        const before = await storedState(order.id);
+
+        const approved = await answer(await call("POST", `/workorder/${itemId}/approve`, tokens.localApprove, { ...NOT_RELEASED, work_order_id: order.id, expected_version: order.version }));
+        const saved = await answer(await call("PUT", `/workorder/${itemId}/correction`, tokens.localCorrection, { ...NOT_RELEASED, quantity: 12, reason: "Koreksi", expected_version: 0 }));
+        const deleted = await answer(await call("DELETE", `/workorder/${itemId}/correction`, tokens.localCorrection, { ...NOT_RELEASED, expected_version: 1 }));
+
+        for (const result of [approved, saved, deleted]) expect(result).toMatchObject({ status: 503, code: "RECOMMENDATION_NOT_RELEASED" });
+        expect(await storedState(order.id)).toEqual(before);
+    });
+
+    test("the permission check comes first: the key of another bucket answers 403, and 401 without a token", async () => {
+        const order = await prisma.rMWorkOrder.create({ data: { item_id: itemId, item_type: "RM", ...NOT_RELEASED, quantity: 10, status: "DRAFT", created_by: EMAIL, updated_by: EMAIL } });
+
+        expect((await call("POST", `/workorder/${itemId}/approve`, undefined, { ...NOT_RELEASED, work_order_id: order.id, expected_version: order.version })).status).toBe(401);
+        expect((await call("POST", `/workorder/${itemId}/approve`, tokens.importApprove, { ...NOT_RELEASED, work_order_id: order.id, expected_version: order.version })).status).toBe(403);
+        expect((await call("PUT", `/workorder/${itemId}/correction`, tokens.importCorrection, { ...NOT_RELEASED, quantity: 12, reason: "Koreksi", expected_version: 0 })).status).toBe(403);
+        expect((await call("DELETE", `/workorder/${itemId}/correction`, tokens.importCorrection, { ...NOT_RELEASED, expected_version: 1 })).status).toBe(403);
+    });
+});
+
 // T47 (recommendation approval be-legacy): the Forecast RM approve and correction answer only an unfinished legacy unit
 // (README BR21, BR27; flow.md → Legacy closing). `PERIOD` is an unfinished legacy unit (the beforeEach marks it). The finished
 // legacy unit and the new-flow unit use their own months, so each case holds the units that it needs.
 describe("T47: the closure guard on the Forecast RM approve and correction", () => {
+    useApprovalRelease();
     const FINISHED = { month: 5, year: 2027 };
     const NEW_FLOW = { month: 4, year: 2027 };
     const approveBody = (order: { id: number; version: number }, period: { month: number; year: number } = PERIOD) => ({ ...period, work_order_id: order.id, expected_version: order.version });
@@ -363,6 +401,27 @@ describe("T47: the closure guard on the Forecast RM approve and correction", () 
             await prisma.item.update({ where: { id: itemId }, data: { sku } });
         }
         expect(await fresh(order.id)).toMatchObject({ status: "DRAFT", version: order.version });
+        expect(await approvedRows(itemId)).toBe(0);
+    });
+
+    test("L1-R1-F1: Given a DRAFT WO of a new-flow unit that becomes visible after the first read of the lock set, then the approve answers 409 STALE_RM_WORK_ORDER and approves nothing", async () => {
+        // The creator of the WO holds the item row (the foreign key lock) and has not committed, so the first read of the WO by id
+        // finds nothing and the request takes no unit lock. The request waits on the item lock, the creator commits, and the ownership
+        // check then finds the WO. Without a refusal, the WO of the new-flow unit is approved with no unit lock and no stage check.
+        let createdId = 0;
+        const holder = await holdLock(async (tx) => {
+            createdId = (await tx.rMWorkOrder.create({ data: { item_id: itemId, item_type: "RM", ...NEW_FLOW, quantity: 10, status: "DRAFT", created_by: EMAIL, updated_by: EMAIL } })).id;
+        });
+        let outcome!: Promise<{ status: number; code?: string }>;
+        try {
+            outcome = Promise.resolve(call("POST", `/workorder/${itemId}/approve`, tokens.localApprove, { ...NEW_FLOW, work_order_id: createdId, expected_version: 1 })).then(answer);
+            await waitForLockWaiters(1);
+        } finally {
+            await holder.release();
+        }
+
+        expect(await outcome).toMatchObject({ status: 409, code: "STALE_RM_WORK_ORDER" });
+        expect(await fresh(createdId)).toMatchObject({ status: "DRAFT", version: 1, approved_by: null });
         expect(await approvedRows(itemId)).toBe(0);
     });
 

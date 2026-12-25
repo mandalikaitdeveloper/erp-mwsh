@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -214,6 +214,9 @@ const legacyLabel = (row: LegacyRow): string => {
 };
 const legacyLabels = async (client: Client): Promise<string[]> => (await legacyRows(client)).map(legacyLabel).sort();
 /** The release time as an ISO string in UTC. The column is a timestamp without a zone, and pg reads it in local time, so the SQL formats it. */
+/** The database clock in the same format as `approvalReleasedAt`: both are UTC ISO strings, so they compare as text. */
+const databaseNow = async (client: Client): Promise<string> =>
+    ((await client.query<{ at: string }>(`SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at`)).rows[0] as { at: string }).at;
 const approvalReleasedAt = async (client: Client): Promise<string | null> =>
     ((await client.query<{ at: string | null }>(
         `SELECT to_char(approval_released_at, 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS at FROM recommendation_release_settings WHERE id = 1`,
@@ -662,30 +665,38 @@ describe("migration B: the constraints", () => {
         const PO = "recommendation_unit_events_po_event_check";
         const MOVE = "recommendation_unit_events_move_event_check";
 
-        test("a PO event needs po_slug, supplier_name, and sign_off_id, and no work_order_id", async () => {
-            expect(await inTx(() => poEvent({ po_slug: null }))).toEqual(refused(PO));
-            expect(await inTx(() => poEvent({ supplier_name: null }))).toEqual(refused(PO));
-            expect(await inTx(() => poEvent({ sign_off_id: null }))).toEqual(refused(PO));
-            expect(await inTx(() => poEvent({ work_order_id: 1 }))).toEqual(refused(PO));
+        // L2-R1-F3: each refusal case runs for every event type that the CHECK names, so a type dropped from the predicate fails a case.
+        const PO_EVENT_TYPES = ["DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED"] as const;
+        const MOVE_EVENT_TYPES = ["WO_MOVED_OUT", "WO_MOVED_IN"] as const;
+
+        test("a PO event needs po_slug, supplier_name, and sign_off_id, and no work_order_id, for each of the three PO event types", async () => {
+            for (const event_type of PO_EVENT_TYPES) {
+                expect(await inTx(() => poEvent({ event_type, po_slug: null })), `${event_type} without po_slug`).toEqual(refused(PO));
+                expect(await inTx(() => poEvent({ event_type, supplier_name: null })), `${event_type} without supplier_name`).toEqual(refused(PO));
+                expect(await inTx(() => poEvent({ event_type, sign_off_id: null })), `${event_type} without sign_off_id`).toEqual(refused(PO));
+                expect(await inTx(() => poEvent({ event_type, work_order_id: 1 })), `${event_type} with work_order_id`).toEqual(refused(PO));
+            }
         });
 
         test("a PO event accepts a null po_number, for each of the three PO event types", async () => {
             const outcomes = await inTx(async () => [
-                await poEvent({ event_type: "DRAFT_PO_CREATED" }),
-                await poEvent({ event_type: "PO_ALLOCATED", po_number: "PO-1" }),
-                await poEvent({ event_type: "DRAFT_PO_DELETED", note: "Salah supplier" }),
+                await poEvent({ event_type: "DRAFT_PO_CREATED", po_number: null }),
+                await poEvent({ event_type: "PO_ALLOCATED", po_number: null }),
+                await poEvent({ event_type: "DRAFT_PO_DELETED", po_number: null, note: "Salah supplier" }),
             ]);
 
             expect(outcomes).toEqual([null, null, null]);
         });
 
-        test("a move event needs work_order_id, and no PO field, sign_off_id, or note", async () => {
-            expect(await inTx(() => moveEvent({ work_order_id: null }))).toEqual(refused(MOVE));
-            expect(await inTx(() => moveEvent({ po_slug: "po-1" }))).toEqual(refused(MOVE));
-            expect(await inTx(() => moveEvent({ po_number: "PO-1" }))).toEqual(refused(MOVE));
-            expect(await inTx(() => moveEvent({ supplier_name: "Supplier" }))).toEqual(refused(MOVE));
-            expect(await inTx(() => moveEvent({ sign_off_id: "so-1" }))).toEqual(refused(MOVE));
-            expect(await inTx(() => moveEvent({ note: "x" }))).toEqual(refused(MOVE));
+        test("a move event needs work_order_id, and no PO field, sign_off_id, or note, for both move types", async () => {
+            for (const event_type of MOVE_EVENT_TYPES) {
+                expect(await inTx(() => moveEvent({ event_type, work_order_id: null })), `${event_type} without work_order_id`).toEqual(refused(MOVE));
+                expect(await inTx(() => moveEvent({ event_type, po_slug: "po-1" })), `${event_type} with po_slug`).toEqual(refused(MOVE));
+                expect(await inTx(() => moveEvent({ event_type, po_number: "PO-1" })), `${event_type} with po_number`).toEqual(refused(MOVE));
+                expect(await inTx(() => moveEvent({ event_type, supplier_name: "Supplier" })), `${event_type} with supplier_name`).toEqual(refused(MOVE));
+                expect(await inTx(() => moveEvent({ event_type, sign_off_id: "so-1" })), `${event_type} with sign_off_id`).toEqual(refused(MOVE));
+                expect(await inTx(() => moveEvent({ event_type, note: "x" })), `${event_type} with note`).toEqual(refused(MOVE));
+            }
         });
 
         test("a move event accepts its work_order_id alone, for both move types", async () => {
@@ -758,6 +769,8 @@ describe("recommendation:legacy-backfill", () => {
         let afterScriptLabels: string[];
         let first: Run;
         let second: Run;
+        let clockBeforeFirst: string;
+        let clockAfterFirst: string;
         let snapshotAfterFirst: { rows: LegacyRow[]; releasedAt: string | null };
         let snapshotAfterSecond: { rows: LegacyRow[]; releasedAt: string | null };
 
@@ -772,7 +785,9 @@ describe("recommendation:legacy-backfill", () => {
             db = prismaOn(schema.url);
             afterBLabels = await legacyLabels(schema.client);
             gapsBefore = await postDeployGaps(schema.client, db);
+            clockBeforeFirst = await databaseNow(schema.client);
             first = await runScript(schema.url);
+            clockAfterFirst = await databaseNow(schema.client);
             afterScriptLabels = await legacyLabels(schema.client);
             gapsAfter = await postDeployGaps(schema.client, db);
             snapshotAfterFirst = { rows: await legacyRows(schema.client), releasedAt: await approvalReleasedAt(schema.client) };
@@ -828,8 +843,14 @@ describe("recommendation:legacy-backfill", () => {
             expect(gapsAfter).toEqual({ signOffsOutside: 0, workOrdersOutside: 0 });
         });
 
-        test("the script stores the release time", () => {
+        test("the script stores the release time of its own run: between the database time before and after the first run (L2-R1-F5)", () => {
             expect(snapshotAfterFirst.releasedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+            expect((snapshotAfterFirst.releasedAt as string) >= clockBeforeFirst).toBe(true);
+            expect((snapshotAfterFirst.releasedAt as string) <= clockAfterFirst).toBe(true);
+        });
+
+        test("the second run keeps the release time of the first run (L2-R1-F5)", () => {
+            expect(snapshotAfterSecond.releasedAt).toBe(snapshotAfterFirst.releasedAt);
         });
 
         test("AC27f: a second run after the release exits 0 and changes no row", () => {
@@ -841,6 +862,52 @@ describe("recommendation:legacy-backfill", () => {
 
         test("AC27f: the new-flow unit of the second run is no legacy unit", () => {
             expect(snapshotAfterSecond.rows.map(legacyLabel)).not.toContain("RM_GROUP:FFO:2027-02");
+        });
+    });
+
+    describe("the completeness check inside the transaction (BR20, A20, L2-R1-F1)", () => {
+        let schema: Schema;
+        let item: string;
+        let workOrderId: number;
+        let blocked: Run;
+        let afterBlocked: { units: string[]; releasedAt: string | null };
+        let settled: Run;
+        let afterSettled: { units: string[]; releasedAt: string | null };
+
+        beforeAll(async () => {
+            schema = await openSchema("t49gap", "AB");
+            await schema.client.query("SET session_replication_role = replica");
+            const items = await seedItems(schema.client);
+            item = items.ffo;
+            // An APPROVED General WO without a PO. Its item went to Trash after the approval: the item Trash guard does not read WOs.
+            workOrderId = await generalWorkOrder(schema.client, item, 3, 2027, { status: "APPROVED", approved_at: new Date() });
+            await schema.client.query(`UPDATE items SET deleted_at = now() WHERE id = $1`, [item]);
+            blocked = await runScript(schema.url);
+            afterBlocked = { units: await legacyLabels(schema.client), releasedAt: await approvalReleasedAt(schema.client) };
+            // The operator restores the item, then runs the script again.
+            await schema.client.query(`UPDATE items SET deleted_at = NULL WHERE id = $1`, [item]);
+            settled = await runScript(schema.url);
+            afterSettled = { units: await legacyLabels(schema.client), releasedAt: await approvalReleasedAt(schema.client) };
+        }, SLOW);
+        afterAll(async () => {
+            await schema.drop();
+        }, SLOW);
+
+        test("an APPROVED General WO whose item is in Trash is a gap: the script exits non-zero and names the WO id", () => {
+            expect(blocked.exitCode).not.toBe(0);
+            expect(blocked.stderr).toContain(String(workOrderId));
+            expect(blocked.stdout).not.toContain("released at");
+        });
+
+        test("the gap rolls back the whole run: no membership row and no release time", () => {
+            expect(afterBlocked).toEqual({ units: [], releasedAt: null });
+        });
+
+        test("after the item is restored, the next run stores the unit and the release time together", () => {
+            expect(settled.stderr).toBe("");
+            expect(settled.exitCode).toBe(0);
+            expect(afterSettled.units).toEqual(["RM_GROUP:FFO:2027-03"]);
+            expect(afterSettled.releasedAt).not.toBeNull();
         });
     });
 
@@ -866,6 +933,12 @@ describe("recommendation:legacy-backfill", () => {
             await observer.end();
             await schema.drop();
         }, SLOW);
+
+        // L2-R1-F6: every case starts from the state before the release, so no case depends on the order of the others.
+        beforeEach(async () => {
+            await observer.query(`UPDATE recommendation_release_settings SET approval_released_at = NULL WHERE id = 1`);
+            await observer.query(`DELETE FROM recommendation_legacy_units`);
+        });
 
         const holdAfterInsert = () => {
             let open!: () => void;
@@ -894,10 +967,6 @@ describe("recommendation:legacy-backfill", () => {
         }, SLOW);
 
         test("a backfill that fails between the insert and the release update leaves neither, and the next run stores both (PV4)", async () => {
-            // The previous test released the setting; reset the one-row table and the units to the state before the release.
-            await observer.query(`UPDATE recommendation_release_settings SET approval_released_at = NULL WHERE id = 1`);
-            await observer.query(`DELETE FROM recommendation_legacy_units`);
-
             const failure = await runLegacyBackfill(first, { afterInsert: async () => { throw new Error("injected fault"); } }).then(() => null, (error: Error) => error.message);
             const afterFault = { units: await legacyLabels(observer), releasedAt: await approvalReleasedAt(observer) };
             const retry = await runLegacyBackfill(second);
@@ -911,8 +980,6 @@ describe("recommendation:legacy-backfill", () => {
         }, SLOW);
 
         test("two backfills race on the release row lock: the second waits, then ends with no second write (R17)", async () => {
-            await observer.query(`UPDATE recommendation_release_settings SET approval_released_at = NULL WHERE id = 1`);
-            await observer.query(`DELETE FROM recommendation_legacy_units`);
             const held = holdAfterInsert();
             const winner = runLegacyBackfill(first, { afterInsert: held.hook });
             expect(await held.holds(winner)).toBe(true);
@@ -944,6 +1011,9 @@ describe("recommendation:legacy-backfill", () => {
 // The rollback of B (SF2, P1-R29-F3; LF2, P1-R30-F1, P2-R30-F2, P3-R30-F3, P4-R30-F2). One `client.query()` of the whole file
 // runs as one implicit transaction, so it proves no wrapper. Two separate proofs: (a) the statements one by one on a scratch
 // connection, (b) `prisma migrate deploy` with a failing copy of B.
+// L2-R1-F2: only proof (a) proves the BEGIN and COMMIT wrapper. It sends one statement per call on purpose. Prisma 7.9.1 sends a
+// migration file as one batch, so on a copy of B without BEGIN only proof (a) fails; proof (b) still shows what a deploy leaves
+// behind: the migration recorded as failed (`finished_at` null) and the objects of B rolled back.
 
 const B_COLUMNS: Record<string, string[]> = {
     rm_work_orders: ["priority"],
@@ -994,10 +1064,12 @@ const factsOfB = async (client: Client) => {
         relations: relations.rows.map((row) => row.item).sort(),
         types: types.rows.map((row) => row.item).sort(),
         checks: checks.rows.map((row) => row.item).sort(),
-        roleCheckNamesRejected: (roleCheck.rows[0]?.definition ?? "").includes("REJECTED"),
+        // L2-R1-F4: the full definition, or null when the CHECK is missing. "Restored" and "missing" are different states.
+        roleCheckDefinition: roleCheck.rows[0]?.definition ?? null,
     };
 };
-const EMPTY_FACTS = { columns: [], relations: [], types: [], checks: [], roleCheckNamesRejected: false };
+/** The objects that B adds are all absent. `roleCheckDefinition` is the CHECK that B replaces: pass the definition that exists before B. */
+const emptyFactsWith = (roleCheckDefinition: string | null) => ({ columns: [], relations: [], types: [], checks: [], roleCheckDefinition });
 const statementsOf = (text: string): string[] =>
     text.replace(/--.*$/gm, "").split(";").map((statement) => statement.replace(/\s+/g, " ").trim()).filter((statement) => statement.length > 0);
 const withFailureBeforeCommit = (sql: string): string => {
@@ -1026,10 +1098,16 @@ describe("the rollback of B, proof (a): the statements one by one", () => {
         const complete = statementsOf(await Bun.file(B_FILE).text());
         const observer = await connect();
         try {
-            expect(await factsOfB(observer)).toEqual(EMPTY_FACTS);
+            const baseline = await factsOfB(observer);
+            expect(baseline).toEqual(emptyFactsWith(baseline.roleCheckDefinition));
+            // The CHECK that B replaces exists before B and does not name REJECTED yet.
+            expect(baseline.roleCheckDefinition).not.toBeNull();
+            expect(baseline.roleCheckDefinition).not.toContain("REJECTED");
 
-            // The deploy runs the statements of the file one by one, BEGIN first. A failing statement stops the run, and the
-            // connection ends as it ends when a deploy fails: PostgreSQL rolls back the open transaction.
+            // Proof (a) sends the statements one by one on purpose: that is the only way to prove the BEGIN and COMMIT wrapper
+            // of the file. Prisma 7.9.1 sends one file as one batch (T49 evidence), so a deploy shows only the end state of (b).
+            // A failing statement stops the run, and the connection ends as it ends when a deploy fails: PostgreSQL rolls back
+            // the open transaction.
             const runner = await connect();
             let failure: string | undefined;
             try {
@@ -1041,7 +1119,8 @@ describe("the rollback of B, proof (a): the statements one by one", () => {
             const afterFailure = await factsOfB(observer);
 
             expect(failure).toBe("22012");
-            expect(afterFailure).toEqual(EMPTY_FACTS);
+            // The old CHECK is restored with its exact definition: neither dropped nor replaced.
+            expect(afterFailure).toEqual(emptyFactsWith(baseline.roleCheckDefinition));
 
             // Control: the statements without the failure commit, so the facts query does see every object of B.
             const control = await connect();
@@ -1053,7 +1132,8 @@ describe("the rollback of B, proof (a): the statements one by one", () => {
             expect(afterControl.relations.sort()).toEqual([...B_TABLES, "recommendation_sign_offs_seq_seq", ...B_INDEXES].sort());
             expect(afterControl.types).toEqual([...B_TYPES].sort());
             expect(afterControl.checks).toEqual([...B_CHECKS].sort());
-            expect(afterControl.roleCheckNamesRejected).toBe(true);
+            expect(afterControl.roleCheckDefinition).toContain("REJECTED");
+            expect(afterControl.roleCheckDefinition).not.toBe(baseline.roleCheckDefinition);
         } finally {
             await observer.end();
         }
@@ -1063,10 +1143,18 @@ describe("the rollback of B, proof (a): the statements one by one", () => {
 describe("the rollback of B, proof (b): prisma migrate deploy with a failing copy of B", () => {
     let scratch: string;
     const created: string[] = [];
+    /** The definition of the CHECK that B replaces, as it is after A and before B. */
+    let roleCheckBeforeB: string | null;
 
     beforeAll(async () => {
         scratch = await mkdtemp(join(tmpdir(), "recommendation-b-deploy-"));
-    });
+        const reference = await openSchema("t49refb", "A");
+        try {
+            roleCheckBeforeB = (await factsOfB(reference.client)).roleCheckDefinition;
+        } finally {
+            await reference.drop();
+        }
+    }, SLOW);
     afterAll(async () => {
         await rm(scratch, { recursive: true, force: true });
         const admin = new Client({ connectionString: env.DATABASE_URL });
@@ -1136,7 +1224,9 @@ describe("the rollback of B, proof (b): prisma migrate deploy with a failing cop
             { migration_name: A_NAME, finished: true, rolled_back: false, steps: 1 },
             { migration_name: B_NAME, finished: false, rolled_back: false, steps: 0 },
         ]);
-        expect(state.facts).toEqual(EMPTY_FACTS);
+        // L2-R1-F4: the CHECK that B replaces is back with its old definition, so "restored" differs from "missing".
+        expect(roleCheckBeforeB).not.toBeNull();
+        expect(state.facts).toEqual(emptyFactsWith(roleCheckBeforeB));
     }, SLOW);
 
     test("the same deploy with the real B records A then B as finished and leaves every object of B (control)", async () => {
@@ -1151,6 +1241,7 @@ describe("the rollback of B, proof (b): prisma migrate deploy with a failing cop
             { migration_name: B_NAME, finished: true, rolled_back: false, steps: 1 },
         ]);
         expect(state.facts.checks).toEqual([...B_CHECKS].sort());
-        expect(state.facts.roleCheckNamesRejected).toBe(true);
+        expect(state.facts.roleCheckDefinition).toContain("REJECTED");
+        expect(state.facts.roleCheckDefinition).not.toBe(roleCheckBeforeB);
     }, SLOW);
 });

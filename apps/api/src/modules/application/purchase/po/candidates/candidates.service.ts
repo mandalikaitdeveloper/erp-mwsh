@@ -30,13 +30,14 @@ import { approveWorkOrderWithClient, deleteCorrectionWithClient, findApprovalRat
 import { loadProdevProjectionLabels, workOrderSourceOf } from "../../internal/prodev-projection.shared.js";
 
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
-import { assertApprovalReleased, assertLockedWorkOrderUnits, lockUnitsOfItemPeriod, lockUnitsOfWorkOrderId, type LockedWorkOrderUnits } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { assertApprovalReleased, assertLockedWorkOrderUnits, lockUnitsOfItemPeriod, lockUnitsOfWorkOrderId, stageMessages, type LockedWorkOrderUnits } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { assertLegacyUnitsOpen, resolveUnitFlows, type UnitFlowState } from "../../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
 import { changeRowUnitIdentityOf } from "../../../forecast/internal/sign-off/recommendation-unit-identity.shared.js";
-import { computeRecommendationStatesSnapshot, findLegacyWorkOrderIds, loadStages, lockUnits, stageOf, unitKeyOf, unitsOfWorkOrders } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
+import { computeRecommendationStates, findLegacyWorkOrderIds, loadStages, lockUnits, stageOf, unitKeyOf, unitsOfWorkOrders } from "../../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { findTotalsScopeIds, findWorkOrderFlows, loadAllocatedTotals } from "./candidates.totals.shared.js";
-import { findVisibleOpenWorkOrders, type UnitStateReader } from "./candidates.units.shared.js";
+import { readInSnapshot } from "./candidates.snapshot.shared.js";
+import { findVisibleOpenWorkOrders } from "./candidates.units.shared.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import { findMergeDrafts, listSuppliersForItemWithClient } from "../suppliers/suppliers.service.js";
 import type { ResponsePurchaseRmSupplierCompareDTO } from "../suppliers/suppliers.schema.js";
@@ -83,7 +84,10 @@ export const listCandidates = async (
     throw new ForbiddenError(`One permission required: ${FORECAST_TOTALS_KEYS.join(", ")}`);
   }
   await assertApprovalReleased(prisma);
-  return listCandidatesForSupplierWhere(query, supplierWhereFor(category), actor, forecastReader);
+  // S05, L1-R1-F3: a token with only forecast keys reads quantities and flows. The supplier price data is Purchase data: it
+  // stays with a token of the category (read key or a candidate key) and with the system role.
+  const seesSupplierPrice = actor.is_system || (["read", ...CANDIDATE_LEGACY_ACTIONS] as const).some((action) => actor.perms.includes(PURCHASE_ORDER_PERMISSIONS[category][action]));
+  return readInSnapshot(prisma, (db) => listCandidatesForSupplierWhere(db, query, supplierWhereFor(category), actor, forecastReader, seesSupplierPrice));
 };
 
 export const listSuppliers = async (
@@ -145,9 +149,19 @@ const matchesSupplierWhere = (
  * lock set is checked first (409 STALE_RM_WORK_ORDER when the unit of a WO moved since the lock), then only an unfinished
  * legacy unit passes: 409 RECOMMENDATION_FLOW_UNIT for a new-flow unit, 409 RECOMMENDATION_LEGACY_CLOSED for a finished one.
  * A WO without a unit (an item in no group) has nothing to check and keeps its old answer.
+ * `workOrderExists` is true when the caller found the WO of its own request after the locks. The first read of the lock set
+ * (`lockUnitsOfWorkOrderId`) answers null for a WO that was not visible then. Such a WO was created after that read, so no unit
+ * lock covers it: 409 STALE_RM_WORK_ORDER, and the client retries with the locks in order (L1-R1-F1, D14).
  */
-const assertLegacyUnitsOpenAfterLock = async (tx: Prisma.TransactionClient, locked: LockedWorkOrderUnits | null): Promise<void> => {
-  if (!locked) return;
+const assertLegacyUnitsOpenAfterLock = async (
+  tx: Prisma.TransactionClient,
+  locked: LockedWorkOrderUnits | null,
+  options: { workOrderExists?: boolean } = {},
+): Promise<void> => {
+  if (!locked) {
+    if (options.workOrderExists) throw new ConflictError(stageMessages.changed, "STALE_RM_WORK_ORDER");
+    return;
+  }
   const current = await assertLockedWorkOrderUnits(tx, locked.refs, locked.units);
   await assertLegacyUnitsOpen(tx, current.filter((unit): unit is SignOffUnit => unit !== null));
 };
@@ -160,6 +174,8 @@ export const approveWorkOrder = async (
   actorEmail: string,
 ): Promise<ResponsePurchaseRmCandidateWorkOrderDTO> => {
   assertCategoryPermission(category, "candidate-approve", actor);
+  // L1-R1-F2, N9: after the permission check and before the unit classification, as the reads.
+  await assertApprovalReleased(prisma);
   return prisma.$transaction(async (tx) => {
     // Bucket scope and the approval share one transaction so the item cannot
     // move buckets between the check and the write.
@@ -170,7 +186,7 @@ export const approveWorkOrder = async (
     // does not exist, before any unit answer.
     const own = await tx.rMWorkOrder.findFirst({ where: { id: body.work_order_id, item_id: item.itemId, month: body.month, year: body.year }, select: { id: true } });
     if (!own) throw new NotFoundError("Workorder tidak ditemukan");
-    await assertLegacyUnitsOpenAfterLock(tx, locked);
+    await assertLegacyUnitsOpenAfterLock(tx, locked, { workOrderExists: true });
     const approved = await approveWorkOrderWithClient(tx, { id: item.itemId, itemType: item.itemType }, body, actorEmail, locked);
     return ResponsePurchaseRmCandidateWorkOrderSchema.parse(approved);
   });
@@ -205,6 +221,7 @@ export const approveWorkOrdersBulk = async (
   actorEmail: string,
 ): Promise<ResponsePurchaseRmCandidateBulkApproveDTO> => {
   assertCategoryPermission(category, "candidate-approve", actor);
+  await assertApprovalReleased(prisma);
   const bucket = supplierSqlFor(supplierWhereFor(category));
   const ids = body.rows.map((row) => row.work_order_id);
   return prisma.$transaction(async (tx) => {
@@ -342,6 +359,7 @@ export const saveCorrection = async (
   actorEmail: string,
 ): Promise<ResponsePurchaseRmCandidateCorrectionDTO> => {
   assertCategoryPermission(category, "candidate-correction", actor);
+  await assertApprovalReleased(prisma);
   return prisma.$transaction(async (tx) => {
     const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
     const item = await assertCandidateScope(tx, itemId, supplierWhereFor(category), "UPDATE");
@@ -358,6 +376,7 @@ export const deleteCorrection = async (
   actorEmail: string,
 ): Promise<ResponsePurchaseRmCandidateCorrectionDeleteDTO> => {
   assertCategoryPermission(category, "candidate-correction", actor);
+  await assertApprovalReleased(prisma);
   await prisma.$transaction(async (tx) => {
     const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
     const item = await assertCandidateScope(tx, itemId, supplierWhereFor(category), "UPDATE");
@@ -373,34 +392,38 @@ const supplierSqlFor = (supplierWhere: { is_fragrance: boolean; source?: "LOCAL"
   source: supplierWhere.source ?? null,
 });
 
-/** The unlocked read of unit states: one read-only RepeatableRead snapshot (be-basis), so a writer between two statements never shows a state that never existed. */
-const readUnitStates: UnitStateReader = (units) => computeRecommendationStatesSnapshot(prisma, units);
-
+/**
+ * The list read. `db` is the snapshot transaction of `listCandidates` (L1-R1-F5): the scope, the flows, the legacy scan, the rows, the
+ * allocation sums, and the labels all see one committed state. The unit stages come from the same transaction.
+ */
 const listCandidatesForSupplierWhere = async (
+  db: Prisma.TransactionClient,
   query: QueryPurchaseRmCandidateDTO,
   supplierWhere: { is_fragrance: boolean; source?: "LOCAL" | "IMPORT" },
   actor: RequestUser,
   forecastReader: boolean,
+  seesSupplierPrice: boolean,
 ): Promise<ResponsePurchaseRmCandidateBucketDTO[]> => {
   const now = new Date();
   const month = query.month ?? now.getMonth() + 1;
   const year = query.year ?? now.getFullYear();
   const bucket = supplierSqlFor(supplierWhere);
+  const readUnitStates = (units: readonly SignOffUnit[]) => computeRecommendationStates(db, units);
 
   // BR21, A19: a holder of a forecast key reads the totals of every Work Order of a unit of the new flow that is APPROVED or holds an
   // allocation. Nothing drops or caps these rows. The legacy scan below leaves them out, so they never take one of its pages.
-  const scopeIds = forecastReader ? await findTotalsScopeIds(prisma, bucket, month, year) : [];
-  const scopeFlows = await findWorkOrderFlows(prisma, scopeIds, readUnitStates);
+  const scopeIds = forecastReader ? await findTotalsScopeIds(db, bucket, month, year) : [];
+  const scopeFlows = await findWorkOrderFlows(db, scopeIds, readUnitStates);
   const recommendationIds = scopeIds.filter((id) => scopeFlows.get(id) === "RECOMMENDATION");
   const recommendationSet = new Set(recommendationIds);
   // Review F1, r2 F4: scope to the bucket, drop fully allocated Work Orders, order, and limit in SQL,
   // so the 500-row cap bounds the ids the database returns.
   // BR24, BR30: the Work Orders of a DRAFT unit are not listed; legacy Work Orders stay. BR27: so does an unfinished legacy unit only.
-  const { visibleIds, releasedIds, units: legacyUnits } = await findVisibleOpenWorkOrders(prisma, bucket, month, year, actor, { readStates: readUnitStates, excludeIds: recommendationIds });
+  const { visibleIds, releasedIds, units: legacyUnits } = await findVisibleOpenWorkOrders(db, bucket, month, year, actor, { readStates: readUnitStates, excludeIds: recommendationIds });
   // R36, AC28d: a token with only old candidate keys reads unfinished legacy units only. With none left it gets 403.
   if (!forecastReader && legacyUnits.length === 0) throw new ForbiddenError(legacyClosedMessage);
   const allIds = [...visibleIds, ...recommendationIds];
-  const rowsRead = allIds.length === 0 ? [] : await prisma.rMWorkOrder.findMany({
+  const rowsRead = allIds.length === 0 ? [] : await db.rMWorkOrder.findMany({
     where: {
       id: { in: allIds },
       // BR4: item Work Orders only; an old RM Work Order (Prodev, Discontinue) is never a candidate (S9a BR1).
@@ -436,13 +459,13 @@ const listCandidatesForSupplierWhere = async (
   const recommendationRows = rows.filter((row) => recommendationSet.has(row.id));
   // Audit #6: a Work Order stays a candidate while it has quantity left, whatever other PO exist.
   // Same batched sum as the server cap, so the remainder is what add-to-draft accepts.
-  const allocatedByWorkOrder = legacyRows.length === 0 ? new Map<number, Prisma.Decimal>() : await poService.fetchReservedByWorkOrder(prisma, legacyRows.map((row) => row.id));
+  const allocatedByWorkOrder = legacyRows.length === 0 ? new Map<number, Prisma.Decimal>() : await poService.fetchReservedByWorkOrder(db, legacyRows.map((row) => row.id));
   const remainingOf = (row: (typeof rows)[number]): Prisma.Decimal =>
     Prisma.Decimal.max(0, row.quantity.sub(allocatedByWorkOrder.get(row.id) ?? 0));
   const openLegacy = legacyRows.filter((row) => remainingOf(row).gt(0));
   // A19: the totals of the new flow. A Work Order that is APPROVED counts its quantity as approved and has (quantity − placed) left.
   // A DRAFT Work Order that a revision left with an allocation counts its placed quantity as approved and as allocated, so 0 is left.
-  const placedByWorkOrder = await loadAllocatedTotals(prisma, recommendationRows.map((row) => row.id));
+  const placedByWorkOrder = await loadAllocatedTotals(db, recommendationRows.map((row) => row.id));
   const totalsOf = (row: (typeof rows)[number]) => {
     const flow = recommendationSet.has(row.id) ? "RECOMMENDATION" as const : "LEGACY" as const;
     if (flow === "LEGACY") return { flow, approved: row.quantity, allocated: allocatedByWorkOrder.get(row.id) ?? new Prisma.Decimal(0), remaining: remainingOf(row) };
@@ -456,15 +479,15 @@ const listCandidatesForSupplierWhere = async (
   // Audit review F3: BR-1 keeps one Work Order PO per item per month. Add to draft dates the PO in the Work Order
   // month (BR4), so show which active PO of that same month holds the item; the rest goes into that PO.
   // Only a legacy row can still be added to a PO (BR21), so only it shows the active PO.
-  const activePoByItem = await findActivePoByItem(openLegacy.map((row) => row.item_id), addToPoDefaultDate(workOrderMonthKey(month, year), now));
+  const activePoByItem = await findActivePoByItem(db, openLegacy.map((row) => row.item_id), addToPoDefaultDate(workOrderMonthKey(month, year), now));
 
   // BR21: a correction belongs to the General recommendation; a Prodev or Discontinue row shows none (S9b BR11). A row of the new flow has none.
   const generalOpen = openLegacy.filter((row) => row.source === "GENERAL");
-  const corrections = generalOpen.length === 0 ? [] : await prisma.rMRecommendationCorrection.findMany({
+  const corrections = generalOpen.length === 0 ? [] : await db.rMRecommendationCorrection.findMany({
     where: { month, year, item_id: { in: generalOpen.map((row) => row.item_id) } },
   });
   // BR12, BR19: the Prodev bucket names its Projection and member SKUs; one batched read for every row.
-  const labels = await loadProdevProjectionLabels(prisma, open.flatMap((row) => (row.prodev_projection_id === null ? [] : [row.prodev_projection_id])));
+  const labels = await loadProdevProjectionLabels(db, open.flatMap((row) => (row.prodev_projection_id === null ? [] : [row.prodev_projection_id])));
   const correctionByItem = new Map(corrections.filter(hasKey("item_id")).map((correction) => [correction.item_id, {
     quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason,
     version: correction.version, updated_by: correction.updated_by, updated_at: correction.updated_at,
@@ -499,10 +522,11 @@ const listCandidatesForSupplierWhere = async (
       supplier_slug: preferred.supplier.slug,
       supplier_name: preferred.supplier.name,
       source: preferred.supplier.source,
-      unit_price: preferred.unit_price.toNumber(),
-      currency: preferred.currency,
-      min_buy: preferred.min_buy?.toNumber() ?? null,
-      locked_rate: row.status === "APPROVED" && row.exchange_rate_history && isValidSnapshot(row.exchange_rate_history)
+      // S05, L1-R1-F3: the contract needs the four fields, so a reader without Purchase access gets neutral values, never the supplier data.
+      unit_price: seesSupplierPrice ? preferred.unit_price.toNumber() : 0,
+      currency: seesSupplierPrice ? preferred.currency : "IDR",
+      min_buy: seesSupplierPrice ? preferred.min_buy?.toNumber() ?? null : null,
+      locked_rate: seesSupplierPrice && row.status === "APPROVED" && row.exchange_rate_history && isValidSnapshot(row.exchange_rate_history)
         ? {
             rates: {
               USD: row.exchange_rate_history.usd_sell.toNumber(),
@@ -521,9 +545,9 @@ const listCandidatesForSupplierWhere = async (
  * BR-1 display lookup, item form of `poService.findActivePoByRm`: the reserving Work Order PO that holds each item in the
  * calendar month of `poDate`, one batched query. A MANUAL PO never holds an item (issue #359).
  */
-const findActivePoByItem = async (itemIds: readonly string[], poDate: Date): Promise<Map<string, poService.ActivePoForRm>> => {
+const findActivePoByItem = async (db: Prisma.TransactionClient, itemIds: readonly string[], poDate: Date): Promise<Map<string, poService.ActivePoForRm>> => {
   if (itemIds.length === 0) return new Map();
-  const lines = await prisma.purchaseOrderItem.findMany({
+  const lines = await db.purchaseOrderItem.findMany({
     where: {
       item_id: { in: [...new Set(itemIds)] },
       po: {

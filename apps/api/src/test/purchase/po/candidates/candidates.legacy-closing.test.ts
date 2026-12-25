@@ -13,6 +13,7 @@ import {
 import { detailForWrite, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { holdLock, waitForLockWaiters } from "../../../fixtures/race.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import {
   approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, releaseUnitsOf, submitUnitsOf,
@@ -99,6 +100,7 @@ const correctionRows = (itemId: string) => changeCount(itemId, ["CORRECTION_UPDA
 const bodyOf = async (res: Response) => (await res.json()) as { code?: string; message?: string; data?: unknown };
 
 describe("single approve: the closure guard (BR21, BR27, AC27c, AC28)", () => {
+  useApprovalRelease();
   test("AC28: Given a new-flow unit, then the route answers 409 RECOMMENDATION_FLOW_UNIT and the WO stays DRAFT", async () => {
     const { item, wo } = await unitCase("flow", "SA1", FLOW_PERIOD);
 
@@ -131,13 +133,6 @@ describe("single approve: the closure guard (BR21, BR27, AC27c, AC28)", () => {
     expect(await approvedRows(item.id)).toBe(1);
   });
 
-  test("N9: the old endpoint never answers 503 RECOMMENDATION_NOT_RELEASED; the release setting is null in this database", async () => {
-    expect((await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).approval_released_at).toBeNull();
-    const { item, wo } = await unitCase("open", "SA3N", OPEN_PERIOD);
-
-    expect((await post(URL_BASE, `/${item.id}/work-order/approve`, tokens.approve, approveBody(wo, OPEN_PERIOD))).status).toBe(200);
-  });
-
   test("401 without a token; 403 without the key of the category; 403 with the key of another category", async () => {
     const { item, wo } = await unitCase("finished", "SA4", FINISHED_PERIOD);
     const body = approveBody(wo, FINISHED_PERIOD);
@@ -168,6 +163,28 @@ describe("single approve: the closure guard (BR21, BR27, AC27c, AC28)", () => {
     ]);
     expect([await fresh(finished.wo.id), await fresh(flow.wo.id)].map((row) => [row.status, row.version])).toEqual([["DRAFT", finished.wo.version], ["DRAFT", flow.wo.version]]);
     expect(await approvedRows(finished.item.id) + await approvedRows(flow.item.id) + await approvedRows(target.id)).toBe(0);
+  });
+
+  test("L1-R1-F1: Given a DRAFT WO of a new-flow unit that becomes visible after the first read of the lock set, then 409 STALE_RM_WORK_ORDER and nothing is approved", async () => {
+    // The creator of the WO holds the item row (the foreign key lock) and has not committed, so the first read of the WO by id
+    // finds nothing and the request takes no unit lock. The request waits on the item lock, the creator commits, and the ownership
+    // check then finds the WO. Without a refusal, the WO of the new-flow unit is approved with no unit lock and no stage check.
+    const item = await createItemRm("SA8", "FP_LOCAL");
+    let created!: { id: number; version: number };
+    const holder = await holdLock(async (tx) => {
+      created = await tx.rMWorkOrder.create({ data: { item_id: item.id, item_type: "RM", ...FLOW_PERIOD, quantity: 10, status: "DRAFT", created_by: EMAIL, updated_by: EMAIL } });
+    });
+    let outcome!: Promise<string | undefined>;
+    try {
+      outcome = approveWorkOrder("LOCAL", item.id, approveBody(created, FLOW_PERIOD), system, EMAIL).then(() => "approved", (error: { code?: string }) => error.code);
+      await waitForLockWaiters(1);
+    } finally {
+      await holder.release();
+    }
+
+    expect(await outcome).toBe("STALE_RM_WORK_ORDER");
+    expect(await fresh(created.id)).toMatchObject({ status: "DRAFT", version: created.version, approved_by: null });
+    expect(await approvedRows(item.id)).toBe(0);
   });
 
   test("D14: Given the unit lock held while the unit gets finished, then the approve waits and answers 409 RECOMMENDATION_LEGACY_CLOSED (the check is after the lock)", async () => {
@@ -207,6 +224,7 @@ describe("single approve: the closure guard (BR21, BR27, AC27c, AC28)", () => {
 });
 
 describe("bulk approve: the closure guard per row (BR21, BR27, AC27c, AC28)", () => {
+  useApprovalRelease();
   test("P4-R4-F2: Given an unfinished legacy WO, a finished legacy WO, and a new-flow WO, then 200, approved_count 1, and the two failures in request order", async () => {
     const open = await unitCase("open", "BK1", OPEN_PERIOD);
     const finished = await unitCase("finished", "BK2", FINISHED_PERIOD);
@@ -305,6 +323,7 @@ describe("bulk approve: the closure guard per row (BR21, BR27, AC27c, AC28)", ()
 });
 
 describe("correction save and delete: the closure guard (BR21, BR27)", () => {
+  useApprovalRelease();
   const body = (period: Period, quantity: number | null, expected_version = 0) => ({ ...period, quantity, reason: "cek", expected_version });
 
   test("AC28: Given a new-flow unit, then save and delete answer 409 RECOMMENDATION_FLOW_UNIT (never 422) and no row changes", async () => {
@@ -459,6 +478,51 @@ describe("add-to-draft: the closure guard through the allocation gate seam, and 
 
     expect(res.status).toBe(201);
     expect(await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: a.id } })).toBe(1);
+  });
+});
+
+// L1-R1-F2, N9, T47: before `approval_released_at` is stored, every old write answers 503 RECOMMENDATION_NOT_RELEASED, after the permission
+// check and before the unit classification (the same guard as the two T48 reads). The legacy set can be half filled at that time. This
+// describe holds no release fixture: the setting is null.
+describe("N9: the old writes answer 503 before the release", () => {
+  const body = (period: Period, quantity: number | null, expected_version = 0) => ({ ...period, quantity, reason: "cek", expected_version });
+  const code = async (res: Response) => ({ status: res.status, code: (await bodyOf(res)).code });
+  const NOT_RELEASED = { statusCode: 503, code: "RECOMMENDATION_NOT_RELEASED" };
+
+  test("approve, bulk approve, correction save, and correction delete answer 503 for an unfinished legacy unit, and change no WO, correction, or history row", async () => {
+    expect((await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).approval_released_at).toBeNull();
+    const { item, wo } = await unitCase("open", "SA3N", OPEN_PERIOD);
+
+    const results = [
+      await code(await post(URL_BASE, `/${item.id}/work-order/approve`, tokens.approve, approveBody(wo, OPEN_PERIOD))),
+      await code(await post(URL_BASE, "/work-order/approve-bulk", tokens.approve, { rows: [{ work_order_id: wo.id, expected_version: wo.version }] })),
+      await code(await post(URL_BASE, `/${item.id}/correction`, tokens.correction, body(OPEN_PERIOD, 12), "PUT")),
+      await code(await post(URL_BASE, `/${item.id}/correction`, tokens.correction, { ...OPEN_PERIOD, expected_version: 1 }, "DELETE")),
+    ];
+
+    expect(results).toEqual(Array(4).fill({ status: 503, code: "RECOMMENDATION_NOT_RELEASED" }));
+    expect(await fresh(wo.id)).toMatchObject({ status: "DRAFT", version: wo.version, approved_by: null });
+    expect(await prisma.rMRecommendationCorrection.count({ where: { item_id: item.id } })).toBe(0);
+    expect(await prisma.rMWorkOrderChange.count({ where: { item_id: item.id } })).toBe(0);
+  });
+
+  test("the services answer 503 too, so no caller can reach the write before the release", async () => {
+    const { item, wo } = await unitCase("open", "SA3S", OPEN_PERIOD);
+
+    await expect(approveWorkOrder("LOCAL", item.id, approveBody(wo, OPEN_PERIOD), system, EMAIL)).rejects.toMatchObject(NOT_RELEASED);
+    await expect(approveWorkOrdersBulk("LOCAL", { rows: [{ work_order_id: wo.id, expected_version: wo.version }] }, system, EMAIL)).rejects.toMatchObject(NOT_RELEASED);
+    await expect(saveCorrection("LOCAL", item.id, body(OPEN_PERIOD, 12), system, EMAIL)).rejects.toMatchObject(NOT_RELEASED);
+    await expect(deleteCorrection("LOCAL", item.id, { ...OPEN_PERIOD, expected_version: 1 }, system, EMAIL)).rejects.toMatchObject(NOT_RELEASED);
+    expect(await approvedRows(item.id)).toBe(0);
+  });
+
+  test("the permission check comes first: 401 without a token, 403 without the key of the category", async () => {
+    const { item, wo } = await unitCase("open", "SA3P", OPEN_PERIOD);
+
+    expect((await post(URL_BASE, `/${item.id}/work-order/approve`, null, approveBody(wo, OPEN_PERIOD))).status).toBe(401);
+    expect((await post(URL_BASE, `/${item.id}/work-order/approve`, tokens.read, approveBody(wo, OPEN_PERIOD))).status).toBe(403);
+    expect((await post(URL_BASE, "/work-order/approve-bulk", tokens.read, { rows: [{ work_order_id: wo.id, expected_version: wo.version }] })).status).toBe(403);
+    expect((await post(URL_BASE, `/${item.id}/correction`, tokens.read, body(OPEN_PERIOD, 12), "PUT")).status).toBe(403);
   });
 });
 
