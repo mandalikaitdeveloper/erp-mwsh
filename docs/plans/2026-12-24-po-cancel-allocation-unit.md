@@ -747,3 +747,6 @@ this table and the review tables; each track appends only to its own table.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T28, T29 | claude:sonnet-5-5 (Orca worker, dispatch ctx_c84e413bf1ac) | `6add104845` → `312bd47aaa` | api `src/test/purchase/po/` + `src/test/golden/`; web `test:ui src/test/purchase/po`; api `test:migration`; web `test:logic` PO; shared `po.schema` | 0 / 0 / 0 / 0 / 0 | QA report: BB1–BB46 PASS (AC1–AC36 and permission, state, negative cases), WB1–WB29 PASS (BR1–BR16, AB1–AB10, D09, H06, D11), 0 FAIL; both evidence files PASS by code scope; branch review r2 APPROVED; open low Q2 (final verify at branch-finish §2) and Q3 (browser part waits for the user's yes, 13 UI rows) |
+| self-review QA | T30 | claude:opus-5-5 (orchestrator, QA) | `312bd47aaa` | grep of AC1–AC36 and BR1–BR16 in the QA report; ledger self-review rows | 0 | every AC has a BB case, every BR has a WB row; self-review rows: SA (617–631), ARC T4 (633), BE T15 (678), FE T18 (685); findings Q1 fixed, Q2 and Q3 open low with owners |
+| review-QA | T30 r1 | codex:gpt-6.2-sol high (CLI, 1 slice) | the commit of this row | `codex exec -s read-only` | — | launched: QA final review (`.agents/prompt-review.md` → Team mode) |
