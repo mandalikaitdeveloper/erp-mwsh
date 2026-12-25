@@ -80,14 +80,27 @@ export type UnitFacts = {
   entries: ResponseApproversUnitDTO[];
 };
 
+/** Units per call of the stage reader and the closing reader: 1000 units stay far below the 65535 bind parameters of PostgreSQL (R4-F2). */
+export const UNIT_BATCH_SIZE = 1000;
+
+const batchesOf = <T>(list: readonly T[], size: number): T[][] => {
+  const batches: T[][] = [];
+  for (let from = 0; from < list.length; from += size) batches.push(list.slice(from, from + size));
+  return batches;
+};
+
 /** The response entry of each unit, in one batch: the labels, the approved counts, and the live allocations (D09). */
 const buildUnitEntries = async (
   db: Prisma.TransactionClient,
   members: ReadonlyArray<{ unit: SignOffUnit; state: RecommendationUnitState }>,
   actor: RequestUser,
+  unitBatchSize: number,
 ): Promise<ResponseApproversUnitDTO[]> => {
-  const labels = await loadProdevProjectionLabels(db, members.flatMap(({ unit }) => (unit.scope === "PRODEV" ? [unit.projectionId] : [])));
-  const prodevNames = new Map([...labels].map(([id, label]) => [id, label.name]));
+  const projectionIds = members.flatMap(({ unit }) => (unit.scope === "PRODEV" ? [unit.projectionId] : []));
+  const prodevNames = new Map<string, string>();
+  for (const batch of batchesOf(projectionIds, unitBatchSize)) {
+    for (const [id, label] of await loadProdevProjectionLabels(db, batch)) prodevNames.set(id, label.name);
+  }
   // One read of the approved Work Orders and one of the PO allocations for all units (D09).
   const actionable = members.filter(({ state }) => state.stage !== "DRAFT");
   const approved = await findApprovedIds(db, actionable.flatMap(({ state }) => state.workOrderIds));
@@ -119,13 +132,21 @@ const computeUnitFacts = async (
   db: Prisma.TransactionClient,
   units: ReadonlyMap<string, SignOffUnit>,
   actor: RequestUser,
-  readStates: UnitStateReader,
+  options: { readStates: UnitStateReader; unitBatchSize: number },
 ): Promise<UnitFacts> => {
-  const states = units.size === 0 ? new Map<string, RecommendationUnitState>() : await readStates([...units.values()]);
+  // The unit readers bind several parameters per unit (four for a Prodev unit in the stage read, five in the legacy key read), so the units go
+  // in batches. Every batch reads inside the one snapshot of the caller (R4-F2).
+  const states = new Map<string, RecommendationUnitState>();
+  for (const batch of batchesOf([...units.values()], options.unitBatchSize)) {
+    for (const [key, state] of await options.readStates(batch)) states.set(key, state);
+  }
   const legacyUnits = [...units.values()].filter((unit) => states.get(unitKeyOf(unit))?.flow === "LEGACY");
-  const flows = legacyUnits.length === 0 ? new Map<string, UnitFlowState>() : await resolveUnitFlows(db, legacyUnits);
+  const flows = new Map<string, UnitFlowState>();
+  for (const batch of batchesOf(legacyUnits, options.unitBatchSize)) {
+    for (const [key, flow] of await resolveUnitFlows(db, batch)) flows.set(key, flow);
+  }
   const unfinishedUnits = legacyUnits.filter((unit) => flows.get(unitKeyOf(unit))?.finished === false);
-  const entries = await buildUnitEntries(db, unfinishedUnits.map((unit) => ({ unit, state: states.get(unitKeyOf(unit)) as RecommendationUnitState })), actor);
+  const entries = await buildUnitEntries(db, unfinishedUnits.map((unit) => ({ unit, state: states.get(unitKeyOf(unit)) as RecommendationUnitState })), actor, options.unitBatchSize);
   return { states, unfinished: new Set(unfinishedUnits.map(unitKeyOf)), entries };
 };
 
@@ -140,8 +161,7 @@ export const classifyOpenWorkOrders = async (
   db: Prisma.TransactionClient,
   openIds: readonly number[],
   actor: RequestUser,
-  readStates: UnitStateReader = (units) => computeRecommendationStates(db, units),
-  facts?: UnitFacts,
+  options: { readStates?: UnitStateReader; facts?: UnitFacts; unitBatchSize?: number } = {},
 ): Promise<OpenWorkOrderUnits> => {
   if (openIds.length === 0) return { visibleIds: [], releasedIds: new Set(), units: [] };
   // Item Work Orders only (BR4): an old RM Work Order (`rm_id`) is not a candidate and cannot be allocated (S9a BR1).
@@ -152,7 +172,10 @@ export const classifyOpenWorkOrders = async (
   });
   const unitOfRef = await unitsOfWorkOrders(db, refs);
   const legacy = await findLegacyWorkOrderIds(db, refs.map((ref) => ref.id));
-  const known = facts ?? await computeUnitFacts(db, new Map(unitOfRef.flatMap((unit) => (unit ? [[unitKeyOf(unit), unit] as const] : []))), actor, readStates);
+  const known = options.facts ?? await computeUnitFacts(db, new Map(unitOfRef.flatMap((unit) => (unit ? [[unitKeyOf(unit), unit] as const] : []))), actor, {
+    readStates: options.readStates ?? ((units) => computeRecommendationStates(db, units)),
+    unitBatchSize: options.unitBatchSize ?? UNIT_BATCH_SIZE,
+  });
 
   const visible = new Set<number>();
   const releasedIds = new Set<number>();
@@ -182,18 +205,19 @@ export const findVisibleOpenWorkOrders = async (
   db: Prisma.TransactionClient,
   scope: OpenWorkOrderScope,
   actor: RequestUser,
-  options: { readStates?: UnitStateReader; excludeIds?: readonly number[] } = {},
+  options: { readStates?: UnitStateReader; excludeIds?: readonly number[]; unitBatchSize?: number } = {},
 ): Promise<OpenWorkOrderUnits> => {
   const readStates = options.readStates ?? ((units: readonly SignOffUnit[]) => computeRecommendationStates(db, units));
+  const unitBatchSize = options.unitBatchSize ?? UNIT_BATCH_SIZE;
   const period = { month: scope.month, year: scope.year };
   const candidates = (await findLegacyUnitsWithOpenWorkOrders(db, scope)).map((identity): SignOffUnit => ({ ...identity, ...period }));
-  const facts = await computeUnitFacts(db, new Map(candidates.map((unit) => [unitKeyOf(unit), unit])), actor, readStates);
+  const facts = await computeUnitFacts(db, new Map(candidates.map((unit) => [unitKeyOf(unit), unit])), actor, { readStates, unitBatchSize });
   const visibleIds: number[] = [];
   const releasedIds = new Set<number>();
   for (let offset = 0; visibleIds.length < MAX_CANDIDATES; offset += MAX_CANDIDATES) {
     const open = await findEligibleOpenWorkOrderIds(db, scope, { offset, excludeIds: options.excludeIds });
     if (open.length === 0) break;
-    const classified = await classifyOpenWorkOrders(db, open, actor, readStates, facts);
+    const classified = await classifyOpenWorkOrders(db, open, actor, { readStates, facts });
     visibleIds.push(...classified.visibleIds.slice(0, MAX_CANDIDATES - visibleIds.length));
     for (const id of classified.releasedIds) releasedIds.add(id);
     if (open.length < MAX_CANDIDATES) break;

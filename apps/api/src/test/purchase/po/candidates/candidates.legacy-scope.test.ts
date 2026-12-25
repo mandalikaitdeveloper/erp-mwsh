@@ -1,7 +1,11 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import { findLegacyUnitKeys, type SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import * as stageShared from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
+import * as legacyGuard from "../../../../modules/application/forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
 import { unitKeyOf, unitsOfWorkOrders } from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
+import { findVisibleOpenWorkOrders } from "../../../../modules/application/purchase/po/candidates/candidates.units.shared.js";
+import type { RequestUser } from "../../../../types/index.js";
 import {
   findEligibleOpenWorkOrderIds, findLegacyUnitsWithOpenWorkOrders, type CandidateBucket,
 } from "../../../../modules/application/purchase/po/candidates/candidates.open-work-orders.shared.js";
@@ -81,6 +85,40 @@ describe("the SQL unit filter agrees with the unit rules of the code", () => {
         expect(actual, `mask ${mask}: ${legacy.map(unitKeyOf).join(", ") || "none"}`).toEqual(expected);
         expect(actual.length).toBe(legacy.length);
       }
+    } finally {
+      await prisma.item.update({ where: { id: tester.id }, data: { sku: "WOSG-LS2" } });
+    }
+  }, 120_000);
+
+  // R4-F2 (D09): the stage reader binds four parameters per Prodev unit, and the content read five per unit in the legacy-key read. A category and
+  // month with thousands of Projections must not go to those reads in one call, so the units go in batches of `unitBatchSize` (default 1000).
+  test("the unit stages and the unit closing are read in batches, and the batches give the same result as one read", async () => {
+    const { units, tester } = await matrix();
+    try {
+      await markLegacyUnits(Object.values(units));
+      const system: RequestUser = { id: "system", role: "staff", perms: [], email: EMAIL, is_system: true };
+      const read = (unitBatchSize?: number) => prisma.$transaction((tx) => findVisibleOpenWorkOrders(tx, SCOPE, system, { unitBatchSize }));
+      const states = spyOn(stageShared, "computeRecommendationStates");
+      const flows = spyOn(legacyGuard, "resolveUnitFlows");
+      let whole: Awaited<ReturnType<typeof read>>;
+      let batched: Awaited<ReturnType<typeof read>>;
+      let counts: { states: number; flows: number };
+      try {
+        whole = await read();
+        states.mockClear();
+        flows.mockClear();
+        batched = await read(1);
+        counts = { states: states.mock.calls.length, flows: flows.mock.calls.length };
+      } finally {
+        states.mockRestore();
+        flows.mockRestore();
+      }
+
+      expect(whole.units).toHaveLength(4);
+      expect(batched.units).toEqual(whole.units);
+      expect(batched.visibleIds).toEqual(whole.visibleIds);
+      // Four units, one unit per batch: four reads of the stages and four reads of the closing. One read of each for the whole set.
+      expect(counts).toEqual({ states: 4, flows: 4 });
     } finally {
       await prisma.item.update({ where: { id: tester.id }, data: { sku: "WOSG-LS2" } });
     }

@@ -73,6 +73,31 @@ describe("R3-F2: the closed state of a unit is the state of its content, not of 
   });
 });
 
+describe("R4-F1: the units of the category come from the unit identity and content, not from the candidate row filter", () => {
+  useApprovalRelease();
+  const PERIOD = { month: 4, year: 2042 };
+
+  test("Given a legacy FFO unit with a WO fully allocated and a WO of 5 kg of an item with no preferred supplier (FFO by its category), then the unit stays open: 200 for a token with only the candidate key, and its box shows", async () => {
+    const regular = await createItemRm("LUG1", "FFO");
+    const regularWo = await createWorkOrder(regular.id, 10, { period: PERIOD });
+    const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: regular.id, is_preferred: true } });
+    await createPoLine({ key: "lug1", supplierId: link.supplier_id, currency: "IDR", itemId: regular.id, allocations: [{ workOrderId: regularWo.id, qty: 10 }] });
+    // No preferred supplier: the category "fragrance-oil" puts the item in FFO (`resolveFallbackPlanningGroup`), so the sign-off content counts its 5 kg.
+    const loose = await createItemRm("LUG2", "NONE");
+    const category = await prisma.itemCategory.upsert({ where: { slug: "fragrance-oil" }, create: { slug: "fragrance-oil", name: "Fragrance Oil" }, update: {} });
+    await prisma.item.update({ where: { id: loose.id }, data: { category_id: category.id } });
+    await createWorkOrder(loose.id, 5, { period: PERIOD });
+    await markLegacyUnitsOf([regularWo.id]);
+
+    const rows = await listCandidates("FRAGRANCE", PERIOD, actor("fragrance"));
+    const approvers = await listApprovers("FRAGRANCE", PERIOD, actor("fragrance"));
+
+    expect(rows).toEqual([]); // the loose WO has no supplier of the category, so it gives no row
+    expect(approvers.units.map((unit) => unit.key)).toEqual(["FFO"]);
+    expect(approvers.units[0]).toMatchObject({ kind: "RM_GROUP", stage: "DRAFT", wo_count: 2 });
+  });
+});
+
 describe("R3-F3: the stage and the closing of a unit are read once per read, not once per page", () => {
   useApprovalRelease();
   const PERIOD = { month: 3, year: 2042 };

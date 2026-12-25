@@ -94,9 +94,12 @@ export type LegacyUnitIdentity =
     | { scope: "DISCONTINUE" };
 
 /**
- * The legacy units that have an open Work Order in the bucket and month, one row per unit, whatever the number of Work Orders (R3-F1).
- * It names the candidates for the unit entries and for the 403; whether a unit is finished is decided by the unit content, never by this
- * filter (`resolveUnitFlows`, R3-F2): the filter sees a Work Order that the content leaves out (an excluded SKU, BR17).
+ * The legacy units of the bucket and month, one row per unit, whatever the number of Work Orders (R3-F1). It names the candidates for the
+ * unit entries and for the 403; whether a unit is finished is decided by the unit content, never by a row filter (`resolveUnitFlows`, R3-F2).
+ * A unit belongs to the bucket when
+ * - it is the main RM group of the bucket (FFO, FP Local, FP Import: BR20) and has a legacy row: its content decides, so a WO that has no
+ *   preferred supplier (it is in the group by its category) still keeps the unit open (R4-F1); or
+ * - a Work Order of the unit is an open candidate of the bucket (Prodev, Discontinue, and TESTER units span categories).
  */
 export const findLegacyUnitsWithOpenWorkOrders = async (db: Prisma.TransactionClient, scope: OpenWorkOrderScope): Promise<LegacyUnitIdentity[]> => {
     const rows = await db.$queryRaw<Array<{ source: "GENERAL" | "PRODEV" | "DISCONTINUE"; prodev_projection_id: string | null; planning_group: string | null }>>(Prisma.sql`
@@ -104,6 +107,10 @@ export const findLegacyUnitsWithOpenWorkOrders = async (db: Prisma.TransactionCl
       CASE WHEN wo.source = 'GENERAL' THEN ${generalGroupSql(scope.bucket)} END AS planning_group
     ${openWorkOrdersSql(scope.bucket, scope.month, scope.year)}
       AND ${inLegacyUnitSql(scope.bucket, { includeUnitless: false })}
+    UNION
+    SELECT 'GENERAL'::text AS source, NULL::text AS prodev_projection_id, l.planning_group::text AS planning_group
+    FROM "recommendation_legacy_units" l
+    WHERE l.scope = 'RM_GROUP' AND l.month = ${scope.month} AND l.year = ${scope.year} AND l.planning_group::text = ${bucketGroupOf(scope.bucket)}::text
   `);
     return rows.flatMap((row): LegacyUnitIdentity[] => {
         if (row.source === "DISCONTINUE") return [{ scope: "DISCONTINUE" }];
