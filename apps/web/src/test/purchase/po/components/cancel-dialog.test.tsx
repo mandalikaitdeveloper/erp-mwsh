@@ -455,6 +455,95 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
     });
 
+    // LQ-F1 (live QA): the reload after a 409 resets the inputs; one message tells the user that the PO changed, so the typed quantity is not lost silently.
+    describe("LQ-F1: the message after the reload of a 409", () => {
+        const RELOADED = "PO sudah berubah. Data terbaru sudah dimuat.";
+        const newerPo = () => detailOf({
+            version: 4,
+            items: [line({ qty: 2, open: 2, allocations: [{ work_order_id: 41, allocated_qty: 100, cancelled_qty: 0, active_qty: 100 }] })],
+            capacity: { "poi-a": { room_qty: 2, allocations: { "41": 1 } } },
+        });
+        const conflictAfterTyping = async () => {
+            cancelMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+            detailMock.mockResolvedValue(newerPo());
+            renderDialog(ac8());
+            reason();
+            type("Manual", "1");
+            expect(valueOf("Manual")).toBe("1");
+            save();
+            expect(await screen.findByText(RELOADED)).toBeDefined();
+        };
+
+        test("the message stays after the reload, and the inputs show the new defaults", async () => {
+            await conflictAfterTyping();
+            expect(detailMock).toHaveBeenCalledTimes(1);
+            expect(valueOf("Manual")).toBe("0");
+            expect(valueOf("Jumlah dibatalkan")).toBe("0");
+            expect((screen.getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("");
+            // The old "Versi PO ini sudah berubah." notice and its reload button stay hidden: the reload is done.
+            expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
+            expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
+            expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        });
+
+        test("the message goes away when the user edits an input", async () => {
+            await conflictAfterTyping();
+            type("Manual", "1");
+            expect(screen.queryByText(RELOADED)).toBeNull();
+        });
+
+        test("the message goes away when the user types a reason", async () => {
+            await conflictAfterTyping();
+            reason("Baru");
+            expect(screen.queryByText(RELOADED)).toBeNull();
+        });
+
+        test("the message goes away when the user ticks Batalkan sisa", async () => {
+            await conflictAfterTyping();
+            fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+            expect(screen.queryByText(RELOADED)).toBeNull();
+        });
+
+        test("the message goes away when the user closes the dialog", async () => {
+            await conflictAfterTyping();
+            fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+            expect(onOpenChange).toHaveBeenCalledWith(false);
+            expect(screen.queryByText(RELOADED)).toBeNull();
+        });
+
+        test("when the first GET fails, the conflict notice shows; the retry that works shows the message instead", async () => {
+            cancelMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+            detailMock.mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(newerPo());
+            renderDialog(ac8());
+            reason();
+            type("Manual", "1");
+            save();
+            expect(await screen.findByText("Versi PO ini sudah berubah.")).toBeDefined();
+            expect(screen.queryByText(RELOADED)).toBeNull();
+            fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+            expect(await screen.findByText(RELOADED)).toBeDefined();
+            expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
+        });
+    });
+
+    // LQ-F2 (live QA): UNIT→KG 3/2, open 0.02. The API sends the quantity of a `real` column (a 32-bit value), so "Batalkan sisa" must put the exact two-decimal value into the Manual input.
+    test("LQ-F2: Batalkan sisa on an open quantity that the API sends as a 32-bit float fills Manual with the exact 0.02", async () => {
+        const raw = Math.fround(0.02);
+        expect(raw).not.toBe(0.02);
+        const po = detailOf({
+            items: [line({ qty: 0.02, open: raw, unitName: "UNIT", itemUnitName: "KG", ratio: { n: "3", d: "2" }, allocations: [{ work_order_id: 41, allocated_qty: 0.01, cancelled_qty: 0, active_qty: 0.01 }] })],
+            capacity: { "poi-a": { room_qty: raw, allocations: { "41": 0 } } },
+        });
+        cancelMock.mockResolvedValue(po);
+        renderDialog(po);
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        expect(valueOf("Manual")).toBe("0.02");
+        expect(valueOf("Jumlah dibatalkan")).toBe("0.02");
+        save();
+        await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 0.02, [], 0)] }]));
+    });
+
     // F1-R1-F3, F2-R1-F2 (AC23): a partly cancelled line stays open; its saved quantities show, its input stays.
     test("AC23: after a lost partial cancel, Periksa Data shows the saved quantities of the sent line that is still open", async () => {
         const reloaded = detailOf({

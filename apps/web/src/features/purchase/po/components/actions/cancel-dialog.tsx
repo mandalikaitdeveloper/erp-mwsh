@@ -23,7 +23,7 @@ import {
     type PurchaseOrderCommandTarget,
 } from "@/features/purchase/po/use.po-command";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { PoConflictNotice } from "../form/po-conflict-notice";
+import { PoConflictNotice, PoConflictReloadedNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 import { CancelDialogLine, cancelRowBlocked } from "./cancel-dialog-line";
 import {
@@ -121,7 +121,20 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
             setRetryingRead(false);
         }
     };
-    const reloadAndAdopt = () => reload().then((latest) => { if (latest) adopt(latest); }).catch(() => undefined);
+    // LQ-F1: a reload after a conflict resets the inputs. The message below stays until the user edits an input or closes the dialog.
+    const [conflictReloaded, setConflictReloaded] = useState(false);
+    useEffect(() => {
+        if (!open) setConflictReloaded(false);
+    }, [open]);
+    useEffect(() => {
+        const subscription = form.watch((_values, info) => { if (info.type === "change") setConflictReloaded(false); });
+        return () => subscription.unsubscribe();
+    }, [form]);
+    const reloadAndAdopt = () => reload().then((latest) => {
+        if (!latest) return;
+        adopt(latest);
+        setConflictReloaded(true);
+    }).catch(() => undefined);
 
     const handleFailure = (error: ApiClientError, command: PurchaseOrderCommand) => {
         if (error.status === 409 || apiErrorCode(error) === "STALE_PURCHASE_ORDER_VERSION") {
@@ -160,6 +173,7 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     const row = (index: number) => form.getValues(`cancellations.${index}`);
     const bucketValues = (index: number) => row(index).allocation_cancellations.map((entry) => entry.cancel_qty);
     const setRemainder = (index: number, line: PurchaseOrderLine, checked: boolean) => {
+        setConflictReloaded(false);
         if (!checked) return setRow(index, bucketValues(index).map(() => 0), 0);
         const split = distributeAllocationFirst(line.open_qty, cancelBuckets(view, line));
         setRow(index, split.allocation_cancellations.map((entry) => entry.cancel_qty), split.manual_cancel_qty);
@@ -254,6 +268,7 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                     </div>
                 )}
                 {!uncertain && isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reloadAndAdopt()} />}
+                {!uncertain && !isStale && conflictReloaded && <PoConflictReloadedNotice />}
                 {/* The conflict and the uncertain notices are the dialog's own recovery messages; without one, the read failure shows here. */}
                 {readFailure && !uncertain && !isStale && (
                     <Alert variant="destructive">
