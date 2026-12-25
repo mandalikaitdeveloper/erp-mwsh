@@ -424,6 +424,24 @@ describe("GET unit: PO blockers of an APPROVED unit (BR15, BR17, BR18)", () => {
     });
   });
 
+  test("R2-F1 Given a PO line whose snapshot SKU and unit differ from the master, then the blocker shows the snapshot values like the PO detail", async () => {
+    const { unit, po } = await approvedWithPo(10, "t27snap", "ORDERED", "PO-T27-0010");
+    await prisma.purchaseOrderItem.updateMany({ where: { po_id: po.id }, data: { rm_code_snapshot: "T27-OLD-SKU", rm_uom_snapshot: "T27-OLD-UNIT" } });
+
+    const read = await readUnit(unit);
+
+    expect(blockerOf(read, "PO_OPEN_QTY")?.pos?.map((entry) => [entry.item_sku, entry.unit_name])).toEqual([["T27-OLD-SKU", "T27-OLD-UNIT"]]);
+  });
+
+  test("R2-F1 Given a PO line with an empty snapshot, then the blocker falls back to the master SKU and unit name", async () => {
+    const { unit, po, line } = await approvedWithPo(11, "t27snapnull", "ORDERED", "PO-T27-0011");
+    await prisma.purchaseOrderItem.updateMany({ where: { po_id: po.id }, data: { rm_code_snapshot: "", rm_uom_snapshot: null } });
+
+    const read = await readUnit(unit);
+
+    expect(blockerOf(read, "PO_OPEN_QTY")?.pos?.map((entry) => [entry.item_sku, entry.unit_name])).toEqual([[line.item_sku, line.unit_name]]);
+  });
+
   test("AC22 Given a PO that was cancelled in full, then it never blocks and no PO cause shows", async () => {
     const { unit } = await approvedWithPo(4, "t27y", "CANCELLED", null);
 

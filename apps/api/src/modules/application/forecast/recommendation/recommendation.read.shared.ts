@@ -158,7 +158,7 @@ const loadUnitPos = async (db: Prisma.TransactionClient, workOrderIdsByUnit: Rea
             ${supplierCoverageCtes(Prisma.sql`line_rows`)}
             SELECT links.work_order_id, links.po_item_id, po.slug AS po_slug, po.po_number, s.name AS supplier_name,
                    po.status::text AS status, coverage.open_qty::text AS open_qty,
-                   item.sku AS item_sku, COALESCE(unit.name, poi.rm_uom_snapshot) AS unit_name
+                   COALESCE(NULLIF(poi.rm_code_snapshot, ''), item.sku) AS item_sku, COALESCE(NULLIF(poi.rm_uom_snapshot, ''), unit.name) AS unit_name
             FROM links
             JOIN purchase_order_items poi ON poi.id = links.po_item_id
             JOIN purchase_orders po ON po.id = poi.po_id

@@ -187,6 +187,25 @@ describe("released: the revise", () => {
     await unchanged(unit, seeded.map((entry) => entry.order.id), body.idempotency_key);
   });
 
+  test("R2-F1: the 409 entry shows the snapshot SKU and unit of the PO line, and the master values when the snapshot is empty", async () => {
+    const unit = unitOf("FFO", 11);
+    const { approver, seeded, poLines } = await approvedUnit(unit, { lines: [{ wo: 0, quantity: 10, settled: false }] });
+    const lineItem = await prisma.item.findUniqueOrThrow({ where: { id: seeded[0]!.item.id }, select: { sku: true, unit: { select: { name: true } } } });
+    await prisma.purchaseOrderItem.updateMany({ where: { po_id: poLines[0]!.po.id }, data: { rm_code_snapshot: "T34-OLD-SKU", rm_uom_snapshot: "T34-OLD-UNIT" } });
+
+    const withSnapshot = await postRevise(reviseBody(unit, approver.id), submitToken);
+
+    const first = (await withSnapshot.json()) as { details: { blocking_pos: Array<{ item_sku: string | null; unit_name: string | null }> } };
+    expect(first.details.blocking_pos.map((po) => [po.item_sku, po.unit_name])).toEqual([["T34-OLD-SKU", "T34-OLD-UNIT"]]);
+
+    await prisma.purchaseOrderItem.updateMany({ where: { po_id: poLines[0]!.po.id }, data: { rm_code_snapshot: "", rm_uom_snapshot: null } });
+
+    const withoutSnapshot = await postRevise(reviseBody(unit, approver.id), submitToken);
+
+    const second = (await withoutSnapshot.json()) as { details: { blocking_pos: Array<{ item_sku: string | null; unit_name: string | null }> } };
+    expect(second.details.blocking_pos.map((po) => [po.item_sku, po.unit_name])).toEqual([[lineItem.sku, lineItem.unit.name]]);
+  });
+
   test("C3-R1-F4, C3-R2-F2: one PO with two open lines (10 and 3) in two different units lists one entry per line with its own open quantity, never a sum of 13", async () => {
     const unit = unitOf("FFO", 10);
     const { approver, seeded, poLines } = await approvedUnit(unit, { quantities: [10, 3], lines: [{ wo: 0, quantity: 10, settled: false }] });
