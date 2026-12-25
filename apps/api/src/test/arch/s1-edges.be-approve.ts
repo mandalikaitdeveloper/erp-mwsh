@@ -20,6 +20,8 @@ export const S1_EDGES_BE_APPROVE: S1EdgeSegment = {
     // of forecast/internal/sign-off/), 7 at T36: one through E7 (the service reads the rate snapshot and locks the period rows)
     // and six through E2 (the service: the approver snapshot and the unit lock; the write helpers: the unit identity of a change
     // row, the stage message, the unit content type, and the unit key), and 1 at T37: one through E2 (the service runs the
-    // approve through `runRecommendationAction`, the key check order of `recommendation-action-request.shared.ts`).
-    coveredImportChange: 14,
+    // approve through `runRecommendationAction`, the key check order of `recommendation-action-request.shared.ts`), and 2 at T38:
+    // both through E2 (the draft delete takes the unit locks with `lockUnitsOfWorkOrderIds` and checks the locked units again with
+    // `assertLockedWorkOrderUnits`, and it names the unit of a stored allocation with `unitKeyOfShape`).
+    coveredImportChange: 16,
 };
