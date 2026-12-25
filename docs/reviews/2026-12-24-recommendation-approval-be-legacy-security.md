@@ -11,12 +11,13 @@ Commits: T47 `3f419295b2`, T48 `ee0e59aa0d`, T49 `7671f3020d`, T49 test fix `362
 Scope: apps/api/src/modules/application/purchase/po/candidates/, apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts, apps/api/scripts/recommendation-legacy-backfill.ts, apps/api/package.json
 Skill: backend-security-review
 Findings: 1 (Low, 🟡 should fix): `apps/api/src/modules/application/purchase/po/candidates/candidates.totals.shared.ts:22` and `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts:392` read the totals of the new flow with no hard `take` (S22, D10, L203). Severity count: High 0, Medium 0, Low 1.
-Remediation: not applied in T50 (T50 changes no production code). The orchestrator decides the disposition in the continuation launch. Proposed fix: see "🟡 Should fix".
+Disposition: rejected, A19/AC49, constant statements, one period (orchestrator, 2026-12-25). The design asks for no row cap on this read (A19, AC49: totals over 501 WOs, no 500 cap). The read is scoped to one category and one period. Its statement count is constant (D09), proven by `candidates.totals.test.ts:256` (501 APPROVED WOs return 501 rows with the same number of statements as one WO). Its rows are the WOs of that one period, which the planning data bounds. Only a holder of `forecast:rm:submit` or `forecast:rm:approve` reaches it.
+Remediation: none needed (finding rejected with evidence). No production code changed in T50.
 Re-review: the source is the source of `36225c0b08` (no production change in T50; the evidence file is the only change after it).
 `bun run check:security -- --base 635ad3cbfe --head HEAD` on `c19f8a14f0`: exit 0, `security-quality: PASS (27 changed files, 1 security scope(s))`.
 Status: PASS
 
-Status rule: PASS means no high or medium finding is open. The one finding is Low and has no disposition yet.
+Status rule: PASS means no high or medium finding is open. The one finding is Low and is rejected with evidence (see Disposition).
 
 ## Routes reviewed
 
@@ -55,7 +56,8 @@ None.
    `forecast:rm:submit` or `forecast:rm:approve` (or a system actor) reaches the read, so the impact is low. It is a latent
    memory and payload cost, and a growth risk, if one period ever holds thousands of WOs. The 60 s Hono timeout does not cancel
    the query.
-   Fix (needs a design decision; A19 and AC49 say "no cap"): add a hard safety ceiling (for example 5 000 rows) to
+   Disposition: rejected, A19/AC49, constant statements, one period (see `Disposition:` at the top).
+   Fix that was proposed (needs a design decision; A19 and AC49 say "no cap"): add a hard safety ceiling (for example 5 000 rows) to
    `findTotalsScopeIds` (`LIMIT`) that answers a clear 422 or 409 when it is exceeded, instead of a silent truncation. A
    truncation would break the totals (AC49). Or record a rejection with evidence (the maximum real WO count of a period from
    the production dump of T81). The legacy scan keeps `MAX_CANDIDATES` and `MAX_PAGES` (bounded).
