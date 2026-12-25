@@ -228,9 +228,15 @@ The global order of every transaction in this change is:
    first, then the PO row. Only the lock acquisition changes: every guard of the receipt reversal
    (`receipt.service.ts:250-308`) keeps its place and order after the locks (plan review r9, P2-R9-F1; r26, P2-R26-F1;
    r27, P2-R27-F1; r29, P2-R29-F1).
+   As built: `lockPurchaseOrderSupplierFirst` (`purchase-order.shared.ts`) serves `lockPurchaseOrder` of Purchase and the
+   receipt reversal; QC keeps its own copy of the same steps (`incoming-arrival.shared.ts`, no import edge from QC to
+   Purchase). See [Supplier-first PO helpers](#supplier-first-po-helpers).
 5. Item rows `FOR UPDATE`, ascending id.
 6. Warehouse and FG rows, then the period rows `FOR SHARE`.
 7. WO rows `FOR UPDATE`, ascending id.
+
+The Projection row of a Prodev unit is lock 2b. It sits between lock 2 and lock 5 (the code comments call it "lock 2b",
+A1-R1-F1). The rule is in [Projection row](#projection-row-and-the-prodev-edit-path).
 
 `createDraft` (`po.service.ts:1413`) already runs 1, 2, 3, 5, 7 in this order. The approve takes every supplier, then
 every item, then every WO of all its groups once, before it writes any draft. It never calls the draft core in a way
@@ -244,10 +250,43 @@ that takes a lock out of this order.
 | Revise | 2 (one unit), 3 and 4 `FOR SHARE` for the POs linked to the unit, 7 | The open quantity of each linked line. Receipts and cancels take the PO row, so they wait for the read |
 | Priority and WO writers | 2 SHARED, 5 (the General WO writer and the Discontinue save `FOR UPDATE`; the Prodev upsert and discard `FOR SHARE`, after the Projection lock, PY2; the Priority write `FOR SHARE`, PZ3), 7 | The writer gate stage |
 | Planning group move (item save, supplier `source` change, delete, or restore; PD1) | 1 (the supplier write already takes it, the item save takes it when it changes the preferred supplier), 2 EXCLUSIVE (every affected unit, one set-based query; none when the group does not change, step 1), 3 (the supplier row, supplier write only), then 5 (the item rows). A read of the group, the item set, and the month set after the item lock; a change answers 409 `RECOMMENDATION_LOCK_SET_CHANGED` | The stages of all affected units, the WOs that the move may carry, and the empty confirmation ([WO writer guards](#wo-writer-guards)). The General WO writer takes 2 SHARED, then 5, then 7, and reads the group again after 5 |
+| Prodev Projection edit and delete (`projection.service.ts`: `updateInTransaction`, delete; C3-R1-F1) | the domain lock `PRODUCTION_RECIPE_GRAPH` (edit), 2 EXCLUSIVE (the units that hold a WO of a member that leaves), the Projection row `FOR UPDATE`, the ForecastGroup row, then 5 (members and components in one pass) | The items that Prodev created go to Trash when they leave or when the Projection is deleted. The Trash guard of the item applies ([Projection row](#projection-row-and-the-prodev-edit-path)) |
 | Draft PO create | 1, 2 SHARED, 3, 5, 7 (existing) | The allocation gate |
 | Draft PO replace | 1, 2 SHARED, 3, 4, 5, 7 | See below. Lock 3 is the supplier of the draft and the supplier of the request |
 | Draft PO delete | 1, 2 SHARED, 3, 4, 7 | See below |
 | Preview | none | A read. The approve checks again under its locks, the 2000-WO bound included. A preview never promises a result |
+
+<a id="projection-row-and-the-prodev-edit-path"></a>
+**Projection row and the Prodev edit path (C3-R1-F1, PY2).** A sign-off row of a Prodev unit points at its Projection
+(foreign key). A writer that holds the Projection row `FOR UPDATE` and asks for item rows next must never wait for a writer
+that holds item rows and waits on that foreign key. So the order is one for all of them: the unit locks (2) first, then the
+Projection row, then the ForecastGroup row, then the item rows (5), then the WO rows (7).
+
+- A writer of this module that inserts a sign-off row of a Prodev unit takes the Projection rows in ascending id, one
+  statement per 1000 ids, after the unit locks and before any item row: `FOR SHARE` for the submit and the confirm empty
+  (`lockProjectionRows`, `recommendation.bulk.shared.ts`), and `FOR KEY SHARE` for the approve (`lockApproveProjections`,
+  `recommendation-approval.write.shared.ts`). The insert of the row would take a key lock on the Projection through the
+  foreign key anyway, so the explicit lock only moves it to its place in the order. A Projection that does not exist, or that
+  a delete removed before this lock, answers 404 `NOT_FOUND`, never a 500 from the foreign key.
+- The Prodev WO upsert and discard take the unit locks SHARED, then the Projection row (`lockOpenProjection`), then the item
+  rows `FOR SHARE` (PY2).
+- The Prodev Projection edit and delete move the items that Prodev created to Trash (a member that leaves, or the delete).
+  That is a Trash write, so it follows the same guard as the item Trash ([WO writer guards](#wo-writer-guards), the Trash and
+  restore row), here for many items at once: read the units that hold a WO of those items without a lock, take their unit locks
+  EXCLUSIVE in one statement (lock 2), then lock the Projection row, the group row, and the item rows (`lockUnitsOfItemsWorkOrders`).
+  After the item locks it reads the unit identity of every WO again. A changed identity, a new WO, or a new month answers 409
+  `RECOMMENDATION_LOCK_SET_CHANGED`. Then a new-flow unit that is WAITING_APPROVAL or APPROVED answers 409
+  `RECOMMENDATION_LOCKED`; a legacy unit keeps its old rule (`guardItemsTrashTransition`). The edit also compares the set of
+  members that leave with the first read, and answers the same 409 on a difference.
+
+<a id="supplier-first-po-helpers"></a>
+**Supplier-first PO helpers (T32, be-approve, N16).** The revise holds the supplier row (3) before it asks for the PO row
+(4). A helper that locked the PO row first, or both rows in one `FOR UPDATE OF po, supplier` statement, would deadlock with it.
+So every PO lock helper reads the supplier id of the PO without a lock, takes the supplier row `FOR UPDATE` in its own
+statement, and then takes the PO row `FOR UPDATE OF po`. The PO statement names the locked supplier in its condition. When the
+supplier of a draft changed while the statement waited, it returns no row, and the pair is taken again (three attempts, then
+409). The helpers are `lockPurchaseOrderSupplierFirst` (Purchase: `lockPurchaseOrder` and the receipt reversal, which keeps every
+guard of `receipt.service.ts` in its old order after the locks) and the copy in `incoming-arrival.shared.ts` (QC).
 
 **Replace and delete (S2-F16).** Today a replace takes unit locks only for the WOs in its request
 (`po.service.ts:1806`), and a delete takes the PO lock first (`deleted-draft.service.ts:125`) with no unit lock. Both
