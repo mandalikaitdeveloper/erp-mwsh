@@ -3,7 +3,7 @@
 Date: 2026-12-25 · Branch: `bugfix/po-cancel-allocation-unit` · Plan: [2026-12-24-po-cancel-allocation-unit](../plans/2026-12-24-po-cancel-allocation-unit.md)
 Modules: [purchase/po-cancel-allocation-unit](../modules/purchase/po-cancel-allocation-unit/README.md)
 Head commit: `e6fd6bdde3` (the last commit that changes `apps/` or `packages/` is `4c44cec99b`; later commits hold docs only) · Base: `72f15a9da9` (`staging`) · Team mode: team · QA holder: Mikael (session of QA, claude-sonnet-5-5)
-Result: PASS — every BB and WB row passes; WB26 passes with the browser run of the old tab (Q4 closed) (API, component, golden, and browser evidence; BB23 and BB39 have no browser run, see Environment) · Sign-off: pending (T30 self-review and T31 hand-off follow this report)
+Result: PASS — every BB and WB row passes; WB26 passes with the browser run of the old tab (Q4 closed) (API, component, golden, and browser evidence; BB23 and BB39 have no browser run, see Environment) · Sign-off: Mikael (QA), 2026-12-25
 
 Scope: black box AC1–AC36 (BB1–BB36), the permission, state, and negative cases (BB37–BB46); white box BR1–BR16, abuse cases AB1–AB10, and the contract rows (WB1–WB29).
 This version follows the QA final review r1 ([record](../reviews/2026-12-24-po-cancel-allocation-unit-qa-final-r1.md)): the fixes are in `3125bef839`; "QA final review r1" below maps each finding to its change.
@@ -204,7 +204,7 @@ No high or medium finding. A FAIL would be reported here and not fixed by QA. Th
 - [x] Every BB and WB row is PASS (46 BB, 29 WB). WB26 passes with the browser run of the old tab.
 - [x] No high or medium finding is open (Q1 closed; Q2, Q3, Q4 are low and open with an owner; Q5 is recorded).
 - [x] No password, token, cookie, or reset link appears in the evidence.
-- [ ] The CODE review covers the final commit: the branch review r2 is APPROVED at `2c17446c73`; the later code commits `17776d1297` and `3125bef839` fix two lows of that record and the QA final review r1 findings, and `branch-finish` §2 runs the final verify.
-- [ ] The QA final review round and the self-review (T30), then the hand-off (T31).
+- [x] The CODE review covers the final code: branch rounds r1–r5 APPROVED (r4 covers `0111f3c5c3`, r5 covers `65f9faeb89`); the test-only fix `e3ea5659fd` gets round r6 before the merge.
+- [x] The QA final review (r1–r4, APPROVED at r4) and the self-review (T30); the hand-off (T31) is this sign-off.
 
-QA sign-off: pending (T30, T31). Black box browser run: pending user yes.
+QA sign-off: Mikael (QA holder), 2026-12-25. Black box browser run: done 2026-12-25 (user yes); BB23 and BB39 by component evidence. Result: PASS.
