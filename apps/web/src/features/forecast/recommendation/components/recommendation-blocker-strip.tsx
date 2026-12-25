@@ -22,8 +22,8 @@ export function RecommendationBlockerStrip({ blockers, rejectNote }: Recommendat
                 <ul className="flex flex-col gap-2">
                     {blockers.map((blocker, index) => (
                         <li key={`${blocker.cause}-${index}`} className="flex flex-col gap-0.5">
-                            {blockerLines(blocker, rejectNote).map((line) => (
-                                <span key={line} className="font-medium text-foreground">{line}</span>
+                            {blockerLines(blocker, rejectNote).map((line, lineIndex) => (
+                                <span key={`${lineIndex}-${line}`} className="font-medium text-foreground">{line}</span>
                             ))}
                             {(blocker.rows ?? []).map((row) => (
                                 <span key={row.item_id} className="text-muted-foreground">{itemRowLine(row)}</span>

@@ -44,7 +44,7 @@ function BlockerCell({ row }: { row: SheetRow }) {
                         <ul className="flex flex-col gap-2 text-sm">
                             {row.blockers.map((blocker, index) => (
                                 <li key={`${blocker.cause}-${index}`} className="flex flex-col gap-0.5">
-                                    {blockerLines(blocker, null).map((line) => <span key={line} className="font-medium text-foreground">{line}</span>)}
+                                    {blockerLines(blocker, null).map((line, lineIndex) => <span key={`${lineIndex}-${line}`} className="font-medium text-foreground">{line}</span>)}
                                     {(blocker.rows ?? []).map((item) => <span key={item.item_id} className="text-muted-foreground">{itemRowLine(item)}</span>)}
                                     <span className="text-muted-foreground">Pemilik: {ownersText(blocker.owners)}. Aksi: {BLOCKER_ACTION_TEXT[blocker.action]}.</span>
                                 </li>

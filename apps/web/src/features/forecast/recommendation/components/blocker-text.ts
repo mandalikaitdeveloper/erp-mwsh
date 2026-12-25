@@ -69,24 +69,55 @@ type BlockerPo = NonNullable<RecommendationBlockerDTO["pos"]>[number];
 
 const poLabel = (po: BlockerPo): string => po.po_number ?? "Draft";
 
+/** The PO with its supplier: "PO-0012 — PT Wangi". */
+export const poHeadline = (po: BlockerPo): string => `${poLabel(po)} — ${po.supplier_name}`;
+
+/** One PO of a PO cause with the entries of its lines. `po` is the first entry; every entry names the same PO. */
+export interface BlockerPoGroup {
+    po: BlockerPo;
+    lines: BlockerPo[];
+}
+
+/**
+ * The entries of a PO cause are one per PO line, each with its own `open_qty` in the unit of its line (be-core r3). This groups
+ * them by `po_slug` in the order of the first entry, so a screen shows one entry per PO and each line under it. The quantities
+ * of two lines are never added: their units can differ.
+ */
+export function groupPosBySlug(pos: readonly BlockerPo[]): BlockerPoGroup[] {
+    const groups = new Map<string, BlockerPoGroup>();
+    for (const entry of pos) {
+        const group = groups.get(entry.po_slug);
+        if (group) group.lines.push(entry);
+        else groups.set(entry.po_slug, { po: entry, lines: [entry] });
+    }
+    return [...groups.values()];
+}
+
+/** The quantity text of the lines of one PO that has more than one line: "Baris 1: qty terbuka 10". */
+export const lineQuantityText = (line: BlockerPo, index: number): string => `Baris ${index + 1}: qty terbuka ${formatQuantity(line.open_qty)}`;
+
 /**
  * The lines of one cause: the cause text, then one line for each PO or item row that the cause names. The lines of a PO
- * cause carry the PO number (or "Draft"), the supplier, and the open quantity (ui.md → Blocking indicators).
+ * cause carry the PO number (or "Draft"), the supplier, and the open quantity (ui.md → Blocking indicators). A PO shows once; a
+ * PO with several lines shows its headline and then one line for each PO line with its own quantity.
  */
 export function blockerLines(blocker: RecommendationBlockerDTO, rejectNote: string | null): string[] {
     const text = BLOCKER_CAUSE_TEXT[blocker.cause];
-    const pos = blocker.pos ?? [];
+    const groups = groupPosBySlug(blocker.pos ?? []);
     switch (blocker.cause) {
         case "REVISION_REQUIRED":
             return [rejectNote ? `${text}: ${rejectNote}` : text];
         case "DRAFT_PO_CREATED":
-            return pos.length > 0 ? [`${text}: ${pos.map(poLabel).join(", ")}`] : [text];
+            return groups.length > 0 ? [`${text}: ${groups.map(({ po }) => poLabel(po)).join(", ")}`] : [text];
         case "DRAFT_PO_OPEN":
-            return pos.length > 0 ? pos.map((po) => `${text}: ${poLabel(po)} — ${po.supplier_name}`) : [text];
         case "PO_PENDING_APPROVAL":
-            return pos.length > 0 ? pos.map((po) => `${text}: ${poLabel(po)} — ${po.supplier_name}`) : [text];
+            return groups.length > 0 ? groups.map(({ po }) => `${text}: ${poHeadline(po)}`) : [text];
         case "PO_OPEN_QTY":
-            return pos.length > 0 ? pos.map((po) => `${text}: ${poLabel(po)} — ${po.supplier_name}, qty terbuka ${formatQuantity(po.open_qty)}`) : [text];
+            return groups.length > 0
+                ? groups.flatMap(({ po, lines }) => lines.length === 1
+                    ? [`${text}: ${poHeadline(po)}, qty terbuka ${formatQuantity(po.open_qty)}`]
+                    : [`${text}: ${poHeadline(po)}`, ...lines.map(lineQuantityText)])
+                : [text];
         default:
             return [text];
     }

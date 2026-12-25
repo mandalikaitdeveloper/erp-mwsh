@@ -130,6 +130,35 @@ describe("RecommendationBlockerStrip: one Alert with the cause, the owners, and 
         expect(strip().textContent).toContain("Aksi: Batalkan qty PO");
     });
 
+    test("ARC item (be-core r3): the entries of one PO line group by po_slug, so each PO shows once for every PO cause", () => {
+        const wangi = (open_qty: number, status: "DRAFT" | "PENDING_APPROVAL" | "ORDERED" = "ORDERED") =>
+            ({ po_slug: "po-12", po_number: "PO-0012", supplier_name: "PT Wangi", status, open_qty });
+        const harum = { po_slug: "po-13", po_number: "PO-0013", supplier_name: "CV Harum", status: "ORDERED" as const, open_qty: 15 };
+        const draft = (open_qty: number) => ({ po_slug: "dpo-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT" as const, open_qty });
+
+        render(
+            <RecommendationBlockerStrip
+                blockers={[
+                    blocker({ cause: "DRAFT_PO_CREATED", owners: ["PURCHASE"], action: "VIEW_DRAFT_PO", pos: [draft(10), draft(3)] }),
+                    blocker({ cause: "DRAFT_PO_OPEN", owners: ["PURCHASE"], action: "DELETE_DRAFT_WITH_REASON", pos: [draft(10), draft(3)] }),
+                    blocker({ cause: "PO_PENDING_APPROVAL", owners: ["PURCHASE"], action: "REQUEST_CORRECTION_THEN_DELETE", pos: [wangi(10, "PENDING_APPROVAL"), wangi(3, "PENDING_APPROVAL")] }),
+                    blocker({ cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY", pos: [wangi(10), wangi(3), harum] }),
+                ]}
+                rejectNote={null}
+            />,
+        );
+
+        const text = strip().textContent ?? "";
+        expect(text.match(/Draft PO sudah dibuat: Draft(?!,)/g)).toHaveLength(1);
+        expect(text.match(/Draft PO masih terbuka: Draft — PT Wangi/g)).toHaveLength(1);
+        expect(text.match(/PO menunggu persetujuan: PO-0012 — PT Wangi/g)).toHaveLength(1);
+        expect(text.match(/PO berjalan: PO-0012 — PT Wangi/g)).toHaveLength(1);
+        // Each line of a PO with several lines keeps its own quantity under the one PO; a PO with one line keeps its single line.
+        expect(text).toContain("Baris 1: qty terbuka 10");
+        expect(text).toContain("Baris 2: qty terbuka 3");
+        expect(text).toContain("PO berjalan: PO-0013 — CV Harum, qty terbuka 15");
+    });
+
     test("DRAFT_PO_OPEN names a draft without a number as Draft, and PO_PENDING_APPROVAL asks for a correction", () => {
         render(
             <RecommendationBlockerStrip

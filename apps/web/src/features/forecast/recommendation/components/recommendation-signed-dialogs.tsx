@@ -26,7 +26,7 @@ import {
     type RecommendationCommandOptions,
     type RecommendationCommandSlot,
 } from "../use.recommendation";
-import { BLOCKER_ACTION_TEXT, BLOCKER_OWNER_LABELS } from "./blocker-text";
+import { BLOCKER_ACTION_TEXT, BLOCKER_OWNER_LABELS, groupPosBySlug, lineQuantityText, poHeadline } from "./blocker-text";
 import { RecommendationApproveDialog } from "./recommendation-approve-dialog";
 import { RecommendationCommandDialog, settleRecommendationResult, type RecommendationFailureView } from "./recommendation-command-dialog";
 import { OwnSignaturePreview } from "@/components/signature/own-signature-preview";
@@ -268,10 +268,17 @@ const failureOfOpenPo = (error: ApiClientError): RecommendationFailureView | nul
                     <AlertDescription>Revisi belum bisa dimulai. PO berikut masih punya qty terbuka.</AlertDescription>
                 </Alert>
                 <ul aria-label="PO yang menahan revisi" className="flex flex-col gap-2 text-sm">
-                    {pos.map((po) => (
+                    {groupPosBySlug(pos).map(({ po, lines }) => (
                         <li key={po.po_slug} className="flex flex-col gap-0.5 rounded-md border border-border p-2">
-                            <span className="font-medium text-foreground">{po.po_number ?? "Draft"} — {po.supplier_name}</span>
-                            <span className="text-muted-foreground">Status {po.status}, qty terbuka {formatQuantity(po.open_qty)}</span>
+                            <span className="font-medium text-foreground">{poHeadline(po)}</span>
+                            {lines.length === 1
+                                ? <span className="text-muted-foreground">Status {po.status}, qty terbuka {formatQuantity(po.open_qty)}</span>
+                                : (
+                                    <>
+                                        <span className="text-muted-foreground">Status {po.status}</span>
+                                        {lines.map((line, index) => <span key={index} className="text-muted-foreground">{lineQuantityText(line, index)}</span>)}
+                                    </>
+                                )}
                             <span className="text-muted-foreground">Pemilik: {BLOCKER_OWNER_LABELS.PURCHASE}. Aksi: {blockingPoAction(po.status)}.</span>
                         </li>
                     ))}

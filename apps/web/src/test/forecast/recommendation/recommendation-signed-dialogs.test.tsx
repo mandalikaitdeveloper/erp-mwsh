@@ -618,6 +618,27 @@ describe("Mulai Revisi dialog (AC21, AC22, BR15, ui.md → Mulai Revisi dialog)"
         expect(within(open).getByRole("button", { name: "Tutup" })).toBeTruthy();
     });
 
+    test("409 HAS_OPEN_PO groups the entries of one PO by po_slug: one card per PO, each line under it with its own quantity (ARC item)", async () => {
+        posts[REVISE_PATH] = () => {
+            throw rejection(409, "RECOMMENDATION_HAS_OPEN_PO", { details: { blocking_pos: [
+                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 10 },
+                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 3 },
+                { po_slug: "po-4", po_number: "PO-0014", supplier_name: "PT Botol", status: "ORDERED", open_qty: 5 },
+            ] } });
+        };
+        const open = await openRevise();
+        click("Mulai Revisi", open);
+
+        const list = await within(open).findByRole("list", { name: "PO yang menahan revisi" });
+        const items = within(list).getAllByRole("listitem").map((item) => item.textContent ?? "");
+        expect(items).toHaveLength(2);
+        expect(items[0]).toContain("PO-0013");
+        expect(items[0]).toContain("Baris 1: qty terbuka 10");
+        expect(items[0]).toContain("Baris 2: qty terbuka 3");
+        expect(items[1]).toContain("PO-0014");
+        expect(items[1]).toContain("qty terbuka 5");
+    });
+
     test("409 stale shows the Alert with Muat Ulang", async () => {
         posts[REVISE_PATH] = () => { throw rejection(409, "SIGN_OFF_STALE"); };
         const open = await openRevise();
