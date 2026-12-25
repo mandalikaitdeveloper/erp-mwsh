@@ -4,6 +4,7 @@ import { validate } from "../../../../lib/validator.js";
 import { forbidActAs } from "../../../../middleware/act-as.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { recommendationBodyLimit } from "./recommendation.limits.shared.js";
 import {
     QueryRecommendationDraftPosSchema,
     QueryRecommendationHistorySchema,
@@ -60,6 +61,7 @@ recommendationRoute.patch(
     "/work-orders/priority",
     requirePerm(PERMISSIONS.forecastRm.submit),
     requireReleased,
+    recommendationBodyLimit,
     validate("json", RequestRecommendationWorkOrderPrioritySchema, 400),
     priorityHandler,
 );
@@ -70,6 +72,7 @@ recommendationRoute.post(
     requirePerm(PERMISSIONS.forecastRm.submit),
     forbidActAs,
     requireReleased,
+    recommendationBodyLimit,
     validate("json", RequestRecommendationSubmitSchema, 400),
     submitHandler,
 );
@@ -79,6 +82,7 @@ recommendationRoute.post(
     "/revise",
     requirePerm(PERMISSIONS.forecastRm.submit),
     requireReleased,
+    recommendationBodyLimit,
     validate("json", RequestRecommendationReviseSchema, 400),
     reviseHandler,
 );
@@ -90,6 +94,7 @@ recommendationRoute.post(
     requirePerm(PERMISSIONS.forecastRm.approve),
     forbidActAs,
     requireReleased,
+    recommendationBodyLimit,
     validate("json", RequestRecommendationRejectSchema, 400),
     rejectHandler,
 );
@@ -98,6 +103,7 @@ recommendationRoute.post(
     requirePerm(PERMISSIONS.forecastRm.approve),
     forbidActAs,
     requireReleased,
+    recommendationBodyLimit,
     validate("json", RequestRecommendationConfirmEmptySchema, 400),
     confirmEmptyHandler,
 );
