@@ -33,3 +33,16 @@ export async function vacuumBulkTables(): Promise<void> {
   await prisma.$executeRaw`VACUUM (ANALYZE) "rm_work_orders"`;
   await prisma.$executeRaw`VACUUM (ANALYZE) "items"`;
 }
+
+/**
+ * How many times the unit readers of the be-basis track ran in `statements` (the SQL texts of `traceStatements`). A test counts statements
+ * instead of spying on the functions (T04: `spyOn` is for external I/O).
+ * - stage reads: `computeRecommendationStates` runs one `DISTINCT ON` read of the latest sign-off rows per call;
+ * - closing reads: `resolveUnitFlows` runs one allocation read with `COALESCE(p.placed, 0)` per call that has a legacy WO.
+ */
+export function countUnitReads(statements: readonly string[]): { stages: number; closings: number } {
+  return {
+    stages: statements.filter((text) => /DISTINCT ON \(s\.scope/.test(text)).length,
+    closings: statements.filter((text) => text.includes("COALESCE(p.placed, 0)")).length,
+  };
+}

@@ -46,19 +46,23 @@ const generalGroupSql = (bucket: CandidateBucket): Prisma.Sql => Prisma.sql`(CAS
               OR (item.type <> 'FG' AND LEFT(item.sku, ${KERTAS_TESTER_SKU_PREFIXES.RM.length}) = ${KERTAS_TESTER_SKU_PREFIXES.RM}) THEN 'TESTER'
             ELSE ${bucketGroupOf(bucket)}::text END)`;
 
-/** The open item Work Orders of a bucket and month (BR4, BR5), before the unit rule. Item Work Orders only: the join to `items` leaves out every old `rm_id` row. */
-const openWorkOrdersSql = (bucket: CandidateBucket, month: number, year: number): Prisma.Sql => Prisma.sql`
+/**
+ * The item Work Orders of a bucket and month (BR4, BR5), before the unit rule. Item Work Orders only: the join to `items` leaves out every
+ * old `rm_id` row. `quantityLeft` keeps the Work Orders that still have quantity after the PO allocations (the rows of the list). Without it
+ * the query names every Work Order of the bucket, open or not: that is the membership of a unit, which can span categories (R5-F1).
+ */
+const bucketWorkOrdersSql = (bucket: CandidateBucket, month: number, year: number, options: { quantityLeft: boolean }): Prisma.Sql => Prisma.sql`
     FROM "rm_work_orders" wo
     JOIN "items" item ON item.id = wo.item_id AND item.deleted_at IS NULL
     WHERE wo.month = ${month} AND wo.year = ${year} AND wo.status IN ('DRAFT', 'APPROVED')
       AND ${preferredSupplierInBucket(Prisma.sql`wo.item_id`, bucket)}
-      AND wo.quantity > COALESCE((
+      ${options.quantityLeft ? Prisma.sql`AND wo.quantity > COALESCE((
         SELECT SUM(a.allocated_qty - a.cancelled_qty)
         FROM "po_work_order_allocations" a
         JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
         JOIN "purchase_orders" po ON po.id = poi.po_id
         WHERE a.work_order_id = wo.id AND po.status <> 'CANCELLED'
-      ), 0)`;
+      ), 0)` : Prisma.empty}`;
 
 /** Where the open Work Orders are read: a bucket and one month. */
 export type OpenWorkOrderScope = { bucket: CandidateBucket; month: number; year: number };
@@ -78,7 +82,7 @@ export const findEligibleOpenWorkOrderIds = async (
 ): Promise<number[]> => {
     const excludeIds = page.excludeIds ?? [];
     const rows = await db.$queryRaw<Array<{ id: number }>>(Prisma.sql`
-    SELECT wo.id ${openWorkOrdersSql(scope.bucket, scope.month, scope.year)}
+    SELECT wo.id ${bucketWorkOrdersSql(scope.bucket, scope.month, scope.year, { quantityLeft: true })}
       AND ${inLegacyUnitSql(scope.bucket, { includeUnitless: true })}
       ${excludeIds.length === 0 ? Prisma.empty : Prisma.sql`AND wo.id <> ALL(${[...excludeIds]}::int[])`}
     ORDER BY item.name ASC, item.sku ASC, wo.id ASC
@@ -99,13 +103,14 @@ export type LegacyUnitIdentity =
  * A unit belongs to the bucket when
  * - it is the main RM group of the bucket (FFO, FP Local, FP Import: BR20) and has a legacy row: its content decides, so a WO that has no
  *   preferred supplier (it is in the group by its category) still keeps the unit open (R4-F1); or
- * - a Work Order of the unit is an open candidate of the bucket (Prodev, Discontinue, and TESTER units span categories).
+ * - a Work Order of the bucket is in the unit, open or not (Prodev, Discontinue, and TESTER units span categories): a fully allocated Local
+ *   WO and an open Import WO in one Discontinue unit keep that unit in the Local read, because the unit is open by its content (R5-F1).
  */
 export const findLegacyUnitsWithOpenWorkOrders = async (db: Prisma.TransactionClient, scope: OpenWorkOrderScope): Promise<LegacyUnitIdentity[]> => {
     const rows = await db.$queryRaw<Array<{ source: "GENERAL" | "PRODEV" | "DISCONTINUE"; prodev_projection_id: string | null; planning_group: string | null }>>(Prisma.sql`
     SELECT DISTINCT wo.source::text AS source, wo.prodev_projection_id,
       CASE WHEN wo.source = 'GENERAL' THEN ${generalGroupSql(scope.bucket)} END AS planning_group
-    ${openWorkOrdersSql(scope.bucket, scope.month, scope.year)}
+    ${bucketWorkOrdersSql(scope.bucket, scope.month, scope.year, { quantityLeft: false })}
       AND ${inLegacyUnitSql(scope.bucket, { includeUnitless: false })}
     UNION
     SELECT 'GENERAL'::text AS source, NULL::text AS prodev_projection_id, l.planning_group::text AS planning_group

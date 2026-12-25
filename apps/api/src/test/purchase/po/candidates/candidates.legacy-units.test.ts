@@ -1,7 +1,5 @@
-import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
-import * as legacyGuard from "../../../../modules/application/forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
-import * as stageShared from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { listApprovers } from "../../../../modules/application/purchase/po/candidates/candidates.approvers.service.js";
 import { listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -11,7 +9,8 @@ import {
   cleanupSignOff, createExcludedItem, createItemRm, createWorkOrder, markLegacyUnitsOf, setPreferred, submitUnitsOf,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
-import { bulkWorkOrders, vacuumBulkTables } from "./candidates.bulk.fixture.js";
+import { traceStatements } from "../../../fixtures/statements.js";
+import { bulkWorkOrders, countUnitReads, vacuumBulkTables } from "./candidates.bulk.fixture.js";
 import { createPoLine } from "./prodev-source.fixture.js";
 
 // T51 r3 (BR27, AC27e, AC28d, D09): the unit entries of the approvers read, the 403 of the list, and the cost of the scan come from
@@ -98,6 +97,29 @@ describe("R4-F1: the units of the category come from the unit identity and conte
   });
 });
 
+describe("R5-F1: a unit that spans categories belongs to every category that has a WO in it, open or not", () => {
+  useApprovalRelease();
+  const PERIOD = { month: 5, year: 2042 };
+
+  test("Given a legacy Discontinue unit with a fully allocated Local WO and an open Import WO, then the Local read keeps the unit: its box shows and a token with only the candidate key gets 200", async () => {
+    const local = await createItemRm("LUH1", "FP_LOCAL");
+    const imported = await createItemRm("LUH2", "FP_IMPORT");
+    const localWo = await createWorkOrder(local.id, 10, { period: PERIOD, source: "DISCONTINUE" });
+    await createWorkOrder(imported.id, 5, { period: PERIOD, source: "DISCONTINUE" });
+    const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: local.id, is_preferred: true } });
+    await createPoLine({ key: "luh1", supplierId: link.supplier_id, currency: "IDR", itemId: local.id, allocations: [{ workOrderId: localWo.id, qty: 10 }] });
+    await markLegacyUnitsOf([localWo.id]);
+
+    const rows = await listCandidates("LOCAL", PERIOD, actor("local"));
+    const approvers = await listApprovers("LOCAL", PERIOD, actor("local"));
+    const importApprovers = await listApprovers("IMPORT", PERIOD, { ...actor("local"), perms: ["purchase:po:import:read", "purchase:po:import:candidate-approve"] });
+
+    expect(rows).toEqual([]); // the Local WO has nothing left, so it gives no row
+    expect(approvers.units.map((unit) => unit.key)).toEqual(["DISCONTINUE"]);
+    expect(importApprovers.units.map((unit) => unit.key)).toEqual(["DISCONTINUE"]);
+  });
+});
+
 describe("R3-F3: the stage and the closing of a unit are read once per read, not once per page", () => {
   useApprovalRelease();
   const PERIOD = { month: 3, year: 2042 };
@@ -105,18 +127,10 @@ describe("R3-F3: the stage and the closing of a unit are read once per read, not
   test("Given 1200 hidden WOs of one legacy DRAFT unit (three pages), then the unit state and the unit flow are each read once", async () => {
     await bulkWorkOrders({ count: 1200, prefix: "LUH", period: PERIOD, source: "DISCONTINUE", email: EMAIL });
     await markLegacyUnits([{ scope: "DISCONTINUE", ...PERIOD }]);
-    const states = spyOn(stageShared, "computeRecommendationStates");
-    const flows = spyOn(legacyGuard, "resolveUnitFlows");
-    try {
-      const rows = await listCandidates("LOCAL", PERIOD, actor("local"));
+    const { result: rows, statements } = await traceStatements(() => listCandidates("LOCAL", PERIOD, actor("local")));
 
-      expect(rows).toEqual([]); // a DRAFT unit gives no row (BR24)
-      expect(states).toHaveBeenCalledTimes(1);
-      expect(flows).toHaveBeenCalledTimes(1);
-    } finally {
-      states.mockRestore();
-      flows.mockRestore();
-    }
+    expect(rows).toEqual([]); // a DRAFT unit gives no row (BR24)
+    expect(countUnitReads(statements)).toEqual({ stages: 1, closings: 1 });
     await cleanup();
     await vacuumBulkTables();
   }, 180_000);
