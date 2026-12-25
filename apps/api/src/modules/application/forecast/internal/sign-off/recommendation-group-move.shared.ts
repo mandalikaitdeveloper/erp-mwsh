@@ -227,9 +227,22 @@ export const recordGroupMove = async (
     moved: readonly MovedWorkOrder[],
     actorEmail: string,
 ): Promise<void> => {
-    const withWorkOrders = [...fence.before].filter(([, state]) => state.months.length > 0).map(([itemId]) => itemId);
-    const after = await readItemGroupStates(tx, withWorkOrders);
-    for (const itemId of withWorkOrders) {
+    // BE-R2-F1: check every item of the write that holds a General WO now, not only the items that had one at the first read. A WO
+    // that appeared after that read sits in a unit that nobody locked when the actual group is not the predicted one. One statement
+    // finds the holders; the group read covers only them and the items of the first read.
+    const holders = fence.destinations.size === 0 ? [] : await tx.rMWorkOrder.findMany({
+        where: { item_id: { in: [...fence.destinations.keys()] }, source: "GENERAL" },
+        distinct: ["item_id"],
+        select: { item_id: true },
+    });
+    const hadWorkOrders = (itemId: string) => (fence.before.get(itemId)?.months.length ?? 0) > 0;
+    const toCheck = [...new Set([
+        ...[...fence.before].filter(([itemId]) => hadWorkOrders(itemId)).map(([itemId]) => itemId),
+        ...holders.flatMap((row) => (row.item_id === null ? [] : [row.item_id])),
+    ])];
+    const after = await readItemGroupStates(tx, toCheck);
+    for (const itemId of toCheck) {
+        if (!hadWorkOrders(itemId) && (after.get(itemId)?.months.length ?? 0) === 0) continue;
         if (after.get(itemId)?.group !== fence.destinations.get(itemId)) throw lockSetChanged();
     }
     if (moved.length === 0) return;

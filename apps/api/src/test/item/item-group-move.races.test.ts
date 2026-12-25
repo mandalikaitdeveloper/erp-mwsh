@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../lib/locks.js";
-import { assertItemBatchFence, lockItemBatchUnits, planItemBatchGroups } from "../../modules/application/forecast/internal/sign-off/recommendation-group-move.shared.js";
+import {
+    assertGroupMoveFence, assertItemBatchFence, guardGroupMove, lockGroupMoveUnits, lockItemBatchUnits, planItemBatchGroups, recordGroupMove,
+} from "../../modules/application/forecast/internal/sign-off/recommendation-group-move.shared.js";
 import { lockUnits } from "../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { loadUnitContent, type SignOffUnit } from "../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { bulkChangeItemPlanPurchaseWithClient } from "../../modules/application/item/fg/fg-plan-purchase.service.js";
@@ -13,7 +15,7 @@ import { holdLock, waitForLockWaiters } from "../fixtures/race.js";
 import { setRecommendationStage } from "../fixtures/recommendation-units.js";
 import { itemPlanningFixture } from "../forecast/rm/fixtures/item-planning.fixture.js";
 import { cleanupRecommendationFlow } from "../forecast/sign-off/recommendation-flow.fixtures.js";
-import { PERIOD, createItemRm, createWorkOrder } from "../forecast/sign-off/sign-off.fixtures.js";
+import { PERIOD, createItemRm, createWorkOrder, setPreferred } from "../forecast/sign-off/sign-off.fixtures.js";
 import { SUPPLIER_PREFIX } from "../purchase/po/candidates/prodev-source.fixture.js";
 import { after, before, inInterleavedTransaction, interleaveRaw } from "./tx-interleave.js";
 
@@ -209,6 +211,37 @@ describe("C1-R2-F1: a SKU that no plan row knew and that exists when the batch l
     expect(await contentIds(IMPORT)).toContain(created!.wo);
     expect(await contentIds(FFO)).not.toContain(created!.wo);
   });
+});
+
+describe("BE-R2-F1: a WO that appears after the first read is checked against the actual group of the write", () => {
+    // The item has no WO at the first read, so the fence holds no month for it. An inline supplier that another writer created
+    // as IMPORT makes the actual group FP_IMPORT, not the predicted FP_LOCAL. The WO appears before the item row lock.
+    const saveThatTurnsImport = async (actualKind: Kind, rmId: string) => settle(inInterleavedTransaction([], async (tx) => {
+        const fence = await lockGroupMoveUnits(tx, new Map([[rmId, "FP_LOCAL" as const]]));
+        await createWorkOrder(rmId, 10);
+        await assertGroupMoveFence(tx, fence);
+        const moved = await guardGroupMove(tx, fence);
+        await setPreferred(rmId, actualKind);
+        await recordGroupMove(tx, fence, moved, ACTOR);
+    }));
+
+    test("the actual group is FP_IMPORT, FP_IMPORT is APPROVED, and the first WO appears after the first read: 409 RECOMMENDATION_LOCK_SET_CHANGED", async () => {
+        const rm = await createItemRm(`R${nextKey()}`, "FP_LOCAL");
+        await occupy("FP_IMPORT");
+        await setRecommendationStage(IMPORT, "APPROVED");
+
+        const outcome = await saveThatTurnsImport("FP_IMPORT", rm.id);
+
+        expect(outcome).toMatchObject({ error: SET_CHANGED });
+    });
+
+    test("the actual group is the predicted group: the WO that appeared does not stop the save", async () => {
+        const rm = await createItemRm(`R${nextKey()}`, "FP_LOCAL");
+
+        const outcome = await saveThatTurnsImport("FP_LOCAL", rm.id);
+
+        expect(outcome).toMatchObject({ value: undefined });
+    });
 });
 
 describe("C1-R1-F4: a failed row-lock check of the Trash or the restore stops the transition", () => {

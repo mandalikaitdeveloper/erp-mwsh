@@ -494,7 +494,9 @@ describe.each(["FG", "RM"] as const)("N4: %s query count of one batch (D09)", (t
         // The CODE review r1 fixes (T34, C1-R1-F1 to F6) add 17 more, also the same at every batch size: the SUPPLIER_CATEGORY lock and
         // the second plan under it (the batch has restore rows), the group read of the trashed items, the Trash state re-read under the
         // item locks, and the group move of the restore rows (the guard and the re-read of their groups).
-        expect(large.calls).toBe(type === "FG" ? 51 : 47);
+        // The CODE branch review r2 fix (BE-R2-F1) adds 1 more, also the same at every batch size: the one read of the items that hold
+        // a General WO after the write.
+        expect(large.calls).toBe(type === "FG" ? 52 : 48);
         expect(small.outcome).toMatchObject({ created: 20, updated: 20, restored: 10, errors: [] });
         expect(large.outcome).toMatchObject({ created: 200, updated: 200, restored: 100, errors: [] });
         expect(await prisma.item.count({ where: { sku: { startsWith: `${PREFIX}${type}500-`, }, deleted_at: null } })).toBe(500);
