@@ -49,8 +49,17 @@ import {
 } from "./internal/rm-planning.mutation.shared.js";
 import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { RequestRmWorkOrderSaveDTO } from "@erp/shared/forecast/rm/work-order.schema";
-import { assertWorkOrderPeriodOpen, mapWorkOrder } from "./internal/rm-work-order.shared.js";
+import {
+    assertNotBelowAllocated,
+    assertPlanningGroupUnchanged,
+    assertWorkOrderPeriodOpen,
+    findHeldAllocationQuantities,
+    mapWorkOrder,
+} from "./internal/rm-work-order.shared.js";
 import { lockWritableItem, type WritableItem } from "./internal/rm-write-eligibility.shared.js";
+import { endStaleEmptyConfirmations, unitKeyOf } from "../internal/sign-off/recommendation-stage.shared.js";
+import { changeRowUnitIdentityOf } from "../internal/sign-off/recommendation-unit-identity.shared.js";
+import { findLegacyUnitKeys } from "../internal/sign-off/sign-off-content.shared.js";
 import {
     WRITER_GATE,
     assertWorkOrderUnits,
@@ -281,16 +290,26 @@ export const saveWorkOrder = async (
         // BR22: a DIAJUKAN or DIRILIS unit refuses create, change, and reset (after the unit and row locks).
         // An item Work Order is never ungated: the unit of a live item always resolves to a group.
         if (!gate) throw new NotFoundError("Item tidak ditemukan / tidak eligible forecast");
+        // The group read again after the item lock (flow.md → WO writer guards): a move in between put the WO in an unlocked unit.
+        await assertPlanningGroupUnchanged(tx, gate);
         await assertWorkOrderUnits(tx, gate.refs, gate.units, WRITER_GATE);
         if ((current?.id ?? null) !== body.expected_work_order_id || (current?.version ?? 0) !== body.expected_version) {
             throw new ConflictError("Work Order berubah. Muat ulang sebelum menyimpan", "STALE_RM_WORK_ORDER");
         }
+        const unit = gate.units[0]!;
+        const identity = changeRowUnitIdentityOf(unit);
+        const quantity = new Prisma.Decimal(body.work_order_quantity);
+        // A legacy unit keeps the old guard; a new-flow unit takes the below-allocated rule (BR16, AC23b).
+        const legacy = (await findLegacyUnitKeys(tx, [unit])).has(unitKeyOf(unit));
         try {
             if (current) {
-                const allocations = await tx.pOWorkOrderAllocation.count({ where: { work_order_id: current.id } });
-                if (allocations > 0) throw new ConflictError("Work Order sudah digunakan Purchase Order", "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS");
+                if (legacy) {
+                    const allocations = await tx.pOWorkOrderAllocation.count({ where: { work_order_id: current.id } });
+                    if (allocations > 0) throw new ConflictError("Work Order sudah digunakan Purchase Order", "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS");
+                }
                 const nextStatus = current.status === "APPROVED" ? "DRAFT" : current.status;
-                if (current.quantity.equals(new Prisma.Decimal(body.work_order_quantity))) return mapWorkOrder(current);
+                if (current.quantity.equals(quantity)) return mapWorkOrder(current);
+                if (!legacy) assertNotBelowAllocated(await findHeldAllocationQuantities(tx, [current.id]), current.id, quantity);
                 const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
                     quantity: body.work_order_quantity, status: nextStatus, version: { increment: 1 },
                     approved_by: nextStatus === "DRAFT" ? null : current.approved_by,
@@ -302,10 +321,12 @@ export const saveWorkOrder = async (
                     updated_by: actorEmail,
                 } });
                 await tx.rMWorkOrderChange.create({ data: {
-                    item_id: item.id, item_type: item.type, month: body.month, year: body.year, work_order_id: current.id,
+                    item_id: item.id, item_type: item.type, month: body.month, year: body.year, work_order_id: current.id, ...identity,
                     type: "QUANTITY_UPDATED", before: { quantity: current.quantity.toNumber(), status: current.status, version: current.version },
                     after: { quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version }, created_by: actorEmail,
                 } });
+                // BR14b: a quantity above 0 ends the empty confirmation of the unit (the stage then reads DRAFT).
+                if (quantity.gt(0)) await endStaleEmptyConfirmations(tx, [unit], actorEmail);
                 return mapWorkOrder(updated);
             }
             const created = await tx.rMWorkOrder.create({ data: {
@@ -313,10 +334,11 @@ export const saveWorkOrder = async (
                 created_by: actorEmail, updated_by: actorEmail,
             } });
             await tx.rMWorkOrderChange.create({ data: {
-                item_id: item.id, item_type: item.type, month: body.month, year: body.year, work_order_id: created.id,
+                item_id: item.id, item_type: item.type, month: body.month, year: body.year, work_order_id: created.id, ...identity,
                 type: "CREATED", before: Prisma.DbNull,
                 after: { quantity: created.quantity.toNumber(), status: created.status, version: created.version }, created_by: actorEmail,
             } });
+            if (quantity.gt(0)) await endStaleEmptyConfirmations(tx, [unit], actorEmail);
             return mapWorkOrder(created);
         } catch (err) {
             // AB3: the partial unique key on (item_id, month, year) for GENERAL rows refuses a second row; the loser retries.
@@ -359,6 +381,7 @@ export const resetWorkOrder = async (
         `;
         const row = locked[0];
         if (!gate) throw new NotFoundError("Item tidak ditemukan / tidak eligible forecast");
+        await assertPlanningGroupUnchanged(tx, gate);
         await assertWorkOrderUnits(tx, gate.refs, gate.units, WRITER_GATE);
         if (!row) throw new NotFoundError("Workorder tidak ditemukan");
         if (row.id !== expectedWorkOrderId || row.version !== expectedVersion) throw new ConflictError("Work Order berubah. Muat ulang sebelum reset", "STALE_RM_WORK_ORDER");
@@ -387,6 +410,7 @@ export const resetWorkOrder = async (
 
         await tx.rMWorkOrderChange.create({ data: {
             item_id: item.id, item_type: item.type, month: row.month, year: row.year, work_order_id: row.id,
+            ...changeRowUnitIdentityOf(gate.units[0] ?? null),
             type: "RESET", before: { quantity: row.quantity.toNumber(), status: row.status, version: row.version },
             after: { deleted: true }, created_by: actorEmail,
         } });

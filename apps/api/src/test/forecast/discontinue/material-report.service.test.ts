@@ -68,8 +68,17 @@ describe("AC16 material CSV on items", () => {
     expect(lines[0]).not.toContain("Di QC");
     expect(lines[0]).not.toContain("Kode RM");
     expect(lines[1]).toBe(`${a.sku},${a.name},${UOM},0,0,10,10,,,,`);
-    expect(lines[2]).toBe(`${s.sku},"'=SUM(1,2)",${UOM},0,0,20,20,APPROVED,20,,`);
+    expect(lines[2]).toBe(`${s.sku},"'=SUM(1,2)",${UOM},0,0,20,20,APPROVED,20,NON_PRIORITY,`);
     expect(lines[3]).toBe("");
+  });
+
+  test("P2-R8-F2: the Priority cell of a row with a WO holds the WO Priority, and the cell of a row without a WO stays empty", async () => {
+    const { a, s } = await seed();
+    await prisma.rMWorkOrder.updateMany({ where: { item_id: s.id, source: "DISCONTINUE" }, data: { priority: "PRIORITY" } });
+
+    const csv = (await reportCsv({ scope: "ALL", query: { ...PERIOD }, columns: ["sku", "work_order_priority"] })).toString("utf8");
+
+    expect(csv.slice(1).split("\r\n")).toEqual(["SKU,Priority", `${a.sku},`, `${s.sku},PRIORITY`, ""]);
   });
 
   test("rm-notes AC9, AB6: the Catatan column carries the item note of the view's month, formula-guarded", async () => {

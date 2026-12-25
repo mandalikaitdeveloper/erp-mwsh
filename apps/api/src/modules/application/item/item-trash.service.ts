@@ -6,6 +6,9 @@ import { deleteRecipeOfItem, findRecipeUsage } from "../../../lib/recipe-usage.j
 import { assertNotOpenProdevMember } from "../../../lib/recipe-write.js";
 import type { CleanTrashSkips } from "./item-log.service.js";
 import { ITEM_INCLUDE, itemNotFound, mapItem, staleVersion, type ItemTypeValue } from "./item.service.js";
+import {
+    endConfirmationsAfterRestore, guardItemTrashTransition, lockSetChanged, lockUnitsOfItemWorkOrders,
+} from "../forecast/internal/sign-off/recommendation-group-move.shared.js";
 
 // Trash, restore, and Clean Trash of items (BR9). Controllers own the activity log (A04).
 
@@ -26,7 +29,7 @@ export function isItemRestrictViolation(error: unknown): boolean {
     return RESTRICT_SQLSTATES.has(cause.originalCode);
 }
 
-type TrashTransition = "TRASH" | "RESTORE";
+export type TrashTransition = "TRASH" | "RESTORE";
 
 const wrongState = (transition: TrashTransition) =>
     new ConflictError(
@@ -116,38 +119,82 @@ async function assertNoOpenDocuments(tx: Prisma.TransactionClient, id: string): 
     if (guard?.open) throw openDocumentsError();
 }
 
+// The answer when the row lock of the transition found no row of the route type in the state that the transition needs (a
+// missing row, another type, or the wrong Trash state). An id of another type or a missing id is 404 (S05). A row that is in
+// the state that the transition needs NOW changed after the lock looked: the first read and the unit locks are stale, so the
+// answer is 409 RECOMMENDATION_LOCK_SET_CHANGED and the client repeats the request. Any other row is already in the target
+// state: 409 CONFLICT (C1-R1-F4).
+async function rowLockMissed(tx: Prisma.TransactionClient, transition: TrashTransition, type: ItemTypeValue, id: string): Promise<Error> {
+    const current = await tx.item.findUnique({ where: { id }, select: { type: true, deleted_at: true } });
+    if (!current || current.type !== type) return itemNotFound();
+    const needsLive = transition === "TRASH";
+    return (current.deleted_at === null) === needsLive ? lockSetChanged() : wrongState(transition);
+}
+
 // D12: one conditional write on (id, type, expected Trash state). A count of 0 means 404 or 409.
-const changeTrashState = async (
+const changeTrashState = (
     transition: TrashTransition,
     type: ItemTypeValue,
     id: string,
     actorEmail: string,
-): Promise<ResponseItemDTO> =>
-    prisma.$transaction(async (tx) => {
+): Promise<ResponseItemDTO> => prisma.$transaction((tx) => changeTrashStateWithClient(tx, transition, type, id, actorEmail));
+
+// The body of the transaction. Exported for the held-lock and interleave tests, which pass a wrapped client (C1-R1-F4).
+export const changeTrashStateWithClient = async (
+    tx: Prisma.TransactionClient,
+    transition: TrashTransition,
+    type: ItemTypeValue,
+    id: string,
+    actorEmail: string,
+): Promise<ResponseItemDTO> => {
+    // Recommendation approval BR3, A14, AC40g (flow.md → WO writer guards): the unit content reads only items that are not
+    // in Trash, so the Trash and the restore take the WOs of the item out of their units and put them back. The unit
+    // locks of every unit that holds a WO of the item come before the item row lock.
+    // A restore also holds the shared SUPPLIER_CATEGORY lock from here to commit: the group of a trashed item follows its
+    // preferred supplier, and a supplier change skips an item in Trash (C1-R1-F1).
+    const fence = await lockUnitsOfItemWorkOrders(tx, id, type, transition === "RESTORE", { supplierCategory: transition === "RESTORE" });
+    if (transition === "TRASH") {
         // S7c1 (item-stock data.md → Delete strategy S7c1): the item row lock comes first, then the guard reads in a new
         // statement. A transfer create or a posting holds the same row lock, so the guard sees each committed line (D14).
         // The opname guard reads by id only: it runs after the lock proved a live item of the route type.
-        if (transition === "TRASH" && await assertNoActiveTransfer(tx, type, id)) {
-            // S9a BR14: the row lock above is held, so this read sees a committed Prodev membership.
-            if (type === "FG") await assertNotOpenProdevMember(tx, id);
-            await assertNoActiveOpname(tx, id);
-            await assertNoOpenDocuments(tx, id);
-        }
-        const { count } = await tx.item.updateMany({
-            where: { id, type, deleted_at: transition === "TRASH" ? null : { not: null } },
-            data: {
-                deleted_at: transition === "TRASH" ? new Date() : null,
-                version: { increment: 1 },
-                updated_by: actorEmail,
-            },
-        });
-        if (count === 0) {
-            const current = await tx.item.findUnique({ where: { id }, select: { type: true } });
-            if (!current || current.type !== type) throw itemNotFound();
-            throw wrongState(transition);
-        }
-        return mapItem(await tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_INCLUDE }));
+        // C1-R1-F4: a lock that finds no live row of the type stops the transition. The write after it would run without
+        // the unit guard on a row that changed state after the first read.
+        if (!await assertNoActiveTransfer(tx, type, id)) throw await rowLockMissed(tx, transition, type, id);
+        await guardItemTrashTransition(tx, fence, type, false);
+        // S9a BR14: the row lock above is held, so this read sees a committed Prodev membership.
+        if (type === "FG") await assertNotOpenProdevMember(tx, id);
+        await assertNoActiveOpname(tx, id);
+        await assertNoOpenDocuments(tx, id);
+    } else {
+        // The restore takes the row lock here: the unit identity is read again under it, and a unit that is not open refuses.
+        if (!await lockTrashedItem(tx, type, id)) throw await rowLockMissed(tx, transition, type, id);
+        await guardItemTrashTransition(tx, fence, type, true);
+    }
+    const { count } = await tx.item.updateMany({
+        where: { id, type, deleted_at: transition === "TRASH" ? null : { not: null } },
+        data: {
+            deleted_at: transition === "TRASH" ? new Date() : null,
+            version: { increment: 1 },
+            updated_by: actorEmail,
+        },
     });
+    if (count === 0) {
+        const current = await tx.item.findUnique({ where: { id }, select: { type: true } });
+        if (!current || current.type !== type) throw itemNotFound();
+        throw wrongState(transition);
+    }
+    // BR14b: a restore that brings back a WO above 0 into a CONFIRMED_EMPTY unit ends its confirmation.
+    if (transition === "RESTORE") await endConfirmationsAfterRestore(tx, fence, actorEmail);
+    return mapItem(await tx.item.findUniqueOrThrow({ where: { id }, include: ITEM_INCLUDE }));
+};
+
+// The row lock of the restore: only a row of the route type that is in Trash. A missing row, another type, or a live item
+// answers `false`, and the conditional write after it answers 404 or 409.
+async function lockTrashedItem(tx: Prisma.TransactionClient, type: ItemTypeValue, id: string): Promise<boolean> {
+    const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id FROM items WHERE id = ${id} AND type = ${type}::"ItemType" AND deleted_at IS NOT NULL FOR UPDATE`;
+    return locked.length > 0;
+}
 
 export const trashItem = (type: ItemTypeValue, id: string, actorEmail: string) =>
     changeTrashState("TRASH", type, id, actorEmail);
@@ -164,10 +211,13 @@ export const trashItemWithRecipe = (
     version: number,
 ): Promise<{ item: ResponseItemDTO; removedLines: number }> =>
     prisma.$transaction(async (tx) => {
+        // Recommendation approval BR3, A14, AC40g: the unit locks of every unit that holds a WO of the item come first.
+        const fence = await lockUnitsOfItemWorkOrders(tx, id, "FG", false);
         const [locked] = await tx.$queryRaw<Array<{ deleted_at: Date | null; version: number }>>`
             SELECT deleted_at, version FROM items WHERE id = ${id} AND type = 'FG'::"ItemType" FOR UPDATE`;
         if (!locked) throw itemNotFound();
         if (locked.deleted_at !== null) throw wrongState("TRASH");
+        await guardItemTrashTransition(tx, fence, "FG", false);
         // S9a BR14: after the item row lock; the Trash with the recipe changes the recipe and the live state of a member.
         await assertNotOpenProdevMember(tx, id);
         if (locked.version !== version) throw staleVersion();

@@ -11,10 +11,16 @@ import type { PaginatedResponse } from "../../../../../types/index.js";
 import { loadLiveStockOfItems } from "../../internal/forecast.stock.shared.js";
 import { fetchItemOpenPoQuantityMap } from "../../rm/internal/rm-open-po.shared.js";
 import { readItemNotes } from "../../rm/internal/rm-note.read.shared.js";
-import { lockFinalizedItemPeriods, workOrderPeriodKey } from "../../rm/internal/rm-work-order.shared.js";
+import {
+    assertNotBelowAllocated,
+    findHeldAllocationQuantities,
+    lockFinalizedItemPeriods,
+    workOrderPeriodKey,
+} from "../../rm/internal/rm-work-order.shared.js";
 import { WRITER_GATE } from "../../internal/sign-off/recommendation-gate.shared.js";
-import { assertUnitStage, lockUnits } from "../../internal/sign-off/recommendation-stage.shared.js";
-import type { SignOffUnit } from "../../internal/sign-off/sign-off-content.shared.js";
+import { assertUnitStage, endStaleEmptyConfirmations, lockUnits, unitKeyOf } from "../../internal/sign-off/recommendation-stage.shared.js";
+import { changeRowUnitIdentityOf, type ChangeRowUnitIdentity } from "../../internal/sign-off/recommendation-unit-identity.shared.js";
+import { findLegacyUnitKeys, type SignOffUnit } from "../../internal/sign-off/sign-off-content.shared.js";
 import { computeAnchorNeeds, recommendationOf } from "../discontinue.calc.utils.js";
 import {
     ANCHOR_SELECT,
@@ -72,7 +78,12 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period, maxRow
         loadDiscontinueRecipes(db, anchors.map((anchor) => anchor.item_id)),
         db.rMWorkOrder.findMany({
             where: { source: "DISCONTINUE", month: period.month, year: period.year, item_id: { not: null } },
-            select: { id: true, item_id: true, item_type: true, status: true, quantity: true, version: true, item: { select: { sku: true, name: true, type: true, unit: { select: { name: true } } } } },
+            // R22: `_count` joins in the same statement, so the read stays one WO statement whatever its rows (D09).
+            select: {
+                id: true, item_id: true, item_type: true, status: true, quantity: true, version: true, priority: true,
+                _count: { select: { po_allocations: true } },
+                item: { select: { sku: true, name: true, type: true, unit: { select: { name: true } } } },
+            },
             orderBy: { id: "asc" },
             take: maxRows + 1,
         }),
@@ -127,18 +138,25 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period, maxRow
             breakdown: entry.breakdown,
             work_order: order ? { id: order.id, status: order.status, quantity: order.quantity.toNumber(), version: order.version } : null,
             note: notes.get(itemId) ?? null,
+            // recommendation-approval BR2, R22: no WO = null Priority and no allocation.
+            work_order_priority: order?.priority ?? null,
+            has_allocation: (order?._count.po_allocations ?? 0) > 0,
         };
     });
 };
 
-type MaterialFilter = Pick<QueryDiscontinueMaterialDTO, "search" | "sortBy"> & { order?: "asc" | "desc" };
+type MaterialFilter = Pick<QueryDiscontinueMaterialDTO, "search" | "sortBy" | "priority"> & { order?: "asc" | "desc" };
 
-/** Search by SKU or name, then a stable sort from the whitelist (D05) with the item id as the tie-break. */
+/**
+ * Search by SKU or name, keep the rows whose WO has the `priority` (a row with no WO matches neither value, AC3), then a stable
+ * sort from the whitelist (D05) with the item id as the tie-break.
+ */
 export const filterAndSortMaterials = (rows: MaterialRow[], filter: MaterialFilter): MaterialRow[] => {
     const search = filter.search?.toLowerCase();
-    const matched = search
+    const searched = search
         ? rows.filter((row) => row.name.toLowerCase().includes(search) || row.sku.toLowerCase().includes(search))
         : rows;
+    const matched = filter.priority ? searched.filter((row) => row.work_order_priority === filter.priority) : searched;
     const direction = filter.order === "desc" ? -1 : 1;
     const primary = (a: MaterialRow, b: MaterialRow): number => {
         switch (filter.sortBy) {
@@ -170,7 +188,11 @@ const TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
 export type SaveActor = { id: string; email: string };
 type SkipCode = ResponseDiscontinueWorkOrderSaveDTO["skipped"][number]["code"];
 type LockedOrder = { id: number; item_id: string; item_type: ItemType; status: "DRAFT" | "APPROVED"; version: number; quantity: Prisma.Decimal };
-type LockedState = { orders: Map<string, LockedOrder>; allocated: Set<number>; finalized: Set<string> };
+/**
+ * `held` has an entry for each WO with an allocation row: the sum of (allocated − cancelled) (BR16). `trashed` holds the items
+ * that are in Trash under the item lock: the save leaves them out (PX2, PY2).
+ */
+type LockedState = { orders: Map<string, LockedOrder>; held: Map<number, Prisma.Decimal>; finalized: Set<string>; trashed: Set<string> };
 type SavePlan = {
     creates: Array<{ item_id: string; item_type: ItemType; quantity: Prisma.Decimal }>;
     updates: Array<{ order: LockedOrder; quantity: Prisma.Decimal }>;
@@ -206,23 +228,21 @@ const findReplay = async (
  */
 const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], period: Period): Promise<LockedState> => {
     const itemIds = rows.map((row) => row.item_id).sort();
-    if (itemIds.length > 0) {
-        await tx.$queryRaw(Prisma.sql`SELECT id FROM "items" WHERE id IN (${Prisma.join(itemIds)}) ORDER BY id FOR UPDATE`);
-    }
+    // `deleted_at` comes from the locked row, never from the first read (L354): a Trash that commits while this save waits on
+    // the item lock is seen here (PX2, PY2).
+    const lockedItems = itemIds.length === 0 ? [] : await tx.$queryRaw<Array<{ id: string; deleted_at: Date | null }>>(Prisma.sql`
+        SELECT id, deleted_at FROM "items" WHERE id IN (${Prisma.join(itemIds)}) ORDER BY id FOR UPDATE`);
+    const trashed = new Set(lockedItems.flatMap((item) => (item.deleted_at === null ? [] : [item.id])));
     const finalized = await lockFinalizedItemPeriods(tx, itemIds.map((itemId) => ({ itemId, month: period.month, year: period.year })));
     const orders = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
         SELECT id, item_id, item_type, status, version, quantity FROM "rm_work_orders"
         WHERE source = 'DISCONTINUE' AND item_id IS NOT NULL AND month = ${period.month} AND year = ${period.year}
         ORDER BY id FOR UPDATE`);
-    const allocations = orders.length === 0 ? [] : await tx.pOWorkOrderAllocation.findMany({
-        where: { work_order_id: { in: orders.map((order) => order.id) } },
-        select: { work_order_id: true },
-        distinct: ["work_order_id"],
-    });
     return {
         orders: new Map(orders.map((order) => [order.item_id, order])),
-        allocated: new Set(allocations.map((allocation) => allocation.work_order_id)),
+        held: await findHeldAllocationQuantities(tx, orders.map((order) => order.id)),
         finalized,
+        trashed,
     };
 };
 
@@ -231,15 +251,23 @@ const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], p
  * changed, delete a DRAFT at 0. A row that would change is skipped when its item period is finalized, its Work
  * Order has a PO allocation, or its Work Order is APPROVED. An unchanged row is not reported.
  */
-const planSave = (rows: MaterialRow[], locked: LockedState, period: Period): SavePlan => {
+const planSave = (rows: MaterialRow[], locked: LockedState, period: Period, legacy: boolean): SavePlan => {
     const plan: SavePlan = { creates: [], updates: [], deletes: [], skipped: [] };
     for (const row of rows) {
+        // PX2, PY2: the row of an item in Trash is not in the change set: no create, update, delete, or skipped entry.
+        if (locked.trashed.has(row.item_id)) continue;
         const order = locked.orders.get(row.item_id);
         const target = row.recommendationExact;
         if (order ? order.quantity.equals(target) : target.lte(0)) continue;
+        // A unit of the new flow takes the below-allocated rule (BR16, AC23b) and refuses the Hapus of a WO that has any
+        // allocation row, also a fully cancelled one (AC52). A legacy unit keeps the skip of today.
+        if (!legacy && order && locked.held.has(order.id) && !locked.finalized.has(workOrderPeriodKey(row.item_id, period.month, period.year)) && order.status !== "APPROVED") {
+            if (target.lte(0)) throw new ConflictError("Work Order sudah digunakan Purchase Order", "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS");
+            assertNotBelowAllocated(locked.held, order.id, target);
+        }
         const code: SkipCode | null = locked.finalized.has(workOrderPeriodKey(row.item_id, period.month, period.year))
             ? "ITEM_PERIOD_FINALIZED"
-            : order && locked.allocated.has(order.id)
+            : legacy && order && locked.held.has(order.id)
                 ? "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS"
                 : order?.status === "APPROVED" ? "WORK_ORDER_APPROVED" : null;
         if (code) plan.skipped.push({ item_id: row.item_id, sku: row.sku, code });
@@ -252,7 +280,7 @@ const planSave = (rows: MaterialRow[], locked: LockedState, period: Period): Sav
 };
 
 /** One createMany, one guarded set-based UPDATE, one guarded delete, and the change rows (D08, D12). */
-const applySave = async (tx: Prisma.TransactionClient, plan: SavePlan, period: Period, actorEmail: string): Promise<void> => {
+const applySave = async (tx: Prisma.TransactionClient, plan: SavePlan, period: Period, actorEmail: string, identity: ChangeRowUnitIdentity): Promise<void> => {
     const created = plan.creates.length === 0 ? [] : await tx.rMWorkOrder.createManyAndReturn({
         data: plan.creates.map((create) => ({
             item_id: create.item_id, item_type: create.item_type, month: period.month, year: period.year, quantity: create.quantity,
@@ -279,7 +307,7 @@ const applySave = async (tx: Prisma.TransactionClient, plan: SavePlan, period: P
     }
     const before = new Map(plan.updates.map(({ order }) => [order.id, order]));
     const change = (order: { id: number; item_id: string; item_type: ItemType }) => ({
-        item_id: order.item_id, item_type: order.item_type, month: period.month, year: period.year, work_order_id: order.id, created_by: actorEmail,
+        item_id: order.item_id, item_type: order.item_type, month: period.month, year: period.year, work_order_id: order.id, ...identity, created_by: actorEmail,
     });
     const changes = [
         ...created.filter(hasKey("item_id")).filter(hasKey("item_type")).map((order) => ({ ...change(order), type: "CREATED" as const, before: Prisma.DbNull, after: snapshotOf(order) })),
@@ -314,8 +342,11 @@ export const saveWorkOrders = async (body: RequestDiscontinueWorkOrderSaveDTO, a
             const rows = await loadMaterialRows(tx, period);
             const locked = await lockSaveRows(tx, rows, period);
             await assertUnitStage(tx, units, WRITER_GATE);
-            const plan = planSave(rows, locked, period);
-            await applySave(tx, plan, period, actor.email);
+            const legacy = (await findLegacyUnitKeys(tx, units)).has(unitKeyOf(units[0]!));
+            const plan = planSave(rows, locked, period, legacy);
+            await applySave(tx, plan, period, actor.email, changeRowUnitIdentityOf(units[0]!));
+            // BR14b: a WO above 0 ends the empty confirmation of the unit (the stage then reads DRAFT).
+            if (plan.creates.length + plan.updates.length > 0) await endStaleEmptyConfirmations(tx, units, actor.email);
             const result = { created: plan.creates.length, updated: plan.updates.length, deleted: plan.deletes.length, skipped: plan.skipped, replayed: false };
             await tx.discontinueWorkOrderBatch.create({
                 data: { ...period, idempotency_scope: scope, idempotency_key: key, request_hash: requestHash, result, created_by: actor.email },
@@ -346,8 +377,8 @@ const REPORT_COLUMNS: Record<ReportColumn, { label: string; cell: (row: Material
     recommendation: { label: "Rekomendasi", cell: (row) => row.recommendation },
     work_order_status: { label: "Status Work Order", cell: (row) => row.work_order?.status ?? null },
     work_order_quantity: { label: "Kuantitas Work Order", cell: (row) => row.work_order?.quantity ?? null },
-    // recommendation-approval BR2: the list read has no Priority value before T29, so the cell stays empty.
-    work_order_priority: { label: "Priority", cell: () => null },
+    // recommendation-approval BR2: the Priority of the WO of the row; the cell stays empty for a row with no WO (P2-R8-F2).
+    work_order_priority: { label: "Priority", cell: (row) => row.work_order_priority ?? null },
     note: { label: "Catatan", cell: (row) => row.note?.text ?? null },
 };
 

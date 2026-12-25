@@ -87,7 +87,7 @@ describe("list", () => {
 
     expect(result.total).toBe(1);
     expect(result.items[0]).toMatchObject({ approved_quantity: 0, recommendation_quantity: 110 });
-    expect(result.items[0]!.work_orders).toEqual([{ id: draft.id, version: 1, month: 6, year: 2031, status: "DRAFT", quantity: 40 }]);
+    expect(result.items[0]!.work_orders).toEqual([{ id: draft.id, version: 1, month: 6, year: 2031, status: "DRAFT", quantity: 40, work_order_priority: "NON_PRIORITY", has_allocation: false }]);
   });
 
   test("a DRAFT Work Order does not lower the recommendation, but it is listed with its id and version", async () => {
@@ -98,7 +98,7 @@ describe("list", () => {
 
     expect(row.approved_quantity).toBe(0);
     expect(row.recommendation_quantity).toBe(110);
-    expect(row.work_orders).toEqual([{ id: draft.id, version: 1, month: 6, year: 2031, status: "DRAFT", quantity: 40 }]);
+    expect(row.work_orders).toEqual([{ id: draft.id, version: 1, month: 6, year: 2031, status: "DRAFT", quantity: 40, work_order_priority: "NON_PRIORITY", has_allocation: false }]);
   });
 
   test("BR9: gross need sums the horizon months over members with BOM and size conversion; safety is the launch-month value, not summed", async () => {

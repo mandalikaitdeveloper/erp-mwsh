@@ -774,18 +774,44 @@ const PURCHASE_ORDER_COLUMNS = `
     supplier.is_fragrance AS supplier_is_fragrance
 `;
 
+const SUPPLIER_FIRST_ATTEMPTS = 3;
+
+/**
+ * Locks a PO row with the supplier row first (recommendation-approval flow.md → Lock order, item 4; T32, N16, SB1). The supplier
+ * row is `FOR UPDATE` in its own statement, then the PO row is `FOR UPDATE`; one `FOR UPDATE OF po, supplier` statement would
+ * lock the PO row first and deadlock with the revise, which holds the supplier row (3) before it asks for the PO row (4). `where`
+ * names the PO through the alias `po`, `select` lists the columns through the aliases `po` and `supplier` (a constant, never request
+ * input). The supplier of a draft can change under the PO row lock, so the PO statement names the locked supplier in its own
+ * condition: when the supplier changed while the statement waited for the PO row, it returns no row and the pair is taken
+ * again (C3-R1-F8: no marker column, so the result type is the row type and needs no cast). Returns the row as the select
+ * reads it, or undefined when no PO matches.
+ */
+export async function lockPurchaseOrderSupplierFirst<Row extends object>(
+    tx: Prisma.TransactionClient,
+    where: Prisma.Sql,
+    select: Prisma.Sql,
+): Promise<Row | undefined> {
+    for (let attempt = 0; attempt < SUPPLIER_FIRST_ATTEMPTS; attempt += 1) {
+        const [head] = await tx.$queryRaw<Array<{ supplier_id: number }>>(Prisma.sql`SELECT po.supplier_id FROM "purchase_orders" po WHERE ${where}`);
+        if (!head) return undefined;
+        await tx.$queryRaw(Prisma.sql`SELECT id FROM "suppliers" WHERE id = ${head.supplier_id} FOR UPDATE`);
+        const [locked] = await tx.$queryRaw<Row[]>(Prisma.sql`
+            SELECT ${select}
+            FROM "purchase_orders" po
+            JOIN "suppliers" supplier ON supplier.id = po.supplier_id
+            WHERE (${where}) AND po.supplier_id = ${head.supplier_id}
+            FOR UPDATE OF po
+        `);
+        if (locked) return locked;
+    }
+    throw new ConflictError("Supplier PO berubah saat dikunci. Coba lagi.");
+}
+
 export async function lockPurchaseOrder(
     tx: Prisma.TransactionClient,
     slug: string,
 ): Promise<LockedPurchaseOrderRow> {
-    const rows = await tx.$queryRaw<LockedPurchaseOrderRow[]>(Prisma.sql`
-        SELECT ${Prisma.raw(PURCHASE_ORDER_COLUMNS)}
-        FROM "purchase_orders" po
-        JOIN "suppliers" supplier ON supplier.id = po.supplier_id
-        WHERE po.slug = ${slug}
-        FOR UPDATE OF po, supplier
-    `);
-    const row = rows[0];
+    const row = await lockPurchaseOrderSupplierFirst<LockedPurchaseOrderRow>(tx, Prisma.sql`po.slug = ${slug}`, Prisma.raw(PURCHASE_ORDER_COLUMNS));
     if (!row) throw new NotFoundError("Purchase Order tidak ditemukan");
     return row;
 }

@@ -38,7 +38,19 @@ const searchFilter = (search: string | undefined): Prisma.Sql =>
         ? Prisma.sql`AND (position(lower(${search}) in lower(i.name)) > 0 OR position(lower(${search}) in lower(i.sku)) > 0)`
         : Prisma.empty;
 
-const roundQuantity = (value: Prisma.Decimal.Value): number => Math.round(Number(value));
+/**
+ * recommendation-approval (BR2, P2-R4-F2): a row matches when its Prodev WO of the chosen month and year has the Priority. An
+ * item with no WO in that period matches neither value. The query schema makes `month` and `year` come with `priority`.
+ */
+const priorityFilter = (projectionId: string, query: QueryProdevRecommendationDTO): Prisma.Sql =>
+    query.priority && query.month !== undefined && query.year !== undefined
+        ? Prisma.sql`AND EXISTS (
+            SELECT 1 FROM "rm_work_orders" w
+            WHERE w.prodev_projection_id = ${projectionId} AND w.item_id = i.id AND w.month = ${query.month} AND w.year = ${query.year}
+              AND w.priority = ${query.priority}::"RMWorkOrderPriority")`
+        : Prisma.empty;
+
+const roundQuantity =(value: Prisma.Decimal.Value): number => Math.round(Number(value));
 
 const groupBy = <Row, Key extends string>(rows: Row[], keyOf: (row: Row) => Key): Map<Key, Row[]> => {
     const groups = new Map<Key, Row[]>();
@@ -67,7 +79,7 @@ export const list = async (
     if (!projection) throw projectionNotFound();
     const page = Number(query.page ?? 1);
     const { skip, take } = GetPagination(page, Number(query.take ?? 20));
-    const filter = searchFilter(query.search);
+    const filter = Prisma.sql`${searchFilter(query.search)} ${priorityFilter(projectionId, query)}`;
     const [pageRows, totals] = await Promise.all([
         prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
             SELECT i.id FROM "items" i
@@ -106,7 +118,11 @@ export const list = async (
             // Item rows only (BR1, BR11): an old `rm_id` Prodev Work Order is never shown.
             where: { prodev_projection_id: projectionId, item_id: { in: itemIds } },
             orderBy: [{ year: "asc" }, { month: "asc" }, { id: "asc" }],
-            select: { id: true, item_id: true, version: true, month: true, year: true, status: true, quantity: true },
+            // R22: `_count` joins in the same statement, so the list runs one WO read whatever its rows (D09).
+            select: {
+                id: true, item_id: true, version: true, month: true, year: true, status: true, quantity: true, priority: true,
+                _count: { select: { po_allocations: true } },
+            },
         }),
     ]);
     const workOrders = workOrderRows.filter(hasKey("item_id"));
@@ -185,6 +201,8 @@ export const list = async (
                 year: order.year,
                 status: order.status,
                 quantity: order.quantity.toNumber(),
+                work_order_priority: order.priority,
+                has_allocation: order._count.po_allocations > 0,
             })),
         }];
     });
