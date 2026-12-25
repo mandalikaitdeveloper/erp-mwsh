@@ -124,8 +124,9 @@ export interface RecommendationCommandOptions {
 export const RECOMMENDATION_POST_REPLAY_CODES: Record<RecommendationCommandKind, readonly string[]> = {
     submit: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_EMPTY", "RECOMMENDATION_SUPPLIER_MISSING", "RECOMMENDATION_SUPPLIER_CHANGED"],
     revise: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_HAS_OPEN_PO"],
-    reject: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE"],
-    "confirm-empty": ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_NOT_EMPTY"],
+    // T31: the batch bound is checked under the unit locks, after the replay check, so a resend can still answer it (R2-R1-F3).
+    reject: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_BATCH_TOO_LARGE"],
+    "confirm-empty": ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_NOT_EMPTY", "RECOMMENDATION_BATCH_TOO_LARGE"],
     approve: [
         "RECOMMENDATION_BATCH_TOO_LARGE", "RECOMMENDATION_GROUPING_REQUIRED", "RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE",
         "RM_PERIOD_FINALIZED", "RECOMMENDATION_SUPPLIER_MISSING", "RECOMMENDATION_SUPPLIER_CHANGED", "RECOMMENDATION_RATE_MISSING",
@@ -156,6 +157,43 @@ const commandIdentity = (scope: string, units: readonly RecommendationCommandUni
     JSON.stringify([scope, units.map(({ unit, lifecycle_id }) => [recommendationUnitKey(unit), lifecycle_id])]);
 
 /**
+ * Once a request has left, a read of the same units can show a new `lifecycle_id` (the save may have made it), and the
+ * resend must still carry the first body and key (FS12, R1-R1-F1, R2-R1-F1). So the lifecycle ids of the units that the
+ * attempt holds stay those of the attempt. Another unit, a request that waits offline and has not left, and any change of
+ * the session part (the actor or the act-as session, read live) still change the identity and stop the send.
+ */
+const heldCommandIdentity = (
+    scope: string,
+    held: { identity: string; left?: boolean; phase: string; replay: boolean } | undefined,
+    units: readonly RecommendationCommandUnit[],
+): string => {
+    const current = commandIdentity(scope, units);
+    // A first send that waits offline has not left: it keeps the strict identity. A resend (`replay`) already left once.
+    if (held === undefined || (held.phase === "sending" && held.left !== true && !held.replay)) return current;
+    const heldParts: unknown = JSON.parse(held.identity);
+    const currentParts: unknown = JSON.parse(current);
+    if (!Array.isArray(heldParts) || !Array.isArray(currentParts)) return current;
+    const heldUnits: unknown = heldParts[1];
+    const currentUnits: unknown = currentParts[1];
+    if (!Array.isArray(heldUnits) || !Array.isArray(currentUnits) || heldUnits.length !== currentUnits.length) return current;
+    const sameUnits = heldUnits.every((entry, index) => Array.isArray(entry) && Array.isArray(currentUnits[index]) && entry[0] === currentUnits[index][0]);
+    return sameUnits ? JSON.stringify([scope, heldUnits]) : current;
+};
+
+/** The unit refs that a command names: a held attempt of another unit is told apart from the unit on screen (R1-R1-F3). */
+export function recommendationCommandUnits(command: RecommendationCommand): RecommendationUnitRefDTO[] {
+    switch (command.kind) {
+        case "submit":
+        case "revise":
+            return [command.body.unit];
+        case "reject":
+        case "confirm-empty":
+        case "approve":
+            return command.body.units.map((entry) => entry.unit);
+    }
+}
+
+/**
  * The answer check reads only the session part (S1-R1-F4): after the send, a parallel read can show the new lifecycle id
  * that the committed action made. The units and lifecycle ids are checked before the send.
  */
@@ -182,7 +220,10 @@ export function useActionRecommendationCommand<TResponse>(kind: RecommendationCo
     }, [kind, queryClient]);
     return useCommandOutcome<RecommendationCommand, TResponse, string, RecommendationCommandTarget>({
         execute,
-        readIdentity: () => commandIdentity(authScopeFromStore(store), options.units),
+        readIdentity: () => {
+            const held = options.slot.get();
+            return heldCommandIdentity(authScopeFromStore(store), held && ownsAttempt(held) ? held : undefined, options.units);
+        },
         sessionOf: commandSession,
         ownerGuard: true,
         slot: options.slot,

@@ -1,18 +1,28 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { QueryKey } from "@tanstack/react-query";
-import type { QueryRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { useAtomValue } from "jotai";
+import { recommendationUnitKey, type QueryRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ApproverBoxes, MakerBox } from "@/components/signature/signature-panel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { Skeleton } from "@/components/ui/skeleton";
+import { isActAsAtom } from "@/features/auth/auth.store";
 import { usePermissions } from "@/features/auth/use.permissions";
+import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { PERMISSIONS } from "@/shared/permissions";
 import { recommendationKeys } from "../recommendation.queries";
-import { useRecommendationCommandSlot, useRecommendationUnit, type RecommendationCommandSlot } from "../use.recommendation";
+import { recommendationCommandUnits, useRecommendationCommandSlot, useRecommendationUnit, type RecommendationCommandSlot } from "../use.recommendation";
 import { RecommendationBlockerStrip } from "./recommendation-blocker-strip";
-import { recommendationPanelButtons, type NewFlowUnitView, type RecommendationPanelAction, type RecommendationPanelButton } from "./recommendation-unit-actions";
+import {
+    OTHER_UNIT_ATTEMPT_REASON,
+    recommendationPanelButtons,
+    type NewFlowUnitView,
+    type RecommendationPanelAction,
+    type RecommendationPanelButton,
+} from "./recommendation-unit-actions";
 import { RecommendationStagePill } from "./recommendation-stage-pill";
+import { UNCERTAIN_TITLE } from "./recommendation-result";
 import { RecommendationUnitTabs } from "./recommendation-unit-tabs";
 import { TotalPurchaseLink } from "./total-purchase-link";
 
@@ -20,6 +30,7 @@ import { TotalPurchaseLink } from "./total-purchase-link";
 export interface RecommendationPanelDialogContext {
     /** The dialog that the user opened, or null while every dialog is closed. */
     action: RecommendationPanelAction | null;
+    /** The unit read of the moment the dialog opened: a later read never changes or removes an open dialog (R1-R1-F2). */
     view: NewFlowUnitView;
     /** The attempt slot of the signed hooks (T18). It belongs to the host, never to a dialog (L547). */
     slot: RecommendationCommandSlot;
@@ -40,6 +51,12 @@ export interface RecommendationUnitPanelProps {
     renderLegacy: (legacyFinished: boolean) => ReactNode;
     /** The dialogs of the signed actions. The host stays mounted, so they stay mounted with it. */
     renderDialog?: (context: RecommendationPanelDialogContext) => ReactNode;
+}
+
+/** The dialog the user opened with the unit read of that moment. The panel keeps the last one for "Buka Dialog". */
+interface OpenedDialog {
+    action: RecommendationPanelAction;
+    view: NewFlowUnitView;
 }
 
 function PanelSkeleton() {
@@ -76,29 +93,69 @@ const ATTEMPT_NOTICE_KINDS: readonly RecommendationPanelAction[] = ["submit", "r
 
 const ATTEMPT_TITLES = {
     sending: "Permintaan sedang dikirim",
-    uncertain: "Hasil belum pasti",
+    uncertain: UNCERTAIN_TITLE,
     failed: "Permintaan ditolak server",
 } as const;
 
 /**
  * A request whose dialog is gone leaves its outcome on the panel (FQ08, L547): the slot of the panel still holds the
- * attempt, and "Buka Dialog" opens the dialog of its action again over that attempt.
+ * attempt, and "Buka Dialog" opens the dialog of its action again over that attempt. The slot outlives a change of
+ * period, so a request of another unit is named here with its month and holds the actions until it has an answer (R1-R1-F3).
  */
-function AttemptNotice({ slot, onOpen }: { slot: RecommendationCommandSlot; onOpen: (action: RecommendationPanelAction) => void }) {
+function AttemptNotice({ slot, unit, onOpen }: { slot: RecommendationCommandSlot; unit: NewFlowUnitView["unit"]; onOpen: (action: RecommendationPanelAction) => void }) {
     const attempt = slot.attempt;
     if (!attempt || !ATTEMPT_NOTICE_KINDS.includes(attempt.target.kind)) return null;
+    const units = recommendationCommandUnits(attempt.payload);
+    if (!units.some((candidate) => recommendationUnitKey(candidate) === recommendationUnitKey(unit))) {
+        const origin = units[0];
+        return (
+            <MutationOutcomeNotice
+                title={OTHER_UNIT_ATTEMPT_REASON}
+                description={origin ? `Kembali ke ${formatSignOffPeriod(origin.month, origin.year)} untuk memeriksa hasilnya.` : undefined}
+            />
+        );
+    }
     return <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => onOpen(attempt.target.kind)} />;
 }
 
-function NewFlowPanel({ view, unit, onReload, onRefetch, renderDialog }: { view: NewFlowUnitView; unit: QueryRecommendationUnitDTO; onReload: () => void; onRefetch: () => Promise<{ isError: boolean }>; renderDialog?: RecommendationUnitPanelProps["renderDialog"] }) {
+interface NewFlowPanelProps {
+    view: NewFlowUnitView;
+    unit: QueryRecommendationUnitDTO;
+    slot: RecommendationCommandSlot;
+    lastOpened: { current: OpenedDialog | null };
+    /** The last read failed after an earlier answer: the numbers are old and the actions wait (FD05, FU04). */
+    readStale: boolean;
+    onReload: () => void;
+    onRefetch: () => Promise<{ isError: boolean }>;
+    renderDialog?: RecommendationUnitPanelProps["renderDialog"];
+}
+
+function NewFlowPanel({ view, unit, slot, lastOpened, readStale, onReload, onRefetch, renderDialog }: NewFlowPanelProps) {
     const { has } = usePermissions();
-    const slot = useRecommendationCommandSlot();
-    const [action, setAction] = useState<RecommendationPanelAction | null>(null);
+    const actAs = useAtomValue(isActAsAtom);
+    const [opened, setOpened] = useState<OpenedDialog | null>(null);
     const [savedStale, setSavedStale] = useState(false);
     const retryRefresh = () => void onRefetch().then((result) => setSavedStale(result.isError));
-    const buttons = recommendationPanelButtons(view, { canSubmit: has(PERMISSIONS.forecastRm.submit), canApprove: has(PERMISSIONS.forecastRm.approve) });
+    const attempt = slot.attempt;
+    const otherUnitAttempt = Boolean(attempt)
+        && !recommendationCommandUnits(attempt!.payload).some((candidate) => recommendationUnitKey(candidate) === recommendationUnitKey(view.unit));
+    const buttons = recommendationPanelButtons(view, {
+        canSubmit: has(PERMISSIONS.forecastRm.submit),
+        canApprove: has(PERMISSIONS.forecastRm.approve),
+        actAs, readStale, otherUnitAttempt,
+    });
     const maker = view.maker;
     const approver = view.approver;
+    // A new open takes the latest read; "Buka Dialog" restores the read of the first open, so the held attempt keeps its identity.
+    const openAction = (action: RecommendationPanelAction) => {
+        const next = { action, view };
+        lastOpened.current = next;
+        setOpened(next);
+    };
+    const reopen = (action: RecommendationPanelAction) => {
+        const last = lastOpened.current;
+        setOpened(last && last.action === action ? last : { action, view });
+    };
 
     return (
         <section aria-label="Rekomendasi unit" className="flex flex-col gap-3">
@@ -106,15 +163,19 @@ function NewFlowPanel({ view, unit, onReload, onRefetch, renderDialog }: { view:
                 <h3 className="text-sm font-semibold text-foreground">{view.label}</h3>
                 <RecommendationStagePill stage={view.stage} />
             </div>
-            {savedStale && action === null && (
+            {readStale && !savedStale && (
+                <MutationOutcomeNotice title="Data terbaru gagal dimuat" description="Angka dan tombol di bawah memakai data lama." actionLabel="Coba Lagi" onAction={onReload} />
+            )}
+            {savedStale && opened === null && (
                 <MutationOutcomeNotice title="Tersimpan, tetapi data gagal dimuat ulang" actionLabel="Coba Lagi" onAction={retryRefresh} />
             )}
-            {action === null && <AttemptNotice slot={slot} onOpen={setAction} />}
+            {opened === null && <AttemptNotice slot={slot} unit={view.unit} onOpen={reopen} />}
             <RecommendationBlockerStrip blockers={view.blockers} rejectNote={view.reject_note} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                 <span className="font-medium text-foreground">{view.totals.work_order_count} WO</span>
                 <span>Priority {view.totals.priority_count}</span>
                 <span>Non-Priority {view.totals.non_priority_count}</span>
+                {readStale && <span className="text-xs">(data lama)</span>}
                 <TotalPurchaseLink unit={view.unit} />
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -132,12 +193,12 @@ function NewFlowPanel({ view, unit, onReload, onRefetch, renderDialog }: { view:
             {approver?.is_empty_confirmation ? <p className="text-xs font-medium text-muted-foreground">Kosong dikonfirmasi</p> : null}
             {buttons.length > 0 ? (
                 <div className="flex flex-wrap items-start gap-2">
-                    {buttons.map((button) => <PanelButton key={button.action} button={button} onOpen={setAction} />)}
+                    {buttons.map((button) => <PanelButton key={button.action} button={button} onOpen={openAction} />)}
                 </div>
             ) : null}
             <RecommendationUnitTabs unit={unit} />
             {renderDialog?.({
-                action, view, slot, onClose: () => setAction(null), onReload,
+                action: opened?.action ?? null, view: opened?.view ?? view, slot, onClose: () => setOpened(null), onReload,
                 refreshQueryKeys: [recommendationKeys.unit(unit)],
                 onRefreshResult: (fresh) => setSavedStale(!fresh),
                 savedStale, onRetryRefresh: retryRefresh,
@@ -149,12 +210,16 @@ function NewFlowPanel({ view, unit, onReload, onRefetch, renderDialog }: { view:
 /**
  * The unit panel host of the three Recommendation screens (ui.md → Unit panel). It reads the unit and picks the flow: a
  * legacy unit renders the old panel of its screen (BR20), a unit of the new flow renders the stage, the strip, the totals,
- * the three boxes, the buttons, and the two tabs. The host stays mounted while the dialogs open and close, so it owns the
- * attempt slot of the signed hooks (T18).
+ * the three boxes, the buttons, and the two tabs. The host stays mounted while the dialogs open and close and while the
+ * period changes, so it owns the attempt slot of the signed hooks (T18).
  */
 export function RecommendationUnitPanel({ unit, renderLegacy, renderDialog }: RecommendationUnitPanelProps) {
     const query = useRecommendationUnit(unit);
+    const slot = useRecommendationCommandSlot();
+    const lastOpened = useRef<OpenedDialog | null>(null);
     const view = query.data;
+    // A failed read after an answer keeps the old data: the screen says so and holds the actions (FD05).
+    const readStale = query.isError && view !== undefined;
 
     if (query.isError && !view) {
         return (
@@ -176,5 +241,10 @@ export function RecommendationUnitPanel({ unit, renderLegacy, renderDialog }: Re
             </>
         );
     }
-    return <NewFlowPanel view={view} unit={unit} onReload={() => void query.refetch()} onRefetch={() => query.refetch()} renderDialog={renderDialog} />;
+    return (
+        <NewFlowPanel
+            view={view} unit={unit} slot={slot} lastOpened={lastOpened} readStale={readStale}
+            onReload={() => void query.refetch()} onRefetch={() => query.refetch()} renderDialog={renderDialog}
+        />
+    );
 }

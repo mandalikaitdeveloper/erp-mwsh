@@ -27,6 +27,12 @@ export const approvedUnitRead = (unit: RecommendationUnitDTO = RM_UNIT): NewFlow
     stage: "APPROVED", maker: person("Rina PPIC", MAKER_IMAGE), approver: { ...person("Budi Manager", APPROVER_IMAGE), is_empty_confirmation: false },
 }, unit));
 
+/** A WAITING_APPROVAL unit whose content changed after the maker signed: the read carries the blocker `SIGN_OFF_STALE` (BR7). */
+export const staleUnitRead = (unit: RecommendationUnitDTO = RM_UNIT): NewFlowUnitRead => narrow(newFlowUnit({
+    stage: "WAITING_APPROVAL", maker: person("Rina PPIC", MAKER_IMAGE),
+    blockers: [{ cause: "SIGN_OFF_STALE", owners: ["PPIC"], action: "REJECT_THEN_RESUBMIT" }],
+}, unit));
+
 /** A CONFIRMED_EMPTY unit: no WO of quantity above 0, the empty confirmation is the level-2 box. */
 export const confirmedEmptyUnitRead = (unit: RecommendationUnitDTO = RM_UNIT): NewFlowUnitRead => narrow(newFlowUnit({
     stage: "CONFIRMED_EMPTY", empty: true, totals: { work_order_count: 0, priority_count: 0, non_priority_count: 0 },

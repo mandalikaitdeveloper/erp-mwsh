@@ -4,7 +4,9 @@ import type {
     ResponseRecommendationUnitsRowDTO,
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { APPROVAL_STAGE_LABELS } from "@/components/signature/unit-stage";
+import { signedActionLimitReason } from "../recommendation-batch";
 import { BLOCKER_CAUSE_TEXT } from "./blocker-text";
+import { ACT_AS_REASON } from "./recommendation-unit-actions";
 import type { ApproveEmptyRow, ApproveMonth, ApproveReadyRow } from "./recommendation-approve-dialog";
 import type { ApproveNotReadyRow } from "./recommendation-approve-preview";
 
@@ -59,22 +61,39 @@ function confirmEmptyState(selected: readonly SheetRow[]): SheetBulkState {
  * The enabled condition and the reason of each bulk button (ui.md table "Enabled when"). The reason of Konfirmasi Kosong
  * follows the qualifying rows, not the selection. "Setujui Semua yang Siap" reads `counts.ready` and never the selection.
  */
-export function sheetBulkStates({ selected, counts }: { selected: readonly SheetRow[]; counts: SheetCounts | null }): Record<"approve" | "reject" | "confirmEmpty" | "approveAll", SheetBulkState> {
+export function sheetBulkStates({ selected, counts, actAs = false }: { selected: readonly SheetRow[]; counts: SheetCounts | null; actAs?: boolean }): Record<"approve" | "reject" | "confirmEmpty" | "approveAll", SheetBulkState> {
     const readyCount = selected.filter((row) => row.ready).length;
-    const rejectCount = selected.filter(isWaitingApproval).length;
+    const waiting = selected.filter(isWaitingApproval);
+    const rejectCount = waiting.length;
     const ready = counts?.ready ?? 0;
-    return {
+    // Tolak holds above the limits of the contract before a request leaves (R3-R1-F3, S15, S22).
+    const rejectLimit = signedActionLimitReason(waiting);
+    const confirmEmpty = confirmEmptyState(selected);
+    const confirmEmptyLimit = confirmEmpty.enabled ? signedActionLimitReason(selected.filter(isConfirmableEmpty)) : null;
+    const states = {
         approve: readyCount > 0
             ? { enabled: true, count: readyCount, reason: null }
             : { enabled: false, count: 0, reason: selected.length === 0 ? PICK_FIRST : "Pilih unit yang siap disetujui" },
         reject: rejectCount > 0
-            ? { enabled: true, count: rejectCount, reason: null }
+            ? { enabled: rejectLimit === null, count: rejectCount, reason: rejectLimit }
             : { enabled: false, count: 0, reason: selected.length === 0 ? PICK_FIRST : "Pilih unit yang menunggu approval" },
-        confirmEmpty: confirmEmptyState(selected),
-        approveAll: ready > 0
-            ? { enabled: true, count: ready, reason: null }
-            : { enabled: false, count: 0, reason: "Tidak ada unit siap" },
-    };
+        confirmEmpty: confirmEmptyLimit === null ? confirmEmpty : { ...confirmEmpty, enabled: false, reason: confirmEmptyLimit },
+        // The counts of the months on screen are not read yet (a new month, or a failed read): the action waits (R3-R1-F4).
+        approveAll: counts === null
+            ? { enabled: false, count: 0, reason: "Memuat jumlah unit" }
+            : ready > 0
+                ? { enabled: true, count: ready, reason: null }
+                : { enabled: false, count: 0, reason: "Tidak ada unit siap" },
+    } satisfies Record<"approve" | "reject" | "confirmEmpty" | "approveAll", SheetBulkState>;
+    // An act-as session denies the four signed actions for every role; the list stays readable (R3-R1-F1, BR19).
+    return actAs
+        ? {
+            approve: { ...states.approve, enabled: false, reason: ACT_AS_REASON },
+            reject: { ...states.reject, enabled: false, reason: ACT_AS_REASON },
+            confirmEmpty: { ...states.confirmEmpty, enabled: false, reason: ACT_AS_REASON },
+            approveAll: { ...states.approveAll, enabled: false, reason: ACT_AS_REASON },
+        }
+        : states;
 }
 
 /** The cause that names a row that the approve would not send: its first blocker, or its stage when the server sent none. */
@@ -117,5 +136,8 @@ export function sheetMonthOptions(read: ApproveMonth): ApproveMonth[] {
     return Array.from({ length: 12 }, (_, index) => {
         const zeroBased = read.month - 1 + index;
         return { month: (zeroBased % 12) + 1, year: read.year + Math.floor(zeroBased / 12) };
-    });
+        // The contract accepts the years 2000 to 2100 only: a later month would be refused (FF05, R3-R1-F9).
+    }).filter(({ year }) => year <= RECOMMENDATION_MAX_YEAR);
 }
+
+const RECOMMENDATION_MAX_YEAR = 2100;

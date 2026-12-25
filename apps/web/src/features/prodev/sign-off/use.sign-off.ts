@@ -52,7 +52,7 @@ export function useActionProdevRecommendationPrint(id: string) {
                     readSource(),
                 ]);
                 // A search or a longer list than the page: the table holds part of the unit (F2).
-                return renderProdevRecommendationPrintHtml(recommendation.items, period, source, Boolean(params.search) || recommendation.total > recommendation.items.length);
+                return renderProdevRecommendationPrintHtml(recommendation.items, period, source, Boolean(params.search) || params.priority !== undefined || recommendation.total > recommendation.items.length);
             });
         } catch (error) {
             setError({ message: toastMessage(error, "Gagal membuat laporan") });

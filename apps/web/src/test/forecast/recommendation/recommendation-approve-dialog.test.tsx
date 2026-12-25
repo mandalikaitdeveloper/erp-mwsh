@@ -48,7 +48,7 @@ import { RecommendationUnitPanel, type RecommendationPanelDialogContext } from "
 import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
 import { PO_READ_KEY } from "@/features/forecast/recommendation/components/po-read-key";
 import { FINGERPRINT, LIFECYCLE_ID, MAKER_ID } from "./fixtures";
-import { newFlowUnit, RM_UNIT, withMaker } from "./unit-panel.fixtures";
+import { newFlowUnit, RM_UNIT, withApprover, withMaker } from "./unit-panel.fixtures";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PREVIEW_PATH = "/purchase/po/recommendation-approval/preview";
@@ -333,9 +333,15 @@ describe("Setujui dialog: the month filter and Perbarui Pratinjau", () => {
     });
 
     test("Setujui (n) never reads units: only the preview and the approve are sent", async () => {
+        approves = () => approveAnswer({ approved_count: 3, draft_po_count: 2 }, []);
         renderDialog({ scope: "selection", ready: TWO_MONTHS });
-        await previewLoaded();
-        expect(api.apiFetch.mock.calls.every(([path]) => path === PREVIEW_PATH)).toBe(true);
+        const open = await previewLoaded();
+        // T61 r1 (R2-R1-F15): the test now sends the approve, so "only the preview and the approve" holds for the whole run.
+        click(/^Setujui \(3\)$/, open);
+        await waitFor(() => expect(notification()).toBe("3 unit disetujui, 2 Draft PO dibuat"));
+
+        expect(callsTo(APPROVE_PATH)).toHaveLength(1);
+        expect(api.apiFetch.mock.calls.every(([path]) => path === PREVIEW_PATH || path === APPROVE_PATH)).toBe(true);
     });
 
     test("Setujui Semua yang Siap: a month change asks the host to read the ready units of the chosen months and waits for Perbarui Pratinjau", async () => {
@@ -543,6 +549,57 @@ describe("Setujui dialog: the send and the messages (AC16, AC58, AC60, AC63, R37
     });
 });
 
+// T61 r1 (R2-R1-F15): the 422 and the hand-off through the production host, with the rows that the title names.
+describe("Setujui from the unit panel: 422 on supplier and the hand-off (AC5, R37, FQ08)", () => {
+    const SUPPLIER_ROW = { item_id: ITEM_ID, sku: "RM-005", name: "Bibit Melati", cause: "NO_PREFERRED_SUPPLIER" } as const;
+
+    test("422 supplier: the dialog closes, and the strip of the panel lists the SKU and the cause after the unit read", async () => {
+        approves = () => {
+            unitResponse = newFlowUnit({
+                stage: "WAITING_APPROVAL", ...withMaker("Rina PPIC"),
+                blockers: [{ cause: "SUPPLIER_MISSING", owners: ["PURCHASE"], action: "SET_PREFERRED_SUPPLIER", rows: [SUPPLIER_ROW] }],
+            });
+            throw rejection(422, "RECOMMENDATION_SUPPLIER_MISSING", { details: { rows: [SUPPLIER_ROW] } });
+        };
+        providers(<RecommendationUnitPanel unit={RM_UNIT} renderLegacy={() => <p>panel lama</p>} renderDialog={(context: RecommendationPanelDialogContext) => <RecommendationSignedDialogs {...context} />} />);
+        await screen.findByRole("region", { name: "Rekomendasi unit" });
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        const open = await dialog();
+        await within(open).findByText(/Draft PO dibuat otomatis/);
+        click(/^Setujui \(1\)$/, open);
+
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(await screen.findByText("RM-005 (Bibit Melati) — Supplier belum tersedia")).toBeTruthy();
+    });
+
+    test.each([
+        ["Konfirmasi Kosong", "/forecast/recommendation/confirm-empty", { stage: "DRAFT", empty: true, totals: { work_order_count: 0, priority_count: 0, non_priority_count: 0 } }, "forecast:rm:approve"],
+        ["Mulai Revisi", "/forecast/recommendation/revise", { stage: "APPROVED", ...withMaker("Rina PPIC") }, "forecast:rm:submit"],
+    ] as const)("%s: a commit whose refresh fails shows the saved-but-stale notice on the page that stays", async (label, path, unit, key) => {
+        permission.keys = new Set(["forecast:rm:read", key]);
+        unitResponse = newFlowUnit({ ...unit, ...(label === "Mulai Revisi" ? withApprover() : {}) });
+        const base = api.apiFetch.getMockImplementation()!;
+        let unitReadFails = false;
+        api.apiFetch.mockImplementation(async (called: string, options?: { json?: Body }) => {
+            if (called === path) {
+                unitReadFails = true;
+                return label === "Mulai Revisi"
+                    ? { unit: RM_UNIT, stage: "REVISION_REQUIRED", ended_sign_off_ids: [MAKER_ID], reset_work_order_count: 0, replayed: false }
+                    : { results: [{ unit: RM_UNIT, label: "FFO Januari 2027", result: "CONFIRMED_EMPTY", cause: null }], confirmed_empty_count: 1, skipped_count: 0, replayed: false };
+            }
+            if (called === UNIT_PATH && unitReadFails) throw rejection(500, "INTERNAL_ERROR");
+            return base(called, options);
+        });
+        providers(<RecommendationUnitPanel unit={RM_UNIT} renderLegacy={() => <p>panel lama</p>} renderDialog={(context: RecommendationPanelDialogContext) => <RecommendationSignedDialogs {...context} />} />);
+        await screen.findByRole("region", { name: "Rekomendasi unit" });
+        fireEvent.click(screen.getByRole("button", { name: label }));
+        click(label, await dialog());
+
+        expect(await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+});
+
 // ═══ FQ08 ═══════════════════════════════════════════════════════════════════
 
 describe("Setujui dialog: the uncertain outcome (FQ08, DS-M07, FS12)", () => {
@@ -556,7 +613,7 @@ describe("Setujui dialog: the uncertain outcome (FQ08, DS-M07, FS12)", () => {
         renderDialog({ ready: rows });
         const open = await previewLoaded();
         click(/^Setujui \(3\)$/, open);
-        await within(open).findByText("Hasil belum pasti");
+        await within(open).findByText("Status penyimpanan belum pasti");
         click("Kirim Ulang", open);
         expect(await within(open).findByText(/Permintaan ini sudah tersimpan sebelumnya/)).toBeTruthy();
         expect(within(open).getByText("Disetujui", { selector: "dt" }).nextElementSibling?.textContent).toBe("2");
@@ -649,15 +706,133 @@ describe("Setujui from the unit panel (AC7, AC8)", () => {
         expect(await screen.findByText("Permintaan sedang dikirim")).toBeTruthy();
 
         await act(async () => { fail(lost()); });
-        expect(await screen.findByText("Hasil belum pasti")).toBeTruthy();
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
 
         fireEvent.click(screen.getByRole("button", { name: "Buka Dialog" }));
         const reopened = await dialog();
-        expect(within(reopened).getByText("Hasil belum pasti")).toBeTruthy();
+        expect(within(reopened).getByText("Status penyimpanan belum pasti")).toBeTruthy();
         click("Kirim Ulang", reopened);
         await waitFor(() => expect(notification()).toBe("1 unit disetujui, 1 Draft PO dibuat"));
         const [first, second] = callsTo(APPROVE_PATH).map(bodyOf);
         expect(second).toEqual(first);
-        await waitFor(() => expect(screen.queryByText("Hasil belum pasti")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull());
+    });
+});
+
+// ═══ T61 r1 (R2-R1-F1, F5, F6, F7, F10, F11, F13) ═══════════════════════════
+
+describe("Setujui dialog: the scope follows the batch (R2-R1-F5, F6, F7)", () => {
+    test("R2-R1-F5: the counts of a 409 belong to their batch; a new month scope uses the new preview counts", async () => {
+        const TWO_MONTHS = [...readyRows(2, 5, 1, 0), ...readyRows(1, 5, 2, 2)];
+        previews = (body) => previewOf({ unit_count: body.units.length, merge_po_count: body.units.length === 3 ? 2 : 2, separate_po_count: 2 });
+        approves = () => { throw rejection(409, "RECOMMENDATION_GROUPING_REQUIRED", { details: { merge_po_count: 1, separate_po_count: 4 } }); };
+        renderDialog({ scope: "selection", ready: TWO_MONTHS });
+        const open = await previewLoaded();
+        click(/^Setujui \(3\)$/, open);
+        expect(await within(open).findByRole("radio", { name: /Gabung per supplier dan mata uang: 1 Draft PO/ })).toBeTruthy();
+
+        fireEvent.click(within(open).getByRole("checkbox", { name: "Februari 2027" }));
+        click("Perbarui Pratinjau", open);
+        await waitFor(() => expect(confirm(/^Setujui \(2\)$/).disabled).toBe(false));
+
+        expect(within(open).queryByRole("radio")).toBeNull();
+        expect(within(open).queryByText(/1 Draft PO/)).toBeNull();
+    });
+
+    test("R2-R1-F6: a batch of one empty unit names that unit, counts what is sent, lists the waiting ready unit apart, and says no Draft PO follows", async () => {
+        renderDialog({ scope: "selection", ready: readyRows(1, 5), empty: emptyRows(1, 2500) });
+        const open = await dialog();
+        fireEvent.click(await within(open).findByRole("checkbox", { name: /Konfirmasi juga 1 unit kosong/ }));
+
+        expect(await within(open).findByText("Setujui Rekomendasi Kosong 1?")).toBeTruthy();
+        expect(within(open).getByText("Cakupan: 1 unit kosong di Januari 2027")).toBeTruthy();
+        expect(within(open).getByText("1 unit siap menunggu aksi berikutnya")).toBeTruthy();
+        expect(await within(open).findByText("Tidak ada Draft PO. 1 unit kosong dikonfirmasi.")).toBeTruthy();
+        expect(within(open).queryByText(/Draft PO dibuat otomatis/)).toBeNull();
+    });
+
+    test("R2-R1-F7: a selected unit that waits in another month keeps its month in the filter and its cause in the preview", async () => {
+        renderDialog({
+            scope: "selection", ready: readyRows(1, 5, 1),
+            notReady: [{ label: "Prodev 9", cause: "Belum diajukan PPIC", month: { month: 2, year: 2027 } }],
+        });
+        const open = await previewLoaded();
+
+        expect(within(open).getByRole("checkbox", { name: "Februari 2027" })).toBeTruthy();
+        expect(within(open).getByText("Prodev 9: Belum diajukan PPIC")).toBeTruthy();
+    });
+});
+
+describe("Setujui Semua: the sent entries survive a new read of the ready list (R2-R1-F1, FS12)", () => {
+    test("a lost answer, then a list without the sent units: Kirim Ulang still sends the first body and key", async () => {
+        approves = vi.fn()
+            .mockImplementationOnce(() => { throw lost(); })
+            .mockImplementationOnce(() => approveAnswer({ approved_count: 2, draft_po_count: 1 }, [], true));
+        function Host() {
+            const [rows, setRows] = useState(readyRows(2));
+            return (
+                <>
+                    <button type="button" onClick={() => setRows([])}>muat ulang daftar</button>
+                    <SlotHost>{(slot) => <RecommendationApproveDialog scope="all-ready" ready={rows} empty={[]} slot={slot} onClose={vi.fn()} onReload={vi.fn()} />}</SlotHost>
+                </>
+            );
+        }
+        providers(<Host />);
+        const open = await previewLoaded();
+        click(/^Setujui \(2\)$/, open);
+        await within(open).findByText("Status penyimpanan belum pasti");
+
+        fireEvent.click(screen.getByText("muat ulang daftar"));
+        click("Kirim Ulang", screen.getByRole("dialog"));
+
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(2));
+        expect(bodyOf(callsTo(APPROVE_PATH)[1])).toEqual(bodyOf(callsTo(APPROVE_PATH)[0]));
+        expect(bodyOf(callsTo(APPROVE_PATH)[1]).units).toHaveLength(2);
+    });
+});
+
+describe("Setujui dialog: messages and keys (R2-R1-F10, F11, F13)", () => {
+    test("R2-R1-F10: from the Sheet, a 422 on supplier keeps the dialog open and shows each item row with its cause", async () => {
+        approves = () => { throw rejection(422, "RECOMMENDATION_SUPPLIER_MISSING", { details: { rows: [{ item_id: ITEM_ID, sku: "RM-005", name: "Bibit Melati", cause: "NO_PREFERRED_SUPPLIER" }] } }); };
+        const { onClose, onReload } = renderDialog({ ready: readyRows(1), keepOpenOnItemRows: true });
+        const open = await previewLoaded();
+        click(/^Setujui \(1\)$/, open);
+
+        expect(await within(open).findByText("RM-005 (Bibit Melati) — Supplier belum tersedia")).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
+        expect(onReload).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+        [413, "PAYLOAD_TOO_LARGE", "Permintaan terlalu besar. Kurangi jumlah unit."],
+        [422, "RECOMMENDATION_BATCH_TOO_LARGE", "Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih."],
+        [429, "TOO_MANY_REQUESTS", "Terlalu sering. Coba lagi sebentar."],
+    ])("R2-R1-F11: a preview answered %s shows its own text, not the generic one", async (status, code, text) => {
+        previews = () => { throw rejection(status, code); };
+        renderDialog();
+        const open = await dialog();
+
+        expect(await within(open).findByText(text)).toBeTruthy();
+        expect(within(open).queryByText("Pratinjau gagal dimuat")).toBeNull();
+    });
+
+    test("R2-R1-F13: two MOQ lines of one item keep their own quantity and need no shared key", async () => {
+        const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+        previews = (body) => previewOf({
+            unit_count: body.units.length,
+            min_buy_notes: [
+                { item_id: ITEM_ID, sku: "RM-001", name: "Bibit Melati", quantity: 20, min_buy: 100 },
+                { item_id: ITEM_ID, sku: "RM-001", name: "Bibit Melati", quantity: 30, min_buy: 100 },
+            ],
+        });
+        renderDialog();
+        const open = await previewLoaded();
+
+        const lines = within(open).getAllByText(/Bibit Melati/).map((node) => node.closest("li")?.textContent ?? "");
+        expect(lines).toHaveLength(2);
+        expect(lines[0]).toContain("qty 20");
+        expect(lines[1]).toContain("qty 30");
+        expect(errors.mock.calls.flat().join(" ")).not.toContain("same key");
+        errors.mockRestore();
     });
 });

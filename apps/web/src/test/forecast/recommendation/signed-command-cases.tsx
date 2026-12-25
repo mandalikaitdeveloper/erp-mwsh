@@ -240,13 +240,26 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             ["the lifecycle id", (rerender) => rerender({ units: [{ unit: UNIT, lifecycle_id: null }] })],
         ];
 
-        test.each(identityChanges)("a change of %s before Kirim Ulang sends nothing", async (_label, change) => {
+        test.each(identityChanges.filter(([label]) => label !== "the lifecycle id"))("a change of %s before Kirim Ulang sends nothing", async (_label, change) => {
             service.mockRejectedValueOnce(lost());
             const { result, rerender } = setup();
             await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY).catch(() => undefined); });
             act(() => change(rerender));
             await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
             expect(service).toHaveBeenCalledTimes(1);
+        });
+
+        // T61 r1 (R1-R1-F1, R2-R1-F1): "Periksa Data" after a lost answer shows the lifecycle id that the save made. The attempt
+        // keeps the first body and key, and the unit, the actor, and the act-as session are still checked.
+        test("a new lifecycle id of the same unit after the request left keeps the attempt: Kirim Ulang sends the first body and key", async () => {
+            service.mockRejectedValueOnce(lost());
+            const { result, rerender } = setup();
+            await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY).catch(() => undefined); });
+            act(() => rerender({ units: [{ unit: UNIT, lifecycle_id: null }] }));
+            expect(result.current.outcome.canResend).toBe(true);
+            await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+            expect(service).toHaveBeenCalledTimes(2);
+            expect(service.mock.calls[1]![0]).toEqual(service.mock.calls[0]![0]);
         });
 
         test.each(identityChanges)("a change of %s while the send waits offline sends nothing", async (_label, change) => {

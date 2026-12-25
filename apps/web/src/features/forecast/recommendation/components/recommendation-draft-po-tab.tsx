@@ -11,7 +11,7 @@ import { PURCHASE_ORDER_STATUS_LABELS } from "@/features/purchase/po/po.labels";
 import { formatQuantity } from "@/lib/utils";
 import { useRecommendationDraftPos } from "../use.recommendation";
 import { PO_READ_KEY } from "./po-read-key";
-import { RecommendationPager } from "./recommendation-pager";
+import { RecommendationPager, useLastValidPage } from "./recommendation-pager";
 
 const PAGE_SIZE = 20;
 const DRAFT_LABEL = "Draft (belum bernomor)";
@@ -28,8 +28,9 @@ export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUn
     const [page, setPage] = useState(1);
     const query = useRecommendationDraftPos({ ...unit, page, take: PAGE_SIZE });
     const { has } = usePermissions();
+    const { pastEnd } = useLastValidPage(page, query.data?.total, PAGE_SIZE, setPage);
 
-    if (query.isLoading) {
+    if (query.isLoading || pastEnd) {
         return (
             <div aria-label="Memuat Draft PO" aria-busy="true" className="flex flex-col gap-2">
                 <Skeleton className="h-8 w-full" />

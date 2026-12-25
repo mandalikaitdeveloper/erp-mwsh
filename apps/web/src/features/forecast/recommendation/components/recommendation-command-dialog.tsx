@@ -212,7 +212,7 @@ export function RecommendationCommandDialog<TResponse, TValues extends FieldValu
                 title={UNCERTAIN_CLOSE_TITLE}
                 description={UNCERTAIN_CLOSE_TEXT}
                 confirmLabel="Tutup"
-                cancelLabel="Kembali"
+                cancelLabel="Batal"
                 onConfirm={() => {
                     // A send that runs cannot be discarded: the dialog stays open until the answer arrives.
                     if (!outcome.discard()) return;

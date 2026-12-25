@@ -3,6 +3,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { StatusPill } from "@/components/ui/status-pill";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatQuantity } from "@/lib/utils";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
 import { formatLaunchPeriod, PRODEV_WORK_ORDER_STATUS_LABELS } from "@/features/prodev/prodev.labels";
 import { PriorityCell, PriorityMenu } from "@/features/forecast/rm/components/priority-controls";
 import { DiscardDraft } from "./discard-draft";
@@ -38,11 +40,14 @@ export const workOrderOfPeriod = (row: ResponseProdevRecommendationDTO, period: 
  * stock and PO belong to the General Recommendation (BR13). The SKU is the first data column (DS-G02).
  */
 export function RecommendationTable({ id, rows, canEdit, locked, selected, onToggle, onConflict, period }: Props) {
+    // The Priority needs `forecast:rm:submit`; the edit and the discard need `prodev:manage`. A holder of one key keeps its own controls (FS01, BR3).
+    const canPriority = usePermissions().has(PERMISSIONS.forecastRm.submit);
+    const canSelect = canEdit || canPriority;
     return (
         <Table>
             <TableHeader>
                 <TableRow>
-                    <TableHead className="w-10">{canEdit ? <span className="sr-only">Pilih</span> : null}</TableHead>
+                    <TableHead className="w-10">{canSelect ? <span className="sr-only">Pilih</span> : null}</TableHead>
                     <TableHead>SKU</TableHead>
                     <TableHead>Nama</TableHead>
                     <TableHead>Satuan</TableHead>
@@ -53,14 +58,14 @@ export function RecommendationTable({ id, rows, canEdit, locked, selected, onTog
                     <TableHead className="text-right">Rekomendasi</TableHead>
                     <TableHead>WO Prodev</TableHead>
                     <TableHead>Priority</TableHead>
-                    <TableHead className="w-12">{canEdit ? <span className="sr-only">Aksi baris</span> : null}</TableHead>
+                    <TableHead className="w-12">{canSelect ? <span className="sr-only">Aksi baris</span> : null}</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
                 {rows.map((row) => (
                     <TableRow key={row.item_id}>
                         <TableCell>
-                            {canEdit && (
+                            {canSelect && (
                                 <Checkbox
                                     aria-label={`Pilih ${row.sku}`}
                                     checked={selected.has(row.item_id)}
@@ -104,12 +109,10 @@ export function RecommendationTable({ id, rows, canEdit, locked, selected, onTog
                         </TableCell>
                         <TableCell><PriorityCell priority={workOrderOfPeriod(row, period)?.work_order_priority} /></TableCell>
                         <TableCell>
-                            {canEdit && (
-                                <div className="flex items-center gap-1">
-                                    <RowPriorityMenu id={id} row={row} period={period} />
-                                    <DiscardDraft id={id} row={row} locked={locked} onConflict={onConflict} />
-                                </div>
-                            )}
+                            <div className="flex items-center gap-1">
+                                <RowPriorityMenu id={id} row={row} period={period} />
+                                {canEdit && <DiscardDraft id={id} row={row} locked={locked} onConflict={onConflict} />}
+                            </div>
                         </TableCell>
                     </TableRow>
                 ))}

@@ -9,6 +9,20 @@ import { RECOMMENDATION_MAX_UNITS, type RecommendationUnitRefDTO } from "@erp/sh
 /** The bound that the server checks for a request of several units (api.md, 422 `RECOMMENDATION_BATCH_TOO_LARGE`). */
 export const RECOMMENDATION_BATCH_MAX_WORK_ORDERS = 2000;
 
+export const SIGNED_ACTION_UNIT_LIMIT_REASON = `Pilih paling banyak ${RECOMMENDATION_MAX_UNITS} unit`;
+export const SIGNED_ACTION_WORK_ORDER_LIMIT_REASON = "Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih.";
+
+/**
+ * The bound of Tolak and Konfirmasi Kosong (S15, S22, BR8, T31): at most 200 units, and several units together hold at most
+ * 2000 WOs. One unit above 2000 WOs goes alone. A unit without a known count adds none. Returns the reason, or null when
+ * the request fits, so the screen holds the action before it sends one that the server would refuse.
+ */
+export function signedActionLimitReason(units: ReadonlyArray<{ work_order_count?: number }>): string | null {
+    if (units.length > RECOMMENDATION_MAX_UNITS) return SIGNED_ACTION_UNIT_LIMIT_REASON;
+    const workOrders = units.reduce((sum, unit) => sum + (unit.work_order_count ?? 0), 0);
+    return units.length > 1 && workOrders > RECOMMENDATION_BATCH_MAX_WORK_ORDERS ? SIGNED_ACTION_WORK_ORDER_LIMIT_REASON : null;
+}
+
 export interface BatchReadyUnit {
     unit: RecommendationUnitRefDTO;
     fingerprint: string;

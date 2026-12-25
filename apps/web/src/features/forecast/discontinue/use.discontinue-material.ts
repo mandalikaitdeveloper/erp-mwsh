@@ -79,7 +79,10 @@ type ReportOptions = {
 };
 
 export function buildDiscontinueMaterialReportRequest(options: ReportOptions): RequestDiscontinueMaterialReportDTO {
-    const { page: _page, take: _take, ...query } = options.query;
+    // The report query is strict (month, year, search, sort, order). Priority, page, and take are list-only fields: pick
+    // the supported ones, so no extra property reaches the schema (T61 r1, R1-R1-F7).
+    const { month, year, search, sortBy, order } = options.query;
+    const query = { month, year, ...(search === undefined ? {} : { search }), ...(sortBy === undefined ? {} : { sortBy }), ...(order === undefined ? {} : { order }) };
     const columns = [...new Set(options.columnIds.filter(isReportColumn))];
     if (!columns.length) throw new Error("Pilih minimal satu kolom laporan");
     return RequestDiscontinueMaterialReportSchema.parse({
@@ -141,7 +144,7 @@ export function useActionDiscontinueMaterialPrint() {
                     readSource(),
                 ]);
                 // A search or a longer list than the page: the table holds part of the unit (F2).
-                return renderDiscontinuePrintHtml(materials.items, period, source, Boolean(query.search) || materials.total > materials.items.length);
+                return renderDiscontinuePrintHtml(materials.items, period, source, Boolean(query.search) || query.priority !== undefined || materials.total > materials.items.length);
             });
         } catch (error) {
             // Only an ApiClientError carries text that the backend wrote for the user; any other error gets the fallback (FS06).

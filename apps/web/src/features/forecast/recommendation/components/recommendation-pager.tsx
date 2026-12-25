@@ -1,4 +1,18 @@
+import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
+
+/**
+ * The page of a panel sub-table can pass its last page when rows leave (a deleted Draft PO on page 2 of 21 rows). The page then
+ * goes back to the last valid one, and `pastEnd` tells the tab to wait instead of drawing "no rows" (FU04, T61 r1 R1-R1-F14).
+ */
+export function useLastValidPage(page: number, total: number | undefined, take: number, setPage: (page: number) => void): { pastEnd: boolean } {
+    const lastPage = Math.max(1, Math.ceil((total ?? 0) / take));
+    const pastEnd = total !== undefined && page > lastPage;
+    useEffect(() => {
+        if (pastEnd) setPage(lastPage);
+    }, [pastEnd, lastPage, setPage]);
+    return { pastEnd };
+}
 
 interface RecommendationPagerProps {
     page: number;

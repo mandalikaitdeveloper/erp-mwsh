@@ -106,6 +106,29 @@ describe("Prodev Recommendation Priority state (AC3, FD04)", () => {
         expect(result.current.priority).toBeUndefined();
     });
 
+    // T61 r1 (R1-R1-F9, FD04, BR2): with a Priority filter the period changes the result set, so the page goes back to 1.
+    it("a new period with a Priority filter writes the period and sends the page back to 1", () => {
+        router.search = { tab: "rekomendasi", page: 3, priority: "PRIORITY", month: "1", year: "2027" };
+        const { result } = renderHook(() => useProdevRecommendationState(), { wrapper });
+
+        act(() => result.current.setPeriod({ month: 2, year: 2027 }));
+
+        const options = router.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
+        expect(options.search({ tab: "rekomendasi", page: 3, priority: "PRIORITY", month: 1, year: 2027 })).toEqual({
+            tab: "rekomendasi", page: 1, priority: "PRIORITY", month: 2, year: 2027,
+        });
+    });
+
+    it("a new period without a Priority filter keeps the page (it sets only a new Work Order)", () => {
+        router.search = { tab: "rekomendasi", page: 3 };
+        const { result } = renderHook(() => useProdevRecommendationState(), { wrapper });
+
+        act(() => result.current.setPeriod({ month: 2, year: 2027 }));
+
+        const options = router.navigate.mock.calls[0]?.[0] as { search: (prev: Record<string, unknown>) => Record<string, unknown> };
+        expect(options.search({ tab: "rekomendasi", page: 3 })).toEqual({ tab: "rekomendasi", page: 3, month: 2, year: 2027 });
+    });
+
     it("clears the filter and resets the page, and keeps the period", () => {
         router.search = { tab: "rekomendasi", page: 3, priority: "PRIORITY", month: "3", year: "2027" };
         const { result } = renderHook(() => useProdevRecommendationState(), { wrapper });

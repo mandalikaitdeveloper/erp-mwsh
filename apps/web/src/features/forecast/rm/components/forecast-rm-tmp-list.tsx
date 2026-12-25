@@ -35,7 +35,7 @@ import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanni
 import { planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { UnitLockHint } from "@/components/signature/unit-lock-hint";
-import { isUnitLocked } from "@/components/signature/unit-stage";
+import { isLegacyApprovalOpen, isUnitLocked } from "@/components/signature/unit-stage";
 import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
@@ -111,6 +111,12 @@ export function ForecastRmTmpList() {
     const selectedIds = reportSelection.selectedIds;
     const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.item_id));
 
+    // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
+    // The unit read serves both flows: the new stages and the legacy stages (ui.md:31).
+    const unitRead = useRecommendationUnit(table.group ? { kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year } : null).data;
+    // The old approval and correction controls open only for a legacy unit that has not finished (BR21, BR27, AC59).
+    const legacyApprovalOpen = isLegacyApprovalOpen(unitRead);
+
     const selection = selectPlanningRows(forecasts ?? [], rowSelection);
     const selectionKey = planningSelectionKey(table.queryParams, fgForecastActive);
     useEffect(() => {
@@ -178,9 +184,9 @@ export function ForecastRmTmpList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ item_id: row.item_id, sku: row.sku, name: row.name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: (row) => setReviewItemId(row.item_id), showProdevReservation, approvalFailures: bulkApprove.failures }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: legacyApprovalOpen ? (row) => setReviewItemId(row.item_id) : undefined, showProdevReservation, approvalFailures: bulkApprove.failures }) : getForecastRmColumns(options);
         },
-        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures],
+        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures, legacyApprovalOpen],
     );
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
@@ -190,9 +196,7 @@ export function ForecastRmTmpList() {
         preparedBy: user ? { fullName: [user.profile.first_name, user.profile.last_name].filter(Boolean).join(" "), position: user.position?.name ?? user.role, division: user.division?.name ?? "" } : undefined,
     };
     const printColumns = recommendationPrintColumns(reportColumnIds);
-    // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
-    // The unit read serves both flows: the new stages and the legacy stages (ui.md:31).
-    const unitStage = useRecommendationUnit(table.group ? { kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year } : null).data?.stage;
+    const unitStage = unitRead?.stage;
     const unitLocked = isUnitLocked(unitStage);
     const printReportOptions = {
         ...reportOptions,
@@ -252,7 +256,7 @@ export function ForecastRmTmpList() {
                 </CardHeader>
                 <CardContent className="min-w-0 space-y-4 px-4 md:px-6">
                     <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.itemIds.length} hideCount={selection.hideItemIds.length} unhideCount={selection.unhideItemIds.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked} isPending={visibilityMutation.isPending || horizonMutation.isPending}
-                        approvalAction={table.group ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined}
+                        approvalAction={table.group && legacyApprovalOpen ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} />}
                     />
                     {isLoading ? (
@@ -306,7 +310,7 @@ export function ForecastRmTmpList() {
                 lockStage={unitStage}
             />
             <RecommendationWorkOrderDialog
-                row={forecasts?.find((row) => row.item_id === reviewItemId) ?? null}
+                row={legacyApprovalOpen ? (forecasts?.find((row) => row.item_id === reviewItemId) ?? null) : null}
                 month={table.start_month}
                 year={table.start_year}
                 onOpenChange={(open) => !open && setReviewItemId(null)}

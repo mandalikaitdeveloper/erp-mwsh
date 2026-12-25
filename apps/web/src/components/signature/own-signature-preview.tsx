@@ -5,10 +5,11 @@ import { useSignature, useSignatureImageRetry } from "@/features/me/signature/us
 import { safeSignatureSrc } from "@/lib/utils/print-signature";
 
 /**
- * The own signature in the Ajukan and Konfirmasi Kosong dialogs (ui.md → Ajukan dialog). It mounts with the dialog, so the
- * read runs on demand. A user without a signature signs with name and time only, and the Alert says where to upload one.
+ * The own signature in a sign dialog: the legacy sign dialog and the Ajukan and Konfirmasi Kosong dialogs share it. It
+ * mounts only while the dialog is open, so the read runs on demand. A user without a signature signs with name and time
+ * only, and the Alert says where to upload one.
  */
-export function RecommendationSignaturePreview() {
+export function OwnSignaturePreview() {
     const { data, isLoading, isError, refetch } = useSignature();
     const { imageFailed, onImageError } = useSignatureImageRetry(data?.id, refetch);
 

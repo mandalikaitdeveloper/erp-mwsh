@@ -85,6 +85,8 @@ export function MaterialTab({ table, saveSlot }: Props) {
     );
     const rows = materials.data?.items ?? [];
     // "Atur Priority" of the selection menu: the selected rows of this page that have a WO, at most 500 (ui.md:142).
+    // The selection survives a page change, but the targets are the WOs of the page on screen: the menu names the rest (R1-R1-F8).
+    const selectedOnPage = rows.filter((row) => selection.selectedIds.includes(row.item_id)).length;
     const priorityTargets = rows.flatMap((row) =>
         selection.selectedIds.includes(row.item_id) && row.work_order ? [{ work_order_id: row.work_order.id, expected_version: row.work_order.version }] : []);
 
@@ -165,7 +167,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
                     renderSelectedActions={() => (
                         <Can perm={PERMISSIONS.forecastRm.read}>
                             <div className="flex flex-wrap items-center gap-2" aria-label="Laporan terpilih">
-                                <PriorityMenu variant="bulk" unit={{ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }} targets={priorityTargets} onDone={selection.clearSelection} />
+                                <PriorityMenu variant="bulk" unit={{ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }} targets={priorityTargets} offPageCount={selection.selectedIds.length - selectedOnPage} onDone={selection.clearSelection} />
                                 <Button size="sm" variant="outline" disabled={report.isPending || selection.selectedCount === 0} onClick={() => exportCsv("SELECTED")}>
                                     <Download className="mr-2 size-4" aria-hidden />CSV Terpilih
                                 </Button>

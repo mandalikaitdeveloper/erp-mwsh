@@ -25,9 +25,9 @@ import {
 import { QueryObserver } from "@tanstack/react-query";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
-import { FORECAST_RM_KEY } from "@/features/forecast/rm/rm.queries";
-import { PRODEV_KEY } from "@/features/prodev/projection.queries";
-import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { projectionQueries } from "@/features/prodev/projection.queries";
+import { discontinueQueries } from "@/features/forecast/discontinue/discontinue.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
@@ -234,9 +234,10 @@ const PO = purchasePoKeys.all;
 const poQuery = (category: "LOCAL" | "IMPORT") => ({ category, page: 1, take: 25 });
 const LEGACY_READ_KEYS = {
     signOff: [RM_SIGN_OFF_KEY, "view"],
-    rmWorkOrders: [FORECAST_RM_KEY, "workorders", {}],
-    prodev: [PRODEV_KEY, "projection"],
-    discontinue: [DISCONTINUE_KEY, "material"],
+    // T61 r1 (R3-R1-F15, FQ07): the keys of the production query factories.
+    rmWorkOrders: forecastRmKeys.workOrders({} as Parameters<typeof forecastRmKeys.workOrders>[0]),
+    prodev: projectionQueries.recommendation("0f6d6d8e-2f0a-4d0e-9d4e-3f8f2f0a1c11", { page: 1, take: 25 }).queryKey,
+    discontinue: discontinueQueries.materialList({ month: 8, year: 2026, page: 1, take: 20, order: "asc" }).queryKey,
     listLocal: [...PO, "list", poQuery("LOCAL")],
     listImport: [...PO, "list", poQuery("IMPORT")],
     feedLocal: [...PO, "feed", { category: "LOCAL" }],

@@ -130,6 +130,17 @@ describe("useActionDiscontinueMaterialPrint", () => {
         expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
     });
 
+    // T61 r1 (R1-R1-F12, BR23): 3 of 8 rows pass the Priority filter and fit on one page; the signature still covers the whole unit.
+    it("a Priority filter adds the partial note although the filtered rows fit on one page", async () => {
+        mocks.listMaterials.mockResolvedValue({ items: [materialRow()], total: 1, page: 1, take: 20, query });
+        mocks.getDiscontinue.mockResolvedValue(view);
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf({ ...query, priority: "PRIORITY" }); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
     it("F2: the whole list on one page adds no note", async () => {
         mocks.listMaterials.mockResolvedValue({ items: [materialRow()], total: 1, page: 1, take: 20, query });
         mocks.getDiscontinue.mockResolvedValue(view);

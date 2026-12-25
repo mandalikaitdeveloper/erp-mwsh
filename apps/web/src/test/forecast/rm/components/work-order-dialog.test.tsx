@@ -94,6 +94,24 @@ describe("WorkOrderDialog", () => {
         hasPermission.mockReset().mockReturnValue(true);
     });
 
+    // T61 r1 (R1-R1-F6, AC52): a WO that holds an allocation cannot be deleted, so the button names the reason.
+    test("Hapus Work Order is disabled with its reason for a WO that holds an allocation", async () => {
+        renderDialog({ work_order_status: "DRAFT", work_order_quantity: 10, work_order_id: 7, work_order_version: 1, has_allocation: true });
+
+        const remove = screen.getByRole("button", { name: /Hapus Work Order/ });
+        expect(remove.hasAttribute("disabled")).toBe(true);
+        expect(screen.getByText("WO sudah punya alokasi PO")).toBeTruthy();
+        fireEvent.click(remove);
+        expect(resetMutate).not.toHaveBeenCalled();
+    });
+
+    test("Hapus Work Order stays live for a WO with no allocation", async () => {
+        renderDialog({ work_order_status: "DRAFT", work_order_quantity: 10, work_order_id: 7, work_order_version: 1, has_allocation: false });
+
+        expect(screen.getByRole("button", { name: /Hapus Work Order/ }).hasAttribute("disabled")).toBe(false);
+        expect(screen.queryByText("WO sudah punya alokasi PO")).toBeNull();
+    });
+
     test("focuses the quantity when the dialog opens", async () => {
         renderDialog();
 

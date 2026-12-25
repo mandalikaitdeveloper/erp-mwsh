@@ -175,7 +175,7 @@ function currentPeriod() {
 
 /**
  * The Recommendation tab state in the detail URL: page, take, search, and the Work Order period
- * (FD04). The period sets only a new Work Order, so it does not reset the page.
+ * (FD04). The period sets only a new Work Order, so it does not reset the page, unless a Priority filter reads it.
  */
 export function useProdevRecommendationState() {
     const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
@@ -215,7 +215,8 @@ export function useProdevRecommendationState() {
         // A new filter writes the shown period with it, because the API needs both; any change goes back to page 1.
         setPriority: (next: ProdevDetailSearch["priority"]) =>
             patch(next === undefined ? { priority: undefined, page: 1 } : { priority: next, month: period.month, year: period.year, page: 1 }),
-        setPeriod: (next: { month: number; year: number }) => patch(next),
+        // The period sets only a new Work Order, but with a Priority filter it changes the result set: back to page 1 (R1-R1-F9).
+        setPeriod: (next: { month: number; year: number }) => patch(priority !== undefined ? { ...next, page: 1 } : next),
         setPage: (next: number) => patch({ page: next }),
         setPageSize: (next: number) => patch({ take: next, page: 1 }),
     };

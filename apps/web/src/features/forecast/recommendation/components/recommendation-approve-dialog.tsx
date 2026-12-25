@@ -17,6 +17,7 @@ import {
     useRecommendationApprovalPreview,
 } from "@/features/purchase/po/recommendation-approval/use.recommendation-approval";
 import { recommendationErrorMessage, recommendationGroupingRequired, recommendationItemRows } from "../recommendation.errors";
+import { itemRowLine } from "./blocker-text";
 import { approveBatchWaitingText, buildApproveBatch, type BatchEmptyUnit, type BatchReadyUnit } from "../recommendation-batch";
 import { useRecommendationDialogKey, type RecommendationCommandOptions } from "../use.recommendation";
 import { RecommendationApprovePreview, type ApproveNotReadyRow } from "./recommendation-approve-preview";
@@ -55,7 +56,20 @@ export interface RecommendationApproveDialogProps extends RecommendationDialogBa
     onMonthsChange?: (months: ApproveMonth[]) => void;
     /** The host is reading units: the preview and "Setujui" wait. */
     loading?: boolean;
+    /** "all-ready" only: the months that the host reads now. The dialog starts with them again after a remount (R3-R1-F7). */
+    initialMonths?: readonly ApproveMonth[];
+    /**
+     * A 422 on supplier or rate keeps the dialog open with its item rows instead of closing it for the strip of the unit
+     * panel (AC5). The Sheet has no strip, so it sets this (R2-R1-F10).
+     */
+    keepOpenOnItemRows?: boolean;
 }
+
+/** The text of a preview that failed: a request error has its own text, any other answer the generic one (R2-R1-F11). */
+const previewErrorText = (error: unknown): string => {
+    const known = error instanceof ApiClientError && (error.status === 413 || error.status === 429 || apiErrorCode(error) === "RECOMMENDATION_BATCH_TOO_LARGE");
+    return known ? recommendationErrorMessage(error, "approve") : "Pratinjau gagal dimuat";
+};
 
 const NOT_SENT = { sent: false, reason: "blocked" } as const;
 const MERGE_LABEL = "Gabung per supplier dan mata uang";
@@ -84,8 +98,11 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
 
     const key = useRecommendationDialogKey(true);
     const scopeRef = useRef<HTMLFieldSetElement>(null);
-    const options = useMemo(() => [...(props.monthOptions ?? monthsOf([...ready, ...empty]))].sort(byMonth), [props.monthOptions, ready, empty]);
-    const [months, setMonths] = useState<ApproveMonth[]>(() => options);
+    // A selected unit that waits keeps its month in the filter, so its cause stays in the summary (R2-R1-F7).
+    const options = useMemo(() => [...(props.monthOptions ?? monthsOf([
+        ...ready, ...empty, ...notReady.flatMap((row) => (row.month ? [{ unit: row.month }] : [])),
+    ]))].sort(byMonth), [props.monthOptions, ready, empty, notReady]);
+    const [months, setMonths] = useState<ApproveMonth[]>(() => (scope === "all-ready" && props.initialMonths ? [...props.initialMonths] : options));
     const chosenKeys = months.map(monthKey).sort().join(",");
     // The preview that ran belongs to one month scope; a month change needs "Perbarui Pratinjau" (S4-R2-F5, S4-R3-F5).
     const [previewedKeys, setPreviewedKeys] = useState(chosenKeys);
@@ -100,15 +117,24 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
     const emptyOneMonth = isRecommendationOneMonth([...scopedEmpty]);
     const emptyAdded = includeEmpty && emptyOneMonth;
     const batch = buildApproveBatch({ empty: emptyAdded ? scopedEmpty : [], ready: scopedReady });
-    const entries = batch.entries;
+    // A request that left keeps its entries while the host reads the ready list again: the list can drop the units that the
+    // save just approved, and the resend must still carry the first body and key (FS12, R2-R1-F1).
+    const heldAttempt = props.slot.attempt;
+    const heldEntries = heldAttempt?.payload.kind === "approve" ? heldAttempt.payload.body.units : null;
+    const entries = heldEntries ?? batch.entries;
 
     const previewBody = !scopeChanged && !props.loading && entries.length > 0 ? { units: entries } : null;
     const preview = useRecommendationApprovalPreview(previewBody);
     const previewReady = previewBody !== null && preview.isSuccess && !preview.isFetching;
 
-    const [grouping, setGrouping] = useState<RecommendationApproveGroupingDTO | undefined>(undefined);
+    // The counts of a 409 and the chosen grouping belong to the batch that made them: a new batch uses its own preview (R2-R1-F5).
+    const batchKey = entries.map((entry) => `${entry.mode}:${recommendationUnitKey(entry.unit)}`).join("|");
+    const [chosen, setChosen] = useState<{ batchKey: string; value: RecommendationApproveGroupingDTO } | null>(null);
+    const grouping = chosen?.batchKey === batchKey ? chosen.value : undefined;
+    const setGrouping = (value: RecommendationApproveGroupingDTO | undefined) => setChosen(value === undefined ? null : { batchKey, value });
     // 409 RECOMMENDATION_GROUPING_REQUIRED: the counts changed after the preview, so the choice shows again with them.
-    const [conflictCounts, setConflictCounts] = useState<RecommendationGroupingRequiredDetailsDTO | null>(null);
+    const [conflict, setConflict] = useState<{ batchKey: string; counts: RecommendationGroupingRequiredDetailsDTO } | null>(null);
+    const conflictCounts = conflict?.batchKey === batchKey ? conflict.counts : null;
     const counts = conflictCounts ?? (previewReady && preview.data ? { merge_po_count: preview.data.merge_po_count, separate_po_count: preview.data.separate_po_count } : null);
     const choiceShown = counts !== null && (conflictCounts !== null || counts.merge_po_count !== counts.separate_po_count);
 
@@ -121,12 +147,19 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
     };
     const outcome = useActionRecommendationApprove(commandOptions);
 
-    const single = scope === "selection" && entries.length === 1 ? ([...scopedReady, ...(emptyAdded ? scopedEmpty : [])][0] ?? null) : null;
+    // The title, the scope line, and the preview name what the request holds, not the candidates before the cut (R2-R1-F6).
+    const labelByUnit = new Map([...ready, ...empty].map((row) => [recommendationUnitKey(row.unit), row.label] as const));
+    const single = scope === "selection" && entries.length === 1 ? { label: labelByUnit.get(recommendationUnitKey(entries[0]!.unit)) ?? "" } : null;
+    const sentReady = entries.filter((entry) => entry.mode === "SIGNED").length;
+    const sentEmpty = entries.length - sentReady;
+    const emptyOnly = entries.length > 0 && sentReady === 0;
     const waitingText = approveBatchWaitingText(batch.waiting);
     const monthsText = months.slice().sort(byMonth).map(({ month, year }) => formatSignOffPeriod(month, year)).join(", ");
-    const scopeText = emptyAdded
-        ? `Cakupan: ${scopedReady.length} unit siap dan ${scopedEmpty.length} unit kosong di ${monthsText}`
-        : `Cakupan: ${scopedReady.length} unit di ${monthsText}`;
+    const scopeText = sentEmpty > 0 && sentReady > 0
+        ? `Cakupan: ${sentReady} unit siap dan ${sentEmpty} unit kosong di ${monthsText}`
+        : emptyOnly
+            ? `Cakupan: ${sentEmpty} unit kosong di ${monthsText}`
+            : `Cakupan: ${sentReady} unit di ${monthsText}`;
 
     const blockReason = props.loading ? "Memuat unit..."
         : scopeChanged ? "Perbarui pratinjau dulu"
@@ -140,14 +173,32 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
         setMonths(next);
         if (scope === "all-ready") props.onMonthsChange?.(next.slice().sort(byMonth));
     };
-    const canRefresh = !props.loading && (scopeChanged || previewBody !== null) && !preview.isFetching;
+    // The controls that change the scope stay locked while a request is held: its scope is what the user must check (R2-R1-F1).
+    const scopeLocked = heldEntries !== null;
+    const canRefresh = !props.loading && (scopeChanged || previewBody !== null) && !preview.isFetching && !scopeLocked;
     const refreshPreview = () => {
         if (scopeChanged) setPreviewedKeys(chosenKeys);
         else void preview.refresh();
     };
 
+    // The Sheet has no strip: a 422 on supplier or rate lists its item rows in the dialog that stays open (R2-R1-F10).
+    const failureOfItemRows = (error: ApiClientError): RecommendationFailureView | null => {
+        const rows = recommendationItemRows(error);
+        if (rows === null) return null;
+        return {
+            terminal: true,
+            content: (
+                <div className="flex flex-col gap-2">
+                    <Alert variant="destructive"><AlertDescription>{recommendationErrorMessage(error, "approve")}</AlertDescription></Alert>
+                    <ul aria-label="Item yang menghambat" className="flex flex-col gap-0.5 text-sm">
+                        {rows.map((row) => <li key={`${row.item_id}-${row.cause}`}>{itemRowLine(row)}</li>)}
+                    </ul>
+                </div>
+            ),
+        };
+    };
     const failureOfBatch = (error: ApiClientError): RecommendationFailureView | null => {
-        if (apiErrorCode(error) !== "RECOMMENDATION_BATCH_TOO_LARGE") return null;
+        if (apiErrorCode(error) !== "RECOMMENDATION_BATCH_TOO_LARGE") return failureOfItemRows(error);
         return {
             terminal: false,
             content: (
@@ -180,12 +231,14 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
             onRejected={(error: ApiClientError) => {
                 const moved = recommendationGroupingRequired(error);
                 if (moved !== null) {
-                    setConflictCounts(moved);
+                    setConflict({ batchKey, counts: moved });
                     return true;
                 }
                 // 422 supplier or rate: the dialog closes and the strip lists the item rows after the unit read (AC5).
+                // From the Sheet the rows show in the dialog that stays open, and the list reads again (R2-R1-F10).
                 if (recommendationItemRows(error) !== null) {
                     props.onReload();
+                    if (props.keepOpenOnItemRows) return false;
                     props.onClose();
                     return true;
                 }
@@ -206,7 +259,7 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
                                 <Checkbox
                                     id={id}
                                     checked={checked}
-                                    disabled={checked && months.length === 1}
+                                    disabled={scopeLocked || (checked && months.length === 1)}
                                     onCheckedChange={(next) => toggleMonth(option, next === true)}
                                 />
                                 <Label htmlFor={id} className="text-sm font-normal">{formatSignOffPeriod(option.month, option.year)}</Label>
@@ -222,7 +275,7 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
             </fieldset>
 
             {previewBody !== null && preview.isError && (
-                <Alert variant="destructive"><AlertDescription>Pratinjau gagal dimuat</AlertDescription></Alert>
+                <Alert variant="destructive"><AlertDescription>{previewErrorText(preview.error)}</AlertDescription></Alert>
             )}
             {previewBody !== null && !preview.isError && !previewReady && (
                 <div aria-label="Memuat pratinjau" aria-busy="true" className="flex flex-col gap-2">
@@ -230,7 +283,7 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
                     <Skeleton className="h-4 w-1/2" />
                 </div>
             )}
-            {previewReady && preview.data && <RecommendationApprovePreview preview={preview.data} notReady={scopedNotReady} />}
+            {previewReady && preview.data && <RecommendationApprovePreview preview={preview.data} notReady={scopedNotReady} emptyOnly={emptyOnly} />}
 
             {choiceShown && counts && (
                 <RadioGroup
@@ -256,7 +309,7 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
                         <Checkbox
                             id="approve-include-empty"
                             checked={includeEmpty && emptyOneMonth}
-                            disabled={!emptyOneMonth}
+                            disabled={scopeLocked || !emptyOneMonth}
                             onCheckedChange={(next) => setIncludeEmpty(next === true)}
                         />
                         <Label htmlFor="approve-include-empty" className="text-sm font-normal">Konfirmasi juga {scopedEmpty.length} unit kosong</Label>

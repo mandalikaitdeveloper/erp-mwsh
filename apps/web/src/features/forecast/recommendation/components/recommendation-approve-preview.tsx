@@ -14,6 +14,8 @@ export interface ApproveNotReadyRow {
 interface Props {
     preview: ResponseRecommendationApprovePreviewDTO;
     notReady: readonly ApproveNotReadyRow[];
+    /** The batch holds only `EMPTY` entries: it confirms empty units and makes no Draft PO (R2-R1-F6). */
+    emptyOnly?: boolean;
 }
 
 /**
@@ -21,10 +23,14 @@ interface Props {
  * are not sent and why, the units that the server will skip with their cause, owner, and action, and the lines under
  * the minimum buy (information only, BR10).
  */
-export function RecommendationApprovePreview({ preview, notReady }: Props) {
+export function RecommendationApprovePreview({ preview, notReady, emptyOnly = false }: Props) {
     return (
         <div className="flex flex-col gap-3 text-sm">
-            <p className="font-medium text-foreground">{preview.unit_count} unit, {preview.work_order_count} WO. Draft PO dibuat otomatis.</p>
+            <p className="font-medium text-foreground">
+                {emptyOnly
+                    ? `Tidak ada Draft PO. ${preview.unit_count} unit kosong dikonfirmasi.`
+                    : `${preview.unit_count} unit, ${preview.work_order_count} WO. Draft PO dibuat otomatis.`}
+            </p>
             {notReady.length > 0 && (
                 <div className="flex flex-col gap-1">
                     <p className="text-muted-foreground">{notReady.length} unit tidak dikirim:</p>
@@ -55,8 +61,9 @@ export function RecommendationApprovePreview({ preview, notReady }: Props) {
                 <div className="flex flex-col gap-1">
                     <p className="text-muted-foreground">Info qty di bawah minimum beli: {preview.min_buy_notes.length} item</p>
                     <ul aria-label="Info qty di bawah minimum beli" className="flex flex-col gap-0.5">
-                        {preview.min_buy_notes.map((note) => (
-                            <li key={note.item_id}>{note.name} ({note.sku}): qty {formatQuantity(note.quantity)}, minimum beli {formatQuantity(note.min_buy)}</li>
+                        {/* One item can sit on two WOs (BR11): each line has its own key and its own quantity (R2-R1-F13). */}
+                        {preview.min_buy_notes.map((note, index) => (
+                            <li key={`${note.item_id}-${index}`}>{note.name} ({note.sku}): qty {formatQuantity(note.quantity)}, minimum beli {formatQuantity(note.min_buy)}</li>
                         ))}
                     </ul>
                 </div>

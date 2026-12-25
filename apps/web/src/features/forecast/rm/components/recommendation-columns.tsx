@@ -18,8 +18,7 @@ import { FormulaHint, ItemNameCell } from "./column-cells";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
 import { RM_SAFETY_HINT_DESCRIPTION } from "./rm-safety-hint";
-import { PriorityCell, PriorityMenu, ReasonMenuItem } from "./priority-controls";
-import { PRIORITY_REASONS } from "./priority-labels";
+import { PriorityCell, PriorityMenu, ReasonMenuItem, workOrderWriteReason, type PriorityMenuContext } from "./priority-controls";
 
 function Quantity({ value, danger = false }: { value: number | null; danger?: boolean }) {
     return <span className={cn("text-sm font-bold tabular-nums", danger ? "text-destructive" : "text-foreground")}>{value === null ? "—" : formatRmQuantity(value)}</span>;
@@ -112,6 +111,25 @@ function WorkOrderReviewCell({ row, readOnly, onReview }: { row: ResponseForecas
             </Button>
         </Can>
     </div>;
+}
+
+/**
+ * The row menu: "Atur Priority" follows `forecast:rm:submit`, "Reset" follows `forecast:rm:workorder-write` (FS01, ui.md:141-144).
+ * Each item has its own key, so a holder of one key never loses it to the other. Reset names its reason: an allocation
+ * or a unit that the maker has signed (BR16, BR22).
+ */
+function RowActionMenu({ subject, unit, workOrder, hasAllocation, onReset }: {
+    subject: string;
+    unit: { kind: "RM_GROUP"; key: string; month: number; year: number };
+    workOrder: { id: number; version: number };
+    hasAllocation: boolean | undefined;
+    onReset: (() => void) | undefined;
+}) {
+    const { has } = usePermissions();
+    const resetItem = onReset && has(PERMISSIONS.forecastRm.workOrderWrite)
+        ? ({ unit: unitRead }: PriorityMenuContext) => <ReasonMenuItem label="Reset" reason={workOrderWriteReason(unitRead, hasAllocation)} onSelect={onReset} />
+        : undefined;
+    return <PriorityMenu variant="row" subject={subject} unit={unit} targets={[{ work_order_id: workOrder.id, expected_version: workOrder.version }]}>{resetItem}</PriorityMenu>;
 }
 
 /** "Cadangan Prodev" shows only when at least one row holds a reservation above 0 (BR8). */
@@ -230,12 +248,8 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         cell: ({ row }) => {
             const { work_order_id, work_order_version, has_allocation, sku } = row.original;
             if (!group || !period || work_order_id == null || work_order_version == null) return null;
-            return <PriorityMenu variant="row" subject={sku} unit={{ kind: "RM_GROUP", key: group, ...period }}
-                targets={[{ work_order_id, expected_version: work_order_version }]}>
-                {onResetWorkOrder && <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
-                    <ReasonMenuItem label="Reset" reason={has_allocation ? PRIORITY_REASONS.allocated : undefined} onSelect={() => onResetWorkOrder(row.original)} />
-                </Can>}
-            </PriorityMenu>;
+            return <RowActionMenu subject={sku} unit={{ kind: "RM_GROUP", key: group, ...period }} workOrder={{ id: work_order_id, version: work_order_version }}
+                hasAllocation={has_allocation} onReset={onResetWorkOrder ? () => onResetWorkOrder(row.original) : undefined} />;
         },
     };
     return [

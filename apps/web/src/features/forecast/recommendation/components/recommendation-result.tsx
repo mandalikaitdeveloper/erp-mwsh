@@ -89,12 +89,14 @@ export function RecommendationResult(input: RecommendationResultInput) {
     );
 }
 
-const UNCERTAIN_TEXT = "Jawaban dari server tidak diterima. Kirim ulang dengan permintaan yang sama.";
+/** The title and the body of DS-M07: a lost answer is an uncertain save, never a failure, and a resend never saves twice. */
+export const UNCERTAIN_TITLE = "Status penyimpanan belum pasti";
+const UNCERTAIN_TEXT = "Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.";
 
 /**
  * The uncertain state of a signed action (DS-M07, FS12): the answer was lost, so the dialog stays open and "Kirim Ulang"
  * sends the same body with the same key. The button is in the footer of the dialog, which owns the resend.
  */
 export function RecommendationUncertain({ description = UNCERTAIN_TEXT }: { description?: string }) {
-    return <MutationOutcomeNotice title="Hasil belum pasti" description={description} />;
+    return <MutationOutcomeNotice title={UNCERTAIN_TITLE} description={description} />;
 }

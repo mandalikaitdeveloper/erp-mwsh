@@ -15,6 +15,8 @@ import {
     type ResponseRecommendationUnitDTO,
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { actAsTokenAtom } from "@/features/auth/auth.store";
+import { recommendationKeys } from "@/features/forecast/recommendation/recommendation.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
 class ResizeObserverMock {
@@ -192,7 +194,7 @@ describe("Ajukan dialog (AC1, AC5, AC6, AC16f, ui.md → Ajukan dialog)", () => 
         const open = await openSubmit();
         click("Ajukan", open);
 
-        expect(await within(open).findByText("Hasil belum pasti")).toBeTruthy();
+        expect(await within(open).findByText("Status penyimpanan belum pasti")).toBeTruthy();
         expect(within(open).queryByRole("button", { name: "Ajukan" })).toBeNull();
         click("Kirim Ulang", open);
 
@@ -206,13 +208,13 @@ describe("Ajukan dialog (AC1, AC5, AC6, AC16f, ui.md → Ajukan dialog)", () => 
         posts[SUBMIT_PATH] = () => { throw lost(); };
         const open = await openSubmit();
         click("Ajukan", open);
-        await within(open).findByText("Hasil belum pasti");
+        await within(open).findByText("Status penyimpanan belum pasti");
         click("Tutup", open);
         expect(screen.getByText("Tutup tanpa memastikan status?")).toBeTruthy();
         const question = screen.getByText("Tutup tanpa memastikan status?").closest("[role=dialog]") as HTMLElement;
         fireEvent.click(within(question).getByRole("button", { name: "Tutup" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-        expect(screen.queryByText("Hasil belum pasti")).toBeNull();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
     });
 
     test("409 SIGN_OFF_STALE shows the Alert; Muat Ulang reads the unit again and closes the dialog", async () => {
@@ -325,7 +327,8 @@ describe("Tolak dialog (AC17, AC18, AC64, BR13, R37, G5, ui.md → Tolak dialog)
         const open = await openReject();
         type(open, "x");
         click("Tolak", open);
-        expect(await within(open).findByText("Status unit sudah berubah. Muat ulang data.")).toBeTruthy();
+        // The Alert names the current stage of the answer (T61 r1, R2-R1-F11, ui.md:415).
+        expect(await within(open).findByText("Tahap unit tidak cocok: Disetujui. Muat ulang data.")).toBeTruthy();
         expect(within(open).getByRole("button", { name: "Muat Ulang" })).toBeTruthy();
     });
 
@@ -336,7 +339,7 @@ describe("Tolak dialog (AC17, AC18, AC64, BR13, R37, G5, ui.md → Tolak dialog)
         const open = await openReject();
         type(open, "Qty terlalu besar");
         click("Tolak", open);
-        await within(open).findByText("Hasil belum pasti");
+        await within(open).findByText("Status penyimpanan belum pasti");
         click("Kirim Ulang", open);
         await waitFor(() => expect(notification()).toBe("Rekomendasi FFO Januari 2027 ditolak. Menunggu revisi PPIC"));
         const [first, second] = callsTo(REJECT_PATH);
@@ -409,7 +412,7 @@ describe("Tolak dialog, several units (AC64)", () => {
             ], 2, 1, true));
         renderBulk();
         const open = await sendReject();
-        await within(open).findByText("Hasil belum pasti");
+        await within(open).findByText("Status penyimpanan belum pasti");
         click("Kirim Ulang", open);
 
         expect(await within(open).findByText(/Permintaan ini sudah tersimpan sebelumnya/)).toBeTruthy();
@@ -538,7 +541,7 @@ describe("Konfirmasi Kosong dialog (AC19, AC20, AC63, BR14, R37, G5)", () => {
             .mockImplementationOnce(() => confirmAnswer(EMPTY_UNITS.map((entry) => row(entry.unit, entry.label, "CONFIRMED_EMPTY")), 3, 0, true));
         renderEmpty();
         const open = await confirm();
-        await within(open).findByText("Hasil belum pasti");
+        await within(open).findByText("Status penyimpanan belum pasti");
         click("Kirim Ulang", open);
         await waitFor(() => expect(notification()).toBe("3 unit kosong dikonfirmasi"));
         const [first, second] = callsTo(CONFIRM_EMPTY_PATH);
@@ -628,7 +631,7 @@ describe("Mulai Revisi dialog (AC21, AC22, BR15, ui.md → Mulai Revisi dialog)"
             .mockImplementationOnce(() => ({ ...reviseOk(), replayed: true }));
         const open = await openRevise();
         click("Mulai Revisi", open);
-        await within(open).findByText("Hasil belum pasti");
+        await within(open).findByText("Status penyimpanan belum pasti");
         click("Kirim Ulang", open);
         await waitFor(() => expect(notification()).toBe("Revisi Rekomendasi FFO Januari 2027 dimulai"));
         const [first, second] = callsTo(REVISE_PATH);
@@ -682,16 +685,309 @@ describe("the unit panel after a dialog (FQ08, L547)", () => {
         expect(await screen.findByText("Permintaan sedang dikirim")).toBeTruthy();
 
         await act(async () => { fail(lost()); });
-        expect(await screen.findByText("Hasil belum pasti")).toBeTruthy();
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeTruthy();
 
         fireEvent.click(screen.getByRole("button", { name: "Buka Dialog" }));
         // The remounted dialog reads the attempt of the slot: it shows the uncertain state and resends the stored body.
         const reopened = await screen.findByRole("dialog");
-        expect(within(reopened).getByText("Hasil belum pasti")).toBeTruthy();
+        expect(within(reopened).getByText("Status penyimpanan belum pasti")).toBeTruthy();
         click("Kirim Ulang", reopened);
         await waitFor(() => expect(notification()).toBe("Rekomendasi FFO Januari 2027 ditolak. Menunggu revisi PPIC"));
         const [first, second] = callsTo(REJECT_PATH);
         expect(bodyOf(second)).toEqual(bodyOf(first));
-        await waitFor(() => expect(screen.queryByText("Hasil belum pasti")).toBeNull());
+        await waitFor(() => expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull());
     });
 });
+
+// ═══ T61 r1: the lost answer survives a read of the unit (R1-R1-F1, F2, F3; R2-R1-F1, F2, F9) ═══
+
+describe("a lost answer survives a read of the unit (FS12, DS-M07)", () => {
+    const NEW_LIFECYCLE = "0f6d6d8e-2f0a-4d0e-9d4e-3f8f2f0a1c11";
+    const resendButton = (scope: HTMLElement) => within(scope).findByRole("button", { name: "Kirim Ulang" });
+    async function checkData() {
+        const open = screen.getByRole("dialog");
+        const before = unitReads();
+        click("Periksa Data", open);
+        await waitFor(() => expect(unitReads()).toBeGreaterThan(before));
+        return screen.getByRole("dialog");
+    }
+
+    test("Ajukan: Periksa Data reads a new lifecycle id, and Kirim Ulang still resends the first body and key", async () => {
+        unitResponse = newFlowUnit({ stage: "DRAFT" });
+        posts[SUBMIT_PATH] = vi.fn().mockImplementationOnce(() => { throw lost(); }).mockImplementationOnce(() => submitOk(true));
+        renderPanel();
+        await panelReady();
+        click("Ajukan");
+        const open = await dialog();
+        click("Ajukan", open);
+        await resendButton(open);
+
+        unitResponse = newFlowUnit({ stage: "WAITING_APPROVAL", lifecycle_id: NEW_LIFECYCLE, ...withMaker("Rina PPIC") });
+        const still = await checkData();
+
+        click("Kirim Ulang", await within(still).findByRole("button", { name: "Kirim Ulang" }).then(() => still));
+        await waitFor(() => expect(callsTo(SUBMIT_PATH)).toHaveLength(2));
+        const [first, second] = callsTo(SUBMIT_PATH);
+        expect(bodyOf(second)).toEqual(bodyOf(first));
+        expect(bodyOf(first).lifecycle_id).toBe(LIFECYCLE_ID);
+    });
+
+    test("Tolak: the unit read answers no maker row, the dialog stays and Kirim Ulang resends the first reason", async () => {
+        unitResponse = newFlowUnit({ stage: "WAITING_APPROVAL", ...withMaker("Rina PPIC") });
+        posts[REJECT_PATH] = vi.fn()
+            .mockImplementationOnce(() => { throw lost(); })
+            .mockImplementationOnce(() => rejectAnswer([row(UNIT, "FFO Januari 2027", "REJECTED")], 1, 0, true));
+        renderPanel();
+        await panelReady();
+        click("Tolak");
+        const open = await dialog();
+        fireEvent.change(within(open).getByLabelText(/Alasan/), { target: { value: "Qty terlalu besar" } });
+        click("Tolak", open);
+        await resendButton(open);
+
+        unitResponse = newFlowUnit({ stage: "REVISION_REQUIRED", maker: null });
+        const still = await checkData();
+
+        await resendButton(still);
+        click("Kirim Ulang", still);
+        await waitFor(() => expect(callsTo(REJECT_PATH)).toHaveLength(2));
+        expect(bodyOf(callsTo(REJECT_PATH)[1])).toEqual(bodyOf(callsTo(REJECT_PATH)[0]));
+    });
+
+    test("Mulai Revisi: the unit read answers no approver row, the dialog stays and Kirim Ulang resends the first body", async () => {
+        unitResponse = newFlowUnit({ stage: "APPROVED", ...withMaker("Rina PPIC"), ...withApprover("Budi Manager") });
+        posts[REVISE_PATH] = vi.fn().mockImplementationOnce(() => { throw lost(); }).mockImplementationOnce(() => reviseOk());
+        renderPanel();
+        await panelReady();
+        click("Mulai Revisi");
+        const open = await dialog();
+        click("Mulai Revisi", open);
+        await resendButton(open);
+
+        unitResponse = newFlowUnit({ stage: "REVISION_REQUIRED", maker: null, approver: null });
+        const still = await checkData();
+
+        await resendButton(still);
+        click("Kirim Ulang", still);
+        await waitFor(() => expect(callsTo(REVISE_PATH)).toHaveLength(2));
+        expect(bodyOf(callsTo(REVISE_PATH)[1])).toEqual(bodyOf(callsTo(REVISE_PATH)[0]));
+    });
+
+    test("R2-R1-F9: the reason is locked while the request runs, and Kirim Ulang sends the reason of the first request", async () => {
+        unitResponse = newFlowUnit({ stage: "WAITING_APPROVAL", ...withMaker("Rina PPIC") });
+        let fail: (error: unknown) => void = () => undefined;
+        posts[REJECT_PATH] = vi.fn()
+            .mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }))
+            .mockImplementationOnce(() => rejectAnswer([row(UNIT, "FFO Januari 2027", "REJECTED")], 1, 0, true));
+        renderPanel();
+        await panelReady();
+        click("Tolak");
+        const open = await dialog();
+        const field = within(open).getByLabelText(/Alasan/) as HTMLTextAreaElement;
+        fireEvent.change(field, { target: { value: "Qty terlalu besar" } });
+        click("Tolak", open);
+        await waitFor(() => expect(callsTo(REJECT_PATH)).toHaveLength(1));
+
+        expect(field.readOnly).toBe(true);
+        await act(async () => { fail(lost()); });
+        await resendButton(open);
+
+        expect(field.value).toBe("Qty terlalu besar");
+        click("Kirim Ulang", open);
+        await waitFor(() => expect(callsTo(REJECT_PATH)).toHaveLength(2));
+        expect(bodyOf(callsTo(REJECT_PATH)[1]).reason).toBe("Qty terlalu besar");
+    });
+});
+
+// ═══ T61 r1: the panel keeps the attempt over a change of period and shows the state of the read (R1-R1-F3, F10, F15; R3-R1-F1) ═══
+
+describe("the unit panel after T61 r1", () => {
+    test("R1-R1-F3: a change of period keeps the attempt; the new unit names it and holds its actions, and the first unit restores it", async () => {
+        unitResponse = newFlowUnit({ stage: "WAITING_APPROVAL", ...withMaker("Rina PPIC") });
+        const FEB = { ...RM_UNIT, month: 2 };
+        let releaseFeb: (value: ResponseRecommendationUnitDTO) => void = () => undefined;
+        const feb = new Promise<ResponseRecommendationUnitDTO>((resolve) => { releaseFeb = resolve; });
+        const base = api.apiFetch.getMockImplementation()!;
+        api.apiFetch.mockImplementation(async (path: string, options?: { searchParams?: { month?: number } }) =>
+            path === `${BASE}/unit` && options?.searchParams?.month === 2 ? feb : base(path, options));
+        let fail: (error: unknown) => void = () => undefined;
+        posts[REJECT_PATH] = vi.fn()
+            .mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }))
+            .mockImplementationOnce(() => rejectAnswer([row(UNIT, "FFO Januari 2027", "REJECTED")], 1, 0, true));
+        const tree = (unit: typeof RM_UNIT) => (
+            <RecommendationUnitPanel unit={unit} renderLegacy={() => <p>panel lama</p>} renderDialog={(context) => (
+                <><button type="button" onClick={context.onClose}>sembunyikan dialog</button><RecommendationSignedDialogs {...context} /></>
+            )} />
+        );
+        const view = providers(tree(RM_UNIT));
+        // A new period re-renders the same host under the same providers.
+        const rerenderWith = (unit: typeof RM_UNIT) => view.rerender(<JotaiProvider store={store}><QueryClientProvider client={client}>{tree(unit)}</QueryClientProvider></JotaiProvider>);
+        await panelReady();
+        click("Tolak");
+        const open = await dialog();
+        fireEvent.change(within(open).getByLabelText(/Alasan/), { target: { value: "Qty terlalu besar" } });
+        click("Tolak", open);
+        await waitFor(() => expect(callsTo(REJECT_PATH)).toHaveLength(1));
+        fireEvent.click(screen.getByText("sembunyikan dialog"));
+        await act(async () => { fail(lost()); });
+        await screen.findByText("Status penyimpanan belum pasti");
+
+        rerenderWith(FEB);
+        expect(screen.queryByRole("region", { name: "Rekomendasi unit" })).toBeNull();
+        await act(async () => { releaseFeb(newFlowUnit({ stage: "WAITING_APPROVAL", label: "FFO Februari 2027", ...withMaker("Rina PPIC") }, FEB)); });
+        const panel = await panelReady();
+
+        const notice = within(panel).getByRole("alert");
+        expect(notice.textContent).toContain("Permintaan unit lain belum selesai");
+        expect(notice.textContent).toContain("Januari 2027");
+        expect(within(panel).getByRole("button", { name: "Tolak" }).hasAttribute("disabled")).toBe(true);
+        expect(within(panel).queryByRole("button", { name: "Buka Dialog" })).toBeNull();
+
+        rerenderWith(RM_UNIT);
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Dialog" }));
+        const reopened = await screen.findByRole("dialog");
+        click("Kirim Ulang", reopened);
+        await waitFor(() => expect(callsTo(REJECT_PATH)).toHaveLength(2));
+        expect(bodyOf(callsTo(REJECT_PATH)[1])).toEqual(bodyOf(callsTo(REJECT_PATH)[0]));
+    });
+
+    describe("act-as denies the four signed actions and keeps Mulai Revisi (BR19, ui.md → Permission matrix)", () => {
+        const startActAs = () => act(() => { store.set(actAsTokenAtom, "act-as-token"); });
+        const disabledWithReason = (name: string) => {
+            const button = screen.getByRole("button", { name });
+            expect(button.hasAttribute("disabled")).toBe(true);
+            expect(button.getAttribute("aria-describedby")).toBeTruthy();
+        };
+
+        test("Ajukan is disabled with its reason, and no dialog opens", async () => {
+            unitResponse = newFlowUnit({ stage: "DRAFT" });
+            renderPanel();
+            await panelReady();
+            startActAs();
+
+            disabledWithReason("Ajukan");
+            expect(screen.getByText("Tidak bisa dilakukan saat act-as")).toBeTruthy();
+            fireEvent.click(screen.getByRole("button", { name: "Ajukan" }));
+            expect(screen.queryByRole("dialog")).toBeNull();
+        });
+
+        test("Tolak and Setujui are disabled with the same reason", async () => {
+            unitResponse = newFlowUnit({ stage: "WAITING_APPROVAL", ...withMaker("Rina PPIC") });
+            renderPanel();
+            await panelReady();
+            startActAs();
+
+            disabledWithReason("Tolak");
+            disabledWithReason("Setujui");
+        });
+
+        test("Konfirmasi Kosong is disabled with the same reason", async () => {
+            unitResponse = newFlowUnit({ stage: "DRAFT", empty: true, totals: { work_order_count: 0, priority_count: 0, non_priority_count: 0 } });
+            permission.keys = new Set(["forecast:rm:read", "forecast:rm:approve"]);
+            renderPanel();
+            await panelReady();
+            startActAs();
+
+            disabledWithReason("Konfirmasi Kosong");
+        });
+
+        test("Mulai Revisi stays live: it follows the key under act-as (Q39)", async () => {
+            unitResponse = newFlowUnit({ stage: "APPROVED", ...withMaker("Rina PPIC"), ...withApprover("Budi Manager") });
+            renderPanel();
+            await panelReady();
+            startActAs();
+
+            expect(screen.getByRole("button", { name: "Mulai Revisi" }).hasAttribute("disabled")).toBe(false);
+        });
+    });
+
+    test("R1-R1-F15: a failed read after a first answer keeps the numbers, marks them old, holds the actions, and offers Coba Lagi", async () => {
+        unitResponse = newFlowUnit({ stage: "DRAFT" });
+        renderPanel();
+        const panel = await panelReady();
+        expect(within(panel).getByRole("button", { name: "Ajukan" }).hasAttribute("disabled")).toBe(false);
+
+        unitReadFails = true;
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.unit(RM_UNIT) }); });
+
+        expect(await within(panel).findByText("Data terbaru gagal dimuat")).toBeTruthy();
+        expect(within(panel).getByText("8 WO")).toBeTruthy();
+        expect(within(panel).getByText("(data lama)")).toBeTruthy();
+        expect(within(panel).getByRole("button", { name: "Ajukan" }).hasAttribute("disabled")).toBe(true);
+        unitReadFails = false;
+        fireEvent.click(within(panel).getByRole("button", { name: "Coba Lagi" }));
+        await waitFor(() => expect(within(panel).queryByText("Data terbaru gagal dimuat")).toBeNull());
+        expect(within(panel).getByRole("button", { name: "Ajukan" }).hasAttribute("disabled")).toBe(false);
+    });
+});
+
+// ═══ T61 r1: the limits of Tolak and Konfirmasi Kosong, and their errors (R2-R1-F3, F4) ═══
+
+describe("Tolak and Konfirmasi Kosong stay inside the contract (S15, S22, FS12)", () => {
+    const manyUnits = (count: number, workOrders = 1): RecommendationRejectDialogUnit[] =>
+        Array.from({ length: count }, (_, index) => ({ ...rejectUnit(`Unit ${index}`, { ...UNIT, kind: "PRODEV", key: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}` }), work_order_count: workOrders }));
+
+    test("Tolak of 201 units is disabled with the limit, and sends nothing", async () => {
+        providers(<SlotHost>{(slot) => <RecommendationRejectDialog units={manyUnits(201)} slot={slot} onClose={vi.fn()} onReload={vi.fn()} />}</SlotHost>);
+        const open = await dialog();
+
+        expect(within(open).getByRole("button", { name: "Tolak" }).hasAttribute("disabled")).toBe(true);
+        expect(within(open).getByText("Pilih paling banyak 200 unit")).toBeTruthy();
+        expect(callsTo(REJECT_PATH)).toHaveLength(0);
+    });
+
+    test("Tolak of two units with 1100 WOs each is disabled with the WO limit, and one unit above 2000 WOs stays live (BR8)", async () => {
+        const { unmount } = providers(<SlotHost>{(slot) => <RecommendationRejectDialog units={manyUnits(2, 1100)} slot={slot} onClose={vi.fn()} onReload={vi.fn()} />}</SlotHost>);
+        const open = await dialog();
+        expect(within(open).getByRole("button", { name: "Tolak" }).hasAttribute("disabled")).toBe(true);
+        expect(within(open).getByText("Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih.")).toBeTruthy();
+        unmount();
+
+        providers(<SlotHost>{(slot) => <RecommendationRejectDialog units={manyUnits(1, 2500)} slot={slot} onClose={vi.fn()} onReload={vi.fn()} />}</SlotHost>);
+        expect(within(await dialog()).getByRole("button", { name: "Tolak" }).hasAttribute("disabled")).toBe(false);
+    });
+
+    test("Konfirmasi Kosong of 201 units is disabled with the limit", async () => {
+        providers(<SlotHost>{(slot) => <RecommendationConfirmEmptyDialog units={manyUnits(201)} slot={slot} onClose={vi.fn()} onReload={vi.fn()} />}</SlotHost>);
+        const open = await dialog();
+
+        expect(within(open).getByRole("button", { name: "Konfirmasi Kosong" }).hasAttribute("disabled")).toBe(true);
+        expect(within(open).getByText("Pilih paling banyak 200 unit")).toBeTruthy();
+    });
+
+    test("a 400 on the units shows the message in the dialog, never on the hidden field of the reason", async () => {
+        posts[REJECT_PATH] = () => { throw rejection(400, "VALIDATION_ERROR", { details: [{ path: "units", message: "Terlalu banyak unit" }] }); };
+        providers(<SlotHost>{(slot) => <RecommendationRejectDialog units={manyUnits(2)} slot={slot} onClose={vi.fn()} onReload={vi.fn()} />}</SlotHost>);
+        const open = await dialog();
+        fireEvent.change(within(open).getByLabelText(/Alasan/), { target: { value: "Qty terlalu besar" } });
+        click("Tolak", open);
+
+        expect(await within(open).findByRole("alert")).toBeTruthy();
+    });
+
+    test.each([
+        ["Tolak", REJECT_PATH, "Alasan"],
+        ["Konfirmasi Kosong", CONFIRM_EMPTY_PATH, null],
+    ] as const)("%s: a resend answered 422 BATCH_TOO_LARGE is a sure refusal with Kurangi Pilihan, never an uncertain notice (T31)", async (label, path, reasonLabel) => {
+        posts[path] = vi.fn()
+            .mockImplementationOnce(() => { throw lost(); })
+            .mockImplementationOnce(() => { throw rejection(422, "RECOMMENDATION_BATCH_TOO_LARGE"); });
+        const onClose = vi.fn();
+        providers(<SlotHost>{(slot) => label === "Tolak"
+            ? <RecommendationRejectDialog units={manyUnits(2)} slot={slot} onClose={onClose} onReload={vi.fn()} />
+            : <RecommendationConfirmEmptyDialog units={manyUnits(2)} slot={slot} onClose={onClose} onReload={vi.fn()} />}</SlotHost>);
+        const open = await dialog();
+        if (reasonLabel) fireEvent.change(within(open).getByLabelText(new RegExp(reasonLabel)), { target: { value: "Qty terlalu besar" } });
+        click(label, open);
+        await resendNow(open);
+
+        expect(await within(open).findByText("Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih.")).toBeTruthy();
+        expect(within(open).queryByText("Status penyimpanan belum pasti")).toBeNull();
+        click("Kurangi Pilihan", open);
+        expect(onClose).toHaveBeenCalled();
+    });
+});
+
+const resendNow = async (open: HTMLElement) => {
+    click("Kirim Ulang", await within(open).findByRole("button", { name: "Kirim Ulang" }).then(() => open));
+};

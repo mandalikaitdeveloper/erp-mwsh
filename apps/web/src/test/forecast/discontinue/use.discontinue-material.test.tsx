@@ -253,6 +253,18 @@ describe("buildDiscontinueMaterialReportRequest", () => {
         });
     });
 
+    // T61 r1 (R1-R1-F7): the screen query always carries `priority` (also `undefined`); the strict report query must not see it.
+    it.each([
+        ["a Priority filter", { ...query, priority: "PRIORITY" as const }],
+        ["an empty Priority filter", { ...query, priority: undefined }],
+    ])("builds the report of the screen query with %s", (_name, screenQuery) => {
+        const all = buildDiscontinueMaterialReportRequest({ scope: "ALL", query: screenQuery, columnIds: ["sku"], selectedIds: [] });
+        const selected = buildDiscontinueMaterialReportRequest({ scope: "SELECTED", query: screenQuery, columnIds: ["sku"], selectedIds: [ITEM_A] });
+
+        expect(all.query).toEqual({ month: 11, year: 2026, search: "alkohol", sortBy: "total_need", order: "desc" });
+        expect(selected.query).toEqual(all.query);
+    });
+
     it("sends the selected item UUIDs only for SELECTED", () => {
         const request = buildDiscontinueMaterialReportRequest({ scope: "SELECTED", query, columnIds: ["name"], selectedIds: [ITEM_A, ITEM_A, ITEM_B] });
 

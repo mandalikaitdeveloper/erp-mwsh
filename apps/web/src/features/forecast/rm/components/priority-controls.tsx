@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { useSetAtom } from "jotai";
 import { MoreHorizontal } from "lucide-react";
 import type { ResponseRecommendationUnitDTO, RecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
-import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
@@ -16,7 +15,9 @@ import {
 import { SelectFilter } from "@/components/ui/form/select";
 import { Label } from "@/components/ui/label";
 import { StatusPill } from "@/components/ui/status-pill";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
+import { isUnitLocked } from "@/components/signature/unit-stage";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { recommendationErrorMessage } from "@/features/forecast/recommendation/recommendation.errors";
 import { useActionRecommendationPriority, useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
@@ -32,6 +33,15 @@ export function priorityGate(unit: ResponseRecommendationUnitDTO | undefined): P
     if (!unit) return { allowed: false, reason: PRIORITY_REASONS.loading };
     if (unit.flow === "LEGACY") return { allowed: false, reason: PRIORITY_REASONS.legacy };
     return EDITABLE_STAGES.includes(unit.stage) ? { allowed: true } : { allowed: false, reason: PRIORITY_REASONS.submitted };
+}
+
+/**
+ * The reason that disables "Reset" or "Hapus" of a WO (BR16, BR22, DS-G05): the WO holds an allocation, or the maker has
+ * signed the unit. UX only: the server answers 409. A unit that is not read yet leaves the item live; the server decides.
+ */
+export function workOrderWriteReason(unit: ResponseRecommendationUnitDTO | undefined, hasAllocation: boolean | undefined): string | undefined {
+    if (hasAllocation) return PRIORITY_REASONS.allocated;
+    return isUnitLocked(unit?.stage) ? PRIORITY_REASONS.submitted : undefined;
 }
 
 /** The Priority of a row: the label, or "–" when the row has no WO (ui.md → Table columns and row actions). */
@@ -67,6 +77,11 @@ export interface PriorityTarget {
     expected_version: number;
 }
 
+/** The state of the unit that a menu item can read: the unit read the menu already holds (undefined while it loads). */
+export interface PriorityMenuContext {
+    unit: ResponseRecommendationUnitDTO | undefined;
+}
+
 interface PriorityMenuProps {
     unit: RecommendationUnitDTO;
     /** The WOs to change. A row without a WO is left out by the caller. */
@@ -75,10 +90,15 @@ interface PriorityMenuProps {
     variant: "row" | "bulk";
     /** The label of the trigger for a screen reader, for example the SKU of the row. */
     subject?: string;
-    /** More items of the same menu, rendered after "Atur Priority". */
-    children?: ReactNode;
+    /**
+     * More items of the same menu, rendered after "Atur Priority". They follow their own permission, never the Priority
+     * key (FS01): the caller passes them only when the user may use them, and a function reads the unit gate (T61 r1, R1-R1-F6).
+     */
+    children?: ReactNode | ((context: PriorityMenuContext) => ReactNode);
     /** Refresh after the write, for the caller that keeps its own selection (a bulk menu clears it). */
     onDone?: () => void;
+    /** Selected rows of other pages that this action leaves out: the targets are the WOs of the page on screen (R1-R1-F8). */
+    offPageCount?: number;
 }
 
 /**
@@ -87,18 +107,18 @@ interface PriorityMenuProps {
  * disables the item with its reason (DS-G05).
  */
 export function PriorityMenu(props: PriorityMenuProps) {
-    // The gate sits above the hooks, so a reader without `forecast:rm:submit` sends no unit read for the menu.
-    return (
-        <Can perm={PERMISSIONS.forecastRm.submit}>
-            <PriorityMenuBody {...props} />
-        </Can>
-    );
+    const { has } = usePermissions();
+    const canPriority = has(PERMISSIONS.forecastRm.submit);
+    // The gate sits above the hooks, so a reader with no item to show sends no unit read for the menu.
+    if (!canPriority && !props.children) return null;
+    return <PriorityMenuBody {...props} canPriority={canPriority} />;
 }
 
-function PriorityMenuBody({ unit, targets, variant, subject, children, onDone }: PriorityMenuProps) {
+function PriorityMenuBody({ unit, targets, variant, subject, children, onDone, offPageCount = 0, canPriority }: PriorityMenuProps & { canPriority: boolean }) {
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
-    const gate = priorityGate(useRecommendationUnit(unit).data);
+    const unitRead = useRecommendationUnit(unit).data;
+    const gate = priorityGate(unitRead);
     const save = useActionRecommendationPriority();
     const none = targets.length === 0;
     const disabledReason = !gate.allowed ? gate.reason : none ? "Pilih baris yang punya WO" : undefined;
@@ -132,22 +152,29 @@ function PriorityMenuBody({ unit, targets, variant, subject, children, onDone }:
                     )}
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    <DropdownMenuSub>
-                        <DropdownMenuSubTrigger disabled={Boolean(disabledReason) || save.isPending}>
-                            <span className="flex flex-col">
-                                <span>Atur Priority</span>
-                                {disabledReason && <span className="text-xs text-muted-foreground">{disabledReason}</span>}
-                            </span>
-                        </DropdownMenuSubTrigger>
-                        <DropdownMenuSubContent>
-                            {PRIORITY_OPTIONS.map((option) => (
-                                <DropdownMenuItem key={option.value} onSelect={() => apply(option.value)}>
-                                    {option.label}
-                                </DropdownMenuItem>
-                            ))}
-                        </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                    {children}
+                    {canPriority && (
+                        <DropdownMenuSub>
+                            <DropdownMenuSubTrigger disabled={Boolean(disabledReason) || save.isPending}>
+                                <span className="flex flex-col">
+                                    <span>Atur Priority</span>
+                                    {disabledReason && <span className="text-xs text-muted-foreground">{disabledReason}</span>}
+                                </span>
+                            </DropdownMenuSubTrigger>
+                            <DropdownMenuSubContent>
+                                {PRIORITY_OPTIONS.map((option) => (
+                                    <DropdownMenuItem key={option.value} onSelect={() => apply(option.value)}>
+                                        {option.label}
+                                    </DropdownMenuItem>
+                                ))}
+                            </DropdownMenuSubContent>
+                        </DropdownMenuSub>
+                    )}
+                    {canPriority && offPageCount > 0 && (
+                        <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                            Hanya {targets.length} WO di halaman ini. {offPageCount} pilihan di halaman lain tidak ikut.
+                        </p>
+                    )}
+                    {typeof children === "function" ? children({ unit: unitRead }) : children}
                 </DropdownMenuContent>
             </DropdownMenu>
         </>

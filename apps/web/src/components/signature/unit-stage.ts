@@ -31,6 +31,13 @@ export const NOT_ALL_APPROVED_HINT = "Semua WO harus disetujui dulu";
 export const isUnitLocked = (stage: UnitStage | undefined): boolean =>
     stage === "DIAJUKAN" || stage === "DIRILIS" || stage === "WAITING_APPROVAL" || stage === "APPROVED";
 
+/**
+ * The old per-WO approval and the correction (bulk approve, Review, the review dialog) work only for a legacy unit that
+ * has not finished (BR21, BR27, AC59). Until the unit read says so, the controls stay hidden; the API answers 409 for the rest.
+ */
+export const isLegacyApprovalOpen = (unit: { flow: "LEGACY" | "RECOMMENDATION"; legacy_finished: boolean | null } | undefined): boolean =>
+    unit?.flow === "LEGACY" && unit.legacy_finished === false;
+
 /** The hint beside the disabled WO actions of a locked unit, or null when the unit is open. */
 export function unitLockHint(stage: UnitStage | undefined): string | null {
     if (stage === "WAITING_APPROVAL") return UNIT_WAITING_HINT;

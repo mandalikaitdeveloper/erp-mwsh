@@ -34,6 +34,7 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { RecommendationUnitPanel, type RecommendationPanelDialogContext } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
 import { blocker, DISCONTINUE_UNIT, legacyUnit, newFlowUnit, PRODEV_UNIT, RM_UNIT, withApprover, withMaker } from "./unit-panel.fixtures";
+import { FINGERPRINT, LIFECYCLE_ID } from "./fixtures";
 
 let unitResponse: ResponseRecommendationUnitDTO;
 
@@ -249,7 +250,8 @@ describe("the panel host owns the attempt slot and the dialog state (T18, ui.md:
         fireEvent.click(button("Ajukan") as HTMLButtonElement);
         expect(screen.getByText("dialog: submit")).toBeTruthy();
         const last = seen.at(-1);
-        expect(typeof last?.slot.claim).toBe("function");
+        // The slot belongs to the host: the closed and the open render hold the same slot, never a new one per open (T61 r1, R1-R1-F17).
+        expect(last?.slot.get).toBe(seen[0]?.slot.get);
         expect(last?.view.flow).toBe("RECOMMENDATION");
         last?.onClose();
         await waitFor(() => expect(screen.getByText("dialog: tertutup")).toBeTruthy());
@@ -275,6 +277,28 @@ describe("the panel host owns the attempt slot and the dialog state (T18, ui.md:
         await loaded();
         fireEvent.click(button("Konfirmasi Kosong") as HTMLButtonElement);
         expect(screen.getByText("dialog: confirm-empty")).toBeTruthy();
+    });
+
+    // T61 r1 (R1-R1-F17, R3-R1-F14, FQ08): a held attempt, not a type check of the slot.
+    test("an attempt in the slot survives a close, a reopen, and a refetch of the unit with the same key and payload", async () => {
+        let slot: RecommendationPanelDialogContext["slot"] | undefined;
+        const { client } = renderPanel(RM_UNIT, (context) => {
+            slot = context.slot;
+            return <p>{`dialog: ${context.action ?? "tertutup"}`}</p>;
+        });
+        await loaded();
+        const attempt = {
+            key: "key-held", identity: "identity-held", postReplayCodes: [] as string[],
+            payload: { kind: "submit" as const, body: { unit: RM_UNIT, fingerprint: FINGERPRINT, lifecycle_id: LIFECYCLE_ID } },
+            target: { kind: "submit" as const },
+        };
+        act(() => { expect(slot!.claim(attempt)).toBe(true); });
+        await act(async () => { await client.invalidateQueries({ queryKey: ["forecast.recommendation"] }); });
+
+        // The dialog is closed, so the panel names the held request and offers to open the dialog again.
+        fireEvent.click(await screen.findByRole("button", { name: "Buka Dialog" }));
+        expect(screen.getByText("dialog: submit")).toBeTruthy();
+        expect(slot!.get()).toMatchObject({ key: "key-held", payload: attempt.payload });
     });
 
     test("the dialog subtree stays mounted while the unit refetches (the attempt slot outlives the dialog)", async () => {

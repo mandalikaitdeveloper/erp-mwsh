@@ -15,6 +15,8 @@ const planningMocks = vi.hoisted(() => ({
     confirmedEmpty: false,
     /** The unit of the new flow in the stage Menunggu Approval with a maker (T59: the dialogs and the Sheet button of the screen). */
     waitingApproval: false,
+    /** A LEGACY unit that finished after the screen loaded (BR27, AC59). */
+    legacyFinished: false,
 }));
 vi.mock("@/features/forecast/rm/sign-off/use.sign-off", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/forecast/rm/sign-off/use.sign-off")>()),
@@ -27,7 +29,7 @@ vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOr
         data: params && planningMocks.confirmedEmpty ? confirmedEmptyUnitRead({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 })
             : params && planningMocks.waitingApproval
                 ? newFlowUnit({ stage: "WAITING_APPROVAL", unit: { kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 }, label: "FFO Januari 2026", ...withMaker("Rina PPIC") })
-            : params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: false, blockers: [], stage: planningMocks.stage } : undefined,
+            : params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: planningMocks.legacyFinished, blockers: [], stage: planningMocks.stage } : undefined,
         isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
     }),
 }));
@@ -183,6 +185,7 @@ describe("ForecastRmList", () => {
     // wo-single-approval AC24, AC25 (2026-11-13): bulk approval returns to the toolbar; row review stays.
     test("offers Work Order approval from the selection toolbar and from row review", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.stage = "DRAFT";
         localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["sku", "moq", "bulk_approve", "recipe_safety_stock_avg"]));
         localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({ left: ["sku", "moq", "bulk_approve"], right: [] }));
         renderList();
@@ -198,6 +201,22 @@ describe("ForecastRmList", () => {
         fireEvent.click(within(table).getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
         const dialog = screen.getByRole("dialog", { name: "Tinjau Work Order Kain Katun" });
         expect(within(dialog).getByRole("button", { name: "Setujui WO" })).toBeTruthy();
+    });
+    // T61 r1 (R1-R1-F4, R3-R1-F2, BR21, BR27, AC59): the old approval controls open only for a legacy unit that is not finished.
+    test.each([
+        ["a unit of the new flow", () => { planningMocks.waitingApproval = true; }],
+        ["a legacy unit that finished after the screen loaded", () => { planningMocks.stage = "DIRILIS"; planningMocks.legacyFinished = true; }],
+        ["a unit that the screen has not read yet", () => {}],
+    ])("hides bulk approval, row review, and the review dialog for %s", async (_name, arrange) => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        arrange();
+        renderList();
+        await screen.findByText("RM-001");
+        const table = screen.getByRole("table");
+        expect(within(table).queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
+        fireEvent.click(within(table).getByRole("checkbox", { name: "Select row" }));
+        expect(within(screen.getByLabelText("Aksi RM terpilih")).queryByRole("button", { name: /^Setujui \d+ WO$/ })).toBeNull();
+        expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull();
     });
     test("bulk horizon picker preserves table selection and uses its explicit material targets", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
@@ -236,6 +255,7 @@ describe("ForecastRmList", () => {
     });
     beforeEach(() => {
         vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true; planningMocks.confirmedEmpty = false; planningMocks.waitingApproval = false;
+        planningMocks.stage = undefined; planningMocks.legacyFinished = false;
         vi.mocked(planningService.report).mockImplementation(async () => (await rmService.list({})).items);
     });
     test("master RM restores engine forecast cells without recommendation overlays", async () => {
@@ -449,6 +469,8 @@ describe("ForecastRmList", () => {
 
     test("closes the Work Order review dialog when the period scope changes, and keeps it closed after", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        // The old review opens only for a legacy unit that has not finished (T61 r1, BR27).
+        planningMocks.stage = "DRAFT";
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
         await screen.findByText("RM-001");

@@ -24,6 +24,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { formatRmQuantity } from "../recommendation-state";
 import { stockLineText } from "../stock.labels";
+import { PRIORITY_REASONS } from "./priority-labels";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { useActionForecastRmWorkOrder } from "../use.rm";
@@ -224,9 +225,13 @@ export function WorkOrderDialog({
                     <DialogFooter className="border-t border-border pt-4 sm:justify-between">
                         {row.work_order_status && (
                             <Can perm={PERMISSIONS.forecastRm.workOrderWrite}>
-                                <Button type="button" variant="destructive" onClick={reset} disabled={locked || saving || actions.reset.isPending}>
-                                    <Trash2 className="size-4" /> Hapus Work Order
-                                </Button>
+                                <div className="flex flex-col items-start gap-1">
+                                    <Button type="button" variant="destructive" onClick={reset} disabled={locked || row.has_allocation === true || saving || actions.reset.isPending} aria-describedby={row.has_allocation === true ? "work-order-delete-reason" : undefined}>
+                                        <Trash2 className="size-4" /> Hapus Work Order
+                                    </Button>
+                                    {/* The WO holds an allocation, also a fully cancelled one: the server answers 409 (BR16, AC52, DS-G05). */}
+                                    {row.has_allocation === true && <span id="work-order-delete-reason" className="text-xs text-muted-foreground">{PRIORITY_REASONS.allocated}</span>}
+                                </div>
                             </Can>
                         )}
                         <div className="flex flex-wrap justify-end gap-2 sm:ml-auto">

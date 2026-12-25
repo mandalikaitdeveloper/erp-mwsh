@@ -224,8 +224,9 @@ describe("when the Hasil dialog opens (AC60, AC63, AC64, G5)", () => {
 describe("uncertain state (DS-M07, FS12)", () => {
     test("says that the outcome is not known and that a resend keeps the same request", () => {
         render(<RecommendationUncertain />);
-        expect(screen.getByText("Hasil belum pasti")).toBeTruthy();
-        expect(screen.getByRole("alert").textContent).toContain("Jawaban dari server tidak diterima. Kirim ulang dengan permintaan yang sama.");
+        // DS-M07 (T61 r1, R2-R1-F12): the title and the body of the standard, with the guarantee of no double save.
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(screen.getByRole("alert").textContent).toContain("Server belum memberi jawaban yang dapat dibaca. Pilih Kirim Ulang untuk memastikan. Data tidak akan tersimpan dua kali.");
     });
 
     test("shows the text that the dialog passes, for example the reload error", () => {

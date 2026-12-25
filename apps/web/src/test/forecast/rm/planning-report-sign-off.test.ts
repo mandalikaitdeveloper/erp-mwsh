@@ -3,7 +3,7 @@ import type { ResponseForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-for
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { renderRmPlanningTableReport } from "@/features/forecast/rm/planning-report";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
-import { APPROVER_IMAGE, approvedUnitRead, confirmedEmptyUnitRead, draftUnitRead, MAKER_IMAGE } from "@/test/forecast/recommendation/print-unit.fixtures";
+import { APPROVER_IMAGE, approvedUnitRead, confirmedEmptyUnitRead, draftUnitRead, MAKER_IMAGE, staleUnitRead } from "@/test/forecast/recommendation/print-unit.fixtures";
 
 const FINGERPRINT = "a".repeat(64);
 const signOff: ResponseSignOffDTO = {
@@ -160,6 +160,14 @@ describe("RM print of a unit of the new flow (BR23, AC30)", () => {
         expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
         expect(html).toContain("Budi Manager");
         expect(html).toContain(`<img class="sign-img" src="${APPROVER_IMAGE}"`);
+    });
+
+    // T61 r1 (R1-R1-F13, BR7, BR23): the RM print of a stale unit gives the stale note, not the old signer.
+    it("a unit with the blocker SIGN_OFF_STALE prints the stale note and not the signer", () => {
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, staleUnitRead());
+
+        expect(html).toContain("isi berubah setelah ditandatangani");
+        expect(html).not.toContain("Rina PPIC");
     });
 
     it("a legacy sign-off view prints as before: its table, no empty note", () => {

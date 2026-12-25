@@ -97,22 +97,23 @@ export function RecommendationTab({ id, canEdit }: Props) {
                         />
                     </div>
                     <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+                        {/* The Priority menu follows `forecast:rm:submit` and the stage (it gates itself), not `prodev:manage` (FS01, BR3). */}
+                        {hasSelection && (
+                            <PriorityMenu
+                                variant="bulk"
+                                unit={{ kind: "PRODEV", key: id, ...period }}
+                                targets={priorityTargets}
+                                onDone={() => setSelected(new Set())}
+                            />
+                        )}
                         {canEdit && (
                             <>
-                                {hasSelection && (
-                                    <PriorityMenu
-                                        variant="bulk"
-                                        unit={{ kind: "PRODEV", key: id, ...period }}
-                                        targets={priorityTargets}
-                                        onDone={() => setSelected(new Set())}
-                                    />
-                                )}
                                 <Button size="sm" variant="outline" disabled={!hasSelection || locked} onClick={() => setDialog("corrections")}>
                                     Bulk koreksi
                                 </Button>
                                 <div className="flex items-center gap-2">
                                     <span className="text-[10px] font-extrabold uppercase text-muted-foreground">Periode WO</span>
-                                    <MonthPicker value={period} onChange={setPeriod} className="w-44" />
+                                    <MonthPicker value={period} onChange={(next) => { setSelected(new Set()); setPeriod(next); }} className="w-44" />
                                 </div>
                             </>
                         )}

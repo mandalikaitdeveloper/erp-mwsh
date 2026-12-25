@@ -7,7 +7,10 @@ import { StatusPill } from "@/components/ui/status-pill";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { formatQuantity } from "@/lib/utils";
 import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
-import { PriorityCell, PriorityMenu } from "@/features/forecast/rm/components/priority-controls";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PriorityCell, PriorityMenu, ReasonMenuItem } from "@/features/forecast/rm/components/priority-controls";
+import { PRIORITY_REASONS } from "@/features/forecast/rm/components/priority-labels";
+import { PERMISSIONS } from "@/shared/permissions";
 import { DISCONTINUE_WORK_ORDER_STATUS_LABELS } from "../discontinue.labels";
 
 interface Props {
@@ -22,6 +25,27 @@ const WORK_ORDER_PILL = {
     DRAFT: "border-warning/25 bg-warning/10 text-warning",
     APPROVED: "border-success/25 bg-success/10 text-success",
 } as const;
+
+/**
+ * The row menu (ui.md:141-144): "Atur Priority" and, for a WO that holds an allocation (also a fully cancelled one), "Hapus"
+ * disabled with its reason. The Discontinue WO has no per-row delete: it ends through "Simpan Work Order", so the item
+ * only names the ban. It shows for `forecast:rm:workorder-write` (DS-G05, AC52).
+ */
+function MaterialRowMenu({ sku, period, workOrder, hasAllocation }: {
+    sku: string;
+    period: { month: number; year: number };
+    workOrder: { id: number; version: number };
+    hasAllocation: boolean;
+}) {
+    const { has } = usePermissions();
+    const banned = hasAllocation && has(PERMISSIONS.forecastRm.workOrderWrite);
+    return (
+        <PriorityMenu variant="row" subject={sku} unit={{ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }}
+            targets={[{ work_order_id: workOrder.id, expected_version: workOrder.version }]}>
+            {banned ? <ReasonMenuItem label="Hapus" reason={PRIORITY_REASONS.allocated} onSelect={() => undefined} /> : undefined}
+        </PriorityMenu>
+    );
+}
 
 const plainHeader = (label: string) => <span className="text-[9px] uppercase">{label}</span>;
 const quantityCell = (value?: number | null) => <span className="block text-right text-sm tabular-nums">{formatQuantity(value, 4)}</span>;
@@ -132,10 +156,7 @@ export const getDiscontinueMaterialColumns = ({ sortBy, order, onSort, period }:
         cell: ({ row }) => {
             const workOrder = row.original.work_order;
             if (!workOrder) return null;
-            return (
-                <PriorityMenu variant="row" subject={row.original.sku} unit={{ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }}
-                    targets={[{ work_order_id: workOrder.id, expected_version: workOrder.version }]} />
-            );
+            return <MaterialRowMenu sku={row.original.sku} period={period} workOrder={workOrder} hasAllocation={row.original.has_allocation === true} />;
         },
     },
 ];

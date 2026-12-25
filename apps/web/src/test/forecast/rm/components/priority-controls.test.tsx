@@ -133,6 +133,26 @@ describe("PriorityMenu: the selection menu Aksi (AC3, AB7)", () => {
         expect(patchCalls()).toHaveLength(0);
     });
 
+    // T61 r1 (R1-R1-F8, AC3, AB7): the action sends the WOs of the page only, so the menu names the choices it leaves out.
+    test("names the selected rows of other pages that the action leaves out, with the WO count it will send", async () => {
+        wrap(<PriorityMenu variant="bulk" unit={UNIT} targets={[targets[0]!]} offPageCount={2} />);
+        await unitLoaded();
+
+        openMenu("Aksi");
+
+        expect(await screen.findByText("Hanya 1 WO di halaman ini. 2 pilihan di halaman lain tidak ikut.")).toBeTruthy();
+    });
+
+    test("shows no page note when every selected row is on the page", async () => {
+        wrap(<PriorityMenu variant="bulk" unit={UNIT} targets={targets} offPageCount={0} />);
+        await unitLoaded();
+
+        openMenu("Aksi");
+
+        await screen.findByText("Atur Priority");
+        expect(screen.queryByText(/pilihan di halaman lain/)).toBeNull();
+    });
+
     test("a selection with no WO disables the item with its reason", async () => {
         wrap(<PriorityMenu variant="bulk" unit={UNIT} targets={[]} />);
         await unitLoaded();
@@ -222,6 +242,45 @@ describe("the Recommendation table of the RM screen (AC3, AC52, BR16)", () => {
         expect(await screen.findByText("WO sudah punya alokasi PO")).toBeTruthy();
         const reset = screen.getByRole("menuitem", { name: /^Reset/ });
         expect(reset.getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(reset);
+        expect(onResetWorkOrder).not.toHaveBeenCalled();
+    });
+
+    // T61 r1 (R1-R1-F6, FS01, BR3, BR16): Reset follows `forecast:rm:workorder-write`, never the Priority key.
+    test("a holder of workorder-write without forecast:rm:submit sees the row menu with Reset and no Atur Priority", async () => {
+        permission.keys = new Set(["forecast:rm:workorder-write"]);
+        const onResetWorkOrder = vi.fn();
+        wrap(<Table row={{ ...base, work_order_priority: "PRIORITY", has_allocation: false }} onResetWorkOrder={onResetWorkOrder} />);
+
+        openMenu("Aksi RM-001");
+        expect(screen.queryByText("Atur Priority")).toBeNull();
+        fireEvent.click(await screen.findByRole("menuitem", { name: /^Reset/ }));
+
+        expect(onResetWorkOrder).toHaveBeenCalledTimes(1);
+    });
+
+    test("a holder of submit without workorder-write sees Atur Priority and no Reset", async () => {
+        permission.keys = new Set(["forecast:rm:submit"]);
+        wrap(<Table row={{ ...base, work_order_priority: "PRIORITY", has_allocation: false }} />);
+        await unitLoaded();
+
+        openMenu("Aksi RM-001");
+
+        expect(await screen.findByText("Atur Priority")).toBeTruthy();
+        expect(screen.queryByRole("menuitem", { name: /^Reset/ })).toBeNull();
+    });
+
+    test.each(["WAITING_APPROVAL", "APPROVED"])("Reset is disabled with the stage reason while the unit is %s, and its handler never runs", async (stage) => {
+        unitResponse = unitRead({ stage });
+        const onResetWorkOrder = vi.fn();
+        wrap(<Table row={{ ...base, work_order_priority: "PRIORITY", has_allocation: false }} onResetWorkOrder={onResetWorkOrder} />);
+        await unitLoaded();
+
+        openMenu("Aksi RM-001");
+
+        const reset = await screen.findByRole("menuitem", { name: /^Reset/ });
+        await waitFor(() => expect(reset.getAttribute("aria-disabled")).toBe("true"));
+        expect(reset.textContent).toContain("Rekomendasi sudah diajukan");
         fireEvent.click(reset);
         expect(onResetWorkOrder).not.toHaveBeenCalled();
     });

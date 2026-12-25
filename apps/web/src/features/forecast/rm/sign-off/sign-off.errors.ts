@@ -10,9 +10,9 @@ export const LEGACY_CLOSED_MESSAGE = "Unit lama sudah selesai. Tidak ada aksi la
 
 export const isSignOffStale = (error: unknown): boolean => apiErrorCode(error) === SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE;
 
-/** A finished legacy unit refuses every old action with this code (BR27). */
+/** A finished legacy unit refuses every old action with a 409 and this code (BR27, T91). Another status never reads as that refusal. */
 export const isLegacyClosed = (error: unknown): boolean =>
-    apiErrorCode(error) === RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_LEGACY_CLOSED;
+    error instanceof ApiClientError && error.status === 409 && apiErrorCode(error) === RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_LEGACY_CLOSED;
 
 /** The toast text of a failed sign or revoke (ui.md → Sign dialog, Revoke dialog). */
 export function signOffErrorMessage(error: unknown): string {

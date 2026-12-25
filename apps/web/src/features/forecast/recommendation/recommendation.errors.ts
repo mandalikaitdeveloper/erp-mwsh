@@ -15,6 +15,7 @@ import {
 } from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
 import { RECOMMENDATION_ERROR_CODE, SIGN_OFF_ERROR_CODE } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { APPROVAL_STAGE_LABELS } from "@/components/signature/unit-stage";
 
 const CODE = RECOMMENDATION_APPROVAL_ERROR_CODE;
 // The backend refuses a signed action under act-as with this code (middleware/act-as.ts).
@@ -72,8 +73,18 @@ const NOT_FOUND = "NOT_FOUND";
 
 const GENERIC_MESSAGE = "Gagal memproses Rekomendasi";
 
+/** The name of each action in a sentence about it ("Ajukan tidak bisa dilakukan saat act-as", ui.md:169-170). */
+const ACTION_LABELS: Record<RecommendationErrorAction, string> = {
+    submit: "Ajukan",
+    revise: "Mulai Revisi",
+    reject: "Tolak",
+    "confirm-empty": "Konfirmasi Kosong",
+    approve: "Setujui",
+    priority: "Atur Priority",
+};
+
 /** The text of each documented code that the five signed actions and the Priority write can answer (api.md → Errors). */
-function codeMessage(code: string | undefined, action: RecommendationErrorAction): string | null {
+function codeMessage(code: string | undefined, action: RecommendationErrorAction, error?: unknown): string | null {
     switch (code) {
         case RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_RELEASED: return "Fitur belum aktif.";
         case CODE.RECOMMENDATION_BATCH_TOO_LARGE: return "Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih.";
@@ -81,7 +92,10 @@ function codeMessage(code: string | undefined, action: RecommendationErrorAction
             return `Supplier berubah saat diproses. Muat ulang, lalu ${action === "submit" ? "ajukan" : "setujui"} lagi.`;
         case CODE.RECOMMENDATION_NOT_EMPTY: return "Unit ini punya WO dengan qty. Gunakan Setujui.";
         case CODE.RECOMMENDATION_EMPTY: return "Unit ini tidak punya WO dengan qty. Gunakan Konfirmasi Kosong.";
-        case CODE.RECOMMENDATION_WRONG_STAGE: return "Status unit sudah berubah. Muat ulang data.";
+        case CODE.RECOMMENDATION_WRONG_STAGE: {
+            const stage = error === undefined ? null : recommendationWrongStage(error);
+            return stage === null ? "Status unit sudah berubah. Muat ulang data." : `Tahap unit tidak cocok: ${APPROVAL_STAGE_LABELS[stage]}. Muat ulang data.`;
+        }
         case SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE: return "Rekomendasi sudah berubah. Muat ulang data.";
         case CODE.IDEMPOTENCY_CONFLICT: return "Permintaan bentrok dengan kiriman sebelumnya. Tutup dialog, lalu coba lagi.";
         case CODE.RECOMMENDATION_GROUPING_REQUIRED: return "Pengelompokan belum dipilih. Pilih Gabung atau Pisah.";
@@ -93,7 +107,7 @@ function codeMessage(code: string | undefined, action: RecommendationErrorAction
         case RM_PERIOD_FINALIZED: return "Periode sudah di-finalize. Buka periode (Unfinalize) dulu.";
         case RECOMMENDATION_LOCKED: return "Unit sedang terkunci. Tunggu keputusan Manager SC atau Mulai Revisi dulu.";
         case STALE_RM_WORK_ORDER: return "Data WO sudah berubah. Muat ulang data.";
-        case ACT_AS_BLOCKED: return "Aksi ini tidak bisa dilakukan saat act-as";
+        case ACT_AS_BLOCKED: return `${ACTION_LABELS[action]} tidak bisa dilakukan saat act-as`;
         case VALIDATION_ERROR: return "Data tidak valid. Periksa isian, lalu coba lagi.";
         case NOT_FOUND: return "Unit tidak ditemukan. Muat ulang data.";
         default: return null;
@@ -111,7 +125,7 @@ export function recommendationErrorMessage(error: unknown, action: Recommendatio
     if (error.status === 429) return "Terlalu sering. Coba lagi sebentar.";
     // The one-month refusal is a VALIDATION_ERROR too, so its own text comes before the code text.
     if (error.status === 400 && isOneMonthRefusal(error)) return "Pilih unit dalam satu bulan";
-    const known = codeMessage(apiErrorCode(error), action);
+    const known = codeMessage(apiErrorCode(error), action, error);
     if (known !== null) return known;
     if (error.status === 403) return "Anda tidak punya akses";
     if (error.status >= 500) return GENERIC_MESSAGE;

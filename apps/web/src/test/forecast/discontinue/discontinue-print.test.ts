@@ -3,7 +3,7 @@ import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.
 import { renderDiscontinuePrintHtml } from "@/features/forecast/discontinue/discontinue-print";
 import { materialRow } from "./components/discontinue.fixtures";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
-import { APPROVER_IMAGE, approvedUnitRead, confirmedEmptyUnitRead, MAKER_IMAGE } from "@/test/forecast/recommendation/print-unit.fixtures";
+import { APPROVER_IMAGE, approvedUnitRead, confirmedEmptyUnitRead, MAKER_IMAGE, staleUnitRead } from "@/test/forecast/recommendation/print-unit.fixtures";
 import { DISCONTINUE_UNIT } from "@/test/forecast/recommendation/unit-panel.fixtures";
 
 const FINGERPRINT = "1".repeat(64);
@@ -116,6 +116,25 @@ describe("Discontinue print of a unit of the new flow (BR23, AC30)", () => {
         expect(html).not.toContain("<table");
         expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
         expect(html).toContain("Budi Manager");
+    });
+
+    // T61 r1 (R1-R1-F11, BR14, BR23): a unit confirmed empty can still list a WO of quantity 0; the print shows the note, not the table.
+    it("a CONFIRMED_EMPTY unit prints the note and no table although the screen still lists a material with a zero-quantity WO", () => {
+        const html = renderDiscontinuePrintHtml(
+            [materialRow({ work_order: { id: 1, status: "DRAFT", quantity: 0, version: 1 } })], period, confirmedEmptyUnitRead(DISCONTINUE_UNIT),
+        );
+
+        expect(html).toContain("Rekomendasi kosong dikonfirmasi");
+        expect(html).not.toContain("Alkohol");
+        expect(html).not.toContain("<table");
+    });
+
+    // T61 r1 (R1-R1-F13, BR7, BR23): a stale sign-off must not carry the name of the old signature over the new table.
+    it("a unit with the blocker SIGN_OFF_STALE prints the stale note and not the signer", () => {
+        const html = renderDiscontinuePrintHtml([materialRow()], period, staleUnitRead(DISCONTINUE_UNIT));
+
+        expect(html).toContain("isi berubah setelah ditandatangani");
+        expect(html).not.toContain("Rina PPIC");
     });
 
     it("a legacy view with no rows keeps its own empty text", () => {

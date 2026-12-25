@@ -12,14 +12,15 @@ import {
     type RecommendationDialogBase,
     type RecommendationDialogUnit,
     type RecommendationRejectDialogUnit,
+    type SkippedUnit,
 } from "./recommendation-signed-dialogs";
 
 /** The dialog that a bulk button of the Sheet opened. The rows are those of the moment of the click (L461). */
 export type SheetDialog =
     | { kind: "approve-selection"; ready: ApproveReadyRow[]; empty: ApproveEmptyRow[]; notReady: ApproveNotReadyRow[] }
     | { kind: "approve-all" }
-    | { kind: "reject"; units: RecommendationRejectDialogUnit[] }
-    | { kind: "confirm-empty"; units: RecommendationDialogUnit[] };
+    | { kind: "reject"; units: RecommendationRejectDialogUnit[]; skipped: SkippedUnit[] }
+    | { kind: "confirm-empty"; units: RecommendationDialogUnit[]; skipped: SkippedUnit[] };
 
 const byMonth = (a: ApproveMonth, b: ApproveMonth): number => a.year - b.year || a.month - b.month;
 
@@ -78,6 +79,8 @@ function ApproveAllDialog({ base, sheetMonths }: { base: RecommendationDialogBas
             ready={readyRows}
             empty={emptyRows}
             monthOptions={sheetMonths}
+            initialMonths={months}
+            keepOpenOnItemRows
             onMonthsChange={(next) => setMonths(next.slice().sort(byMonth))}
             loading={ready.loading || empty.loading}
         />
@@ -96,12 +99,12 @@ export function RecommendationSheetDialogs({ dialog, base, sheetMonths }: Recomm
     if (dialog === null) return null;
     switch (dialog.kind) {
         case "approve-selection":
-            return <RecommendationApproveDialog {...base} scope="selection" ready={dialog.ready} empty={dialog.empty} notReady={dialog.notReady} />;
+            return <RecommendationApproveDialog {...base} scope="selection" ready={dialog.ready} empty={dialog.empty} notReady={dialog.notReady} keepOpenOnItemRows />;
         case "approve-all":
             return <ApproveAllDialog base={base} sheetMonths={sheetMonths} />;
         case "reject":
-            return <RecommendationRejectDialog {...base} units={dialog.units} />;
+            return <RecommendationRejectDialog {...base} units={dialog.units} skipped={dialog.skipped} />;
         case "confirm-empty":
-            return <RecommendationConfirmEmptyDialog {...base} units={dialog.units} />;
+            return <RecommendationConfirmEmptyDialog {...base} units={dialog.units} skipped={dialog.skipped} />;
     }
 }

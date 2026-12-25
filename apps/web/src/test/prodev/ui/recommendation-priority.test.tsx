@@ -41,14 +41,14 @@ const wo = (id: number, month: number, over: Record<string, unknown> = {}) =>
 
 const patchCalls = () => mocks.apiFetch.mock.calls.filter(([path]) => path === "/forecast/recommendation/work-orders/priority");
 
-function renderTable(rows: ResponseProdevRecommendationDTO[], permissions: AuthUser["permissions"] = [PERMISSIONS.prodev.read, PERMISSIONS.forecastRm.submit]) {
+function renderTable(rows: ResponseProdevRecommendationDTO[], permissions: AuthUser["permissions"] = [PERMISSIONS.prodev.read, PERMISSIONS.forecastRm.submit], canEdit = true) {
     const store = createStore();
     store.set(currentUserAtom, user(permissions));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     return render(
         <JotaiProvider store={store}>
             <QueryClientProvider client={client}>
-                <RecommendationTable id={ID} rows={rows} canEdit locked={false} selected={new Set()} onToggle={vi.fn()} onConflict={vi.fn()} period={PERIOD} />
+                <RecommendationTable id={ID} rows={rows} canEdit={canEdit} locked={false} selected={new Set()} onToggle={vi.fn()} onConflict={vi.fn()} period={PERIOD} />
             </QueryClientProvider>
         </JotaiProvider>,
     );
@@ -94,6 +94,29 @@ describe("Prodev Recommendation table: Priority", () => {
             method: "PATCH",
             json: { unit: UNIT, rows: [{ work_order_id: 2, expected_version: 3 }], priority: "PRIORITY" },
         });
+    });
+
+    // T61 r1 (R1-R1-F5, FS01, BR3): the Priority needs `forecast:rm:submit`, not `prodev:manage` (api.md:35).
+    it("a holder of prodev:read and forecast:rm:submit without prodev:manage gets the selection box and the Priority menu, and no discard", async () => {
+        renderTable([item("A", [wo(2, 3)])], [PERMISSIONS.prodev.read, PERMISSIONS.forecastRm.submit], false);
+        await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledWith("/forecast/recommendation/unit", expect.anything()));
+
+        expect(screen.getByRole("checkbox", { name: "Pilih A" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Buang draft A" })).toBeNull();
+        fireEvent.keyDown(screen.getByRole("button", { name: "Aksi A" }), { key: "Enter" });
+        fireEvent.click(await screen.findByText("Atur Priority"));
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Non-Priority" }));
+
+        await waitFor(() => expect(patchCalls()).toHaveLength(1));
+        expect(patchCalls()[0]![1]).toEqual({ method: "PATCH", json: { unit: UNIT, rows: [{ work_order_id: 2, expected_version: 3 }], priority: "NON_PRIORITY" } });
+    });
+
+    it("a holder of prodev:manage without forecast:rm:submit keeps the selection and the discard, and sees no Priority menu", () => {
+        renderTable([item("A", [wo(2, 3)])], [PERMISSIONS.prodev.read, PERMISSIONS.prodev.manage], true);
+
+        expect(screen.getByRole("checkbox", { name: "Pilih A" })).toBeTruthy();
+        expect(screen.getByRole("button", { name: "Buang draft A" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Aksi A" })).toBeNull();
     });
 
     it("a row with no WO in the chosen period has no Priority menu", () => {

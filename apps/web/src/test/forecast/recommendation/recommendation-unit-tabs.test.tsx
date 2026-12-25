@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
@@ -49,6 +49,23 @@ describe("tab Draft PO per WO (AC29, AC57, AC15c, PK5, P4-R8-F3)", () => {
         expect(screen.getByRole("tab", { name: "Riwayat" }).getAttribute("aria-selected")).toBe("false");
         await screen.findByText("Belum ada Draft PO");
         expect(callsTo("history")).toHaveLength(0);
+    });
+
+    // T61 r1 (R1-R1-F14, FU04, BR22): 21 allocations, page 2 holds one row, and its Draft PO is deleted.
+    test("page 2 answers no rows while 20 remain: the tab goes back to the last valid page, never the empty state", async () => {
+        const twenty = Array.from({ length: 20 }, (_, index) => draftPoRow({ work_order_id: 100 + index, po_slug: `dpo-${index}` }));
+        api.apiFetch.mockImplementation(async (path: string, options?: { searchParams?: { page?: number } }) => {
+            if (!path.endsWith("/draft-pos")) return history;
+            return options?.searchParams?.page === 2 ? { items: [], total: 20, page: 2, take: 20 } : { items: twenty, total: options?.searchParams?.page === 1 && callsTo("draft-pos").length === 1 ? 21 : 20, page: 1, take: 20 };
+        });
+        renderTabs();
+        await screen.findByText("Halaman 1 dari 2");
+
+        fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+
+        await waitFor(() => expect(callsTo("draft-pos").at(-1)?.[1]).toEqual({ searchParams: { ...RM_UNIT, page: 1, take: 20 } }));
+        expect(await screen.findAllByText("PT Wangi")).toHaveLength(20);
+        expect(screen.queryByText("Belum ada Draft PO")).toBeNull();
     });
 
     test("the request names the unit and the page window", async () => {
@@ -218,9 +235,25 @@ describe("tab Riwayat (AC17, AC32, AC41, AC47, AC48, AC48b)", () => {
         expect(screen.getByText("Qty terlalu besar")).toBeTruthy();
     });
 
-    test("empty, loading, and error states", async () => {
+    test("empty state", async () => {
         await openHistory();
         expect(await screen.findByText("Belum ada riwayat")).toBeTruthy();
+    });
+
+    // T61 r1 (R1-R1-F18, FQ02): a held answer shows the skeleton of the tab, and the answer replaces it.
+    test("loading state: a held answer shows the skeleton until the rows arrive", async () => {
+        let release: (value: ReturnType<typeof historyPage>) => void = () => {};
+        const held = new Promise<ReturnType<typeof historyPage>>((resolve) => { release = resolve; });
+        api.apiFetch.mockImplementation(async (path: string) => (path.endsWith("/history") ? held : path.endsWith("/draft-pos") ? draftPos : {}));
+        renderTabs();
+        await screen.findByText("Belum ada Draft PO");
+
+        openTab("Riwayat");
+
+        expect(await screen.findByLabelText("Memuat riwayat")).toBeTruthy();
+        release(historyPage([{ event: "REJECTED", note: "Qty terlalu besar" }]));
+        expect(await screen.findByText("Qty terlalu besar")).toBeTruthy();
+        expect(screen.queryByLabelText("Memuat riwayat")).toBeNull();
     });
 
     test("error: an Alert with Coba Lagi", async () => {

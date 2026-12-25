@@ -7,7 +7,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { formatWib } from "@/lib/utils";
 import { useRecommendationHistory } from "../use.recommendation";
 import { HISTORY_EVENT_LABELS, HISTORY_UNKNOWN_UNIT_NOTE, historyChangeLines, historyReference } from "./recommendation-history-text";
-import { RecommendationPager } from "./recommendation-pager";
+import { RecommendationPager, useLastValidPage } from "./recommendation-pager";
 
 const PAGE_SIZE = 20;
 
@@ -15,8 +15,9 @@ const PAGE_SIZE = 20;
 export function RecommendationHistoryTab({ unit }: { unit: QueryRecommendationUnitDTO }) {
     const [page, setPage] = useState(1);
     const query = useRecommendationHistory({ ...unit, page, take: PAGE_SIZE });
+    const { pastEnd } = useLastValidPage(page, query.data?.total, PAGE_SIZE, setPage);
 
-    if (query.isLoading) {
+    if (query.isLoading || pastEnd) {
         return (
             <div aria-label="Memuat riwayat" aria-busy="true" className="flex flex-col gap-2">
                 <Skeleton className="h-8 w-full" />

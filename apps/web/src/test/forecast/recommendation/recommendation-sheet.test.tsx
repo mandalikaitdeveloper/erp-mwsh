@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -16,6 +16,8 @@ import {
     type ResponseRecommendationUnitsRowDTO,
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ApiClientError } from "@/lib/api";
+import { actAsTokenAtom } from "@/features/auth/auth.store";
+import { recommendationKeys } from "@/features/forecast/recommendation/recommendation.queries";
 import { notificationAtom } from "@/shared/store";
 
 class ResizeObserverMock {
@@ -140,10 +142,11 @@ beforeEach(() => {
 // ─── helpers ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 let store: ReturnType<typeof createStore>;
-function renderSheet() {
+let client: QueryClient;
+function renderSheet(readMonth = READ_MONTH) {
     store = createStore();
-    const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    return render(<JotaiProvider store={store}><QueryClientProvider client={client}><RecommendationMonthSheet readMonth={READ_MONTH} /></QueryClientProvider></JotaiProvider>);
+    client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    return render(<JotaiProvider store={store}><QueryClientProvider client={client}><RecommendationMonthSheet readMonth={readMonth} /></QueryClientProvider></JotaiProvider>);
 }
 const openSheet = async () => {
     fireEvent.click(screen.getByRole("button", { name: "Persetujuan Bulan" }));
@@ -502,4 +505,196 @@ describe("Sheet: Setujui Semua yang Siap reads the ready units from the server i
         fireEvent.click(within(open).getByRole("checkbox", { name: "Februari 2027" }));
         await waitFor(() => expect(unitsQueries().some((query) => query.months === "1-2027" && query.filter === "READY")).toBe(true));
     }, 30_000);
+});
+
+// ═══ T61 r1 (R3-R1-F1, F4, F5, F6, F7, F8, F9, F11, F12; R2-R1-F8, F10) ═════════════════════════════════════════════
+
+describe("Sheet after T61 r1: act-as, counts, selection, order", () => {
+    test("R3-R1-F1: under act-as the four bulk buttons are held with their reason, and no dialog opens", async () => {
+        server = readyRows(2);
+        renderSheet();
+        const sheet = await loadedSheet();
+        select("Prodev 1");
+        act(() => { store.set(actAsTokenAtom, "act-as-token"); });
+
+        for (const name of [/^Setujui \(/, /^Tolak \(/, /^Konfirmasi Kosong \(/, /^Setujui Semua yang Siap \(/]) {
+            expect(button(name).getAttribute("aria-disabled")).toBe("true");
+            fireEvent.click(button(name));
+            expect(within(sheet).getByText("Tidak bisa dilakukan saat act-as")).toBeTruthy();
+        }
+        expect(screen.queryByRole("dialog", { name: /^(Setujui|Tolak|Konfirmasi)/ })).toBeNull();
+        expect(rowCheckbox("Prodev 1")).toBeTruthy();
+    });
+
+    test("R3-R1-F4: the count of Setujui Semua yang Siap belongs to the months on screen; a failed read of the new month holds the action", async () => {
+        server = [sheetRow(1), sheetRow(2), sheetRow(3)];
+        renderSheet();
+        await loadedSheet();
+        expect(button("Setujui Semua yang Siap (3)")).toBeTruthy();
+        failUnits = (query) => query.months === "2-2027";
+
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(unitsQueries().at(-1)?.months).toBe("1-2027,2-2027"));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Januari 2027" }));
+        await waitFor(() => expect(unitsQueries().at(-1)?.months).toBe("2-2027"));
+        await screen.findByText("Daftar unit tidak dapat dimuat");
+
+        const all = button(/^Setujui Semua yang Siap/);
+        expect(all.textContent).not.toContain("(3)");
+        expect(all.getAttribute("aria-disabled")).toBe("true");
+    });
+
+    test("R3-R1-F5: a selected unit that the server no longer lists after a reload leaves the action, and the Sheet says so", async () => {
+        server = [sheetRow(1), sheetRow(2)];
+        renderSheet();
+        await loadedSheet();
+        openTab(/^Siap/);
+        await waitFor(() => expect(rowCheckbox("Prodev 1")).toBeTruthy());
+        select("Prodev 1");
+        expect(button("Setujui (1)").getAttribute("aria-disabled")).toBe("false");
+
+        Object.assign(server[0]!, { stage: "APPROVED", ready: false });
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+
+        await waitFor(() => expect(button(/^Setujui \(/).getAttribute("aria-disabled")).toBe("true"));
+        expect(button(/^Tolak \(/).getAttribute("aria-disabled")).toBe("true");
+        expect(screen.getByText("1 pilihan tidak lagi ada di daftar. Pilih lagi bila perlu.")).toBeTruthy();
+    });
+
+    test("R3-R1-F6, R2-R1-F8: Setujui (n) sends the selected units in table order whatever the order of the ticks", async () => {
+        server = [sheetRow(1), sheetRow(2)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 2", "Prodev 1");
+        fireEvent.click(button("Setujui (2)"));
+        await approveDialog();
+
+        expect(keysOf(lastBody(PREVIEW_PATH))).toEqual([guid(1), guid(2)]);
+    });
+
+    test("R3-R1-F6: Tolak (n) sends the selected units in table order whatever the order of the ticks", async () => {
+        server = [sheetRow(1), sheetRow(2)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 2", "Prodev 1");
+        fireEvent.click(button("Tolak (2)"));
+        const open = await screen.findByRole("dialog", { name: "Tolak 2 unit Rekomendasi?" });
+        fireEvent.change(within(open).getByLabelText(/Alasan/), { target: { value: "Qty terlalu besar" } });
+        fireEvent.click(within(open).getByRole("button", { name: "Tolak" }));
+
+        await waitFor(() => expect(callsTo("/forecast/recommendation/reject")).toHaveLength(1));
+        expect(keysOf(lastBody("/forecast/recommendation/reject"))).toEqual([guid(1), guid(2)]);
+    });
+});
+
+describe("Sheet after T61 r1: months and dialogs", () => {
+    test("R3-R1-F7: a failed read in Setujui Semua yang Siap keeps the chosen months when the user retries", async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: unitAt(2, 2) })];
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(screen.getByRole("checkbox", { name: "Pilih Prodev 2" })).toBeTruthy());
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui Semua yang Siap (2)" }));
+        const open = await approveDialog();
+        failUnits = (query) => query.months === "1-2027" && query.filter === "READY";
+        fireEvent.click(within(open).getByRole("checkbox", { name: "Februari 2027" }));
+        await screen.findByText("Daftar unit tidak dapat dimuat");
+
+        failUnits = () => false;
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        const again = await screen.findByRole("dialog", { name: APPROVE_TITLE });
+
+        expect(within(again).getByRole("checkbox", { name: "Januari 2027" }).getAttribute("aria-checked")).toBe("true");
+        expect(within(again).getByRole("checkbox", { name: "Februari 2027" }).getAttribute("aria-checked")).toBe("false");
+    });
+
+    test("R3-R1-F8: the Sheet opens on the month that the screen shows now, also after the period changed before the first open", async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: unitAt(2, 2) })];
+        const view = renderSheet();
+        view.rerender(<JotaiProvider store={store}><QueryClientProvider client={client}><RecommendationMonthSheet readMonth={{ month: 2, year: 2027 }} /></QueryClientProvider></JotaiProvider>);
+        await loadedSheet();
+
+        expect(unitsQueries().at(-1)?.months).toBe("2-2027");
+        expect(screen.getByRole("button", { name: /^Bulan: Februari 2027/ })).toBeTruthy();
+    });
+
+    test("R3-R1-F9: from December 2100 the filter offers no month of 2101", async () => {
+        server = [];
+        renderSheet({ month: 12, year: 2100 });
+        await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+
+        expect(await screen.findByRole("checkbox", { name: "Desember 2100" })).toBeTruthy();
+        expect(screen.queryByRole("checkbox", { name: /2101/ })).toBeNull();
+    });
+
+    test("R3-R1-F11: a row with one blocker shows its owner and action, and 'Buka' opens the screen of the unit for a reader of that screen", async () => {
+        permission.keys = new Set(["forecast:rm:read", "forecast:rm:approve"]);
+        server = [staleRow(1)];
+        renderSheet();
+        await loadedSheet();
+
+        const row = rowCheckbox("Prodev 1").closest("tr") as HTMLElement;
+        expect(within(row).getByText(/Pemilik: PPIC/)).toBeTruthy();
+        expect(within(row).queryByRole("link", { name: "Buka" })).toBeNull();
+    });
+
+    test("R3-R1-F11: 'Buka' shows for a reader of the screen of the unit", async () => {
+        permission.keys = new Set(["forecast:rm:read", "forecast:rm:approve", "prodev:read"]);
+        server = [sheetRow(1)];
+        renderSheet();
+        await loadedSheet();
+
+        const row = rowCheckbox("Prodev 1").closest("tr") as HTMLElement;
+        expect(within(row).getByRole("link", { name: "Buka" }).getAttribute("href")).toContain(`/prodev/${guid(1)}`);
+    });
+
+    test("R3-R1-F12: Tolak with 3 selected units and 2 waiting for approval says '1 dari 3 unit dilewati' with the unit and its cause", async () => {
+        server = [sheetRow(1), sheetRow(2), draftRow(3)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2", "Prodev 3");
+        fireEvent.click(button("Tolak (2)"));
+        const open = await screen.findByRole("dialog", { name: "Tolak 2 unit Rekomendasi?" });
+
+        expect(within(open).getByText("1 dari 3 unit dilewati")).toBeTruthy();
+        expect(within(open).getByText("Prodev 3: Belum diajukan PPIC")).toBeTruthy();
+    });
+
+    test("R3-R1-F12: Konfirmasi Kosong says how many units it skips and why", async () => {
+        server = [emptyRow(1), legacyEmptyRow(2), sheetRow(3)];
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2", "Prodev 3");
+        fireEvent.click(button("Konfirmasi Kosong (1)"));
+        const open = await screen.findByRole("dialog", { name: /^Konfirmasi .+ kosong/ });
+
+        expect(within(open).getByText("2 dari 3 unit dilewati")).toBeTruthy();
+    });
+
+    test("R2-R1-F10: Setujui of one unit from the Sheet, refused 422 on supplier, keeps the item rows in view", async () => {
+        server = [sheetRow(1)];
+        const base = api.apiFetch.getMockImplementation()!;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path === APPROVE_PATH) {
+                throw new ApiClientError(422, "RECOMMENDATION_SUPPLIER_MISSING", {
+                    code: "RECOMMENDATION_SUPPLIER_MISSING",
+                    details: { rows: [{ item_id: "4a1b2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", sku: "RM-005", name: "Bibit Melati", cause: "NO_PREFERRED_SUPPLIER" }] },
+                });
+            }
+            return base(path, options);
+        });
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1");
+        fireEvent.click(button("Setujui (1)"));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
+
+        expect(await within(open).findByText("RM-005 (Bibit Melati) — Supplier belum tersedia")).toBeTruthy();
+        expect(screen.getByRole("dialog", { name: APPROVE_TITLE })).toBeTruthy();
+    });
 });

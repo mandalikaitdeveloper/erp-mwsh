@@ -9,9 +9,9 @@ import { ApiClientError } from "@/lib/api";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import type { AuthUser } from "@/features/auth/auth.schema";
 import * as forecastRmService from "@/features/forecast/rm/rm.service";
-import { FORECAST_RM_KEY, forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { PRODEV_KEY } from "@/features/prodev/projection.queries";
-import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.queries";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { projectionQueries } from "@/features/prodev/projection.queries";
+import { discontinueQueries } from "@/features/forecast/discontinue/discontinue.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { useActionApproveRmWorkOrder, useActionDeleteRmCorrection, useFormRmCorrection } from "@/features/forecast/rm/use.recommendation-work-order";
@@ -101,9 +101,10 @@ function setupLegacy(permissions: string[]) {
 
 const PO = purchasePoKeys.all;
 const READ_KEYS = {
-    rmWorkOrders: [FORECAST_RM_KEY, "workorders", {}],
-    prodev: [PRODEV_KEY, "projection"],
-    discontinue: [DISCONTINUE_KEY, "material"],
+    // T61 r1 (R3-R1-F15, FQ07): the keys of the production query factories, never a made-up key that a root refresh would also hit.
+    rmWorkOrders: forecastRmKeys.workOrders({} as Parameters<typeof forecastRmKeys.workOrders>[0]),
+    prodev: projectionQueries.recommendation("0f6d6d8e-2f0a-4d0e-9d4e-3f8f2f0a1c11", { page: 1, take: 25 }).queryKey,
+    discontinue: discontinueQueries.materialList({ month: 8, year: 2026, page: 1, take: 20, order: "asc" }).queryKey,
     listLocal: [...PO, "list", { category: "LOCAL", page: 1, take: 25 }],
     listImport: [...PO, "list", { category: "IMPORT", page: 1, take: 25 }],
     feedLocal: [...PO, "feed", { category: "LOCAL" }],
@@ -159,9 +160,15 @@ describe("per-WO hooks answer 409 RECOMMENDATION_LEGACY_CLOSED (T91)", () => {
         screens.stop();
     });
 
-    test.each(LEGACY_CASES)("$name: a 409 with another code or another status reads nothing again", async ({ service, prepare }) => {
+    // T61 r1 (R3-R1-F15): the name promises another code and another status, so both are proved (a 403 and a 500 with the same code).
+    const OTHER_ANSWERS = [
+        ["a 409 with another code", () => new ApiClientError(409, "konflik", { code: "RECOMMENDATION_FLOW_UNIT" })],
+        ["a 403 with the same code", () => new ApiClientError(403, "dilarang", { code: "RECOMMENDATION_LEGACY_CLOSED" })],
+        ["a 500 with the same code", () => new ApiClientError(500, "gagal", { code: "RECOMMENDATION_LEGACY_CLOSED" })],
+    ] as const;
+    test.each(LEGACY_CASES.flatMap((legacyCase) => OTHER_ANSWERS.map(([label, error]) => ({ ...legacyCase, label, error }))))("$name: $label reads nothing again", async ({ service, prepare, error }) => {
         const { qc, wrapper } = setupLegacy(["purchase:po:local:read"]);
-        service().mockRejectedValueOnce(new ApiClientError(409, "konflik", { code: "RECOMMENDATION_FLOW_UNIT" }));
+        service().mockRejectedValueOnce(error());
         const recommendation = observeRecommendationReads(qc);
         const screens = observeReads(qc);
         await recommendation.ready();

@@ -32,7 +32,8 @@ export function renderDiscontinuePrintHtml(
             { label: "Rekomendasi", align: "right" },
             { label: "Work Order" },
         ],
-        rows: rows.map((row) => [
+        // A unit confirmed empty can still list a material with a zero-quantity WO: the note replaces the table (BR14, BR23).
+        rows: (resolved.emptyConfirmed ? [] : rows).map((row) => [
             row.sku,
             row.name,
             row.uom ?? "—",

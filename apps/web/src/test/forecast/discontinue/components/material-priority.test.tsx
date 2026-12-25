@@ -138,6 +138,51 @@ describe("Discontinue material tab: Priority", () => {
         });
     });
 
+    // T61 r1 (R1-R1-F16, DS-G05, AC52): a WO with an allocation, also a fully cancelled one, shows why it cannot be deleted.
+    it("the row menu of a WO that holds an allocation shows Hapus disabled with its reason", async () => {
+        mocks.useDiscontinueMaterials.mockReturnValue({
+            data: { items: [materialRow({ item_id: ALKOHOL_ITEM_ID, sku: "RM-1", work_order: workOrder(31, 2), work_order_priority: "PRIORITY", has_allocation: true })], total: 1, page: 1, take: 20, query: MATERIAL_QUERY },
+            isLoading: false, isError: false, error: null, refetch: vi.fn(),
+        });
+        renderTab([...SUBMIT, PERMISSIONS.forecastRm.workOrderWrite]);
+        await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledWith("/forecast/recommendation/unit", expect.anything()));
+
+        fireEvent.keyDown(screen.getByRole("button", { name: "Aksi RM-1" }), { key: "Enter" });
+
+        const remove = await screen.findByRole("menuitem", { name: /^Hapus/ });
+        expect(remove.getAttribute("aria-disabled")).toBe("true");
+        expect(remove.textContent).toContain("WO sudah punya alokasi PO");
+    });
+
+    it("a row without an allocation has no Hapus item in its menu", async () => {
+        renderTab([...SUBMIT, PERMISSIONS.forecastRm.workOrderWrite]);
+        await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledWith("/forecast/recommendation/unit", expect.anything()));
+
+        fireEvent.keyDown(screen.getByRole("button", { name: "Aksi RM-1" }), { key: "Enter" });
+        await screen.findByText("Atur Priority");
+
+        expect(screen.queryByRole("menuitem", { name: /^Hapus/ })).toBeNull();
+    });
+
+    // T61 r1 (R1-R1-F8): the selection survives a page change, but the PATCH takes the WOs of the page on screen only.
+    it("the selection menu names the selected rows of another page that the action leaves out", async () => {
+        const view = renderTab(SUBMIT);
+        await waitFor(() => expect(mocks.apiFetch).toHaveBeenCalledWith("/forecast/recommendation/unit", expect.anything()));
+        for (const box of screen.getAllByRole("checkbox", { name: "Select row" })) fireEvent.click(box);
+
+        mocks.useDiscontinueMaterials.mockReturnValue({
+            data: { items: [materialRow({ item_id: "7e8c9da1-4f50-4162-9d2e-3f4a5b6c7d8e", sku: "RM-9", work_order: workOrder(39, 1), work_order_priority: null })], total: 4, page: 2, take: 20, query: MATERIAL_QUERY },
+            isLoading: false, isError: false, error: null, refetch: vi.fn(),
+        });
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        view.rerender(withUser(SUBMIT, <QueryClientProvider client={client}><MaterialTab table={makeTable({ tab: "material", fgQuery: null, materialQuery: { ...MATERIAL_QUERY, page: 2 } })} saveSlot={EMPTY_SLOT} /></QueryClientProvider>));
+
+        const toolbar = await screen.findByLabelText("Laporan terpilih");
+        fireEvent.keyDown(within(toolbar).getByRole("button", { name: "Aksi" }), { key: "Enter" });
+
+        expect(await screen.findByText("Hanya 0 WO di halaman ini. 3 pilihan di halaman lain tidak ikut.")).toBeTruthy();
+    });
+
     it("a user without forecast:rm:submit sees the column but no menu; the menu adds no unit read and no write", async () => {
         renderTab([PERMISSIONS.forecastRm.read]);
 

@@ -189,10 +189,12 @@ const isNewFlowUnit = (source: PrintSignOffSource): source is NewFlowUnitRead =>
 export function resolvePrintSignOff(source: PrintSignOffSource): { signOff: ResponseSignOffDTO; emptyConfirmed: boolean } {
     if (!isNewFlowUnit(source)) return { signOff: source, emptyConfirmed: false };
     const { maker, approver } = source;
+    // A maker row whose content changed after the signature (`SIGN_OFF_STALE`) prints the stale note, never the old signer (BR7, BR23).
+    const stale = source.blockers.some((blocker) => blocker.cause === "SIGN_OFF_STALE");
     return {
         emptyConfirmed: source.stage === "CONFIRMED_EMPTY",
         signOff: {
-            status: maker ? "VALID" : "UNSIGNED",
+            status: maker ? (stale ? "STALE" : "VALID") : "UNSIGNED",
             fingerprint: source.fingerprint,
             signer_name: maker?.signer_name ?? null,
             signer_email: maker?.signer_email ?? null,

@@ -21,6 +21,7 @@ import {
 import { BLOCKER_ACTION_TEXT, BLOCKER_OWNER_LABELS } from "@/features/forecast/recommendation/components/blocker-text";
 import { RecommendationBlockerStrip } from "@/features/forecast/recommendation/components/recommendation-blocker-strip";
 import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
+import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import { blocker, ITEM_A, newFlowUnit, withApprover, withMaker } from "./unit-panel.fixtures";
 
@@ -185,5 +186,43 @@ describe("Permission matrix: the unit panel shows an action only to the role tha
         for (const name of ALL_ACTIONS) {
             expect(Boolean(screen.queryByRole("button", { name })), `${role}, ${scenario.name}: ${name}`).toBe(expected.includes(name));
         }
+    });
+});
+
+// T61 r1 (R3-R1-F13, FQ02, FQ04, T59): the cell "any submit, approve, reject, or confirm under act-as" is `deny` for every role.
+// Each role and each scenario of the matrix runs again under act-as. A deny cell of this track is a disabled control with its
+// reason and no request; Mulai Revisi follows its key (Q39). The old RM controls (deny for a unit of the new flow) are proved in
+// `test/forecast/rm/components/index.test.tsx` (the three cases of "hides bulk approval, row review, and the review dialog").
+describe("Permission matrix under act-as: the four signed actions are held with their reason for every role (BR19, Q39)", () => {
+    const cases = (Object.keys(ROLE_KEYS) as Role[]).flatMap((role) => SCENARIOS.map((scenario) => [role, scenario.name, scenario] as const));
+
+    test.each(cases)("%s with %s", async (role, _name, scenario) => {
+        permission.keys = new Set(ROLE_KEYS[role]);
+        unitResponse = scenario.unit();
+        const store = createStore();
+        store.set(actAsTokenAtom, "act-as-token");
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(
+            <JotaiProvider store={store}>
+                <QueryClientProvider client={client}>
+                    <RecommendationUnitPanel unit={unitResponse.unit} renderLegacy={() => <p>panel lama</p>} />
+                </QueryClientProvider>
+            </JotaiProvider>,
+        );
+        await screen.findByRole("region", { name: "Rekomendasi unit" });
+        await waitFor(() => expect(screen.queryByLabelText("Memuat rekomendasi")).toBeNull());
+
+        // The same buttons show as without act-as: the key decides what shows, act-as decides what works.
+        const expected = scenario.expected(CAN_SUBMIT[role], CAN_APPROVE[role]);
+        for (const name of ALL_ACTIONS) {
+            const found = screen.queryByRole("button", { name });
+            expect(Boolean(found), `${role}, ${scenario.name}: ${name}`).toBe(expected.includes(name));
+            if (!found) continue;
+            const denied = name !== "Mulai Revisi";
+            expect(found.hasAttribute("disabled"), `${role}, ${scenario.name}: ${name} disabled`).toBe(denied);
+            expect(Boolean(found.getAttribute("aria-describedby")), `${role}, ${scenario.name}: ${name} reason`).toBe(denied);
+        }
+        // No request leaves for a denied control: the panel only reads.
+        expect(api.apiFetch.mock.calls.every(([path]) => !String(path).includes("/submit") && !String(path).includes("/reject") && !String(path).includes("/confirm-empty") && !String(path).includes("/approve"))).toBe(true);
     });
 });

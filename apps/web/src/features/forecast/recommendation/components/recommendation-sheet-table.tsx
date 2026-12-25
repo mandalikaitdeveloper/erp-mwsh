@@ -1,4 +1,7 @@
+import { Link } from "@tanstack/react-router";
 import { recommendationUnitKey } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PERMISSIONS } from "@/shared/permissions";
 import { STAGE_LABELS } from "@/components/signature/unit-stage";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -20,6 +23,15 @@ function RowStage({ row }: { row: SheetRow }) {
 function BlockerCell({ row }: { row: SheetRow }) {
     const [first, ...rest] = row.blockers;
     if (!first) return <span className="text-muted-foreground">–</span>;
+    // One blocker has no badge, so its owner and action show under its cause (R3-R1-F11, BR24).
+    if (rest.length === 0) {
+        return (
+            <div className="flex flex-col">
+                <span className="text-sm">{blockerLines(first, null)[0]}</span>
+                <span className="text-xs text-muted-foreground">Pemilik: {ownersText(first.owners)}. Aksi: {BLOCKER_ACTION_TEXT[first.action]}.</span>
+            </div>
+        );
+    }
     return (
         <div className="flex items-center gap-2">
             <span className="text-sm">{blockerLines(first, null)[0]}</span>
@@ -44,6 +56,27 @@ function BlockerCell({ row }: { row: SheetRow }) {
         </div>
     );
 }
+
+/**
+ * The row action "Buka": it goes to the screen of the unit, and shows only for a reader of that screen (ui.md:308, DS-G04).
+ * The Prodev screen needs `prodev:read`; the RM and Discontinue screens need `forecast:rm:read`.
+ */
+function OpenUnitLink({ row }: { row: SheetRow }) {
+    const { has } = usePermissions();
+    const { kind, key, month, year } = row.unit;
+    if (kind === "PRODEV") {
+        if (!has(PERMISSIONS.prodev.read)) return null;
+        return <Link to="/prodev/$id" params={{ id: key }} search={{ tab: "rekomendasi", month, year }} className="text-sm font-semibold text-primary hover:underline">Buka</Link>;
+    }
+    if (!has(PERMISSIONS.forecastRm.read)) return null;
+    if (kind === "DISCONTINUE") {
+        return <Link to="/forecast/discontinue" search={{ tab: "material", month, year, page: 1, take: 20, order: "asc" }} className="text-sm font-semibold text-primary hover:underline">Buka</Link>;
+    }
+    const group = RM_GROUPS.find((candidate) => candidate === key);
+    return <Link to="/forecast/rm" search={{ group, start_month: month, start_year: year }} className="text-sm font-semibold text-primary hover:underline">Buka</Link>;
+}
+
+const RM_GROUPS = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;
 
 interface RecommendationSheetTableProps {
     rows: readonly SheetRow[];
@@ -73,6 +106,7 @@ export function RecommendationSheetTable({ rows, selectedKeys, onToggle, onToggl
                     <TableHead>Penghambat</TableHead>
                     <TableHead>Dibuat Oleh</TableHead>
                     <TableHead>Draft PO</TableHead>
+                    <TableHead>Aksi</TableHead>
                 </TableRow>
             </TableHeader>
             <TableBody>
@@ -98,6 +132,7 @@ export function RecommendationSheetTable({ rows, selectedKeys, onToggle, onToggl
                                 ) : <span className="text-muted-foreground">–</span>}
                             </TableCell>
                             <TableCell className="tabular-nums">{row.draft_po_count}</TableCell>
+                            <TableCell><OpenUnitLink row={row} /></TableCell>
                         </TableRow>
                     );
                 })}

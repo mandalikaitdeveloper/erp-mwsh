@@ -66,7 +66,8 @@ describe("sheetBulkStates", () => {
 
     test("without counts (the first page is not loaded) every button waits", () => {
         const states = sheetBulkStates({ selected: [row(1)], counts: null });
-        expect(states.approveAll).toMatchObject({ enabled: false, count: 0, reason: "Tidak ada unit siap" });
+        // T61 r1 (R3-R1-F4): the counts of the months on screen are not known yet, so the action waits with its own reason.
+        expect(states.approveAll).toMatchObject({ enabled: false, count: 0, reason: "Memuat jumlah unit" });
     });
 });
 
@@ -111,5 +112,40 @@ describe("sheetMonthOptions", () => {
         expect(options[0]).toEqual({ month: 11, year: 2026 });
         expect(options[2]).toEqual({ month: 1, year: 2027 });
         expect(options[11]).toEqual({ month: 10, year: 2027 });
+    });
+
+    // T61 r1 (R3-R1-F9, FF05): the contract accepts years 2000 to 2100 only.
+    test("from December 2100 the only option is that month, never a month of 2101", () => {
+        expect(sheetMonthOptions({ month: 12, year: 2100 })).toEqual([{ month: 12, year: 2100 }]);
+        expect(sheetMonthOptions({ month: 10, year: 2100 }).map(({ month, year }) => `${month}-${year}`)).toEqual(["10-2100", "11-2100", "12-2100"]);
+    });
+});
+
+// T61 r1 (R3-R1-F1, F3, F4): act-as, the limits of the contract, and the counts that wait for their month.
+describe("sheetBulkStates: act-as, limits, and unknown counts", () => {
+    const many = (count: number, overrides: Record<string, unknown> = {}) => Array.from({ length: count }, (_, index) => row(index + 1, overrides));
+
+    test("act-as holds the four buttons with the reason and keeps their counts", () => {
+        const states = sheetBulkStates({ selected: [row(1)], counts, actAs: true });
+        for (const id of ["approve", "reject", "confirmEmpty", "approveAll"] as const) {
+            expect(states[id]).toMatchObject({ enabled: false, reason: "Tidak bisa dilakukan saat act-as" });
+        }
+    });
+
+    test("Tolak and Konfirmasi Kosong hold above 200 units, with the limit as the reason", () => {
+        expect(sheetBulkStates({ selected: many(201), counts }).reject).toMatchObject({ enabled: false, count: 201, reason: "Pilih paling banyak 200 unit" });
+        const empties = Array.from({ length: 201 }, (_, index) => newEmpty(index + 1));
+        expect(sheetBulkStates({ selected: empties, counts }).confirmEmpty).toMatchObject({ enabled: false, count: 201, reason: "Pilih paling banyak 200 unit" });
+        expect(sheetBulkStates({ selected: many(200), counts }).reject).toMatchObject({ enabled: true, count: 200 });
+    });
+
+    test("Tolak holds when several units hold more than 2000 WOs together, and one unit above 2000 WOs stays live (BR8)", () => {
+        expect(sheetBulkStates({ selected: many(2, { work_order_count: 1100 }), counts }).reject)
+            .toMatchObject({ enabled: false, reason: "Terlalu banyak WO dalam satu aksi. Kurangi unit yang dipilih." });
+        expect(sheetBulkStates({ selected: many(1, { work_order_count: 2500 }), counts }).reject).toMatchObject({ enabled: true, count: 1 });
+    });
+
+    test("counts not read yet hold Setujui Semua yang Siap with its own reason", () => {
+        expect(sheetBulkStates({ selected: [], counts: null }).approveAll).toMatchObject({ enabled: false, reason: "Memuat jumlah unit" });
     });
 });

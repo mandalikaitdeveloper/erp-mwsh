@@ -3,18 +3,20 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { QueryKey } from "@tanstack/react-query";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { formatQuantity } from "@/lib/utils";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { handleApiFormError } from "@/lib/utils/error";
-import type { ApiClientError } from "@/lib/api";
+import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import type { RecommendationBlockerActionDTO, RecommendationUnitRefDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import {
     RecommendationRejectFormSchema,
     toRecommendationRejectRequest,
     type RecommendationRejectFormValues,
 } from "../recommendation-reject-form.schema";
-import { recommendationBlockingPos } from "../recommendation.errors";
+import { recommendationBlockingPos, recommendationErrorMessage, recommendationItemRows } from "../recommendation.errors";
+import { signedActionLimitReason } from "../recommendation-batch";
 import {
     useActionRecommendationConfirmEmpty,
     useActionRecommendationReject,
@@ -27,7 +29,7 @@ import {
 import { BLOCKER_ACTION_TEXT, BLOCKER_OWNER_LABELS } from "./blocker-text";
 import { RecommendationApproveDialog } from "./recommendation-approve-dialog";
 import { RecommendationCommandDialog, settleRecommendationResult, type RecommendationFailureView } from "./recommendation-command-dialog";
-import { RecommendationSignaturePreview } from "./recommendation-signature-preview";
+import { OwnSignaturePreview } from "@/components/signature/own-signature-preview";
 import type { RecommendationPanelDialogContext } from "./recommendation-unit-panel";
 
 /** One unit of a dialog, as the last read showed it (the fingerprint and lifecycle id of that read, L461). */
@@ -36,6 +38,8 @@ export interface RecommendationDialogUnit {
     label: string;
     fingerprint: string;
     lifecycle_id: string | null;
+    /** All WO rows of the unit, also WOs of quantity 0: the dialog holds a batch above the bound (S22, BR8). */
+    work_order_count?: number;
 }
 export type RecommendationRejectDialogUnit = RecommendationDialogUnit & { maker_sign_off_id: string };
 export type RecommendationReviseDialogUnit = RecommendationDialogUnit & { approver_sign_off_id: string };
@@ -52,8 +56,27 @@ export interface RecommendationDialogBase {
     savedStale?: boolean;
     onRetryRefresh?: () => void;
 }
+/** A selected unit that the action leaves out, with its cause: the dialog names it before the run (DS-G05, ui.md:326). */
+export interface SkippedUnit {
+    label: string;
+    cause: string;
+}
 export interface RecommendationDialogProps<TUnit extends RecommendationDialogUnit = RecommendationDialogUnit> extends RecommendationDialogBase {
     units: readonly TUnit[];
+    skipped?: readonly SkippedUnit[];
+}
+
+/** "1 dari 3 unit dilewati" with each unit and its cause, before a partial run (R3-R1-F12). */
+function SkippedSummary({ skipped, taken }: { skipped: readonly SkippedUnit[]; taken: number }) {
+    if (skipped.length === 0) return null;
+    return (
+        <div className="flex flex-col gap-1 text-sm">
+            <p role="status" className="font-medium text-foreground">{skipped.length} dari {taken + skipped.length} unit dilewati</p>
+            <ul aria-label="Unit yang dilewati" className="flex flex-col gap-0.5 text-muted-foreground">
+                {skipped.map((unit) => <li key={`${unit.label}-${unit.cause}`}>{unit.label}: {unit.cause}</li>)}
+            </ul>
+        </div>
+    );
 }
 export interface RecommendationSingleUnitDialogProps<TUnit extends RecommendationDialogUnit = RecommendationDialogUnit> extends RecommendationDialogBase {
     unit: TUnit;
@@ -70,6 +93,30 @@ const staleProps = (props: RecommendationDialogBase) => ({ savedStale: props.sav
 
 /** The send of a closed dialog never happens: no key, no request. */
 const NOT_SENT = { sent: false, reason: "blocked" } as const;
+
+/** True when a 400 or 422 names the field `reason`: only that detail goes to the field, which the form renders (R2-R1-F4). */
+const hasReasonIssue = (error: ApiClientError): boolean => {
+    const body = error.body;
+    if (typeof body !== "object" || body === null || !("details" in body) || !Array.isArray(body.details)) return false;
+    return body.details.some((detail: unknown) => {
+        if (typeof detail !== "object" || detail === null || !("path" in detail)) return false;
+        return detail.path === "reason" || (Array.isArray(detail.path) && detail.path[0] === "reason");
+    });
+};
+
+/** 422 `RECOMMENDATION_BATCH_TOO_LARGE` after a resend: a sure refusal with the action to reduce the choice (T31, R2-R1-F3). */
+const batchTooLargeView = (onReduce: () => void) => (error: ApiClientError): RecommendationFailureView | null =>
+    apiErrorCode(error) !== "RECOMMENDATION_BATCH_TOO_LARGE" ? null : {
+        terminal: false,
+        content: (
+            <Alert variant="destructive">
+                <AlertDescription className="flex items-center justify-between gap-3">
+                    <span>{recommendationErrorMessage(error, "reject")}</span>
+                    <Button type="button" variant="outline" size="sm" onClick={onReduce}>Kurangi Pilihan</Button>
+                </AlertDescription>
+            </Alert>
+        ),
+    };
 
 /* ─── Ajukan ────────────────────────────────────────────────────────────── */
 
@@ -92,16 +139,17 @@ export function RecommendationSubmitDialog(props: RecommendationSingleUnitDialog
             settle={() => ({ toast: `Rekomendasi ${entry.label} diajukan`, result: null })}
             onClose={props.onClose}
             onReload={props.onReload}
-            // 422 supplier: the dialog closes and the strip lists each row after the unit read (AC5).
+            // 422 supplier: the dialog closes and the strip lists each row after the unit read (AC5). Another 422
+            // (`RECOMMENDATION_EMPTY`) keeps the dialog with its own text (R2-R1-F11).
             onRejected={(error) => {
-                if (error.status !== 422) return false;
+                if (recommendationItemRows(error) === null) return false;
                 props.onReload();
                 props.onClose();
                 return true;
             }}
             {...staleProps(props)}
         >
-            <RecommendationSignaturePreview />
+            <OwnSignaturePreview />
         </RecommendationCommandDialog>
     );
 }
@@ -120,6 +168,7 @@ export function RecommendationRejectDialog(props: RecommendationDialogProps<Reco
     });
     const single = entries.length === 1;
     const uncertain = outcome.status === "uncertain" || Boolean(outcome.resending);
+    const limitReason = signedActionLimitReason(entries);
     return (
         <RecommendationCommandDialog
             title={single ? `Tolak Rekomendasi ${entries[0]!.label}?` : `Tolak ${entries.length} unit Rekomendasi?`}
@@ -127,6 +176,9 @@ export function RecommendationRejectDialog(props: RecommendationDialogProps<Reco
             action="reject"
             outcome={outcome}
             formMethods={form}
+            confirmDisabled={limitReason !== null}
+            confirmDisabledReason={limitReason}
+            renderFailure={batchTooLargeView(props.onClose)}
             send={() => key === null
                 ? Promise.resolve(NOT_SENT)
                 : outcome.submit(toRecommendationRejectRequest(entries, form.getValues()), key)}
@@ -141,17 +193,19 @@ export function RecommendationRejectDialog(props: RecommendationDialogProps<Reco
             }}
             onClose={props.onClose}
             onReload={props.onReload}
-            // A 400 or 422 detail on the reason reaches the field (FF06); every other refusal keeps the shared message.
-            onRejected={(error: ApiClientError) => handleApiFormError(error, form.setError)}
+            // A 400 or 422 detail on the reason reaches the field (FF06); every other refusal, also a detail on the units that
+            // the form does not render, keeps the shared message (R2-R1-F4).
+            onRejected={(error: ApiClientError) => hasReasonIssue(error) && handleApiFormError(error, form.setError)}
             {...staleProps(props)}
         >
+            <SkippedSummary skipped={props.skipped ?? []} taken={entries.length} />
             <TextareaForm
                 name="reason"
                 control={form.control}
                 label="Alasan"
                 required
                 maxLength={500}
-                readOnly={uncertain}
+                readOnly={uncertain || outcome.isSaving}
                 error={form.formState.errors.reason}
             />
         </RecommendationCommandDialog>
@@ -166,6 +220,7 @@ export function RecommendationConfirmEmptyDialog(props: RecommendationDialogProp
     const key = useRecommendationDialogKey(true);
     const outcome = useActionRecommendationConfirmEmpty(commandOptions(props, props.units));
     const first = entries[0]!;
+    const limitReason = signedActionLimitReason(entries);
     return (
         <RecommendationCommandDialog
             title={entries.length === 1
@@ -174,6 +229,9 @@ export function RecommendationConfirmEmptyDialog(props: RecommendationDialogProp
             description="Tidak ada Draft PO yang dibuat."
             action="confirm-empty"
             outcome={outcome}
+            confirmDisabled={limitReason !== null}
+            confirmDisabledReason={limitReason}
+            renderFailure={batchTooLargeView(props.onClose)}
             send={() => key === null
                 ? Promise.resolve(NOT_SENT)
                 : outcome.submit({ units: entries.map(({ unit, fingerprint, lifecycle_id }) => ({ unit, fingerprint, lifecycle_id })) }, key)}
@@ -184,7 +242,8 @@ export function RecommendationConfirmEmptyDialog(props: RecommendationDialogProp
             onReload={props.onReload}
             {...staleProps(props)}
         >
-            <RecommendationSignaturePreview />
+            <SkippedSummary skipped={props.skipped ?? []} taken={entries.length} />
+            <OwnSignaturePreview />
         </RecommendationCommandDialog>
     );
 }
@@ -255,7 +314,9 @@ export function RecommendationReviseDialog(props: RecommendationSingleUnitDialog
  */
 export function RecommendationSignedDialogs({ action, view, slot, onClose, onReload, refreshQueryKeys, onRefreshResult, savedStale, onRetryRefresh }: RecommendationPanelDialogContext) {
     const base = { slot, onClose, onReload, refreshQueryKeys, onRefreshResult, savedStale, onRetryRefresh };
-    const unit: RecommendationDialogUnit = { unit: view.unit, label: view.label, fingerprint: view.fingerprint, lifecycle_id: view.lifecycle_id };
+    const unit: RecommendationDialogUnit = {
+        unit: view.unit, label: view.label, fingerprint: view.fingerprint, lifecycle_id: view.lifecycle_id, work_order_count: view.totals.work_order_count,
+    };
     switch (action) {
         case "submit":
             return <RecommendationSubmitDialog {...base} unit={unit} />;
