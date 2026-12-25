@@ -9,16 +9,16 @@ The D9 T23 rehearsal ran `migrate deploy` of `staging` on a fresh production dum
 
 ## Cause
 
-The QC back-merge renamed 17 main migrations (`20261216074707` to `20261221152205`) because its Q1 answer said they were not deployed. Main was deployed later, so production holds the old names. Every release of `staging` to `main` now applies those folders a second time.
+The QC back-merge renamed 17 main migrations (`20261216074707` to `20261221152205`) because its Q1 answer said they were not deployed. Main was deployed later, so production holds the old names. Every release of `staging` to `main` now applies those folders a second time. A renamed folder that production already ran fails the deploy.
 
 ## Rule
 
-Before a release rehearsal, compare production _prisma_migrations names with the migration folder; renamed applied folders fail deploy.
+Before a rename, a rehearsal, or a release PR, compare production _prisma_migrations names with the migration folder.
 
 ## Guard
 
-The `branch-finish` line of L138 now asks for a read of production `_prisma_migrations` before a rename. No script check yet; the release owner reconciles the 17 names before release 1.
+The `branch-finish` line of L138 now asks for the name comparison before a rename, a rehearsal, and a release PR. No script check yet; the release owner reconciles the 17 names before release 1.
 
 ## Evidence
 
-`/tmp/po-cancel-allocation-unit/rehearsal/mandalika/run.log` (first run, P3018); map of the 17 names in `/tmp/po-cancel-allocation-unit/rehearsal/rename-map.txt`; D9 plan ledger row T23.
+The D9 plan ledger row T23 records the P3018 error text of the first deploy. The first-run log was overwritten by the second run; later runs keep one log per attempt. The map of the 17 names is in `/tmp/po-cancel-allocation-unit/rehearsal/rename-map.txt`. D9 CODE branch review r1, X2-R1-F6 and X2-R1-F7.

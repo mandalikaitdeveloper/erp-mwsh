@@ -736,6 +736,8 @@ this table and the review tables; each track appends only to its own table.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | review-CODE | T27 r1 | codex:gpt-6.2-sol high (CLI, 2 slices) | `74e2963530` | `codex exec -s read-only` | — | launched: X1 integration of the cancel contract, X2 migration, records, lesson L657 and its skill line |
+| review-CODE | T27 r1 | codex:gpt-6.2-sol high (CLI, 2 slices) | `74e2963530` | `codex exec -s read-only` | 0 / 0 | REVISE (1 high design, 1 medium, 11 low); X1-R1-F1 set to low (the resend keeps its `expected_version`, so a committed first PATCH answers 409); record `docs/reviews/2026-12-24-po-cancel-allocation-unit-code-branch-r1.md` |
+| fix | T27 r1 (ARC part) | claude:opus-5-5 (orchestrator, ARC) | `687c47055d` → the commit of this row | `lessons.ts check`; rehearsal rerun `/tmp/po-cancel-allocation-unit/rehearsal/rehearse.sh <db>` on the three clones | 0 / 0 / 0 / 0 | X2-R1-F1 data.md step 6 (release 1 runbook owns the order, L657 prerequisite); X2-R1-F6, F7 lesson L657 and the `branch-finish` line; X2-R1-F2, F3 script reads the folder name, one log per attempt, ratio scope and either-column audit metrics: all three clones deploy B exit 1, resolve 0, deploy C 0, checksum `e8cdd553a467ae42…`, ratio scope 0 lines, audit 0, sums unchanged, the one performance negative manual line unchanged |
 
 ### Ledger qa
 

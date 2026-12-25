@@ -190,7 +190,15 @@ predecessor cutoff (every migration folder that sorts before it), the runbook, t
    (`manual_qty − (cancelled_qty − Σ cancelled_line_qty) < 0`, Q-R23b): count and list each PO slug and line. That list is
    a read-only report: it changes no manual part. The rehearsal also runs the failure path of step 6 once: a copy of the
    SQL with an injected failure after the repair, the rollback check, `migrate resolve --rolled-back`, then the real file.
-6. **Deploy order and failure.**
+6. **Deploy order and failure.** D9 merges into `staging` before release 1, so it ships with release 1 (D9 CODE branch
+   review r1, X2-R1-F1). In release 1 the [release runbook](../../item/release/runbook.md) owns the order:
+   - The D9 migration runs inside runbook §4 step 3 (`migrate deploy`). The writers stay stopped until runbook §4 step 6,
+     after `item:migrate --apply`. Step 4 of this list does not apply in release 1.
+   - Before runbook §4 step 3, the release owner reconciles the 17 QC migrations that production ran under their `main`
+     names and `staging` holds under new names (L657). Without it, `migrate deploy` stops with P3018 before D9.
+   - A D9 failure inside runbook §4 step 3 follows runbook §8 (forward fix, no return to `main`). Steps 3.1 and 3.2 below
+     still tell a D9 failure from another one, and steps 3.4 to 3.6 are the forward fix.
+   The list below is the full order for a release in which D9 is the only pending migration.
    1. Stop the API and the worker. No writer of the allocation table runs until step 4.
    2. Run `migrate deploy`.
    3. When it fails, keep the API and the worker stopped. Then do these steps in order:
@@ -204,7 +212,8 @@ predecessor cutoff (every migration folder that sorts before it), the runbook, t
       5. Run `bunx prisma migrate resolve --rolled-back <D9 migration folder>`. Prisma marks the failed entry as rolled
          back. Without this step the next deploy stops with P3009.
       6. Run step 2 of this list (`migrate deploy`) again.
-      The old API may start again on the unchanged database only when the release is called off. The rehearsal (step 5)
+      The old API may start again on the unchanged database only when the release is called off and D9 was the only
+      pending migration. In release 1 the old API never starts again (runbook §8). The rehearsal (step 5)
       runs this recovery once on the clone, with `<D9 migration folder>`.
    4. When it succeeds, deploy the new API, the new worker, and the new web together, then open the traffic
       ([api.md](api.md#contract-changes)).
