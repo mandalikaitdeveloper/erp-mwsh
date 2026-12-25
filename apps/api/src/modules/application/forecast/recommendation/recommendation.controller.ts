@@ -1,5 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono";
-import { logActivity } from "../../../../lib/activity-logger.js";
+import { logActivities, logActivity } from "../../../../lib/activity-logger.js";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -8,6 +8,8 @@ import type {
     QueryRecommendationHistoryDTO,
     QueryRecommendationUnitDTO,
     QueryRecommendationUnitsDTO,
+    RequestRecommendationConfirmEmptyDTO,
+    RequestRecommendationRejectDTO,
     RequestRecommendationSubmitDTO,
     RequestRecommendationWorkOrderPriorityDTO,
 } from "./recommendation.schema.js";
@@ -58,6 +60,40 @@ export const submitHandler = async (c: Context) => {
         await logActivity(c, "CREATE", `Submit Recommendation unit ${kind} ${key} ${month}/${year}: sign-off ${result.maker_sign_off_id}`);
     }
     return sendSuccess(c, { ...result, replayed }, replayed ? 200 : 201);
+};
+
+const unitText = ({ kind, key, month, year }: { kind: string; key: string; month: number; year: number }): string => `${kind} ${key} ${month}/${year}`;
+
+/**
+ * POST reject (BR13, BR25, AC32): the first success answers 200 and writes one activity log row per rejected unit, in one call,
+ * with the unit, the sign-off id, and the reason (the logger cuts the text at 255 characters; the full reason is in `end_note`).
+ * A skipped unit and a replay write no row. One entry goes through `logActivity` (rule R002 looks for that call), several entries
+ * go through one `logActivities` statement (D09).
+ */
+export const rejectHandler = async (c: Context) => {
+    const body = getValidated<RequestRecommendationRejectDTO>(c, "json");
+    const { result, replayed } = await recommendationService.rejectUnits(c.get("user") as RequestUser, body);
+    // `results[]` keeps the order of `units[]`, so the entry at an index is the unit of that result.
+    const entries = replayed ? [] : result.results.flatMap((row, index) => row.result === "REJECTED"
+        ? [{ activity: "UPDATE" as const, description: `Reject Recommendation unit ${unitText(row.unit)}: sign-off ${body.units[index]?.maker_sign_off_id}, reason: ${body.reason}` }]
+        : []);
+    const [only] = entries;
+    if (only && entries.length === 1) await logActivity(c, only.activity, only.description);
+    else if (entries.length > 1) await logActivities(c, entries);
+    return sendSuccess(c, { ...result, replayed }, 200);
+};
+
+/** POST confirm-empty (BR14, BR25, AC32): one activity log row per confirmed unit, in one call, on the first success only. */
+export const confirmEmptyHandler = async (c: Context) => {
+    const body = getValidated<RequestRecommendationConfirmEmptyDTO>(c, "json");
+    const { result, replayed } = await recommendationService.confirmEmptyUnits(c.get("user") as RequestUser, body);
+    const entries = replayed ? [] : result.results.flatMap((row) => row.result === "CONFIRMED_EMPTY"
+        ? [{ activity: "CREATE" as const, description: `Confirm empty Recommendation unit ${unitText(row.unit)}` }]
+        : []);
+    const [only] = entries;
+    if (only && entries.length === 1) await logActivity(c, only.activity, only.description);
+    else if (entries.length > 1) await logActivities(c, entries);
+    return sendSuccess(c, { ...result, replayed }, 200);
 };
 
 export const unitsHandler = async (c: Context) => {

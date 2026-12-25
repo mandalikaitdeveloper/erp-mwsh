@@ -9,10 +9,14 @@ import {
     QueryRecommendationHistorySchema,
     QueryRecommendationUnitSchema,
     QueryRecommendationUnitsSchema,
+    RequestRecommendationConfirmEmptySchema,
+    RequestRecommendationRejectSchema,
     RequestRecommendationSubmitSchema,
     RequestRecommendationWorkOrderPrioritySchema,
 } from "./recommendation.schema.js";
-import { draftPosHandler, historyHandler, priorityHandler, requireReleased, submitHandler, unitHandler, unitsHandler } from "./recommendation.controller.js";
+import {
+    confirmEmptyHandler, draftPosHandler, historyHandler, priorityHandler, rejectHandler, requireReleased, submitHandler, unitHandler, unitsHandler,
+} from "./recommendation.controller.js";
 
 // Mounted at /recommendation in forecast.route.ts, before /:item_id. Each route runs the key, then the 503 guard (N9), then
 // the validation. `GET unit` accepts any key that can read a unit; the service checks the key of the scope from the `kind`
@@ -67,6 +71,25 @@ recommendationRoute.post(
     requireReleased,
     validate("json", RequestRecommendationSubmitSchema, 400),
     submitHandler,
+);
+
+// Reject and confirm empty are the signed actions of Manager SC (BR13, BR14): `forecast:rm:approve`, then the act-as refusal
+// (BR19, AC35), then the 503 guard (N9), then the validation. A holder of `forecast:rm:submit` only answers 403 (PJ4).
+recommendationRoute.post(
+    "/reject",
+    requirePerm(PERMISSIONS.forecastRm.approve),
+    forbidActAs,
+    requireReleased,
+    validate("json", RequestRecommendationRejectSchema, 400),
+    rejectHandler,
+);
+recommendationRoute.post(
+    "/confirm-empty",
+    requirePerm(PERMISSIONS.forecastRm.approve),
+    forbidActAs,
+    requireReleased,
+    validate("json", RequestRecommendationConfirmEmptySchema, 400),
+    confirmEmptyHandler,
 );
 
 export default recommendationRoute;

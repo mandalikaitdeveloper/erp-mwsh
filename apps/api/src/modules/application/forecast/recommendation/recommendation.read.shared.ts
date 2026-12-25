@@ -34,7 +34,10 @@ export const chunked = <T>(list: readonly T[]): T[][] => {
 export const naturalKeyOf = (unit: SignOffUnit): string =>
     unit.scope === "RM_GROUP" ? unit.group : unit.scope === "PRODEV" ? unit.projectionId : "DISCONTINUE";
 
-export type UnitTotals = { work_order_count: number; priority_count: number; non_priority_count: number };
+/** The unit reference of a response (`kind`, `key`, `month`, `year`). */
+export const unitRefOf = (unit: SignOffUnit) => ({ kind: unit.scope, key: naturalKeyOf(unit), month: unit.month, year: unit.year });
+
+export type UnitTotals ={ work_order_count: number; priority_count: number; non_priority_count: number };
 
 /** Everything the two reads show about one unit. */
 export type UnitRead = {
@@ -167,7 +170,7 @@ const loadUnitPos = async (db: Prisma.TransactionClient, approverIds: readonly s
     return pos;
 };
 
-const loadProjectionNames = async (db: Prisma.TransactionClient, ids: readonly string[]): Promise<Map<string, string>> => {
+export const loadProjectionNames = async (db: Prisma.TransactionClient, ids: readonly string[]): Promise<Map<string, string>> => {
     const names = new Map<string, string>();
     for (const part of chunked(ids)) {
         const rows = await db.prodevProjection.findMany({ where: { id: { in: part } }, select: { id: true, forecast_group: { select: { name: true } } } });
@@ -178,7 +181,7 @@ const loadProjectionNames = async (db: Prisma.TransactionClient, ids: readonly s
 
 const periodLabel = (unit: SignOffUnit): string => `${MONTHS[unit.month - 1]} ${unit.year}`;
 
-const labelOf = (unit: SignOffUnit, projectionNames: ReadonlyMap<string, string>): string => {
+export const labelOf = (unit: SignOffUnit, projectionNames: ReadonlyMap<string, string>): string => {
     if (unit.scope === "RM_GROUP") return `${GROUP_LABEL[unit.group]} ${periodLabel(unit)}`;
     if (unit.scope === "PRODEV") return `Prodev: ${projectionNames.get(unit.projectionId) ?? "Projection"} ${periodLabel(unit)}`;
     return `Discontinue ${periodLabel(unit)}`;

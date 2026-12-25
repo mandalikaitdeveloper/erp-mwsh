@@ -14,11 +14,21 @@ import {
 import { changeRowUnitIdentityOf } from "../internal/sign-off/recommendation-unit-identity.shared.js";
 import { findActiveSignature, resolveAccountName } from "../internal/sign-off/sign-off.shared.js";
 import { findLegacyUnitKeys, type SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
-import { enumerateUnits, loadUnitReads, naturalKeyOf, type UnitRead } from "./recommendation.read.shared.js";
+import {
+    actionResultOf, flowAndStageRefusal, loadContentUnderBound, loadUnitLabels, lockWorkOrderRows, notEmptyRefusal, staleRefusal, throwIfSingleRefused,
+    type Refusal,
+} from "./recommendation.bulk.shared.js";
+import { enumerateUnits, loadUnitReads, naturalKeyOf, unitRefOf as unitRef, type UnitRead } from "./recommendation.read.shared.js";
 import { loadDraftPos, loadHistoryPage } from "./recommendation.history.shared.js";
 import { lockAndCheckSuppliers } from "./recommendation.submit.shared.js";
 import {
+    ResponseRecommendationConfirmEmptySchema,
+    ResponseRecommendationRejectSchema,
     ResponseRecommendationSubmitSchema,
+    type RequestRecommendationConfirmEmptyDTO,
+    type RequestRecommendationRejectDTO,
+    type ResponseRecommendationConfirmEmptyDTO,
+    type ResponseRecommendationRejectDTO,
     type QueryRecommendationDraftPosDTO,
     type QueryRecommendationHistoryDTO,
     type QueryRecommendationUnitDTO,
@@ -69,8 +79,6 @@ const unitOfQuery = (query: Pick<QueryRecommendationUnitDTO, "kind" | "key" | "m
     if (kind === "PRODEV") return { scope: "PRODEV", projectionId: key, month, year };
     return { scope: "DISCONTINUE", month, year };
 };
-
-const unitRef = (unit: SignOffUnit) => ({ kind: unit.scope, key: naturalKeyOf(unit), month: unit.month, year: unit.year });
 
 const mapState = (state: RecommendationUnitState, read: UnitRead) =>
     state.flow === "LEGACY"
@@ -345,6 +353,145 @@ export const submitUnit = async (actor: RequestUser, body: RequestRecommendation
                 select: { id: true },
             });
             return { unit: unitRef(unit), stage: "WAITING_APPROVAL", maker_sign_off_id: maker.id };
+        },
+    });
+};
+
+/** The entries of a request in the order of the unit key: the canonical body of the request hash (flow.md → Replay, S11). */
+const byUnitKey = <T extends { unit: SignOffUnit }>(entries: readonly T[]): T[] =>
+    [...entries].sort((left, right) => (unitKeyOf(left.unit) < unitKeyOf(right.unit) ? -1 : 1));
+
+const stateOf = (states: ReadonlyMap<string, RecommendationUnitState>, unit: SignOffUnit): RecommendationUnitState =>
+    states.get(unitKeyOf(unit)) as RecommendationUnitState;
+
+const StoredRejectSchema = ResponseRecommendationRejectSchema.omit({ replayed: true });
+type StoredReject = Omit<ResponseRecommendationRejectDTO, "replayed">;
+
+/** The refusal of one reject entry in the order of flow.md → Replay and idempotency: the flow, the stage (5), the id (6), the content (7). */
+const rejectRefusal = (entry: { fingerprint: string; makerId: string }, state: RecommendationUnitState): Refusal | null =>
+    flowAndStageRefusal(state, ["WAITING_APPROVAL"])
+    ?? (state.maker?.id !== entry.makerId || entry.fingerprint !== state.fingerprint ? staleRefusal() : null);
+
+/**
+ * POST reject: Manager SC returns WAITING_APPROVAL units to PPIC (BR13). Lock order of flow.md → Lock order: the unit locks
+ * EXCLUSIVE in one set-based query (2); no other lock is needed, because the reject ends the MAKER rows and reads no WO row for
+ * a write. `runRecommendationAction` runs the key lookups, the 2000-WO bound of a request of several units under the locks (check
+ * 4), and the EMPTY_ENDED recovery. Then, per unit, the flow, the stage, the id of the MAKER row, and the fingerprint now
+ * (the fingerprint of the MAKER row does not count, so a unit that changed after level 1 rejects after a reload, AC8b). A request
+ * of one unit answers the error of its refusal; a request of several units answers 200 with one result per unit. One
+ * set-based update ends all the MAKER rows, with a guard on `ended_at IS NULL`.
+ */
+export const rejectUnits = async (actor: RequestUser, body: RequestRecommendationRejectDTO): Promise<RecommendationActionOutcome<StoredReject>> => {
+    const entries = body.units.map((entry) => ({
+        unit: unitOfQuery(entry.unit), fingerprint: entry.fingerprint, makerId: entry.maker_sign_off_id.toLowerCase(),
+    }));
+    const units = entries.map((entry) => entry.unit);
+    const request = actionRequestKey({
+        action: "reject",
+        actorId: actor.id,
+        idempotencyKey: body.idempotency_key,
+        canonicalRequest: {
+            units: byUnitKey(entries).map((entry) => ({ unit: unitRef(entry.unit), fingerprint: entry.fingerprint, maker_sign_off_id: entry.makerId })),
+            reason: body.reason,
+        },
+    });
+    return runRecommendationAction<StoredReject>(prisma, {
+        request,
+        lock: { units, supplierCategory: false, actorEmail: actor.email },
+        parse: (stored) => StoredRejectSchema.parse(stored),
+        assertBound: async (tx) => { await loadContentUnderBound(tx, units); },
+        run: async (tx) => {
+            const labels = await loadUnitLabels(tx, units);
+            const states = await computeRecommendationStates(tx, units);
+            const refusals = entries.map((entry) => rejectRefusal(entry, stateOf(states, entry.unit)));
+            throwIfSingleRefused(refusals);
+            const makerIds = entries.filter((_, index) => refusals[index] === null).map((entry) => entry.makerId);
+            if (makerIds.length > 0) {
+                const ended = await tx.recommendationSignOff.updateManyAndReturn({
+                    where: { id: { in: makerIds }, role: "MAKER", ended_at: null },
+                    data: { ended_at: new Date(), ended_by: actor.email, end_reason: "REJECTED", end_note: body.reason },
+                    select: { id: true },
+                });
+                if (ended.length !== makerIds.length) throw staleRefusal().error;
+            }
+            return {
+                results: entries.map((entry, index) => actionResultOf(entry.unit, labels.get(unitKeyOf(entry.unit)) as string, "REJECTED", refusals[index] ?? null)),
+                rejected_count: makerIds.length,
+                skipped_count: entries.length - makerIds.length,
+            };
+        },
+    });
+};
+
+const StoredConfirmEmptySchema = ResponseRecommendationConfirmEmptySchema.omit({ replayed: true });
+type StoredConfirmEmpty = Omit<ResponseRecommendationConfirmEmptyDTO, "replayed">;
+
+/** The refusal of one confirm empty entry: the flow, the stage (5), the lifecycle id (6), then NOT_EMPTY before the fingerprint (7, AC20f). */
+const confirmEmptyRefusal = (entry: { fingerprint: string; lifecycleId: string | null }, state: RecommendationUnitState): Refusal | null =>
+    flowAndStageRefusal(state, ["DRAFT", "REVISION_REQUIRED"])
+    ?? (entry.lifecycleId !== state.lifecycleId ? staleRefusal()
+        : state.hasPositiveWorkOrder ? notEmptyRefusal()
+            : entry.fingerprint !== state.fingerprint ? staleRefusal() : null);
+
+/**
+ * POST confirm-empty: Manager SC confirms units that hold no WO above 0 (BR14), all in one month. Lock order: the unit locks
+ * EXCLUSIVE (2), then the WO rows of the units `FOR UPDATE` in ascending id (7, flow.md → Lock order). The key lookups, the 2000-WO
+ * bound, and the EMPTY_ENDED recovery of a stale confirmation come from `runRecommendationAction`. Each accepted unit gets one
+ * APPROVER row with `is_empty_confirmation` and the empty fingerprint, written in one statement. It creates no Draft PO. A
+ * refused unit in a request of one unit answers its error (422 RECOMMENDATION_NOT_EMPTY, 409 for the stage and the id).
+ */
+export const confirmEmptyUnits = async (actor: RequestUser, body: RequestRecommendationConfirmEmptyDTO): Promise<RecommendationActionOutcome<StoredConfirmEmpty>> => {
+    const entries = body.units.map((entry) => ({
+        unit: unitOfQuery(entry.unit), fingerprint: entry.fingerprint, lifecycleId: entry.lifecycle_id?.toLowerCase() ?? null,
+    }));
+    const units = entries.map((entry) => entry.unit);
+    const request = actionRequestKey({
+        action: "confirm-empty",
+        actorId: actor.id,
+        idempotencyKey: body.idempotency_key,
+        canonicalRequest: {
+            units: byUnitKey(entries).map((entry) => ({ unit: unitRef(entry.unit), fingerprint: entry.fingerprint, lifecycle_id: entry.lifecycleId })),
+        },
+    });
+    // The WO ids come from the content that the bound read under the unit locks: no writer changes them while the locks stand.
+    let contents: Awaited<ReturnType<typeof loadContentUnderBound>> | null = null;
+    return runRecommendationAction<StoredConfirmEmpty>(prisma, {
+        request,
+        lock: { units, supplierCategory: false, actorEmail: actor.email },
+        parse: (stored) => StoredConfirmEmptySchema.parse(stored),
+        assertBound: async (tx) => { contents = await loadContentUnderBound(tx, units); },
+        run: async (tx) => {
+            const labels = await loadUnitLabels(tx, units);
+            await lockWorkOrderRows(tx, [...(contents?.values() ?? [])].flatMap((content) => content.workOrderIds));
+            const states = await computeRecommendationStates(tx, units);
+            const refusals = entries.map((entry) => confirmEmptyRefusal(entry, stateOf(states, entry.unit)));
+            throwIfSingleRefused(refusals);
+            const accepted = entries.filter((_, index) => refusals[index] === null);
+            if (accepted.length > 0) {
+                const signature = await findActiveSignature(tx, actor.id);
+                const signerName = await resolveAccountName(tx, actor.id, actor.email);
+                await tx.recommendationSignOff.createMany({
+                    data: accepted.map(({ unit, fingerprint }) => ({
+                        scope: unit.scope,
+                        month: unit.month,
+                        year: unit.year,
+                        planning_group: unit.scope === "RM_GROUP" ? unit.group : null,
+                        prodev_projection_id: unit.scope === "PRODEV" ? unit.projectionId : null,
+                        role: "APPROVER" as const,
+                        is_empty_confirmation: true,
+                        fingerprint,
+                        signer_account_id: actor.id,
+                        signer_email: actor.email,
+                        signer_name: signerName,
+                        user_signature_id: signature?.id ?? null,
+                    })),
+                });
+            }
+            return {
+                results: entries.map((entry, index) => actionResultOf(entry.unit, labels.get(unitKeyOf(entry.unit)) as string, "CONFIRMED_EMPTY", refusals[index] ?? null)),
+                confirmed_empty_count: accepted.length,
+                skipped_count: entries.length - accepted.length,
+            };
         },
     });
 };
