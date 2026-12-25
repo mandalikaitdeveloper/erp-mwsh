@@ -268,34 +268,55 @@ export type ItemUnitFence = {
  * (an item with an excluded SKU is in no unit), a Prodev WO its Projection, a Discontinue WO its month. Null when the item
  * does not match `type` and `trashed`: the caller's own 404 or 409 answers it.
  */
+type ItemWorkOrderUnit = { id: number; unit: SignOffUnit };
+
+/**
+ * The same read for many items, in three statements whatever the number of items (D09). An item that does not match `type`
+ * and `trashed` has no entry. `groupOverride` gives the planning group of an item that replaces the stored one (the group
+ * that an import row gives to a trashed item that it restores).
+ */
+const unitsOfItemsWorkOrders = async (
+    tx: Prisma.TransactionClient,
+    itemIds: readonly string[],
+    type: ItemType,
+    trashed: boolean,
+    groupOverride?: ReadonlyMap<string, RmPlanningGroupDTO>,
+): Promise<Map<string, ItemWorkOrderUnit[]>> => {
+    const result = new Map<string, ItemWorkOrderUnit[]>();
+    if (itemIds.length === 0) return result;
+    const items = await tx.item.findMany({
+        where: { id: { in: [...itemIds] }, type, deleted_at: trashed ? { not: null } : null },
+        select: { id: true, sku: true, type: true, plan_purchase: true },
+    });
+    if (items.length === 0) return result;
+    const rows = await tx.rMWorkOrder.findMany({
+        where: { item_id: { in: items.map((item) => item.id) } },
+        select: { id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+        orderBy: { id: "asc" },
+    });
+    const general = new Set(rows.filter((row) => row.source === "GENERAL").map((row) => row.item_id));
+    const needGroup = items.filter((item) => general.has(item.id) && !EXCLUDED_SKUS.includes(item.sku) && !groupOverride?.has(item.id));
+    const groups = await resolveItemPlanningGroups(tx, needGroup);
+    for (const item of items) {
+        const group = EXCLUDED_SKUS.includes(item.sku) || !general.has(item.id) ? undefined : groupOverride?.get(item.id) ?? groups.get(item.id)?.group;
+        result.set(item.id, rows.filter((row) => row.item_id === item.id).flatMap((row): ItemWorkOrderUnit[] => {
+            const period = { month: row.month, year: row.year };
+            if (row.source === "DISCONTINUE") return [{ id: row.id, unit: { scope: "DISCONTINUE", ...period } }];
+            if (row.source === "PRODEV") {
+                return row.prodev_projection_id ? [{ id: row.id, unit: { scope: "PRODEV", projectionId: row.prodev_projection_id, ...period } }] : [];
+            }
+            return group ? [{ id: row.id, unit: { scope: "RM_GROUP", group, ...period } }] : [];
+        }));
+    }
+    return result;
+};
+
 const unitsOfItemWorkOrders = async (
     tx: Prisma.TransactionClient,
     itemId: string,
     type: ItemType,
     trashed: boolean,
-): Promise<Array<{ id: number; unit: SignOffUnit }> | null> => {
-    const item = await tx.item.findFirst({
-        where: { id: itemId, type, deleted_at: trashed ? { not: null } : null },
-        select: { id: true, sku: true, type: true, plan_purchase: true },
-    });
-    if (!item) return null;
-    const rows = await tx.rMWorkOrder.findMany({
-        where: { item_id: itemId },
-        select: { id: true, month: true, year: true, source: true, prodev_projection_id: true },
-        orderBy: { id: "asc" },
-    });
-    const group = rows.some((row) => row.source === "GENERAL") && !EXCLUDED_SKUS.includes(item.sku)
-        ? (await resolveItemPlanningGroups(tx, [item])).get(item.id)?.group
-        : undefined;
-    return rows.flatMap((row): Array<{ id: number; unit: SignOffUnit }> => {
-        const period = { month: row.month, year: row.year };
-        if (row.source === "DISCONTINUE") return [{ id: row.id, unit: { scope: "DISCONTINUE", ...period } }];
-        if (row.source === "PRODEV") {
-            return row.prodev_projection_id ? [{ id: row.id, unit: { scope: "PRODEV", projectionId: row.prodev_projection_id, ...period } }] : [];
-        }
-        return group ? [{ id: row.id, unit: { scope: "RM_GROUP", group, ...period } }] : [];
-    });
-};
+): Promise<ItemWorkOrderUnit[] | null> => (await unitsOfItemsWorkOrders(tx, [itemId], type, trashed)).get(itemId) ?? null;
 
 const identityOf = (workOrders: ReadonlyArray<{ id: number; unit: SignOffUnit }>): string =>
     workOrders.map((wo) => `${wo.id}|${unitKeyOf(wo.unit)}`).sort().join(";");
@@ -343,4 +364,268 @@ export const guardItemTrashTransition = async (
 export const endConfirmationsAfterRestore = async (tx: Prisma.TransactionClient, fence: ItemUnitFence, actorEmail: string): Promise<void> => {
     if (fence.units.length === 0) return;
     await endStaleEmptyConfirmations(tx, fence.units, actorEmail);
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Supplier writers (T26: PD1, PE3, AC40e, AC40f)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** What a supplier write leaves in the columns that decide a planning group (README BR3, A14). */
+export type SupplierAfterWrite = { id: number; source: "LOCAL" | "IMPORT"; isFragrance: boolean; deleted: boolean };
+
+type SupplierStored = { source: "LOCAL" | "IMPORT"; isFragrance: boolean; deleted: boolean };
+
+// The group columns of a supplier: a Fragrance supplier gives FFO whatever its `source` (rm-planning.utils.ts:69-73).
+const storedKey = (stored: SupplierStored | undefined): string =>
+    stored ? `${stored.isFragrance ? "FRAGRANCE" : stored.source}|${stored.deleted}` : "missing";
+
+/**
+ * The planning group that each live item has after the supplier writes: every item that prefers one of the suppliers, with
+ * the preferred supplier row read as `after` says (a deleted supplier gives no row, a restored one gives its row back). Three
+ * batched reads and no lock (D09).
+ */
+export const predictGroupsAfterSupplierWrites = async (
+    tx: Prisma.TransactionClient,
+    after: readonly SupplierAfterWrite[],
+): Promise<Map<string, RmPlanningGroupDTO>> => {
+    if (after.length === 0) return new Map();
+    const afterById = new Map(after.map((supplier) => [supplier.id, supplier]));
+    const supplierIds = [...afterById.keys()];
+    const links = await tx.itemSupplier.findMany({
+        where: { supplier_id: { in: supplierIds }, is_preferred: true, item: { deleted_at: null } },
+        select: { item_id: true },
+        distinct: ["item_id"],
+    });
+    const itemIds = links.map((link) => link.item_id);
+    if (itemIds.length === 0) return new Map();
+    const [items, preferredRows] = await Promise.all([
+        tx.item.findMany({ where: { id: { in: itemIds } }, select: { id: true, sku: true, type: true, plan_purchase: true, category: { select: { slug: true } } } }),
+        tx.itemSupplier.findMany({
+            where: { item_id: { in: itemIds }, is_preferred: true, OR: [{ supplier: { deleted_at: null } }, { supplier_id: { in: supplierIds } }] },
+            select: { item_id: true, supplier_id: true, supplier: { select: { is_fragrance: true, source: true } } },
+            orderBy: { id: "asc" },
+        }),
+    ]);
+    const preferredByItem = new Map<string, PreferredSupplierGroupRow[]>();
+    for (const row of preferredRows) {
+        const changed = afterById.get(row.supplier_id);
+        const kind = changed ? (changed.deleted ? null : { is_fragrance: changed.isFragrance, source: changed.source }) : { is_fragrance: row.supplier.is_fragrance, source: row.supplier.source };
+        if (kind) preferredByItem.set(row.item_id, [...(preferredByItem.get(row.item_id) ?? []), kind]);
+    }
+    return new Map(items.map((item) => [
+        item.id,
+        predictPlanningGroup(item, { planPurchase: item.plan_purchase, categorySlug: item.category.slug, preferred: preferredByItem.get(item.id) ?? [] }),
+    ]));
+};
+
+/** The locks of a supplier write. `beginSupplierWrite` returns it; `finishSupplierWrite` reads it. */
+export type SupplierWriteFence = GroupMoveFence & {
+    after: readonly SupplierAfterWrite[];
+    /** The group columns of each supplier at the first read. Empty when the write changes none of them (no lock is taken). */
+    stored: ReadonlyMap<number, string>;
+};
+
+const readSuppliersStored = async (tx: Prisma.TransactionClient, ids: readonly number[]): Promise<Map<number, string>> => {
+    const rows = await tx.supplier.findMany({ where: { id: { in: [...ids] } }, select: { id: true, source: true, is_fragrance: true, deleted_at: true } });
+    return new Map(rows.map((row) => [row.id, storedKey({ source: row.source, isFragrance: row.is_fragrance, deleted: row.deleted_at !== null })]));
+};
+
+/**
+ * Steps 1 to 5 of the planning group move for a supplier write (flow.md → Planning group move, PD1). The caller holds the
+ * exclusive SUPPLIER_CATEGORY lock already (lock 1). This reads the items that prefer the suppliers and their groups, takes the
+ * EXCLUSIVE locks of every origin and destination unit in one statement (lock 2), then the supplier rows (lock 3) and the
+ * item rows in ascending id (lock 5). It reads the suppliers, the items, the groups, and the months again after those locks
+ * and answers 409 RECOMMENDATION_LOCK_SET_CHANGED when they differ (AC40f). Last it refuses a move that carries a held WO or
+ * touches a WAITING_APPROVAL or APPROVED unit with 409 RECOMMENDATION_LOCKED (A28, BR3). A write that changes no group column
+ * takes none of these locks and is never refused.
+ */
+export const beginSupplierWrite = async (
+    tx: Prisma.TransactionClient,
+    after: readonly SupplierAfterWrite[],
+): Promise<{ fence: SupplierWriteFence; moved: MovedWorkOrder[] }> => {
+    const stored = await readSuppliersStored(tx, after.map((supplier) => supplier.id));
+    const unchanged = after.every((supplier) => stored.get(supplier.id) === storedKey(supplier));
+    if (unchanged) {
+        const none: SupplierWriteFence = { destinations: new Map(), before: new Map(), moves: [], units: [], after: [], stored: new Map() };
+        return { fence: none, moved: [] };
+    }
+    const destinations = await predictGroupsAfterSupplierWrites(tx, after);
+    const fence: SupplierWriteFence = { ...(await lockGroupMoveUnits(tx, destinations)), after, stored };
+    await tx.$queryRaw`SELECT id FROM suppliers WHERE id = ANY(${after.map((supplier) => supplier.id)}::int[]) ORDER BY id FOR UPDATE`;
+    const itemIds = [...destinations.keys()].sort();
+    if (itemIds.length > 0) await tx.$queryRaw`SELECT id FROM items WHERE id = ANY(${itemIds}::text[]) ORDER BY id FOR UPDATE`;
+
+    const storedNow = await readSuppliersStored(tx, after.map((supplier) => supplier.id));
+    if ([...stored].some(([id, key]) => storedNow.get(id) !== key)) throw lockSetChanged();
+    await assertGroupMoveFence(tx, fence);
+    const now = await predictGroupsAfterSupplierWrites(tx, after);
+    if (now.size !== destinations.size || [...now].some(([id, group]) => destinations.get(id) !== group)) throw lockSetChanged();
+    return { fence, moved: await guardGroupMove(tx, fence) };
+};
+
+/** Steps 6 and 7 for a supplier write, after the write, in the same transaction. */
+export const finishSupplierWrite = async (
+    tx: Prisma.TransactionClient,
+    begun: { fence: SupplierWriteFence; moved: readonly MovedWorkOrder[] },
+    actorEmail: string,
+): Promise<void> => {
+    if (begun.fence.after.length === 0) return;
+    await recordGroupMove(tx, begun.fence, begun.moved, actorEmail);
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Item import batch (T26: PE3, P2-R5-F2)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** What an import row sets that decides the planning group of its item. */
+export type ItemRowGroupInput = {
+    sku: string;
+    categorySlug: string;
+    /** FG only: the setting of the row; `undefined` keeps the stored one. */
+    planPurchase: boolean | undefined;
+    /** The supplier cell, in upper case; `undefined` when the row has none (the stored preferred supplier stays). */
+    supplierCode: string | undefined;
+};
+
+export type ItemBatchPlan = {
+    /** The group of each live item after the rows (an update row). */
+    destinations: ReadonlyMap<string, RmPlanningGroupDTO>;
+    /** The group of each trashed item after the rows (a restore row). */
+    restoreDestinations: ReadonlyMap<string, RmPlanningGroupDTO>;
+};
+
+/**
+ * The planning group that each existing item of the batch has after its row, in four batched reads without a lock. The rows
+ * of an item that does not exist, or has another type, are the batch's own answer. The prediction is a superset of what the
+ * batch writes: a row that fails its own check later is simply not guarded.
+ */
+export const planItemBatchGroups = async (
+    tx: Prisma.TransactionClient,
+    type: ItemType,
+    rows: readonly ItemRowGroupInput[],
+): Promise<ItemBatchPlan> => {
+    const empty: ItemBatchPlan = { destinations: new Map(), restoreDestinations: new Map() };
+    if (rows.length === 0) return empty;
+    const items = await tx.item.findMany({
+        where: { sku: { in: rows.map((row) => row.sku) }, type },
+        select: { id: true, sku: true, type: true, plan_purchase: true, deleted_at: true },
+    });
+    if (items.length === 0) return empty;
+    const codes = [...new Set(rows.flatMap((row) => (row.supplierCode === undefined ? [] : [row.supplierCode])))];
+    const [storedLinks, codeKinds] = await Promise.all([
+        tx.itemSupplier.findMany({
+            where: { item_id: { in: items.map((item) => item.id) }, is_preferred: true, supplier: { deleted_at: null } },
+            select: { item_id: true, supplier: { select: { is_fragrance: true, source: true } } },
+            orderBy: { id: "asc" },
+        }),
+        codes.length === 0 ? [] : tx.supplier.findMany({ where: { code: { in: codes }, deleted_at: null }, select: { code: true, is_fragrance: true, source: true } }),
+    ]);
+    const storedByItem = new Map<string, PreferredSupplierGroupRow[]>();
+    for (const link of storedLinks) storedByItem.set(link.item_id, [...(storedByItem.get(link.item_id) ?? []), link.supplier]);
+    const kindByCode = new Map(codeKinds.map((supplier) => [supplier.code, { is_fragrance: supplier.is_fragrance, source: supplier.source }]));
+    const rowBySku = new Map(rows.map((row) => [row.sku, row]));
+    const destinations = new Map<string, RmPlanningGroupDTO>();
+    const restoreDestinations = new Map<string, RmPlanningGroupDTO>();
+    for (const item of items) {
+        const row = rowBySku.get(item.sku);
+        if (!row) continue;
+        const kind = row.supplierCode === undefined ? undefined : kindByCode.get(row.supplierCode);
+        const group = predictPlanningGroup(item, {
+            planPurchase: type === "FG" ? row.planPurchase ?? item.plan_purchase : item.plan_purchase,
+            categorySlug: row.categorySlug,
+            preferred: kind ? [kind] : storedByItem.get(item.id) ?? [],
+        });
+        (item.deleted_at === null ? destinations : restoreDestinations).set(item.id, group);
+    }
+    return { destinations, restoreDestinations };
+};
+
+/** The locks of an item import batch. `lockItemBatchUnits` returns it; the later steps read it. */
+export type ItemBatchFence = {
+    type: ItemType;
+    move: GroupMoveFence;
+    /** `id|unit key` of each WO of each trashed item that a row restores, as the first read saw it. */
+    restoreIdentity: ReadonlyMap<string, string>;
+    /** The units that a restore row of the item puts its WOs back into: the units of the stored group and of the new group. */
+    restoreUnits: ReadonlyMap<string, readonly SignOffUnit[]>;
+};
+
+/**
+ * Steps 1 and 2 of an item import batch. Call it before the supplier and item row locks of the batch. With `supplierCategory`
+ * (a batch that has a supplier cell) it takes the shared SUPPLIER_CATEGORY lock first (lock 1), as the item save does. It reads,
+ * without a lock, the group of each item and its months (update rows) and the units that hold a WO of each trashed item
+ * (restore rows), then takes the EXCLUSIVE locks of all those units in one statement (lock 2).
+ */
+export const lockItemBatchUnits = async (
+    tx: Prisma.TransactionClient,
+    type: ItemType,
+    plan: ItemBatchPlan,
+    options: { supplierCategory: boolean },
+): Promise<ItemBatchFence> => {
+    if (options.supplierCategory) await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+    const before = await readItemGroupStates(tx, [...plan.destinations.keys()]);
+    const moves = [...plan.destinations].flatMap(([itemId, to]): PlannedMove[] => {
+        const state = before.get(itemId);
+        return state && state.group !== to ? [{ itemId, from: state.group, to, months: state.months }] : [];
+    });
+    const restoreIds = [...plan.restoreDestinations.keys()];
+    const [stored, moved] = await Promise.all([
+        unitsOfItemsWorkOrders(tx, restoreIds, type, true),
+        unitsOfItemsWorkOrders(tx, restoreIds, type, true, plan.restoreDestinations),
+    ]);
+    const restoreUnits = new Map(restoreIds.map((id) => [id, unique([...(stored.get(id) ?? []), ...(moved.get(id) ?? [])].map((wo) => wo.unit))]));
+    const moveUnits = unitsOfMoves(moves);
+    await lockUnits(tx, unique([...moveUnits, ...[...restoreUnits.values()].flat()]), "EXCLUSIVE");
+    return {
+        type,
+        move: { destinations: plan.destinations, before, moves, units: moveUnits },
+        restoreIdentity: new Map(restoreIds.map((id) => [id, identityOf(stored.get(id) ?? [])])),
+        restoreUnits,
+    };
+};
+
+/**
+ * Step 3, after the item row locks: the group and the months of each live item, and the units that hold a WO of each trashed
+ * item, are read again. A difference means a unit that this batch did not lock: 409 RECOMMENDATION_LOCK_SET_CHANGED.
+ */
+export const assertItemBatchFence = async (tx: Prisma.TransactionClient, fence: ItemBatchFence): Promise<void> => {
+    await assertGroupMoveFence(tx, fence.move);
+    const ids = [...fence.restoreIdentity.keys()];
+    if (ids.length === 0) return;
+    const now = await unitsOfItemsWorkOrders(tx, ids, fence.type, true);
+    for (const id of ids) {
+        if (identityOf(now.get(id) ?? []) !== fence.restoreIdentity.get(id)) throw lockSetChanged();
+    }
+};
+
+/** The batch rows that the batch writes: the items of the update rows, and among them the trashed items that it restores. */
+export type ItemBatchWritten = { itemIds: ReadonlySet<string>; restoredIds: ReadonlySet<string> };
+
+export type ItemBatchGuard = { move: GroupMoveFence; moved: MovedWorkOrder[]; restoredUnits: SignOffUnit[] };
+
+/**
+ * Steps 4 and 5, before the first write, for the rows that the batch writes only: a WO of an unfinished legacy unit, an
+ * APPROVED WO, or a WO with an allocation refuses the batch (A28), and a WAITING_APPROVAL or APPROVED unit refuses it (BR3).
+ * A restore row follows the guard of the Trash and restore of T25: a legacy unit keeps its old rule.
+ */
+export const guardItemBatch = async (tx: Prisma.TransactionClient, fence: ItemBatchFence, written: ItemBatchWritten): Promise<ItemBatchGuard> => {
+    const narrowed: GroupMoveFence = {
+        destinations: new Map([...fence.move.destinations].filter(([id]) => written.itemIds.has(id))),
+        before: new Map([...fence.move.before].filter(([id]) => written.itemIds.has(id))),
+        moves: fence.move.moves.filter((move) => written.itemIds.has(move.itemId)),
+        units: fence.move.units,
+    };
+    const moved = await guardGroupMove(tx, narrowed);
+    const restoredUnits = unique([...written.restoredIds].flatMap((id) => fence.restoreUnits.get(id) ?? []));
+    if (restoredUnits.length > 0) {
+        const legacy = await findLegacyUnitKeys(tx, restoredUnits);
+        await assertUnitStage(tx, restoredUnits.filter((unit) => !legacy.has(unitKeyOf(unit))), WRITER_GATE);
+    }
+    return { move: narrowed, moved, restoredUnits };
+};
+
+/** Steps 6 and 7, after the batch write: the move rows, and the end of an empty confirmation that a restored WO above 0 breaks. */
+export const recordItemBatch = async (tx: Prisma.TransactionClient, guarded: ItemBatchGuard, actorEmail: string): Promise<void> => {
+    await recordGroupMove(tx, guarded.move, guarded.moved, actorEmail);
+    if (guarded.restoredUnits.length > 0) await endStaleEmptyConfirmations(tx, guarded.restoredUnits, actorEmail);
 };

@@ -489,7 +489,9 @@ describe.each(["FG", "RM"] as const)("N4: %s query count of one batch (D09)", (t
 
         expect(large.calls).toBe(small.calls);
         // BEGIN, lock, [Prodev member read for FG, S9a BR14], 2 category, 2 unit, [2 size for FG], insert, update, [parameter row insert for FG, S8], COMMIT: the spy must see them all.
-        expect(large.calls).toBe(type === "FG" ? 13 : 9);
+        // Recommendation approval T26 (PE3, P2-R5-F2) adds 21 statements to this mix of new, live, and restored rows, the same at every
+        // batch size: the planning group read and the unit locks, the re-read after the item locks, the stage guard, and the move rows.
+        expect(large.calls).toBe(type === "FG" ? 34 : 30);
         expect(small.outcome).toMatchObject({ created: 20, updated: 20, restored: 10, errors: [] });
         expect(large.outcome).toMatchObject({ created: 200, updated: 200, restored: 100, errors: [] });
         expect(await prisma.item.count({ where: { sku: { startsWith: `${PREFIX}${type}500-`, }, deleted_at: null } })).toBe(500);
