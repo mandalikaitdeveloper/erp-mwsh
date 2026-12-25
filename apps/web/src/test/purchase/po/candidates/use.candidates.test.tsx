@@ -25,6 +25,9 @@ import {
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: vi.fn() }));
 const apiFetchMock = vi.mocked(apiFetch);
 const ITEM_ID = "3f2b8a10-6c1d-4e55-9a7b-0d4c2e1f8a90";
+const ROW = { workOrderId: 1, label: "SKU-A" };
+const NO_GUARD = () => null;
+const ADD_BODY = { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" as const, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 };
 // Each test queues its own responses; a leftover queued value must not leak into the next test.
 beforeEach(() => apiFetchMock.mockReset());
 const wrapper = ({ children }: { children: ReactNode }) => (
@@ -43,36 +46,27 @@ describe("category-scoped candidate hooks", () => {
 
     test("add-to-draft keeps existing PO and candidate cache roots", async () => {
         apiFetchMock.mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
-        const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper });
-        result.current.mutate({
-            itemId: ITEM_ID,
-            body: {
-                supplier_slug: "sup-a",
-                qty: 1,
-                unit_price: 1000,
-                currency: "IDR",
-                work_order_id: 1,
-                expected_work_order_version: 1,
-                month: 8,
-                year: 2026,
-            },
-        });
-        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(NO_GUARD), { wrapper });
+        await act(async () => { await result.current.submit({ scope: "FRAGRANCE", itemId: ITEM_ID, ...ROW, body: ADD_BODY }); });
         expect(apiFetchMock).toHaveBeenCalledWith(
             `/purchase/po/candidates/fragrance/${ITEM_ID}/add-to-draft`,
-            expect.objectContaining({ method: "POST", json: expect.objectContaining({ idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/) }) }),
+            expect.objectContaining({ method: "POST", throwOnUnknownOutcome: true, json: expect.objectContaining({ idempotency_key: expect.stringMatching(/^[0-9a-f-]{36}$/) }) }),
         );
     });
 
-    test("add-to-draft reuses the key for a retried payload and renews it after success (FS10)", async () => {
-        const body = { supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR" as const, work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026 };
+    test("add-to-draft keeps the key and the payload of a lost answer for 'Kirim Ulang', and renews the key after success (FS10, P1-R1-F4)", async () => {
         apiFetchMock.mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" }).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
-        const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper });
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(NO_GUARD), { wrapper });
         const keyOf = (call: number) => (apiFetchMock.mock.calls[call]?.[1] as { json: { idempotency_key: string } }).json.idempotency_key;
-        await result.current.mutateAsync({ itemId: ITEM_ID, body }).catch(() => undefined);
-        await result.current.mutateAsync({ itemId: ITEM_ID, body });
+        await act(async () => { await result.current.submit({ scope: "FRAGRANCE", itemId: ITEM_ID, ...ROW, body: ADD_BODY }).catch(() => undefined); });
+        expect(result.current.status).toBe("uncertain");
+        // A changed payload cannot start a second command while the first is unknown.
+        await act(async () => { await result.current.submit({ scope: "FRAGRANCE", itemId: ITEM_ID, ...ROW, body: { ...ADD_BODY, qty: 5 } }); });
+        expect(apiFetchMock).toHaveBeenCalledTimes(1);
+        await act(async () => { await result.current.resend(); });
         expect(keyOf(1)).toBe(keyOf(0));
-        await result.current.mutateAsync({ itemId: ITEM_ID, body });
+        expect(apiFetchMock.mock.calls[1]?.[1]).toMatchObject({ json: { qty: 1 } });
+        await act(async () => { await result.current.submit({ scope: "FRAGRANCE", itemId: ITEM_ID, ...ROW, body: ADD_BODY }); });
         expect(keyOf(2)).not.toBe(keyOf(1));
     });
 });
@@ -94,8 +88,8 @@ describe("add-to-draft conflicts refresh what the buyer confirmed against", () =
     ])("%s marks the WO rows and supplier quotes stale, and leaves the PO lists alone", async (_, error) => {
         const { qc, client } = seeded();
         apiFetchMock.mockRejectedValueOnce(error);
-        const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper: client });
-        await result.current.mutateAsync({ itemId: ITEM_ID, body }).catch(() => undefined);
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(NO_GUARD), { wrapper: client });
+        await act(async () => { await result.current.submit({ scope: "FRAGRANCE", itemId: ITEM_ID, ...ROW, body }).catch(() => undefined); });
         await waitFor(() => expect(qc.getQueryState(candidatesKeys.list("FRAGRANCE", { month: 8, year: 2026 }))?.isInvalidated).toBe(true));
         expect(qc.getQueryState(candidatesKeys.suppliers("FRAGRANCE", ITEM_ID))?.isInvalidated).toBe(true);
         expect(qc.getQueryState(purchasePoKeys.list({}))?.isInvalidated).toBe(false);
@@ -104,10 +98,10 @@ describe("add-to-draft conflicts refresh what the buyer confirmed against", () =
     test("another failure refreshes nothing and keeps the key for a retry", async () => {
         const { qc, client } = seeded();
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal")).mockResolvedValueOnce({ ...fullDraftPoFixture, category: "FRAGRANCE" });
-        const { result } = renderHook(() => useActionAddRmCandidateToPo("FRAGRANCE", true), { wrapper: client });
-        await result.current.mutateAsync({ itemId: ITEM_ID, body }).catch(() => undefined);
+        const { result } = renderHook(() => useActionAddRmCandidateToPo(NO_GUARD), { wrapper: client });
+        await act(async () => { await result.current.submit({ scope: "FRAGRANCE", itemId: ITEM_ID, ...ROW, body }).catch(() => undefined); });
         expect(qc.getQueryState(candidatesKeys.list("FRAGRANCE", { month: 8, year: 2026 }))?.isInvalidated).toBe(false);
-        await result.current.mutateAsync({ itemId: ITEM_ID, body });
+        await act(async () => { await result.current.resend(); });
         const keyOf = (call: number) => (apiFetchMock.mock.calls[call]?.[1] as { json: { idempotency_key: string } }).json.idempotency_key;
         expect(keyOf(1)).toBe(keyOf(0));
     });
@@ -174,8 +168,8 @@ describe("Recommendation reads after a Kandidat WO writer (T20)", () => {
             calls: [[{ queryKey: ["purchase-po-candidates"], type: "all" }], [{ queryKey: ["purchase-po"], type: "all" }], ...RECOMMENDATION_READS_CALLS],
             answer: { ...fullDraftPoFixture, category: "FRAGRANCE" },
             mount: (client: QueryClient) => {
-                const result = mountWith(client, () => useActionAddRmCandidateToPo("FRAGRANCE", true));
-                return () => result.current.mutateAsync({ itemId: ITEM_ID, body: addBody });
+                const result = mountWith(client, () => useActionAddRmCandidateToPo(NO_GUARD));
+                return () => result.current.submit({ scope: "FRAGRANCE", itemId: ITEM_ID, ...ROW, body: addBody });
             },
         },
         {

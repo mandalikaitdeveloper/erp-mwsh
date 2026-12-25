@@ -325,6 +325,19 @@ describe("purchasePoService", () => {
         );
     });
 
+    // T63 (BR17, AC24 screen part): the delete carries the reason with the version and opts into lost-answer handling.
+    test("deleteDraft() sends reason with expected_version to the encoded slug and opts into lost-answer handling (BR17, AC24)", async () => {
+        apiFetchMock.mockResolvedValue({ deleted_slug: "po a", matched_version: 4 } as never);
+        await poService.deleteDraft("po a", { expected_version: 4, reason: "Salah supplier" });
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po%20a", { method: "DELETE", json: { expected_version: 4, reason: "Salah supplier" }, throwOnUnknownOutcome: true }]]);
+    });
+
+    test("deleteDraft() without a reason sends the version alone", async () => {
+        apiFetchMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 1 } as never);
+        await poService.deleteDraft("po-a", { expected_version: 1 });
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a", { method: "DELETE", json: { expected_version: 1 }, throwOnUnknownOutcome: true }]]);
+    });
+
     test("submitPurchaseOrder() POSTs /purchase/po/:slug/submit", async () => {
         apiFetchMock.mockResolvedValue(po() as never);
         await poService.submitPurchaseOrder("po-a", { expected_version: 1, idempotency_key: KEY });

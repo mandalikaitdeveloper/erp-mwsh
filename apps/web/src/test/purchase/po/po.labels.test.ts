@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { PurchaseOrderStatus } from "@erp/shared";
+import { RM_WORK_ORDER_PRIORITY } from "@erp/shared/enums";
 import {
+    RM_WORK_ORDER_PRIORITY_LABELS,
     PURCHASE_ORDER_STATUS_LABELS,
     PURCHASE_ORDER_STATUS_STYLES,
     purchaseOrderStatusLabel,
@@ -24,6 +26,11 @@ describe("purchaseOrderStatus", () => {
 
     it("falls back to the raw status if an unknown string is passed", () => {
         expect(purchaseOrderStatusLabel("UNKNOWN_STATUS")).toBe("UNKNOWN_STATUS");
+    });
+
+    it("P2-R1-F9: labels every shared Priority of a PO line, in the label file (BR22, AC15c)", () => {
+        expect(Object.keys(RM_WORK_ORDER_PRIORITY_LABELS).sort()).toEqual([...RM_WORK_ORDER_PRIORITY].sort());
+        expect(RM_WORK_ORDER_PRIORITY_LABELS).toEqual({ PRIORITY: "Priority", NON_PRIORITY: "Non-Priority" });
     });
 
     it("defines style classes for every status", () => {

@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { AlertTriangle, GitCompareArrows } from "lucide-react";
@@ -22,27 +21,32 @@ import {
     TableHeader,
     TableRow,
 } from "@/components/ui/table";
+import { ApiClientError } from "@/lib/api";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-rate.queries";
 import { ActivePoNote } from "./active-po-note";
 import { CandidateRefreshAlert } from "./candidate-refresh-alert";
-import { addToDraftErrorMessage, isAllocationConflict } from "../candidates.errors";
-import { formatPoNumberLabel } from "@/features/purchase/po/po-number-label";
-import { errorAtom, setNotificationAtom } from "@/shared/store";
+import { addToDraftErrorMessage, isAllocationConflict, isLegacyClosed } from "../candidates.errors";
+import { errorAtom } from "@/shared/store";
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { formatCurrencyAmount, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
+import { formatCurrencyAmount, formatExchangeRate, formatIdr, formatQuantity, formatUnitPrice } from "@/lib/utils";
 import {
     useActionAddRmCandidateToPo,
     useRmCandidateSuppliers,
+    useSupplierReadDenials,
+    type AddToPoCommand,
 } from "../use.candidates";
+import { AddToPoNotice, useNotifyAdded } from "./add-to-po-outcome";
+import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import type {
     ResponsePurchaseRmCandidateBucketDTO,
     ResponsePurchaseRmCandidateCorrectionDTO,
     ResponsePurchaseRmCandidateLockedRateDTO,
 } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "@/features/purchase/po/po-permissions";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { candidatesNeedLiveRate, formatCandidateUnitPrice, lockStatusLabel, rateForRow, resolveRate } from "../candidates.totals";
 import { candidateUnitName } from "../candidates.source";
 import { CandidateWorkOrderPanel } from "./candidate-work-order-panel";
@@ -108,13 +112,71 @@ export function RmSupplierCompareDialog({
     const { has } = usePermissions();
     const canCreate = canDraft ?? has(createPerm);
     const canReadPo = has(poPermission(scope, "read"));
-    const { data, isLoading, isError, isFetching: quotesRefreshing, refetch } = useRmCandidateSuppliers(
+    // One reason, read key first, then write key (ui.md → Route guard of the tab, R37, S4-R4-F5). The release hint of the
+    // caller comes after: the user cannot act on it before the access is fixed.
+    const categoryLabel = PURCHASE_ORDER_CATEGORY_LABELS[scope];
+    const accessReason = !canReadPo ? `Perlu akses baca PO ${categoryLabel}` : !canCreate ? `Perlu akses tulis PO ${categoryLabel}` : null;
+    // The supplier lookup needs the PO read key (api.md:249): without it the dialog sends no GET and shows the read reason.
+    const { data, isLoading, isError, error, isFetching: quotesRefreshing, refetch } = useRmCandidateSuppliers(
         scope,
-        workOrderStatus === "DRAFT" ? null : itemId,
+        workOrderStatus === "DRAFT" || !canReadPo ? null : itemId,
     );
-    const addToPo = useActionAddRmCandidateToPo(scope, open);
+    // A 403 of the supplier read stays until a read of that RM succeeds (P2-R3-F5): a later 503 never gives the access back.
+    // The answers are kept per category and RM, and recorded when they arrive (R5-F1).
+    const denials = useSupplierReadDenials();
+    useEffect(() => {
+        if (itemId === null) return;
+        if (isError && error instanceof ApiClientError && error.status === 403) denials.mark(scope, itemId, true);
+        else if (data !== undefined && !isError) denials.mark(scope, itemId, false);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `denials.mark` is stable
+    }, [isError, error, data, itemId, scope]);
+    const readDenied = !canReadPo || (itemId !== null && denials.isDenied(scope, itemId));
+    // The access that a send needs, read live right before the request leaves (R37, FS01). It reads the category and the RM of
+    // the command, not the row on screen: the sheet may have moved on meanwhile (R5-F1). The read reason comes first.
+    const accessReasonOf = ({ scope: target, itemId: targetItem }: Pick<AddToPoCommand, "scope" | "itemId">): string | null => {
+        const label = PURCHASE_ORDER_CATEGORY_LABELS[target];
+        if (!has(poPermission(target, "read")) || denials.isDenied(target, targetItem)) return `Perlu akses baca PO ${label}`;
+        const canWrite = target === scope ? (canDraft ?? has(createPerm)) : has(poPermission(target, "write"));
+        return canWrite ? null : `Perlu akses tulis PO ${label}`;
+    };
+    // The sheet owns its attempt: it lasts as long as the sheet is open.
+    const addToPo = useActionAddRmCandidateToPo(accessReasonOf);
+    // An attempt of this sheet's own row (uncertain or running) shows the notice. An attempt of another row blocks the add
+    // with a reason, because the sheet holds one attempt at a time (P1-R1-F4).
+    const attempt = addToPo.attempt;
+    const ownAttempt = attempt !== null && attempt.payload.itemId === itemId && attempt.payload.workOrderId === workOrderId ? attempt : null;
+    const otherAttempt = attempt !== null && ownAttempt === null ? attempt : null;
+    const addUncertain = ownAttempt !== null && (addToPo.status === "uncertain" || addToPo.resending);
+    const otherReason = otherAttempt === null ? null : `Tambah ke PO untuk ${otherAttempt.payload.label} belum pasti. Buka Detail baris itu untuk memastikan.`;
+    const blockedReason = accessReason ?? otherReason ?? addBlockedReason;
+    const resendBlockedReason = addUncertain && ownAttempt !== null ? accessReasonOf(ownAttempt.payload) : null;
     const setError = useSetAtom(errorAtom);
-    const setNotification = useSetAtom(setNotificationAtom);
+    const notifyAdded = useNotifyAdded();
+    const [closeConfirm, setCloseConfirm] = useState(false);
+    // A sheet with an unknown result asks before it closes. A confirmed close ends the attempt; the server keeps the data safe
+    // (a stale version answers 409, and the idempotency key replays a committed add).
+    // The user cannot close the sheet while a send runs: its key and body stay with the sheet until the answer arrives (P1-R4-F4).
+    const sending = addToPo.isSaving;
+    const requestOpenChange = (next: boolean) => {
+        if (!next && sending) return;
+        if (!next && addUncertain) return setCloseConfirm(true);
+        onOpenChange(next);
+    };
+    // A sheet that closes for any other reason (the row left the list, a 403 reread) ends the attempt with it. A send that is
+    // still running cannot be discarded, so the attempt ends when that send ends, whatever its answer (P2-R4-F3). The key of
+    // that attempt is kept, so it ends then even when another sheet is open by then; another attempt is never touched (R5-F2).
+    const attemptKey = addToPo.attempt?.key ?? null;
+    const abandonedKey = useRef<string | null>(null);
+    useEffect(() => {
+        if (!open && sending && attemptKey !== null) abandonedKey.current = attemptKey;
+    }, [open, sending, attemptKey]);
+    useEffect(() => {
+        if (sending) return;
+        if (!open) addToPo.discard();
+        else if (abandonedKey.current !== null && attemptKey === abandonedKey.current) addToPo.discard();
+        abandonedKey.current = null;
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of `open`, of the send, or of the held attempt ends it
+    }, [open, sending, attemptKey]);
     const [qty, setQty] = useState(defaultQty);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
     // After a conflict the buyer reviews the reloaded quotes and WO row, and confirms again by hand.
@@ -149,6 +211,8 @@ export function RmSupplierCompareDialog({
         suppliers: sortedSuppliers, typedRates, rateSnapshot, workOrderStatus, lockedRate: estimate?.lockedRate ?? null, openedAt,
     });
 
+    // While the first request is unknown the screen shows its quantity: "Kirim Ulang" sends that value, not a changed field (P2-R2-F10).
+    const shownQty = addUncertain && ownAttempt !== null ? ownAttempt.payload.body.qty : qty;
     const overRemaining = remainingQty !== undefined && qty > remainingQty;
     // BR-1: only the supplier of this month's active draft can take more of this RM.
     const blockedByActivePo = (supplierSlug: string) =>
@@ -163,34 +227,48 @@ export function RmSupplierCompareDialog({
             supplier_slug: supplier.supplier_slug, qty, unit_price: supplier.unit_price,
             work_order_id: workOrderId, expected_work_order_version: workOrderVersion, month, year,
         };
-        let body: Parameters<typeof addToPo.mutateAsync>[0]["body"];
+        let body: AddToPoCommand["body"];
         if (supplier.currency === "IDR") body = { ...base, currency: "IDR" };
         else if (choice == null) return;
         else body = { ...base, currency: supplier.currency, exchange_rate: choice.rate, exchange_rate_date: choice.date.toISOString() };
 
         setPendingSupplier(supplier.supplier_slug);
         try {
-            const po = await addToPo.mutateAsync({ itemId, body });
-            setNotification({
-                title: "Bahan baku ditambahkan ke draf PO",
-                message: canReadPo ? (
-                    <Link to="/purchase/po/$slug" params={{ slug: po.slug }} className="underline">
-                        Lihat draft {formatPoNumberLabel(po)}
-                    </Link>
-                ) : `${formatPoNumberLabel(po)} berhasil dibuat`,
-            });
-            onOpenChange(false);
-            onAdded?.(po);
-        } catch (error) {
-            if (isAllocationConflict(error)) setConflicted(true);
-            setError({ message: addToDraftErrorMessage(error) });
+            const result = await addToPo.submit({ scope, itemId, workOrderId, label: itemSku ?? "RM", body });
+            if (result.sent) added(result.response);
+        } catch {
+            // The outcome layer holds the result: a rejection shows through the effect below, a lost answer as the notice.
         } finally {
             setPendingSupplier(null);
         }
     };
 
+    const added = (po: ResponsePurchaseOrderDTO) => {
+        notifyAdded(po);
+        onOpenChange(false);
+        onAdded?.(po);
+    };
+
+    // One open, one key (FS10): a new open starts a new key. An attempt that is still held (a lost answer) keeps its key and payload.
+    useEffect(() => {
+        if (open && addToPo.attempt === null) addToPo.discard();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of `open` starts a new key
+    }, [open]);
+
+    // A confirmed refusal (the first send, or a resend with a listed code): show it once, then free the slot.
+    const rejection = addToPo.firstSendFailure ?? addToPo.postReplayRejection;
+    useEffect(() => {
+        if (!rejection) return;
+        // A closed legacy unit is not a stale quote: the hook already refreshed the queries, and the message says why (PJ2).
+        if (!isLegacyClosed(rejection.error) && isAllocationConflict(rejection.error)) setConflicted(true);
+        setError({ message: addToDraftErrorMessage(rejection.error) });
+        addToPo.acknowledge(rejection.key);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- one reaction per rejected attempt (keyed)
+    }, [rejection?.key]);
+
     return (
-        <Sheet open={open} onOpenChange={onOpenChange}>
+        <>
+        <Sheet open={open} onOpenChange={requestOpenChange}>
             <SheetContent className="w-full overflow-y-auto border-border p-0 sm:max-w-4xl lg:max-w-5xl">
                 <SheetHeader className="border-b border-border p-4 pr-12 md:p-6 md:pr-12">
                     <div className="flex items-start gap-3">
@@ -232,6 +310,7 @@ export function RmSupplierCompareDialog({
                             } : undefined}
                         />
                     )}
+                    {addUncertain && <AddToPoNotice outcome={addToPo} blockedReason={resendBlockedReason} onAdded={added} />}
                     {workOrderStatus === "DRAFT" ? (
                         <div className="flex items-center gap-2 rounded-md border border-warning/25 bg-warning/10 p-3 text-xs text-warning">
                             <AlertTriangle className="size-4 shrink-0" aria-hidden />
@@ -239,6 +318,8 @@ export function RmSupplierCompareDialog({
                                 Work Order masih berstatus <strong>DRAFT</strong>. Kebutuhan dapat ditinjau, namun pemilihan supplier dan penambahan ke Draf PO hanya dapat dilakukan setelah Work Order disetujui (APPROVED).
                             </span>
                         </div>
+                    ) : readDenied ? (
+                        <p role="status" className="py-4 text-center text-sm text-muted-foreground">{`Perlu akses baca PO ${categoryLabel}`}</p>
                     ) : isLoading ? (
                         <div className="flex flex-col gap-2">
                             <Skeleton className="h-8 w-full" />
@@ -270,15 +351,16 @@ export function RmSupplierCompareDialog({
                                         type="number"
                                         min={0.01}
                                         step="0.01"
-                                        value={qty}
-                                        onChange={(event) => setQty(Number(event.target.value))}
+                                        value={shownQty}
+                                        readOnly={addUncertain}
+                                        onChange={(event) => { if (!addUncertain) setQty(Number(event.target.value)); }}
                                         className="h-9 w-full text-sm sm:w-44"
                                     />
                                     <span className="text-xs font-semibold text-muted-foreground">{uom ?? candidateUnitName(data) ?? ""}</span>
                                 </div>
                                 {conflicted && <p role="status" className="text-xs text-warning">Data WO atau harga supplier berubah. Tinjau data terbaru lalu konfirmasi lagi.</p>}
                                 {refreshIncomplete && <CandidateRefreshAlert onRetry={() => onRefresh?.()} />}
-                                {addBlockedReason && <p role="status" className="text-xs text-muted-foreground">{addBlockedReason}</p>}
+                                {blockedReason && <p role="status" className="text-xs text-muted-foreground">{blockedReason}</p>}
                                 {activePo && <ActivePoNote activePo={activePo} />}
                                 {remainingQty !== undefined && (
                                     <p className={overRemaining ? "text-xs text-destructive" : "text-[10px] text-muted-foreground"}>
@@ -298,8 +380,17 @@ export function RmSupplierCompareDialog({
                                         Kurs terakhir diperbarui {rateSnapshot.fetched_at.toLocaleString("id-ID")}
                                     </p>
                                 ) : null)}
-                            <CandidateRateInputs currencies={foreignCurrencies} rateTextFor={rateTextFor}
-                                onChange={(currency, value) => setTypedRates((current) => ({ ...current, [currency]: { text: value, at: new Date() } }))} />
+                            {addUncertain && ownAttempt !== null ? (
+                                // The first request keeps its rate: the line shows that rate, not a field that no longer counts (P2-R2-F10).
+                                "exchange_rate" in ownAttempt.payload.body && (
+                                    <p className="text-[10px] text-muted-foreground">
+                                        {`Kurs percobaan: ${ownAttempt.payload.body.currency} 1 = ${formatExchangeRate(ownAttempt.payload.body.exchange_rate)}`}
+                                    </p>
+                                )
+                            ) : (
+                                <CandidateRateInputs currencies={foreignCurrencies} rateTextFor={rateTextFor}
+                                    onChange={(currency, value) => setTypedRates((current) => ({ ...current, [currency]: { text: value, at: new Date() } }))} />
+                            )}
                             <div className="overflow-hidden rounded-md border border-border">
                                 <Table>
                                     <TableHeader>
@@ -317,7 +408,7 @@ export function RmSupplierCompareDialog({
                                             const choice = rowRate(supplier);
                                             const rate = choice?.rate ?? null;
                                             const unitLabel = formatCandidateUnitPrice(supplier.unit_price, supplier.currency);
-                                            const totalLabel = formatCurrencyAmount(qty * supplier.unit_price, supplier.currency);
+                                            const totalLabel = formatCurrencyAmount(shownQty * supplier.unit_price, supplier.currency);
                                             return (
                                                 <TableRow key={supplier.supplier_slug}>
                                                     <TableCell className="border-r border-border/60">
@@ -350,7 +441,7 @@ export function RmSupplierCompareDialog({
                                                         <p className="text-sm font-bold text-foreground">{totalLabel}</p>
                                                         {supplier.currency !== "IDR" && (
                                                             <p className="text-[10px] text-muted-foreground">
-                                                                {rate != null ? `≈ ${formatIdr(qty * supplier.unit_price * rate)}` : "–"}
+                                                                {rate != null ? `≈ ${formatIdr(shownQty * supplier.unit_price * rate)}` : "–"}
                                                             </p>
                                                         )}
                                                     </TableCell>
@@ -365,27 +456,26 @@ export function RmSupplierCompareDialog({
                                                         )}
                                                     </TableCell>
                                                     <TableCell className="text-right">
-                                                        {canCreate && (
-                                                            <Button
-                                                                size="sm"
-                                                                variant="success"
-                                                                aria-label={`Tambah ke PO ${supplier.supplier_name}`}
-                                                                disabled={
-                                                                    addBlockedReason !== null ||
-                                                                    pendingSupplier === supplier.supplier_slug ||
-                                                                    confirmationBlocked ||
-                                                                    qty <= 0 ||
-                                                                    overRemaining ||
-                                                                    blockedByActivePo(supplier.supplier_slug) ||
-                                                                    (supplier.currency !== "IDR" && rate == null)
-                                                                }
-                                                                onClick={() => void handleAddToPo(supplier, choice)}
-                                                            >
-                                                                {pendingSupplier === supplier.supplier_slug
-                                                                    ? "Menambahkan..."
-                                                                    : "Tambah ke PO"}
-                                                            </Button>
-                                                        )}
+                                                        <Button
+                                                            size="sm"
+                                                            variant="success"
+                                                            aria-label={`Tambah ke PO ${supplier.supplier_name}`}
+                                                            disabled={
+                                                                blockedReason !== null ||
+                                                                ownAttempt !== null ||
+                                                                pendingSupplier === supplier.supplier_slug ||
+                                                                confirmationBlocked ||
+                                                                qty <= 0 ||
+                                                                overRemaining ||
+                                                                blockedByActivePo(supplier.supplier_slug) ||
+                                                                (supplier.currency !== "IDR" && rate == null)
+                                                            }
+                                                            onClick={() => void handleAddToPo(supplier, choice)}
+                                                        >
+                                                            {pendingSupplier === supplier.supplier_slug
+                                                                ? "Menambahkan..."
+                                                                : "Tambah ke PO"}
+                                                        </Button>
                                                     </TableCell>
                                                 </TableRow>
                                             );
@@ -398,5 +488,19 @@ export function RmSupplierCompareDialog({
                 </div>
             </SheetContent>
         </Sheet>
+        <ConfirmDialog
+            open={closeConfirm}
+            onOpenChange={setCloseConfirm}
+            title="Tutup tanpa memastikan status?"
+            description="Status Tambah ke PO belum pasti. Periksa draf PO dan daftar kebutuhan setelah sheet ditutup."
+            confirmLabel="Tutup"
+            onConfirm={() => {
+                // A send that is still running cannot be discarded: its key and payload stay.
+                if (!addToPo.discard()) return;
+                setCloseConfirm(false);
+                onOpenChange(false);
+            }}
+        />
+        </>
     );
 }

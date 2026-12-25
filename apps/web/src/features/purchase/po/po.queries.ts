@@ -1,11 +1,12 @@
 import { nextListPage } from "@erp/shared/lib/boundary";
-import { infiniteQueryOptions, keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { infiniteQueryOptions, keepPreviousData, queryOptions, type QueryClient } from "@tanstack/react-query";
 import type {
     QueryPurchaseOrderDTO,
     QueryPurchaseOrderLineDTO,
     QueryPurchaseOrderApprovalDTO,
 } from "@erp/shared/purchase/po/po.schema";
 import type { QueryPurchaseOrderItemOptionsDTO } from "@erp/shared/purchase/po/item-options.schema";
+import { ApiClientError } from "@/lib/api";
 import * as poService from "./po.service";
 
 /** Rows per fetched page of the lines feed; the "Termasuk Prodev" lookup asks once per page of this size. */
@@ -21,6 +22,8 @@ export const purchasePoKeys = {
     linesFeed: (query: Omit<QueryPurchaseOrderLineDTO, "page" | "take">) => [...purchasePoKeys.all, "lines-feed", query] as const,
     approvals: (query: QueryPurchaseOrderApprovalDTO) => [...purchasePoKeys.all, "approvals", query] as const,
     detail: (slug: string) => [...purchasePoKeys.all, "detail", slug] as const,
+    // The mark of a PO that an answer proved gone (the data is `true`; there is no query function).
+    gone: (slug: string) => [...purchasePoKeys.all, "gone", slug] as const,
     rejectPhoto: (slug: string, photoSlug: string) => [...purchasePoKeys.detail(slug), "reject-photo", photoSlug] as const,
     settings: () => [...purchasePoKeys.all, "settings"] as const,
     approvalPolicy: () => [...purchasePoKeys.all, "approval-policy"] as const,
@@ -28,6 +31,27 @@ export const purchasePoKeys = {
     approvalPreview: (slug: string) => [...purchasePoKeys.all, "approval-preview", slug] as const,
     approvalPreviewAt: (slug: string, version: number) => [...purchasePoKeys.approvalPreview(slug), version] as const,
 };
+
+// The POs that an answer proved gone. The mark is an entry of the query cache under the PO root (R8-F1): the "Coba lagi" of the
+// route boundary resets that root, which clears the mark, so the loader asks the server again. The loaders of the detail and the
+// edit route read the cache, so they ask the mark first: a browser back must not show a deleted draft (R7-F1).
+export function markPurchaseOrderGone(client: QueryClient, slug: string): void {
+    // No screen observes the mark, so it must not be collected while the dialog that holds the outcome is open.
+    client.setQueryDefaults(purchasePoKeys.gone(slug), { gcTime: Infinity });
+    client.setQueryData(purchasePoKeys.gone(slug), true);
+}
+
+/** Drops the mark of a slug, together with the old detail (the dialog is gone). */
+export function clearPurchaseOrderGone(client: QueryClient, slug: string): void {
+    client.removeQueries({ queryKey: purchasePoKeys.gone(slug), exact: true });
+}
+
+/** Throws the 404 of the PO domain for a slug that an answer proved gone; the route error boundary shows it. */
+export function assertPurchaseOrderNotGone(client: QueryClient, slug: string): void {
+    if (client.getQueryData(purchasePoKeys.gone(slug)) === true) {
+        throw new ApiClientError(404, "Purchase Order tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND", message: "Purchase Order tidak ditemukan" });
+    }
+}
 
 export const poQueries = {
     // The link ends after a few minutes, so each open reads a new one and the cache keeps none.

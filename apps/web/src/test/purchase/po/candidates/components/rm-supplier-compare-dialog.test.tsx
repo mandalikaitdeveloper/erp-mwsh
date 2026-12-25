@@ -22,7 +22,7 @@ vi.mock("@/features/auth/use.permissions", () => ({
     usePermissions: () => ({ has: (permission: string) => grantedPermissions.has(permission) }),
 }));
 
-import { apiFetch } from "@/lib/api";
+import { ApiClientError, apiFetch } from "@/lib/api";
 import { RmSupplierCompareDialog } from "@/features/purchase/po/candidates/components/rm-supplier-compare-dialog";
 import { fullDraftPoFixture } from "@/test/purchase/po/fixtures";
 import { itemFields, itemIdOf } from "../item-fixtures";
@@ -78,7 +78,10 @@ function wrapper({ children }: { children: ReactNode }) {
 
 beforeEach(() => {
     apiFetchMock.mockReset();
-    grantedPermissions = new Set([PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.fragranceWrite]);
+    grantedPermissions = new Set([
+        PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.fragranceWrite,
+        PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.fragranceRead,
+    ]);
     getDefaultStore().set(notificationAtom, { title: "", message: "" });
 });
 
@@ -113,31 +116,62 @@ describe("RmSupplierCompareDialog", () => {
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
 
-    test("hides Tambah ke PO without the configured create permission", async () => {
+    const fragranceSuppliers = () =>
+        apiFetchMock.mockImplementation((path) => {
+            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
+            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
+            return Promise.reject(new Error(`Unexpected request: ${path}`));
+        });
+    const renderFragrance = () =>
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
+
+    // The supplier lookup needs the read key (api.md:249): without it no supplier request leaves and no add button exists (P2-R1-F6).
+    // The file rm-supplier-compare-dialog.access.test.tsx covers the 403, the lost key, and the contract-true responses.
+    test("R37: Given no read key and no write key, then the dialog shows one 'Perlu akses baca PO Fragrance' and sends no supplier request", async () => {
         grantedPermissions.clear();
-        apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
-            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            return Promise.reject(new Error(`Unexpected request: ${path}`));
-        });
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
-        expect(await screen.findByText("Supplier A")).toBeDefined();
-        expect(screen.queryByRole("button", { name: /tambah ke po/i })).toBeNull();
+        fragranceSuppliers();
+        renderFragrance();
+        expect(await screen.findByText("Perlu akses baca PO Fragrance")).toBeTruthy();
+        expect(screen.getAllByText(/^Perlu akses/)).toHaveLength(1);
+        expect(screen.queryByRole("button", { name: "Tambah ke PO Supplier A" })).toBeNull();
+        expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/suppliers"))).toHaveLength(0);
     });
-    test("keeps Tambah ke PO visible with create permission but without PO read", async () => {
+    test("R37: Given the write key without the read key, then the dialog shows the read reason and sends no supplier GET and no add request", async () => {
         grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
-        apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
-            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            return Promise.reject(new Error(`Unexpected request: ${path}`));
-        });
-
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
-
-        expect(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" })).toBeDefined();
+        fragranceSuppliers();
+        renderFragrance();
+        expect(await screen.findByText("Perlu akses baca PO Fragrance")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Tambah ke PO Supplier A" })).toBeNull();
+        expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/suppliers"))).toHaveLength(0);
+        expect(addCalls()).toHaveLength(0);
+    });
+    test("R37: Given the read key without the write key, then Tambah ke PO is disabled with 'Perlu akses tulis PO Fragrance'", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceRead]);
+        fragranceSuppliers();
+        renderFragrance();
+        const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect((add as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Perlu akses tulis PO Fragrance")).toBeTruthy();
+        expect(screen.queryByText("Perlu akses baca PO Fragrance")).toBeNull();
+    });
+    test("R37: Given the read key and the write key, then Tambah ke PO is enabled and shows no access reason", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceWrite]);
+        fragranceSuppliers();
+        renderFragrance();
+        const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect((add as HTMLButtonElement).disabled).toBe(false);
+        expect(screen.queryByText(/^Perlu akses/)).toBeNull();
+    });
+    test("R37: Given a missing access key and the release hint together, then one reason shows: the access reason", async () => {
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceRead]);
+        fragranceSuppliers();
+        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} addBlockedReason="Menunggu rilis (TTD approver)" />, { wrapper });
+        await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect(screen.getByText("Perlu akses tulis PO Fragrance")).toBeTruthy();
+        expect(screen.queryByText("Menunggu rilis (TTD approver)")).toBeNull();
     });
     test("disables Tambah ke PO with the release hint while the unit is not released (AC46)", async () => {
-        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
+        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.fragranceRead]);
         apiFetchMock.mockImplementation((path) => {
             if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
@@ -148,20 +182,6 @@ describe("RmSupplierCompareDialog", () => {
         const add = await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
         expect((add as HTMLButtonElement).disabled).toBe(true);
         expect(screen.getByText("Menunggu rilis (TTD approver)")).toBeTruthy();
-    });
-    test("notifies a fragrance creator without PO read using plain draft text", async () => {
-        grantedPermissions = new Set([PERMISSIONS.purchase.fragranceWrite]);
-        apiFetchMock.mockImplementation((path) => {
-            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: 5, lead_time: 3, is_preferred: true, merge_draft: null }] });
-            if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/fragrance/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.resolve(fullDraftPoFixture);
-            return Promise.reject(new Error(`Unexpected request: ${path}`));
-        });
-        render(<RmSupplierCompareDialog scope="FRAGRANCE" itemId={ITEM_ID} defaultQty={30} open onOpenChange={() => {}} createPerm={PERMISSIONS.purchase.fragranceWrite} />, { wrapper });
-
-        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po/i }));
-
-        await waitFor(() => expect(getDefaultStore().get(notificationAtom).message).toBe(`Draft ${fullDraftPoFixture.po_number ?? fullDraftPoFixture.slug} berhasil dibuat`));
     });
     test("audit #5: a quantity above the Work Order remainder blocks Tambah ke PO and says why", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }]);
@@ -346,8 +366,8 @@ describe("RmSupplierCompareDialog", () => {
         await waitFor(() => expect((screen.getByRole("button", { name: /tambah ke po supplier a/i }) as HTMLButtonElement).disabled).toBe(false));
         fireEvent.click(screen.getByRole("button", { name: /tambah ke po supplier a/i }));
         await waitFor(() => expect(addCalls()).toHaveLength(2));
-        // The same payload after an unknown response replays with its own key.
-        fireEvent.click(await screen.findByRole("button", { name: /tambah ke po supplier a/i }));
+        // The same payload after an unknown response replays with its own key: "Kirim Ulang" (P1-R1-F4).
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(addCalls()).toHaveLength(3));
         const sent = addCalls().map(([, options]) => (options as { json: { idempotency_key: string; expected_work_order_version: number; qty: number } }).json);
         expect(sent[0]).toMatchObject({ expected_work_order_version: 1, qty: 10 });
@@ -356,11 +376,12 @@ describe("RmSupplierCompareDialog", () => {
         expect(sent[2]?.idempotency_key).toBe(sent[1]?.idempotency_key);
     });
 
-    test("a reader without the draft capability still compares suppliers, but cannot add (G)", async () => {
+    test("a reader without the draft capability still compares suppliers, but cannot add: disabled with the write reason (G, R37)", async () => {
         mockCompareData([{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true }]);
         render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} canDraft={false} open onOpenChange={() => {}} />, { wrapper });
         expect(await screen.findByText("Supplier A")).toBeDefined();
-        expect(screen.queryByRole("button", { name: /tambah ke po/i })).toBeNull();
+        expect((screen.getByRole("button", { name: "Tambah ke PO Supplier A" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText("Perlu akses tulis PO Lokal")).toBeTruthy();
     });
 
     test("the Work Order refresh from the page also blocks Tambah ke PO", async () => {
@@ -507,10 +528,9 @@ describe("RmSupplierCompareDialog", () => {
         expect([firstBody.exchange_rate, new Date(firstBody.exchange_rate_date).toISOString()]).toEqual([15000, "2026-10-09T01:00:00.000Z"]);
         expect(firstBody.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
 
-        // A retry of the same payload keeps the key, so the server can replay it.
+        // "Kirim Ulang" sends the same payload with the same key, so the server can replay it (P1-R1-F4).
         apiFetchMock.mockImplementationOnce(() => Promise.resolve(fullDraftPoFixture));
-        await waitFor(() => expect(screen.getByRole("button", { name: /tambah ke po/i })).toHaveProperty("disabled", false));
-        fireEvent.click(screen.getByRole("button", { name: /tambah ke po/i }));
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/add-to-draft"))).toHaveLength(2));
         const retryBody = (addCalls().at(-1)?.[1] as { json: { idempotency_key: string } }).json;
         expect(retryBody.idempotency_key).toBe(firstBody.idempotency_key);
@@ -536,9 +556,8 @@ describe("RmSupplierCompareDialog", () => {
                 await waitFor(() => expect(addCalls()).toHaveLength(before + 1));
                 const first = (addCalls().at(-1)?.[1] as { json: Record<string, unknown> }).json;
                 vi.advanceTimersByTime(90_000);
-                apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
-                await waitFor(() => expect(screen.getByRole("button", { name })).toHaveProperty("disabled", false));
-                fireEvent.click(screen.getByRole("button", { name }));
+                apiFetchMock.mockImplementationOnce(() => Promise.resolve(fullDraftPoFixture));
+                fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
                 await waitFor(() => expect(addCalls()).toHaveLength(before + 2));
                 const retry = (addCalls().at(-1)?.[1] as { json: Record<string, unknown> }).json;
                 expect(JSON.stringify(retry)).toBe(JSON.stringify(first));
@@ -555,7 +574,8 @@ describe("RmSupplierCompareDialog", () => {
         render(<RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open onOpenChange={() => {}} />, { wrapper });
         const shared = await screen.findByRole("spinbutton", { name: "Kurs kesepakatan USD" });
         await waitFor(() => expect((shared as HTMLInputElement).value).toBe("16000"));
-        apiFetchMock.mockImplementationOnce(() => Promise.reject(new Error("network")));
+        // A refused add (a confirmed failure) frees the slot, so a changed payload may follow with a new key.
+        apiFetchMock.mockImplementationOnce(() => Promise.reject(new ApiClientError(400, "Kurs tidak valid", { code: "VALIDATION_ERROR" })));
         fireEvent.click(screen.getByRole("button", { name: /tambah ke po/i }));
         await waitFor(() => expect(apiFetchMock.mock.calls.filter(([path]) => String(path).endsWith("/add-to-draft"))).toHaveLength(1));
         const first = (addCalls().at(-1)?.[1] as { json: { exchange_rate_date: Date | string; idempotency_key: string } }).json;
@@ -691,11 +711,11 @@ describe("RmSupplierCompareDialog", () => {
         expect(third?.idempotency_key).not.toBe(second?.idempotency_key);
     });
 
-    test("a failed add, a close, and a reopen send the same payload with a new key (FS10)", async () => {
+    test("a refused add (a confirmed failure), a close, and a reopen send the same payload with a new key (FS10)", async () => {
         apiFetchMock.mockImplementation((path) => {
             if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/suppliers") return Promise.resolve({ ...A_FIELDS, suppliers: [{ supplier_slug: "sup-a", supplier_code: "SUP-A", supplier_name: "Supplier A", currency: "IDR", unit_price: 1000, min_buy: null, lead_time: 3, is_preferred: true, merge_draft: null }] });
             if (path === "/master/exchange-rates") return Promise.resolve(currentRates);
-            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.reject(new Error("network"));
+            if (path === "/purchase/po/candidates/general/local/00000000-0000-4000-8000-726d2d610000/add-to-draft") return Promise.reject(new ApiClientError(400, "Qty tidak valid", { code: "VALIDATION_ERROR" }));
             return Promise.reject(new Error(`Unexpected request: ${path}`));
         });
         const dialog = (open: boolean) => <RmSupplierCompareDialog itemId={ITEM_ID} defaultQty={10} open={open} onOpenChange={() => {}} />;

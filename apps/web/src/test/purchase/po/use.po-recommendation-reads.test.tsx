@@ -26,12 +26,17 @@ const service = vi.hoisted(() => ({
 vi.mock("@/features/purchase/po/po.service", () => service);
 
 import { useActionPurchaseOrder, useFormPurchaseOrder } from "@/features/purchase/po/use.po";
+import { useActionPoDeleteDraft } from "@/features/purchase/po/use.po-delete-draft";
 
 // T18: submit, approve, and amend carry a decision key (BR13); this suite is not about the key itself.
 const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
 const draft = { supplier_slug: "sup", po_date: "2026-11-12", items: [] };
 
-type Writers = { form: ReturnType<typeof useFormPurchaseOrder>; action: ReturnType<typeof useActionPurchaseOrder> };
+type Writers = {
+    form: ReturnType<typeof useFormPurchaseOrder>;
+    action: ReturnType<typeof useActionPurchaseOrder>;
+    deleteDraft: ReturnType<typeof useActionPoDeleteDraft>;
+};
 
 // The old list of `invalidatePurchaseAndForecast` with its options (S2-R1-F6), plus the Recommendation reads only: the
 // Kandidat WO root keeps its own call, so no key is invalidated twice (S2-R1-F4).
@@ -69,8 +74,10 @@ const writers: Writer[] = [
         name: "draft delete",
         send: service.deleteDraft,
         answer: { deleted_slug: "po-a", matched_version: 1 },
-        run: ({ form }) => form.remove.mutateAsync({ slug: "po-a", expected_version: 1 }),
-        saved: PURCHASE_AND_FORECAST,
+        // The writer the dialog uses (P2-R4-F6): the outcome layer. A refused first send rejects `submit` with the same error.
+        run: ({ deleteDraft }) => deleteDraft.submit({ slug: "po-a", body: { expected_version: 1 } }),
+        // Same list, but the PO root keeps the cached detail of the deleted draft while its dialog holds the outcome (a predicate).
+        saved: [[{ queryKey: ["purchase-po"], type: "all", predicate: expect.any(Function) }], ...PURCHASE_AND_FORECAST.slice(1)],
         refused: [],
     },
     {
@@ -112,7 +119,11 @@ function mount() {
     const wrapper = ({ children }: { children: ReactNode }) => (
         <Provider store={createStore()}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
     );
-    const { result } = renderHook((): Writers => ({ form: useFormPurchaseOrder(), action: useActionPurchaseOrder() }), { wrapper });
+    const { result } = renderHook((): Writers => ({
+        form: useFormPurchaseOrder(),
+        action: useActionPurchaseOrder(),
+        deleteDraft: useActionPoDeleteDraft("po-a", () => null),
+    }), { wrapper });
     return { client, result };
 }
 

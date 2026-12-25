@@ -96,6 +96,35 @@ describe("RmCandidatesList", () => {
         expect(screen.queryByText(/Setara IDR/)).toBeNull();
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
+    // ARC item (contract a02e874df5): null price fields mean hidden. The row stays, shows "-", and stays out of the totals.
+    test("a hidden price row shows '-' for Harga/Unit and Estimasi, stays visible, and the totals skip it", () => {
+        const hiddenRow = { ...candidate, ...itemFields("rm-h", "RM Hidden", "RM-H"), work_order_id: 2, unit_price: null, currency: null };
+        render(<StaticPanel rows={[candidate, hiddenRow]} />, { wrapper: Wrapper });
+        const tr = screen.getByText("RM-H").closest("tr") as HTMLElement;
+        expect(within(tr).getByText("RM Hidden")).toBeDefined();
+        const cells = within(tr).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(cells.filter((text) => text === "-").length).toBeGreaterThanOrEqual(3); // Min. Order, Harga/Unit, Estimasi
+        expect(within(tr).queryByText(/Rp0/)).toBeNull();
+        expect(screen.getByText("Total IDR")).toBeDefined();
+        expect(screen.getAllByText("Rp180.000").length).toBe(2); // priced row estimate + grand total
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+    test("a list of hidden price rows shows no totals block and does not fetch rates", () => {
+        const hiddenRow = { ...candidate, unit_price: null, currency: null };
+        render(<StaticPanel row={hiddenRow} />, { wrapper: Wrapper });
+        expect(screen.getByText("RM A")).toBeDefined();
+        expect(screen.queryByText("Total IDR")).toBeNull();
+        expect(screen.queryByText(/NaN|Rp0/)).toBeNull();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+    test("Detail sheet of a hidden price row opens without a price estimate", async () => {
+        const hiddenRow = { ...candidate, work_order_status: "DRAFT" as const, unit_price: null, currency: null };
+        render(<StaticPanel row={hiddenRow} />, { wrapper: Wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Detail RM A" }));
+        expect(await screen.findByRole("button", { name: "Setujui WO" })).toBeDefined();
+        expect(screen.queryByText("Estimasi Harga")).toBeNull();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
     test("foreign supplier rows add a per-currency bucket and an IDR approximation from the rate snapshot", async () => {
         const usdRow = { ...candidate, ...itemFields("rm-b", "RM B", "RM-B"), work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const };
         apiFetchMock.mockImplementation((path) => {

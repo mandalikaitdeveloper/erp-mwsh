@@ -16,6 +16,7 @@ import {
     formatCandidateAmount,
     formatCandidateUnitPrice,
     formatRateSourceLabel,
+    hasVisiblePrice,
     lockStatusLabel,
     rateForRow,
     summarizeCandidateTotals,
@@ -90,7 +91,9 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
             const lineTotal = candidateLineTotal(row);
             const rowRate = rateForRow(row, rateSnapshot);
             const lock = lockStatusLabel(row);
-            const idrLine = rowRate
+            // A hidden price (null) prints "-" in the price and estimate cells.
+            const priced = hasVisiblePrice(row) && lineTotal !== null;
+            const idrLine = rowRate && lineTotal !== null
                 ? `<span class="sub">≈ ${escapeHtml(formatIdr(lineTotal * rowRate.rate))} · ${escapeHtml(formatRateSourceLabel(rowRate))}</span>`
                 : lock
                     ? `<span class="sub">${escapeHtml(lock)}</span>`
@@ -106,8 +109,8 @@ export function renderCandidatesPrintHtml({ category, period, rows, rateSnapshot
                 <td>${escapeHtml(row.supplier_name)}<span class="sub">${escapeHtml(row.source)}</span></td>
                 <td class="num"><strong>${escapeHtml(formatQty(row.work_order_quantity))} ${escapeHtml(unit)}</strong>${correction}</td>
                 <td class="num">${row.min_buy != null ? escapeHtml(formatQty(row.min_buy)) : "-"}</td>
-                <td class="num">${escapeHtml(formatCandidateUnitPrice(row.unit_price, row.currency))}</td>
-                <td class="num"><strong>${escapeHtml(formatCandidateAmount(lineTotal, row.currency))}</strong>${idrLine}</td>
+                <td class="num">${priced ? escapeHtml(formatCandidateUnitPrice(row.unit_price, row.currency)) : "-"}</td>
+                <td class="num"><strong>${priced ? escapeHtml(formatCandidateAmount(lineTotal, row.currency)) : "-"}</strong>${idrLine}</td>
                 <td class="status">${escapeHtml(row.work_order_status)}</td>
             </tr>`;
         })

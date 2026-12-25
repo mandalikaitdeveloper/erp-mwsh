@@ -34,6 +34,7 @@ import {
 } from "../po-list-tabs";
 import { poPermission, type PurchaseOrderCategory } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
+import { woTabCategories } from "../candidates/candidates.access";
 
 export { PurchaseOrderDetailPage } from "./po-detail-page";
 export { PurchaseOrderEmptyState, PurchaseOrderListError, PurchaseOrderListSkeleton } from "./po-list-states";
@@ -82,12 +83,19 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
 
     const readableCategories = CATEGORY_OPTIONS.filter((option) => has(poPermission(option.value, "read")));
     const draftCategories = readableCategories.filter((option) => hasAll(purchaseCapabilityPermissions(option.value, "draft")));
+    // The tab Kebutuhan WO has its own picker (BR21, R25): all three categories for a Forecast key, else the categories
+    // with a candidate key and a read key. A token with no category there sees no such tab.
+    const woCategoryValues = woTabCategories(has);
+    const workOrderCategories = CATEGORY_OPTIONS.filter((option) => woCategoryValues.includes(option.value));
+    const tab = purchaseOrderListTab(search);
+    const isWorkOrderTab = tab === "wo";
     // One category at a time (user decision 2026-12-02, no "Semua kategori"). The route redirects a URL without one;
-    // until then the first readable category applies, in the same order as the route guard.
-    const activeOption = readableCategories.find((option) => option.value === search.category) ?? readableCategories[0];
+    // until then the first category of the picker applies, in the same order as the route guard.
+    const pickerCategories = isWorkOrderTab ? workOrderCategories : readableCategories;
+    const activeOption = pickerCategories.find((option) => option.value === search.category) ?? pickerCategories[0];
     const category = activeOption?.value;
     const scopedSearch: PurchaseOrderListSearchDTO = { ...search, category };
-    const tab = purchaseOrderListTab(search);
+    const visibleTabs = PO_LIST_TABS.filter((option) => option.value === "wo" ? workOrderCategories.length > 0 : readableCategories.length > 0);
     const stageStrip = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const strip = stageStrip.current;
@@ -110,7 +118,6 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         observer.observe(list);
         return () => observer.disconnect();
     }, [tab]);
-    const isWorkOrderTab = tab === "wo";
     const lineStatus = lineStatusOf(tab, search);
 
     // Infinite lists keep only filters and sort in the URL (FD04 mode 2): drop page and take from every patch.
@@ -119,6 +126,13 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         if (onPatchSearch) onPatchSearch(next);
         else void navigate({ to: "/purchase/po", search: (current) => ({ ...current, ...next }) });
     }, [onPatchSearch, navigate]);
+
+    // A tab switch keeps the category only when the target tab lists it. Otherwise the URL drops it, and the guard of the
+    // target tab picks the first category it allows; a direct URL with a forbidden category still answers 403 (P1-R1-F2).
+    const switchTab = (target: PurchaseOrderListTab) => {
+        const allowed = (target === "wo" ? workOrderCategories : readableCategories).some((option) => option.value === search.category);
+        patchSearch({ ...purchaseOrderTabPatch(target), ...(search.category === undefined || allowed ? {} : { category: undefined }) });
+    };
 
     const queryPart = withoutWorkOrderKeys(scopedSearch);
     const draftTable = usePurchaseOrderTableState({ mode: "draft", searchValues: queryPart, onPatch: patchSearch });
@@ -149,7 +163,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         <div className="flex w-full min-w-0 flex-col gap-4">
             <PurchaseOrderListHeader
                 category={category}
-                categories={readableCategories}
+                categories={pickerCategories}
                 onCategoryChange={(category) => patchSearch({ category })}
                 actions={draftCategories.length > 0 && (
                     <DropdownMenu>
@@ -160,7 +174,9 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                            <DropdownMenuItem onSelect={() => patchSearch(purchaseOrderTabPatch("wo"))}>Buat PO dari WO</DropdownMenuItem>
+                            {workOrderCategories.length > 0 && (
+                                <DropdownMenuItem onSelect={() => switchTab("wo")}>Buat PO dari WO</DropdownMenuItem>
+                            )}
                             <DropdownMenuItem onSelect={createManual}>Buat PO Manual</DropdownMenuItem>
                         </DropdownMenuContent>
                     </DropdownMenu>
@@ -168,10 +184,10 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
             />
 
             <Card className="min-w-0 gap-0 py-0 shadow-none">
-                <Tabs value={tab} onValueChange={(value) => patchSearch(purchaseOrderTabPatch(value as PurchaseOrderListTab))} className="min-w-0 gap-0">
+                <Tabs value={tab} onValueChange={(value) => switchTab(value as PurchaseOrderListTab)} className="min-w-0 gap-0">
                     <div ref={stageStrip} className="overflow-x-auto border-b border-border px-3 sm:px-4">
                         <TabsList aria-label="Status pesanan pembelian" className="h-auto justify-start gap-4 rounded-none bg-transparent p-0">
-                            {PO_LIST_TABS.map((option) => (
+                            {visibleTabs.map((option) => (
                                 <TabsTrigger key={option.value} value={option.value}
                                     className="h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-1 text-muted-foreground focus-visible:ring-inset data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
                                     {option.label}
