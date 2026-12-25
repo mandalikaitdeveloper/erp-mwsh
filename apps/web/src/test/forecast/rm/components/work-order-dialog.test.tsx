@@ -5,6 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { WorkOrderDialog } from "@/features/forecast/rm/components/work-order-dialog";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { ApiClientError } from "@/lib/api";
+import { Provider as JotaiProvider } from "jotai";
+import { createStore } from "jotai/vanilla";
+import { errorAtom } from "@/shared/store";
 
 const { saveDraft, hasPermission, resetMutate } = vi.hoisted(() => ({ saveDraft: vi.fn(), hasPermission: vi.fn(), resetMutate: vi.fn() }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: hasPermission }) }));
@@ -89,6 +92,24 @@ describe("WorkOrderDialog", () => {
     beforeEach(() => {
         saveDraft.mockReset().mockResolvedValue(undefined);
         hasPermission.mockReset().mockReturnValue(true);
+    });
+
+    // T61 r1 (R1-R1-F6, AC52): a WO that holds an allocation cannot be deleted, so the button names the reason.
+    test("Hapus Work Order is disabled with its reason for a WO that holds an allocation", async () => {
+        renderDialog({ work_order_status: "DRAFT", work_order_quantity: 10, work_order_id: 7, work_order_version: 1, has_allocation: true });
+
+        const remove = screen.getByRole("button", { name: /Hapus Work Order/ });
+        expect(remove.hasAttribute("disabled")).toBe(true);
+        expect(screen.getByText("WO sudah punya alokasi PO")).toBeTruthy();
+        fireEvent.click(remove);
+        expect(resetMutate).not.toHaveBeenCalled();
+    });
+
+    test("Hapus Work Order stays live for a WO with no allocation", async () => {
+        renderDialog({ work_order_status: "DRAFT", work_order_quantity: 10, work_order_id: 7, work_order_version: 1, has_allocation: false });
+
+        expect(screen.getByRole("button", { name: /Hapus Work Order/ }).hasAttribute("disabled")).toBe(false);
+        expect(screen.queryByText("WO sudah punya alokasi PO")).toBeNull();
     });
 
     test("focuses the quantity when the dialog opens", async () => {
@@ -181,6 +202,38 @@ describe("WorkOrderDialog", () => {
         expect((await screen.findByRole("alert")).textContent).toBe("Periksa kembali kuantitas.");
         expect(quantityInput().value).toBe("17.25");
         expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
+    // AC23b (PW3, P2-R20-F2, P4-R20-F4): a regression, not a RED. `work-order-dialog.tsx:87-95` already maps the field. The 422
+    // envelope of T24 names `work_order_quantity`, so the message shows at the quantity input and never as a toast.
+    test("AC23b: the 422 WORK_ORDER_BELOW_ALLOCATED envelope shows its message at the quantity field, with no toast", async () => {
+        const message = "Qty tidak boleh di bawah qty yang sudah dialokasikan (60)";
+        saveDraft.mockRejectedValue(new ApiClientError(422, message, {
+            success: false,
+            code: "WORK_ORDER_BELOW_ALLOCATED",
+            message,
+            details: [{ path: ["work_order_quantity"], message }],
+        }));
+        const store = createStore();
+        const onOpenChange = vi.fn();
+        render(
+            <JotaiProvider store={store}>
+                <QueryClientProvider client={new QueryClient()}>
+                    <WorkOrderDialog row={{ ...row, work_order_id: 7, work_order_version: 2, work_order_status: "DRAFT", work_order_quantity: 100 }}
+                        month={1} year={2026} onOpenChange={onOpenChange} onOpenHistory={vi.fn()} locked={false} />
+                </QueryClientProvider>
+            </JotaiProvider>,
+        );
+        fireEvent.change(quantityInput(), { target: { value: "40" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        const alert = await screen.findByRole("alert");
+        expect(alert.textContent).toBe(message);
+        expect(quantityInput().getAttribute("aria-invalid")).toBe("true");
+        // No toast: the error atom keeps its initial value.
+        expect(store.get(errorAtom)).toEqual({ message: "", details: [] });
+        expect(onOpenChange).not.toHaveBeenCalled();
+        expect(quantityInput().value).toBe("40");
     });
 
     test("uses the displayed Rekomendasi as the default order quantity", () => {

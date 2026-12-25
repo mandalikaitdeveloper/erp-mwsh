@@ -1,18 +1,23 @@
 import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
-import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { formatQuantity } from "@/lib/utils";
 import { formatSignOffPeriod, renderSignedTablePrintHtml } from "@/lib/utils/print-signature";
+import { EMPTY_CONFIRMED_NOTE, resolvePrintSignOff, type PrintSignOffSource } from "../components/forecast-print";
 
 const workOrderText = (row: ResponseDiscontinueMaterialDTO): string =>
     row.work_order ? `${row.work_order.status}: ${formatQuantity(row.work_order.quantity)}` : "—";
 
-/** The Discontinue material table of one month, then the "Dibuat Oleh" and "Disetujui Oleh" boxes (AC34). */
+/**
+ * The Discontinue material table of one month, then the "Dibuat Oleh", "Diketahui Oleh", and "Disetujui Oleh" boxes (AC34, AC30).
+ * `signOff` is the fresh unit read of the new flow, or the sign-off view of a legacy unit. A unit in the stage Kosong
+ * Terkonfirmasi prints its note in place of the table (BR14, BR23).
+ */
 export function renderDiscontinuePrintHtml(
     rows: ResponseDiscontinueMaterialDTO[],
     period: { month: number; year: number },
-    signOff: ResponseSignOffDTO,
+    signOff: PrintSignOffSource,
     partial = false,
 ): string {
+    const resolved = resolvePrintSignOff(signOff);
     return renderSignedTablePrintHtml({
         title: "Rekomendasi Discontinue",
         subtitle: "Kebutuhan material dari FG Discontinue",
@@ -27,7 +32,8 @@ export function renderDiscontinuePrintHtml(
             { label: "Rekomendasi", align: "right" },
             { label: "Work Order" },
         ],
-        rows: rows.map((row) => [
+        // A unit confirmed empty can still list a material with a zero-quantity WO: the note replaces the table (BR14, BR23).
+        rows: (resolved.emptyConfirmed ? [] : rows).map((row) => [
             row.sku,
             row.name,
             row.uom ?? "—",
@@ -37,8 +43,8 @@ export function renderDiscontinuePrintHtml(
             formatQuantity(row.recommendation),
             workOrderText(row),
         ]),
-        emptyText: "Belum ada kebutuhan material pada periode ini.",
-        signOff,
+        emptyText: resolved.emptyConfirmed ? EMPTY_CONFIRMED_NOTE : "Belum ada kebutuhan material pada periode ini.",
+        signOff: resolved.signOff,
         partial,
     });
 }

@@ -14,6 +14,13 @@ describe("RM contextual bulk actions", () => {
         expect(screen.getByRole("button", { name: "Atur horizon" }).hasAttribute("disabled")).toBe(true);
         expect(screen.getByRole("button", { name: "Bulk Reset" }).hasAttribute("disabled")).toBe(true);
     });
+    it("shows the selection menu Aksi of the Priority next to the other actions, and nothing when the slot is empty (AC3)", () => {
+        const { unmount } = render(<PlanningToolbar selectedCount={3} hideCount={0} unhideCount={0} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} priorityAction={<button>Aksi</button>} />);
+        expect(screen.getByRole("button", { name: "Aksi" })).toBeTruthy();
+        unmount();
+        render(<PlanningToolbar selectedCount={3} hideCount={0} unhideCount={0} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} />);
+        expect(screen.queryByRole("button", { name: "Aksi" })).toBeNull();
+    });
     it("does not require a Work Order to hide selected materials", () => {
         render(<PlanningToolbar selectedCount={1} hideCount={0} unhideCount={0} onHorizon={vi.fn()} onVisibility={vi.fn()} onClear={vi.fn()} />);
         expect((screen.getByRole("button", { name: "Hide RM (0)" }) as HTMLButtonElement).disabled).toBe(true);

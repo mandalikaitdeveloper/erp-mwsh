@@ -253,6 +253,28 @@ describe("buildDiscontinueMaterialReportRequest", () => {
         });
     });
 
+    // T61 r1 (R1-R1-F7) and the ARC report Priority item: the screen query always carries `priority` (also `undefined`). The
+    // report query of the contract takes it, and a report holds every row that passes the screen filter (DS-B02).
+    it.each([
+        ["PRIORITY", { ...query, priority: "PRIORITY" as const }, { priority: "PRIORITY" }],
+        ["NON_PRIORITY", { ...query, priority: "NON_PRIORITY" as const }, { priority: "NON_PRIORITY" }],
+        ["an empty Priority filter", { ...query, priority: undefined }, {}],
+    ])("builds the report of the screen query with %s", (_name, screenQuery, priority) => {
+        const all = buildDiscontinueMaterialReportRequest({ scope: "ALL", query: screenQuery, columnIds: ["sku"], selectedIds: [] });
+        const selected = buildDiscontinueMaterialReportRequest({ scope: "SELECTED", query: screenQuery, columnIds: ["sku"], selectedIds: [ITEM_A] });
+
+        expect(all.query).toEqual({ month: 11, year: 2026, search: "alkohol", sortBy: "total_need", order: "desc", ...priority });
+        expect(all.query).not.toHaveProperty("page");
+        expect(all.query).not.toHaveProperty("take");
+        expect(selected.query).toEqual(all.query);
+    });
+
+    it("sends no `priority` key without a Priority filter", () => {
+        const request = buildDiscontinueMaterialReportRequest({ scope: "ALL", query: { ...query, priority: undefined }, columnIds: ["sku"], selectedIds: [] });
+
+        expect("priority" in (request.query ?? {})).toBe(false);
+    });
+
     it("sends the selected item UUIDs only for SELECTED", () => {
         const request = buildDiscontinueMaterialReportRequest({ scope: "SELECTED", query, columnIds: ["name"], selectedIds: [ITEM_A, ITEM_A, ITEM_B] });
 

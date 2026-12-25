@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
@@ -13,14 +13,16 @@ import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.sc
 // A real parse failure: its message lists the schema issues.
 const zodFailure = (): unknown => { try { ResponseSignOffSchema.parse({ status: "OTHER" }); } catch (error) { return error; } return new Error("no failure"); };
 
-const mocks = vi.hoisted(() => ({ recommendation: vi.fn(), getSignOff: vi.fn(), printInHost: vi.fn() }));
+const mocks = vi.hoisted(() => ({ recommendation: vi.fn(), getSignOff: vi.fn(), printInHost: vi.fn(), unit: vi.fn() }));
 vi.mock("@/features/prodev/projection.service", () => ({ recommendation: mocks.recommendation }));
+vi.mock("@/features/forecast/recommendation/recommendation.service", () => ({ unit: mocks.unit }));
 vi.mock("@/features/prodev/sign-off/sign-off.service", () => ({ get: mocks.getSignOff, sign: vi.fn(), revoke: vi.fn() }));
 vi.mock("@/lib/utils/print-host", () => ({
     printHtmlInHost: async (load: () => Promise<string>) => { mocks.printInHost(await load()); },
 }));
 import { useActionProdevRecommendationPrint } from "@/features/prodev/sign-off/use.sign-off";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import { approvedUnitRead, confirmedEmptyUnitRead, draftUnitRead, legacyUnitRead } from "@/test/forecast/recommendation/print-unit.fixtures";
 
 const params = { page: 2, take: 20, search: "botol" };
 const period = { month: 12, year: 2026 };
@@ -42,6 +44,8 @@ function setup() {
     return { store, ...renderHook(() => useActionProdevRecommendationPrint("12"), { wrapper }) };
 }
 
+const PRODEV_REF = { kind: "PRODEV", key: "12", month: 12, year: 2026 } as const;
+beforeEach(() => { mocks.unit.mockResolvedValue(legacyUnitRead(PRODEV_REF)); });
 afterEach(() => vi.resetAllMocks());
 
 describe("useActionProdevRecommendationPrint", () => {
@@ -112,6 +116,17 @@ describe("useActionProdevRecommendationPrint", () => {
         expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
     });
 
+    // T61 r1 (R1-R1-F12, BR23): 3 of 8 rows pass the Priority filter and fit on one page; the signature still covers the whole unit.
+    it("a Priority filter adds the partial note although the filtered rows fit on one page", async () => {
+        mocks.recommendation.mockResolvedValue({ ...page, total: 1 });
+        mocks.getSignOff.mockResolvedValue(view);
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf({ page: 1, take: 20, priority: "PRIORITY", ...period }, period); });
+
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
     it("F2: the whole list on one page adds no note", async () => {
         mocks.recommendation.mockResolvedValue({ ...page, total: 1 });
         mocks.getSignOff.mockResolvedValue(view);
@@ -120,5 +135,71 @@ describe("useActionProdevRecommendationPrint", () => {
         await act(async () => { await result.current.printPdf({ page: 1, take: 20 }, period); });
 
         expect(String(mocks.printInHost.mock.calls[0]?.[0])).not.toContain("Tanda tangan berlaku");
+    });
+});
+
+// T58, AC30: the print reads the new unit first. A unit of the new flow builds its boxes from that read; a legacy unit keeps the sign-off read.
+describe("useActionProdevRecommendationPrint reads the unit of the new flow (BR23, AC30)", () => {
+    it("reads the unit of the Projection, builds the boxes from it, and reads no legacy sign-off", async () => {
+        mocks.recommendation.mockResolvedValue(page);
+        mocks.unit.mockResolvedValue(approvedUnitRead(PRODEV_REF));
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf(params, period); });
+
+        expect(mocks.unit.mock.calls).toEqual([[{ kind: "PRODEV", key: "12", month: 12, year: 2026 }]]);
+        expect(mocks.getSignOff).not.toHaveBeenCalled();
+        const html = String(mocks.printInHost.mock.calls[0]?.[0]);
+        expect(html).toContain("Botol 100");
+        expect(html).toContain("Rina PPIC");
+        expect(html).toContain("Budi Manager");
+        expect(html).toContain("( Direktur / CSCO )");
+    });
+
+    it("reads the unit again on each print", async () => {
+        mocks.recommendation.mockResolvedValue(page);
+        mocks.unit.mockResolvedValue(draftUnitRead(PRODEV_REF));
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf(params, period); });
+        await act(async () => { await result.current.printPdf(params, period); });
+
+        expect(mocks.unit).toHaveBeenCalledTimes(2);
+    });
+
+    it("a CONFIRMED_EMPTY unit prints its note and boxes with no rows", async () => {
+        mocks.recommendation.mockResolvedValue({ ...page, items: [], total: 0 });
+        mocks.unit.mockResolvedValue(confirmedEmptyUnitRead(PRODEV_REF));
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf(params, period); });
+
+        const html = String(mocks.printInHost.mock.calls[0]?.[0]);
+        expect(html).toContain("Rekomendasi kosong dikonfirmasi");
+        expect(html).toContain("Budi Manager");
+        expect(mocks.getSignOff).not.toHaveBeenCalled();
+    });
+
+    it("a legacy unit keeps the old sign-off read and its boxes", async () => {
+        mocks.recommendation.mockResolvedValue(page);
+        mocks.getSignOff.mockResolvedValue(view);
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf(params, period); });
+
+        expect(mocks.getSignOff.mock.calls).toEqual([["12", period]]);
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Nama P");
+    });
+
+    it("opens no print and shows the error when the unit read fails, and frees the busy state", async () => {
+        mocks.recommendation.mockResolvedValue(page);
+        mocks.unit.mockRejectedValue(new ApiClientError(404, "Unit tidak ditemukan", { code: "NOT_FOUND" }));
+        const { result, store } = setup();
+
+        await act(async () => { await result.current.printPdf(params, period); });
+
+        expect(mocks.printInHost).not.toHaveBeenCalled();
+        expect(store.get(errorAtom).message).toBe("Unit tidak ditemukan");
+        expect(result.current.isPending).toBe(false);
     });
 });

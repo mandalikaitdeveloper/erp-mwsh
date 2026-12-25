@@ -18,6 +18,7 @@ import { FormulaHint, ItemNameCell } from "./column-cells";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
 import { RM_SAFETY_HINT_DESCRIPTION } from "./rm-safety-hint";
+import { PriorityCell, PriorityMenu, ReasonMenuItem, workOrderWriteReason, type PriorityMenuContext } from "./priority-controls";
 
 function Quantity({ value, danger = false }: { value: number | null; danger?: boolean }) {
     return <span className={cn("text-sm font-bold tabular-nums", danger ? "text-destructive" : "text-foreground")}>{value === null ? "—" : formatRmQuantity(value)}</span>;
@@ -112,6 +113,25 @@ function WorkOrderReviewCell({ row, readOnly, onReview }: { row: ResponseForecas
     </div>;
 }
 
+/**
+ * The row menu: "Atur Priority" follows `forecast:rm:submit`, "Reset" follows `forecast:rm:workorder-write` (FS01, ui.md:141-144).
+ * Each item has its own key, so a holder of one key never loses it to the other. Reset names its reason: an allocation
+ * or a unit that the maker has signed (BR16, BR22).
+ */
+function RowActionMenu({ subject, unit, workOrder, hasAllocation, onReset }: {
+    subject: string;
+    unit: { kind: "RM_GROUP"; key: string; month: number; year: number };
+    workOrder: { id: number; version: number };
+    hasAllocation: boolean | undefined;
+    onReset: (() => void) | undefined;
+}) {
+    const { has } = usePermissions();
+    const resetItem = onReset && has(PERMISSIONS.forecastRm.workOrderWrite)
+        ? ({ unit: unitRead }: PriorityMenuContext) => <ReasonMenuItem label="Reset" reason={workOrderWriteReason(unitRead, hasAllocation)} onSelect={onReset} />
+        : undefined;
+    return <PriorityMenu variant="row" subject={subject} unit={unit} targets={[{ work_order_id: workOrder.id, expected_version: workOrder.version }]}>{resetItem}</PriorityMenu>;
+}
+
 /** "Cadangan Prodev" shows only when at least one row holds a reservation above 0 (BR8). */
 export const hasProdevReservation = (rows: readonly ResponseForecastRmDTO[] | undefined): boolean =>
     rows?.some((row) => (row.prodev_reservation ?? 0) > 0) ?? false;
@@ -124,6 +144,10 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     showProdevReservation?: boolean;
     /** Failure note of the last bulk WO approval by Work Order id (wo-single-approval AC25), shown in Status WO. */
     approvalFailures?: ReadonlyMap<number, string>;
+    /** The read month of the unit (the WO month). The row menu needs it with `group` to name the unit (AB7). */
+    period?: { month: number; year: number };
+    /** "Reset" of the row menu: opens the existing Work Order dialog, which holds the reset (ui.md:144). */
+    onResetWorkOrder?: (row: ResponseForecastRmDTO) => void;
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const columns: ColumnDef<ResponseForecastRmDTO>[] = [
         // ui.md: "SKU" is the first data column (DS-G02); "Nama" carries the FG or RM chip (BR19).
@@ -186,6 +210,8 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
     ];
     const workOrderColumns: ColumnDef<ResponseForecastRmDTO>[] = [
+        // The id is the report key of the Discontinue material list too (BR2); a row with no WO shows "–".
+        { id: "work_order_priority", meta: { label: "Priority" }, header: "Priority", cell: ({ row }) => <PriorityCell priority={row.original.work_order_priority} /> },
         { id: "workorder", header: "Qty WO", cell: ({ row }) => {
             const { work_order_status: status, work_order_quantity: quantity } = row.original;
             const label = status && quantity !== null ? formatRmQuantity(quantity) : "Buat WO";
@@ -213,5 +239,22 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         return cn("px-3 py-2 align-middle", REVIEW_TINT[state], isFirst && REVIEW_STRIP[state]);
     } } });
     // Qty WO, Koreksi, and Status WO sit under one "Work Order" group header; the leaf ids stay the report column ids.
-    return [...columns.map(withMeta), { id: "work_order", header: "Work Order", meta: { headerClassName: "px-3 py-1.5 text-[9px] uppercase" }, columns: workOrderColumns.map(withMeta) }];
+    const { group, period, readOnly, onResetWorkOrder } = options;
+    // Row menu (ui.md:141, :144): "Atur Priority" for a row that has a WO, and "Reset" with its reason.
+    const actionsColumn: ColumnDef<ResponseForecastRmDTO> = {
+        id: "actions",
+        header: "Aksi",
+        meta: { label: "Aksi", headerClassName: "px-3 py-1.5 text-[9px] uppercase" },
+        cell: ({ row }) => {
+            const { work_order_id, work_order_version, has_allocation, sku } = row.original;
+            if (!group || !period || work_order_id == null || work_order_version == null) return null;
+            return <RowActionMenu subject={sku} unit={{ kind: "RM_GROUP", key: group, ...period }} workOrder={{ id: work_order_id, version: work_order_version }}
+                hasAllocation={has_allocation} onReset={onResetWorkOrder ? () => onResetWorkOrder(row.original) : undefined} />;
+        },
+    };
+    return [
+        ...columns.map(withMeta),
+        { id: "work_order", header: "Work Order", meta: { headerClassName: "px-3 py-1.5 text-[9px] uppercase" }, columns: workOrderColumns.map(withMeta) },
+        ...(readOnly ? [] : [actionsColumn]),
+    ];
 }

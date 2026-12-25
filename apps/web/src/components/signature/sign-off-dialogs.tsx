@@ -1,41 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useSignature, useSignatureImageRetry } from "@/features/me/signature/use.signature";
-import { safeSignatureSrc } from "@/lib/utils/print-signature";
-
-/** The own signature in the sign dialog. It mounts only while the dialog is open, so the query runs on demand. */
-function OwnSignaturePreview() {
-    const { data, isLoading, isError, refetch } = useSignature();
-    const { imageFailed, onImageError } = useSignatureImageRetry(data?.id, refetch);
-
-    if (isLoading) return <Skeleton className="h-16 w-full" />;
-    if (isError || imageFailed) {
-        return (
-            <Alert>
-                <AlertDescription>TTD tidak dapat dimuat</AlertDescription>
-            </Alert>
-        );
-    }
-    const src = data ? safeSignatureSrc(data.url) : null;
-    if (!data || !src) {
-        return (
-            <Alert>
-                <AlertDescription>
-                    Anda belum punya TTD. Hanya nama dan waktu yang tersimpan.{" "}
-                    <Link to="/me" className="font-semibold text-primary underline underline-offset-2">Unggah di Profil</Link>
-                </AlertDescription>
-            </Alert>
-        );
-    }
-    return (
-        <div className="flex h-16 items-center justify-center rounded-md border border-border bg-card p-2">
-            <img src={src} alt="Tanda tangan Anda" onError={onImageError} className="max-h-full max-w-full object-contain" />
-        </div>
-    );
-}
+import { OwnSignaturePreview } from "./own-signature-preview";
 
 interface SignDialogProps {
     open: boolean;

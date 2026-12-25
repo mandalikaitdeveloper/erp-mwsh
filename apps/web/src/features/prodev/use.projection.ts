@@ -175,7 +175,7 @@ function currentPeriod() {
 
 /**
  * The Recommendation tab state in the detail URL: page, take, search, and the Work Order period
- * (FD04). The period sets only a new Work Order, so it does not reset the page.
+ * (FD04). The period sets only a new Work Order, so it does not reset the page, unless a Priority filter reads it.
  */
 export function useProdevRecommendationState() {
     const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
@@ -194,10 +194,12 @@ export function useProdevRecommendationState() {
     );
     const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
-    const { page = 1, take = 25, search: committedSearch, month, year } = search;
+    const { page = 1, take = 25, search: committedSearch, priority, month, year } = search;
+    // The filter reads the WO of the chosen period, so the request carries the whole period with it (api.md → Changed
+    // behavior, P2-R4-F2). The parser keeps `priority` only with a whole period.
     const queryParams = useMemo<QueryProdevRecommendationDTO>(
-        () => ({ page, take, search: committedSearch }),
-        [page, take, committedSearch],
+        () => ({ page, take, search: committedSearch, ...(priority !== undefined ? { priority, month, year } : {}) }),
+        [page, take, committedSearch, priority, month, year],
     );
     const period = useMemo(
         () => (month !== undefined && year !== undefined ? { month, year } : currentPeriod()),
@@ -209,7 +211,12 @@ export function useProdevRecommendationState() {
         setSearch: setSearchInput,
         queryParams,
         period,
-        setPeriod: (next: { month: number; year: number }) => patch(next),
+        priority,
+        // A new filter writes the shown period with it, because the API needs both; any change goes back to page 1.
+        setPriority: (next: ProdevDetailSearch["priority"]) =>
+            patch(next === undefined ? { priority: undefined, page: 1 } : { priority: next, month: period.month, year: period.year, page: 1 }),
+        // The period sets only a new Work Order, but with a Priority filter it changes the result set: back to page 1 (R1-R1-F9).
+        setPeriod: (next: { month: number; year: number }) => patch(priority !== undefined ? { ...next, page: 1 } : next),
         setPage: (next: number) => patch({ page: next }),
         setPageSize: (next: number) => patch({ take: next, page: 1 }),
     };

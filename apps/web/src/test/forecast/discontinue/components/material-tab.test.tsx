@@ -2,7 +2,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { PERMISSIONS } from "@/shared/permissions";
+import { DISCONTINUE_UNIT, newFlowUnit, withMaker } from "@/test/forecast/recommendation/unit-panel.fixtures";
 import { ALKOHOL_ITEM_ID, BOTOL_ITEM_ID, makeTable, materialRow, PERIOD, withUser } from "./discontinue.fixtures";
+
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
 const mocks = vi.hoisted(() => ({
     useDiscontinueMaterials: vi.fn(),
@@ -10,10 +13,19 @@ const mocks = vi.hoisted(() => ({
     printPdf: vi.fn(),
     stage: "DRAFT" as "DRAFT" | "DIAJUKAN" | "DIRILIS",
     save: null as Record<string, unknown> | null,
+    /** The unit of the new flow in the stage Menunggu Approval with a maker (T59: the dialogs and the Sheet button of the tab). */
+    waitingApproval: false,
 }));
-// The stage comes from the same query as the signature panel.
-vi.mock("@/features/forecast/discontinue/sign-off/use.sign-off", () => ({
-    useDiscontinueSignOff: () => ({ data: { stage: mocks.stage } }),
+// The stage comes from the unit read of the Recommendation module, the same query as the unit panel. This tab test checks
+// the legacy panel, so the unit is a LEGACY unit with the faked stage (BR20).
+vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
+    useRecommendationUnit: () => ({
+        data: mocks.waitingApproval
+            ? newFlowUnit({ stage: "WAITING_APPROVAL", unit: DISCONTINUE_UNIT, label: "Discontinue Januari 2027", ...withMaker("Rina PPIC") })
+            : { flow: "LEGACY", legacy_finished: false, blockers: [], stage: mocks.stage },
+        isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
+    }),
 }));
 vi.mock("@/features/forecast/discontinue/use.discontinue-material", () => ({
     useDiscontinueMaterials: mocks.useDiscontinueMaterials,
@@ -27,6 +39,11 @@ vi.mock("@/features/forecast/discontinue/components/material-sign-off", () => ({
     MaterialSignOff: ({ period }: { period: { month: number; year: number } }) => <div data-testid="sign-off">{`${period.month}/${period.year}`}</div>,
 }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: "u1" } }) }));
+// The new-flow unit panel shows the link "Total Pembelian"; the router is replaced by a plain link (T59).
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    Link: ({ children }: { children: React.ReactNode }) => <a href="/purchase/po">{children}</a>,
+}));
 // The note dialogs have their own tests (src/test/forecast/rm/note/components); here they show what the cell passes them.
 vi.mock("@/features/forecast/rm/note/components/rm-note-dialog", () => ({
     RmNoteDialog: ({ itemId, sku, period, note }: { itemId: string; sku: string; period: { month: number; year: number }; note: { version: number } | null }) =>
@@ -64,6 +81,7 @@ afterEach(() => {
     vi.resetAllMocks();
     mocks.stage = "DRAFT";
     mocks.save = null;
+    mocks.waitingApproval = false;
 });
 
 describe("MaterialTab", () => {
@@ -143,6 +161,44 @@ describe("MaterialTab", () => {
 
         expect((screen.getByRole("button", { name: "Simpan Work Order" }) as HTMLButtonElement).disabled).toBe(false);
         expect(screen.queryByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeNull();
+    });
+
+    // T59 sweep, ui.md → Unit panel and Header button "Persetujuan Bulan" (AC7, AC17, permission matrix).
+    describe("the new-flow unit of the tab: dialogs and Persetujuan Bulan", () => {
+        const APPROVE = [PERMISSIONS.forecastRm.read, PERMISSIONS.forecastRm.approve];
+        const renderNewFlow = renderTab;
+
+        it("a Manager SC opens the Tolak dialog of the unit panel and sees the header button Persetujuan Bulan", async () => {
+            mocks.waitingApproval = true;
+            mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+            renderNewFlow(APPROVE);
+            const panel = await screen.findByRole("region", { name: "Rekomendasi unit" });
+            fireEvent.click(within(panel).getByRole("button", { name: "Tolak" }));
+
+            expect(await screen.findByRole("dialog", { name: "Tolak Rekomendasi Discontinue Januari 2027?" })).toBeTruthy();
+            expect(screen.getByText("Persetujuan Bulan")).toBeTruthy();
+        });
+
+        it("a reader without forecast:rm:approve sees no Persetujuan Bulan button (permission matrix: deny)", async () => {
+            mocks.waitingApproval = true;
+            mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+            renderNewFlow(READ);
+            await screen.findByRole("region", { name: "Rekomendasi unit" });
+
+            expect(screen.queryByRole("button", { name: "Persetujuan Bulan" })).toBeNull();
+        });
+
+        it("Persetujuan Bulan opens the Sheet for the month of the tab", async () => {
+            mocks.useDiscontinueMaterials.mockReturnValue(result([materialRow()]));
+
+            renderNewFlow(APPROVE);
+            fireEvent.click(screen.getByRole("button", { name: "Persetujuan Bulan" }));
+
+            const sheet = await screen.findByRole("dialog", { name: "Persetujuan Rekomendasi" });
+            expect(within(sheet).getByRole("button", { name: /^Bulan: November 2026$/ })).toBeTruthy();
+        });
     });
 
     it("hides the CSV buttons from a user without forecast:rm:read", () => {

@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import type { ResponseDiscontinueFgDTO, ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
@@ -19,11 +20,15 @@ export const makeUser = (permissions: AuthUser["permissions"]): AuthUser => ({
     profile: { first_name: "Mika", last_name: null, photo: null },
 });
 
-/** Renders children with a user that holds exactly these permissions. */
+/**
+ * Renders children with a user that holds exactly these permissions. The Material tab mounts the Sheet "Persetujuan Bulan"
+ * (T59), whose hooks need a query client, so the wrapper gives one.
+ */
 export function withUser(permissions: AuthUser["permissions"], children: ReactNode): ReactNode {
     const store = createStore();
     store.set(currentUserAtom, makeUser(permissions));
-    return <JotaiProvider store={store}>{children}</JotaiProvider>;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return <JotaiProvider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></JotaiProvider>;
 }
 
 export const makeTable = (overrides: Partial<DiscontinueTable> = {}): DiscontinueTable => ({
@@ -40,6 +45,9 @@ export const makeTable = (overrides: Partial<DiscontinueTable> = {}): Discontinu
     setPeriod: () => undefined,
     setPage: () => undefined,
     setPageSize: () => undefined,
+    priority: undefined,
+    setPriority: () => undefined,
+    resetFilters: () => undefined,
     ...overrides,
 });
 

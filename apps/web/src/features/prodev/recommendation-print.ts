@@ -1,5 +1,5 @@
 import type { ResponseProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
-import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
+import { EMPTY_CONFIRMED_NOTE, resolvePrintSignOff, type PrintSignOffSource } from "@/features/forecast/components/forecast-print";
 import { formatQuantity } from "@/lib/utils";
 import { formatSignOffPeriod, renderSignedTablePrintHtml } from "@/lib/utils/print-signature";
 import { formatLaunchPeriod } from "./prodev.labels";
@@ -7,13 +7,18 @@ import { formatLaunchPeriod } from "./prodev.labels";
 const workOrderText = (row: ResponseProdevRecommendationDTO): string =>
     row.work_orders.length === 0 ? "—" : row.work_orders.map((wo) => `${formatLaunchPeriod(wo.month, wo.year)} · ${formatQuantity(wo.quantity)}`).join("; ");
 
-/** The Prodev Recommendation rows of the shown page, then the "Dibuat Oleh" and "Disetujui Oleh" boxes (AC34). */
+/**
+ * The Prodev Recommendation rows of the shown page, then the "Dibuat Oleh", "Diketahui Oleh", and "Disetujui Oleh" boxes (AC34, AC30).
+ * `signOff` is the fresh unit read of the new flow, or the sign-off view of a legacy unit. A unit in the stage Kosong
+ * Terkonfirmasi prints its note in place of the table (BR14, BR23).
+ */
 export function renderProdevRecommendationPrintHtml(
     rows: ResponseProdevRecommendationDTO[],
     period: { month: number; year: number },
-    signOff: ResponseSignOffDTO,
+    signOff: PrintSignOffSource,
     partial = false,
 ): string {
+    const resolved = resolvePrintSignOff(signOff);
     return renderSignedTablePrintHtml({
         title: "Rekomendasi Material",
         subtitle: "Rekomendasi Material Proyeksi New Launching",
@@ -29,7 +34,8 @@ export function renderProdevRecommendationPrintHtml(
             { label: "Rekomendasi", align: "right" },
             { label: "WO Prodev" },
         ],
-        rows: rows.map((row) => [
+        // A unit confirmed empty can still list a material with a zero-quantity WO: the note replaces the table (BR14, BR23).
+        rows: (resolved.emptyConfirmed ? [] : rows).map((row) => [
             row.sku,
             row.name,
             row.uom ?? "—",
@@ -40,8 +46,8 @@ export function renderProdevRecommendationPrintHtml(
             formatQuantity(row.recommendation_quantity),
             workOrderText(row),
         ]),
-        emptyText: "Belum ada rekomendasi material.",
-        signOff,
+        emptyText: resolved.emptyConfirmed ? EMPTY_CONFIRMED_NOTE : "Belum ada rekomendasi material.",
+        signOff: resolved.signOff,
         partial,
     });
 }

@@ -11,6 +11,9 @@ import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import { newFlowUnit, PRODEV_UNIT, withMaker } from "@/test/forecast/recommendation/unit-panel.fixtures";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
@@ -49,6 +52,8 @@ const hooks = vi.hoisted(() => ({
     discard: vi.fn(),
     upsert: vi.fn(),
     finish: vi.fn(),
+    /** The unit of the new flow in the stage Menunggu Approval with a maker (T59: the dialogs and the Sheet button of the tab). */
+    waitingApproval: false,
 }));
 
 vi.mock("@/features/prodev/use.projection", () => ({
@@ -74,6 +79,17 @@ vi.mock("@/features/prodev/sign-off/use.sign-off", () => ({
     useActionProdevApproverSignOff: () => hooks.approverSign,
     useActionProdevApproverRevokeSignOff: () => hooks.approverRevoke,
     useActionProdevRecommendationPrint: () => ({ printPdf: hooks.print, isPending: false }),
+}));
+// The unit panel host and the lock read the unit of the Recommendation module. This tab test checks the legacy panel,
+// so the unit is a LEGACY unit whose stage is the stage of the faked sign-off view (BR20).
+vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
+    useRecommendationUnit: () => ({
+        data: hooks.waitingApproval
+            ? newFlowUnit({ stage: "WAITING_APPROVAL", unit: PRODEV_UNIT, label: "Prodev Aurora Januari 2027", ...withMaker("Rina PPIC") })
+            : { flow: "LEGACY", legacy_finished: false, blockers: [], stage: (hooks.signOff.data as { stage?: string } | undefined)?.stage ?? "DRAFT" },
+        isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
+    }),
 }));
 vi.mock("@/features/me/signature/use.signature", () => ({
     useSignature: () => ({ data: null, isLoading: false, isError: false, refetch: vi.fn() }),
@@ -148,12 +164,18 @@ const FINISH = [PERMISSIONS.prodev.read, PERMISSIONS.prodev.finish];
 function renderTab(options: { permissions?: string[]; canEdit?: boolean } = {}) {
     const store = createStore();
     store.set(currentUserAtom, makeUser(options.permissions ?? MANAGE));
-    render(
+    // The tab mounts the Sheet "Persetujuan Bulan" (T59), whose hooks need a query client.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const tree = () => (
         <JotaiProvider store={store}>
-            <RecommendationTab id={ID} canEdit={options.canEdit ?? true} />
-        </JotaiProvider>,
+            <QueryClientProvider client={client}>
+                <RecommendationTab id={ID} canEdit={options.canEdit ?? true} />
+            </QueryClientProvider>
+        </JotaiProvider>
     );
-    return { store };
+    const view = render(tree());
+    // The URL state is faked: a change of `hooks.urlState.period` plus `rerender` is a Back or Forward of the browser.
+    return { store, rerender: () => view.rerender(tree()) };
 }
 
 function projection(overrides: Partial<ResponseProdevProjectionDTO> = {}): ResponseProdevProjectionDTO {
@@ -183,6 +205,7 @@ beforeEach(() => {
     hooks.recommendation.isLoading = false;
     hooks.recommendation.isError = false;
     hooks.recommendation.isFetching = false;
+    hooks.waitingApproval = false;
     hooks.urlState.search = "";
     hooks.urlState.queryParams = { page: 1, take: 20, search: undefined };
     hooks.urlState.period = { month: MONTH, year: YEAR };
@@ -215,7 +238,8 @@ describe("prodev Rekomendasi RM, table", () => {
             "Sudah dipesan",
             "Rekomendasi",
             "WO Prodev",
-            "Buang draft",
+            "Priority",
+            "Aksi baris",
         ]);
         expect(headers.join(" ")).not.toMatch(/stok|stock|qc|open po/i);
     });
@@ -250,21 +274,18 @@ describe("prodev Rekomendasi RM, table", () => {
     it("shows loading, error with retry, and the empty state", () => {
         hooks.recommendation.isLoading = true;
         hooks.recommendation.data = undefined;
-        const first = render(
+        const withClient = (ui: React.ReactNode) => (
             <JotaiProvider store={createStore()}>
-                <RecommendationTab id={ID} canEdit />
-            </JotaiProvider>,
+                <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>
+            </JotaiProvider>
         );
+        const first = render(withClient(<RecommendationTab id={ID} canEdit />));
         expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
         first.unmount();
 
         hooks.recommendation.isLoading = false;
         hooks.recommendation.isError = true;
-        const second = render(
-            <JotaiProvider store={createStore()}>
-                <RecommendationTab id={ID} canEdit />
-            </JotaiProvider>,
-        );
+        const second = render(withClient(<RecommendationTab id={ID} canEdit />));
         fireEvent.click(button("Coba lagi"));
         expect(hooks.recommendation.refetch).toHaveBeenCalledTimes(1);
         second.unmount();
@@ -308,6 +329,42 @@ describe("prodev Rekomendasi RM, table", () => {
         fireEvent.click(screen.getByRole("button", { name: "Jan" }));
 
         expect(hooks.urlState.setPeriod).toHaveBeenCalledTimes(1);
+    });
+
+    // T61 r2 (R1-R2-F1, FS01, BR3): a holder of forecast:rm:submit without prodev:manage must reach the period of the WO to change.
+    it("shows the period picker to a Priority holder who cannot edit, and keeps the edit buttons off", () => {
+        renderTab({ permissions: [PERMISSIONS.prodev.read, PERMISSIONS.forecastRm.submit], canEdit: false });
+
+        expect(screen.getByText("Periode WO")).toBeTruthy();
+        expect(queryButton("Bulk koreksi")).toBeNull();
+        expect(queryButton("Buat Draft WO")).toBeNull();
+    });
+
+    // T61 r2 (R1-R2-F2, FD04, BR2): the selection belongs to its period, also when Back or Forward changes the URL.
+    it("drops the selection when the period of the URL changes without the picker", async () => {
+        const view = renderTab();
+        await selectRows("RM-A");
+        expect((screen.getByRole("checkbox", { name: "Pilih RM-A" }) as HTMLElement).getAttribute("aria-checked")).toBe("true");
+
+        hooks.urlState.period = { month: MONTH === 12 ? 1 : MONTH + 1, year: YEAR };
+        view.rerender();
+
+        expect((screen.getByRole("checkbox", { name: "Pilih RM-A" }) as HTMLElement).getAttribute("aria-checked")).toBe("false");
+        expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    // T61 r3 (S1-R3-F5, FD04): Back and then Forward must not bring the selection of the first visit back.
+    it("keeps the selection gone after Back and Forward to the same period", async () => {
+        const view = renderTab();
+        await selectRows("RM-A");
+        const february = hooks.urlState.period;
+
+        hooks.urlState.period = { month: february.month === 12 ? 1 : february.month + 1, year: february.year };
+        view.rerender();
+        hooks.urlState.period = february;
+        view.rerender();
+
+        expect((screen.getByRole("checkbox", { name: "Pilih RM-A" }) as HTMLElement).getAttribute("aria-checked")).toBe("false");
     });
 
     it("hides every edit control when the user cannot edit", () => {
@@ -712,5 +769,39 @@ describe("prodev Rekomendasi RM, workflow stages (AC40, AC43, AC45)", () => {
         fireEvent.click((await screen.findAllByRole("button", { name: "Batalkan tanda tangan" })).at(-1) as HTMLElement);
 
         await waitFor(() => expect(hooks.approverRevoke.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR }));
+    });
+});
+
+// T59 sweep, ui.md → Unit panel and Header button "Persetujuan Bulan" (AC7, AC17, permission matrix).
+describe("prodev Rekomendasi RM, the new-flow unit: dialogs and Persetujuan Bulan", () => {
+    const APPROVE = [PERMISSIONS.prodev.read, PERMISSIONS.forecastRm.approve];
+    const renderNewFlow = (permissions: string[]) => renderTab({ permissions, canEdit: false });
+
+    it("a Manager SC opens the Tolak dialog of the unit panel and sees the header button Persetujuan Bulan", async () => {
+        hooks.waitingApproval = true;
+        renderNewFlow(APPROVE);
+        const panel = await screen.findByRole("region", { name: "Rekomendasi unit" });
+
+        fireEvent.click(within(panel).getByRole("button", { name: "Tolak" }));
+
+        expect(await screen.findByRole("dialog", { name: "Tolak Rekomendasi Prodev Aurora Januari 2027?" })).toBeTruthy();
+        expect(screen.getByText("Persetujuan Bulan")).toBeTruthy();
+    });
+
+    it("a reader without forecast:rm:approve sees no Persetujuan Bulan button (permission matrix: deny)", async () => {
+        hooks.waitingApproval = true;
+        renderNewFlow(READ);
+        await screen.findByRole("region", { name: "Rekomendasi unit" });
+
+        expect(queryButton("Persetujuan Bulan")).toBeNull();
+    });
+
+    it("Persetujuan Bulan opens the Sheet for the Periode WO of the tab", async () => {
+        renderNewFlow(APPROVE);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Persetujuan Bulan" }));
+
+        const sheet = await screen.findByRole("dialog", { name: "Persetujuan Rekomendasi" });
+        expect(within(sheet).getByRole("button", { name: `Bulan: ${formatSignOffPeriod(MONTH, YEAR)}` })).toBeTruthy();
     });
 });
