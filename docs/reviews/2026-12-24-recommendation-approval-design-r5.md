@@ -2,7 +2,7 @@
 
 - Reviewed commit: 63e8b18bd4 (delta 7ef5211e2e..63e8b18bd4)
 - Reviewer: Codex CLI 0.179.0, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 4 parallel slices
-- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_a79c91f67c96
 - Verdict: REVISE (S1, S2, S3, S4). Round 5 is the cap: medium findings stay open, so the loop stops for a user decision
 - Review checkout: detached scratch checkout at 63e8b18bd4; `git status --short` empty before and after

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { createStore, Provider } from "jotai";
@@ -15,9 +15,11 @@ const detail = vi.fn();
 const amend = vi.fn();
 const approve = vi.fn();
 const submit = vi.fn();
+const cancel = vi.fn();
 vi.mock("@/features/purchase/po/po.service", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/purchase/po/po.service")>()),
     detail: (...args: unknown[]) => detail(...args),
+    cancelPurchaseOrder: (...args: unknown[]) => cancel(...args),
     amendPurchaseOrder: (...args: unknown[]) => amend(...args),
     approvePurchaseOrder: (...args: unknown[]) => approve(...args),
     submitPurchaseOrder: (...args: unknown[]) => submit(...args),
@@ -37,17 +39,19 @@ globalThis.ResizeObserver = ResizeObserverMock;
 
 const po = { ...buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "rm-a", qty: 10, price: 5 }] }), category: "LOCAL" as const };
 
-beforeEach(() => { detail.mockReset().mockResolvedValue(po); amend.mockReset(); approve.mockReset(); submit.mockReset(); });
+beforeEach(() => { detail.mockReset().mockResolvedValue(po); amend.mockReset(); approve.mockReset(); submit.mockReset(); cancel.mockReset(); });
 afterEach(() => onlineManager.setOnline(true));
 
-function renderPage() {
+const ALL_PERMISSIONS = ["purchase:po:local:read", "purchase:po:local:amend", "purchase:po:local:approve", "purchase:po:local:order", "purchase:po:local:publish"];
+
+function renderPage(permissions: string[] = ALL_PERMISSIONS) {
     const root = createRootRoute({ component: Outlet });
     const application = createRoute({ getParentRoute: () => root, id: "(application)", component: Outlet });
     const purchase = createRoute({ getParentRoute: () => application, path: "/purchase/po/$slug/", component: PurchaseOrderDetailPage });
     const router = createRouter({ routeTree: root.addChildren([application.addChildren([purchase])]), history: createMemoryHistory({ initialEntries: [`/purchase/po/${po.slug}/`] }) });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const store = createStore();
-    store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions: ["purchase:po:local:read", "purchase:po:local:amend", "purchase:po:local:approve", "purchase:po:local:order", "purchase:po:local:publish"], profile: { first_name: "A", last_name: null, photo: null } });
+    store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions, profile: { first_name: "A", last_name: null, photo: null } });
     const view = render(<Provider store={store}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);
     return { ...view, client, store, router };
 }
@@ -88,7 +92,7 @@ test("a changed detail version does not change the uncertain amend snapshot", as
     await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
     expect(screen.getByText(new RegExp(`Versi ${po.version} ·`))).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
-    expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+    expect(await screen.findByText("Versi PO ini sudah berubah.")).toBeDefined();
     expect(amend.mock.calls[0]?.[1]).toEqual(amend.mock.calls[1]?.[1]);
     expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", true);
     detail.mockResolvedValue({ ...po, version: po.version + 1 });
@@ -330,4 +334,213 @@ test.each(["approve", "submit"] as const)("the real page replays an uncertain %s
     await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
     expect(command.mock.calls[0]?.[1]).toEqual(command.mock.calls[1]?.[1]);
     expect(await screen.findByRole("heading", { name: "POL20261201001" })).toBeDefined();
+});
+
+// T17 (AC34, DS-M07): the cancel dialog runs on the page command slot.
+const cancellable = { ...po, cancel_capacity: { "poi-rm-a": { room_qty: 10, allocations: {} } } };
+const cancelledPo = {
+    ...cancellable, status: "CANCELLED" as const, version: po.version + 1, cancelled_at: new Date("2026-12-25T00:00:00.000Z"), open_qty: 0, cancelled_qty: 10,
+    items: (po.items ?? []).map((item) => ({ ...item, open_qty: 0, cancelled_qty: 10 })),
+    cancel_capacity: { "poi-rm-a": { room_qty: 0, allocations: {} } },
+};
+
+async function openAndCancelAll() {
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Batalkan Sisa" }));
+    fireEvent.change(await screen.findByLabelText("Catatan pembatalan"), { target: { value: "Tutup sisa" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
+}
+
+test("AC34: after a lost close, Kirim Ulang 409 keeps the dialog over a CANCELLED PO until it closes; then the summary shows", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")))
+        .mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    renderPage();
+    await openAndCancelAll();
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockResolvedValue(cancelledPo);
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    // F2-R1-F1: the first GET of the 409 is applied at once; no click on "Muat Ulang Data".
+    const dialog = await screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
+    expect(await within(dialog).findByText("Dibatalkan 10 kg")).toBeDefined();
+    expect(detail).toHaveBeenCalledTimes(2);
+    expect(cancel.mock.calls[0]?.[1]).toEqual(cancel.mock.calls[1]?.[1]);
+    expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
+    expect(screen.queryByText("Cancelled At")).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+    expect(await screen.findByText("Cancelled At")).toBeDefined();
+});
+
+test("AC34: a confirmed cancel whose refresh fails shows the toast, closes the dialog, and shows the page notice", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockImplementationOnce(async () => {
+        detail.mockRejectedValueOnce(new Error("Detail unavailable"));
+        return { ...cancellable, version: po.version + 1 };
+    });
+    const { store } = renderPage();
+    await openAndCancelAll();
+    await waitFor(() => expect(store.get(notificationAtom).message).toBe("PO disimpan."));
+    expect(await screen.findByText("PO tersimpan. Data terbaru gagal dimuat.")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Muat Ulang" })).toBeDefined();
+    expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
+    expect(store.get(errorAtom).message).toBe("");
+});
+
+test("Buka Form reopens an uncertain cancel for a holder of the order permission without amend", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    const { client } = renderPage(["purchase:po:local:read", "purchase:po:local:order"]);
+    await openAndCancelAll();
+    expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+    detail.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    fireEvent.click(await screen.findByRole("button", { name: "Periksa Akses" }));
+    const reopen = await screen.findByRole("button", { name: "Buka Form" });
+    expect(reopen).toHaveProperty("disabled", false);
+    fireEvent.click(reopen);
+    expect(await screen.findByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+    expect((screen.getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("Tutup sisa");
+});
+
+// F2-R1-F4 (FQ05, FQ07): the page-level cancel flows that the old dialog tests covered.
+const partialPo = {
+    ...cancellable, version: po.version + 1, open_qty: 4, cancelled_qty: 6,
+    items: (po.items ?? []).map((item) => ({ ...item, open_qty: 4, cancelled_qty: 6 })),
+    cancel_capacity: { "poi-rm-a": { room_qty: 4, allocations: {} } },
+};
+
+async function openCancelDialog() {
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Batalkan Sisa" }));
+    return screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
+}
+
+test("a 409 shows the reload in the dialog, clears the note, and the next save sends the newest version", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" })).mockResolvedValueOnce(partialPo);
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    detail.mockResolvedValue(partialPo);
+    await openAndCancelAll();
+    const dialog = await screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
+    expect(await within(dialog).findByText("Dibatalkan 6 kg")).toBeDefined();
+    expect((within(dialog).getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("");
+    fireEvent.change(within(dialog).getByLabelText("Catatan pembatalan"), { target: { value: "Data baru" } });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Batalkan sisa" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Pembatalan" }));
+    await waitFor(() => expect(cancel).toHaveBeenCalledTimes(2));
+    expect(cancel.mock.calls[1]?.[1]).toMatchObject({
+        expected_version: po.version + 1,
+        reason: "Data baru",
+        cancellations: [{ item_slug: "poi-rm-a", cancel_qty: 4, allocation_cancellations: [], manual_cancel_qty: 0, cancel_unit: "LINE" }],
+    });
+});
+
+test("an old reload answer that ends after the dialog closed and opened again does not touch the new dialog", async () => {
+    let resolveOld!: (value: typeof partialPo) => void;
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    detail.mockReturnValueOnce(new Promise<typeof partialPo>((resolve) => { resolveOld = resolve; }));
+    await openAndCancelAll();
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
+    const first = await screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
+    fireEvent.click(within(first).getByRole("button", { name: "Batal" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull());
+    const second = await openCancelDialog();
+    fireEvent.change(within(second).getByLabelText("Catatan pembatalan"), { target: { value: "Baru" } });
+    await act(async () => { resolveOld(partialPo); await Promise.resolve(); });
+    expect((within(second).getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("Baru");
+    expect(within(second).getByText("Open 10 kg")).toBeDefined();
+    expect(within(second).queryByText("Dibatalkan 6 kg")).toBeNull();
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+});
+
+// F2-R2-F1 (BR11, AC23, AC34): a failed GET after a 409 keeps the dialog and its sent rows; "Muat Ulang Data" retries.
+test.each(["first send", "resend"] as const)("a 409 on the %s with a failed reload keeps the dialog, and Muat Ulang Data shows the result", async (stage) => {
+    detail.mockResolvedValue(cancellable);
+    if (stage === "resend") cancel.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+    cancel.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    const { client } = renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    if (stage === "first send") {
+        detail.mockResolvedValue(cancelledPo);
+        detail.mockRejectedValueOnce(new Error("offline"));
+        await openAndCancelAll();
+    } else {
+        await openAndCancelAll();
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        detail.mockResolvedValue(cancelledPo);
+        detail.mockRejectedValueOnce(new Error("offline"));
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+    }
+    expect(await screen.findByText("Versi PO ini sudah berubah.")).toBeDefined();
+    const dialog = screen.getByRole("dialog", { name: "Batalkan Sisa PO" });
+    // R3-F2: the notice shows while the first GET still runs. Wait until the detail query is in the error state and the button is on.
+    await waitFor(() => expect(client.getQueryState(purchasePoKeys.detail(po.slug))?.status).toBe("error"));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Muat Ulang Data" })).toHaveProperty("disabled", false));
+    expect(screen.getByRole("dialog", { name: "Batalkan Sisa PO" })).toBe(dialog);
+    expect(screen.queryByText("Gagal memuat PO.")).toBeNull();
+    expect(within(dialog).getByText("Open 10 kg")).toBeDefined();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Muat Ulang Data" }));
+    expect(await within(dialog).findByText("Dibatalkan 10 kg")).toBeDefined();
+    expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
+});
+
+test("a 409 whose reload is refused (403) still leaves the dialog: the access-loss handling stays", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    detail.mockRejectedValue(new ApiClientError(403, "Akses ditolak", { code: "FORBIDDEN" }));
+    await openAndCancelAll();
+    // The page takes the dialog away and asks for an access check instead (the attempt stays in the slot).
+    expect(await screen.findByRole("button", { name: "Periksa Akses" })).toBeDefined();
+    expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
+});
+
+// R4-F1 (BR13, BR11): a successful "Coba lagi" applies the newest PO to the dialog: its bounds and its payload version.
+test("Coba lagi applies the newest detail: the bound drops from 10 kg to 4 kg and the save carries the new version", async () => {
+    detail.mockResolvedValue(cancellable);
+    cancel.mockResolvedValueOnce(partialPo);
+    const { client } = renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    const dialog = await openCancelDialog();
+    expect(within(dialog).getByText("Bisa dibatalkan 10 kg")).toBeDefined();
+    detail.mockRejectedValueOnce(new Error("500"));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    detail.mockResolvedValue(partialPo);
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Coba lagi" }));
+    expect(await within(dialog).findByText("Open 4 kg")).toBeDefined();
+    expect(within(dialog).getByText("Bisa dibatalkan 4 kg")).toBeDefined();
+    expect(within(dialog).queryByText("Gagal memuat PO.")).toBeNull();
+    // The typed value is checked against the new bound (4 kg), not the old one (10 kg).
+    fireEvent.change(within(dialog).getByLabelText("Catatan pembatalan"), { target: { value: "Data baru" } });
+    fireEvent.change(within(dialog).getByLabelText("Manual"), { target: { value: "5" } });
+    expect(within(dialog).getByText("Qty pembatalan melebihi sisa yang bisa dibatalkan (4 kg)")).toBeDefined();
+    fireEvent.change(within(dialog).getByLabelText("Manual"), { target: { value: "4" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Pembatalan" }));
+    await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
+    expect(cancel.mock.calls[0]?.[1]).toMatchObject({ expected_version: po.version + 1, cancellations: [{ item_slug: "poi-rm-a", cancel_qty: 4 }] });
+});
+
+// R3-F1 (FU04): a failed background read while the dialog has no recovery message of its own shows the failure and a retry.
+test("a failed background read with the cancel dialog open shows the load failure in the dialog, and Coba lagi clears it", async () => {
+    detail.mockResolvedValue(cancellable);
+    const { client } = renderPage();
+    expect(await screen.findByRole("button", { name: "Aksi lainnya" })).toBeDefined();
+    const dialog = await openCancelDialog();
+    expect(within(dialog).queryByText("Gagal memuat PO.")).toBeNull();
+    detail.mockRejectedValueOnce(new Error("500"));
+    await act(async () => { await client.refetchQueries({ queryKey: purchasePoKeys.detail(po.slug) }); });
+    expect(await within(dialog).findByText("Gagal memuat PO.")).toBeDefined();
+    expect(within(dialog).getByText("Open 10 kg")).toBeDefined();
+    expect(screen.getByRole("dialog", { name: "Batalkan Sisa PO" })).toBe(dialog);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Coba lagi" }));
+    await waitFor(() => expect(within(dialog).queryByText("Gagal memuat PO.")).toBeNull());
+    expect(within(dialog).getByText("Open 10 kg")).toBeDefined();
 });

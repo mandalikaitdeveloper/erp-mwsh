@@ -165,7 +165,7 @@ describe("PoFinancialsSheet", () => {
         detailMock.mockResolvedValue(draft({}, { version: 6 }));
         const { onSaved } = renderSheet(draft());
         fireEvent.click(screen.getByRole("button", { name: "Simpan dan Lanjut" }));
-        expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+        expect(await screen.findByText("Versi PO ini sudah berubah.")).toBeDefined();
         expect((screen.getByRole("button", { name: "Simpan dan Lanjut" }) as HTMLButtonElement).disabled).toBe(true);
         fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
         await waitFor(() => expect(detailMock).toHaveBeenCalled());

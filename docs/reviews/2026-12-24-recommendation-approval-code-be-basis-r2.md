@@ -2,7 +2,7 @@
 
 - Reviewed commit: 7717bd6ddc (delta 4f7a4e493b..7717bd6ddc, apps and packages, branch feature/recommendation-approval-v3-contract)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 3 parallel slices, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_a106abd36a6f
 - Verdict: REVISE (B1: 2 medium, 3 low; B2: 1 medium, 1 low; B3: 3 medium). Three mediums are one defect (the replace pairing regression). B3-R1-F3 is reopened with a two-unit counterexample and accepted
 - Round: 2

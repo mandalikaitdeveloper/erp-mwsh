@@ -45,7 +45,7 @@ export interface PurchaseOrderDetailActionsProps {
     onCancel: () => void;
     /** The Hapus Draf dialog finished: the draft is gone (BR17). The screen leaves the detail. */
     onDeleted: () => void;
-    attemptKind?: "amend" | "approve" | "submit" | null;
+    attemptKind?: "amend" | "approve" | "submit" | "cancel" | null;
 }
 
 export function PurchaseOrderDetailActions({
@@ -89,7 +89,7 @@ export function PurchaseOrderDetailActions({
 
     const showMorePrint = !showPrimaryPrint;
     const showMoreFinancials = isDraft && canEdit;
-    const showMoreCancel = !isDraft && canOrder && (po.items ?? []).some((item) => item.open_qty > 0);
+    const showMoreCancel = !isDraft && canOrder && (po.items ?? []).some((item) => item.open_qty > 0) && (attemptKind === null || attemptKind === "cancel");
     const showMoreDelete = isDraft && canDelete;
 
     const hasMore = showMorePrint || showMoreFinancials || showMoreCancel || showMoreDelete;

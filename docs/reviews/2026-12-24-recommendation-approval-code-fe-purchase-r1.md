@@ -2,7 +2,7 @@
 
 - Reviewed commit: fb04901d73 (range 635ad3cbfe..fb04901d73, apps only, branch feature/recommendation-approval-v3-fe-purchase)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 2 parallel slices (P1 Kandidat WO tab, T62; P2 PO detail, Hapus Draf, sweep, T63 and T65)
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca workers
 - Verdict: REVISE (P1: 1 high, 5 medium, 4 low; P2: 5 medium, 6 low; one medium shared)
 - Round: 1

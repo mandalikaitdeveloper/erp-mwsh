@@ -2,7 +2,7 @@
 
 - Reviewed commit: 0286eaffbe
 - Reviewer: Codex CLI 0.179.0, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 4 parallel slices
-- Codex account: the Orca-managed account (plus plan), inherited through `CODEX_HOME` from the Orca chat, not the terminal account `~/.codex` (promax) that the user chose. Found 2026-12-24 when the quota ran out (L655). Later rounds set `CODEX_HOME=~/.codex`.
+- Codex account: the Orca-managed account (plus plan), inherited through `CODEX_HOME` from the Orca chat, not the terminal account `~/.codex` (promax) that the user chose. Found 2026-12-24 when the quota ran out (L658). Later rounds set `CODEX_HOME=~/.codex`.
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_5ff93053ac8a
 - Verdict: REVISE (S1, S2, S3, S4)
 - Review checkout: detached scratch checkout at 0286eaffbe; `git status --short` empty before and after

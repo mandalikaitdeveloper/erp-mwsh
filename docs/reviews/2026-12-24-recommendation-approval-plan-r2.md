@@ -2,7 +2,7 @@
 
 - Reviewed commit: 6fc430c33b (delta 976bc10834..6fc430c33b)
 - Reviewer: Codex CLI 0.179.0, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 4 parallel slices
-- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_4410ddae9ffa
 - Verdict: REVISE (P1, P2, P3, P4)
 - Review checkout: detached scratch checkout at 6fc430c33b; `git status --short` empty before and after

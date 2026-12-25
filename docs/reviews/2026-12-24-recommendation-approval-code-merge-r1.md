@@ -3,7 +3,7 @@
 - Reviewed commit: c735c9ffdf (feature/recommendation-approval-v3, every track merged)
 - Scope: the ARC items and the merge fixes (user decision 2026-12-25 "Satu review gabungan T68–T73"); diffs `/tmp/recommendation-revision/code-merge/m1.diff` (BE) and `m2.diff` (FE)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 2 slices
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Verdict: REVISE (M1: 3 medium, 3 low; M2: 4 medium, 2 low; several findings are the same in both slices)
 - Round: 1
 - Review checkout: detached scratch checkout at c735c9ffdf; `git status --short` empty before and after

@@ -285,7 +285,7 @@ describe("RM sign and revoke answer 409 RECOMMENDATION_LEGACY_CLOSED (T91)", () 
         screens.stop();
     });
 
-    it("keeps its two old calls with their keys and options and adds no second call for one key (L658)", async () => {
+    it("keeps its two old calls with their keys and options and adds no second call for one key (L661)", async () => {
         const { wrapper, qc } = makeWrapper();
         vi.mocked(signOffService.signRm).mockRejectedValueOnce(legacyClosed());
         const run = LEGACY_CASES[0]!.prepare(wrapper);

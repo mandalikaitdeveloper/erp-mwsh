@@ -2,7 +2,7 @@
 
 - Reviewed commit: 81fe21aaf5 (range 2ecf8d84b6^..81fe21aaf5, branch feature/recommendation-approval-v3-fe-basis)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 2 parallel slices (S1 api client T18; S2 invalidation writers T19, T20 and extensions)
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-opus-5-5), Orca workers of the fe-basis track
 - Verdict: REVISE (S1 REVISE: 4 medium, 6 low; S2 REVISE: 1 medium, 7 low)
 - Round: 1

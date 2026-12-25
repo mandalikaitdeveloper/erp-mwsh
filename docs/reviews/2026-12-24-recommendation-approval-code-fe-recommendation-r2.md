@@ -2,7 +2,7 @@
 
 - Reviewed commit: 86afb1233c (delta e601c82909..86afb1233c, branch feature/recommendation-approval-v3-fe-recommendation)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 3 parallel slices, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_2af514b47ad7
 - Verdict: REVISE (R1: 4 medium, 2 low; R2: 5 medium, 3 low; R3: 4 medium, 2 low; no high)
 - Round: 2

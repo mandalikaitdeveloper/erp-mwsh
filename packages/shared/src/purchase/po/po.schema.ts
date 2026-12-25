@@ -146,7 +146,9 @@ const PurchaseOrderItemInputSchema = z.object({
     }),
 });
 
-const PurchaseOrderCancellationSchema = z.object({
+// D9 (docs/modules/purchase/po-cancel-allocation-unit/api.md): every quantity of a cancellation is in the PO line unit.
+// A plain z.object on purpose: an old API strips `cancel_unit` from a new body.
+export const PurchaseOrderCancellationSchema = z.object({
   item_slug: z.string().trim().min(1).max(255),
   cancel_qty: PurchaseQuantitySchema,
   allocation_cancellations: z
@@ -175,7 +177,11 @@ const PurchaseOrderCancellationSchema = z.object({
       });
     }),
   manual_cancel_qty: z.number().finite().min(0).max(1_000_000_000),
+  // BR16: the marker of the new dialog (its allocation buckets are in the line unit). A cancellation with allocation
+  // entries and no marker comes from a stale tab and answers 422.
+  cancel_unit: z.literal("LINE").optional(),
 });
+export type PurchaseOrderCancellationDTO = z.infer<typeof PurchaseOrderCancellationSchema>;
 
 export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
@@ -596,6 +602,13 @@ const PurchaseOrderReceiptSummarySchema = z.object({
     }),
   ),
 });
+// D9 (BR5, BR13, api.md → GET /:slug): the cancel room of one PO line in the PO line unit. `room_qty` is the room of the
+// line; `allocations` maps each work_order_id (as a string key) to the active_line_qty of its allocation.
+export const CancelCapacitySchema = z.object({
+  room_qty: z.number().nonnegative(),
+  allocations: z.record(z.string(), z.number().nonnegative()),
+}).strict();
+export type CancelCapacityDTO = z.infer<typeof CancelCapacitySchema>;
 export const ResponsePurchaseOrderSchema = z.object({
   slug: z.string(),
   po_number: z.string().nullable(),
@@ -646,6 +659,9 @@ export const ResponsePurchaseOrderSchema = z.object({
   // Detail-only, additive (receipt flow BR15): the four item quantities keyed by item slug. PO level, because the item
   // schema is strict and a deployed web build parses it (H06, L034). Null on a list row.
   item_quantities: z.record(z.string(), PurchaseItemQuantitiesSchema).nullable().optional(),
+  // Detail-only, additive (D9, DC1): the cancel room keyed by item slug, in the PO line unit. PO level, because the item
+  // object is strict (H06, L034); its allocation entries stay unchanged (a plain z.object, DE1). Absent = room unknown.
+  cancel_capacity: z.record(z.string(), CancelCapacitySchema).nullable().optional(),
   // Detail-only, additive (receipt flow BR6): one row per REJECT decision, newest first. A VOIDED row is history.
   reject_followups: z.array(ResponsePurchaseRejectFollowupSchema).optional(),
   // List-only: DRAFT whose latest approval is CORRECTION_REQUESTED (reason-only included).

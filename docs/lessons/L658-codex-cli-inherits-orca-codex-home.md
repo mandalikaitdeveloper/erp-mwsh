@@ -1,4 +1,4 @@
-# L655 — Codex CLI in an Orca chat uses the Orca Codex account
+# L658 — Codex CLI in an Orca chat uses the Orca Codex account
 
 Date: 2026-12-23 · Area: tooling · Source: user · Status: active
 Keywords: codex, codex_home, account, quota, usage-limit, orca, cli, reviewer

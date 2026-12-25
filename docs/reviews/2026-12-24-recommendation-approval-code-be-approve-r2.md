@@ -2,7 +2,7 @@
 
 - Reviewed commit: a72dc85945 (delta 789d3104a4..a72dc85945, apps and packages, branch feature/recommendation-approval-v3-be-approve)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 3 parallel slices, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_38a8ccbbd55b
 - Verdict: REVISE (A1: 1 medium, 1 low; A2: 1 medium, 1 low; A3: 1 medium, 2 low; one shared defect; no high)
 - Round: 2

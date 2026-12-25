@@ -2,7 +2,7 @@
 
 - Reviewed commit: 4f7a4e493b (range 1c58f79c15^..4f7a4e493b, code under apps and packages, branch feature/recommendation-approval-v3-contract)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 3 parallel slices (B1 contract fixes and stage T10, T11, SE1, T90; B2 T12, T13; B3 T14, T15, T16)
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-opus-5-5), Orca workers of the contract and be-basis tasks
 - Verdict: REVISE (B1: 2 medium, 7 low; B2: 2 medium, 4 low; B3: 3 medium, 3 low)
 - Round: 1

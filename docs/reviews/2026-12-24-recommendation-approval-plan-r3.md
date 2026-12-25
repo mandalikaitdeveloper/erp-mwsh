@@ -3,7 +3,7 @@
 - Reviewed commit: 769d83383e (delta 6fc430c33b..769d83383e: r2 fixes and the parallel track split)
 - Reviewer: Codex CLI 0.179.0, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 4 parallel slices
   (P1 contract, basis, merges, QA; P2 be-core; P3 be-approve and be-cancel; P4 be-legacy and the two FE tracks)
-- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L658)
 - Author: Claude Code (claude-opus-5-5), Orca workers ctx_66bd68e66238 (r2 fixes) and ctx_7a7b3dc86571 (split)
 - Verdict: REVISE (P1, P2, P3, P4)
 - Review checkout: detached scratch checkout at 769d83383e; `git status --short` empty before and after

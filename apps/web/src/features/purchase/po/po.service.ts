@@ -231,11 +231,13 @@ export const amendPurchaseOrder = (slug: string, body: RequestPurchaseOrderAmend
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/amend`, { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
+/** Cancels the open rest of PO lines (DS-M07: the version guard makes a resend safe, so a lost answer must be known). */
 export const cancelPurchaseOrder = (
     slug: string,
     body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">>,
+    isCurrent?: () => boolean,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/cancel`, { method: "PATCH", json: body })
+    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/cancel`, { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 /** Records one payment (S11 write: the outcome layer needs the unknown-outcome error). The server allocates it over the terms. */

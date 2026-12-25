@@ -556,7 +556,7 @@ export function useFormPurchaseApprovalPolicy() {
     });
 }
 
-/** Lifecycle actions: submit, approve, correction, amend, cancel. */
+/** Lifecycle actions: submit, approve, correction, amend. The cancel runs on the page command slot (`use.po-command.ts`). */
 export function useActionPurchaseOrder() {
     const queryClient = useQueryClient();
     const invalidate = useCallback(() => invalidatePurchaseAndForecast(queryClient), [queryClient]);
@@ -600,22 +600,7 @@ export function useActionPurchaseOrder() {
             if (error.status === 409 && !isPoNumberTakenError(error)) void refreshAfterConflict(slug).catch(() => undefined);
         },
     });
-    const cancel = useMutation<
-        ResponsePurchaseOrderDTO,
-        ApiClientError,
-        {
-            slug: string;
-            body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">>;
-        }
-    >({
-        mutationFn: ({ slug, body }) => poService.cancelPurchaseOrder(slug, body),
-        onSuccess: () => void invalidate(),
-        onError: (error, { slug }) => {
-            if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
-        },
-    });
-
-    return { submit, approve, requestCorrection, amend, cancel, refreshAfterConflict };
+    return { submit, approve, requestCorrection, amend, refreshAfterConflict };
 }
 
 export type PurchaseOrderPaymentCommand = { body: Omit<RequestPurchaseOrderPaymentCreateDTO, "idempotency_key"> };

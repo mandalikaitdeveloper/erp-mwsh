@@ -18,7 +18,6 @@ HTMLElement.prototype.scrollIntoView = vi.fn();
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const orderMock = vi.fn();
 const amendMock = vi.fn();
-const cancelMock = vi.fn();
 const detailMock = vi.fn();
 const getRatesMock = vi.fn();
 
@@ -33,7 +32,6 @@ function deferred<T>() {
 vi.mock("@/features/purchase/po/po.service", () => ({
     submitPurchaseOrder: (...args: unknown[]) => orderMock(...args),
     amendPurchaseOrder: (...args: unknown[]) => amendMock(...args),
-    cancelPurchaseOrder: (...args: unknown[]) => cancelMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     getPurchaseSettings: () => Promise.resolve({ po_approval_enabled: true }),
     getApprovalPolicy: () => Promise.resolve({ po_approval_enabled: true, revision: "persisted:3" }),
@@ -57,8 +55,7 @@ vi.mock("jotai", async () => {
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { AmendDrawer } from "@/features/purchase/po/components/actions/amend-drawer";
-import { CancelDialog } from "@/features/purchase/po/components/actions/cancel-dialog";
-import { ITEM_KA06, SHR10_ROLL_LINE_FIELDS, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
+import { SHR10_ROLL_LINE_FIELDS, WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
 
 function wrapper({ children }: { children: ReactNode }) {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -156,7 +153,6 @@ describe("PO lifecycle dialogs", () => {
     beforeEach(() => {
         orderMock.mockReset();
         amendMock.mockReset();
-        cancelMock.mockReset();
         detailMock.mockReset();
         getRatesMock.mockReset();
         getRatesMock.mockResolvedValue({ id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: {}, fetched_at: new Date("2026-11-25T00:00:00Z"), stale: false });
@@ -421,7 +417,7 @@ describe("PO lifecycle dialogs", () => {
         fireEvent.change(screen.getByLabelText("Catatan perubahan"), { target: { value: "Revisi" } });
         fireEvent.change(screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10"), { target: { value: "110" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
-        expect(await screen.findByText("Versi PO ini sudah berubah oleh pengguna lain.")).toBeDefined();
+        expect(await screen.findByText("Versi PO ini sudah berubah.")).toBeDefined();
         expect(screen.getByRole("button", { name: "Simpan Perubahan" })).toHaveProperty("disabled", true);
         fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
         expect(amendMock).toHaveBeenCalledTimes(1);
@@ -509,189 +505,4 @@ describe("PO lifecycle dialogs", () => {
         expect(await screen.findByText("Identitas termin pembayaran tidak boleh duplikat")).toBeDefined();
     });
 
-    test("cancel dialog requires a reason", async () => {
-        render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
-        expect(screen.getByLabelText("Catatan pembatalan")).toBeDefined();
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        expect(await screen.findByText("Catatan pembatalan wajib diisi")).toBeDefined();
-        expect(cancelMock).not.toHaveBeenCalled();
-    });
-
-    test("cancel dialog submits cancellations", async () => {
-        cancelMock.mockResolvedValue({ slug: "po-a" });
-        render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
-        fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: "Kurangi" } });
-        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(
-            "po-a",
-            {
-                expected_version: 3,
-                reason: "Kurangi",
-                cancellations: [{
-                    item_slug: "item-1",
-                    cancel_qty: 5,
-                    allocation_cancellations: [],
-                    manual_cancel_qty: 5,
-                }],
-            },
-        ));
-    });
-
-    test("cancel conflict stays open and reload regenerates defaults from the refreshed PO", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
-        cancelMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
-        detailMock.mockResolvedValue({
-            ...po,
-            version: 4,
-            items: [{ ...(po.items ?? [])[0]!, open_qty: 2 }],
-        });
-        render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
-
-        fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: "Kurangi" } });
-        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        expect(await screen.findByRole("alert")).toBeDefined();
-        expect(setOpen).not.toHaveBeenCalledWith(false);
-
-        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
-        await waitFor(() => expect(screen.getByRole("checkbox", { name: /batalkan sisa \(2\)/i })).toBeDefined());
-        expect((screen.getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("");
-        fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: "Data baru" } });
-        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(2\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        await waitFor(() => expect(cancelMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({
-            expected_version: 4,
-            reason: "Data baru",
-            cancellations: [expect.objectContaining({ cancel_qty: 2, manual_cancel_qty: 2 })],
-        })));
-    });
-
-    test("cancel ignores an old reload after the dialog reopens with a newer PO", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
-        const latest = deferred<ResponsePurchaseOrderDTO>();
-        cancelMock.mockRejectedValueOnce(conflict).mockResolvedValueOnce({ slug: "po-a" });
-        detailMock.mockReturnValue(latest.promise);
-        const { rerender } = render(<CancelDialog open={true} onOpenChange={setOpen} po={po} />, { wrapper });
-
-        fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: "Lama" } });
-        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        expect(await screen.findByRole("alert")).toBeDefined();
-        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
-
-        const reopenedPo: ResponsePurchaseOrderDTO = { ...po, version: 7, items: [{ ...(po.items ?? [])[0]!, open_qty: 6 }] };
-        rerender(<CancelDialog open={false} onOpenChange={setOpen} po={po} />);
-        rerender(<CancelDialog open={true} onOpenChange={setOpen} po={reopenedPo} />);
-        await waitFor(() => expect(screen.getByRole("checkbox", { name: /batalkan sisa \(6\)/i })).toBeDefined());
-        latest.resolve({ ...po, version: 4, items: [{ ...(po.items ?? [])[0]!, open_qty: 2 }] });
-
-        expect((screen.getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("");
-        fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: "Baru" } });
-        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(6\)/i }));
-        await waitFor(() => expect(screen.getByRole("checkbox", { name: /batalkan sisa \(6\)/i }).getAttribute("aria-checked")).toBe("true"));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        await waitFor(() => expect(cancelMock).toHaveBeenLastCalledWith("po-a", expect.objectContaining({
-            expected_version: 7,
-            reason: "Baru",
-            cancellations: [expect.objectContaining({ cancel_qty: 6, manual_cancel_qty: 6 })],
-        })));
-    });
-
-    test("cancel ignores a reload completion after unmount", async () => {
-        const conflict = Object.assign(new Error("Versi PO sudah berubah"), { status: 409 });
-        const latest = deferred<ResponsePurchaseOrderDTO>();
-        const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-        cancelMock.mockRejectedValueOnce(conflict);
-        detailMock.mockReturnValue(latest.promise);
-        const { unmount } = render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
-
-        fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: "Kurangi" } });
-        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(5\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
-        unmount();
-        latest.resolve({ ...po, version: 4 });
-        await latest.promise;
-
-        expect(consoleError).not.toHaveBeenCalled();
-        consoleError.mockRestore();
-    });
-
-    test("cancel dialog submits only selected lines", async () => {
-        cancelMock.mockResolvedValue({ slug: "po-a" });
-        const poWithTwoLines: ResponsePurchaseOrderDTO = {
-            ...po,
-            items: [
-                ...(po.items ?? []),
-                {
-                    ...(po.items ?? [])[0]!,
-                    slug: "item-2",
-                    item: { id: ITEM_KA06, sku: "KA-0.6MM", name: "Kawat 0.6", type: "RM" as const },
-                },
-            ],
-        };
-        render(<CancelDialog open={open} onOpenChange={setOpen} po={poWithTwoLines} />, { wrapper });
-        fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: "Kurangi satu" } });
-        fireEvent.click(screen.getAllByRole("checkbox", { name: /batalkan sisa \(5\)/i })[0]!);
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(
-            "po-a",
-            {
-                expected_version: 3,
-                reason: "Kurangi satu",
-                cancellations: [{
-                    item_slug: "item-1",
-                    cancel_qty: 5,
-                    allocation_cancellations: [],
-                    manual_cancel_qty: 5,
-                }],
-            },
-        ));
-    });
-
-    test("cancel dialog renders an accessible error when no line is selected", async () => {
-        render(<CancelDialog open={open} onOpenChange={setOpen} po={po} />, { wrapper });
-        fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: "Tidak jadi" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        expect((await screen.findByRole("alert")).textContent).toMatch(/pilih minimal satu baris/i);
-        expect(cancelMock).not.toHaveBeenCalled();
-    });
-
-    test("cancel-all distributes allocation-first before spilling into manual", async () => {
-        cancelMock.mockResolvedValue({ slug: "po-a" });
-        const poWithAllocation: ResponsePurchaseOrderDTO = {
-            ...po,
-            items: [{
-                ...(po.items ?? [])[0]!,
-                open_qty: 7,
-                allocations: [{
-                    work_order_id: 501,
-                    month: 8,
-                    year: 2026,
-                    approved_qty: 5,
-                    allocated_qty: 5,
-                    cancelled_qty: 0,
-                    active_qty: 5,
-                }],
-            }],
-        };
-        render(<CancelDialog open={open} onOpenChange={setOpen} po={poWithAllocation} />, { wrapper });
-        fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: "Kurangi WO" } });
-        fireEvent.click(screen.getByRole("checkbox", { name: /batalkan sisa \(7\)/i }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
-        await waitFor(() => expect(cancelMock).toHaveBeenCalledWith(
-            "po-a",
-            {
-                expected_version: 3,
-                reason: "Kurangi WO",
-                cancellations: [{
-                    item_slug: "item-1",
-                    cancel_qty: 7,
-                    allocation_cancellations: [{ work_order_id: 501, cancel_qty: 5 }],
-                    manual_cancel_qty: 2,
-                }],
-            },
-        ));
-    });
 });

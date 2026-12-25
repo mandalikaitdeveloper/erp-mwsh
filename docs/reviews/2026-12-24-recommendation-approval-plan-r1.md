@@ -3,7 +3,7 @@
 - Reviewed commit: 976bc10834 (plan docs/plans/2026-12-24-recommendation-approval.md, module docs at that commit)
 - Reviewer: Codex CLI 0.179.0, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 4 parallel slices
   (P1 contract, docs, QA, process; P2 be T10–T20; P3 be T21–T30; P4 fe T31–T43)
-- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_84a05d4098e2
 - Verdict: REVISE (P1, P2, P3, P4)
 - Review checkout: detached scratch checkout at 976bc10834; `git status --short` empty before and after

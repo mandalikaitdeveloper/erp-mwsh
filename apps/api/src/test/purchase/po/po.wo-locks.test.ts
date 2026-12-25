@@ -164,7 +164,7 @@ describe("BR12 WO locks of the allocation writers (AC15)", () => {
 
         const cancelled = await expectWaitsOnWorkOrderLock(() => cancelPurchaseOrder(draft.slug, {
             expected_version: ordered.version, reason: "Supplier kurang stok",
-            cancellations: [{ item_slug: item.slug, cancel_qty: 10, manual_cancel_qty: 0, allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: 10 }] }],
+            cancellations: [{ item_slug: item.slug, cancel_qty: 10, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: 10 }] }],
         }, system, ACTOR));
 
         expect(cancelled.items?.[0]?.allocations[0]?.cancelled_qty).toBe(10);

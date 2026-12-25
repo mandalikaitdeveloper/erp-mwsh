@@ -1,4 +1,4 @@
-# L658 — A change to an existing invalidation list keeps its keys and options
+# L661 — A change to an existing invalidation list keeps its keys and options
 
 Date: 2026-12-25 · Area: frontend · Source: review · Status: active
 Keywords: invalidateQueries, refetchType, invalidation, helper, FD05, writer, query-key

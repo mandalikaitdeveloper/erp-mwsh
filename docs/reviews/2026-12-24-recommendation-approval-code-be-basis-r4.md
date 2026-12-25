@@ -2,7 +2,7 @@
 
 - Reviewed commit: e9d9153f3c (delta 066c945b4f..e9d9153f3c, apps and packages, branch feature/recommendation-approval-v3-contract)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_a106abd36a6f
 - Verdict: APPROVED (0 high, 0 medium, 3 low). Round 3: 9 of 9 fixed; B2-R1-F2 rejection stands; B3-R1-F3 fixed
 - Round: 4

@@ -2,7 +2,7 @@
 
 - Reviewed commit: 28ef3237ca (delta 2be1db0e49..28ef3237ca, apps only, branch feature/recommendation-approval-v3-fe-purchase)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 2 parallel slices, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_b7cabefe563f
 - Verdict: REVISE (P1: 1 high, 2 medium, 3 low; P2: 5 medium, 2 low). The loop did not converge; the user chose to simplify the recovery paths
 - Round: 3

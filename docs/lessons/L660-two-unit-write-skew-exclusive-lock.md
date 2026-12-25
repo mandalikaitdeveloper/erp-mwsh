@@ -1,4 +1,4 @@
-# L657 — A serial-order argument must cover a transaction that reads one unit and writes another
+# L660 — A serial-order argument must cover a transaction that reads one unit and writes another
 
 Date: 2026-12-24 · Area: backend · Source: review · Status: active
 Keywords: write skew, serial order, SHARED, EXCLUSIVE, unit lock, legacy unit, closure guard, D14, race, replace, two units
@@ -29,4 +29,4 @@ unit stays SHARED. All keys go in one ascending order (`lockUnitsByMode`). The h
 ## Evidence
 
 `docs/reviews/2026-12-24-recommendation-approval-code-be-basis-r2.md` (B3-R2-F3 and its disposition);
-`apps/api/src/test/purchase/po/po.allocation-gate.test.ts` test "B3-R2-F3 (D14, BR27)". Related: L656.
+`apps/api/src/test/purchase/po/po.allocation-gate.test.ts` test "B3-R2-F3 (D14, BR27)". Related: L659.

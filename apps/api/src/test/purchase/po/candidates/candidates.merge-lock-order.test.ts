@@ -184,7 +184,7 @@ describe("CODE be-s2 F1: candidate merge and cancel on two WOs, no deadlock", ()
                     writers.push(cancelPurchaseOrder(draftB.slug, {
                         expected_version: ordered.version, reason: "Supplier kurang stok",
                         cancellations: items.map((item) => ({
-                            item_slug: item.slug, cancel_qty: 1, manual_cancel_qty: 0,
+                            item_slug: item.slug, cancel_qty: 1, manual_cancel_qty: 0, cancel_unit: "LINE",
                             allocation_cancellations: [{ work_order_id: item.allocations[0]!.work_order_id, cancel_qty: 1 }],
                         })),
                     }, system, ACTOR));

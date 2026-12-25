@@ -2,7 +2,7 @@
 
 - Reviewed commit: 2aa418308d (delta addae30973..2aa418308d, apps and packages)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_14e2140723b8
 - Verdict: APPROVED (no finding)
 - Round: 6

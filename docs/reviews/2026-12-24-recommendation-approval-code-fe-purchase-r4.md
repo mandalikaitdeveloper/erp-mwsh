@@ -2,7 +2,7 @@
 
 - Reviewed commit: 38a019854d (delta 28ef3237ca..38a019854d, apps only, the simplification after r3)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 2 parallel slices, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_b7cabefe563f
 - Verdict: REVISE (P1: 3 medium, 2 low; P2: 4 medium, 2 low; 3 shared defects; no high)
 - Round: 4

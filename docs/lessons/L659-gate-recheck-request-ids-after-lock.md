@@ -1,4 +1,4 @@
-# L656 — A gate re-checks the request ids after the row lock
+# L659 — A gate re-checks the request ids after the row lock
 
 Date: 2026-12-24 · Area: backend · Source: review · Status: active
 Keywords: lock set, unlocked read, row lock, gate, stale, STALE_RM_WORK_ORDER, D14, race, read then lock, visible

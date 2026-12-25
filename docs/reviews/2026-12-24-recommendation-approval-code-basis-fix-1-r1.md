@@ -2,7 +2,7 @@
 
 - Reviewed commit: 2c8c29a84a (diff 635ad3cbfe...2c8c29a84a)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5)
 - Verdict: APPROVED (5 low)
 - Round: 1

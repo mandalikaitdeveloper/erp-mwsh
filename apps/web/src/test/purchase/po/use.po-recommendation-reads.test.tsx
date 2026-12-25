@@ -19,7 +19,6 @@ const service = vi.hoisted(() => ({
     submitPurchaseOrder: vi.fn(),
     approvePurchaseOrder: vi.fn(),
     amendPurchaseOrder: vi.fn(),
-    cancelPurchaseOrder: vi.fn(),
     detail: vi.fn(),
 }));
 // Hook test: only the service below the hooks is mocked (FQ03).
@@ -101,14 +100,6 @@ const writers: Writer[] = [
         send: service.amendPurchaseOrder,
         answer: { slug: "po-a" },
         run: ({ action }) => action.amend.mutateAsync({ slug: "po-a", body: { expected_version: 1, reason: "Perbarui", idempotency_key: KEY } }),
-        saved: PURCHASE_AND_FORECAST,
-        refused: [],
-    },
-    {
-        name: "cancel",
-        send: service.cancelPurchaseOrder,
-        answer: { slug: "po-a" },
-        run: ({ action }) => action.cancel.mutateAsync({ slug: "po-a", body: { expected_version: 1, reason: "Batalkan", cancellations: [] } }),
         saved: PURCHASE_AND_FORECAST,
         refused: [],
     },

@@ -346,7 +346,7 @@ export const amendPurchaseOrder = async (
             const coverage = new Map((await loadSupplierCoverageForItems(tx, qtyInputs.map((row) => row.item.id))).map((row) => [row.po_item_id, row]));
             const allocationRows = await tx.pOWorkOrderAllocation.findMany({
                 where: { po_item_id: { in: qtyInputs.map((row) => row.item.id) } },
-                select: { id: true, po_item_id: true, work_order_id: true, allocated_qty: true, cancelled_qty: true, work_order: { select: { month: true, year: true } } },
+                select: { id: true, po_item_id: true, work_order_id: true, allocated_qty: true, cancelled_qty: true, cancelled_line_qty: true, work_order: { select: { month: true, year: true } } },
             });
             for (const { item, index, orderedQty } of qtyInputs) {
                 const unitPlan = unitPlans.get(item.id);
@@ -379,7 +379,7 @@ export const amendPurchaseOrder = async (
                     ...(purchasable === undefined ? {} : { precision: { itemType: purchasable.type, itemUnitName: purchasable.unit.name, path: ["items", index, "ordered_qty"] } }),
                     allocations: allocationRows.filter((row) => row.po_item_id === item.id).map((row) => ({
                         id: row.id, workOrderId: row.work_order_id, month: row.work_order.month, year: row.work_order.year,
-                        allocated: row.allocated_qty, cancelled: row.cancelled_qty,
+                        allocated: row.allocated_qty, cancelled: row.cancelled_qty, cancelledLine: row.cancelled_line_qty,
                     })),
                 }));
             }

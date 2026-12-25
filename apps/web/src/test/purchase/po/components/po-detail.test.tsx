@@ -1059,3 +1059,27 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         expect(within(header).getByRole("button", { name: /cetak pdf/i })).toBeDefined();
     });
 });
+
+describe("cancel dialog on the PO detail (T17, AC34, DS-M07)", () => {
+    beforeEach(() => {
+        heldPermissions.clear();
+        heldPermissions.add("purchase:po:local:order");
+    });
+
+    test("AC34: an open cancel dialog keeps the active detail when the PO turns CANCELLED; closing it shows the summary", async () => {
+        const { rerender } = render(<PurchaseOrderDetail po={po} />, { wrapper });
+        fireEvent.keyDown(screen.getByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Batalkan Sisa" }));
+        const dialog = await screen.findByRole("dialog", { name: "Batalkan Sisa PO" });
+        const cancelled: ResponsePurchaseOrderDTO = {
+            ...po, status: "CANCELLED", version: 4, cancelled_at: new Date("2026-08-12T00:00:00.000Z"), open_qty: 0,
+            items: (po.items ?? []).map((item) => ({ ...item, open_qty: 0, cancelled_qty: 5 })),
+        };
+        rerender(<PurchaseOrderDetail po={cancelled} />);
+        expect(screen.getByRole("dialog", { name: "Batalkan Sisa PO" })).toBe(dialog);
+        expect(screen.queryByText("Cancelled At")).toBeNull();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+        expect(await screen.findByText("Cancelled At")).toBeDefined();
+        expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
+    });
+});

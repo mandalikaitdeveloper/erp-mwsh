@@ -2,7 +2,7 @@
 
 - Reviewed commit: 789d3104a4 (range 635ad3cbfe..789d3104a4, apps and packages, branch feature/recommendation-approval-v3-be-approve)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 3 parallel slices (A1 preview and approve write T35 T36; A2 POST approve T37; A3 Purchase side T38 T39 T40)
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca workers
 - Verdict: REVISE (A1: 1 high, 6 medium, 3 low; A2: 6 medium, 7 low; A3: 6 medium, 3 low)
 - Round: 1

@@ -2,7 +2,7 @@
 
 - Reviewed commit: f4ad77f04d (delta a41d5c90dd..f4ad77f04d)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Author: Claude Code (claude-sonnet-5-5), Orca worker ctx_49138f40fd48
 - Verdict: REVISE as returned (1 medium, 1 low). After the dispositions: no high and no medium, so the track gate is APPROVED
 - Round: 4

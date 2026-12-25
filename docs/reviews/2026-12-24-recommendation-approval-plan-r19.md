@@ -3,7 +3,7 @@
 - Reviewed commit: 9a2a9aa789 (delta 1387e3c956..9a2a9aa789)
 - Reviewer: Codex CLI 0.179.0, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 4 parallel slices
   (P1 contract, basis, fork, merges, integration, QA; P2 be-core; P3 be-approve and be-cancel; P4 be-legacy and FE)
-- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (the terminal account, promax plan), as the user chose (L658)
 - Author: Claude Code (claude-opus-5-5), Orca worker ctx_abf03df84cad (dispatch ctx_1d834d9f8a13)
 - Verdict: REVISE (P1, P2, P3, P4); 0 high, 11 medium, 3 low
 - Round: 19; the user lifted the cap at r5 and chose to continue at r13 ("Keep going until APPROVED")

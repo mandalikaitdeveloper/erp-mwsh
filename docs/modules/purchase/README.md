@@ -12,6 +12,8 @@ only the approval hierarchy. The legacy files get one cross-link line, no new co
 
 Related: the Work Order approval signature snapshot and the candidates approver boxes are designed in [`../forecast/wo-signature/`](../forecast/wo-signature/README.md) (implemented).
 
+Related: the PO cancel of a line with a unit conversion (allocation `cancelled_qty` in the item unit, close, repair migration) is in [`po-cancel-allocation-unit/`](po-cancel-allocation-unit/README.md) (designed).
+
 Related: the PO number format per PO category (`POI`, `POL`, the fragrance prefix) is in [`po-number-format/`](po-number-format/README.md) (implemented). It replaces the number rules of `po-number-edit/` and `po-number-six-digits/`.
 
 Related: the PO date rule (WO month or free month) and the change of the PO date and the PO number of an ordered PO are in [`po-number-edit/`](po-number-edit/README.md) (implemented on the feature branch).

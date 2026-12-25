@@ -2474,16 +2474,21 @@ model PurchaseOrderPaymentTermDocument {
   @@map("purchase_order_payment_term_documents")
 }
 
+// D9 (docs/modules/purchase/po-cancel-allocation-unit/data.md): allocated_qty and cancelled_qty are in the item unit
+// (BR1); cancelled_line_qty is the running total of the allocation cancels in the PO line unit (BR2). CHECKs
+// po_work_order_allocations_quantity_check (allocated_qty > 0, 0 <= cancelled_qty <= allocated_qty) and
+// po_work_order_allocations_cancelled_line_check (cancelled_line_qty >= 0) are hand-written SQL in the migrations.
 model POWorkOrderAllocation {
-  id            String   @id @default(uuid())
-  work_order_id Int
-  po_item_id    String
-  allocated_qty Decimal  @db.Decimal(18, 2)
-  cancelled_qty Decimal  @default(0) @db.Decimal(18, 2)
-  created_by    String   @db.VarChar(100)
-  updated_by    String?  @db.VarChar(100)
-  created_at    DateTime @default(now())
-  updated_at    DateTime @updatedAt
+  id                 String   @id @default(uuid())
+  work_order_id      Int
+  po_item_id         String
+  allocated_qty      Decimal  @db.Decimal(18, 2)
+  cancelled_qty      Decimal  @default(0) @db.Decimal(18, 2)
+  cancelled_line_qty Decimal  @default(0) @db.Decimal(18, 2)
+  created_by         String   @db.VarChar(100)
+  updated_by         String?  @db.VarChar(100)
+  created_at         DateTime @default(now())
+  updated_at         DateTime @updatedAt
 
   // Recommendation approval (BR11, BR12): the APPROVER row and the WO Priority at the approve. Both null for the old
   // flow and manual drafts. CHECK po_work_order_allocations_recommendation_pair_check is added by SQL: both null or both set.
@@ -2500,6 +2505,30 @@ model POWorkOrderAllocation {
   @@index([po_item_id])
   @@index([recommendation_sign_off_id])
   @@map("po_work_order_allocations")
+}
+
+// D9 audit of the one-time repair of po_work_order_allocations (BR12, R30): one row per allocation that the migration
+// updated (cancelled_qty, cancelled_line_qty, or both). A snapshot with no foreign key, so it never blocks an allocation
+// delete; never deleted (D11). Only the migration writes it. CHECK po_allocation_cancel_repairs_qty_check
+// (the four old_ and new_ quantities >= 0) is hand-written SQL in the migration.
+model POAllocationCancelRepair {
+  id                     String   @id @default(uuid())
+  allocation_id          String   @unique @db.VarChar(36)
+  work_order_id          Int
+  po_item_id             String   @db.VarChar(36)
+  old_cancelled_qty      Decimal  @db.Decimal(18, 2)
+  new_cancelled_qty      Decimal  @db.Decimal(18, 2)
+  // The line-unit running total before and after: the conversion keeps it, the replay of a closed line can change it.
+  old_cancelled_line_qty Decimal  @db.Decimal(18, 2)
+  new_cancelled_line_qty Decimal  @db.Decimal(18, 2)
+  // Copies of the frozen line ratio (purchase_order_items.item_unit_ratio_n / _d) used by the repair.
+  ratio_n                Decimal  @db.Decimal
+  ratio_d                Decimal  @db.Decimal
+  repaired_at            DateTime @default(now())
+
+  @@index([po_item_id])
+  @@index([work_order_id])
+  @@map("po_allocation_cancel_repairs")
 }
 
 model PurchaseOrderChange {
