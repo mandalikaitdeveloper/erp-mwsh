@@ -21,7 +21,7 @@ type PoConflictReloadedNoticeProps = {
 export function PoConflictReloadedNotice({ noOpenQuantity = false }: PoConflictReloadedNoticeProps) {
     return (
         <Alert variant="warning">
-            <AlertTitle>PO sudah berubah. Data terbaru sudah dimuat.</AlertTitle>
+            <AlertTitle className="line-clamp-none">PO sudah berubah. Data terbaru sudah dimuat.</AlertTitle>
             <AlertDescription>
                 <p>
                     {noOpenQuantity
