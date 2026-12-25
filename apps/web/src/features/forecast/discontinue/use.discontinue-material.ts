@@ -79,10 +79,17 @@ type ReportOptions = {
 };
 
 export function buildDiscontinueMaterialReportRequest(options: ReportOptions): RequestDiscontinueMaterialReportDTO {
-    // The report query is strict (month, year, search, sort, order). Priority, page, and take are list-only fields: pick
-    // the supported ones, so no extra property reaches the schema (T61 r1, R1-R1-F7).
-    const { month, year, search, sortBy, order } = options.query;
-    const query = { month, year, ...(search === undefined ? {} : { search }), ...(sortBy === undefined ? {} : { sortBy }), ...(order === undefined ? {} : { order }) };
+    // The report query is strict (month, year, search, sort, order, priority). Page and take are list-only fields: pick the
+    // supported ones, so no extra property reaches the schema (T61 r1, R1-R1-F7). Priority is a filter, so the report holds
+    // every row that passes the screen filter (DS-B02, ARC report Priority item).
+    const { month, year, search, sortBy, order, priority } = options.query;
+    const query = {
+        month, year,
+        ...(search === undefined ? {} : { search }),
+        ...(sortBy === undefined ? {} : { sortBy }),
+        ...(order === undefined ? {} : { order }),
+        ...(priority === undefined ? {} : { priority }),
+    };
     const columns = [...new Set(options.columnIds.filter(isReportColumn))];
     if (!columns.length) throw new Error("Pilih minimal satu kolom laporan");
     return RequestDiscontinueMaterialReportSchema.parse({

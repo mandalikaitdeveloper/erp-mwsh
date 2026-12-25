@@ -9,6 +9,7 @@ import { formatForecastPeriod } from "../components/period-label";
 import { deriveOpenPoPeriods } from "./open-po-periods";
 import { isMasterRmColumn } from "./master-columns";
 import { planningNeedCells } from "./recommendation-state";
+import { PRIORITY_LABELS } from "./components/priority-labels";
 
 const printNumberFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 const formatPrintQuantity = (value: number): string => printNumberFormatter.format(Math.round(value));
@@ -34,7 +35,7 @@ const labels: Record<RmPlanningColumnDTO, string> = {
     recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_correction: "Koreksi Rekomendasi",
     workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO",
     open_po_monthly: "Open PO / Bulan", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan",
-    note: "Catatan",
+    note: "Catatan", work_order_priority: "Priority",
 };
 
 type RmReportColumn = {
@@ -60,6 +61,8 @@ function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommend
         case "total_po": return row.open_po_quantity;
         // rm-notes A1: the note of the read month; the print helper escapes the text.
         case "note": return row.note?.text ?? "—";
+        // The WO Priority of the read month; a row with no WO shows a dash, like the "workorder" column.
+        case "work_order_priority": return row.work_order_priority ? PRIORITY_LABELS[row.work_order_priority] : "—";
         case "sales-history": case "forecast-values": case "open_po_monthly": return undefined;
         default: return row[id];
     }

@@ -106,6 +106,15 @@ describe("RM print reads a fresh sign-off (N8)", () => {
         expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
     });
 
+    it("F2: an ALL print filtered by Priority adds the note and sends the Priority to the report", async () => {
+        const { result } = setup();
+
+        await act(async () => { await result.current.printPdf({ ...options, query: { ...options.query, priority: "PRIORITY" }, signOffUnit: unit }); });
+
+        expect(mocks.report.mock.calls[0]?.[0]).toMatchObject({ query: { priority: "PRIORITY" } });
+        expect(String(mocks.printInHost.mock.calls[0]?.[0])).toContain("Tanda tangan berlaku untuk seluruh Rekomendasi, bukan hanya baris yang dicetak.");
+    });
+
     it("F2: an ALL print without a filter adds no note", async () => {
         const { result } = setup();
 
@@ -216,6 +225,12 @@ describe("isPartialRmPrint visibility (code review fe3)", () => {
 
     it("an undefined visibility follows the backend default ALL (rm-forecast.read.shared.ts:403)", () => {
         expect(isPartialRmPrint(base)).toBe(false);
+    });
+
+    it("a Priority filter narrows the rows, so the print is partial (ARC report Priority item, R3-R1-F10)", () => {
+        expect(isPartialRmPrint({ ...base, query: { ...base.query, visibility: "ALL", priority: "PRIORITY" } })).toBe(true);
+        expect(isPartialRmPrint({ ...base, query: { ...base.query, visibility: "ALL", priority: "NON_PRIORITY" } })).toBe(true);
+        expect(isPartialRmPrint({ ...base, query: { ...base.query, visibility: "ALL", priority: undefined } })).toBe(false);
     });
 
     it("keeps the other conditions with ALL", () => {

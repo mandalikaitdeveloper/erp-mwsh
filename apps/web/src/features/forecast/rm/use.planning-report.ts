@@ -22,7 +22,7 @@ export function buildRmPlanningTableReportRequest(options: ReportOptions) {
     const scope = options.scope ?? "ALL";
     return RequestForecastRmReportSchema.parse({
         scope,
-        query: { search: query.search, status: query.status, sortBy: query.sortBy, sortOrder: query.sortOrder, group: query.group, visibility: query.visibility, work_order_review: query.work_order_review, category_slugs: query.category_slugs, horizon: query.horizon, sales_history_view: query.sales_history_view, start_month: query.start_month, start_year: query.start_year, month: query.month, year: query.year, po_months: query.po_months, is_others: query.is_others, ...(query.temporary_view ? { temporary_view: true } : {}), export_mode: "table" },
+        query: { search: query.search, status: query.status, sortBy: query.sortBy, sortOrder: query.sortOrder, group: query.group, visibility: query.visibility, work_order_review: query.work_order_review, ...(query.priority ? { priority: query.priority } : {}), category_slugs: query.category_slugs, horizon: query.horizon, sales_history_view: query.sales_history_view, start_month: query.start_month, start_year: query.start_year, month: query.month, year: query.year, po_months: query.po_months, is_others: query.is_others, ...(query.temporary_view ? { temporary_view: true } : {}), export_mode: "table" },
         columns: visibleRmPlanningColumns(options.columnIds).filter(id => query.group !== undefined || isMasterRmColumn(id)),
         ...(scope === "SELECTED" ? { selected_ids: [...new Set(options.selectedItemIds)] } : {}),
     });
@@ -32,7 +32,7 @@ export function buildRmPlanningTableReportRequest(options: ReportOptions) {
  * so any visibility but ALL is partial; an undefined visibility is ALL, the backend default (rm-forecast.read.shared.ts:403).
  */
 export const isPartialRmPrint = (options: Pick<ReportOptions, "scope" | "query">): boolean =>
-    options.scope === "SELECTED" || (options.query.visibility ?? "ALL") !== "ALL" || Boolean(options.query.search || options.query.status || options.query.work_order_review || options.query.category_slugs?.length);
+    options.scope === "SELECTED" || (options.query.visibility ?? "ALL") !== "ALL" || Boolean(options.query.search || options.query.status || options.query.work_order_review || options.query.priority || options.query.category_slugs?.length);
 
 export function useActionRmPlanningReport() {
     const queryClient = useQueryClient();
