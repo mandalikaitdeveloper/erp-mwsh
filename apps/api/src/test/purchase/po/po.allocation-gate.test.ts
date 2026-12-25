@@ -145,9 +145,7 @@ describe("draft create and replace (AC46, AB7)", () => {
 });
 
 describe("AB11: allocation against approver revoke", () => {
-  // The revoke is a write: it needs the release, else it answers 503 before the lock (L1-R2-F1, BR20, N19).
-  useApprovalRelease();
-
+  // The revoke is a write: it needs the release, which the file-level `useApprovalRelease()` holds (L1-R2-F1, BR20, N19).
   test("an allocation that waits for a running revoke sees the unit DIAJUKAN and fails with 422", async () => {
     const { rm, wo, supplierSlug } = await approvedWorkOrder("AL7");
     await releaseUnitsOf([wo.id]);

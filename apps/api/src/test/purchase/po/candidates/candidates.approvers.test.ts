@@ -178,8 +178,7 @@ describe("approver rule (BR15)", () => {
 
 // BR20: "Dibuat Oleh" of the candidates screen is the sign-off of the main RM group of the category.
 describe("sign_off of the main RM group (BR20, AC36, AC37)", () => {
-  // The old maker sign is a write: it needs the release (L1-R2-F1, BR20, N19).
-  useApprovalRelease();
+  // The old maker sign is a write: it needs the release, which the file-level `useApprovalRelease()` holds (L1-R2-F1, BR20, N19).
   const unitOf = (group: "FFO" | "FP_LOCAL" | "FP_IMPORT"): SignOffUnit => ({ scope: "RM_GROUP", group, ...PERIOD });
   // The old maker sign works only for an unfinished legacy unit (recommendation approval BR20, BR27): mark it first.
   const signUnit = async (group: "FFO" | "FP_LOCAL" | "FP_IMPORT", signer: SignerFixture) => {
