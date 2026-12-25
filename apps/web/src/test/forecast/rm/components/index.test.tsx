@@ -13,6 +13,8 @@ const planningMocks = vi.hoisted(() => ({
     stage: undefined as "DRAFT" | "DIAJUKAN" | "DIRILIS" | undefined,
     /** The unit of the new flow in the stage Kosong Terkonfirmasi (T58, BR14, BR23). */
     confirmedEmpty: false,
+    /** The unit of the new flow in the stage Menunggu Approval with a maker (T59: the dialogs and the Sheet button of the screen). */
+    waitingApproval: false,
 }));
 vi.mock("@/features/forecast/rm/sign-off/use.sign-off", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/forecast/rm/sign-off/use.sign-off")>()),
@@ -23,6 +25,8 @@ vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOr
     ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
     useRecommendationUnit: (params: unknown) => ({
         data: params && planningMocks.confirmedEmpty ? confirmedEmptyUnitRead({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 })
+            : params && planningMocks.waitingApproval
+                ? newFlowUnit({ stage: "WAITING_APPROVAL", unit: { kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 }, label: "FFO Januari 2026", ...withMaker("Rina PPIC") })
             : params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: false, blockers: [], stage: planningMocks.stage } : undefined,
         isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
     }),
@@ -109,6 +113,7 @@ import { getGlobalSettings } from "@/features/forecast/settings/settings.service
 import * as rmService from "@/features/forecast/rm/rm.service";
 import * as planningService from "@/features/forecast/rm/planning.service";
 import { confirmedEmptyUnitRead } from "@/test/forecast/recommendation/print-unit.fixtures";
+import { newFlowUnit, withMaker } from "@/test/forecast/recommendation/unit-panel.fixtures";
 
 function renderList() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -230,7 +235,7 @@ describe("ForecastRmList", () => {
         expect(planningService.report).toHaveBeenCalledWith(expect.not.objectContaining({ page: expect.anything(), take: expect.anything() }));
     });
     beforeEach(() => {
-        vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true; planningMocks.confirmedEmpty = false;
+        vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true; planningMocks.confirmedEmpty = false; planningMocks.waitingApproval = false;
         vi.mocked(planningService.report).mockImplementation(async () => (await rmService.list({})).items);
     });
     test("master RM restores engine forecast cells without recommendation overlays", async () => {
@@ -349,6 +354,39 @@ describe("ForecastRmList", () => {
         } finally {
             vi.mocked(rmService.list).mockResolvedValue(page);
         }
+    });
+
+    // T59 sweep, ui.md → Unit panel and Header button "Persetujuan Bulan" (AC7, AC17): the screen mounts the dialogs and the Sheet button.
+    test("the unit panel of the RM screen opens its Tolak dialog and the header holds the button Persetujuan Bulan", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.waitingApproval = true;
+        renderList();
+        const panel = await screen.findByRole("region", { name: "Rekomendasi unit" });
+
+        fireEvent.click(within(panel).getByRole("button", { name: "Tolak" }));
+
+        expect(await screen.findByRole("dialog", { name: "Tolak Rekomendasi FFO Januari 2026?" })).toBeTruthy();
+        // The dialog hides the page from the accessibility tree: the header button is read by its text.
+        expect(screen.getByText("Persetujuan Bulan")).toBeTruthy();
+    });
+
+    test("Persetujuan Bulan opens the Sheet for the read month of the screen", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+
+        fireEvent.click(screen.getByRole("button", { name: "Persetujuan Bulan" }));
+
+        const sheet = await screen.findByRole("dialog", { name: "Persetujuan Rekomendasi" });
+        expect(within(sheet).getByRole("button", { name: /^Bulan: Januari 2026$/ })).toBeTruthy();
+    });
+
+    test("the Master RM screen without a group has no Persetujuan Bulan button", async () => {
+        planningMocks.search = { start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+
+        expect(screen.queryByRole("button", { name: "Persetujuan Bulan" })).toBeNull();
     });
 
     test("Print PDF stays disabled for a unit with no rows that is not confirmed empty", async () => {

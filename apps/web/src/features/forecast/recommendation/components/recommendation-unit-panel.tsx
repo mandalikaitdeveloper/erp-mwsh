@@ -71,8 +71,8 @@ function PanelButton({ button, onOpen }: { button: RecommendationPanelButton; on
     );
 }
 
-// The actions whose dialog T55 owns. A held attempt of another kind (Setujui, T56) shows its own notice.
-const ATTEMPT_NOTICE_KINDS: readonly RecommendationPanelAction[] = ["submit", "revise", "reject", "confirm-empty"];
+// The actions whose dialog the panel opens: the four signed actions of T55 and "Setujui" of T56 (one unit, scope "selection").
+const ATTEMPT_NOTICE_KINDS: readonly RecommendationPanelAction[] = ["submit", "revise", "reject", "confirm-empty", "approve"];
 
 const ATTEMPT_TITLES = {
     sending: "Permintaan sedang dikirim",

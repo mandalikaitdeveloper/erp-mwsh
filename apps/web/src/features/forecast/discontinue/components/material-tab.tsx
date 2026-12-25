@@ -16,6 +16,8 @@ import { useAuthQuery } from "@/features/auth/use.auth";
 import { PriorityFilter, PriorityMenu } from "@/features/forecast/rm/components/priority-controls";
 import { toReportColumnIds } from "../discontinue-state";
 import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
+import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
+import { RecommendationMonthSheet } from "@/features/forecast/recommendation/components/recommendation-sheet";
 import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import type { useDiscontinueTableState } from "../use.discontinue";
 import { useActionDiscontinueMaterialPrint, useActionDiscontinueMaterialReport, useDiscontinueMaterials, type WorkOrderSaveSlot } from "../use.discontinue-material";
@@ -115,6 +117,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
                     </Button>
                 )}
                 <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+                    <RecommendationMonthSheet readMonth={period} />
                     <Can perm={PERMISSIONS.forecastRm.read}>
                         <Button size="sm" variant="outline" disabled={report.isPending || materials.isLoading} onClick={() => exportCsv("ALL")}>
                             <Download className="mr-2 size-4" aria-hidden />CSV
@@ -175,6 +178,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
             <RecommendationUnitPanel
                 unit={unit}
                 renderLegacy={(legacyFinished) => <MaterialSignOff period={period} legacyFinished={legacyFinished} />}
+                renderDialog={(context) => <RecommendationSignedDialogs {...context} />}
             />
             {dialogOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onSendStart={() => setSaveOpen(true)} onClose={() => setSaveOpen(false)} />}
         </div>

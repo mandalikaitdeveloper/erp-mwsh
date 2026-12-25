@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
@@ -617,5 +617,47 @@ describe("Setujui from the unit panel (AC7, AC8)", () => {
         expect(bodyOf(callsTo(APPROVE_PATH)[0]).units).toEqual([
             { mode: "SIGNED", unit: RM_UNIT, fingerprint: FINGERPRINT, maker_sign_off_id: MAKER_ID },
         ]);
+    });
+
+    // FQ08, L547, DS-M07: a Setujui request whose dialog is gone leaves its outcome on the panel, like the four signed actions.
+    test("a Setujui dialog that unmounts while its request runs leaves the outcome on the panel; Buka Dialog restores the uncertain state and Kirim Ulang resends the stored body", async () => {
+        let fail: (error: unknown) => void = () => undefined;
+        approves = vi.fn()
+            .mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }))
+            .mockImplementationOnce(() => approveAnswer({ approved_count: 1, draft_po_count: 1 }, [], true));
+        providers(
+            <RecommendationUnitPanel
+                unit={RM_UNIT}
+                renderLegacy={() => <p>panel lama</p>}
+                renderDialog={(context: RecommendationPanelDialogContext) => (
+                    <>
+                        <button type="button" onClick={context.onClose}>sembunyikan dialog</button>
+                        <RecommendationSignedDialogs {...context} />
+                    </>
+                )}
+            />,
+        );
+        await screen.findByRole("region", { name: "Rekomendasi unit" });
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        const open = await dialog();
+        await within(open).findByText(/Draft PO dibuat otomatis/);
+        click(/^Setujui \(1\)$/, open);
+        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(1));
+
+        // The open dialog hides the page from the accessibility tree, so the helper button is found by its text.
+        fireEvent.click(screen.getByText("sembunyikan dialog"));
+        expect(await screen.findByText("Permintaan sedang dikirim")).toBeTruthy();
+
+        await act(async () => { fail(lost()); });
+        expect(await screen.findByText("Hasil belum pasti")).toBeTruthy();
+
+        fireEvent.click(screen.getByRole("button", { name: "Buka Dialog" }));
+        const reopened = await dialog();
+        expect(within(reopened).getByText("Hasil belum pasti")).toBeTruthy();
+        click("Kirim Ulang", reopened);
+        await waitFor(() => expect(notification()).toBe("1 unit disetujui, 1 Draft PO dibuat"));
+        const [first, second] = callsTo(APPROVE_PATH).map(bodyOf);
+        expect(second).toEqual(first);
+        await waitFor(() => expect(screen.queryByText("Hasil belum pasti")).toBeNull());
     });
 });

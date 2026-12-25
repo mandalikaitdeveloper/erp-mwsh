@@ -40,6 +40,8 @@ import { RmSignOff } from "./rm-sign-off";
 import { UnitLockHint } from "@/components/signature/unit-lock-hint";
 import { isUnitLocked } from "@/components/signature/unit-stage";
 import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
+import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
+import { RecommendationMonthSheet } from "@/features/forecast/recommendation/components/recommendation-sheet";
 import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
@@ -234,6 +236,7 @@ export function ForecastRmList() {
                             <Button size="sm" variant="outline" className="font-bold shadow-none" disabled={report.isPending || isLoading || isError || !printable || (Boolean(forecasts?.length) && !visibleColumnIds)} onClick={() => void report.printPdf(printReportOptions)}>
                                 <Printer className="h-4 w-4 mr-2" /> Print PDF
                             </Button>
+                            {table.group && <RecommendationMonthSheet readMonth={{ month: table.start_month, year: table.start_year }} />}
                             <Can perm={PERMISSIONS.forecastRm.finalize}>
                                 <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={() => setFinalizeOpen(true)}>
                                     <Lock className="h-4 w-4 mr-2" /> Finalize Periode
@@ -319,6 +322,7 @@ export function ForecastRmList() {
                         <RecommendationUnitPanel
                             unit={{ kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year }}
                             renderLegacy={(legacyFinished) => <RmSignOff group={table.group!} month={table.start_month} year={table.start_year} legacyFinished={legacyFinished} />}
+                            renderDialog={(context) => <RecommendationSignedDialogs {...context} />}
                         />
                     )}
                 </CardContent>

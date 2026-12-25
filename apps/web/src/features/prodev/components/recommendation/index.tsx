@@ -9,6 +9,8 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { DataTablePagination } from "@/components/ui/table/data-table-pagination";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
+import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
+import { RecommendationMonthSheet } from "@/features/forecast/recommendation/components/recommendation-sheet";
 import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import { useActionProdevRecommendationPrint } from "@/features/prodev/sign-off/use.sign-off";
 import { useProdevRecommendation, useProdevRecommendationState } from "@/features/prodev/use.projection";
@@ -114,6 +116,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                                 </div>
                             </>
                         )}
+                        <RecommendationMonthSheet readMonth={period} />
                         <Can perm={PERMISSIONS.prodev.read}>
                             <Button size="sm" variant="outline" disabled={print.isPending || recommendation.isLoading} onClick={() => void print.printPdf(queryParams, period)}>
                                 <Printer className="mr-2 size-4" aria-hidden />Cetak / PDF
@@ -161,6 +164,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                 <RecommendationUnitPanel
                     unit={unit}
                     renderLegacy={(legacyFinished) => <RecommendationSignOff id={id} period={period} legacyFinished={legacyFinished} />}
+                    renderDialog={(context) => <RecommendationSignedDialogs {...context} />}
                 />
             </div>
             {dialog === "corrections" && (

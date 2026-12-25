@@ -11,6 +11,9 @@ import { ApiClientError } from "@/lib/api";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import { newFlowUnit, PRODEV_UNIT, withMaker } from "@/test/forecast/recommendation/unit-panel.fixtures";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
@@ -49,6 +52,8 @@ const hooks = vi.hoisted(() => ({
     discard: vi.fn(),
     upsert: vi.fn(),
     finish: vi.fn(),
+    /** The unit of the new flow in the stage Menunggu Approval with a maker (T59: the dialogs and the Sheet button of the tab). */
+    waitingApproval: false,
 }));
 
 vi.mock("@/features/prodev/use.projection", () => ({
@@ -80,7 +85,9 @@ vi.mock("@/features/prodev/sign-off/use.sign-off", () => ({
 vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
     useRecommendationUnit: () => ({
-        data: { flow: "LEGACY", legacy_finished: false, blockers: [], stage: (hooks.signOff.data as { stage?: string } | undefined)?.stage ?? "DRAFT" },
+        data: hooks.waitingApproval
+            ? newFlowUnit({ stage: "WAITING_APPROVAL", unit: PRODEV_UNIT, label: "Prodev Aurora Januari 2027", ...withMaker("Rina PPIC") })
+            : { flow: "LEGACY", legacy_finished: false, blockers: [], stage: (hooks.signOff.data as { stage?: string } | undefined)?.stage ?? "DRAFT" },
         isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
     }),
 }));
@@ -157,9 +164,13 @@ const FINISH = [PERMISSIONS.prodev.read, PERMISSIONS.prodev.finish];
 function renderTab(options: { permissions?: string[]; canEdit?: boolean } = {}) {
     const store = createStore();
     store.set(currentUserAtom, makeUser(options.permissions ?? MANAGE));
+    // The tab mounts the Sheet "Persetujuan Bulan" (T59), whose hooks need a query client.
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
         <JotaiProvider store={store}>
-            <RecommendationTab id={ID} canEdit={options.canEdit ?? true} />
+            <QueryClientProvider client={client}>
+                <RecommendationTab id={ID} canEdit={options.canEdit ?? true} />
+            </QueryClientProvider>
         </JotaiProvider>,
     );
     return { store };
@@ -192,6 +203,7 @@ beforeEach(() => {
     hooks.recommendation.isLoading = false;
     hooks.recommendation.isError = false;
     hooks.recommendation.isFetching = false;
+    hooks.waitingApproval = false;
     hooks.urlState.search = "";
     hooks.urlState.queryParams = { page: 1, take: 20, search: undefined };
     hooks.urlState.period = { month: MONTH, year: YEAR };
@@ -260,21 +272,18 @@ describe("prodev Rekomendasi RM, table", () => {
     it("shows loading, error with retry, and the empty state", () => {
         hooks.recommendation.isLoading = true;
         hooks.recommendation.data = undefined;
-        const first = render(
+        const withClient = (ui: React.ReactNode) => (
             <JotaiProvider store={createStore()}>
-                <RecommendationTab id={ID} canEdit />
-            </JotaiProvider>,
+                <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{ui}</QueryClientProvider>
+            </JotaiProvider>
         );
+        const first = render(withClient(<RecommendationTab id={ID} canEdit />));
         expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
         first.unmount();
 
         hooks.recommendation.isLoading = false;
         hooks.recommendation.isError = true;
-        const second = render(
-            <JotaiProvider store={createStore()}>
-                <RecommendationTab id={ID} canEdit />
-            </JotaiProvider>,
-        );
+        const second = render(withClient(<RecommendationTab id={ID} canEdit />));
         fireEvent.click(button("Coba lagi"));
         expect(hooks.recommendation.refetch).toHaveBeenCalledTimes(1);
         second.unmount();
@@ -722,5 +731,39 @@ describe("prodev Rekomendasi RM, workflow stages (AC40, AC43, AC45)", () => {
         fireEvent.click((await screen.findAllByRole("button", { name: "Batalkan tanda tangan" })).at(-1) as HTMLElement);
 
         await waitFor(() => expect(hooks.approverRevoke.mutateAsync).toHaveBeenCalledWith({ month: MONTH, year: YEAR }));
+    });
+});
+
+// T59 sweep, ui.md → Unit panel and Header button "Persetujuan Bulan" (AC7, AC17, permission matrix).
+describe("prodev Rekomendasi RM, the new-flow unit: dialogs and Persetujuan Bulan", () => {
+    const APPROVE = [PERMISSIONS.prodev.read, PERMISSIONS.forecastRm.approve];
+    const renderNewFlow = (permissions: string[]) => renderTab({ permissions, canEdit: false });
+
+    it("a Manager SC opens the Tolak dialog of the unit panel and sees the header button Persetujuan Bulan", async () => {
+        hooks.waitingApproval = true;
+        renderNewFlow(APPROVE);
+        const panel = await screen.findByRole("region", { name: "Rekomendasi unit" });
+
+        fireEvent.click(within(panel).getByRole("button", { name: "Tolak" }));
+
+        expect(await screen.findByRole("dialog", { name: "Tolak Rekomendasi Prodev Aurora Januari 2027?" })).toBeTruthy();
+        expect(screen.getByText("Persetujuan Bulan")).toBeTruthy();
+    });
+
+    it("a reader without forecast:rm:approve sees no Persetujuan Bulan button (permission matrix: deny)", async () => {
+        hooks.waitingApproval = true;
+        renderNewFlow(READ);
+        await screen.findByRole("region", { name: "Rekomendasi unit" });
+
+        expect(queryButton("Persetujuan Bulan")).toBeNull();
+    });
+
+    it("Persetujuan Bulan opens the Sheet for the Periode WO of the tab", async () => {
+        renderNewFlow(APPROVE);
+
+        fireEvent.click(await screen.findByRole("button", { name: "Persetujuan Bulan" }));
+
+        const sheet = await screen.findByRole("dialog", { name: "Persetujuan Rekomendasi" });
+        expect(within(sheet).getByRole("button", { name: `Bulan: ${formatSignOffPeriod(MONTH, YEAR)}` })).toBeTruthy();
     });
 });
