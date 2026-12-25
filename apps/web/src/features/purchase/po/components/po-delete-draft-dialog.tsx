@@ -12,6 +12,7 @@ import { ApiClientError } from "@/lib/api";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom } from "@/shared/store";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { normalizedTextLength } from "@erp/shared/lib/control-text";
 import { DELETE_REASON_MAX_LENGTH, deleteDraftResolver, toDeleteDraftRequest, type DeleteDraftFormValues } from "../delete-draft-form.schema";
 import { isPoNotFound, poOutcomeDescription } from "../po-command-outcome";
 import { poPermission } from "../po-permissions";
@@ -205,6 +206,7 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
                         control={form.control}
                         label={reasonRequired ? "Alasan *" : "Alasan (opsional)"}
                         {...(DELETE_REASON_MAX_LENGTH === undefined ? {} : { maxLength: DELETE_REASON_MAX_LENGTH })}
+                        lengthOf={normalizedTextLength}
                         placeholder="Jelaskan kenapa draf ini dihapus"
                         readOnly={uncertain || busy}
                         error={form.formState.errors.reason}

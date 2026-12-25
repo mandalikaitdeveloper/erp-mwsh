@@ -9,6 +9,7 @@ import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { handleApiFormError } from "@/lib/utils/error";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import type { RecommendationBlockerActionDTO, RecommendationUnitRefDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { normalizedTextLength } from "@erp/shared/lib/control-text";
 import {
     RecommendationRejectFormSchema,
     toRecommendationRejectRequest,
@@ -204,6 +205,7 @@ export function RecommendationRejectDialog(props: RecommendationDialogProps<Reco
                 label="Alasan"
                 required
                 maxLength={500}
+                lengthOf={normalizedTextLength}
                 readOnly={uncertain || outcome.isSaving}
                 error={form.formState.errors.reason}
             />

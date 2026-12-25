@@ -92,6 +92,30 @@ describe("PoDeleteDraftDialog: the reason (BR17, AC24 screen part)", () => {
         expect(sent()).toEqual([["po-a", { expected_version: 3, reason: "Salah supplier" }]]);
     });
 
+    test("m2-R1-F4: the textarea counts the normalized text, so 499 letters, a line break, and one letter are kept whole and sent", async () => {
+        deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 3 });
+        renderDialog(recommendationDraft());
+        const pasted = `${"a".repeat(499)}\nb`;
+        fireEvent.change(reasonBox(), { target: { value: pasted } });
+
+        expect(reasonBox().hasAttribute("maxlength")).toBe(false);
+        expect(reasonBox().value).toBe(pasted);
+        expect(screen.getByText("500/500")).toBeDefined();
+        fireEvent.click(confirm());
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(sent()).toEqual([["po-a", { expected_version: 3, reason: pasted }]]);
+    });
+
+    test("m2-R1-F4: a reason over 500 normalized characters shows the contract message and sends nothing", async () => {
+        renderDialog(recommendationDraft());
+        fireEvent.change(reasonBox(), { target: { value: `${"a".repeat(500)}\nb` } });
+
+        expect(screen.getByText("501/500")).toBeDefined();
+        fireEvent.click(confirm());
+        expect(await screen.findByText("Catatan penghapusan maksimal 500 karakter")).toBeDefined();
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+    });
+
     test("BR17: Given a draft with no Recommendation line, when the reason stays empty, then the delete goes with the version alone", async () => {
         deleteDraftMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 3 });
         renderDialog(draft());

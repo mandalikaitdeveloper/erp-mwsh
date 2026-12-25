@@ -271,7 +271,22 @@ describe("Tolak dialog (AC17, AC18, AC64, BR13, R37, G5, ui.md → Tolak dialog)
     test("shows the title and the required reason field with its limit of 500 characters", async () => {
         const open = await openReject();
         expect(within(open).getByText("Tolak Rekomendasi FFO Januari 2027?")).toBeTruthy();
-        expect(reasonField(open).getAttribute("maxlength")).toBe("500");
+        expect(within(open).getByText("0/500")).toBeTruthy();
+    });
+
+    test("m2-R1-F4: the field counts the normalized text and keeps the raw text whole; over 500 normalized characters shows the contract message", async () => {
+        const open = await openReject();
+        const pasted = `${"a".repeat(499)}\nb`;
+        type(open, pasted);
+        expect(reasonField(open).hasAttribute("maxlength")).toBe(false);
+        expect((reasonField(open) as HTMLTextAreaElement).value).toBe(pasted);
+        expect(within(open).getByText("500/500")).toBeTruthy();
+
+        type(open, `${"a".repeat(500)}\nb`);
+        expect(within(open).getByText("501/500")).toBeTruthy();
+        click("Tolak", open);
+        expect(await within(open).findByText("Alasan maksimal 500 karakter")).toBeTruthy();
+        expect(callsTo(REJECT_PATH)).toHaveLength(0);
     });
 
     test("a blank reason shows the contract message under the field and sends nothing (AC18)", async () => {

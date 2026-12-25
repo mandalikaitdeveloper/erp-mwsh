@@ -6,3 +6,9 @@
 export const CONTROL_TEXT = /[\p{Cc}\u2028\u2029]/gu;
 
 export const withoutControlText = (value: string): string => value.replace(CONTROL_TEXT, "");
+
+/**
+ * The length that a reason schema bounds: the control text goes first, then the trim (the schema pipe of the delete reason and
+ * of the Tolak reason). A textarea counts this length, not the raw text, so a pasted line break does not cost a character.
+ */
+export const normalizedTextLength = (value: string): number => withoutControlText(value).trim().length;
