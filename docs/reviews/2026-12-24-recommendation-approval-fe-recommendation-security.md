@@ -10,7 +10,7 @@ Skill: frontend-security-review
 
 Findings: none
 Remediation: none needed
-Re-review: pending scan output
+Re-review: `bun run check:security -- --base 635ad3cbfe --head HEAD` (evidence commit 545f31e2b5) printed `security-quality: PASS (108 changed files, 1 security scope(s))`, exit 0.
 
 Status: PASS
 
