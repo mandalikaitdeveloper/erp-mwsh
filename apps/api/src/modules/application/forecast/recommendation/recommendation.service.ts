@@ -75,18 +75,21 @@ const assertCanReadScope = (actor: RequestUser, scope: keyof typeof SCOPE_READ_K
  */
 /**
  * The Prisma default timeout of a transaction is 5 s, and a large Sheet read (1,400 Projections over 12 months) can pass it. The
- * read has an explicit timeout of 50 s, as the other large reads (`forecast.service.ts`), under the 60 s request timeout of the
- * app (`app.ts`). PostgreSQL restarts `statement_timeout` for each statement, so a statement that starts at 49 s could run
- * until 99 s and hold the connection after the 504. The statement timeout is therefore the request timeout minus the
- * transaction timeout (60 s − 50 s = 10 s): a statement starts at 50 s at the latest and ends at 60 s at the latest. Each
- * statement reads one bounded batch (at most 1000 units), so 10 s is enough (R3-F2). `transaction_timeout` is not used: CI runs
- * PostgreSQL 16, which does not have it.
+ * read has an explicit timeout under the 60 s request timeout of the app (`app.ts`). PostgreSQL restarts `statement_timeout`
+ * for each statement, so the statement timeout is 10 s and the transaction timeout leaves room for it and for the connection
+ * wait: 5 s + 45 s + 10 s = 60 s. Each statement reads one bounded batch (at most 1000 units), so 10 s is enough (R3-F2, R4-F1).
+ * `transaction_timeout` is not used: CI runs PostgreSQL 16, which does not have it.
  */
+// The time budget of the read, in the order a request spends it: the wait for a pooled connection (`maxWait`, 5 s; Prisma starts
+// the transaction timer after it), the transaction (`timeout`, 45 s), and the last statement (10 s). The sum is the 60 s request
+// timeout of the app, so a statement that starts at the end of the transaction still ends before the 504 (R3-F2, R4-F1).
 const APP_REQUEST_TIMEOUT_MS = 60_000;
+export const RECOMMENDATION_READ_STATEMENT_TIMEOUT_MS = 10_000;
 export const RECOMMENDATION_READ_TX_OPTIONS = {
-    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 5_000, timeout: 50_000,
+    isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, maxWait: 5_000,
+    timeout: APP_REQUEST_TIMEOUT_MS - 5_000 - RECOMMENDATION_READ_STATEMENT_TIMEOUT_MS,
 } as const;
-const READ_STATEMENT_TIMEOUT_MS = APP_REQUEST_TIMEOUT_MS - RECOMMENDATION_READ_TX_OPTIONS.timeout;
+const READ_STATEMENT_TIMEOUT_MS = RECOMMENDATION_READ_STATEMENT_TIMEOUT_MS;
 
 export const readOnly = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> =>
     prisma.$transaction(async (tx) => {
