@@ -133,7 +133,8 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
                 if (sent.sent) {
                     ended.current = true;
                     deleted = true;
-                    onDeleted();
+                    // A success that arrives after the user moved to another PO navigates nowhere (P1-R4-F1).
+                    if (outcome.isActive()) onDeleted();
                 }
             } catch {
                 // The outcome layer holds the result: an unknown one shows as the notice, a refusal through the effect above.
@@ -147,7 +148,7 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
             const sent = await outcome.resend();
             if (sent.sent) {
                 ended.current = true;
-                onDeleted();
+                if (outcome.isActive()) onDeleted();
                 return true;
             }
         } catch {
@@ -219,7 +220,7 @@ export function PoDeleteDraftDialog({ po, open, onOpenChange, onDeleted }: PoDel
                         name="reason"
                         control={form.control}
                         label={reasonRequired ? "Alasan *" : "Alasan (opsional)"}
-                        maxLength={DELETE_REASON_MAX_LENGTH}
+                        {...(DELETE_REASON_MAX_LENGTH === undefined ? {} : { maxLength: DELETE_REASON_MAX_LENGTH })}
                         placeholder="Jelaskan kenapa draf ini dihapus"
                         readOnly={uncertain || busy}
                         error={form.formState.errors.reason}

@@ -167,3 +167,84 @@ describe("the dialog does not change the options of the shared detail query (P1-
         stop();
     });
 });
+
+const settle = (ms = 30) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+const validation400 = () => new ApiClientError(400, "Validasi gagal", { success: false, error: "ValidationError", code: "VALIDATION_ERROR", message: "Validasi gagal" });
+
+describe("a dialog that is gone sends nothing and navigates nowhere (P1-R4-F1, P2-R4-F4)", () => {
+    test("a DELETE that waits for the network never leaves after the dialog is gone, and nothing navigates", async () => {
+        // The provider of the real app outlives the dialog and resumes the paused mutations: mount a second subscription here.
+        client.mount();
+        onlineManager.setOnline(false);
+        const view = renderDialog(draft());
+        fireEvent.click(confirm());
+        await settle();
+        view.unmount();
+        onlineManager.setOnline(true);
+        await settle(60);
+        client.unmount();
+
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+        expect(onDeleted).not.toHaveBeenCalled();
+    });
+
+    test("a success that arrives after the dialog is gone does not navigate", async () => {
+        let finish: (value: unknown) => void = () => undefined;
+        deleteDraftMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+        const view = renderDialog(draft());
+        fireEvent.click(confirm());
+        await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(1));
+        view.unmount();
+        await act(async () => { finish({ deleted_slug: "po-a", matched_version: 3 }); await new Promise((resolve) => setTimeout(resolve, 30)); });
+
+        expect(onDeleted).not.toHaveBeenCalled();
+    });
+
+    test("a success that arrives after the dialog is gone evicts the cached detail of the confirmed PO", async () => {
+        client.setQueryData(poQueries.detail("po-a").queryKey, draft());
+        let finish: (value: unknown) => void = () => undefined;
+        deleteDraftMock.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+        const view = renderDialog(draft());
+        fireEvent.click(confirm());
+        await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(1));
+        view.unmount();
+        await act(async () => { finish({ deleted_slug: "po-a", matched_version: 3 }); await new Promise((resolve) => setTimeout(resolve, 30)); });
+
+        expect(client.getQueryData(poQueries.detail("po-a").queryKey)).toBeUndefined();
+    });
+});
+
+describe("a generic validation answer does not end the unknown state (P1-R4-F3, P2-R4-F1)", () => {
+    test("the route validator answers VALIDATION_ERROR on the resend: the attempt stays and 'Kirim Ulang' still works", async () => {
+        await loseFirst();
+        deleteDraftMock.mockRejectedValueOnce(validation400());
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(2));
+        await settle();
+
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(false);
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(sent()[2]).toEqual(sent()[0]);
+    });
+});
+
+describe("a 404 of the route layer keeps the resend open (P1-R4-F5)", () => {
+    test("'Kirim Ulang' stays enabled and sends the same slug, version, and reason again", async () => {
+        await loseFirst();
+        deleteDraftMock.mockRejectedValueOnce(route404());
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(2));
+        await settle();
+        expect(screen.getByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect((screen.getByRole("button", { name: "Kirim Ulang" }) as HTMLButtonElement).disabled).toBe(false);
+
+        deleteDraftMock.mockResolvedValueOnce({ deleted_slug: "po-a", matched_version: 3 });
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(onDeleted).toHaveBeenCalledTimes(1));
+        expect(sent()[2]).toEqual(sent()[0]);
+        expect(sent()[0]).toEqual(["po-a", { expected_version: 3, reason: "Salah supplier" }]);
+    });
+});

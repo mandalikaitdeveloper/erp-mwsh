@@ -151,16 +151,19 @@ export function RmSupplierCompareDialog({
     const [closeConfirm, setCloseConfirm] = useState(false);
     // A sheet with an unknown result asks before it closes. A confirmed close ends the attempt; the server keeps the data safe
     // (a stale version answers 409, and the idempotency key replays a committed add).
+    // The user cannot close the sheet while a send runs: its key and body stay with the sheet until the answer arrives (P1-R4-F4).
+    const sending = addToPo.isSaving;
     const requestOpenChange = (next: boolean) => {
+        if (!next && sending) return;
         if (!next && addUncertain) return setCloseConfirm(true);
         onOpenChange(next);
     };
     // A sheet that closes for any other reason (the row left the list, a 403 reread) ends the attempt with it. A send that is
-    // still running cannot be discarded: its answer lands in the slot, and the next open of that row shows it.
+    // still running cannot be discarded, so the attempt ends when that send ends, whatever its answer (P2-R4-F3).
     useEffect(() => {
-        if (!open) addToPo.discard();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of `open` ends the attempt
-    }, [open]);
+        if (!open && !sending) addToPo.discard();
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of `open` or of the send ends the attempt
+    }, [open, sending]);
     const [qty, setQty] = useState(defaultQty);
     const [pendingSupplier, setPendingSupplier] = useState<string | null>(null);
     // After a conflict the buyer reviews the reloaded quotes and WO row, and confirms again by hand.

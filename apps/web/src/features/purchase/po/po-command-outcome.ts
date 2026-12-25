@@ -1,4 +1,4 @@
-import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError, type IdentityGuard } from "@/lib/api";
 import { classifyMutationOutcome } from "@/lib/mutation-outcome";
 
 /**
@@ -10,6 +10,38 @@ export class ResendBlockedError extends Error {
         super(reason);
         this.name = "ResendBlockedError";
     }
+}
+
+/**
+ * Runs `send` with a guard that also reads the live access right before every request leaves, and so before the automatic resend
+ * that follows a token refresh (R37, FS01). `check` returns the access reason, or null. A refusal sends nothing and reaches the
+ * outcome layer as `ResendBlockedError`, so the attempt keeps its key and payload. The guard of the outcome layer still decides
+ * first (identity, owner).
+ */
+export async function sendWithLiveAccess<T>(isCurrent: IdentityGuard, check: () => string | null, send: (guard: IdentityGuard) => Promise<T>): Promise<T> {
+    const refused: { reason: string | null } = { reason: null };
+    const guard: IdentityGuard = Object.assign(() => isCurrent(), {
+        beforeSend: () => {
+            if (isCurrent.beforeSend && !isCurrent.beforeSend()) return false;
+            refused.reason = check();
+            return refused.reason === null;
+        },
+    });
+    try {
+        return await send(guard);
+    } catch (error) {
+        if (refused.reason !== null && error instanceof ApiOutcomeUnknownError && error.reason === "identity") throw new ResendBlockedError(refused.reason);
+        throw error;
+    }
+}
+
+/**
+ * A resend that the route layer answered with 404 proves nothing about the first request (a proxy or a deploy can answer so).
+ * The answer reads as a lost answer, so the attempt stays resendable. A 404 of the PO domain keeps its meaning (`isPoNotFound`).
+ */
+export function routeNotFoundAsUnknown(error: unknown): unknown {
+    if (error instanceof ApiClientError && error.status === 404 && !isPoNotFound(error)) return new ApiOutcomeUnknownError("unreadable", error);
+    return error;
 }
 
 /**

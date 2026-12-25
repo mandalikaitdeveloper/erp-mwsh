@@ -11,7 +11,7 @@ import { isAllocationConflict, isLegacyClosed } from "./candidates.errors";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission } from "../po-permissions";
-import { ResendBlockedError } from "../po-command-outcome";
+import { ResendBlockedError, sendWithLiveAccess } from "../po-command-outcome";
 import {
     BULK_APPROVE_MAX_ROWS,
     bulkApproveToast,
@@ -82,7 +82,8 @@ const ADD_TO_PO_POST_REPLAY_CODES = [
  * Add To PO through the outcome layer (P1-R1-F4, FS10, DS-M07), owned by the sheet: the attempt lasts as long as the sheet.
  * A lost answer keeps the key and the payload of the first request: "Kirim Ulang" sends them unchanged until a proving answer
  * arrives. A changed payload cannot make a new key meanwhile. `resendGuard` returns the access reason (or null) and runs right
- * before a resend leaves, also after a wait for the network; a refusal sends nothing and keeps the attempt (R37, FS01).
+ * before a resend leaves, also after a wait for the network, and before every physical send including the one after a token
+ * refresh; a refusal sends nothing and keeps the attempt (R37, FS01).
  * A committed add refreshes the candidate, PO, and Recommendation reads (BR16, BR22).
  */
 export function useActionAddRmCandidateToPo(resendGuard: () => string | null) {
@@ -109,7 +110,9 @@ export function useActionAddRmCandidateToPo(resendGuard: () => string | null) {
         execute: (command, key, isCurrent) => {
             const blocked = slot.get()?.replay === true ? guardRef.current() : null;
             if (blocked !== null) throw new ResendBlockedError(blocked);
-            return candidatesService.addCandidateToDraft(command.scope, command.itemId, { ...command.body, idempotency_key: key } as RequestPurchaseRmCandidateDraftActionDTO, isCurrent);
+            // The access is read again before every physical send, also the one after a token refresh (P1-R4-F2).
+            return sendWithLiveAccess(isCurrent, () => guardRef.current(), (guard) =>
+                candidatesService.addCandidateToDraft(command.scope, command.itemId, { ...command.body, idempotency_key: key } as RequestPurchaseRmCandidateDraftActionDTO, guard));
         },
         readIdentity,
         ownerGuard: true,

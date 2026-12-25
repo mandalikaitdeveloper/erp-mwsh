@@ -40,8 +40,6 @@ import { useDebounce } from "@/shared/hooks";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { readPurchaseOrderViewMode, writePurchaseOrderViewMode, type PurchaseOrderViewMode } from "./po-view-mode";
 
-type DeleteDraftResult = { deleted_slug: string; matched_version: number };
-
 /**
  * `exceptDetailSlug`: a PO that the server no longer has keeps its cached detail. A refetch of it answers 404, and the
  * detail page would replace the open dialog with its load error.
@@ -535,18 +533,8 @@ export function useFormPurchaseOrder() {
             void invalidate();
         },
     });
-    // `reason` is required for a Recommendation draft (BR17). The Hapus Draf dialog sends through `useActionPoDeleteDraft`
-    // (the outcome layer); this mutation is the plain writer that T20 counts.
-    const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number; reason?: string }>({
-        mutationFn: ({ slug, expected_version, reason }) => poService.deleteDraft(slug, reason === undefined ? { expected_version } : { expected_version, reason }),
-        onSuccess: () => void invalidate(),
-        // A 404 after "Kirim Ulang" means the first request committed: the lists must stop showing the draft.
-        onError: (error, { slug }) => {
-            if (error.status === 404) void invalidatePurchaseAndForecast(queryClient, slug);
-        },
-    });
-
-    return { create, replace, updateFinancials, remove };
+    // Hapus Draf is not here: the dialog sends it through `useActionPoDeleteDraft` (the outcome layer).
+    return { create, replace, updateFinancials };
 }
 
 /**

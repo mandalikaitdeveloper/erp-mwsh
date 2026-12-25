@@ -39,9 +39,10 @@ const adds = () => apiFetchMock.mock.calls.filter(([path]) => String(path).endsW
 const sentOf = (call: number) => (adds()[call]?.[1] as { json: { idempotency_key: string; qty: number; exchange_rate?: number } }).json;
 const lostAnswer = () => Promise.reject(new ApiOutcomeUnknownError("network", new Error("offline")));
 
+type SendOptions = { isCurrent?: (() => boolean) & { beforeSend?: () => boolean } } | undefined;
 const routes = {
     suppliers: (): Promise<unknown> => Promise.resolve({ ...itemFields("rm-a", "RM A", "RM-A"), suppliers: [supplier()] }),
-    add: (): Promise<unknown> => lostAnswer(),
+    add: (_options?: SendOptions): Promise<unknown> => lostAnswer(),
 };
 let client: QueryClient;
 const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
@@ -54,10 +55,10 @@ beforeEach(() => {
     apiFetchMock.mockReset();
     routes.suppliers = () => Promise.resolve({ ...itemFields("rm-a", "RM A", "RM-A"), suppliers: [supplier()] });
     routes.add = () => lostAnswer();
-    apiFetchMock.mockImplementation((path) => {
+    apiFetchMock.mockImplementation((path, options) => {
         const url = String(path);
         if (url === SUPPLIERS_PATH) return routes.suppliers();
-        if (url === ADD_PATH) return routes.add();
+        if (url === ADD_PATH) return routes.add(options as SendOptions);
         if (url === "/master/exchange-rates") return Promise.resolve(rates);
         return Promise.reject(new Error(`unexpected ${url}`));
     });
@@ -170,6 +171,74 @@ describe("'Kirim Ulang' checks the access right before the send (P1-R3-F2, P2-R3
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(adds()).toHaveLength(2));
         expect(sentOf(1)).toEqual(sentOf(0));
+    });
+});
+
+const settle = (ms = 30) => act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); });
+
+describe("the access is read again before the resend that follows a token refresh (P1-R4-F2, P2-R4-F2)", () => {
+    // The transport sends the POST a second time after a 401 and a refresh; it asks `isCurrent.beforeSend` first. The mock below
+    // plays that second send: the access is lost while the token refreshes.
+    test.each([
+        ["the read key", [PERMISSIONS.purchase.localWrite], "Perlu akses baca PO Lokal"],
+        ["the write key", [PERMISSIONS.purchase.localRead], "Perlu akses tulis PO Lokal"],
+    ])("%s is lost during the refresh: the POST never leaves again, and the attempt keeps its key and body", async (_name, left, reason) => {
+        const view = await addAndLose();
+        let sentAgain = 0;
+        routes.add = async (options) => {
+            granted = new Set(left);
+            if (options?.isCurrent?.beforeSend?.() === false) throw new ApiOutcomeUnknownError("identity", new ApiClientError(401, "stale"));
+            sentAgain += 1;
+            return fullDraftPoFixture;
+        };
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(adds()).toHaveLength(2));
+        await settle();
+
+        expect(sentAgain).toBe(0);
+        expect(screen.getByText(NOTICE)).toBeDefined();
+        expect(screen.getAllByText(reason).length).toBeGreaterThan(0);
+
+        // The keys are back: the sheet reads them at the next render, and "Kirim Ulang" sends the first key and body.
+        granted = new Set(KEYS);
+        view.rerender(sheet());
+        routes.add = () => Promise.resolve(fullDraftPoFixture);
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(adds()).toHaveLength(3));
+        expect(sentOf(2)).toEqual(sentOf(0));
+    });
+});
+
+describe("the user cannot close the sheet while a send runs (P1-R4-F4, P2-R4-F3)", () => {
+    test("Escape while the first send runs keeps the sheet open", async () => {
+        const onOpenChange = vi.fn();
+        let finish: (value: unknown) => void = () => undefined;
+        routes.add = () => new Promise((resolve) => { finish = resolve; });
+        render(sheet(true, onOpenChange), { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" }));
+        await waitFor(() => expect(adds()).toHaveLength(1));
+
+        fireEvent.keyDown(screen.getAllByRole("dialog")[0]!, { key: "Escape" });
+        await settle();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+        await act(async () => { finish(fullDraftPoFixture); await new Promise((resolve) => setTimeout(resolve, 30)); });
+    });
+
+    test("a data change closes the sheet during the first send and the answer is lost: the next open starts clean", async () => {
+        let fail: (error: unknown) => void = () => undefined;
+        routes.add = () => new Promise((_resolve, reject) => { fail = reject; });
+        const view = render(sheet(), { wrapper });
+        fireEvent.click(await screen.findByRole("button", { name: "Tambah ke PO Supplier A" }));
+        await waitFor(() => expect(adds()).toHaveLength(1));
+
+        view.rerender(sheet(false));
+        await act(async () => { fail(new ApiOutcomeUnknownError("network", new Error("offline"))); await new Promise((resolve) => setTimeout(resolve, 30)); });
+        view.rerender(sheet(true));
+
+        await screen.findByRole("button", { name: "Tambah ke PO Supplier A" });
+        expect(screen.queryByText(NOTICE)).toBeNull();
+        expect((screen.getByRole("button", { name: "Tambah ke PO Supplier A" }) as HTMLButtonElement).disabled).toBe(false);
     });
 });
 

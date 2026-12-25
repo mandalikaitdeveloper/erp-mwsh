@@ -60,6 +60,7 @@ import {
     usePurchaseOrderDetail,
     usePurchaseOrderTableState,
 } from "@/features/purchase/po/use.po";
+import { useActionPoDeleteDraft } from "@/features/purchase/po/use.po-delete-draft";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
@@ -168,10 +169,11 @@ describe("useFormPurchaseOrder", () => {
         );
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
-        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.remove.mutate({ slug: "po-a", expected_version: 1 });
+        const { result } = renderHook(() => useActionPoDeleteDraft("po-a", () => null), { wrapper: qcWrapper });
+        void result.current.submit({ slug: "po-a", body: { expected_version: 1 } });
         await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(1));
 
+        await waitFor(() => expect(invalidateSpy).toHaveBeenCalled());
         const keys = invalidateSpy.mock.calls
             .map((call) => call[0])
             .filter(Boolean)

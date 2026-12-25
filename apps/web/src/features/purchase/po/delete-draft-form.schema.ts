@@ -9,8 +9,8 @@ export const DeleteDraftFormSchema = RequestPurchaseOrderDeleteSchema.pick({ rea
 /** The form keeps the wire field name; the text is always a string. */
 export type DeleteDraftFormValues = { reason: string };
 
-/** The limit of the reason, read from the shared field: the textarea and the validation have one source (FF02). */
-export const DELETE_REASON_MAX_LENGTH: number = RequestPurchaseOrderDeleteSchema.shape.reason.unwrap().unwrap().maxLength ?? 500;
+/** The limit of the reason, read from the shared field: the textarea and the validation have one source (FF02). Undefined when the contract sets none. */
+export const DELETE_REASON_MAX_LENGTH: number | undefined = RequestPurchaseOrderDeleteSchema.shape.reason.unwrap().unwrap().maxLength ?? undefined;
 
 /**
  * The resolver of the Hapus Draf form (BR17, FF01, FF02). A filled reason is validated by `DeleteDraftFormSchema`. The form
