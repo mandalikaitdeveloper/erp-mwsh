@@ -17,7 +17,7 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { CANDIDATE_RATE_ESTIMATE_NOTE, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
+import { CANDIDATE_RATE_ESTIMATE_NOTE, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, hasVisiblePrice, summarizeCandidateTotals } from "../candidates.totals";
 import { candidateRowKey } from "../candidates.bulk";
 import { RECOMMENDATION_TOTALS_NOTE, candidateRowSourceLabel, candidateUnitName, isLegacyFlowRow, isNonGeneralBucket, sourcedItemIds } from "../candidates.source";
 import { useDraftBulkApprove } from "../use.candidates";
@@ -235,6 +235,8 @@ export function RmCandidatesList({
                                 onRowSelectionChange={onRowSelectionChange}
                                 selectedCount={reportSelection.selectedCount}
                             />
+                            {/* No priced row (every price hidden): there is no estimate to show. */}
+                            {totals.byCurrency.length > 0 && (
                             <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
                                 <div className="space-y-0.5">
                                     <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Estimasi Pembayaran</p>
@@ -273,6 +275,7 @@ export function RmCandidatesList({
                                     )}
                                 </dl>
                             </div>
+                            )}
                             {approverSlot}
                         </div>
                     )}
@@ -298,7 +301,8 @@ export function RmCandidatesList({
                 year={selectedCandidate?.year}
                 createPerm={createPerm}
                 addBlockedReason={workOrderAddBlockedReason(selectedCandidate)}
-                estimate={selectedCandidate ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name, lockedRate: selectedCandidate.locked_rate } : undefined}
+                // A hidden price (null) gives no estimate: the sheet opens without the "Estimasi Harga" block.
+                estimate={selectedCandidate && hasVisiblePrice(selectedCandidate) ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name, lockedRate: selectedCandidate.locked_rate } : undefined}
                 open={selectedCandidate !== null}
                 onOpenChange={(open) => { if (!open) setSelectedWorkOrderId(null); }}
             />

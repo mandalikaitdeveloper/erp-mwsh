@@ -82,6 +82,24 @@ describe("renderCandidatesPrintHtml", () => {
         expect(html).toContain("-"); // MOQ null
     });
 
+    test("a hidden price (null unit_price and currency) prints '-' and stays out of the totals", () => {
+        const hiddenRow: ResponsePurchaseRmCandidateBucketDTO = {
+            ...idrRow, ...itemFields("rm-h", "Hidden Price Item", "RM-H", "KG"), unit_price: null, currency: null, min_buy: 7,
+        };
+        const html = render([hiddenRow]);
+        expect(html).toContain("Hidden Price Item");
+        expect(html).not.toContain("NaN");
+        expect(html).not.toContain("null");
+        expect(html).not.toContain("Rp0");
+        expect(html).not.toContain("Total IDR");
+        const row = html.slice(html.indexOf("Hidden Price Item"));
+        expect(row.match(/<td class="num">-<\/td>/g)).toHaveLength(1); // Harga/Unit cell
+        expect(row).toContain('<td class="num"><strong>-</strong></td>'); // Estimasi cell
+        const mixed = render([idrRow, hiddenRow]);
+        expect(mixed).toContain("Total IDR");
+        expect(mixed).toContain("Rp13.500");
+    });
+
     test("missing rate says so instead of converting", () => {
         const html = render([usdRow]);
         expect(html).toContain("Kurs USD belum tersedia");

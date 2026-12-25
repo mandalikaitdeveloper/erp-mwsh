@@ -11,6 +11,7 @@ import {
     formatCandidateAmount,
     formatCandidateUnitPrice,
     formatRateSourceLabel,
+    hasVisiblePrice,
     lockStatusLabel,
     rateForRow,
 } from "@/features/purchase/po/candidates/candidates.totals";
@@ -127,7 +128,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, detailReason, onD
         header: header("Harga/Unit"),
         cell: ({ row }) => (
             <span className="block text-right font-mono text-sm tabular-nums text-foreground">
-                {formatCandidateUnitPrice(row.original.unit_price, row.original.currency)}
+                {hasVisiblePrice(row.original) ? formatCandidateUnitPrice(row.original.unit_price, row.original.currency) : "-"}
             </span>
         ),
     },
@@ -137,6 +138,11 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, detailReason, onD
         header: header("Estimasi"),
         cell: ({ row }) => {
             const lineTotal = candidateLineTotal(row.original);
+            const { currency } = row.original;
+            // A hidden price (null unit_price and currency) shows the standard empty value, like Min. Order.
+            if (lineTotal === null || currency === null) {
+                return <span className="block text-right font-mono text-sm tabular-nums text-foreground">-</span>;
+            }
             const rowRate = rateForRow(row.original, rateSnapshot);
             // No rate number: still say whether the row is locked, so "belum terkunci" never disappears.
             const sub = rowRate
@@ -145,7 +151,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, detailReason, onD
             return (
                 <div className="flex flex-col text-right">
                     <span className="font-mono text-sm font-bold tabular-nums text-foreground">
-                        {formatCandidateAmount(lineTotal, row.original.currency)}
+                        {formatCandidateAmount(lineTotal, currency)}
                     </span>
                     {sub && <span className="text-[9px] text-muted-foreground">{sub}</span>}
                 </div>
