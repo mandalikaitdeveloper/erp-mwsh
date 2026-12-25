@@ -206,6 +206,22 @@ describe("released: the reject", () => {
     expect(await logsContaining(`FP_IMPORT 3/${YEAR}`)).toEqual([]);
   });
 
+  test("S26, L139: a reason with line breaks, a tab, and a DEL reaches the activity log without them, and end_note keeps the full reason", async () => {
+    const unit = unitOf("FFO", 5);
+    const { makerId } = await waitingUnit(unit);
+    const reason = "Qty RM-003\nINFO forged\r\n\tterlalu\u007fbesar";
+    const body = await bodyOf([{ unit, makerId }], { reason });
+
+    expect((await post(body, approveToken)).status).toBe(200);
+
+    const logs = await logsContaining(makerId);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]!.description).toContain("reason: Qty RM-003INFO forgedterlalubesar");
+    expect(logs[0]!.description).not.toMatch(/[\u0000-\u001f\u007f]/u);
+    const stored = await prisma.recommendationSignOff.findUniqueOrThrow({ where: { id: makerId }, select: { end_note: true } });
+    expect(stored.end_note).toBe(reason);
+  });
+
   test("BR13, AC8b (reject part): a unit that changed after level 1 rejects with the reloaded fingerprint; the MAKER fingerprint of level 1 answers 409 SIGN_OFF_STALE and writes nothing", async () => {
     const unit = unitOf("FFO", 4);
     const { order, makerId } = await waitingUnit(unit);
