@@ -9,7 +9,7 @@ import { formatForecastPeriod } from "../components/period-label";
 import { deriveOpenPoPeriods } from "./open-po-periods";
 import { isMasterRmColumn } from "./master-columns";
 import { planningNeedCells } from "./recommendation-state";
-import { PRIORITY_LABELS } from "./components/priority-labels";
+import { PRIORITY_LABELS, PRIORITY_OPTIONS } from "./components/priority-labels";
 
 const printNumberFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 const formatPrintQuantity = (value: number): string => printNumberFormatter.format(Math.round(value));
@@ -146,7 +146,9 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
     const cells = report.rows.map((row, rowIndex) => columns.map((column): PrintReportCell => {
         const raw = row[column.key];
         const presentation = report.presentation?.[rowIndex];
-        const value = typeof raw === "number" ? `${formatPrintQuantity(raw)}${column.key === "mape" || column.key === "add_ss_ratio" ? "%" : ""}` : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—";
+        // The Print PDF shows the Priority label, like the table; the CSV keeps the enum code (m1-R1-F4).
+        const priorityLabel = column.key === "work_order_priority" ? PRIORITY_OPTIONS.find((option) => option.value === raw)?.label : undefined;
+        const value = priorityLabel ?? (typeof raw === "number" ? `${formatPrintQuantity(raw)}${column.key === "mape" || column.key === "add_ss_ratio" ? "%" : ""}` : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—");
         if (column.key === "name") {
             const model = formatForecastModelLabel(row.model_used);
             if (report.group || model) {
