@@ -371,7 +371,7 @@ Do these before the window. A prerequisite that fails stops the release.
 ### Order of the window
 
 1. Stop the API and the worker. No writer of the sign-off, WO, PO, or allocation tables runs until step 6. In release 1 the
-   item runbook keeps the writers stopped until its §4 step 6.
+   item runbook keeps the writers stopped until its §4 step 7.
 2. Run `bunx prisma migrate deploy` (in release 1: item runbook §4 step 3). It applies D9, then A, then B.
 3. Check `_prisma_migrations`: the three names of prerequisite 1 are in this order, each with `finished_at` set and
    `rolled_back_at` null, and no other row is unfinished.
