@@ -52,7 +52,11 @@ export function buildForecastRmResponse(
     leadTime: number | null,
     moq: number,
     recipeSafetyStockAvg: number,
-    workOrder: { id?: number; version?: number; approved_by?: string | null; approved_at?: Date | null; status: "DRAFT" | "APPROVED"; quantity: Prisma.Decimal } | null = null,
+    workOrder: {
+        id?: number; version?: number; approved_by?: string | null; approved_at?: Date | null; status: "DRAFT" | "APPROVED"; quantity: Prisma.Decimal;
+        /** recommendation-approval BR2, R22: the WO Priority, and the number of its allocation rows (any row counts). */
+        priority?: "PRIORITY" | "NON_PRIORITY"; allocation_count?: number;
+    } | null = null,
     fgForecastActive = false,
     openPoQuantity = 0,
     openPoMonthly: ResponseForecastRmDTO["open_po_monthly"] = [],
@@ -190,6 +194,8 @@ export function buildForecastRmResponse(
         work_order_version: workOrder?.version ?? null,
         work_order_approved_by: workOrder?.approved_by ?? null,
         work_order_approved_at: workOrder?.approved_at ?? null,
+        work_order_priority: workOrder?.priority ?? null,
+        has_allocation: (workOrder?.allocation_count ?? 0) > 0,
         recommendation_correction: correction,
         forecast_buffer: forecastBuffer,
         is_others: item.is_others,

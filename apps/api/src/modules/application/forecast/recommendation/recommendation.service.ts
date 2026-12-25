@@ -1,12 +1,16 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type ItemType } from "@prisma/client";
+import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
-import { ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { userHasPerm } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
-import { assertApprovalReleased } from "../internal/sign-off/recommendation-gate.shared.js";
-import { computeRecommendationStatesSnapshot, unitKeyOf, type RecommendationUnitState } from "../internal/sign-off/recommendation-stage.shared.js";
-import type { SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
+import { WRITER_GATE, assertApprovalReleased, assertLockedWorkOrderUnits } from "../internal/sign-off/recommendation-gate.shared.js";
+import {
+    assertUnitStage, computeRecommendationStatesSnapshot, lockUnits, unitKeyOf, unitsOfWorkOrders, type RecommendationUnitState,
+} from "../internal/sign-off/recommendation-stage.shared.js";
+import { changeRowUnitIdentityOf } from "../internal/sign-off/recommendation-unit-identity.shared.js";
+import { findLegacyUnitKeys, type SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
 import { enumerateUnits, loadUnitReads, naturalKeyOf, type UnitRead } from "./recommendation.read.shared.js";
 import { loadDraftPos, loadHistoryPage } from "./recommendation.history.shared.js";
 import type {
@@ -14,11 +18,13 @@ import type {
     QueryRecommendationHistoryDTO,
     QueryRecommendationUnitDTO,
     QueryRecommendationUnitsDTO,
+    RequestRecommendationWorkOrderPriorityDTO,
     ResponseRecommendationDraftPoListDTO,
     ResponseRecommendationHistoryListDTO,
     ResponseRecommendationUnitDTO,
     ResponseRecommendationUnitsDTO,
     ResponseRecommendationUnitsRowDTO,
+    ResponseRecommendationWorkOrderPriorityDTO,
 } from "./recommendation.schema.js";
 
 /** 503 RECOMMENDATION_NOT_RELEASED until the legacy backfill stores `approval_released_at` (BR20, A20, N9). */
@@ -50,7 +56,7 @@ const readOnly = <T>(run: (tx: Prisma.TransactionClient) => Promise<T>): Promise
         return run(tx);
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 
-const unitOfQuery = (query: QueryRecommendationUnitDTO): SignOffUnit => {
+const unitOfQuery = (query: Pick<QueryRecommendationUnitDTO, "kind" | "key" | "month" | "year">): SignOffUnit => {
     const { kind, key, month, year } = query;
     if (kind === "RM_GROUP") return { scope: "RM_GROUP", group: key as Extract<SignOffUnit, { scope: "RM_GROUP" }>["group"], month, year };
     if (kind === "PRODEV") return { scope: "PRODEV", projectionId: key, month, year };
@@ -190,3 +196,77 @@ export const listUnits = async (query: QueryRecommendationUnitsDTO): Promise<Res
         counts,
     };
 };
+
+const PRIORITY_TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 };
+const STALE_RM_WORK_ORDER = "STALE_RM_WORK_ORDER";
+const workOrderNotFound = () => new NotFoundError("Work Order tidak ditemukan");
+
+type PriorityOrderRow = { id: number; item_id: string; item_type: ItemType; month: number; year: number; version: number; priority: string };
+
+/**
+ * PATCH work-orders/priority: sets the Priority of the WOs of one unit, one or many (BR3, AC3). Lock order of flow.md → Lock
+ * order: the unit locks SHARED (2), the items `FOR SHARE` (5), then the WO rows `FOR UPDATE` in ascending id (7). The checks
+ * that depend on the locked rows come after them: the legacy flow (409 RECOMMENDATION_LEGACY_UNIT), an item in Trash (404, PZ3),
+ * the unit of each WO against the unit of the request (409, AB7), the stage (409 RECOMMENDATION_LOCKED), and the row version
+ * (409 STALE_RM_WORK_ORDER). One refusal rolls back the whole request, so no WO changes. The unit lock set is the requested
+ * unit and the unit of each WO, so a WO of another unit is refused under a lock too.
+ */
+export const setWorkOrderPriority = async (
+    actor: RequestUser,
+    body: RequestRecommendationWorkOrderPriorityDTO,
+): Promise<ResponseRecommendationWorkOrderPriorityDTO> =>
+    prisma.$transaction(async (tx) => {
+        const unit = unitOfQuery(body.unit);
+        const ids = body.rows.map((row) => row.work_order_id).sort((left, right) => left - right);
+        const refs = await tx.rMWorkOrder.findMany({
+            where: { id: { in: ids } },
+            orderBy: { id: "asc" },
+            select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },
+        });
+        // An old `rm_id` WO has no item and never belongs to a unit of this flow.
+        if (refs.length !== ids.length || refs.some((ref) => ref.item_id === null)) throw workOrderNotFound();
+        const readUnits = await unitsOfWorkOrders(tx, refs);
+        await lockUnits(tx, [unit, ...readUnits], "SHARED");
+        if ((await findLegacyUnitKeys(tx, [unit])).has(unitKeyOf(unit))) {
+            throw new ConflictError("Unit ini masih memakai alur lama", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_LEGACY_UNIT);
+        }
+        // PZ3: the items of the WOs `FOR SHARE` before the WO rows. A WO of an item in Trash is not found, so a restore brings it back.
+        const itemIds = [...new Set(refs.flatMap((ref) => (ref.item_id === null ? [] : [ref.item_id])))].sort();
+        const liveItems = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+            SELECT i.id FROM "items" i WHERE i.id IN (${Prisma.join(itemIds)}) AND i.deleted_at IS NULL ORDER BY i.id FOR SHARE OF i`);
+        if (liveItems.length !== itemIds.length) throw workOrderNotFound();
+        const orders = await tx.$queryRaw<PriorityOrderRow[]>(Prisma.sql`
+            SELECT id, item_id, item_type, month, year, version, priority::text AS priority FROM "rm_work_orders"
+            WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`);
+        if (orders.length !== ids.length) throw workOrderNotFound();
+        const current = await assertLockedWorkOrderUnits(tx, refs, readUnits, orders.map((order) => order.id));
+        const unitKey = unitKeyOf(unit);
+        if (current.some((owner) => owner === null || unitKeyOf(owner) !== unitKey)) {
+            throw new ConflictError("Work Order bukan bagian dari unit ini. Muat ulang, lalu coba lagi.", STALE_RM_WORK_ORDER);
+        }
+        await assertUnitStage(tx, [unit], WRITER_GATE);
+        const orderById = new Map(orders.map((order) => [order.id, order]));
+        for (const row of body.rows) {
+            if (orderById.get(row.work_order_id)?.version !== row.expected_version) {
+                throw new ConflictError("Work Order sudah berubah. Muat ulang, lalu coba lagi.", STALE_RM_WORK_ORDER);
+            }
+        }
+        const updated = await tx.rMWorkOrder.updateManyAndReturn({
+            where: { id: { in: ids } },
+            data: { priority: body.priority, version: { increment: 1 }, updated_by: actor.email },
+            select: { id: true, version: true },
+        });
+        if (updated.length !== ids.length) throw new ConflictError("Work Order sudah berubah. Muat ulang, lalu coba lagi.", STALE_RM_WORK_ORDER);
+        await tx.rMWorkOrderChange.createMany({
+            data: orders.map((order) => ({
+                item_id: order.item_id, item_type: order.item_type, month: order.month, year: order.year, work_order_id: order.id,
+                ...changeRowUnitIdentityOf(unit), type: "PRIORITY_UPDATED" as const,
+                before: { priority: order.priority }, after: { priority: body.priority }, created_by: actor.email,
+            })),
+        });
+        const versionById = new Map(updated.map((order) => [order.id, order.version]));
+        return {
+            updated_count: updated.length,
+            rows: body.rows.map((row) => ({ work_order_id: row.work_order_id, version: versionById.get(row.work_order_id) as number })),
+        };
+    }, PRIORITY_TX_OPTIONS);

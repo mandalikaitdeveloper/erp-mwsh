@@ -78,7 +78,12 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period, maxRow
         loadDiscontinueRecipes(db, anchors.map((anchor) => anchor.item_id)),
         db.rMWorkOrder.findMany({
             where: { source: "DISCONTINUE", month: period.month, year: period.year, item_id: { not: null } },
-            select: { id: true, item_id: true, item_type: true, status: true, quantity: true, version: true, item: { select: { sku: true, name: true, type: true, unit: { select: { name: true } } } } },
+            // R22: `_count` joins in the same statement, so the read stays one WO statement whatever its rows (D09).
+            select: {
+                id: true, item_id: true, item_type: true, status: true, quantity: true, version: true, priority: true,
+                _count: { select: { po_allocations: true } },
+                item: { select: { sku: true, name: true, type: true, unit: { select: { name: true } } } },
+            },
             orderBy: { id: "asc" },
             take: maxRows + 1,
         }),
@@ -133,18 +138,25 @@ export const loadMaterialRows = async (db: DiscontinueDb, period: Period, maxRow
             breakdown: entry.breakdown,
             work_order: order ? { id: order.id, status: order.status, quantity: order.quantity.toNumber(), version: order.version } : null,
             note: notes.get(itemId) ?? null,
+            // recommendation-approval BR2, R22: no WO = null Priority and no allocation.
+            work_order_priority: order?.priority ?? null,
+            has_allocation: (order?._count.po_allocations ?? 0) > 0,
         };
     });
 };
 
-type MaterialFilter = Pick<QueryDiscontinueMaterialDTO, "search" | "sortBy"> & { order?: "asc" | "desc" };
+type MaterialFilter = Pick<QueryDiscontinueMaterialDTO, "search" | "sortBy" | "priority"> & { order?: "asc" | "desc" };
 
-/** Search by SKU or name, then a stable sort from the whitelist (D05) with the item id as the tie-break. */
+/**
+ * Search by SKU or name, keep the rows whose WO has the `priority` (a row with no WO matches neither value, AC3), then a stable
+ * sort from the whitelist (D05) with the item id as the tie-break.
+ */
 export const filterAndSortMaterials = (rows: MaterialRow[], filter: MaterialFilter): MaterialRow[] => {
     const search = filter.search?.toLowerCase();
-    const matched = search
+    const searched = search
         ? rows.filter((row) => row.name.toLowerCase().includes(search) || row.sku.toLowerCase().includes(search))
         : rows;
+    const matched = filter.priority ? searched.filter((row) => row.work_order_priority === filter.priority) : searched;
     const direction = filter.order === "desc" ? -1 : 1;
     const primary = (a: MaterialRow, b: MaterialRow): number => {
         switch (filter.sortBy) {
@@ -365,8 +377,8 @@ const REPORT_COLUMNS: Record<ReportColumn, { label: string; cell: (row: Material
     recommendation: { label: "Rekomendasi", cell: (row) => row.recommendation },
     work_order_status: { label: "Status Work Order", cell: (row) => row.work_order?.status ?? null },
     work_order_quantity: { label: "Kuantitas Work Order", cell: (row) => row.work_order?.quantity ?? null },
-    // recommendation-approval BR2: the list read has no Priority value before T29, so the cell stays empty.
-    work_order_priority: { label: "Priority", cell: () => null },
+    // recommendation-approval BR2: the Priority of the WO of the row; the cell stays empty for a row with no WO (P2-R8-F2).
+    work_order_priority: { label: "Priority", cell: (row) => row.work_order_priority ?? null },
     note: { label: "Catatan", cell: (row) => row.note?.text ?? null },
 };
 

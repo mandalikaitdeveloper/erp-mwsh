@@ -8,8 +8,9 @@ import {
     QueryRecommendationHistorySchema,
     QueryRecommendationUnitSchema,
     QueryRecommendationUnitsSchema,
+    RequestRecommendationWorkOrderPrioritySchema,
 } from "./recommendation.schema.js";
-import { draftPosHandler, historyHandler, requireReleased, unitHandler, unitsHandler } from "./recommendation.controller.js";
+import { draftPosHandler, historyHandler, priorityHandler, requireReleased, unitHandler, unitsHandler } from "./recommendation.controller.js";
 
 // Mounted at /recommendation in forecast.route.ts, before /:item_id. Each route runs the key, then the 503 guard (N9), then
 // the validation. `GET unit` accepts any key that can read a unit; the service checks the key of the scope from the `kind`
@@ -45,6 +46,15 @@ recommendationRoute.get(
     requireReleased,
     validate("query", QueryRecommendationUnitsSchema, 400),
     unitsHandler,
+);
+
+// The Priority write of every scope uses `forecast:rm:submit` (api.md → Keys, A2). An act-as session that holds the key may write it (no `forbidActAs`).
+recommendationRoute.patch(
+    "/work-orders/priority",
+    requirePerm(PERMISSIONS.forecastRm.submit),
+    requireReleased,
+    validate("json", RequestRecommendationWorkOrderPrioritySchema, 400),
+    priorityHandler,
 );
 
 export default recommendationRoute;

@@ -1,4 +1,5 @@
 import type { Context, MiddlewareHandler } from "hono";
+import { logActivity } from "../../../../lib/activity-logger.js";
 import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -7,6 +8,7 @@ import type {
     QueryRecommendationHistoryDTO,
     QueryRecommendationUnitDTO,
     QueryRecommendationUnitsDTO,
+    RequestRecommendationWorkOrderPriorityDTO,
 } from "./recommendation.schema.js";
 import * as recommendationService from "./recommendation.service.js";
 
@@ -32,6 +34,15 @@ export const draftPosHandler = async (c: Context) => {
 export const historyHandler = async (c: Context) => {
     const query = getValidated<QueryRecommendationHistoryDTO>(c, "query");
     return sendSuccess(c, await recommendationService.getUnitHistory(c.get("user") as RequestUser, query), 200);
+};
+
+/** PATCH work-orders/priority (BR3, AC32): the activity log row names the actor, the Priority, the count, and the unit. */
+export const priorityHandler = async (c: Context) => {
+    const body = getValidated<RequestRecommendationWorkOrderPriorityDTO>(c, "json");
+    const result = await recommendationService.setWorkOrderPriority(c.get("user") as RequestUser, body);
+    const { kind, key, month, year } = body.unit;
+    await logActivity(c, "UPDATE", `Set Work Order Priority to ${body.priority}: ${result.updated_count} Work Order of unit ${kind} ${key} ${month}/${year}`);
+    return sendSuccess(c, result, 200);
 };
 
 export const unitsHandler = async (c: Context) => {

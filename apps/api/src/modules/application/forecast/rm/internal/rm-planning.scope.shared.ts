@@ -25,6 +25,8 @@ export type ItemPlanningScopeInput = {
     visibility: RmPlanningVisibilityDTO;
     status?: ForecastStatusFilter;
     workOrderReview?: RmWorkOrderReviewDTO;
+    /** recommendation-approval BR2, AC3: keeps the rows whose General WO of the anchor month has this Priority (no WO matches neither). */
+    priority?: "PRIORITY" | "NON_PRIORITY";
     sortBy: "sku" | "need_produce" | undefined;
     sortOrder: "asc" | "desc";
     anchor: { month: number; year: number };
@@ -119,6 +121,14 @@ export const fetchItemPlanningScope = async (
                 default: return true;
             }
         });
+    }
+
+    if (input.priority && items.length > 0) {
+        const withPriority = new Set((await db.rMWorkOrder.findMany({
+            where: { item_id: { in: items.map((item) => item.id) }, ...period, ...GENERAL_WORK_ORDER_WHERE, priority: input.priority },
+            select: { item_id: true },
+        })).flatMap((row) => (row.item_id === null ? [] : [row.item_id])));
+        items = items.filter((item) => withPriority.has(item.id));
     }
 
     const total = items.length;
