@@ -105,6 +105,15 @@ describe("signature boxes (BR23, AC6, AC7, AC30)", () => {
         expect(within(panel).getByText("( Direktur / CSCO )")).toBeTruthy();
     });
 
+    // The wire carries every date as an ISO string: a read that skips the schema parse hands a string to the box (R4-H1).
+    test("a signed unit read from the wire shape (dates as ISO strings) shows its signers without throwing", async () => {
+        unitResponse = JSON.parse(JSON.stringify(newFlowUnit({ stage: "APPROVED", ...withMaker("Rina PPIC"), ...withApprover("Budi Manager") })));
+        renderPanel();
+        const panel = await loaded();
+        expect(within(panel).getByText("Rina PPIC")).toBeTruthy();
+        expect(within(panel).getByText("Budi Manager")).toBeTruthy();
+    });
+
     test("an empty confirmation is marked in the approver box", async () => {
         unitResponse = newFlowUnit({ stage: "CONFIRMED_EMPTY", empty: true, ...withApprover("Budi Manager", true) });
         renderPanel();

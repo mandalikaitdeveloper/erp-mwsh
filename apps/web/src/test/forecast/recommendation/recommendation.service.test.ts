@@ -3,9 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const apiFetch = vi.fn();
 vi.mock("@/lib/api", () => ({ apiFetch: (...args: unknown[]) => apiFetch(...args) }));
 
+import { historyPage } from "./unit-panel.fixtures";
 import * as recommendationService from "@/features/forecast/recommendation/recommendation.service";
 import {
-    APPROVER_ID, confirmEmptyResponse, FINGERPRINT, LIFECYCLE_ID, MAKER_ID, rejectResponse, reviseResponse, submitResponse, UNIT, UNIT_B,
+    APPROVER_ID, confirmEmptyResponse, FINGERPRINT, LIFECYCLE_ID, MAKER_ID, rejectResponse, reviseResponse, submitResponse, UNIT, UNIT_B, unitResponse,
 } from "./fixtures";
 
 const isCurrent = () => true;
@@ -15,9 +16,36 @@ beforeEach(() => {
     apiFetch.mockReset();
 });
 
+/** The body as the wire carries it: every date is an ISO string, never a `Date`. */
+const wire = <T,>(value: T): unknown => JSON.parse(JSON.stringify(value));
+const SIGNER = { sign_off_id: MAKER_ID, signer_name: "Rina PPIC", signer_email: "rina@example.com", signature_url: null, signed_at: "2026-12-23T03:15:00.000Z" };
+
+describe("recommendation reads parse the wire shape (R4-H1)", () => {
+    it("turns the signed_at of the maker and the approver of a unit into a Date", async () => {
+        apiFetch.mockResolvedValueOnce(wire({ ...unitResponse, maker: SIGNER, approver: { ...SIGNER, is_empty_confirmation: false } }));
+        const read = await recommendationService.unit(UNIT);
+        expect(read.maker?.signed_at).toBeInstanceOf(Date);
+        expect(read.approver?.signed_at).toBeInstanceOf(Date);
+        expect(read.maker?.signed_at.toISOString()).toBe("2026-12-23T03:15:00.000Z");
+    });
+
+    it("turns the signed_at of the maker of each Sheet row into a Date", async () => {
+        const row = { ...unitResponse, maker: SIGNER, maker_sign_off_id: MAKER_ID, approver_sign_off_id: null, work_order_count: 2, priority_count: 1, non_priority_count: 1, draft_po_count: 0, ready: true };
+        apiFetch.mockResolvedValueOnce(wire({ units: [row], next_cursor: null, counts: { all: 1, ready: 1, empty: 0, not_ready: 0, done: 0 } }));
+        const read = await recommendationService.units({ months: [{ month: 3, year: 2027 }], filter: "ALL", limit: 50 });
+        expect(read.units[0]?.maker?.signed_at).toBeInstanceOf(Date);
+    });
+
+    it("turns the occurred_at of each history row into a Date", async () => {
+        apiFetch.mockResolvedValueOnce(wire(historyPage([{ event: "SUBMITTED" }])));
+        const read = await recommendationService.history({ ...UNIT, page: 1, take: 20 });
+        expect(read.items[0]?.occurred_at).toBeInstanceOf(Date);
+    });
+});
+
 describe("recommendation reads", () => {
     it("reads the unit with the unit triple as search params", async () => {
-        apiFetch.mockResolvedValueOnce({});
+        apiFetch.mockResolvedValueOnce(unitResponse);
         await recommendationService.unit(UNIT);
         expect(apiFetch.mock.calls).toEqual([["/forecast/recommendation/unit", { searchParams: UNIT }]]);
     });

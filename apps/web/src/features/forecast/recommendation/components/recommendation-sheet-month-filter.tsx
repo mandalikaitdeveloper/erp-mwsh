@@ -4,8 +4,22 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import type { ApproveMonth } from "./recommendation-approve-dialog";
+import { recommendationKeys, type RecommendationUnitsSheetQuery } from "../recommendation.queries";
+import type { QueryKey } from "@tanstack/react-query";
 
 export const monthKey = ({ month, year }: ApproveMonth): string => `${year}-${month}`;
+
+/** The month keys of a cached Sheet read, or an empty list when the key is not a Sheet read. */
+export function readMonthKeys(queryKey: QueryKey): string[] {
+    const query = queryKey[2];
+    if (typeof query !== "object" || query === null || !("months" in query) || !Array.isArray(query.months)) return [];
+    return query.months.flatMap((month: unknown) =>
+        typeof month === "object" && month !== null && "month" in month && "year" in month && typeof month.month === "number" && typeof month.year === "number"
+            ? [monthKey({ month: month.month, year: month.year })]
+            : []);
+}
+/** The text of the key of one Sheet read: two reads are the same when it is the same. */
+export const unitsKeyText = (read: RecommendationUnitsSheetQuery): string => JSON.stringify(recommendationKeys.units(read));
 
 /** The filter "Bulan": up to 12 months, never fewer than one. The selection of rows stays when the months change (ui.md → Screen design decisions). */
 export function MonthFilter({ options, months, onChange }: { options: ApproveMonth[]; months: ApproveMonth[]; onChange: (months: ApproveMonth[]) => void }) {

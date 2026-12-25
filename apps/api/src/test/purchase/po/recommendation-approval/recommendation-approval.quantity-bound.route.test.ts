@@ -45,7 +45,10 @@ describe("R3-F1: the single-unit approve of a unit above the PO line bound", () 
 
         expect(res.status).toBe(422);
         expect(await codeOf(res.clone())).toBe("VALIDATION_ERROR");
-        expect(JSON.stringify(await res.json())).toContain("1.000.000.000");
+        const body = (await res.json()) as { details?: Array<{ path?: unknown; message?: string }> };
+        expect(JSON.stringify(body)).toContain("1.000.000.000");
+        // The issue names the field of the Discontinue save, so a form can show it (BR28, R4-F4).
+        expect(body.details).toEqual(expect.arrayContaining([expect.objectContaining({ path: ["work_order_quantity"] })]));
         expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: big.wo.id } })).status).toBe("DRAFT");
         expect(await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: big.wo.id } })).toBe(0);
         expect(await prisma.recommendationActionRequest.count({ where: { idempotency_scope: { startsWith: "recommendation:approve:" } } })).toBe(0);

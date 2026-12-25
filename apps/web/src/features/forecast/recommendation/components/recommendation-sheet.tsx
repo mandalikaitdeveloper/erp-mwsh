@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { recommendationUnitKey, type RecommendationUnitsFilterDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { recommendationUnitKey, type RecommendationUnitRefDTO, type RecommendationUnitsFilterDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -13,10 +13,10 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { refetchQueryTargetsFresh } from "@/lib/query-refresh";
 import { cn } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
-import { recommendationKeys } from "../recommendation.queries";
-import { useRecommendationCommandSlot, useRecommendationUnits } from "../use.recommendation";
+import { recommendationKeys, type RecommendationUnitsSheetQuery } from "../recommendation.queries";
+import { recommendationCommandUnits, useRecommendationCommandSlot, useRecommendationUnits } from "../use.recommendation";
 import type { ApproveMonth } from "./recommendation-approve-dialog";
-import { MonthFilter, monthKey } from "./recommendation-sheet-month-filter";
+import { MonthFilter, monthKey, readMonthKeys, unitsKeyText } from "./recommendation-sheet-month-filter";
 import { RecommendationSheetDialogs, RecommendationUnitReadKeeper, sheetDialogMonths, type SheetDialog } from "./recommendation-sheet-dialogs";
 import {
     isConfirmableEmpty,
@@ -35,15 +35,6 @@ import { UNCERTAIN_TITLE } from "./recommendation-result";
 
 type BulkId = "approve" | "reject" | "confirmEmpty" | "approveAll";
 
-/** The month keys of a cached Sheet read, or an empty list when the key is not a Sheet read. */
-function readMonthKeys(queryKey: QueryKey): string[] {
-    const query = queryKey[2];
-    if (typeof query !== "object" || query === null || !("months" in query) || !Array.isArray(query.months)) return [];
-    return query.months.flatMap((month: unknown) =>
-        typeof month === "object" && month !== null && "month" in month && "year" in month && typeof month.month === "number" && typeof month.year === "number"
-            ? [monthKey({ month: month.month, year: month.year })]
-            : []);
-}
 const ATTEMPT_TITLES = { sending: "Permintaan sedang dikirim", uncertain: UNCERTAIN_TITLE, failed: "Permintaan ditolak server" } as const;
 
 /** A bulk button that explains itself: disabled by `aria-disabled`, so a click or a pointer on it names the reason (DS-G05). */
@@ -101,10 +92,12 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     const [pointed, setPointed] = useState<BulkId | null>(null);
     const [dialog, setDialog] = useState<SheetDialog | null>(null);
     const lastDialog = useRef<SheetDialog | null>(null);
-    // The months of the units in a confirmed save whose refresh failed: "Coba Lagi" reads these again, not only the filter on screen.
-    // Each save adds its own months when its own refresh fails, and only a fresh read of them removes them (R3-F3).
-    const [staleMonths, setStaleMonths] = useState<ApproveMonth[]>([]);
-    const savedStale = staleMonths.length > 0;
+    // The reads of a confirmed save whose refresh failed, by their query key: "Coba Lagi" reads these again, not only the filter on screen.
+    // Each save adds its own reads when its own refresh fails, and only a fresh read of the same query removes them (R3-F3, R4-F2).
+    const [staleTargets, setStaleTargets] = useState<ReadonlyMap<string, RecommendationUnitsSheetQuery>>(new Map());
+    const savedStale = staleTargets.size > 0;
+    // The reads that a save refreshes, noted when the server confirmed it: its result is judged against these reads (R4-F2).
+    const targetsOfSave = useRef(new WeakMap<readonly RecommendationUnitRefDTO[], RecommendationUnitsSheetQuery[]>());
 
     const query = { months, filter };
     const units = useRecommendationUnits(open ? query : null);
@@ -246,26 +239,38 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     };
 
     const reload = () => void units.refetch();
-    // The reads that "Periksa Data" and the refresh of a save target (F1-R1-F3, FE-R2-F4, R3-F2): the list on screen, and one read for
-    // each month of the units in the request (not of the dialog before the user left some out) that the list on screen does not hold.
-    // A kept read (RecommendationUnitReadKeeper) stays in the cache, so the check never passes on the month on screen alone. Cached
-    // reads that hold such a month join them.
+    // The reads that "Periksa Data" and the refresh of a save target (F1-R1-F3, FE-R2-F4, R3-F2, R4-F1): the list on screen, and one read
+    // for each month of the units in the request (not of the dialog before the user left some out) that the list on screen does not hold.
+    // A kept read (RecommendationUnitReadKeeper) stays in the cache, so the check never passes on the month on screen alone. A cached
+    // read joins them only when it holds such a month and no month outside the request: its failure says nothing about the save.
     const screenMonths = new Set(months.map(monthKey));
-    const readKeysFor = (units: ReadonlyArray<ApproveMonth>): QueryKey[] => {
+    const readQueriesFor = (units: ReadonlyArray<ApproveMonth>): RecommendationUnitsSheetQuery[] => {
+        const payloadMonths = new Set(units.map(monthKey));
         // Only a month that the list on screen does not hold needs its own read: the list on screen covers the others.
         const wanted = new Map(units.map(({ month, year }) => [monthKey({ month, year }), { month, year }] as const).filter(([key]) => !screenMonths.has(key)));
-        const keys: QueryKey[] = [recommendationKeys.units(query)];
-        for (const month of wanted.values()) keys.push(recommendationKeys.units({ months: [month], filter: "ALL" }));
-        if (wanted.size === 0) return keys;
+        const queries: RecommendationUnitsSheetQuery[] = [query];
+        for (const month of wanted.values()) queries.push({ months: [month], filter: "ALL" });
+        if (wanted.size === 0) return queries;
+        const known = new Set(queries.map(unitsKeyText));
         for (const { queryKey } of queryClient.getQueryCache().findAll({ queryKey: [...recommendationKeys.all, "units"] })) {
-            const holdsMonth = readMonthKeys(queryKey).some((key) => wanted.has(key));
-            if (holdsMonth && !keys.some((known) => JSON.stringify(known) === JSON.stringify(queryKey))) keys.push(queryKey);
+            const held = readMonthKeys(queryKey);
+            const cached = queryKey[2] as RecommendationUnitsSheetQuery;
+            if (held.some((key) => wanted.has(key)) && held.every((key) => payloadMonths.has(key)) && !known.has(unitsKeyText(cached))) {
+                known.add(unitsKeyText(cached));
+                queries.push(cached);
+            }
         }
-        return keys;
+        return queries;
     };
-    // The reads that stay alive while a dialog or a failed refresh may need them: the months of the dialog and the stale months.
-    const keptMonths = new Map<string, ApproveMonth>();
-    for (const month of [...sheetDialogMonths(dialog), ...staleMonths]) if (!screenMonths.has(monthKey(month))) keptMonths.set(monthKey(month), month);
+    const readKeysFor = (units: ReadonlyArray<ApproveMonth>): QueryKey[] => readQueriesFor(units).map((read) => recommendationKeys.units(read));
+    // The reads that stay alive while a dialog, a held request, or a failed refresh may need them: the months of the dialog, the months
+    // of the stored payload (also for "Setujui Semua yang Siap", whose units the dialog does not hold), and the failed reads (R4-F3).
+    const screenKey = unitsKeyText(query);
+    const keptReads = new Map<string, RecommendationUnitsSheetQuery>();
+    const keep = (read: RecommendationUnitsSheetQuery) => { if (unitsKeyText(read) !== screenKey) keptReads.set(unitsKeyText(read), read); };
+    const heldMonths = slot.attempt ? recommendationCommandUnits(slot.attempt.payload) : [];
+    for (const { month, year } of [...sheetDialogMonths(dialog), ...heldMonths]) if (!screenMonths.has(monthKey({ month, year }))) keep({ months: [{ month, year }], filter: "ALL" });
+    for (const target of staleTargets.values()) keep(target);
     const base = {
         slot,
         onClose: () => setDialog(null),
@@ -273,18 +278,32 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
         refreshQueryKeys: readKeysFor,
         // The save is confirmed: the selection of this moment is processed and leaves at once. A unit that the user ticks while the
         // refresh runs stays, because the result of the refresh only sets the stale notice (F1-R1-F4).
-        onCommitted: () => setSelected(new Map()),
-        onRefreshResult: (fresh: boolean, committed: ReadonlyArray<ApproveMonth>) => {
-            const own = new Map(committed.map(({ month, year }) => [monthKey({ month, year }), { month, year }] as const));
-            const others = (previous: ApproveMonth[]) => previous.filter((month) => !own.has(monthKey(month)));
-            setStaleMonths((previous) => (fresh ? others(previous) : [...others(previous), ...own.values()]));
+        onCommitted: (committed: ReadonlyArray<RecommendationUnitRefDTO>) => {
+            targetsOfSave.current.set(committed, readQueriesFor(committed));
+            setSelected(new Map());
+        },
+        onRefreshResult: (fresh: boolean, committed: ReadonlyArray<RecommendationUnitRefDTO>) => {
+            const targets = targetsOfSave.current.get(committed) ?? readQueriesFor(committed);
+            setStaleTargets((previous) => {
+                const next = new Map(previous);
+                for (const target of targets) {
+                    if (fresh) next.delete(unitsKeyText(target));
+                    else next.set(unitsKeyText(target), target);
+                }
+                return next;
+            });
         },
         savedStale,
-        // The failed targets are read again together: the list on screen and the months of the saved requests that failed.
+        // The failed reads are read again together; only a fresh answer ends their notice.
         onRetryRefresh: () => {
-            const retried = staleMonths;
-            void refetchQueryTargetsFresh(queryClient, readKeysFor(retried)).then((fresh) => {
-                if (fresh) setStaleMonths((previous) => previous.filter((month) => !retried.some((done) => monthKey(done) === monthKey(month))));
+            const retried = [...staleTargets];
+            void refetchQueryTargetsFresh(queryClient, retried.map(([, target]) => recommendationKeys.units(target))).then((fresh) => {
+                if (!fresh) return;
+                setStaleTargets((previous) => {
+                    const next = new Map(previous);
+                    for (const [key] of retried) next.delete(key);
+                    return next;
+                });
             });
         },
     };
@@ -371,7 +390,7 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
                     </SheetFooter>
                 </SheetContent>
             </Sheet>
-            {[...keptMonths.values()].map((month) => <RecommendationUnitReadKeeper key={monthKey(month)} month={month} />)}
+            {[...keptReads].map(([key, read]) => <RecommendationUnitReadKeeper key={key} query={read} />)}
             <RecommendationSheetDialogs dialog={dialog} base={base} sheetMonths={months} />
         </>
     );

@@ -30,12 +30,13 @@ vi.mock("@/features/auth/use.permissions", () => {
 
 import { ApiClientError } from "@/lib/api";
 import { PriorityCell, PriorityMenu, ReasonMenuItem, priorityGate } from "@/features/forecast/rm/components/priority-controls";
+import { legacyUnit, newFlowUnit } from "../../recommendation/unit-panel.fixtures";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
 
 const UNIT = { kind: "RM_GROUP", key: "FFO", month: 1, year: 2027 } as const;
 
-const unitRead = (overrides: Record<string, unknown> = {}): ResponseRecommendationUnitDTO =>
-    ({ unit: UNIT, flow: "RECOMMENDATION", stage: "DRAFT", legacy_finished: null, blockers: [], ...overrides }) as unknown as ResponseRecommendationUnitDTO;
+// A whole unit read: the service parses the answer with its response schema, so a partial body is refused (R4-H1).
+const unitRead = (overrides: Record<string, unknown> = {}): ResponseRecommendationUnitDTO => newFlowUnit(overrides, UNIT);
 
 let unitResponse: ResponseRecommendationUnitDTO;
 
@@ -77,7 +78,7 @@ describe("priorityGate (BR3, AC4): UX only, the server is the authority", () => 
     });
 
     test("a legacy unit and an unloaded unit are locked with their own reason", () => {
-        expect(priorityGate(unitRead({ flow: "LEGACY", stage: "DRAFT" }))).toEqual({ allowed: false, reason: "Unit memakai alur lama" });
+        expect(priorityGate(legacyUnit(false))).toEqual({ allowed: false, reason: "Unit memakai alur lama" });
         expect(priorityGate(undefined)).toEqual({ allowed: false, reason: "Status rekomendasi belum termuat" });
     });
 });
