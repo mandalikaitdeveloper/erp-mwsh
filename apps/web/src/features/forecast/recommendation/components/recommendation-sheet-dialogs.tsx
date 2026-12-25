@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { RecommendationUnitsFilterDTO, ResponseRecommendationUnitsRowDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { recommendationUnitKey, type RecommendationUnitsFilterDTO, type ResponseRecommendationUnitsRowDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useRecommendationUnits } from "../use.recommendation";
@@ -24,12 +24,25 @@ export type SheetDialog =
 
 const byMonth = (a: ApproveMonth, b: ApproveMonth): number => a.year - b.year || a.month - b.month;
 
+/**
+ * The months of the units that the dialog holds (F1-R1-F3). "Periksa Data" and the refresh of a save follow these units, not the
+ * filter that the Sheet shows now: the ticked units stay selected when the filter moves. "Setujui Semua" has its own reads and
+ * returns no month.
+ */
+export function sheetDialogMonths(dialog: SheetDialog | null): ApproveMonth[] {
+    if (dialog === null || dialog.kind === "approve-all") return [];
+    const refs = dialog.kind === "approve-selection"
+        ? [...dialog.ready.map((row) => row.unit), ...dialog.empty.map((row) => row.unit), ...dialog.notReady.flatMap((row) => row.month ?? [])]
+        : dialog.units.map((row) => row.unit);
+    return refs.map(({ month, year }) => ({ month, year }));
+}
+
 interface AllPages {
     rows: ResponseRecommendationUnitsRowDTO[];
     /** Pages are still coming: the batch must not be built from a part of the list, or from a cached list that is being read again. */
     loading: boolean;
     isError: boolean;
-    refetch: () => void;
+    refetch: () => Promise<void>;
 }
 
 /**
@@ -45,7 +58,7 @@ function useAllPages(months: ApproveMonth[], filter: RecommendationUnitsFilterDT
         if (hasNextPage && !isFetching && !isError) void fetchNextPage();
     }, [hasNextPage, isFetching, isError, fetchNextPage, pages]);
     const rows = useMemo(() => result.data?.pages.flatMap((page) => page.units) ?? [], [result.data]);
-    return { rows, loading: !isError && (result.isPending || isFetching || hasNextPage), isError, refetch: () => void result.refetch() };
+    return { rows, loading: !isError && (result.isPending || isFetching || hasNextPage), isError, refetch: () => result.refetch().then(() => undefined) };
 }
 
 /** Setujui Semua yang Siap: the ready units and the empty units come from the server list of the chosen months (AC43, AC43c). */
@@ -54,9 +67,39 @@ function ApproveAllDialog({ base, sheetMonths }: { base: RecommendationDialogBas
     const ready = useAllPages(months, "READY");
     const empty = useAllPages(months, "EMPTY");
     const readyRows = useMemo(() => sheetApproveRows(ready.rows).ready, [ready.rows]);
-    const emptyRows = useMemo(() => sheetApproveRows(empty.rows).empty, [empty.rows]);
+    const readEmptyRows = useMemo(() => sheetApproveRows(empty.rows).empty, [empty.rows]);
 
-    const readFailed = ready.isError || empty.isError;
+    // The two lists are two reads at two moments. A unit that PPIC filled and submitted between them is in both lists, and the shared
+    // schema refuses a batch with one unit twice. Both lists are read again; the batch comes only from a consistent pair (F1-R1-F2, BR8).
+    const conflict = useMemo(() => {
+        const readyKeys = new Set(readyRows.map((row) => recommendationUnitKey(row.unit)));
+        return readEmptyRows.map((row) => recommendationUnitKey(row.unit)).filter((key) => readyKeys.has(key)).sort().join(",");
+    }, [readyRows, readEmptyRows]);
+    const settled = !ready.loading && !empty.loading && !ready.isError && !empty.isError;
+    const rereadStarted = useRef("");
+    const [rereadFinished, setRereadFinished] = useState("");
+    // One re-read per conflict. A conflict that the re-read does not clear holds the error with "Coba Lagi" and no empty unit.
+    const conflictStuck = conflict !== "" && settled && rereadFinished === conflict;
+    useEffect(() => {
+        if (conflict === "") {
+            rereadStarted.current = "";
+            setRereadFinished((previous) => (previous === "" ? previous : ""));
+            return;
+        }
+        if (!settled || rereadStarted.current === conflict) return;
+        rereadStarted.current = conflict;
+        void Promise.all([ready.refetch(), empty.refetch()]).then(() => setRereadFinished(conflict));
+        // `ready` and `empty` change on every read; the conflict and the settled flag alone decide when the re-read starts.
+    }, [conflict, settled]);
+    const emptyRows = useMemo(() => (conflictStuck ? [] : readEmptyRows), [conflictStuck, readEmptyRows]);
+    const retryRead = () => {
+        rereadStarted.current = "";
+        setRereadFinished("");
+        void ready.refetch();
+        void empty.refetch();
+    };
+
+    const readFailed = ready.isError || empty.isError || conflictStuck;
     // The dialog that was shown once stays until the user closes it, also after the slot let go of a replay: Hasil and the causes of
     // the skipped units must show. A failed re-read appears inside it and holds a new send (R2-R2-F1, S1-R3-F1). Only the first
     // read can replace it by the error dialog.
@@ -73,7 +116,7 @@ function ApproveAllDialog({ base, sheetMonths }: { base: RecommendationDialogBas
                     </DialogHeader>
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={base.onClose}>Tutup</Button>
-                        <Button type="button" onClick={() => { ready.refetch(); empty.refetch(); }}>Coba Lagi</Button>
+                        <Button type="button" onClick={retryRead}>Coba Lagi</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -91,9 +134,9 @@ function ApproveAllDialog({ base, sheetMonths }: { base: RecommendationDialogBas
             monthOptions={sheetMonths}
             initialMonths={months}
             keepOpenOnItemRows
-            readFailed={readFailed ? { onRetry: () => { ready.refetch(); empty.refetch(); } } : undefined}
+            readFailed={readFailed ? { onRetry: retryRead } : undefined}
             onMonthsChange={(next) => setMonths(next.slice().sort(byMonth))}
-            loading={ready.loading || empty.loading}
+            loading={ready.loading || empty.loading || (conflict !== "" && !conflictStuck)}
         />
     );
 }

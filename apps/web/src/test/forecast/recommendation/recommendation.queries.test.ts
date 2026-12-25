@@ -139,7 +139,7 @@ describe("Sheet append mode", () => {
         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const options = recommendationQueries.units(SHEET);
 
-        const data = await client.fetchInfiniteQuery({ ...options, pages: 2 });
+        const data = await client.infiniteQuery({ ...options, pages: 2 });
 
         expect(data.pageParams).toEqual([null, "cursor-2"]);
         expect(RECOMMENDATION_UNITS_PAGE_SIZE).toBe(50);

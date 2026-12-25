@@ -1083,3 +1083,33 @@ describe("cancel dialog on the PO detail (T17, AC34, DS-M07)", () => {
         expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
     });
 });
+
+describe("cancelled PO summary keeps the Recommendation source (F1-R1-F1, BR22, AC15c)", () => {
+    beforeEach(() => heldPermissions.clear());
+    const cancelledFromRecommendation = (lines: ResponsePurchaseOrderDTO["recommendation_lines"]): ResponsePurchaseOrderDTO => ({
+        ...po, status: "CANCELLED", cancelled_at: new Date("2026-08-12T00:00:00.000Z"), recommendation_lines: lines,
+    });
+
+    test("a fully cancelled PO shows the source unit and the Priority of each Recommendation line, read-only", () => {
+        render(<PurchaseOrderDetail po={cancelledFromRecommendation({
+            "item-1": { priority: "PRIORITY", source_units: [{ label: "FFO Januari 2027", work_order_ids: [7] }, { label: "Lokal Februari 2027", work_order_ids: [9] }] },
+        })} />, { wrapper });
+        expect(screen.getByText("Cancelled At")).toBeDefined();
+        const card = screen.getByRole("region", { name: "Sumber Rekomendasi" });
+        expect(within(card).getByText("RM-A")).toBeDefined();
+        expect(within(card).getByText("FFO Januari 2027")).toBeDefined();
+        expect(within(card).getByText("Lokal Februari 2027")).toBeDefined();
+        expect(within(within(card).getByText("RM-A").closest("tr")!).getByText("Priority")).toBeDefined();
+        expect(within(card).queryAllByRole("button")).toHaveLength(0);
+    });
+
+    test("a cancelled PO without recommendation_lines shows no source card", () => {
+        render(<PurchaseOrderDetail po={cancelledFromRecommendation(undefined)} />, { wrapper });
+        expect(screen.queryByRole("region", { name: "Sumber Rekomendasi" })).toBeNull();
+    });
+
+    test("an empty recommendation_lines map shows no source card", () => {
+        render(<PurchaseOrderDetail po={cancelledFromRecommendation({})} />, { wrapper });
+        expect(screen.queryByRole("region", { name: "Sumber Rekomendasi" })).toBeNull();
+    });
+});

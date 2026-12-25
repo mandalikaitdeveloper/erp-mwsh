@@ -159,6 +159,7 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
         units: entries.map(({ unit }) => ({ unit, lifecycle_id: lifecycleByUnit.get(recommendationUnitKey(unit)) ?? null })),
         refreshQueryKeys: props.refreshQueryKeys,
         onRefreshResult: props.onRefreshResult,
+        onCommitted: props.onCommitted,
     };
     const outcome = useActionRecommendationApprove(commandOptions);
 

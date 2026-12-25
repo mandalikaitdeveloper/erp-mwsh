@@ -30,6 +30,7 @@ import { BLOCKER_ACTION_TEXT, BLOCKER_OWNER_LABELS, groupPosBySlug, lineQuantity
 import { RecommendationApproveDialog } from "./recommendation-approve-dialog";
 import { RecommendationCommandDialog, settleRecommendationResult, type RecommendationFailureView } from "./recommendation-command-dialog";
 import { OwnSignaturePreview } from "@/components/signature/own-signature-preview";
+import { purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
 import type { RecommendationPanelDialogContext } from "./recommendation-unit-panel";
 
 /** One unit of a dialog, as the last read showed it (the fingerprint and lifecycle id of that read, L461). */
@@ -53,6 +54,8 @@ export interface RecommendationDialogBase {
     /** The reads that stay mounted after the dialog closes. Their failed refresh shows the saved-but-stale notice. */
     refreshQueryKeys?: readonly QueryKey[];
     onRefreshResult?: (fresh: boolean) => void;
+    /** A confirmed save: the host clears the selection of this moment, before the refresh runs (F1-R1-F4). */
+    onCommitted?: () => void;
     savedStale?: boolean;
     onRetryRefresh?: () => void;
 }
@@ -87,6 +90,7 @@ const commandOptions = (props: RecommendationDialogBase, units: readonly Recomme
     units: units.map(({ unit, lifecycle_id }) => ({ unit, lifecycle_id })),
     refreshQueryKeys: props.refreshQueryKeys,
     onRefreshResult: props.onRefreshResult,
+    onCommitted: props.onCommitted,
 });
 
 const staleProps = (props: RecommendationDialogBase) => ({ savedStale: props.savedStale, onRetryRefresh: props.onRetryRefresh });
@@ -273,10 +277,10 @@ const failureOfOpenPo = (error: ApiClientError): RecommendationFailureView | nul
                         <li key={po.po_slug} className="flex flex-col gap-0.5 rounded-md border border-border p-2">
                             <span className="font-medium text-foreground">{poHeadline(po)}</span>
                             {lines.length === 1
-                                ? <span className="text-muted-foreground">Status {po.status}, {lineQuantityText(po)}</span>
+                                ? <span className="text-muted-foreground">Status {purchaseOrderStatusLabel(po.status)}, {lineQuantityText(po)}</span>
                                 : (
                                     <>
-                                        <span className="text-muted-foreground">Status {po.status}</span>
+                                        <span className="text-muted-foreground">Status {purchaseOrderStatusLabel(po.status)}</span>
                                         {lines.map((line, index) => <span key={index} className="text-muted-foreground">{lineQuantityText(line)}</span>)}
                                     </>
                                 )}
