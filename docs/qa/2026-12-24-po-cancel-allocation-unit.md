@@ -3,7 +3,7 @@
 Date: 2026-12-25 · Branch: `bugfix/po-cancel-allocation-unit` · Plan: [2026-12-24-po-cancel-allocation-unit](../plans/2026-12-24-po-cancel-allocation-unit.md)
 Modules: [purchase/po-cancel-allocation-unit](../modules/purchase/po-cancel-allocation-unit/README.md)
 Head commit: `e6fd6bdde3` (the last commit that changes `apps/` or `packages/` is `4c44cec99b`; later commits hold docs only) · Base: `72f15a9da9` (`staging`) · Team mode: team · QA holder: Mikael (session of QA, claude-sonnet-5-5)
-Result: PASS — every BB and WB row passes; WB26 passes with the browser run of the old tab (Q4 closed) (API, component, and golden evidence; the browser run is pending the user yes; the old-tab part of AB10 is not proven, see Q4) · Sign-off: pending (T30 self-review and T31 hand-off follow this report)
+Result: PASS — every BB and WB row passes; WB26 passes with the browser run of the old tab (Q4 closed) (API, component, golden, and browser evidence; BB23 and BB39 have no browser run, see Environment) · Sign-off: pending (T30 self-review and T31 hand-off follow this report)
 
 Scope: black box AC1–AC36 (BB1–BB36), the permission, state, and negative cases (BB37–BB46); white box BR1–BR16, abuse cases AB1–AB10, and the contract rows (WB1–WB29).
 This version follows the QA final review r1 ([record](../reviews/2026-12-24-po-cancel-allocation-unit-qa-final-r1.md)): the fixes are in `3125bef839`; "QA final review r1" below maps each finding to its change.
@@ -147,7 +147,7 @@ Rows from the BR rows, the abuse cases, and the changed functions. Code location
 | WB28 | H06 | `deleted-draft.service.ts:19-25`, `po.service.ts:364-370`, `packages/shared/src/purchase/po/po.schema.ts:657` | The public audit snapshot never holds `cancelled_line_qty`; the map `cancel_capacity` is optional, and an old parser drops it | `api:po.deleted-draft-cancel-unit.test.ts` → "the stored snapshot of a draft delete holds cancelled_line_qty, the raw GET of the audit holds it at no depth" `:78-95`; `shared:po.schema.test.ts` → "an old parser (the schema without the new key) parses a new detail and drops the map (H06)" `:1584-1592`; "still refuses a room key on the strict item object" `:1551-1554` | PASS | |
 | WB29 | D11 | `migration.sql:20-46` (audit table without FK) | The audit row stays after the allocation is deleted | `api:po.cancel-repair-audit.test.ts` → "Given a DRAFT PO whose allocation has an audit row, When the draft is deleted, Then the allocation is gone and the audit row stays unchanged" `:64-81`; "Given the audit table, Then it holds no foreign key to the allocation (D11)" `:83-87` | PASS | |
 
-Counts of this part: WB1–WB29 = 29 PASS, 0 FAIL (WB1–WB16 = BR1–BR16; WB17–WB26 = AB1–AB10; WB27–WB29 = D09, H06, D11). WB26 is PARTIAL: PASS for its API part and its parse part; its old-tab message and no-PATCH claim is not proven (Q4, QA2-F2).
+Counts of this part: WB1–WB29 = 29 PASS, 0 FAIL (WB1–WB16 = BR1–BR16; WB17–WB26 = AB1–AB10; WB27–WB29 = D09, H06, D11). WB26 passes: the API part and the parse by tests, the old-tab part in the browser run (Q4 closed).
 
 ## QA final review r1 (T30)
 
