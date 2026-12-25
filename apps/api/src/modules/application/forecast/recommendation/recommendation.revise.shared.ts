@@ -66,7 +66,7 @@ export const loadBlockingPos = async (tx: Prisma.TransactionClient, lines: reado
         WHERE po.id = ANY(${[...new Set(openLines.map((row) => row.po_id))]}::text[]) AND po.status <> 'CANCELLED'`);
     const headerById = new Map(headers.map((header) => [header.id, header]));
     // D2, R2-F1: the SKU and the unit of each open line come from the line snapshots, like the PO detail; the master values
-    // answer only when a snapshot is empty. A legacy line without an item or a unit gets null.
+    // answer only when a snapshot is empty. A field is null only when its snapshot is empty and the master value is missing.
     const lineFacts = await tx.$queryRaw<LineFactRow[]>(Prisma.sql`
         SELECT poi.id, COALESCE(NULLIF(poi.rm_code_snapshot, ''), item.sku) AS item_sku, COALESCE(NULLIF(poi.rm_uom_snapshot, ''), unit.name) AS unit_name
         FROM "purchase_order_items" poi
