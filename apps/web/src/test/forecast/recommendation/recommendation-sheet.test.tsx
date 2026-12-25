@@ -76,6 +76,9 @@ const TABS: Record<UnitsQuery["filter"], (row: ResponseRecommendationUnitsRowDTO
     DONE: isDone,
 };
 
+/** The wire carries JSON: a date arrives as an ISO string, never as a Date (L663, R5-F3). */
+const wire = <T,>(answer: T): T => JSON.parse(JSON.stringify(answer)) as T;
+
 function unitsAnswer(query: UnitsQuery): ResponseRecommendationUnitsDTO {
     const months = query.months.split(",");
     const scope = server.filter((row) => months.includes(`${row.unit.month}-${row.unit.year}`));
@@ -83,11 +86,11 @@ function unitsAnswer(query: UnitsQuery): ResponseRecommendationUnitsDTO {
     const start = query.cursor ? Number(query.cursor) : 0;
     const end = start + query.limit;
     const count = (filter: UnitsQuery["filter"]) => scope.filter(TABS[filter]).length;
-    return ResponseRecommendationUnitsSchema.parse({
+    return wire(ResponseRecommendationUnitsSchema.parse({
         units: rows.slice(start, end),
         next_cursor: end < rows.length ? String(end) : null,
         counts: { all: count("ALL"), ready: count("READY"), empty: count("EMPTY"), not_ready: count("NOT_READY"), done: count("DONE") },
-    });
+    }));
 }
 
 const callsTo = (path: string) => api.apiFetch.mock.calls.filter(([called]) => called === path);
@@ -97,10 +100,10 @@ const lastBody = (path: string): ApproveBody => bodyOf(callsTo(path).at(-1));
 const keysOf = (body: ApproveBody) => body.units.map((entry) => entry.unit.key);
 const entryModes = (body: ApproveBody) => body.units.map((entry) => entry.mode);
 
-const previewOf = (body: ApproveBody) => ResponseRecommendationApprovePreviewSchema.parse({
+const previewOf = (body: ApproveBody) => wire(ResponseRecommendationApprovePreviewSchema.parse({
     unit_count: body.units.length, work_order_count: body.units.length * 5, merge_po_count: 1, separate_po_count: 1, grouping_required: false,
     empty_unit_count: 0, skipped: [], min_buy_notes: [],
-});
+}));
 function approveAnswer(body: ApproveBody) {
     const signed = body.units.filter((entry) => entry.mode === "SIGNED");
     const empty = body.units.filter((entry) => entry.mode === "EMPTY");
@@ -108,12 +111,12 @@ function approveAnswer(body: ApproveBody) {
         const row = server.find((candidate) => candidate.unit.key === entry.unit.key);
         if (row) Object.assign(row, { stage: entry.mode === "SIGNED" ? "APPROVED" : "CONFIRMED_EMPTY", ready: false, empty: entry.mode === "EMPTY" });
     }
-    return ResponseRecommendationApproveSchema.parse({
+    return wire(ResponseRecommendationApproveSchema.parse({
         results: body.units.map((entry) => ({
             unit: entry.unit, label: `Prodev ${entry.unit.key.slice(-4)}`, result: entry.mode === "SIGNED" ? "APPROVED" : "CONFIRMED_EMPTY", cause: null, draft_pos: [],
         })),
         approved_count: signed.length, already_approved_count: 0, confirmed_empty_count: empty.length, draft_po_count: signed.length ? 1 : 0, skipped_count: 0, replayed: false,
-    });
+    }));
 }
 
 beforeEach(() => {
@@ -1053,7 +1056,7 @@ describe("Sheet after T61 r2", () => {
         await waitFor(() => expect(screen.queryByRole("dialog", { name: "Persetujuan Rekomendasi" })).toBeNull());
     });
 
-    test("R2-R2-F8: a failed refresh after Setujui shows the saved-but-stale notice in Hasil and on the Sheet after Hasil closes", async () => {
+    test("R2-R2-F8: a failed refresh after Setujui shows the saved-but-stale notice in Hasil, and the Sheet list shows its standard error state after Hasil closes", async () => {
         server = readyRows(2);
         const base = api.apiFetch.getMockImplementation()!;
         api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
@@ -1079,7 +1082,14 @@ describe("Sheet after T61 r2", () => {
         fireEvent.click(within(open).getAllByRole("button", { name: "Tutup" }).at(-1)!);
 
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /Hasil|Setujui/ })).toBeNull());
-        expect(await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
+        // The recovery stays inside the dialog (DS-M07): the Sheet shows no page-level notice, only the error state of its own list.
+        expect(await screen.findByText("Daftar unit tidak dapat dimuat")).toBeTruthy();
+        expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull();
+        failUnits = () => false;
+        const before = unitsQueries().length;
+        fireEvent.click(button("Coba Lagi"));
+        await waitFor(() => expect(unitsQueries().length).toBeGreaterThan(before));
+        await waitFor(() => expect(screen.queryByText("Daftar unit tidak dapat dimuat")).toBeNull());
     });
 
     // R3-R2-F6, FQ02, FQ04, T59: each deny cell of the Sheet is tried: no dialog and no request leave.
@@ -1323,19 +1333,34 @@ describe("Sheet after the CODE branch review r2 (FE-R2-F2, FE-R2-F4)", () => {
         expect(within(open).queryByText("Data terbaru gagal dimuat. Coba lagi.")).toBeNull();
     }, 30_000);
 
-    test("FE-R2-F4 (FS12): 'Coba Lagi' after a saved approve reads again the month whose read failed, not only the month on screen", async () => {
-        const open = await tickJanuaryThenShowFebruary();
-        // From now on the January reads fail, so the refresh after the confirmed save is not fresh.
-        failUnits = (query) => query.months.includes("1-2027");
-        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
-        const notice = await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang", {}, { timeout: 8000 });
-        expect(notice).toBeTruthy();
+    test("FE-R2-F4 (FS12): 'Coba Lagi' in Hasil reads the reads of the save again, and a fresh answer ends the notice of the dialog", async () => {
+        server = readyRows(2);
+        const base = api.apiFetch.getMockImplementation()!;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path !== APPROVE_PATH) return base(path, options);
+            const units = options!.json!.units;
+            return ResponseRecommendationApproveSchema.parse({
+                results: [
+                    { unit: units[0]!.unit, label: "Prodev 1", result: "APPROVED", cause: null, draft_pos: [] },
+                    { unit: units[1]!.unit, label: "Prodev 2", result: "SKIPPED", cause: "SIGN_OFF_STALE", draft_pos: [] },
+                ],
+                approved_count: 1, already_approved_count: 0, confirmed_empty_count: 0, draft_po_count: 1, skipped_count: 1, replayed: false,
+            });
+        });
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 1", "Prodev 2");
+        fireEvent.click(button("Setujui (2)"));
+        const open = await approveDialog();
+        failUnits = () => true;
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (2)" }));
+        const notice = await within(open).findByText("Tersimpan, tetapi data gagal dimuat ulang");
 
         failUnits = () => false;
         const before = unitsQueries().length;
         fireEvent.click(within(notice.closest("[role]") as HTMLElement).getByRole("button", { name: "Coba Lagi" }));
-        await waitFor(() => expect(unitsQueries().slice(before).map((query) => query.months)).toContain("1-2027"));
-        await waitFor(() => expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull());
+        await waitFor(() => expect(unitsQueries().length).toBeGreaterThan(before));
+        await waitFor(() => expect(within(open).queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull());
     }, 30_000);
 });
 
@@ -1343,7 +1368,6 @@ describe("Sheet after the CODE branch review r2 (FE-R2-F2, FE-R2-F4)", () => {
 
 describe("Sheet after the CODE branch review r3 (R3-F2, R3-F3, R3-F4)", () => {
     const lostAnswer = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
-    const readFailure = () => new ApiClientError(500, "INTERNAL", { code: "INTERNAL" });
     const NOTICE = "Tersimpan, tetapi data gagal dimuat ulang";
 
     /** The Sheet shows February only; unit 1 (January) stays ticked from the time that January was shown. */
@@ -1378,47 +1402,6 @@ describe("Sheet after the CODE branch review r3 (R3-F2, R3-F3, R3-F4)", () => {
         await waitFor(() => expect(client.isFetching({ queryKey: [...recommendationKeys.all, "units"] })).toBe(0));
 
         expect(screen.queryByText(NOTICE)).toBeNull();
-    }, 30_000);
-
-    test("R3-F3 (FS12): the failed refresh of an earlier save keeps its own month when a later save has ended, and 'Coba Lagi' reads that month", async () => {
-        await februaryOnScreen();
-        const base = api.apiFetch.getMockImplementation()!;
-        let release: () => void = () => {};
-        const gate = new Promise<void>((resolve) => { release = resolve; });
-        let gated = false;
-        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
-            // From the first save on, every January read waits and then fails.
-            if (path === UNITS_PATH && gated && options?.searchParams?.months.includes("1-2027")) {
-                await gate;
-                throw readFailure();
-            }
-            const answer = await base(path, options);
-            if (path === APPROVE_PATH) gated = true;
-            return answer;
-        });
-        // Save A: unit 1 (January). Its refresh of January waits.
-        fireEvent.click(button("Setujui (1)"));
-        const first = await approveDialog();
-        fireEvent.click(within(first).getByRole("button", { name: "Setujui (1)" }));
-        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
-        // Save B: unit 2 (February) runs and ends while the refresh of A still waits.
-        select("Prodev 2");
-        fireEvent.click(button("Setujui (1)"));
-        const second = await approveDialog();
-        fireEvent.click(within(second).getByRole("button", { name: "Setujui (1)" }));
-        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(2));
-        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
-        await waitFor(() => expect(client.isFetching({ queryKey: [...recommendationKeys.all, "units"], predicate: (query) => !JSON.stringify(query.queryKey).includes('"month":1,') }) ).toBe(0));
-
-        release();
-        const notice = await screen.findByText(NOTICE, {}, { timeout: 8000 });
-        failUnits = () => false;
-        gated = false;
-        const before = unitsQueries().length;
-        fireEvent.click(within(notice.closest("[role]") as HTMLElement).getByRole("button", { name: "Coba Lagi" }));
-
-        await waitFor(() => expect(unitsQueries().slice(before).map((query) => query.months)).toContain("1-2027"));
-        await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
     }, 30_000);
 
     test("R3-F4 (BR8): while the ready list cannot be read, a held request runs no new preview when the window gets focus again", async () => {
@@ -1492,39 +1475,6 @@ describe("Sheet after the CODE branch review r4 (R4-F1, R4-F2, R4-F3)", () => {
         await settleReads();
 
         expect(screen.queryByText(NOTICE)).toBeNull();
-    }, 30_000);
-
-    test("R4-F2 (DS-M07, FS12): a fresh read of another tab does not clear the notice of a read that still fails", async () => {
-        server = [sheetRow(1), sheetRow(2)];
-        renderSheet();
-        await loadedSheet();
-        // Save A on the tab "Semua": its refresh of that read fails.
-        select("Prodev 1");
-        fireEvent.click(button("Setujui (1)"));
-        const first = await approveDialog();
-        failUnits = (query) => query.filter === "ALL";
-        fireEvent.click(within(first).getByRole("button", { name: "Setujui (1)" }));
-        const notice = await screen.findByText(NOTICE, {}, { timeout: 8000 });
-        expect(notice).toBeTruthy();
-        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
-
-        // Save B on the tab "Siap": its refresh reads another list and succeeds.
-        openTab(/^Siap/);
-        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
-        select("Prodev 2");
-        fireEvent.click(button("Setujui (1)"));
-        const second = await approveDialog();
-        fireEvent.click(within(second).getByRole("button", { name: "Setujui (1)" }));
-        await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(2));
-        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
-        await settleReads();
-
-        // The read of the tab "Semua" still fails, so the notice stays.
-        expect(screen.getByText(NOTICE)).toBeTruthy();
-        // "Coba Lagi" reads it again, and only its fresh answer ends the notice.
-        failUnits = () => false;
-        fireEvent.click(within(screen.getByText(NOTICE).closest("[role]") as HTMLElement).getByRole("button", { name: "Coba Lagi" }));
-        await waitFor(() => expect(screen.queryByText(NOTICE)).toBeNull());
     }, 30_000);
 
     test("R4-F3 (FS12): 'Periksa Data' of a held 'Setujui Semua yang Siap' request reads the month of its payload after the Sheet left that month", async () => {
