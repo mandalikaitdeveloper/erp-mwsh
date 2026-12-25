@@ -121,14 +121,6 @@ export type GroupMoveFence = {
     units: readonly SignOffUnit[];
 };
 
-export type GroupMoveLockOptions = {
-    /**
-     * True when the write can change the preferred supplier of an item (the item save with a `suppliers` field): it takes
-     * the shared SUPPLIER_CATEGORY domain lock first, as lock 1 of the order. The supplier writers take it exclusive.
-     */
-    supplierCategory?: boolean;
-};
-
 const unitsOfMoves = (moves: readonly PlannedMove[]): SignOffUnit[] =>
     unique(moves.flatMap((move) => move.months.flatMap((period): SignOffUnit[] => [
         { scope: "RM_GROUP", group: move.from, ...period },
@@ -138,14 +130,13 @@ const unitsOfMoves = (moves: readonly PlannedMove[]): SignOffUnit[] =>
 /**
  * Steps 1 and 2 (flow.md → Planning group move). Reads, without a lock, the group of each item and its months, then takes
  * the EXCLUSIVE locks of every origin and destination unit in one statement. A write whose group does not change takes no
- * unit lock (PV1). Call it before any supplier or item row lock.
+ * unit lock (PV1). Call it before any supplier or item row lock. A caller whose prediction reads a candidate supplier takes the
+ * shared SUPPLIER_CATEGORY lock (lock 1) BEFORE it predicts, never here: the prediction is an argument of this call (B1-R1-F1).
  */
 export const lockGroupMoveUnits = async (
     tx: Prisma.TransactionClient,
     destinations: ReadonlyMap<string, RmPlanningGroupDTO>,
-    options: GroupMoveLockOptions = {},
 ): Promise<GroupMoveFence> => {
-    if (options.supplierCategory) await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
     const before = await readItemGroupStates(tx, [...destinations.keys()]);
     const moves = movesOf(destinations, before);
     const units = unitsOfMoves(moves);
