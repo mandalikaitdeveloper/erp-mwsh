@@ -268,7 +268,9 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                     </div>
                 )}
                 {!uncertain && isStale && <PoConflictNotice reloading={isReloading} onReload={() => void reloadAndAdopt()} />}
-                {!uncertain && !isStale && conflictReloaded && <PoConflictReloadedNotice />}
+                {!uncertain && !isStale && conflictReloaded && (
+                    <PoConflictReloadedNotice noOpenQuantity={(view.items ?? []).every((line) => toCents(line.open_qty) === 0)} />
+                )}
                 {/* The conflict and the uncertain notices are the dialog's own recovery messages; without one, the read failure shows here. */}
                 {readFailure && !uncertain && !isStale && (
                     <Alert variant="destructive">

@@ -1,3 +1,4 @@
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 
 type PoConflictNoticeProps = {
@@ -7,16 +8,28 @@ type PoConflictNoticeProps = {
     failed?: boolean;
 };
 
+type PoConflictReloadedNoticeProps = {
+    /** Every line of the reloaded PO has Open 0: there is no quantity left to enter again (R3-F1). */
+    noOpenQuantity?: boolean;
+};
+
 /**
  * After a conflict, a reload that worked has already replaced the form with the newest PO. This notice tells the user that
- * the form was reset, so a typed value is never lost without a message (live QA LQ-F1). Same Alert channel as `PoConflictNotice`.
+ * the form was reset, so a typed value is never lost without a message (live QA LQ-F1). It is a section status, so it uses
+ * the `Alert` component with its warning variant (DS-M01).
  */
-export function PoConflictReloadedNotice() {
+export function PoConflictReloadedNotice({ noOpenQuantity = false }: PoConflictReloadedNoticeProps) {
     return (
-        <div role="alert" className="flex flex-col gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
-            <p className="font-semibold">PO sudah berubah. Data terbaru sudah dimuat.</p>
-            <p>Formulir direset ke data terbaru. Isi ulang qty pembatalan, lalu simpan lagi.</p>
-        </div>
+        <Alert variant="warning">
+            <AlertTitle>PO sudah berubah. Data terbaru sudah dimuat.</AlertTitle>
+            <AlertDescription>
+                <p>
+                    {noOpenQuantity
+                        ? "PO ini tidak punya qty open lagi. Tutup dialog ini."
+                        : "Formulir direset ke data terbaru. Isi ulang qty pembatalan, lalu simpan lagi."}
+                </p>
+            </AlertDescription>
+        </Alert>
     );
 }
 

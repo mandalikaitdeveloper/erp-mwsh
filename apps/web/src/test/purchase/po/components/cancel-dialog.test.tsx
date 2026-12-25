@@ -474,6 +474,31 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
             expect(await screen.findByText(RELOADED)).toBeDefined();
         };
 
+        test("R3-F1: the normal case tells the user to enter the quantity again, inside the warning Alert", async () => {
+            await conflictAfterTyping();
+            const notice = screen.getByText(RELOADED).closest('[data-slot="alert"]');
+            expect(notice).not.toBeNull();
+            expect(notice!.className).toContain("bg-warning/10");
+            expect(within(notice as HTMLElement).getByText(/Isi ulang qty pembatalan, lalu simpan lagi\./)).toBeDefined();
+        });
+
+        test("R3-F1: when every line of the reloaded PO has Open 0, the message says no open quantity is left and asks to close the dialog", async () => {
+            cancelMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
+            detailMock.mockResolvedValue(detailOf({
+                version: 4,
+                status: "CANCELLED",
+                items: [line({ qty: 2, open: 0, cancelled: 2, allocations: [{ work_order_id: 41, allocated_qty: 100, cancelled_qty: 100, active_qty: 0 }] })],
+                capacity: { "poi-a": { room_qty: 0, allocations: { "41": 0 } } },
+            }));
+            renderDialog(ac8());
+            reason();
+            type("Manual", "1");
+            save();
+            const notice = (await screen.findByText(RELOADED)).closest('[data-slot="alert"]') as HTMLElement;
+            expect(within(notice).getByText("PO ini tidak punya qty open lagi. Tutup dialog ini.")).toBeDefined();
+            expect(screen.queryByText(/Isi ulang qty pembatalan/)).toBeNull();
+        });
+
         test("the message stays after the reload, and the inputs show the new defaults", async () => {
             await conflictAfterTyping();
             expect(detailMock).toHaveBeenCalledTimes(1);
