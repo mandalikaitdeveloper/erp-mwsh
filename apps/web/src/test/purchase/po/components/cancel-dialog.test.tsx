@@ -290,6 +290,8 @@ describe("cancel room (T17, BR13, DC6)", () => {
         reason();
         type("Batal alokasi WO 41", "1.01");
         expect(screen.getByText("Qty alokasi melebihi sisa WO #41 (1 ROLL)")).toBeDefined();
+        // QA1-F3 (BB43): the invalid bucket leaves the close checkbox empty.
+        expect(screen.getByRole("checkbox", { name: "Batalkan sisa" }).getAttribute("aria-checked")).toBe("false");
         await saveAndSettle();
         expect(cancelMock).not.toHaveBeenCalled();
         type("Batal alokasi WO 41", "1");
@@ -474,6 +476,50 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         expect(within(sentLine()).getByText("WO #41 (12/2026) · dibatalkan 100 PCS · sisa 0 ROLL")).toBeDefined();
         expect(within(sentLine()).getByText("Open 1 ROLL")).toBeDefined();
         expect(within(sentLine()).getByLabelText("Manual")).toBeDefined();
+    });
+
+    // QA1-F1 (AC23): two sent lines with different quantities; each line shows its own saved quantities after the reload.
+    test("AC23: Periksa Data shows the saved quantities of each of two sent lines, one of them with Open 0", async () => {
+        const before = detailOf({
+            items: [
+                line({ slug: "poi-a", sku: "SHR-10", qty: 3, open: 3, allocations: [{ work_order_id: 41, allocated_qty: 300, cancelled_qty: 0, active_qty: 300 }] }),
+                line({ slug: "poi-b", sku: "SHR-20", qty: 2, open: 2 }),
+            ],
+            capacity: { "poi-a": { room_qty: 3, allocations: { "41": 3 } }, "poi-b": { room_qty: 2, allocations: {} } },
+        });
+        const reloaded = detailOf({
+            version: 4,
+            items: [
+                line({ slug: "poi-a", sku: "SHR-10", qty: 3, open: 2, cancelled: 1, allocations: [{ work_order_id: 41, allocated_qty: 300, cancelled_qty: 100, active_qty: 200 }] }),
+                line({ slug: "poi-b", sku: "SHR-20", qty: 2, open: 0, cancelled: 2 }),
+            ],
+            capacity: { "poi-a": { room_qty: 2, allocations: { "41": 2 } }, "poi-b": { room_qty: 0, allocations: {} } },
+        });
+        cancelMock.mockRejectedValueOnce(lost());
+        detailMock.mockResolvedValue(reloaded);
+        renderDialog(before);
+        reason();
+        type("Batal alokasi WO 41", "1");
+        type("Manual", "2", 1);
+        save();
+        await screen.findByText("Status penyimpanan belum pasti");
+        expect(sentBodies()).toEqual([{
+            expected_version: 3, reason: "Kurangi",
+            cancellations: [lineRow("poi-a", 1, [{ work_order_id: 41, cancel_qty: 1 }], 0), lineRow("poi-b", 2, [], 0)],
+        }]);
+        fireEvent.click(screen.getByRole("button", { name: "Periksa Data" }));
+        const lineA = () => screen.getByText("SHR-10 · Sachet Shrink 10").closest("[data-cancel-line]") as HTMLElement;
+        const lineB = () => screen.getByText("SHR-20 · Sachet Shrink 10").closest("[data-cancel-line]") as HTMLElement;
+        expect(await within(lineA()).findByText("Dibatalkan 1 ROLL")).toBeDefined();
+        expect(within(lineA()).getByText("Open 2 ROLL")).toBeDefined();
+        expect(within(lineA()).getByText("WO #41 (12/2026) · dibatalkan 100 PCS · sisa 2 ROLL")).toBeDefined();
+        expect(await within(lineB()).findByText("Dibatalkan 2 ROLL")).toBeDefined();
+        // A line with Open 0 shows the saved summary only: no Open text, no checkbox, no input.
+        expect(within(lineB()).queryByText(/^Open /)).toBeNull();
+        expect(within(lineB()).queryByRole("checkbox")).toBeNull();
+        expect(within(lineB()).queryByLabelText("Manual")).toBeNull();
+        expect(within(lineB()).queryByText("Dibatalkan 1 ROLL")).toBeNull();
+        expect(within(lineA()).queryByText("Dibatalkan 2 ROLL")).toBeNull();
     });
 
     // F1-R2-F2 (AC23, BR4, AC7 (2)): every allocation of the sent line shows its result, also a quantity rounded to 0.

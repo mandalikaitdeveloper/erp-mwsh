@@ -18086,7 +18086,7 @@
                       "value": "application/json"
                     }
                   ],
-                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Sisa item pcdlg-line-11masih tertahan Incoming yang belum diterima atau barang diterima yang belum dihitung QC. Selesaikan atau batalkan Incoming yang belum diterima, atau tunggu hitung QC.\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"path\": [\n        \"cancellations\",\n        0,\n        \"cancel_qty\"\n      ],\n      \"message\": \"Sisa item pcdlg-line-11 masih tertahan Incoming yang belum diterima atau barang diterima yang belum dihitung QC. Selesaikan atau batalkan Incoming yang belum diterima, atau tunggu hitung QC.\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Sisa item pcdlg-line-11 masih tertahan Incoming yang belum diterima atau barang diterima yang belum dihitung QC. Selesaikan atau batalkan Incoming yang belum diterima, atau tunggu hitung QC.\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"path\": [\n        \"cancellations\",\n        0,\n        \"cancel_qty\"\n      ],\n      \"message\": \"Sisa item pcdlg-line-11 masih tertahan Incoming yang belum diterima atau barang diterima yang belum dihitung QC. Selesaikan atau batalkan Incoming yang belum diterima, atau tunggu hitung QC.\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
                 }
               ]
             },

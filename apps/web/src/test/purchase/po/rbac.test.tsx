@@ -224,10 +224,13 @@ describe("Purchase PO detail — action visibility by permission", () => {
         expect(await screen.findByRole("menuitem", { name: "Batalkan Sisa" })).toBeDefined();
     });
 
-    test("order without amend does not show Ubah PO", () => {
+    // QA1-F2 (BB39): with the order key alone, the menu item shows (the amend key is not needed).
+    test("order without amend does not show Ubah PO, but shows Batalkan Sisa", async () => {
         heldPermissions.add(PERMISSIONS.purchase.localOrder);
         render(<PurchaseOrderDetail po={orderedPo} />, { wrapper });
         expect(screen.queryByRole("button", { name: "Ubah PO" })).toBeNull();
+        fireEvent.keyDown(screen.getByRole("button", { name: /aksi lainnya/i }), { key: "Enter" });
+        expect(await screen.findByRole("menuitem", { name: "Batalkan Sisa" })).toBeDefined();
     });
 
     // "Batalkan Sisa" is a menu item inside "Aksi lainnya", never a button. The menu opens here, and the

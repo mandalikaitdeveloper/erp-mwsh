@@ -398,7 +398,10 @@ describe("PO cancel dialog, the quantity of a resend after Periksa Data (R2-F1, 
     test("a GET that answers the same version resets the inputs, and the dialog shows the quantity that Kirim Ulang sends", async () => {
         const first = fixture.cases.C2!.steps.find((step) => step.id === "a")!;
         const sentLine = first.body[0]!;
-        const sentQuantity = formatQuantityWithUnit(sentLine.cancel_qty, sentLine.cancel_unit);
+        // QA1-F6: the dialog names the PO line unit (ROLL), never the contract marker `cancel_unit` ("LINE").
+        expect(sentLine.cancel_unit).toBe("LINE");
+        const sentQuantity = formatQuantityWithUnit(sentLine.cancel_qty, parsePo(first.before).items![0]!.unit.name);
+        expect(sentQuantity).toBe("2 ROLL");
         // The first send never reached the server: the GET after it answers the same version.
         server.patches.push(() => { throw new ApiOutcomeUnknownError("network", new TypeError("offline")); });
         server.patches.push(() => { server.detail = first.detail_after; return first.response; });

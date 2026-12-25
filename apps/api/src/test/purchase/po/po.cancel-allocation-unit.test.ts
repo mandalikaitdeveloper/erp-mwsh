@@ -337,6 +337,27 @@ describe("BR11, BR15: the check order before any write", () => {
         expect(await storedState(po.id)).toEqual(before);
     });
 
+    // QA1-F4 (BR11, WB11): the first step of the order is the PO; an unknown slug answers 404 and nothing is written.
+    test("BR11 (PO): an unknown PO slug answers 404 Purchase Order tidak ditemukan", async () => {
+        const res = await patch(`${PREFIX.toLowerCase()}no-such-po`, bodyOf(1, [cancellation("any-line", 1, [], 1)]));
+
+        expect(res.status).toBe(404);
+        expect(((await res.json()) as { message: string }).message).toBe("Purchase Order tidak ditemukan");
+    });
+
+    // QA1-F4 (BR11, WB11): the last step of the order; a CANCELLED PO with the current version answers 422, not 409.
+    test("BR11 (status): a CANCELLED PO with the current expected_version answers 422 and changes nothing", async () => {
+        const po = await seedPo([{ ordered: 2, manual: 1, ratio: [1, 1], allocations: [{ allocated: 1 }] }]);
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
+        const before = await storedState(po.id);
+
+        const res = await patch(po.slug, bodyOf(po.version, [cancellation(po.items[0]!.slug, 1, [], 1)]));
+
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { message: string }).message).toBe("Purchase Order tidak dapat dibatalkan pada status ini");
+        expect(await storedState(po.id)).toEqual(before);
+    });
+
     test("AC30: the IMPORT order holder cancels 1 on an old IMPORT PO with an RM line: 404 and no write", async () => {
         const old = await seedOldImportPo();
         const before = await storedState(old.id);
