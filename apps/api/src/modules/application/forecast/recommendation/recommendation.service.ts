@@ -1,30 +1,37 @@
 import { Prisma, type ItemType } from "@prisma/client";
 import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { SIGN_OFF_ERROR_CODE } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../lib/errors.js";
 import { userHasPerm } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { actionRequestKey, runRecommendationAction, type RecommendationActionOutcome } from "../internal/sign-off/recommendation-action-request.shared.js";
 import { WRITER_GATE, assertApprovalReleased, assertLockedWorkOrderUnits } from "../internal/sign-off/recommendation-gate.shared.js";
 import {
-    assertUnitStage, computeRecommendationStatesSnapshot, lockUnits, unitKeyOf, unitsOfWorkOrders, type RecommendationUnitState,
+    assertUnitStage, computeRecommendationStates, computeRecommendationStatesSnapshot, lockUnits, unitKeyOf, unitsOfWorkOrders, type RecommendationUnitState,
 } from "../internal/sign-off/recommendation-stage.shared.js";
 import { changeRowUnitIdentityOf } from "../internal/sign-off/recommendation-unit-identity.shared.js";
+import { findActiveSignature, resolveAccountName } from "../internal/sign-off/sign-off.shared.js";
 import { findLegacyUnitKeys, type SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
 import { enumerateUnits, loadUnitReads, naturalKeyOf, type UnitRead } from "./recommendation.read.shared.js";
 import { loadDraftPos, loadHistoryPage } from "./recommendation.history.shared.js";
-import type {
-    QueryRecommendationDraftPosDTO,
-    QueryRecommendationHistoryDTO,
-    QueryRecommendationUnitDTO,
-    QueryRecommendationUnitsDTO,
-    RequestRecommendationWorkOrderPriorityDTO,
-    ResponseRecommendationDraftPoListDTO,
-    ResponseRecommendationHistoryListDTO,
-    ResponseRecommendationUnitDTO,
-    ResponseRecommendationUnitsDTO,
-    ResponseRecommendationUnitsRowDTO,
-    ResponseRecommendationWorkOrderPriorityDTO,
+import { lockAndCheckSuppliers } from "./recommendation.submit.shared.js";
+import {
+    ResponseRecommendationSubmitSchema,
+    type QueryRecommendationDraftPosDTO,
+    type QueryRecommendationHistoryDTO,
+    type QueryRecommendationUnitDTO,
+    type QueryRecommendationUnitsDTO,
+    type RequestRecommendationSubmitDTO,
+    type RequestRecommendationWorkOrderPriorityDTO,
+    type ResponseRecommendationSubmitDTO,
+    type ResponseRecommendationDraftPoListDTO,
+    type ResponseRecommendationHistoryListDTO,
+    type ResponseRecommendationUnitDTO,
+    type ResponseRecommendationUnitsDTO,
+    type ResponseRecommendationUnitsRowDTO,
+    type ResponseRecommendationWorkOrderPriorityDTO,
 } from "./recommendation.schema.js";
 
 /** 503 RECOMMENDATION_NOT_RELEASED until the legacy backfill stores `approval_released_at` (BR20, A20, N9). */
@@ -270,3 +277,74 @@ export const setWorkOrderPriority = async (
             rows: body.rows.map((row) => ({ work_order_id: row.work_order_id, version: versionById.get(row.work_order_id) as number })),
         };
     }, PRIORITY_TX_OPTIONS);
+
+const StoredSubmitSchema = ResponseRecommendationSubmitSchema.omit({ replayed: true });
+type StoredSubmit = Omit<ResponseRecommendationSubmitDTO, "replayed">;
+
+/**
+ * POST submit: PPIC signs level 1 of one unit (BR5, BR6, BR12, A23). `runRecommendationAction` runs the check order of
+ * flow.md → Replay and idempotency: the key lookup (checks 1 and 2), the locks SUPPLIER_CATEGORY shared and the unit EXCLUSIVE
+ * (check 3), the key lookup again (check 4), and the recovery of a stale empty confirmation. Then, under the locks and in one
+ * order: the flow (409 RECOMMENDATION_LEGACY_UNIT), the stage (check 5), the id (check 6), the content (check 7: the empty
+ * unit, the fingerprint, and the supplier rule with the supplier, item, and WO row locks), and the MAKER row. The first
+ * result is stored with the key in the same transaction.
+ */
+export const submitUnit = async (actor: RequestUser, body: RequestRecommendationSubmitDTO): Promise<RecommendationActionOutcome<StoredSubmit>> => {
+    const unit = unitOfQuery(body.unit);
+    const seenLifecycleId = body.lifecycle_id?.toLowerCase() ?? null;
+    const request = actionRequestKey({
+        action: "submit",
+        actorId: actor.id,
+        idempotencyKey: body.idempotency_key,
+        canonicalRequest: { unit: unitRef(unit), fingerprint: body.fingerprint, lifecycle_id: seenLifecycleId },
+    });
+    return runRecommendationAction<StoredSubmit>(prisma, {
+        request,
+        lock: { units: [unit], supplierCategory: true, actorEmail: actor.email },
+        parse: (stored) => StoredSubmitSchema.parse(stored),
+        run: async (tx) => {
+            if (unit.scope === "PRODEV") {
+                const projection = await tx.prodevProjection.findUnique({ where: { id: unit.projectionId }, select: { id: true } });
+                if (!projection) throw new NotFoundError("Projection tidak ditemukan");
+            }
+            const state = (await computeRecommendationStates(tx, [unit])).get(unitKeyOf(unit)) as RecommendationUnitState;
+            if (state.flow === "LEGACY") {
+                throw new ConflictError("Unit ini masih memakai alur lama", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_LEGACY_UNIT);
+            }
+            if (state.approvalStage !== "DRAFT" && state.approvalStage !== "REVISION_REQUIRED") {
+                throw new ConflictError(
+                    "Unit ini tidak bisa diajukan pada tahap sekarang", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_WRONG_STAGE, { current_stage: state.approvalStage },
+                );
+            }
+            if (seenLifecycleId !== state.lifecycleId) {
+                throw new ConflictError("Rekomendasi berubah. Muat ulang, lalu coba lagi.", SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE);
+            }
+            if (!state.hasPositiveWorkOrder) {
+                throw new ValidationError("Unit kosong tidak perlu diajukan", undefined, 422, RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_EMPTY);
+            }
+            if (body.fingerprint !== state.fingerprint) {
+                throw new ConflictError("Isi rekomendasi berubah. Muat ulang, lalu coba lagi.", SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE);
+            }
+            await lockAndCheckSuppliers(tx, state.workOrderIds);
+            const signature = await findActiveSignature(tx, actor.id);
+            const signerName = await resolveAccountName(tx, actor.id, actor.email);
+            const maker = await tx.recommendationSignOff.create({
+                data: {
+                    scope: unit.scope,
+                    month: unit.month,
+                    year: unit.year,
+                    planning_group: unit.scope === "RM_GROUP" ? unit.group : null,
+                    prodev_projection_id: unit.scope === "PRODEV" ? unit.projectionId : null,
+                    role: "MAKER",
+                    fingerprint: state.fingerprint,
+                    signer_account_id: actor.id,
+                    signer_email: actor.email,
+                    signer_name: signerName,
+                    user_signature_id: signature?.id ?? null,
+                },
+                select: { id: true },
+            });
+            return { unit: unitRef(unit), stage: "WAITING_APPROVAL", maker_sign_off_id: maker.id };
+        },
+    });
+};

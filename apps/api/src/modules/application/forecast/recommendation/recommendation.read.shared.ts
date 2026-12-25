@@ -24,7 +24,7 @@ const CHUNK = 1000;
 const MONTHS = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"] as const;
 const GROUP_LABEL = { FFO: "FFO", FP_IMPORT: "FP Import", FP_LOCAL: "FP Local", TESTER: "Kertas Tester" } as const;
 
-const chunked = <T>(list: readonly T[]): T[][] => {
+export const chunked = <T>(list: readonly T[]): T[][] => {
     const chunks: T[][] = [];
     for (let start = 0; start < list.length; start += CHUNK) chunks.push(list.slice(start, start + CHUNK));
     return chunks;

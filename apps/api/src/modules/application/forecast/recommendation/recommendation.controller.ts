@@ -8,6 +8,7 @@ import type {
     QueryRecommendationHistoryDTO,
     QueryRecommendationUnitDTO,
     QueryRecommendationUnitsDTO,
+    RequestRecommendationSubmitDTO,
     RequestRecommendationWorkOrderPriorityDTO,
 } from "./recommendation.schema.js";
 import * as recommendationService from "./recommendation.service.js";
@@ -43,6 +44,20 @@ export const priorityHandler = async (c: Context) => {
     const { kind, key, month, year } = body.unit;
     await logActivity(c, "UPDATE", `Set Work Order Priority to ${body.priority}: ${result.updated_count} Work Order of unit ${kind} ${key} ${month}/${year}`);
     return sendSuccess(c, result, 200);
+};
+
+/**
+ * POST submit (BR6, BR25, AC32): the first success answers 201 and writes one activity log row with the actor, the unit, and the
+ * sign-off id. A replay of the same key answers 200 with the stored first result and writes no log row (N10).
+ */
+export const submitHandler = async (c: Context) => {
+    const body = getValidated<RequestRecommendationSubmitDTO>(c, "json");
+    const { result, replayed } = await recommendationService.submitUnit(c.get("user") as RequestUser, body);
+    if (!replayed) {
+        const { kind, key, month, year } = body.unit;
+        await logActivity(c, "CREATE", `Submit Recommendation unit ${kind} ${key} ${month}/${year}: sign-off ${result.maker_sign_off_id}`);
+    }
+    return sendSuccess(c, { ...result, replayed }, replayed ? 200 : 201);
 };
 
 export const unitsHandler = async (c: Context) => {

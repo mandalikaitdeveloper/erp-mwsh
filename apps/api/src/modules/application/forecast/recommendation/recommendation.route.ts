@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { validate } from "../../../../lib/validator.js";
+import { forbidActAs } from "../../../../middleware/act-as.js";
 import { requireAnyPerm, requirePerm } from "../../../../middleware/permission.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -8,9 +9,10 @@ import {
     QueryRecommendationHistorySchema,
     QueryRecommendationUnitSchema,
     QueryRecommendationUnitsSchema,
+    RequestRecommendationSubmitSchema,
     RequestRecommendationWorkOrderPrioritySchema,
 } from "./recommendation.schema.js";
-import { draftPosHandler, historyHandler, priorityHandler, requireReleased, unitHandler, unitsHandler } from "./recommendation.controller.js";
+import { draftPosHandler, historyHandler, priorityHandler, requireReleased, submitHandler, unitHandler, unitsHandler } from "./recommendation.controller.js";
 
 // Mounted at /recommendation in forecast.route.ts, before /:item_id. Each route runs the key, then the 503 guard (N9), then
 // the validation. `GET unit` accepts any key that can read a unit; the service checks the key of the scope from the `kind`
@@ -55,6 +57,16 @@ recommendationRoute.patch(
     requireReleased,
     validate("json", RequestRecommendationWorkOrderPrioritySchema, 400),
     priorityHandler,
+);
+
+// The submit signs level 1 (BR6): the key, then the act-as refusal (BR19, AC35), then the 503 guard (N9), then the validation.
+recommendationRoute.post(
+    "/submit",
+    requirePerm(PERMISSIONS.forecastRm.submit),
+    forbidActAs,
+    requireReleased,
+    validate("json", RequestRecommendationSubmitSchema, 400),
+    submitHandler,
 );
 
 export default recommendationRoute;
