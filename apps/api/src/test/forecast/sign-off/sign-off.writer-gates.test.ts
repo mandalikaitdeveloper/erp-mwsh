@@ -10,6 +10,7 @@ import { discard, upsert } from "../../../modules/application/prodev/work-order/
 import { setCorrections } from "../../../modules/application/prodev/recommendation/recommendation.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
@@ -30,6 +31,8 @@ beforeEach(async () => {
   await markLegacyUnits([FFO]);
 });
 afterAll(cleanup);
+// The tests lock units through the sign and revoke functions, which are writes that need the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
 const makerSign = async (unit: SignOffUnit, maker: { actor: { id: string; email: string } }) => signOff(prisma, unit, await fingerprintOf(unit), maker.actor);

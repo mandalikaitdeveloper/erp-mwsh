@@ -8,6 +8,7 @@ import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.sc
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { holdLock } from "../../fixtures/race.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
   OTHER_MONTH, PERIOD, approve, cleanupSignOff, createExcludedItem, createItemRm, deleteRm, createSigner, createWorkOrder, deleteSignature, setQuantity, uploadSignature,
@@ -33,6 +34,8 @@ beforeEach(async () => {
   await markLegacyUnits([FFO, LOCAL, DISCONTINUE, IMPORT]);
 });
 afterAll(cleanup);
+// Sign and revoke are writes: they need the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 const currentFingerprint = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
 const sign = async (unit: SignOffUnit, signer: { actor: { id: string; email: string } }, fingerprint?: string) =>

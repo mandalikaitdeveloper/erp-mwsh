@@ -11,6 +11,7 @@ import { ACTOR, PRDV, cleanupProdev, createRmItem } from "../prodev.fixtures.js"
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
 import { createLegacyFg } from "../../fixtures/legacy-rows.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 // One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
@@ -38,6 +39,8 @@ beforeEach(async () => {
 });
 afterEach(() => endActAs(pair.actor));
 afterAll(cleanup);
+// Sign, revoke, and the approver routes are writes: they need the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 const base = (id: string) => `/api/app/prodev/projections/${id}/sign-off`;
 const fingerprint = async (projectionId: string) =>

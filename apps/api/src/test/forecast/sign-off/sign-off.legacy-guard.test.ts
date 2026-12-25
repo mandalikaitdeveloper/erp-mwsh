@@ -10,6 +10,7 @@ import { approverRevoke, approverSignOff, type ApproverActor } from "../../../mo
 import { countingTx } from "../../fixtures/counting-tx.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { createCandidateItem, createPoLine, createSupplier, type PurchaseCategory } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { createSigner, type SignerFixture } from "./sign-off.fixtures.js";
@@ -36,6 +37,8 @@ async function cleanup() {
 }
 beforeEach(cleanup);
 afterAll(cleanup);
+// The release guard runs before the closing guard (L1-R2-F1, BR20, N19): this file tests the closing guard of a released module.
+useApprovalRelease();
 
 type Scope = "RM_GROUP" | "PRODEV" | "DISCONTINUE";
 type ScopeUnit = { unit: SignOffUnit; itemId: string; supplierId: number; workOrderId: number; key: string };

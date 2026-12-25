@@ -4,6 +4,7 @@ import * as s3Lib from "../../../../lib/s3.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { markLegacyUnits } from "../../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import {
   OTHER_MONTH, PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity, submitUnitsOf, type SignerFixture,
 } from "../../sign-off/sign-off.fixtures.js";
@@ -40,6 +41,8 @@ beforeEach(async () => {
 });
 afterEach(() => endActAs(pair.actor));
 afterAll(cleanup);
+// Sign, revoke, and the approver routes are writes: they need the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 // S9b: the unit holds item Work Orders (`item_id` set, `rm_id` NULL). The keys of the routes do not change.
 async function seedUnit() {

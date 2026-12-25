@@ -3,6 +3,7 @@ import { RECOMMENDATION_ERROR_CODE, SIGN_OFF_ERROR_CODE, type ResponseSignOffDTO
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { presignUrl } from "../../../../../lib/s3.js";
+import { assertApprovalReleased } from "./recommendation-gate.shared.js";
 import { assertLegacyUnitsOpen } from "./recommendation-legacy-guard.shared.js";
 import { computeUnitStage, lockUnits, unitWhere } from "./recommendation-stage.shared.js";
 import { loadUnitContent, type SignOffUnit } from "./sign-off-content.shared.js";
@@ -132,6 +133,8 @@ export const signOff = async (
     seenFingerprint: string,
     actor: SignOffActor,
 ): Promise<ResponseSignOffDTO> => {
+    // L1-R2-F1, BR20, N19: a new write needs the release. It comes before the unit lock and the unit classification.
+    await assertApprovalReleased(db);
     try {
         await db.$transaction(async (tx) => {
             await lockUnits(tx, [unit], "EXCLUSIVE");
@@ -191,6 +194,8 @@ export const revokeSignOff = async (
     unit: SignOffUnit,
     actor: SignOffActor,
 ): Promise<ResponseSignOffDTO> => {
+    // L1-R2-F1, BR20, N19: the release guard comes before the unit lock and the unit classification.
+    await assertApprovalReleased(db);
     await db.$transaction(async (tx) => {
         await lockUnits(tx, [unit], "EXCLUSIVE");
         await assertLegacyUnitsOpen(tx, [unit]);
