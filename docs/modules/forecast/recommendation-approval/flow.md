@@ -190,7 +190,9 @@ locks in ascending id. A write that moves no WO (the group stays, or no WO exist
    the items that prefer the supplier, and do this for each of them. When the planning group does not change (for
    example a preferred supplier change inside one group), the set of affected units is empty, and step 2 takes no unit
    lock. The supplier lock and the re-read after the item lock ([Lock order](#lock-order), the Submit and Approve rows)
-   still cover the preferred supplier change (plan review r19, PV1).
+   still cover the preferred supplier change (plan review r19, PV1). An item save that sends `suppliers` takes the shared
+   `SUPPLIER_CATEGORY` lock BEFORE this read, so it never predicts from a supplier `source` that a supplier write commits
+   later (CODE branch review r1, B1-R1-F1).
 2. Take the unit locks of all affected units (EXCLUSIVE, ascending key, one set-based query). Then take the supplier row
    lock (supplier write only), then the item row locks.
 3. Read the planning group and the set of months of the item again (for a supplier write: the item set too). When the group or the set differs from step 1, the

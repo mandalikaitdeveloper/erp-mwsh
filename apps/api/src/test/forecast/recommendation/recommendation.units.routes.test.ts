@@ -279,6 +279,19 @@ describe("GET units: a cause that the approve would skip takes the unit out of R
     expect(row.blockers.map((blocker) => blocker.cause)).toContain("RATE_MISSING");
   });
 
+  test("B1-R1-F2 Given a USD preferred supplier, no valid rate, and a WO that a PO allocates in full, then RATE_MISSING does not show and the unit is ready", async () => {
+    const supplier = await createSupplier("t27uw4c", "IMPORT");
+    const item = await createCandidateItem("T27UW4C", supplier.id);
+    const order = await createFlowWorkOrder({ itemId: item.id, quantity: 5, month: MONTH, year: YEAR, source: "DISCONTINUE" });
+    await createPoLine({ key: "t27uw4c", supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: order.id, qty: 5 }] });
+    await setRecommendationStage(unit, "WAITING_APPROVAL");
+
+    const row = await withoutValidRateSnapshot(async () => rowOf(await read(`${MONTH}-${YEAR}`), unit)!);
+
+    expect(row.blockers.map((blocker) => blocker.cause)).not.toContain("RATE_MISSING");
+    expect(row.ready).toBe(true);
+  });
+
   test("Given a DRAFT unit with WOs, then the unit is not ready and the blocker is NOT_SUBMITTED", async () => {
     await discontinueWithWo(unit, "T27UW5");
 

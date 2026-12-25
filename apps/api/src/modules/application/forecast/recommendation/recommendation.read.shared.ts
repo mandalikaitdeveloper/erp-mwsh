@@ -8,6 +8,7 @@ import type {
 import { RmPlanningGroupSchema } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { presignUrl } from "../../../../lib/s3.js";
 import { supplierCoverageCtes } from "../../../../lib/purchase-coverage/coverage.js";
+import { fetchReservedByWorkOrder } from "../../../../lib/purchase-coverage/work-order-reserved.js";
 import { resolveUnitFlows } from "../internal/sign-off/recommendation-legacy-guard.shared.js";
 import { unitKeyOf, type RecommendationUnitState } from "../internal/sign-off/recommendation-stage.shared.js";
 import type { SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
@@ -56,7 +57,7 @@ export type UnitRead = {
     ready: boolean;
 };
 
-type WorkOrderFact = { item_id: string; month: number; year: number; positive: boolean; priority: "PRIORITY" | "NON_PRIORITY" };
+type WorkOrderFact = { id: number; item_id: string; month: number; year: number; quantity: Prisma.Decimal; positive: boolean; priority: "PRIORITY" | "NON_PRIORITY" };
 
 const loadWorkOrders = async (db: Prisma.TransactionClient, ids: readonly number[]): Promise<Map<number, WorkOrderFact>> => {
     const facts = new Map<number, WorkOrderFact>();
@@ -66,7 +67,7 @@ const loadWorkOrders = async (db: Prisma.TransactionClient, ids: readonly number
             select: { id: true, item_id: true, month: true, year: true, quantity: true, priority: true },
         });
         for (const row of rows) {
-            if (row.item_id) facts.set(row.id, { item_id: row.item_id, month: row.month, year: row.year, positive: row.quantity.gt(0), priority: row.priority });
+            if (row.item_id) facts.set(row.id, { id: row.id, item_id: row.item_id, month: row.month, year: row.year, quantity: row.quantity, positive: row.quantity.gt(0), priority: row.priority });
         }
     }
     return facts;
@@ -284,6 +285,15 @@ export const loadUnitReads = async (
     const waitingItems = new Set(waiting.flatMap((unit) => ordersOf(unit).filter((fact) => fact.positive).map((fact) => fact.item_id)));
     const needsRate = [...waitingItems].some((itemId) => itemFacts.get(itemId)?.nonIdr);
     const hasRate = needsRate ? (await findApprovalRateSnapshot(db)) !== null : true;
+    // B1-R1-F2 (BR8, BR16, BR24): the approve needs the rate only for a Draft PO line, and a line exists only for a WO with a positive
+    // remainder (quantity minus what the non-CANCELLED POs reserve, `classifyEntries` step 4). The remainder is read here only when
+    // there is no rate: with a rate the indicator never shows.
+    const rateOrders = hasRate ? [] : waiting.flatMap((unit) => ordersOf(unit).filter((fact) => fact.positive && itemFacts.get(fact.item_id)?.nonIdr));
+    const reserved = new Map<number, Prisma.Decimal>();
+    for (const part of chunked([...new Set(rateOrders.map((fact) => fact.id))])) {
+        for (const [id, total] of await fetchReservedByWorkOrder(db, part)) reserved.set(id, total);
+    }
+    const hasRemainder = (fact: WorkOrderFact): boolean => fact.quantity.minus(reserved.get(fact.id) ?? 0).gt(0);
 
     const approved = units.filter((unit) => stateOf(unit).flow === "RECOMMENDATION" && stateOf(unit).approvalStage === "APPROVED");
     const posByUnit = await loadUnitPos(db, new Map(approved.map((unit) => [unitKeyOf(unit), stateOf(unit).workOrderIds] as const)));
@@ -313,7 +323,8 @@ export const loadUnitReads = async (
             return cause ? [rowOf(fact, cause)] : [];
         }) : [];
         const rateRows = state.flow === "RECOMMENDATION" && state.approvalStage === "WAITING_APPROVAL" && !hasRate
-            ? positive.filter((fact) => itemFacts.get(fact.item_id)?.nonIdr).map((fact) => rowOf(fact, "RATE_MISSING"))
+            ? [...new Map(own.filter((fact) => fact.positive && itemFacts.get(fact.item_id)?.nonIdr && hasRemainder(fact)).map((fact) => [fact.item_id, fact] as const)).values()]
+                .map((fact) => rowOf(fact, "RATE_MISSING"))
             : [];
         const periodFinalized = state.flow === "RECOMMENDATION" && state.approvalStage === "WAITING_APPROVAL"
             && own.some((fact) => finalized.has(workOrderPeriodKey(fact.item_id, fact.month, fact.year)));

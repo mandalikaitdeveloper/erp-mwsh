@@ -337,6 +337,32 @@ describe("GET unit: blockers of a WAITING_APPROVAL unit (P2-R3-F6, SE2, BR24)", 
     });
   });
 
+  test("B1-R1-F2 Given a WO that a PO already allocates in full and a USD link, then RATE_MISSING does not show (the approve makes no line)", async () => {
+    const supplier = await createSupplier("t27cov", "IMPORT");
+    const item = await createCandidateItem("T27COV", supplier.id);
+    const order = await createFlowWorkOrder({ itemId: item.id, quantity: 5, month: 8, year: YEAR, source: "GENERAL" });
+    await createPoLine({ key: "t27cov", supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: order.id, qty: 5 }] });
+    const unit = fpImport(8);
+    await setRecommendationStage(unit, "WAITING_APPROVAL");
+
+    const read = await withoutValidRateSnapshot(() => readUnit(unit));
+
+    expect(causesOf(read)).not.toContain("RATE_MISSING");
+  });
+
+  test("B1-R1-F2 Given a WO that a PO allocates only in part and a USD link, then RATE_MISSING still shows the item", async () => {
+    const supplier = await createSupplier("t27par", "IMPORT");
+    const item = await createCandidateItem("T27PAR", supplier.id);
+    const order = await createFlowWorkOrder({ itemId: item.id, quantity: 5, month: 9, year: YEAR, source: "GENERAL" });
+    await createPoLine({ key: "t27par", supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: order.id, qty: 2 }] });
+    const unit = fpImport(9);
+    await setRecommendationStage(unit, "WAITING_APPROVAL");
+
+    const read = await withoutValidRateSnapshot(() => readUnit(unit));
+
+    expect(blockerOf(read, "RATE_MISSING")?.rows?.map((row) => row.item_id)).toEqual([item.id]);
+  });
+
   test("Given a valid rate snapshot, then RATE_MISSING does not show for the same unit", async () => {
     const supplier = await createSupplier("t27t", "IMPORT");
     const item = await createCandidateItem("T27T", supplier.id);

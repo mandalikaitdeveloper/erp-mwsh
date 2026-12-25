@@ -15,7 +15,7 @@ import type { PaginatedResponse } from "@erp/shared/types";
 import prisma from "../../../config/prisma.js";
 import { ConflictError, NotFoundError, ValidationError } from "../../../lib/errors.js";
 import { getOrCreateSize, getOrCreateUnit } from "../../../lib/get-or-create.js";
-import { PRODUCTION_RECIPE_GRAPH, takeDomainLock } from "../../../lib/locks.js";
+import { PRODUCTION_RECIPE_GRAPH, SUPPLIER_CATEGORY, takeDomainLock, takeSharedDomainLock } from "../../../lib/locks.js";
 import { isPrismaCheckViolationOn, isPrismaForeignKeyError, isPrismaUniqueErrorOn } from "../../../lib/prisma-errors.js";
 import {
     assertNotOpenProdevMember,
@@ -737,8 +737,11 @@ export const updateItemWithOutcome = async (
             const suppliersInput = data.suppliers;
             // Recommendation approval BR3, A14 (flow.md → Planning group move, steps 1 and 2): a save that moves the item to
             // another planning group takes the EXCLUSIVE locks of the units of every month before the supplier and item rows.
-            // A save that keeps the group takes none (PV1). The shared SUPPLIER_CATEGORY lock is lock 1 of the order.
-            const groupMove = await lockGroupMoveUnits(tx, await predictGroupAfterSave(tx, input), { supplierCategory: suppliersInput !== undefined });
+            // A save that keeps the group takes none (PV1). The shared SUPPLIER_CATEGORY lock is lock 1 of the order. B1-R1-F1: a save
+            // with `suppliers` takes it BEFORE the prediction reads the `source` and the kind of the candidate supplier. A supplier
+            // write takes the lock exclusive, so the prediction never comes from before a committed supplier change.
+            if (suppliersInput !== undefined) await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+            const groupMove = await lockGroupMoveUnits(tx, await predictGroupAfterSave(tx, input));
             // Step 1: the supplier rows and the supplier locks come before the item row (D14).
             const resolved: ResolvedItemSuppliers | undefined = suppliersInput === undefined
                 ? undefined

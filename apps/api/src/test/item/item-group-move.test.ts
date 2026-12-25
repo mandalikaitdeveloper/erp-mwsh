@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../config/prisma.js";
+import { SUPPLIER_CATEGORY, takeDomainLock } from "../../lib/locks.js";
 import { bulkChangeItemPlanPurchase } from "../../modules/application/item/fg/fg-plan-purchase.service.js";
 import { updateItem } from "../../modules/application/item/item.service.js";
 import { computeRecommendationState, lockUnits } from "../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
@@ -285,6 +286,47 @@ describe("AC40c, AB15: the months are read again after the item lock", () => {
         const winnerUnit = finalSlug === toLocal.slug ? LOCAL : IMPORT;
         expect(await contentIds(winnerUnit)).toContain(wo.id);
         expect((await movedEvents([wo.id])).map((event) => event.event_type).sort()).toEqual(["WO_MOVED_IN", "WO_MOVED_OUT"]);
+    });
+});
+
+describe("B1-R1-F1: the item save reads the candidate supplier only under the SUPPLIER_CATEGORY lock", () => {
+    test("the candidate supplier turns IMPORT and a General WO appears while the save waits for the lock, and FP_IMPORT is APPROVED: 409 RECOMMENDATION_LOCKED and nothing moves", async () => {
+        const { rm } = await seedRm("FP_LOCAL", 10, []);
+        const candidate = await supplierOfKind("FP_LOCAL");
+        await occupy("FP_IMPORT");
+        await setRecommendationStage(IMPORT, "APPROVED");
+        const oldSlug = await preferredSlugOf(rm.id);
+        // A supplier write holds the exclusive lock, so the save waits at its first statement.
+        const hold = await holdLock((tx) => takeDomainLock(tx, SUPPLIER_CATEGORY));
+        const waiting = saveWithSupplier(rm.id, candidate.slug).then((value) => ({ value }), (error: unknown) => ({ error }));
+        await waitForLockWaiters(1);
+        await prisma.supplier.update({ where: { id: candidate.id }, data: { source: "IMPORT" } });
+        const created = await createWorkOrder(rm.id, 10);
+        await hold.release();
+
+        expect(await waiting).toMatchObject({ error: LOCKED });
+
+        expect(await preferredSlugOf(rm.id)).toBe(oldSlug);
+        expect(await contentIds(LOCAL)).toContain(created.id);
+        expect(await contentIds(IMPORT)).not.toContain(created.id);
+        expect(await movedEvents([created.id])).toEqual([]);
+    });
+
+    test("the same interleave with FP_IMPORT in DRAFT: the save sees the new source, moves the WO, and writes the move rows", async () => {
+        const { rm } = await seedRm("FP_LOCAL", 10, []);
+        const candidate = await supplierOfKind("FP_LOCAL");
+        const hold = await holdLock((tx) => takeDomainLock(tx, SUPPLIER_CATEGORY));
+        const waiting = saveWithSupplier(rm.id, candidate.slug).then((value) => ({ value }), (error: unknown) => ({ error }));
+        await waitForLockWaiters(1);
+        await prisma.supplier.update({ where: { id: candidate.id }, data: { source: "IMPORT" } });
+        const created = await createWorkOrder(rm.id, 10);
+        await hold.release();
+
+        expect(await waiting).toMatchObject({ value: expect.anything() });
+
+        expect(await preferredSlugOf(rm.id)).toBe(candidate.slug);
+        expect(await contentIds(IMPORT)).toContain(created.id);
+        expect((await movedEvents([created.id])).map((event) => event.event_type).sort()).toEqual(["WO_MOVED_IN", "WO_MOVED_OUT"]);
     });
 });
 
