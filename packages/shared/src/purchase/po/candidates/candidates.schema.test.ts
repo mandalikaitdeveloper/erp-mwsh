@@ -279,6 +279,12 @@ describe("canonical purchase RM candidate contract", () => {
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, correction }).correction?.updated_at).toBeInstanceOf(Date);
   });
 
+  test("candidate correction quantity: 1,000,000,000 is the upper bound, as for a PO line (B2-R1-F2)", () => {
+    const body = { month: 8, year: 2026, expected_version: 0 };
+    expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ ...body, quantity: 1_000_000_000 }).success).toBe(true);
+    expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ ...body, quantity: 1_000_000_000.01 }).success).toBe(false);
+  });
+
   test("correction delete request is strict and requires an existing version", async () => {
     const { RequestPurchaseRmCandidateCorrectionDeleteSchema, ResponsePurchaseRmCandidateCorrectionDeleteSchema } = await import("./candidates.schema.js");
     expect(RequestPurchaseRmCandidateCorrectionDeleteSchema.parse({ month: 8, year: 2026, expected_version: 1 })).toEqual({ month: 8, year: 2026, expected_version: 1 });

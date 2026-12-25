@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { RMWorkOrderChangeType } from "../../enums.ts";
-import { ResponseRmWorkOrderHistorySchema } from "./work-order.schema.ts";
+import {
+  RequestRmWorkOrderCorrectionSchema, RequestRmWorkOrderSaveSchema, ResponseRmWorkOrderHistorySchema,
+} from "./work-order.schema.ts";
 
 describe("WO history Priority change (recommendation-approval data.md → RMWorkOrderChange, P1-R5-F3)", () => {
   const priorityRow = {
@@ -36,5 +38,25 @@ describe("WO history Priority change (recommendation-approval data.md → RMWork
       ...priorityRow, type: "QUANTITY_UPDATED", before: { quantity: 1, version: 1 }, after: { quantity: 2, version: 2 },
     });
     expect(parsed.after).not.toHaveProperty("priority");
+  });
+});
+
+describe("WO quantity upper bound (B2-R1-F2, BR28): the bound of the PO line quantity", () => {
+  const ITEM = "0f6a5c2e-8b1d-4c3a-9e7f-1a2b3c4d5e6f";
+  const save = (quantity: number) => RequestRmWorkOrderSaveSchema.safeParse({
+    item_id: ITEM, month: 3, year: 2027, work_order_quantity: quantity, expected_work_order_id: null, expected_version: 0,
+  });
+  const correction = (quantity: number | null) => RequestRmWorkOrderCorrectionSchema.safeParse({ month: 3, year: 2027, quantity, expected_version: 0 });
+
+  test("the save accepts 1,000,000,000 and refuses a quantity above it", () => {
+    expect(save(1_000_000_000).success).toBe(true);
+    expect(save(1_000_000_000.01).success).toBe(false);
+    expect(save(1_000_000_001).success).toBe(false);
+  });
+
+  test("the correction accepts 1,000,000,000 and refuses a quantity above it", () => {
+    expect(correction(1_000_000_000).success).toBe(true);
+    expect(correction(null).success).toBe(true);
+    expect(correction(1_000_000_001).success).toBe(false);
   });
 });

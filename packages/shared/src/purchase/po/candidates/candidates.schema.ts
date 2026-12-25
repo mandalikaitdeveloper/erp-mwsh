@@ -3,7 +3,7 @@ import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
 import { PurchaseOrderStatus, RMWorkOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
-import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
+import { WorkOrderQuantitySchema } from "../../../forecast/rm/rm-forecast.numeric.js";
 import { RECOMMENDATION_FLOW } from "../../../forecast/recommendation/recommendation.schema.js";
 import { PurchaseItemRefSchema, PurchaseUnitRefSchema, purchaseItemLineFields } from "../item-options.schema.js";
 
@@ -127,7 +127,7 @@ export const ResponsePurchaseRmCandidateBulkApproveSchema = z.object({
 export type ResponsePurchaseRmCandidateBulkApproveDTO = z.infer<typeof ResponsePurchaseRmCandidateBulkApproveSchema>;
 export const RequestPurchaseRmCandidateCorrectionSchema = z.object({
   month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
-  quantity: Decimal18x2Schema.nullable(), reason: z.string().trim().max(500).nullable().optional(),
+  quantity: WorkOrderQuantitySchema.nullable(), reason: z.string().trim().max(500).nullable().optional(),
   expected_version: z.number().int().nonnegative(),
 }).strict();
 export type RequestPurchaseRmCandidateCorrectionDTO = z.input<typeof RequestPurchaseRmCandidateCorrectionSchema>;

@@ -115,6 +115,14 @@ async function waiters(known: readonly SignOffUnit[]): Promise<Waiter[]> {
     });
 }
 
+/** The advisory locks of one domain key (`takeDomainLock`, `takeSharedDomainLock`), granted and waiting, with their modes (T1-R1-F1). */
+async function domainLocksOf(key: number): Promise<Array<{ pid: number; mode: string; granted: boolean }>> {
+    return prisma.$queryRaw<Array<{ pid: number; mode: string; granted: boolean }>>`
+        SELECT l.pid, l.mode, l.granted FROM pg_locks l
+        WHERE l.locktype = 'advisory' AND l.objsubid = 1 AND l.classid::bigint = ${Math.floor(key / 2 ** 32)}::bigint AND l.objid::bigint = ${key % 2 ** 32}::bigint
+        ORDER BY l.pid`;
+}
+
 /** Waits until exactly `count` backends wait, and returns them. A third read after a short pause proves that no more arrive. */
 async function waitForWaiters(count: number, known: readonly SignOffUnit[] = []): Promise<Waiter[]> {
     for (let attempt = 0; attempt < 600; attempt += 1) {
@@ -334,6 +342,11 @@ describe("approve against a group move and a source change (M74-2, M74-3; AC40f 
         const approveWaiter = afterUpdate.find((waiter) => waiter.kind === "UNIT")!;
         expect(domainWaiter.blockedBy).toContain(approveWaiter.pid);
         expect(approveWaiter.blockedBy).toContain(holder.pid);
+        // The modes (T1-R1-F1): the approve holds SUPPLIER_CATEGORY SHARED, so approves run together; the supplier update waits for it
+        // EXCLUSIVE. An approve that took the exclusive form would still pass the identity and PID checks above.
+        const domainLocks = await domainLocksOf(SUPPLIER_CATEGORY);
+        expect(domainLocks.filter((lock) => lock.granted)).toEqual([{ pid: approveWaiter.pid, mode: "ShareLock", granted: true }]);
+        expect(domainLocks.filter((lock) => !lock.granted)).toEqual([{ pid: domainWaiter.pid, mode: "ExclusiveLock", granted: false }]);
         holder.release();
         const approveRes = await approving;
         const updated = await updating;
@@ -462,6 +475,11 @@ describe("AC55 and AC55b: the preferred supplier changes during the approve (M74
     const U2 = discontinueUnit(2, YEAR);
 
     /**
+     * Scope of this proof (T1-R1-F2): the supplier change here commits while the approve waits for the SUPPLIER row, so any re-read after
+     * that wait sees it. The read ORDER (the classification re-read runs after the ITEM lock, not between the supplier and the item
+     * lock) is proved by the held-item-lock case "AC55: Given item X moves from supplier A to B ..." in
+     * `recommendation-approval.approve.order.test.ts`: a classification that runs before the item lock fails that case.
+     *
      * The wait point (flow.md → Planning group move step 1, the no-move branch): item Z of the request prefers S0, the lowest id of
      * the approve supplier set, and a held connection keeps S0 `FOR UPDATE`. The approve makes its first read (X prefers `old`), then
      * waits on S0 and holds no supplier row yet. The real item save of X then commits, because the same-category new supplier keeps

@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { RM_WORK_ORDER_PRIORITY, RMWorkOrderChangeType, RMWorkOrderStatus } from "../../enums.js";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
-import { Decimal18x2Schema } from "./rm-forecast.numeric.js";
+import { WorkOrderQuantitySchema } from "./rm-forecast.numeric.js";
 
 export const RequestRmWorkOrderCorrectionSchema = z.object({
   month: z.number().int().min(1).max(12),
   year: z.number().int().min(2000).max(2100),
-  quantity: Decimal18x2Schema.nullable(),
+  quantity: WorkOrderQuantitySchema.nullable(),
   reason: z.string().trim().max(500).nullable().optional(),
   expected_version: z.number().int().nonnegative(),
 });
@@ -14,7 +14,7 @@ export type RequestRmWorkOrderCorrectionDTO = z.input<typeof RequestRmWorkOrderC
 
 export const RequestRmWorkOrderSaveSchema = z.object({
   item_id: z.guid(), month: z.number().int().min(1).max(12),
-  year: z.number().int().min(2000).max(2100), work_order_quantity: Decimal18x2Schema,
+  year: z.number().int().min(2000).max(2100), work_order_quantity: WorkOrderQuantitySchema,
   expected_work_order_id: z.number().int().positive().nullable(), expected_version: z.number().int().nonnegative(),
 });
 export type RequestRmWorkOrderSaveDTO = z.input<typeof RequestRmWorkOrderSaveSchema>;

@@ -66,11 +66,26 @@ export async function stampAllocations(lineIds: string[], approverId: string): P
 }
 
 /**
+ * Puts a PO line on the item of a WO and proves it (T1-R1-F4): an allocation links a WO to a line of ITS item. A PO fixture makes a
+ * new item for each line, so a test that allocates a WO there must move the line onto the item of the WO first. The line unit follows the
+ * item unit (the ratio of the fixture line is 1/1); the receipt, the cancel, and the revise then run on a realistic link.
+ */
+export async function putLineOnItemOf(poItemId: string, workOrderId: number): Promise<void> {
+  const order = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrderId }, select: { item_id: true } });
+  const item = await prisma.item.findUniqueOrThrow({ where: { id: order.item_id as string }, select: { id: true, unit_id: true } });
+  await prisma.purchaseOrderItem.update({ where: { id: poItemId }, data: { item_id: item.id, unit_id: item.unit_id } });
+  const line = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: poItemId }, select: { item_id: true } });
+  if (line.item_id !== order.item_id) throw new Error(`PO line ${poItemId} is not on the item of WO ${workOrderId}`);
+}
+
+/**
  * An APPROVED unit whose one WO holds an allocation on an existing PO line (a line that another fixture made, for example a
  * legacy RM line with open quantity). The allocation carries the APPROVER row, as the approve writes it.
  */
-export async function approvedUnitOnLine(unit: SignOffUnit, poItemId: string, allocatedQty: number, prefix = "T32L") {
+export async function approvedUnitOnLine(unit: SignOffUnit, poItemId: string, allocatedQty: number, prefix = "T32L", options: { sameItem?: boolean } = {}) {
   const wo = await seedWorkOrder(unit, allocatedQty, "FFO", prefix);
+  // `sameItem`: the line moves onto the item of the WO (T1-R1-F4). A test whose line posts stock keeps the line item: its cleanup knows that item only.
+  if (options.sameItem) await putLineOnItemOf(poItemId, wo.order.id);
   const { maker, approver } = await setRecommendationStage(unit, "APPROVED");
   await prisma.pOWorkOrderAllocation.create({
     data: {
