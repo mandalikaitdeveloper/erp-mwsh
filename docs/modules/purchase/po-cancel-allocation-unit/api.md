@@ -7,9 +7,9 @@ the `sendSuccess` envelope. No new endpoint and no new permission key.
 
 | Method | Path | Permission | Request | Response | Status |
 |---|---|---|---|---|---|
-| PATCH | `/:slug/cancel` | `purchase:po:<category>:order` (`requireAnyPerm(orderPermissions)` before the body schema, then the category of the locked supplier) | `cancelSchema` with the new optional `cancellations[].cancel_unit` | `ResponsePurchaseOrderDTO` with `cancel_capacity` | changed behavior (planned) |
-| GET | `/:slug` | `purchase:po:<category>:read` | – | `ResponsePurchaseOrderDTO` with the PO-level map `cancel_capacity` | additive field (planned) |
-| PATCH | `/:slug/amend` (`amend/amend.route.ts:15`) | `purchase:po:<category>:amend` (existing) | unchanged | `ResponsePurchaseOrderDTO` (gains `cancel_capacity` through `resolveDetail`) | changed behavior of the cut (planned) |
+| PATCH | `/:slug/cancel` | `purchase:po:<category>:order` (`requireAnyPerm(orderPermissions)` before the body schema, then the category of the locked supplier) | `cancelSchema` with the new optional `cancellations[].cancel_unit` | `ResponsePurchaseOrderDTO` with `cancel_capacity` | implemented (changed behavior) |
+| GET | `/:slug` | `purchase:po:<category>:read` | – | `ResponsePurchaseOrderDTO` with the PO-level map `cancel_capacity` | implemented (additive field) |
+| PATCH | `/:slug/amend` (`amend/amend.route.ts:15`) | `purchase:po:<category>:amend` (existing) | unchanged | `ResponsePurchaseOrderDTO` (gains `cancel_capacity` through `resolveDetail`) | implemented (changed behavior of the cut) |
 
 ## PATCH `/:slug/cancel`
 
@@ -186,14 +186,15 @@ entry only:
 
 - `expected_version` is an integer, not a string (the schema requires `int`).
 - The request body is a partial cancel in the line unit with one allocation bucket and `cancel_unit: "LINE"`.
-- A saved example is a close with the empty split (`allocation_cancellations: []`, `manual_cancel_qty: 0`). Its 200 body is a
-  PO detail whose `data` parses with `ResponsePurchaseOrderSchema`, with `cancel_capacity` at the PO level. It leaves out the
-  optional `items` array for length, and the entry description says so. Its amounts follow the cancel: the line of 2 is
-  cancelled in full, so `subtotal_amount`, `total_amount`, and the payable amounts are 0 (`po.service.ts:1743-1751`).
+- A saved example is a close with the empty split (`allocation_cancellations: []`, `manual_cancel_qty: 0`). Its request and
+  its 200 body are the C7 close step of the T21 fixture (`po.cancel-dialog.fixture.json`): a close of 0.02 UNIT on a line
+  with the ratio 3/2 and three allocations. The 200 body is a full PO detail, with `items` and `cancel_capacity` at the PO
+  level, and the normalized fields hold sample values. Its `data` parses with `ResponsePurchaseOrderSchema`. Its amounts
+  follow the cancel: the line is cancelled in full, so `subtotal_amount`, `total_amount`, and the payable amounts are 0
+  (`po.service.ts:1743-1751`).
 - A saved example is the 422 close refusal of BR13 when the cancel room is below `open_qty`.
 
-The plan records task (T24) replaces the request and the 200 body of that example with the C7 step of the T21 fixture (the
-same step for both), checks that its `data` parses with `ResponsePurchaseOrderSchema`, and runs
-`bun run --cwd apps/api postman:validate`. The legacy API doc lists the cancel endpoint
-(`apps/api/docs/application/purchase/po/README.md:46`); it gets no new content (module docs rule). The BE task T21 adds one
-cross-link line to this folder there (`docs/team.md`: `apps/api/**` is BE).
+Task T24 replaced the request and the 200 body of that example with the C7 step, checked that its `data` parses with
+`ResponsePurchaseOrderSchema`, and ran `bun run --cwd apps/api postman:validate`. The legacy API doc lists the cancel
+endpoint (`apps/api/docs/application/purchase/po/README.md:65`); it gets no new content (module docs rule). The BE task T21
+added one cross-link line to this folder there (`docs/team.md`: `apps/api/**` is BE).

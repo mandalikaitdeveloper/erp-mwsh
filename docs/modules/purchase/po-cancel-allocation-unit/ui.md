@@ -48,7 +48,7 @@ Entry point: Purchase with `purchase:po:<category>:order` on an ORDERED or PARTI
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/$slug` | PO detail with the cancel dialog and the cancelled summary | `purchase:po:<category>:read` | Batalkan Sisa (`purchase:po:<category>:order`, existing) | changed (planned) |
+| `/purchase/po/$slug` | PO detail with the cancel dialog and the cancelled summary | `purchase:po:<category>:read` | Batalkan Sisa (`purchase:po:<category>:order`, existing) | implemented (changed) |
 
 ## Elements
 
@@ -114,7 +114,7 @@ the cancelled summary, and the refresh-failure notice through `PurchaseOrderDeta
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| cancel | `expected_version`, `reason` (shared rules kept), `cancellations[]` from `PurchaseOrderCancellationSchema` (`item_slug`, `cancel_qty`, `allocation_cancellations[]`, `manual_cancel_qty`, `cancel_unit`), extended so a row `cancel_qty` and each bucket may be 0; the converter drops the zero rows and zero entries before the request | 400 and 422 → field or form message; 409 `STALE_PURCHASE_ORDER_VERSION` → reload; lost answer → DS-M07 | changed (planned) |
+| cancel | `expected_version`, `reason` (shared rules kept), `cancellations[]` from `PurchaseOrderCancellationSchema` (`item_slug`, `cancel_qty`, `allocation_cancellations[]`, `manual_cancel_qty`, `cancel_unit`), extended so a row `cancel_qty` and each bucket may be 0; the converter drops the zero rows and zero entries before the request | 400 and 422 → field or form message; 409 `STALE_PURCHASE_ORDER_VERSION` → reload; lost answer → DS-M07 | implemented (changed) |
 
 ## States
 
