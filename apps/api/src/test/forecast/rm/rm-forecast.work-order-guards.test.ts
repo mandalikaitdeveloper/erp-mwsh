@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -211,16 +211,27 @@ describe("EMPTY_ENDED (BR14b)", () => {
         const hold = await holdLock(async (tx) => { await tx.$queryRaw`SELECT id FROM recommendation_sign_offs WHERE id = ${approver!.id} FOR UPDATE`; });
         // C1-R1-F8: the order is fixed. The first writer queues on the held row first, the second one queues behind it, so the
         // lock goes to the first writer first. The second writer then finds the row ended and must change nothing on it.
-        const firstRun = saveWorkOrder(saveBody(first.id, 10, null), "wo.guards.first@wosg.test");
-        await waitForLockWaiters(1);
-        const secondRun = saveWorkOrder(saveBody(second.id, 20, null), "wo.guards.second@wosg.test");
-        await waitForLockWaiters(2);
-        await hold.release();
-        await Promise.all([firstRun, secondRun]);
-
-        const rows = await prisma.recommendationSignOff.findMany({ where: { id: approver!.id } });
+        // C1-R2-F2: each writer builds its `ended_at` when it sends its UPDATE, so the clock is set before each start: the first
+        // writer stamps T1, the second one stamps T2 an hour later. A second writer that overwrote `ended_at` leaves T2.
+        const firstClock = new Date("2031-03-01T10:00:00.000Z");
+        const secondClock = new Date("2031-03-01T11:00:00.000Z");
+        let rows;
+        try {
+            setSystemTime(firstClock);
+            const firstRun = saveWorkOrder(saveBody(first.id, 10, null), "wo.guards.first@wosg.test");
+            await waitForLockWaiters(1);
+            setSystemTime(secondClock);
+            const secondRun = saveWorkOrder(saveBody(second.id, 20, null), "wo.guards.second@wosg.test");
+            await waitForLockWaiters(2);
+            await hold.release();
+            await Promise.all([firstRun, secondRun]);
+            rows = await prisma.recommendationSignOff.findMany({ where: { id: approver!.id } });
+        } finally {
+            setSystemTime();
+        }
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ end_reason: "EMPTY_ENDED", ended_by: "wo.guards.first@wosg.test" });
+        expect(rows[0]!.ended_at!.getTime()).toBeLessThan(secondClock.getTime());
         // Both WOs were saved, and the confirmation still names the first writer: the second writer did not overwrite `ended_by`.
         expect(await prisma.rMWorkOrder.count({ where: { item_id: { in: [first.id, second.id] }, ...PERIOD } })).toBe(2);
         expect(await prisma.recommendationSignOff.count({ where: { scope: "RM_GROUP", planning_group: "FFO", ...PERIOD, end_reason: "EMPTY_ENDED" } })).toBe(1);

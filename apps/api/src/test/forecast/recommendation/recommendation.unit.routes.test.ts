@@ -9,14 +9,15 @@ import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { traceStatements } from "../../fixtures/statements.js";
 import { UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { createRmItem } from "../../prodev/prodev.fixtures.js";
-import { createCandidateItem, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createCandidateItem, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { createItemRm, createWorkOrder, setPreferred } from "../sign-off/sign-off.fixtures.js";import {
   cancelPoOfLine, createFlowWorkOrder, discontinueUnit, openAllocation, signLegacyUnit,
 } from "../sign-off/recommendation-flow.fixtures.js";
 import {
   ACTOR_EMAIL, KEY, cleanupT27, codeOf, countByStatement, createValidRateSnapshot, dataOf, get, legacyFingerprintOf, removeValidSnapshot,
-  setForecastStatus, setPriority, tokenWith, unitUrl, withoutValidRateSnapshot,
+  setForecastStatus, setPriority, tokenWith, unitUrl, unitsUrl, withoutValidRateSnapshot,
 } from "./recommendation.fixtures.js";
+import { otherUnitId } from "./recommendation.revise.fixtures.js";
 
 // T27 (be-core): GET /api/app/forecast/recommendation/unit. The stage and the fingerprint come from be-basis; the cases here
 // are the response of the read: flow, stage, totals, signers, the reject note, legacy_finished, and the blockers with their
@@ -521,6 +522,36 @@ describe("C2-R1-F3: the PO blockers read the allocations of every approval cycle
     const read = await readUnit(unit);
 
     expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos?.map((po) => po.po_slug)).toEqual([first.po.slug]);
+  });
+});
+
+describe("C2-R2-F1: PO_OPEN_QTY keeps the open quantity of each PO line in its own unit (BR15, BR24)", () => {
+  test("one ordered PO with a line of 10 and a line of 3 in another unit lists two entries for the PO (never 13), the PO is listed once in DRAFT_PO_CREATED, and the Sheet counts one PO", async () => {
+    const { unit, items, orders } = await ffoUnit(9, [10, 3], "T34R");
+    const supplier = await createSupplier("t34r1", "LOCAL");
+    const first = await createPoLine({ key: "t34r1", supplierId: supplier.id, currency: "IDR", itemId: items[0]!.id, allocations: [{ workOrderId: orders[0]!.id, qty: 10 }] });
+    const firstItem = await prisma.item.findUniqueOrThrow({ where: { id: items[0]!.id }, select: { unit_id: true } });
+    const line = await prisma.purchaseOrderItem.create({
+      data: {
+        slug: `${SUPPLIER_PREFIX}line-t34r1b`, po_id: first.po.id, item_id: items[1]!.id, item_type: "RM", unit_id: await otherUnitId(firstItem.unit_id),
+        item_unit_ratio_n: 1, item_unit_ratio_d: 1, rm_name_snapshot: "T34 second unit", ordered_qty: 3, unit_price: 10,
+      },
+    });
+    await prisma.pOWorkOrderAllocation.create({ data: { work_order_id: orders[1]!.id, po_item_id: line.id, allocated_qty: 3, created_by: ACTOR_EMAIL } });
+    const { approver } = await setRecommendationStage(unit, "APPROVED");
+    await prisma.pOWorkOrderAllocation.updateMany({
+      where: { po_item_id: { in: [first.item.id, line.id] } }, data: { recommendation_sign_off_id: approver!.id, work_order_priority: "NON_PRIORITY" },
+    });
+    await prisma.purchaseOrder.update({ where: { id: first.po.id }, data: { status: "ORDERED", po_number: "PO-T34-0009" } });
+
+    const read = await readUnit(unit);
+
+    const open = blockerOf(read, "PO_OPEN_QTY")?.pos ?? [];
+    expect(open.map((po) => po.po_slug)).toEqual([first.po.slug, first.po.slug]);
+    expect(open.map((po) => po.open_qty).sort((left, right) => left - right)).toEqual([3, 10]);
+    expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos?.map((po) => po.po_slug)).toEqual([first.po.slug]);
+    const sheet = await dataOf<{ units: Array<{ unit: { key: string; month: number }; draft_po_count: number }> }>(await get(unitsUrl(`9-${YEAR}`), await tokenWith([KEY.approve])));
+    expect(sheet.units.find((row) => row.unit.key === "FFO" && row.unit.month === 9)?.draft_po_count).toBe(1);
   });
 });
 

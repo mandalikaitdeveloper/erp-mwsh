@@ -5,6 +5,10 @@ import { lockUnits } from "../../../modules/application/forecast/internal/sign-o
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import * as projectionService from "../../../modules/application/prodev/projection/projection.service.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
+import { KEY, tokenWith } from "../../forecast/recommendation/recommendation.fixtures.js";
+import { postRevise, reviseBody, stampAllocations } from "../../forecast/recommendation/recommendation.revise.fixtures.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { cleanupRecommendationFlow } from "../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { PERIOD, createWorkOrder } from "../../forecast/sign-off/sign-off.fixtures.js";
@@ -16,8 +20,15 @@ import { seedProjection } from "../prodev.seed.js";
 // item rows, and the stage rule of the unit refuses it (409 RECOMMENDATION_LOCKED) like `trashItem` does.
 const LOCKED = { statusCode: 409, code: "RECOMMENDATION_LOCKED" };
 
+// The revise route answers 503 until the release is stored (N9): this file turns the release on for its cases.
+useApprovalRelease();
+
 const holds: Array<{ release: () => Promise<void> }> = [];
 async function cleanup() {
+  const mine = { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } };
+  await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: mine } } });
+  await prisma.purchaseOrderItem.deleteMany({ where: { po: mine } });
+  await prisma.purchaseOrder.deleteMany({ where: mine });
   await prisma.recommendationUnitEvent.deleteMany({ where: { event_type: { in: ["WO_MOVED_OUT", "WO_MOVED_IN"] }, year: PERIOD.year } });
   await cleanupRecommendationFlow();
   await cleanupProdev();
@@ -83,6 +94,20 @@ describe("C3-R1-F1: the Projection edit and delete follow the Trash guard of the
       expect(await prisma.prodevProjection.count({ where: { id: world.projection.id } })).toBe(1);
     });
   }
+
+  test("C3-R2-F1: the WO of the member holds an open PO allocation in an APPROVED unit: the edit is refused, and the revise still answers 409 RECOMMENDATION_HAS_OPEN_PO", async () => {
+    const world = await seedWorld();
+    const supplier = await createSupplier("t34tg", "LOCAL");
+    const { item: line } = await createPoLine({ key: "t34tg", supplierId: supplier.id, currency: "IDR", itemId: world.leaving.id, allocations: [{ workOrderId: world.wo.id, qty: 10 }] });
+    const { approver } = await setRecommendationStage(world.unit, "APPROVED");
+    await stampAllocations([line.id], approver!.id);
+
+    await expect(projectionService.update(world.projection.id, world.body, ACTOR)).rejects.toMatchObject(LOCKED);
+    const res = await postRevise(reviseBody(world.unit, approver!.id), await tokenWith([KEY.submit]));
+
+    expect(await isTrashed(world.leaving.id)).toBe(false);
+    expect([res.status, ((await res.json()) as { code?: string }).code]).toEqual([409, "RECOMMENDATION_HAS_OPEN_PO"]);
+  });
 
   test("a DRAFT unit lets the edit work: the removed member goes to Trash", async () => {
     const world = await seedWorld();

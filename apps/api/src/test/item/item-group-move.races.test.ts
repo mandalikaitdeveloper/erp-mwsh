@@ -189,6 +189,28 @@ describe("C1-R1-F2: the classification of each import row is checked under the i
     });
 });
 
+describe("C1-R2-F1: a SKU that no plan row knew and that exists when the batch locks its rows", () => {
+  test("another writer creates the item with a WO in FP_IMPORT while the batch waits to lock: 409 RECOMMENDATION_LOCK_SET_CHANGED, the FFO unit is WAITING_APPROVAL, nothing moves", async () => {
+    const { rm: occupant } = await seedRm("FFO");
+    await setRecommendationStage(FFO, "WAITING_APPROVAL");
+    const key = nextKey();
+    const sku = `WOSG-NEW${key}`;
+    const record = await recordOf(occupant.id, { sku, name: `New ${key}`, category: "Fragrance Oil" });
+    let created: { id: string; wo: number } | null = null;
+
+    const outcome = await settle(importBatch([record], [before(/FROM items WHERE sku = ANY/, async () => {
+      const rm = await createItemRm(`NEW${key}`, "NONE");
+      const wo = await createWorkOrder(rm.id, 10);
+      created = { id: rm.id, wo: wo.id };
+    })]));
+
+    expect(outcome).toMatchObject({ error: SET_CHANGED });
+    expect(created).not.toBeNull();
+    expect(await contentIds(IMPORT)).toContain(created!.wo);
+    expect(await contentIds(FFO)).not.toContain(created!.wo);
+  });
+});
+
 describe("C1-R1-F4: a failed row-lock check of the Trash or the restore stops the transition", () => {
     test("the restore: the item is live at the lock check and in Trash right after it, with its unit submitted: 409 RECOMMENDATION_LOCK_SET_CHANGED and the item stays in Trash", async () => {
         const { rm } = await seedRm("FFO");

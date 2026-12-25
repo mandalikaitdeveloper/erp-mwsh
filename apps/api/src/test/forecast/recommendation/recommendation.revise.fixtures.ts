@@ -26,6 +26,13 @@ const nextTag = (prefix: string): string => {
   return `${prefix}${counter}`;
 };
 
+/** The id of a unit other than `unitId`, for a PO line in another unit (C3-R2-F2). It takes a seeded unit, or creates one tagged `WOSG-`. */
+export async function otherUnitId(unitId: number): Promise<number> {
+  const other = await prisma.unit.findFirst({ where: { id: { not: unitId } }, select: { id: true } });
+  if (other) return other.id;
+  return (await prisma.unit.upsert({ where: { slug: "wosg-t34-other-unit" }, create: { slug: "wosg-t34-other-unit", name: "WOSG-T34-OTHER" }, update: {}, select: { id: true } })).id;
+}
+
 /** One RM item of the kind and its General WO of `quantity` in the month of the unit. */
 export async function seedWorkOrder(unit: SignOffUnit, quantity: number, kind: PreferredKind = "FFO", prefix = "T32W") {
   const item = await createItemRm(nextTag(prefix), kind);

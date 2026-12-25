@@ -670,8 +670,15 @@ export const lockItemBatchUnits = async (
  * read missed (C1-R1-F2). Then the group and the months of each live item, the group of each trashed item, and the units that
  * hold a WO of each trashed item are read again. A difference means a unit that this batch did not lock: 409
  * RECOMMENDATION_LOCK_SET_CHANGED. An item that no row holds any more is the caller's answer.
+ * `locked` are the rows that the batch locked by SKU: a row of the batch type that the first plan did not know is an item that
+ * another writer created after the plan (with its WOs), so its units were not locked: 409 as well (C1-R2-F1).
  */
-export const assertItemBatchFence = async (tx: Prisma.TransactionClient, fence: ItemBatchFence): Promise<void> => {
+export const assertItemBatchFence = async (
+    tx: Prisma.TransactionClient,
+    fence: ItemBatchFence,
+    locked: ReadonlyArray<{ id: string; type: string }> = [],
+): Promise<void> => {
+    if (locked.some((row) => row.type === fence.type && !fence.trashed.has(row.id))) throw lockSetChanged();
     const ids = [...fence.trashed.keys()];
     if (ids.length > 0) {
         const rows = await tx.item.findMany({ where: { id: { in: ids }, type: fence.type }, select: { id: true, deleted_at: true } });

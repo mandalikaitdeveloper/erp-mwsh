@@ -173,14 +173,12 @@ const loadUnitPos = async (db: Prisma.TransactionClient, workOrderIdsByUnit: Rea
         }
     }
     const pos = new Map<string, UnitPo[]>();
+    // C2-R2-F1: one entry per PO LINE with its own `open_qty` in the unit of the line (flow.md → Revise, the shape of
+    // `blocking_pos[]`): 10 kg and 3 PCS on one PO are two entries, never 13. Sorted by PO slug, then by line id.
     for (const [key, lines] of linksOfUnit) {
-        const byPo = new Map<string, UnitPo>();
-        for (const line of lines.values()) {
-            const known = byPo.get(line.po_slug);
-            if (known) known.open_qty += Number(line.open_qty);
-            else byPo.set(line.po_slug, { po_slug: line.po_slug, po_number: line.po_number, supplier_name: line.supplier_name, status: line.status, open_qty: Number(line.open_qty) });
-        }
-        pos.set(key, [...byPo.values()]);
+        pos.set(key, [...lines.values()]
+            .sort((left, right) => left.po_slug.localeCompare(right.po_slug) || left.po_item_id.localeCompare(right.po_item_id))
+            .map((line) => ({ po_slug: line.po_slug, po_number: line.po_number, supplier_name: line.supplier_name, status: line.status, open_qty: Number(line.open_qty) })));
     }
     return pos;
 };
@@ -334,7 +332,7 @@ export const loadUnitReads = async (
             maker: state.maker ? signerBox(state.maker, signatureUrls) : null,
             approver: state.approver ? { ...signerBox(state.approver, signatureUrls), is_empty_confirmation: state.approver.is_empty_confirmation } : null,
             rejectNote: state.flow === "RECOMMENDATION" && state.approvalStage === "REVISION_REQUIRED" && state.latest ? rejectNotes.get(state.latest.id) ?? null : null,
-            legacyFinished, blockers, draftPoCount: pos.length, ready: isReady(facts, blockers),
+            legacyFinished, blockers, draftPoCount: new Set(pos.map((po) => po.po_slug)).size, ready: isReady(facts, blockers),
         }];
     }));
 };

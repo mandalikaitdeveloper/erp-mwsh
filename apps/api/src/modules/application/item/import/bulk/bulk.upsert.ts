@@ -162,7 +162,7 @@ export const bulkUpsertItemBatch = async (
     const locked = await lockedWithConversionBase(tx, lockedRows);
     const lockedBySku = new Map(locked.map((item) => [item.sku, item]));
     // Step 3 of the move: the group, the months, and the units of the trashed items are read again under the item locks.
-    if (groupFence) await assertItemBatchFence(tx, groupFence);
+    if (groupFence) await assertItemBatchFence(tx, groupFence, lockedRows);
 
     // S9a BR14, N9: the locked items that an OPEN Projection manages, read after the item locks in their own statement (FG only).
     const managed = type === "FG" && locked.length > 0

@@ -379,6 +379,12 @@ describe("C2-R1-F8: a cursor must name a real unit (H03)", () => {
     });
   }
 
+  test("C2-R2-F2: a key with a leading space is read as the unit it names: the page starts after FFO and never repeats it", async () => {
+    const page = await read(`1-${YEAR}`, { cursor: cursorOf([YEAR, 1, "RM_GROUP", " FFO"]) });
+
+    expect(page.units.map((row) => `${row.unit.kind}:${row.unit.key}`)).toEqual(["RM_GROUP:FP_IMPORT", "RM_GROUP:FP_LOCAL", "RM_GROUP:TESTER"]);
+  });
+
   test("the cursor that the endpoint gave works (control)", async () => {
     const first = await read(`1-${YEAR}`, { limit: "2" });
 

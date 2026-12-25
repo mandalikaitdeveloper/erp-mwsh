@@ -38,15 +38,19 @@ const ROUTE_METHODS: ReadonlySet<string> = new Set(["get", "post", "patch", "put
  * in order (a call argument such as `requirePerm(...)` gives its callee name), so a handler without `requireReleased` fails whatever its
  * variable is named.
  */
-const registrations = (source: string): Array<{ method: string; path: string; text: string; middleware: string[] }> => {
+const registrations = (source: string): Array<{ method: string; path: string; literal: boolean; text: string; middleware: string[] }> => {
   const file = new Project({ useInMemoryFileSystem: true, skipAddingFilesFromTsConfig: true }).createSourceFile("route.ts", source);
   return file.getDescendantsOfKind(SyntaxKind.CallExpression).flatMap((call) => {
     const callee = call.getExpression();
     if (!callee.isKind(SyntaxKind.PropertyAccessExpression) || !ROUTE_METHODS.has(callee.getName())) return [];
     const [first, ...rest] = call.getArguments();
-    if (!first || !(first.isKind(SyntaxKind.StringLiteral) || first.isKind(SyntaxKind.NoSubstitutionTemplateLiteral))) return [];
+    if (!first) return [];
+    const literal = first.isKind(SyntaxKind.StringLiteral) || first.isKind(SyntaxKind.NoSubstitutionTemplateLiteral);
+    // C2-R2-F3: a path that is a constant or any other expression is a registration too; the guard check needs the middleware, not
+    // the value of the path. `use` without a literal path is a middleware call, not a registration.
+    if (!literal && callee.getName() === "use") return [];
     const middleware = rest.map((argument) => argument.isKind(SyntaxKind.CallExpression) ? argument.getExpression().getText() : argument.getText());
-    return [{ method: callee.getName(), path: first.getLiteralText(), text: call.getText(), middleware }];
+    return [{ method: callee.getName(), path: literal ? first.getLiteralText() : `<${first.getText()}>`, literal, text: call.getText(), middleware }];
   });
 };
 
@@ -91,13 +95,28 @@ describe("N9: the route files of forecast/recommendation hold the 503 guard", ()
       ["get", "/unit", true], ["post", "/submit", false], ["patch", "/priority", true],
     ]);
   });
+
+  test("C2-R2-F3: a registration whose path is a constant is found, and a missing guard on it fails", () => {
+    const source = [
+      "const PATH = '/late';",
+      "router.get(PATH, requirePerm(KEY), handler);",
+      "router.delete(`/${name}`, requirePerm(KEY), requireReleased, handler);",
+      "router.use(someMiddleware);",
+    ].join("\n");
+
+    const found = registrations(source);
+
+    expect(found.map((route) => [route.method, route.path, route.literal, route.middleware.includes("requireReleased")])).toEqual([
+      ["get", "<PATH>", false, false], ["delete", "<`/${name}`>", false, true],
+    ]);
+  });
 });
 
 describe("503 RECOMMENDATION_NOT_RELEASED before the backfill (BR20, A20, N9)", () => {
   test("Given approval_released_at is null, then every GET registration of the folder answers 503 for a token with every key", async () => {
     const token = await tokenWith([KEY.read, KEY.prodevRead, KEY.submit, KEY.approve]);
     const paths = routeFiles().flatMap((file) => registrations(readFileSync(join(FOLDER, file), "utf8")))
-      .filter((route) => route.method === "get").map((route) => route.path);
+      .filter((route) => route.method === "get" && route.literal).map((route) => route.path);
     expect(paths.length).toBeGreaterThan(0);
     for (const path of paths) {
       const res = await get(`${BASE}${path === "/" ? "" : path}`, token);

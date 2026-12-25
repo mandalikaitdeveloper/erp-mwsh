@@ -13,7 +13,7 @@ import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs } from "../s
 import { insertSignOffRow } from "../sign-off/recommendation-flow.fixtures.js";
 import { actionRowsOf, lifecycleNow, logsContaining, rowsOf, shapeOf, stageNow, unitBody } from "./recommendation.action.fixtures.js";
 import { ACTOR_EMAIL, KEY, cleanupT27, codeOf, createValidRateSnapshot, dataOf, removeValidSnapshot, tokenWith } from "./recommendation.fixtures.js";
-import { approvedUnit, postRevise, reviseBody, seedPoLine, seedWorkOrder } from "./recommendation.revise.fixtures.js";
+import { approvedUnit, otherUnitId, postRevise, reviseBody, seedPoLine, seedWorkOrder } from "./recommendation.revise.fixtures.js";
 
 // T32 (be-core): POST /api/app/forecast/recommendation/revise (BR12, BR15, BR16, BR19, BR22, BR25, S02, S11, D12, D14, AB5, AC16k,
 // AC21, AC22, AC23k, AC35, AC45, N9, N10, PJ4, PM4, PO2, PN4). Every unit of this file sits in 2068, far from the periods of the
@@ -182,14 +182,16 @@ describe("released: the revise", () => {
     await unchanged(unit, seeded.map((entry) => entry.order.id), body.idempotency_key);
   });
 
-  test("C3-R1-F4: one PO with two open lines (10 and 3) lists one entry per line with its own open quantity, never a sum of 13", async () => {
+  test("C3-R1-F4, C3-R2-F2: one PO with two open lines (10 and 3) in two different units lists one entry per line with its own open quantity, never a sum of 13", async () => {
     const unit = unitOf("FFO", 10);
     const { approver, seeded, poLines } = await approvedUnit(unit, { quantities: [10, 3], lines: [{ wo: 0, quantity: 10, settled: false }] });
     const second = seeded[1]!;
-    const secondItem = await prisma.item.findUniqueOrThrow({ where: { id: second.item.id }, select: { unit_id: true } });
+    // C3-R2-F2: the second line has another unit than the first one.
+    const firstItem = await prisma.item.findUniqueOrThrow({ where: { id: seeded[0]!.item.id }, select: { unit_id: true } });
+    const secondUnitId = await otherUnitId(firstItem.unit_id);
     const line = await prisma.purchaseOrderItem.create({
       data: {
-        slug: `${SUPPLIER_PREFIX}line-t34f4b`, po_id: poLines[0]!.po.id, item_id: second.item.id, item_type: "RM", unit_id: secondItem.unit_id,
+        slug: `${SUPPLIER_PREFIX}line-t34f4b`, po_id: poLines[0]!.po.id, item_id: second.item.id, item_type: "RM", unit_id: secondUnitId,
         item_unit_ratio_n: 1, item_unit_ratio_d: 1, rm_name_snapshot: "T34 second line", ordered_qty: 3, unit_price: 10,
       },
     });

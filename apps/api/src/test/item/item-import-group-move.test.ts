@@ -262,6 +262,8 @@ describe("C1-R1-F11 (N4, D09): the statement count of a batch that moves WOs and
             return counts;
         };
         expect(countsOf(large.statements)).toEqual(countsOf(small.statements));
+        // C1-R2-F3: the total of ALL statements is the same, so a query per row on any table (`items` too) fails here.
+        expect(large.statements.length).toBe(small.statements.length);
         expect(await prisma.recommendationUnitEvent.count({ where: { actor_email: ACTOR, event_type: "WO_MOVED_OUT" } })).toBe(120);
         expect(await prisma.recommendationUnitEvent.count({ where: { actor_email: ACTOR, event_type: "WO_MOVED_IN" } })).toBe(120);
     }, 120_000);

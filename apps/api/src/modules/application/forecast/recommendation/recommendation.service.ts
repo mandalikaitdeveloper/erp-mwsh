@@ -184,9 +184,11 @@ const decodeCursor = (value: string): Cursor => {
     try {
         const parsed: unknown = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
         if (Array.isArray(parsed) && parsed.length === 4 && typeof parsed[0] === "number" && typeof parsed[1] === "number"
-            && typeof parsed[2] === "string" && typeof parsed[3] === "string"
-            && RecommendationUnitSchema.safeParse({ kind: parsed[2], key: parsed[3], month: parsed[1], year: parsed[0] }).success) {
-            return [parsed[0], parsed[1], parsed[2], parsed[3]];
+            && typeof parsed[2] === "string" && typeof parsed[3] === "string") {
+            // The bound is the PARSED unit (the schema trims `key`), never the raw text: a key with a leading space cannot move the
+            // bound before the unit it names (C2-R2-F2).
+            const unit = RecommendationUnitSchema.safeParse({ kind: parsed[2], key: parsed[3], month: parsed[1], year: parsed[0] });
+            if (unit.success) return [unit.data.year, unit.data.month, unit.data.kind, unit.data.key];
         }
     } catch {
         // Falls through to the 400 below.
