@@ -138,8 +138,10 @@ describe("useActionPoDeleteDraft (Hapus Draft)", () => {
             expect(isGone(mounted.queryClient)).toBe(true);
             expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a" });
 
+            // The mark leaves with the old detail (R8-F1): the cache is empty, so the next reader asks the server.
             mounted.hook.unmount();
             expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toBeUndefined();
+            expect(isGone(mounted.queryClient)).toBe(false);
         });
 
         test("a probe that finds the draft gone marks the slug at once and evicts with the hook", async () => {
@@ -150,6 +152,23 @@ describe("useActionPoDeleteDraft (Hapus Draft)", () => {
 
             mounted.hook.unmount();
             expect(mounted.queryClient.getQueryData(purchasePoKeys.detail("po-a"))).toBeUndefined();
+            expect(isGone(mounted.queryClient)).toBe(false);
+        });
+
+        // R8-F1: the mark lives in TanStack Query under the PO root, so the "Coba lagi" of the route boundary
+        // (`resetQueries` on that root, then a reload of the route) clears it and the loader asks the server again.
+        test("the retry of the route boundary clears the mark, and the loader reads the server again", async () => {
+            const mounted = await lostThen();
+            deleteDraftMock.mockRejectedValueOnce(domain404());
+            await act(async () => { await mounted.hook.result.current.resend().catch(() => undefined); });
+            expect(isGone(mounted.queryClient)).toBe(true);
+
+            await act(async () => { await mounted.queryClient.resetQueries({ queryKey: purchasePoKeys.all }); });
+            expect(isGone(mounted.queryClient)).toBe(false);
+            detailMock.mockResolvedValueOnce({ slug: "po-a", version: 9 });
+            const loader = EditRoute.options.loader as (args: never) => unknown;
+            await expect(Promise.resolve().then(() => loader(loaderContext(mounted.queryClient)))).resolves.toEqual({ slug: "po-a", version: 9 });
+            expect(detailMock).toHaveBeenCalledTimes(1);
         });
 
         test.each([
@@ -165,11 +184,15 @@ describe("useActionPoDeleteDraft (Hapus Draft)", () => {
             expect(detailMock).not.toHaveBeenCalled();
         });
 
-        test("an unknown answer marks nothing: the loader serves the cache as before", async () => {
+        test.each([
+            ["edit", EditRoute],
+            ["detail", DetailRoute],
+        ])("an unknown answer marks nothing: the %s loader serves the cache as before (R8-F2)", async (_name, route) => {
             const mounted = await lostThen();
             expect(isGone(mounted.queryClient)).toBe(false);
-            const loader = EditRoute.options.loader as (args: never) => unknown;
+            const loader = route.options.loader as (args: never) => unknown;
             await expect(Promise.resolve().then(() => loader(loaderContext(mounted.queryClient)))).resolves.toEqual({ slug: "po-a" });
+            expect(detailMock).not.toHaveBeenCalled();
         });
 
         test("a success: the detail leaves when the hook goes away", async () => {

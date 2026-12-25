@@ -15,7 +15,7 @@ export const Route = createFileRoute("/(application)/purchase/po/$slug/")({
         const { slug } = ParamPurchaseOrderSchema.parse(params);
         // A draft that an answer proved deleted is never served from the cache, e.g. after a browser back (R7-F1).
         assertPurchaseOrderNotGone(context.queryClient, slug);
-        return context.queryClient.ensureQueryData(poQueries.detail(slug));
+        return context.queryClient.query({ ...poQueries.detail(slug), staleTime: "static" });
     },
     component: () => <PurchaseOrderAuthReadyGuard><PurchaseOrderDetailPage /></PurchaseOrderAuthReadyGuard>,
     errorComponent: PurchaseOrderRouteError,

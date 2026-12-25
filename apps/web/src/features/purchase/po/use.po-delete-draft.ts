@@ -6,7 +6,7 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { accessRefusal, isPoNotFound, ResendBlockedError, routeNotFoundAsUnknown, sendWithLiveAccess } from "./po-command-outcome";
-import { markPurchaseOrderGone, purchasePoKeys } from "./po.queries";
+import { clearPurchaseOrderGone, markPurchaseOrderGone, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import { invalidatePurchaseAndForecast } from "./use.po";
 
@@ -49,7 +49,10 @@ export function useActionPoDeleteDraft(slug: string, resendGuard: () => string |
     // dialog with the message it shows. It leaves at once when the dialog is gone, and when this hook goes away otherwise.
     const goneSlug = useRef<string | null>(null);
     const evictGone = useCallback(() => {
-        if (goneSlug.current !== null) queryClient.removeQueries({ queryKey: purchasePoKeys.detail(goneSlug.current), exact: true });
+        if (goneSlug.current === null) return;
+        // The mark goes with the old detail: the cache is empty then, so the next reader asks the server (R8-F1).
+        queryClient.removeQueries({ queryKey: purchasePoKeys.detail(goneSlug.current), exact: true });
+        clearPurchaseOrderGone(queryClient, goneSlug.current);
     }, [queryClient]);
     useEffect(() => () => evictGone(), [evictGone]);
     const cleanAfterGone = useCallback((confirmed: string) => {

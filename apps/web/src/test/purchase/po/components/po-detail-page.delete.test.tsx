@@ -5,7 +5,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import { createMemoryHistory, createRootRouteWithContext, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
+import { Route as EditRoute } from "@/app/(application)/purchase/po/$slug/edit";
 import { createStore, Provider } from "jotai";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
@@ -45,19 +46,32 @@ const draft = (over: Record<string, unknown> = {}) => ({
 const lost = () => new ApiOutcomeUnknownError("network", new Error("offline"));
 const notFound = () => new ApiClientError(404, "PO tidak ditemukan", { success: false, error: "NotFoundError", code: "NOT_FOUND" });
 
-function renderPage(permissions: string[], po = draft()) {
+// `afterEdit`: the history holds the edit route first and the detail route second, as after "edit, then detail"; the edit route
+// runs the real loader and shows a marker text, so a browser back can be followed (R8-F3).
+function renderPage(permissions: string[], po = draft(), afterEdit = false) {
     detail.mockReset().mockResolvedValue(po);
-    const root = createRootRoute({ component: Outlet });
+    const root = createRootRouteWithContext<{ store: ReturnType<typeof createStore>; queryClient: QueryClient }>()({ component: Outlet });
     const application = createRoute({ getParentRoute: () => root, id: "(application)", component: Outlet });
+    const errorComponent = ({ error }: { error: unknown }) => <p role="alert">{error instanceof Error ? error.message : "error"}</p>;
     const route = createRoute({
         getParentRoute: () => application,
         path: "/purchase/po/$slug/",
         component: PurchaseOrderDetailPage,
-        errorComponent: ({ error }) => <p role="alert">{error instanceof Error ? error.message : "error"}</p>,
+        errorComponent,
     });
-    const router = createRouter({ routeTree: root.addChildren([application.addChildren([route])]), history: createMemoryHistory({ initialEntries: [`/purchase/po/${po.slug}/`] }) });
+    const edit = createRoute({
+        getParentRoute: () => application,
+        path: "/purchase/po/$slug/edit",
+        loader: (args) => (EditRoute.options.loader as (loaderArgs: unknown) => unknown)(args),
+        component: () => <p>Formulir edit draf</p>,
+        errorComponent,
+    });
+    const history = createMemoryHistory(afterEdit
+        ? { initialEntries: [`/purchase/po/${po.slug}/edit`, `/purchase/po/${po.slug}/`], initialIndex: 1 }
+        : { initialEntries: [`/purchase/po/${po.slug}/`] });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     const store = createStore();
+    const router = createRouter({ routeTree: root.addChildren([application.addChildren([route, edit])]), history, context: { store, queryClient: client } });
     store.set(currentUserAtom, { id: "a", email: "a@test.local", status: "ACTIVE", role: "STAFF", permissions, profile: { first_name: "A", last_name: null, photo: null } });
     const view = render(<Provider store={store}><QueryClientProvider client={client}><RouterProvider router={router} /></QueryClientProvider></Provider>);
     return { ...view, client, router, po, store, permissions };
@@ -100,6 +114,25 @@ describe("every way out of 'Draft sudah dihapus' leads to the list (P2-R1-F4)", 
         expect(screen.getByText("Draft sudah dihapus")).toBeDefined();
         unmount();
         expect(client.getQueryData(purchasePoKeys.detail(po.slug))).toBeUndefined();
+    });
+
+    // R8-F3: the history holds "edit, then detail". The draft is deleted on the detail page, then the user goes back.
+    test("a browser back from the detail to the edit route does not show the form of the deleted draft", async () => {
+        deleteDraft.mockRejectedValueOnce(lost()).mockRejectedValueOnce(notFound());
+        const { router, client, po } = renderPage([READ_LOCAL, DELETE_LOCAL], draft(), true);
+        await openDeleteDialog();
+        fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Salah supplier" } });
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+        await screen.findByText("Draft sudah dihapus");
+        // The edit entry was never loaded, and the detail of the draft sits in the cache until the page unmounts.
+        expect(client.getQueryData(purchasePoKeys.detail(po.slug))).toBeDefined();
+
+        await act(async () => { router.history.back(); });
+
+        expect((await screen.findByRole("alert")).textContent).toContain("Purchase Order tidak ditemukan");
+        expect(screen.queryByText("Formulir edit draf")).toBeNull();
+        expect(router.state.location.pathname).toBe(`/purchase/po/${po.slug}/edit`);
     });
 
     test("'Periksa Data' that finds the draft gone offers the list too", async () => {
