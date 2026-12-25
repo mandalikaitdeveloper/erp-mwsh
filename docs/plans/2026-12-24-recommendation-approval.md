@@ -753,24 +753,28 @@ and no later `APPROVED` row blocks T23.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T24 | claude:sonnet-5-5 (Orca worker ctx_7dbc5773b071) | `635ad3cbfe` → `287a47a4b9` | T24 Verification (four test folders); API typecheck; orchestrator `check:conventions` | 0 / 0 / 0 | RED for AC23b, the group re-read 409, AC20b–AC20d, the unit identity rows; the held-lock tests and the Prodev correction race passed before the change (be-basis gave the behavior; kept as regression tests); 1248 pass; the Prodev below-allocated guard is a local copy (edge E1), be-core segment +1; open for the CODE review (T34): AC20d is tested for the General save only; conventions 0 error (orchestrator run) |
+| build | T25 | claude:sonnet-5-5 (Orca worker ctx_01a1ff2f4d38) | `287a47a4b9` → `071593433b` | `src/test/item/` + `src/test/arch/`; API typecheck; `check:conventions` | 0 / 0 / 0 | the shared `recommendation-group-move.shared.ts` on item save, bulk plan_purchase, trash, trash with recipe, restore; edge E8; 72 new tests, 1140 pass; TDD gap: the code came before the service tests (proven by 9 mutations; the arch RED was real); item import and supplier writers are T26 |
 
 ### Ledger — be-approve
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T35 | claude:sonnet-5-5 (Orca worker ctx_bad7b4aa8ab8) | `635ad3cbfe` → `f0e99d2178` | T35 Verification; arch suite; `check:conventions`; API typecheck | 0 / 0 / 0 / 0 | RED (missing modules, S1 arch) → GREEN 43 new tests; arch 131 pass; edge E7 and 6 covered imports; BE holder decisions for the CODE review (T42): the slot rule (item order sku then id, then WO id), `work_order_count` = WOs above 0 of the passing SIGNED units, `ALREADY_APPROVED` as a skip in the preview, `RM_PERIOD_FINALIZED` from WOs above 0; `unitLabelOf` repeats `labelOf` of candidates (fold later); orchestrator rerun of the folder 43 pass |
+| build | T36 | claude:sonnet-5-5 (Orca worker ctx_243b675754d0) | `f0e99d2178` → `a9a4c0ec38` | recommendation-approval and arch tests; regression createDraft, replaceDraft, candidates; `check:conventions`; API typecheck | 0 / 0 / 0 / 0 | 24 new tests, 198 pass, regression 272 pass; TDD gap: the code came before the tests (RED was a stub run, 0 of 24); one `sed -i` edit (4 export keywords, process deviation); segment count 13; for the CODE review (T42): no `purchase_order_changes` row is written at create |
 
 ### Ledger — be-legacy
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T47 | claude:sonnet-5-5 (Orca worker ctx_b897965821f3) | `635ad3cbfe` → `3f419295b2` | T47 Verification (440 tests, arch included); 293 regression tests; API typecheck; `check:conventions` | 0 / 0 / 0 / 0 | RED → GREEN; mutations M1–M5 all caught; three old tests changed from 422 to 409 `RECOMMENDATION_FLOW_UNIT` (the row asks for the guard); open for the CODE review (T51): the old endpoints have no 503 (tested as 200 with a null release), D09 proved by call count, the guard helper exists twice (ARC may move it into the be-basis gate) |
+| build | T48 | claude:sonnet-5-5 (Orca worker ctx_f2a6294e7de4) | `3f419295b2` → `ee0e59aa0d` | candidates and arch tests; API typecheck | 0 / 0 | RED 15 of 20 → GREEN; 387 pass; mutations M1, M2 red then restored; 11 old test files got the release fixture, a candidate key, or a legacy fixture; arch segment 3 → 10; the two reads answer 503 before the release as the T48 row says (N9), while T47 tested the old writes without a 503: the CODE review (T51) checks the two together |
 
 ### Ledger — fe-recommendation
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T52 | claude:sonnet-5-5 (Orca worker ctx_1f02d476e059) | `635ad3cbfe` → `87d2421117` | web `test:ui` forecast and prodev; web `test:logic` forecast and prodev; web typecheck; web `check:conventions`; web `check:arch` | 0 / 0 / 0 / 0 / 0 | RED for the Prodev logic, the filter, and the history; the UI component tests were written after the code and proven by 3 mutations (TDD gap, for the CODE review); 955 UI and 1152 logic pass; open for the CODE review (T61): the RM CSV and print ignore the Priority filter (`use.planning-report.ts` is outside T52; no doc requires it), `planningSelectionKey` has no priority; no visual check yet (owed at the live QA) |
+| build | T53, T54 | claude:sonnet-5-5 (Orca worker ctx_98f379e828fc) | `87d2421117` → `cfae0b69a2` (T53), `04996ee37f` (T54) | web `test:logic` signature; web `test:ui` recommendation; forecast, prodev, signature suites; web typecheck; `check:conventions`; `check:arch` | 0 / 0 / 0 / 0 / 0 / 0 | tests first (RED then GREEN); 20 logic, 143 UI, 1099 pass; open for the CODE review (T61): the per-WO Setujui and Koreksi hide and the planning-toolbar approvalAction hide of ui.md:31 are outside the T53 row; no visual check yet |
 
 ### Ledger — fe-purchase
 
@@ -778,6 +782,7 @@ and no later `APPROVED` row blocks T23.
 |---|---|---|---|---|---|---|
 | build | T62 | claude:sonnet-5-5 (Orca worker ctx_1e17df1b9057) | `635ad3cbfe` → `90cdfd41ae` | web `test:logic src/test/purchase`; web `test:ui src/test/purchase`; web `check:conventions`; web `check:arch`; web typecheck | 0 / 0 / 0 / 0 / 0 | RED 13 logic and 20 UI → GREEN 1374 logic and 1476 UI; N18 mutation red then restored; FE holder decisions for the CODE review (T67): a read-only token lands on the Draf tab, an absent `work_order_flow` counts as legacy, the whole purchase-po key root refreshes; one test append by a heredoc (process deviation); no visual check yet (owed at the live QA) |
 | build | T63 | claude:sonnet-5-5 (Orca worker ctx_898513e829e5) | `90cdfd41ae` → `2cab961a2c` | web `test:ui purchase/po/components`; web `test:logic purchase/po`; web typecheck; web `check:conventions` | 0 / 0 / 0 / 0 | RED → GREEN; 744 UI and 954 logic pass; the "Sumber" column and the Hapus Draf dialog with a required reason, `expected_version`, and the DS-M07 uncertain state; the label "Hapus Draf" kept, "Periksa Data" added; touches `po-detail.tsx`, `po-detail-actions.tsx`, `use.po.ts`, `po.service.ts`, which D9 fe also changes: expect conflicts at the staging merge of T73; visual evidence P4-R3-F12 owed at the live QA |
+| build | T65 | claude:sonnet-5-5 (Orca worker ctx_c611513390c5) | `2cab961a2c` → `e9aff16935` | web `test:ui src/test/purchase`; web `test:logic`; web typecheck; web build; `check:parity`; web `check:conventions` | 0 / 0 / 0 / 0 / 0 / 0 | sweep of the Purchase rows of ui.md; one gap: "Tambah ke PO" access reasons (R37), RED → GREEN; the other sweep tests passed on the first run (characterization); 1516 UI and 7566 logic pass; for the CODE review (T67): the plain-text notification branch and its test were removed (the add now needs the read key) |
 
 ### Ledger — integration
 
