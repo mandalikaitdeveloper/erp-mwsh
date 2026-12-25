@@ -768,6 +768,7 @@ and no later `APPROVED` row blocks T23.
 | review-CODE | T34 r2 | codex:gpt-6.2-sol high (CLI, 3 slices, delta-only) | `d0d59b802a` | `codex exec -s read-only` | 0 / 0 / 0 | REVISE (1 high, 2 medium, 7 low; C3 APPROVED); C2-R2-F2 set to low (own-scope read only); record `docs/reviews/2026-12-24-recommendation-approval-code-be-core-r2.md` |
 | fix | T34 r2 | claude:sonnet-5-5 (Orca worker ctx_49138f40fd48, dispatches ctx_da8f782324f7 and ctx_4a60ff7d67bc) | `d0d59b802a` → `157e2a7149`, `a52080d309`, `cfecc1a9ca`, `a41d5c90dd` | api suite of the affected folders; api typecheck; `check:conventions`; `check:security` | 0 / 0 / 0 / 0 | 10 of 10 r2 findings fixed (C1-R2-F1 interleave test RED on the old code: the import committed); orchestrator rerun found C2-R1-F9 500 after 5041 ms (Prisma default 5 s timeout of the read transaction) → fix: maxWait 5 s, timeout 50 s, statement timeout 50 s under the 60 s app timeout, RED with a pg_sleep(6) read; orchestrator rerun of `item-group-move.races` + `recommendation.units.routes` 45 pass exit 0 |
 | review-CODE | T34 r3 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `a41d5c90dd` | `codex exec -s read-only` | — | launched; delta `d0d59b802a..a41d5c90dd` |
+| review-CODE | T34 r3 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `a41d5c90dd` | `codex exec -s read-only` | 0 | REVISE (2 medium, 1 low): PO causes still summed across units; statement timeout can outlive the transaction; record `docs/reviews/2026-12-24-recommendation-approval-code-be-core-r3.md` |
 
 ### Ledger — be-approve
 
