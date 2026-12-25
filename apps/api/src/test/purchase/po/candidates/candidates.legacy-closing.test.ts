@@ -606,10 +606,14 @@ describe("the old endpoints and their callers outside the module (L568)", () => 
     { name: "PUT /workorder/:item_id/correction (Forecast RM)", file: RM_ROUTES, pattern: /put\(\s*"\/workorder\/:item_id\/correction"/ },
     { name: "DELETE /workorder/:item_id/correction (Forecast RM)", file: RM_ROUTES, pattern: /delete\(\s*"\/workorder\/:item_id\/correction"/ },
   ];
-  // The test files outside this module that call one of these paths. The first reads the act-as rule of the approve routes;
-  // the other two build their allocations through "Tambah ke PO". Their units are legacy or the calls stop at the gate, which
-  // `bun run test` of these three files proves (T47 report).
+  // The test files outside this module that call one of these paths. The first two are the cross-track integration proofs (T77, T79):
+  // `recommendation-cross-track.flows.test.ts` calls the old per-WO approve routes of the Kandidat WO and of Forecast RM (the closed
+  // answer for a new-flow unit), and `recommendation-cross-track.draft-flows.test.ts` calls "Tambah ke PO" next to a Recommendation
+  // draft (BR28). The next one reads the act-as rule of the approve routes; the last two build their allocations through "Tambah ke PO".
+  // Their units are legacy or the calls stop at the gate, which `bun run test` of these files proves (T47 report).
   const OUTSIDE_CALLERS = [
+    "src/test/forecast/recommendation/recommendation-cross-track.draft-flows.test.ts",
+    "src/test/forecast/recommendation/recommendation-cross-track.flows.test.ts",
     "src/test/middleware/forbid-act-as.routes.test.ts",
     "src/test/purchase/po/po.allocation-gate.test.ts",
     "src/test/purchase/po/po.detail-extras.test.ts",
