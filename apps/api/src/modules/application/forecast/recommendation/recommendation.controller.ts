@@ -1,7 +1,6 @@
 import type { Context, MiddlewareHandler } from "hono";
 import { logActivities, logActivity } from "../../../../lib/activity-logger.js";
 import { sendSuccess } from "../../../../lib/api.response.js";
-import { withoutControlChars } from "../../../../lib/log-text.js";
 import { getValidated } from "../../../../lib/validator.js";
 import type { RequestUser } from "../../../../types/index.js";
 import type {
@@ -90,8 +89,8 @@ const unitText =({ kind, key, month, year }: { kind: string; key: string; month:
 export const rejectHandler = async (c: Context) => {
     const body = getValidated<RequestRecommendationRejectDTO>(c, "json");
     const { result, replayed } = await recommendationService.rejectUnits(c.get("user") as RequestUser, body);
-    // S26, L139: the reason is user text, so the log line loses its control characters; `end_note` keeps the full reason.
-    const reason = withoutControlChars(body.reason);
+    // S26, L139: `getValidated` holds the reason that the shared schema already cleaned of control text, so the log line is safe.
+    const { reason } = body;
     // `results[]` keeps the order of `units[]`, so the entry at an index is the unit of that result.
     const entries = replayed ? [] : result.results.flatMap((row, index) => row.result === "REJECTED"
         ? [{ activity: "UPDATE" as const, description: `Reject Recommendation unit ${unitText(row.unit)}: sign-off ${body.units[index]?.maker_sign_off_id}, reason: ${reason}` }]
