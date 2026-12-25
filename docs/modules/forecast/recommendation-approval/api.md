@@ -141,6 +141,7 @@ the table of [Request and response shape](#request-and-response-shape).
 Each action endpoint takes one or many units (`submit` and `revise`: exactly one). When the body holds one
 unit and that unit is refused, the response carries the error status of the unit (AC8 409, AC20 422). The cause
 `SUPPLIER_CHANGED` of a single-unit approve answers 409 `RECOMMENDATION_SUPPLIER_CHANGED`, as the submit does (AC55b).
+The cause `QUANTITY_OVER_LIMIT` of a single-unit approve answers 422 `VALIDATION_ERROR` with the detail on the field `work_order_quantity` (the answer of the Discontinue save; R3-F1).
 The cause `ALREADY_APPROVED` is not an error: a single-unit approve answers 200 with `result = ALREADY_APPROVED`.
 When the body holds several units, the response is 200 and carries one result per unit (BR8): a refused
 unit gets `result = SKIPPED` and its `cause`. The other units are processed.

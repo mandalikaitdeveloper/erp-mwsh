@@ -314,6 +314,11 @@ const refusalOf = (row: ApproveResultRow): AppError | null => {
         case "SUPPLIER_MISSING": return new ValidationError("Ada item tanpa satu supplier utama yang aktif", { rows: row.rows ?? [] }, 422, code.RECOMMENDATION_SUPPLIER_MISSING);
         case "RATE_MISSING": return new ValidationError("Kurs belum tersedia untuk supplier non-IDR", { rows: row.rows ?? [] }, 422, code.RECOMMENDATION_RATE_MISSING);
         case "NOT_EMPTY": return new ValidationError("Unit masih punya Work Order di atas 0", undefined, 422, code.RECOMMENDATION_NOT_EMPTY);
+        case "QUANTITY_OVER_LIMIT": {
+            // BR28: the same 422 as the Discontinue save gives for a quantity above the bound of a PO line (field `work_order_quantity`, no new code).
+            const message = "Kuantitas Work Order melebihi batas 1.000.000.000. Kurangi kuantitasnya";
+            return new ValidationError(message, [{ code: "custom", path: ["work_order_quantity"], message }], 422);
+        }
         default: throw new Error(`The approve cannot skip a unit with the cause ${row.cause}`);
     }
 };
