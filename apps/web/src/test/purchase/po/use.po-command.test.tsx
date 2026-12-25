@@ -336,17 +336,18 @@ describe("cancel command outcome", () => {
             .map((filters) => filters?.queryKey);
     const itemsOf = (open_qty: number, cancelled_qty: number) => [{ slug: "poi-a", open_qty, cancelled_qty }];
 
-    test("the refresh after a 409 reads the detail without fetchQuery and marks the other reads stale", async () => {
+    test("the refresh after a 409 reads the detail through queryClient.query and marks the other reads stale", async () => {
         seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
         detail.mockResolvedValue({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
         cancel.mockRejectedValueOnce(rejection(409, "STALE_PURCHASE_ORDER_VERSION"));
-        const fetchQuery = vi.spyOn(client, "fetchQuery");
+        const reads = vi.spyOn(client, "query");
         const invalidations = vi.spyOn(client, "invalidateQueries");
         const { result } = setup();
         await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
         await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]));
-        expect(fetchQuery).not.toHaveBeenCalled();
+        expect(reads).toHaveBeenCalledTimes(1);
+        expect(reads).toHaveBeenCalledWith(expect.objectContaining({ queryKey: detailKey, staleTime: 0 }));
         expect(client.getQueryData(detailKey)).toEqual({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
     });
 
