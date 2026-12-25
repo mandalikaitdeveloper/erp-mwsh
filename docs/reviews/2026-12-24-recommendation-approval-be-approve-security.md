@@ -14,6 +14,8 @@ Findings: none. Severity count: High 0, Medium 0, Low 0.
 Remediation: none needed.
 Re-review: the source is the source of `e8b4d9b8c8` (T40); this record adds no code.
 `bun run check:security -- --base 635ad3cbfe --head HEAD` on `6909cc90ab`: exit 0, `security-quality: PASS (37 changed files, 1 security scope(s))`.
+Re-review (T42, CODE review r1 fixes): the source is the source of `d6f44a6bb9`. The commit adds no route, no permission key, no migration, and no request field that the server trusts. It narrows four security points. The delete and the replace check the category permission before any allocation read or unit lock (S05, A3-R1-F4); the delete stores and logs the reason without control characters and logs the unit label without them (S26, L139, A3-R1-F5, A3-R1-F6); an unknown Projection answers 404 instead of a foreign-key 500 (A2-R1-F5); the approve, the amend, and the replace take their locks in the global order (D14, A1-R1-F1, A3-R1-F1). Findings: none. Severity count: High 0, Medium 0, Low 0.
+`bun run check:security -- --base 635ad3cbfe --head HEAD` on `d6f44a6bb9`: exit 0, `security-quality: PASS (42 changed files, 1 security scope(s))`. Log: `/tmp/recommendation-revision/be-approve/T42r1-security.log`.
 Status: PASS
 
 Status rule: PASS means no high or medium finding is open. be-approve adds two routes (preview and approve) on one existing
