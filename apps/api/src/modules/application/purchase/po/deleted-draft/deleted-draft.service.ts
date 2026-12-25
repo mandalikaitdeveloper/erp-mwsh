@@ -15,11 +15,12 @@ const auditMetadataSchema = z.object({
     category: z.enum(PurchaseOrderCategory).optional(),
     supplier_name: z.string().optional(),
 });
+// H06: `cancelled_line_qty` (D9, the running line-unit cancel total of an allocation) stays in the stored snapshot, never in the public read.
 const publicAuditSnapshot = (value: Prisma.JsonValue): Prisma.JsonValue => {
     if (value === null || typeof value !== "object") return value;
     if (Array.isArray(value)) return value.map(publicAuditSnapshot);
     return Object.fromEntries(Object.entries(value)
-        .filter(([key]) => key !== "id" && !key.endsWith("_id") && key !== "deleted_at")
+        .filter(([key]) => key !== "id" && !key.endsWith("_id") && key !== "deleted_at" && key !== "cancelled_line_qty")
         .map(([key, entry]) => [key, entry === undefined ? null : publicAuditSnapshot(entry)]));
 };
 const deletionAuditScope = (actor: RequestUser, category?: PurchaseOrderCategoryDTO): Prisma.PurchaseOrderDeletionAuditWhereInput => {

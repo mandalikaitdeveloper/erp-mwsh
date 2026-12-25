@@ -113,6 +113,8 @@ export type PurchaseOrderDetailPayload = {
     qc?: SupplierCoverageSummary;
     // The four item quantities by PO item slug, from the one coverage source (receipt flow BR15).
     item_quantities?: NonNullable<ResponsePurchaseOrderDTO["item_quantities"]>;
+    // D9 (BR5, BR13): the cancel room of each line and the active_line_qty of each allocation, by PO item slug (api.md → PO detail).
+    cancel_capacity?: NonNullable<ResponsePurchaseOrderDTO["cancel_capacity"]>;
     // REJECT follow-ups of the PO with the viewer flag (receipt flow BR6, BR16).
     reject_followups?: NonNullable<ResponsePurchaseOrderDTO["reject_followups"]>;
     // BR6: why the date and number cannot change now (shared with the PATCH); null = allowed.
@@ -395,6 +397,8 @@ export function mapPurchaseOrderDetail(
         open_qty: toNumber(openQty),
         qc: payload.qc,
         ...(payload.item_quantities && { item_quantities: payload.item_quantities }),
+        // PO level only: the item object is strict and its allocation entries strip a new key (H06, L034).
+        ...(payload.cancel_capacity && { cancel_capacity: payload.cancel_capacity }),
         ...(payload.reject_followups && { reject_followups: payload.reject_followups }),
         number_change_block: payload.number_change_block,
         po_date_rule: payload.po_date_rule,

@@ -19,7 +19,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { ALLOCATION_GATE, assertWorkOrderUnits, lockUnitsOfWorkOrderIds, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
-import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, findUnitLockedLineIds, lineItemIdentity, purchasableItemWhere, purchasableItemSelect, toPurchasableItem, resolveLineRatio, orderedEqualsManualPlusAllocated, type PurchasableItem, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
+import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, findUnitLockedLineIds, lineItemIdentity, purchasableItemWhere, purchasableItemSelect, toPurchasableItem, resolveLineRatio, orderedEqualsManualPlusAllocated, deriveActiveLineQty, applyPartialAllocationCancel, planCloseAllocationSplit, assertManualCancelWithinCapacity, type PurchasableItem, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
 import { purchaseOrderNumberSeries } from "../internal/purchase-order-number.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
@@ -27,6 +27,22 @@ import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
+/** D9 (BR8): the stable allocation order of the PO detail and the cancel: `created_at`, then `id`. */
+const ALLOCATION_STABLE_ORDER: Prisma.POWorkOrderAllocationOrderByWithRelationInput[] = [{ created_at: "asc" }, { id: "asc" }];
+/** D9 (BR16): the reload message of a stale-tab cancel body, one form-level detail on the path ["root"]. */
+const STALE_CANCEL_TAB_MESSAGE = "Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan.";
+/**
+ * D9 (BR13): the cancel room of one PO line in the line unit. With a coverage row: open − active Incoming − received but
+ * not counted (`arrivalRoomQty`). Without one: ordered − cancelled. Never below 0. The detail and the cancel read this one rule.
+ */
+const lineCancelRoomQty = (coverage: SupplierCoverageRow | undefined, line: { ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal }): Prisma.Decimal =>
+    coverage ? arrivalRoomQty(coverage) : Prisma.Decimal.max(line.ordered_qty.minus(line.cancelled_qty), new Prisma.Decimal(0));
+/** D9 (BR7): the `open_qty` of one PO line in the line unit; a cancel of exactly this quantity is a close. */
+const lineOpenQty = (coverage: SupplierCoverageRow | undefined, line: { ordered_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal }): Prisma.Decimal =>
+    coverage ? coverage.open_qty : Prisma.Decimal.max(line.ordered_qty.minus(line.cancelled_qty), new Prisma.Decimal(0));
+/** D9 (BR13): the close message when an active Incoming or an uncounted receipt holds part of the open quantity. */
+const closeHeldMessage = (itemSlug: string): string =>
+    `Sisa item ${itemSlug} masih tertahan Incoming yang belum diterima atau barang diterima yang belum dihitung QC. Selesaikan atau batalkan Incoming yang belum diterima, atau tunggu hitung QC.`;
 export const assertDraftPaymentTermsMutable = async (
     tx: Prisma.TransactionClient,
     poId: string,
@@ -126,6 +142,7 @@ export async function resolveDetail(
                     item: { select: { id: true, sku: true, name: true, type: true, deleted_at: true, unit: { select: { id: true, name: true } } } },
                     unit: { select: { id: true, name: true } },
                     allocations: {
+                        orderBy: ALLOCATION_STABLE_ORDER,
                         include: {
                             work_order: {
                                 select: {
@@ -343,6 +360,14 @@ export async function resolveDetail(
         receipts: receiptSummaries,
         qc: summarizeSupplierCoverage(coverageRows),
         item_quantities: Object.fromEntries(po.items.map((item) => [item.slug, toItemQuantities(coverageByItemId.get(item.id))])),
+        // D9 (BR5, BR13, BR14): from the rows already loaded, no extra query (D04). BR3 above leaves item lines only.
+        cancel_capacity: Object.fromEntries(po.items.map((item) => {
+            const ratio = item.item_unit_ratio_n === null || item.item_unit_ratio_d === null ? null : { n: item.item_unit_ratio_n.toFixed(), d: item.item_unit_ratio_d.toFixed() };
+            return [item.slug, {
+                room_qty: toNumber(lineCancelRoomQty(coverageByItemId.get(item.id), item)),
+                allocations: Object.fromEntries(item.allocations.map((allocation) => [String(allocation.work_order_id), toNumber(deriveActiveLineQty(allocation, ratio))])),
+            }];
+        })),
         reject_followups: await loadRejectFollowups(db, po, actor),
         // S12e BR22: an old AMENDED entry reads the SKU and unit snapshots of this PO's own lines (AB7).
         timeline: mapPurchaseOrderTimeline(po.changes, new Map(detailItems.map((line) => [line.slug, { sku: line.item.sku, unit_name: line.unit.name }]))),
@@ -1581,15 +1606,25 @@ export const cancelPurchaseOrder = async (
         throw new ValidationError("Catatan pembatalan wajib diisi");
 
     const resultSlug = await prisma.$transaction(async (tx) => {
+        // D9 check order (flow.md → Check order of the cancel): PO, category, old PO, marker, version, status; no write before.
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
+        // BR15 (DC5): an old PO with an `rm_id` line gets the answer of resolveDetail, before any write.
+        if (await tx.purchaseOrderItem.findFirst({ where: { po_id: po.id, item_id: null }, select: { id: true } })) {
+            throw new NotFoundError("Purchase Order tidak ditemukan");
+        }
+        // BR16 (DD2, DD4): allocation entries without the marker come from a stale tab of the old dialog (item-unit buckets).
+        if (body.cancellations.some((cancellation) => (cancellation.allocation_cancellations ?? []).length > 0 && cancellation.cancel_unit !== "LINE")) {
+            throw new ValidationError(STALE_CANCEL_TAB_MESSAGE, [{ path: ["root"], message: STALE_CANCEL_TAB_MESSAGE }]);
+        }
+        // BR11 (G4): the version before the status, so a resend after a cancel that ended the PO CANCELLED gets 409.
+        if (po.version !== body.expected_version) {
+            stalePurchaseOrder();
+        }
         if (!MUTABLE_ORDERED_PO_STATUSES.includes(po.status)) {
             throw new ValidationError(
                 "Purchase Order tidak dapat dibatalkan pada status ini",
             );
-        }
-        if (po.version !== body.expected_version) {
-            stalePurchaseOrder();
         }
 
         const items = await lockPurchaseOrderItems(tx, po.id);
@@ -1597,8 +1632,10 @@ export const cancelPurchaseOrder = async (
         await lockAllocatedWorkOrders(tx, po.id);
         const itemsBySlug = new Map(items.map((item) => [item.slug, item]));
         const coverageByItem = new Map((await loadSupplierCoverage(tx, [po.id])).map((row) => [row.po_item_id, row]));
+        // BR8: the stable order, so a close charges the same WO first that the detail lists first.
         const allocations = await tx.pOWorkOrderAllocation.findMany({
             where: { po_item: { po_id: po.id } },
+            orderBy: ALLOCATION_STABLE_ORDER,
         });
         const allocationsByItem = new Map<string, typeof allocations>();
         for (const allocation of allocations) {
@@ -1618,12 +1655,14 @@ export const cancelPurchaseOrder = async (
         };
         type AllocationCancelUpdate = {
             allocationId: string;
+            // Item unit (BR1); derived from the line-unit running total (BR2, BR4).
             newCancelledQty: Prisma.Decimal;
+            newCancelledLineQty: Prisma.Decimal;
         };
         const itemUpdates: ItemCancelUpdate[] = [];
         const allocationUpdates: AllocationCancelUpdate[] = [];
 
-        for (const cancellation of body.cancellations ?? []) {
+        for (const [cancellationIndex, cancellation] of (body.cancellations ?? []).entries()) {
             const item = itemsBySlug.get(cancellation.item_slug);
             if (!item)
                 throw new NotFoundError(
@@ -1631,32 +1670,35 @@ export const cancelPurchaseOrder = async (
                 );
 
             const itemAllocations = allocationsByItem.get(item.id) ?? [];
-            const allocationCancelQty = (
-                cancellation.allocation_cancellations ?? []
-            ).reduce((sum, a) => sum.plus(a.cancel_qty), new Prisma.Decimal(0));
-            assertCancellationDistribution({
-                itemCancelQty: new Prisma.Decimal(cancellation.cancel_qty),
-                allocationCancelQty,
-                manualCancelQty: new Prisma.Decimal(
-                    cancellation.manual_cancel_qty ?? 0,
-                ),
-            });
+            // BR1: the frozen ratio of the locked line, never the unit master; factor 1 without a ratio.
+            const ratio = item.item_unit_ratio_n === null || item.item_unit_ratio_d === null
+                ? null
+                : { n: item.item_unit_ratio_n.toFixed(), d: item.item_unit_ratio_d.toFixed() };
 
             // Supplier open quantity minus what active Incoming documents reserve and what QC received but did not
             // count yet (receipt flow BR5): both still become coverage, so a cancel cannot take them.
-            const coverage = coverageByItem.get(item.id);
-            const outstanding = coverage
-                ? arrivalRoomQty(coverage)
-                : Prisma.Decimal.max(item.ordered_qty.minus(item.cancelled_qty), new Prisma.Decimal(0));
-            if (
-                new Prisma.Decimal(cancellation.cancel_qty).greaterThan(
-                    outstanding,
-                )
-            ) {
+            const lineCoverage = coverageByItem.get(item.id);
+            const outstanding = lineCancelRoomQty(lineCoverage, item);
+            const cancelQty = new Prisma.Decimal(cancellation.cancel_qty);
+            // BR7: a cancel of the whole `open_qty` is a close. BR13: it is refused, before any write, while the room is below it.
+            const openQty = lineOpenQty(lineCoverage, item);
+            const isClose = cancelQty.equals(openQty);
+            if (isClose && outstanding.lessThan(openQty)) {
+                const message = closeHeldMessage(cancellation.item_slug);
+                throw new ValidationError(message, [{ path: ["cancellations", cancellationIndex, "cancel_qty"], message }]);
+            }
+            if (cancelQty.greaterThan(outstanding)) {
                 throw new ValidationError(
                     `Qty pembatalan melebihi sisa outstanding untuk item ${cancellation.item_slug}`,
                 );
             }
+
+            const allocationCancelQty = (
+                cancellation.allocation_cancellations ?? []
+            ).reduce((sum, a) => sum.plus(a.cancel_qty), new Prisma.Decimal(0));
+            const manualCancelQty = new Prisma.Decimal(cancellation.manual_cancel_qty ?? 0);
+            // BR9: a close may send the empty split; a non-empty split must add up and is then ignored.
+            assertCancellationDistribution({ itemCancelQty: cancelQty, allocationCancelQty, manualCancelQty, isClose });
 
             itemUpdates.push({
                 itemId: item.id,
@@ -1664,6 +1706,22 @@ export const cancelPurchaseOrder = async (
                     cancellation.cancel_qty,
                 ),
             });
+
+            if (isClose) {
+                // BR7, BR8, BR14, RA1, RB1: the server derives the split over the open allocations in the stable order.
+                for (const planned of planCloseAllocationSplit(itemAllocations, cancelQty, ratio).allocations) {
+                    allocationUpdates.push({
+                        allocationId: planned.allocation.id,
+                        newCancelledQty: planned.cancelledQty,
+                        newCancelledLineQty: planned.cancelledLineQty,
+                    });
+                }
+                continue;
+            }
+
+            // BR6: the manual bucket takes at most the manual part of the line (floor 0), in the line unit.
+            const cancelledLineTotal = itemAllocations.reduce((sum, a) => sum.plus(a.cancelled_line_qty), new Prisma.Decimal(0));
+            assertManualCancelWithinCapacity(item, cancelledLineTotal, manualCancelQty, cancellation.item_slug);
 
             const allocationById = new Map(
                 itemAllocations.map((a) => [`${a.work_order_id}`, a]),
@@ -1677,17 +1735,12 @@ export const cancelPurchaseOrder = async (
                     throw new NotFoundError(
                         `Alokasi Work Order ${allocCancel.work_order_id} tidak ditemukan`,
                     );
-                const newAllocCancelled = allocation.cancelled_qty.plus(
-                    allocCancel.cancel_qty,
-                );
-                if (newAllocCancelled.greaterThan(allocation.allocated_qty)) {
-                    throw new ValidationError(
-                        `Pembatalan alokasi melebihi nilai alokasi Work Order ${allocCancel.work_order_id}`,
-                    );
-                }
+                // BR2, BR3, BR4, BR14: the line-unit running total, converted exactly; a closed allocation is refused.
+                const next = applyPartialAllocationCancel(allocation, new Prisma.Decimal(allocCancel.cancel_qty), ratio, allocCancel.work_order_id);
                 allocationUpdates.push({
                     allocationId: allocation.id,
-                    newCancelledQty: newAllocCancelled,
+                    newCancelledQty: next.cancelledQty,
+                    newCancelledLineQty: next.cancelledLineQty,
                 });
             }
         }
@@ -1709,12 +1762,12 @@ export const cancelPurchaseOrder = async (
         if (allocationUpdates.length > 0) {
             const allocationRows = allocationUpdates.map(
                 (u) =>
-                    Prisma.sql`(${u.allocationId}::text, ${u.newCancelledQty.toFixed(2)}::numeric)`,
+                    Prisma.sql`(${u.allocationId}::text, ${u.newCancelledQty.toFixed(2)}::numeric, ${u.newCancelledLineQty.toFixed(2)}::numeric)`,
             );
             await tx.$executeRaw(Prisma.sql`
                 UPDATE "po_work_order_allocations" AS a
-                SET cancelled_qty = v.cancelled_qty, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
-                FROM (VALUES ${Prisma.join(allocationRows)}) AS v(id, cancelled_qty)
+                SET cancelled_qty = v.cancelled_qty, cancelled_line_qty = v.cancelled_line_qty, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
+                FROM (VALUES ${Prisma.join(allocationRows)}) AS v(id, cancelled_qty, cancelled_line_qty)
                 WHERE a.id = v.id
             `);
         }

@@ -256,6 +256,11 @@
       "value": "1"
     },
     {
+      "key": "forecast_work_order_id",
+      "value": "",
+      "description": "Numeric work_order_id of one allocation of the PO line: read it from items[].allocations[].work_order_id of the PO detail (GET /api/app/purchase/po/:slug). Set it before you send Cancel PO."
+    },
+    {
       "key": "qc_sampling_standard_slug",
       "value": ""
     },
@@ -17971,12 +17976,119 @@
                     "cancel"
                   ]
                 },
+                "description": "Cancel open quantity of ORDERED or PARTIALLY_RECEIVED PO lines (docs/modules/purchase/po-cancel-allocation-unit/api.md). Requires purchase:po:<category>:order. expected_version is an integer. All quantities in the body are in the PO line unit; the server converts each allocation cancel to the item unit with the frozen line ratio. Each cancellation sends cancel_unit \"LINE\"; a cancellation with allocation entries and no cancel_unit gets 422 \"Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan.\" (a stale tab of the old web). The 200 example is the C7 close step of the integration fixture (po.cancel-dialog.fixture.json): a close of 0.02 UNIT with the empty split, on a line with the ratio 3/2 and three allocations; its request and its response are the same step. A partial cancel (cancel_qty below open_qty) must stay inside cancel_capacity[item slug].room_qty of the PO detail and must split into allocation_cancellations (at most cancel_capacity[item slug].allocations[work_order_id] each) plus manual_cancel_qty. A close (cancel_qty equal to open_qty) may send the empty split (allocation_cancellations [], manual_cancel_qty 0); the server derives the split. A close is refused with 422 when the line has an active Incoming or a receipt that QC did not count (room_qty below open_qty). Check order: 403 without the order permission of any PO category (before the body); 400 VALIDATION_ERROR on a bad body, on a missing or empty reason, or on a duplicate item_slug or work_order_id; 404 for an unknown PO; 403 without the order permission of the PO category; 404 for an old PO with an RM line; 422 without cancel_unit (above, one detail with the path [\"root\"]); 409 STALE_PURCHASE_ORDER_VERSION; 422 on the status and the cancel rules. A cancellation without allocation entries (manual only, or the empty split of a close) needs no cancel_unit. The example body uses the collection variables purchase_po_slug, purchase_po_version, po_item_slug, and forecast_work_order_id. Set forecast_work_order_id to the numeric work_order_id of one allocation of the PO line (items[].allocations[].work_order_id of the PO detail).",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\"expected_version\":\"{{purchase_po_version}}\",\"reason\":\"Batal sisa\",\"cancellations\":[{\"item_slug\":\"po-item-a\",\"cancel_qty\":20,\"allocation_cancellations\":[],\"manual_cancel_qty\":20}]}"
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Batal sisa\",\n  \"cancellations\": [\n    {\n      \"item_slug\": \"{{po_item_slug}}\",\n      \"cancel_qty\": 1,\n      \"allocation_cancellations\": [\n        { \"work_order_id\": {{forecast_work_order_id}}, \"cancel_qty\": 1 }\n      ],\n      \"manual_cancel_qty\": 0,\n      \"cancel_unit\": \"LINE\"\n    }\n  ]\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
                 }
               },
-              "response": []
+              "response": [
+                {
+                  "name": "200 close with the empty split",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"reason\": \"Supplier tidak bisa kirim sisa\",\n  \"cancellations\": [\n    {\n      \"item_slug\": \"pcdlg-line-07\",\n      \"cancel_qty\": 0.02,\n      \"allocation_cancellations\": [],\n      \"manual_cancel_qty\": 0,\n      \"cancel_unit\": \"LINE\"\n    }\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/cancel",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "cancel"
+                      ]
+                    }
+                  },
+                  "status": "OK",
+                  "code": 200,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"status\": \"success\",\n  \"data\": {\n    \"slug\": \"pcdlg-po-07\",\n    \"po_number\": \"PCDLG-C07\",\n    \"supplier\": {\n      \"slug\": \"pcdlg-supplier-07\",\n      \"code\": \"PCDLG-S-07\",\n      \"name\": \"PCDLG-Supplier 07\",\n      \"currency\": \"IDR\"\n    },\n    \"category\": \"LOCAL\",\n    \"source\": \"MANUAL\",\n    \"status\": \"CANCELLED\",\n    \"destination_warehouse\": {\n      \"slug\": \"pcdlg-wh-07\",\n      \"name\": \"PCDLG-Gudang 07\"\n    },\n    \"currency\": \"IDR\",\n    \"exchange_rate\": 1,\n    \"exchange_rate_date\": null,\n    \"exchange_rate_history_id\": null,\n    \"rate_locked\": true,\n    \"version\": 2,\n    \"po_date\": \"2026-12-01T00:00:00.000Z\",\n    \"expected_delivery_date\": null,\n    \"notes\": null,\n    \"total_amount\": 0,\n    \"total_amount_idr\": 0,\n    \"subtotal_amount\": 0,\n    \"subtotal_amount_idr\": 0,\n    \"supplier_payable_amount\": 0,\n    \"supplier_payable_amount_idr\": 0,\n    \"payment_status\": \"UNPAID\",\n    \"ordered_by\": \"purchase@example.com\",\n    \"ordered_at\": \"2026-12-01T03:00:00.000Z\",\n    \"cancelled_by\": \"purchase@example.com\",\n    \"cancelled_at\": \"2026-12-24T03:00:00.000Z\",\n    \"created_by\": \"purchase@example.com\",\n    \"updated_by\": \"purchase@example.com\",\n    \"created_at\": \"2026-12-01T02:00:00.000Z\",\n    \"updated_at\": \"2026-12-24T03:00:00.000Z\",\n    \"item_count\": 1,\n    \"ordered_qty\": 0.02,\n    \"net_received_qty\": 0,\n    \"missing_qty\": 0,\n    \"cancelled_qty\": 0.02,\n    \"open_qty\": 0,\n    \"qc\": {\n      \"active_incoming_qty\": 0,\n      \"received_qc_qty\": 0,\n      \"count_adjustment_qty\": 0,\n      \"in_qc_qty\": 0,\n      \"supplier_received_qty\": 0,\n      \"legacy_settled_missing_qty\": 0,\n      \"supplier_open_qty\": 0\n    },\n    \"item_quantities\": {\n      \"pcdlg-line-07\": {\n        \"shipped_qty\": 0,\n        \"in_qc_qty\": 0,\n        \"received_qty\": 0,\n        \"open_qty\": 0\n      }\n    },\n    \"cancel_capacity\": {\n      \"pcdlg-line-07\": {\n        \"room_qty\": 0,\n        \"allocations\": {\n          \"9320071\": 0,\n          \"9320072\": 0,\n          \"9320073\": 0\n        }\n      }\n    },\n    \"reject_followups\": [],\n    \"items\": [\n      {\n        \"slug\": \"pcdlg-line-07\",\n        \"item\": {\n          \"id\": \"c0de1000-0000-4000-8000-000000000007\",\n          \"sku\": \"PCDLG-ITEM-07\",\n          \"name\": \"PCDLG-Item 07\",\n          \"type\": \"RM\"\n        },\n        \"item_unit_ratio\": {\n          \"n\": \"3\",\n          \"d\": \"2\"\n        },\n        \"item_unit\": {\n          \"id\": 9311072,\n          \"name\": \"KG\"\n        },\n        \"item_unit_qty\": 0.03,\n        \"unit\": {\n          \"id\": 9311071,\n          \"name\": \"UNIT\"\n        },\n        \"unit_locked\": false,\n        \"ordered_qty\": 0.02,\n        \"net_received_qty\": 0,\n        \"missing_qty\": 0,\n        \"cancelled_qty\": 0.02,\n        \"open_qty\": 0,\n        \"manual_qty\": 0,\n        \"unit_price\": 1000,\n        \"unit_price_idr\": 1000,\n        \"line_total\": 20,\n        \"line_total_idr\": 20,\n        \"expected_delivery_date\": null,\n        \"estimated_arrival_date\": \"2026-12-15T00:00:00.000Z\",\n        \"notes\": null,\n        \"override_reason\": null,\n        \"allocations\": [\n          {\n            \"work_order_id\": 9320071,\n            \"month\": 1,\n            \"year\": 2026,\n            \"approved_qty\": 1000,\n            \"allocated_qty\": 0.01,\n            \"cancelled_qty\": 0.01,\n            \"active_qty\": 0\n          },\n          {\n            \"work_order_id\": 9320072,\n            \"month\": 2,\n            \"year\": 2026,\n            \"approved_qty\": 1000,\n            \"allocated_qty\": 0.01,\n            \"cancelled_qty\": 0.01,\n            \"active_qty\": 0\n          },\n          {\n            \"work_order_id\": 9320073,\n            \"month\": 3,\n            \"year\": 2026,\n            \"approved_qty\": 1000,\n            \"allocated_qty\": 0.01,\n            \"cancelled_qty\": 0.01,\n            \"active_qty\": 0\n          }\n        ],\n        \"qc\": {\n          \"active_incoming_qty\": 0,\n          \"received_qc_qty\": 0,\n          \"count_adjustment_qty\": 0,\n          \"in_qc_qty\": 0,\n          \"supplier_received_qty\": 0,\n          \"legacy_settled_missing_qty\": 0,\n          \"supplier_open_qty\": 0\n        }\n      }\n    ],\n    \"receipts\": [],\n    \"timeline\": [\n      {\n        \"type\": \"REMAINDER_CANCELLED\",\n        \"reason\": \"Supplier tidak bisa kirim sisa\",\n        \"actor\": \"purchase@example.com\",\n        \"created_at\": \"2026-12-24T03:00:00.000Z\",\n        \"before\": {\n          \"version\": 1,\n          \"status\": \"ORDERED\"\n        },\n        \"after\": {\n          \"version\": 2,\n          \"status\": \"CANCELLED\"\n        }\n      }\n    ],\n    \"timeline_legacy_skipped\": false,\n    \"charges\": [],\n    \"charge_breakdown\": {\n      \"third_party\": {\n        \"amount\": 0,\n        \"amount_idr\": 0\n      },\n      \"landed_cost\": {\n        \"amount\": 0,\n        \"amount_idr\": 0\n      },\n      \"input_vat\": {\n        \"amount\": 0,\n        \"amount_idr\": 0\n      },\n      \"prepaid_tax\": {\n        \"amount\": 0,\n        \"amount_idr\": 0\n      },\n      \"period_expense\": {\n        \"amount\": 0,\n        \"amount_idr\": 0\n      }\n    },\n    \"payment_terms\": [],\n    \"payments\": [],\n    \"payment_summary\": {\n      \"total_amount\": 0,\n      \"paid_amount\": 0,\n      \"remaining_amount\": 0\n    },\n    \"approvals\": [],\n    \"pending_submission\": null,\n    \"no_additional_charges\": false,\n    \"vat_exempt\": false,\n    \"published_without_approval\": false,\n    \"completeness_missing\": null,\n    \"item_extras\": {\n      \"pcdlg-line-07\": {\n        \"manual_reason\": null,\n        \"wo_open_qty\": 3000\n      }\n    },\n    \"amend_choice_changes\": [],\n    \"number_change_block\": \"STATUS\",\n    \"po_date_rule\": {\n      \"kind\": \"UP_TO_MONTH\",\n      \"month\": 12,\n      \"year\": 2026\n    },\n    \"retired_po_numbers\": [],\n    \"number_series\": {\n      \"prefix\": \"POL\",\n      \"format\": \"GENERAL\"\n    },\n    \"viewer_can_decide\": false\n  }\n}"
+                },
+                {
+                  "name": "422 close with an active Incoming (C11 of the integration fixture)",
+                  "originalRequest": {
+                    "method": "PATCH",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": 1,\n  \"reason\": \"Supplier tidak bisa kirim sisa\",\n  \"cancellations\": [\n    {\n      \"item_slug\": \"pcdlg-line-11\",\n      \"cancel_qty\": 100,\n      \"allocation_cancellations\": [],\n      \"manual_cancel_qty\": 0,\n      \"cancel_unit\": \"LINE\"\n    }\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    },
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/pcdlg-po-11/cancel",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "pcdlg-po-11",
+                        "cancel"
+                      ]
+                    }
+                  },
+                  "status": "Unprocessable Entity",
+                  "code": 422,
+                  "header": [
+                    {
+                      "key": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "{\n  \"success\": false,\n  \"error\": \"ValidationError\",\n  \"message\": \"Sisa item pcdlg-line-11 masih tertahan Incoming yang belum diterima atau barang diterima yang belum dihitung QC. Selesaikan atau batalkan Incoming yang belum diterima, atau tunggu hitung QC.\",\n  \"code\": \"VALIDATION_ERROR\",\n  \"details\": [\n    {\n      \"path\": [\n        \"cancellations\",\n        0,\n        \"cancel_qty\"\n      ],\n      \"message\": \"Sisa item pcdlg-line-11 masih tertahan Incoming yang belum diterima atau barang diterima yang belum dihitung QC. Selesaikan atau batalkan Incoming yang belum diterima, atau tunggu hitung QC.\"\n    }\n  ],\n  \"requestId\": \"example-request-id\"\n}"
+                }
+              ]
             },
             {
               "name": "Record PO Payment",

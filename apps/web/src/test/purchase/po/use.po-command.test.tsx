@@ -15,10 +15,14 @@ import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 const amend = vi.fn();
 const approve = vi.fn();
 const submit = vi.fn();
+const cancel = vi.fn();
+const detail = vi.fn();
 vi.mock("@/features/purchase/po/po.service", () => ({
     amendPurchaseOrder: (...args: unknown[]) => amend(...args),
     approvePurchaseOrder: (...args: unknown[]) => approve(...args),
     submitPurchaseOrder: (...args: unknown[]) => submit(...args),
+    cancelPurchaseOrder: (...args: unknown[]) => cancel(...args),
+    detail: (...args: unknown[]) => detail(...args),
 }));
 
 import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
@@ -39,6 +43,7 @@ const rejection = (status: number, code: string) => new ApiClientError(status, c
 const expectedCodes = {
     amend: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET", "AMEND_CURRENCY_PAID_TERM_EXISTS", "AMEND_CURRENCY_REQUIRES_ALL_PRICES", "AMEND_CURRENCY_REQUIRES_CHARGES", "AMEND_PAYMENT_TERMS_REQUIRED", "AMEND_RATE_PAID_TERM_EXISTS", "AMEND_TOTAL_BELOW_PAID", "PURCHASE_EXCHANGE_RATE_CHANGED", "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PO_CHARGE_CHOICE_CONFLICT", "PAID_PAYMENT_TERM_LOCKED", "PAID_PAYMENT_TERM_AMOUNT_LOCKED", "PAYMENT_TERMS_TOTAL_MISMATCH", "PAYMENT_TERMS_EXCEED_TOTAL", "PAYMENT_TERM_HAS_DOCUMENTS"],
     approve: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS", "PO_INCOMPLETE", "WORK_ORDER_ALLOCATION_OVERFLOW", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"],
+    cancel: ["STALE_PURCHASE_ORDER_VERSION"],
     submit: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS", "STALE_PURCHASE_APPROVAL_POLICY_REVISION", "PO_INCOMPLETE", "WORK_ORDER_ALLOCATION_OVERFLOW", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"],
 };
 
@@ -46,7 +51,7 @@ beforeEach(() => {
     store = createStore();
     store.set(currentUserAtom, user("a"));
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    for (const mock of [amend, approve, submit]) mock.mockReset();
+    for (const mock of [amend, approve, submit, cancel, detail]) mock.mockReset();
 });
 afterEach(() => { onlineManager.setOnline(true); });
 
@@ -225,4 +230,211 @@ test("a hook cannot claim the slot for a different command", async () => {
     await act(async () => { expect(await result.current.outcome.submit({ kind: "amend", body: { expected_version: 1, reason: "Update", po_date: "2026-12-01" } })).toMatchObject({ sent: false }); });
     expect(result.current.slot.attempt).toBeNull();
     expect(amend).not.toHaveBeenCalled();
+});
+
+// T17 (BR11, DS-M07, A30, FQ08): the cancel has no idempotency key; the version guard makes a resend safe.
+describe("cancel command outcome", () => {
+    const body = {
+        expected_version: 3,
+        reason: "Kurangi",
+        cancellations: [{ item_slug: "poi-a", cancel_qty: 1, allocation_cancellations: [{ work_order_id: 41, cancel_qty: 1 }], manual_cancel_qty: 0, cancel_unit: "LINE" as const }],
+    };
+    const command: PurchaseOrderCommand = { kind: "cancel", body };
+    const sent = () => cancel.mock.calls.map((call) => call[1]);
+    const setup = (onRefreshResult?: (fresh: boolean) => void) => renderHook(() => {
+        const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+        const outcome = useActionPurchaseOrderCommand({ slug: "po-a", kind: "cancel", slot, onRefreshResult });
+        return { outcome, slot };
+    }, { wrapper });
+
+    test("sends the body without a key to the cancel service", async () => {
+        cancel.mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { expect(await result.current.outcome.submit(command)).toMatchObject({ sent: true }); });
+        expect(cancel.mock.calls).toEqual([["po-a", body, expect.any(Function)]]);
+        expect(sent()[0]).not.toHaveProperty("idempotency_key");
+    });
+
+    test("the slot stores only the stale-version code as a post-replay code", async () => {
+        cancel.mockRejectedValueOnce(lost());
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        expect(result.current.slot.attempt?.postReplayCodes).toEqual(["STALE_PURCHASE_ORDER_VERSION"]);
+    });
+
+    test("a first refusal (422) leaves the attempt editable", async () => {
+        cancel.mockRejectedValueOnce(rejection(422, "VALIDATION_ERROR")).mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        expect(result.current.outcome.status).toBe("failure");
+        expect(result.current.outcome.canResend).toBe(false);
+        act(() => { expect(result.current.outcome.acknowledge(result.current.outcome.firstSendFailure!.key)).toBe(true); });
+        expect(result.current.slot.attempt).toBeNull();
+        await act(async () => { expect(await result.current.outcome.submit(command)).toMatchObject({ sent: true }); });
+        expect(cancel).toHaveBeenCalledTimes(2);
+    });
+
+    test("a lost answer is uncertain; the resend sends the original body", async () => {
+        cancel.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        expect(result.current.outcome.status).toBe("uncertain");
+        expect(result.current.outcome.canResend).toBe(true);
+        await act(async () => { expect(await result.current.outcome.resend()).toMatchObject({ sent: true }); });
+        expect(sent()).toEqual([body, body]);
+        expect(result.current.slot.attempt).toBeNull();
+    });
+
+    test("a resend that is lost again stays uncertain with the same body", async () => {
+        cancel.mockRejectedValueOnce(lost()).mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+        expect(result.current.outcome.status).toBe("uncertain");
+        await act(async () => { expect(await result.current.outcome.resend()).toMatchObject({ sent: true }); });
+        expect(sent()).toEqual([body, body, body]);
+    });
+
+    test.each([[429, "TOO_MANY_REQUESTS"], [422, "VALIDATION_ERROR"]])("a resend rejected with %s %s stays uncertain and the next resend sends the same body", async (status, code) => {
+        cancel.mockRejectedValueOnce(lost()).mockRejectedValueOnce(rejection(status, code)).mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+        expect(result.current.outcome.status).toBe("uncertain");
+        expect(result.current.outcome.postReplayRejection).toBeNull();
+        expect(result.current.slot.attempt?.payload).toEqual(command);
+        expect(result.current.outcome.canResend).toBe(true);
+        await act(async () => { expect(await result.current.outcome.resend()).toMatchObject({ sent: true }); });
+        expect(sent()).toEqual([body, body, body]);
+    });
+
+    test.each(["first send", "resend"] as const)("a 409 on the %s refreshes the PO detail once", async (stage) => {
+        detail.mockResolvedValue({ slug: "po-a", version: 4 });
+        const stale = rejection(409, "STALE_PURCHASE_ORDER_VERSION");
+        if (stage === "resend") cancel.mockRejectedValueOnce(lost());
+        cancel.mockRejectedValueOnce(stale);
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        if (stage === "resend") await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+        await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
+        expect(detail).toHaveBeenCalledWith("po-a");
+        expect(client.getQueryData(purchasePoKeys.detail("po-a"))).toEqual({ slug: "po-a", version: 4 });
+        if (stage === "resend") expect(result.current.outcome.postReplayRejection?.error).toBe(stale);
+        else expect(result.current.outcome.firstSendFailure?.error).toBe(stale);
+    });
+
+    // F2-R1-F3 (FD05), F2-R1-F6 (FD05, 6d), F2-R1-F1: the refresh after a 409 and the check after a lost answer.
+    const detailKey = purchasePoKeys.detail("po-a");
+    const seedDetail = (data: object) => {
+        client.setQueryDefaults(detailKey, { queryFn: () => detail("po-a") });
+        client.setQueryData(detailKey, data);
+    };
+    const staleReads = (spy: { mock: { calls: ReadonlyArray<ReadonlyArray<unknown>> } }) =>
+        spy.mock.calls
+            .map(([filters]) => filters as { queryKey: unknown; refetchType?: string } | undefined)
+            .filter((filters) => filters?.refetchType === "none")
+            .map((filters) => filters?.queryKey);
+    const itemsOf = (open_qty: number, cancelled_qty: number) => [{ slug: "poi-a", open_qty, cancelled_qty }];
+
+    test("the refresh after a 409 reads the detail through queryClient.query and marks the other reads stale", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+        cancel.mockRejectedValueOnce(rejection(409, "STALE_PURCHASE_ORDER_VERSION"));
+        const reads = vi.spyOn(client, "query");
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]));
+        expect(reads).toHaveBeenCalledTimes(1);
+        expect(reads).toHaveBeenCalledWith(expect.objectContaining({ queryKey: detailKey, staleTime: 0 }));
+        expect(client.getQueryData(detailKey)).toEqual({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+    });
+
+    // F2-R2-F2 (BR11, FD05): the stale code itself proves that the PO changed; the stale marks do not wait for the GET.
+    test.each(["first send", "resend"] as const)("a 409 on the %s marks the other reads stale although the detail read fails", async (stage) => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockRejectedValue(new Error("offline"));
+        if (stage === "resend") cancel.mockRejectedValueOnce(lost());
+        cancel.mockRejectedValueOnce(rejection(409, "STALE_PURCHASE_ORDER_VERSION"));
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        if (stage === "resend") await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]);
+        await expect(result.current.outcome.takeConflictRefresh()).rejects.toThrow("offline");
+    });
+
+    test("the conflict refresh of a 409 is handed over once, so the dialog reads it and never fetches again", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+        cancel.mockRejectedValueOnce(rejection(409, "STALE_PURCHASE_ORDER_VERSION"));
+        const { result } = setup();
+        expect(result.current.outcome.takeConflictRefresh()).toBeNull();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        const taken = result.current.outcome.takeConflictRefresh();
+        expect(await taken).toEqual({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+        expect(result.current.outcome.takeConflictRefresh()).toBeNull();
+        expect(detail).toHaveBeenCalledTimes(1);
+    });
+
+    test("Periksa Data after a lost answer marks the other reads stale when the PO changed", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
+        cancel.mockRejectedValueOnce(lost());
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        expect(staleReads(invalidations)).toEqual([]);
+        await act(async () => { expect(await result.current.outcome.checkData()).toBe(true); });
+        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]);
+    });
+
+    test("Periksa Data marks the other reads stale when only the quantities changed", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 3, items: itemsOf(1, 1) });
+        cancel.mockRejectedValueOnce(lost());
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.checkData(); });
+        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]);
+    });
+
+    test("Periksa Data leaves the other reads alone when the PO did not change", async () => {
+        seedDetail({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        detail.mockResolvedValue({ slug: "po-a", version: 3, items: itemsOf(2, 0) });
+        cancel.mockRejectedValueOnce(lost());
+        const invalidations = vi.spyOn(client, "invalidateQueries");
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.checkData(); });
+        expect(staleReads(invalidations)).toEqual([]);
+    });
+
+    test("a refresh failure after a confirmed cancel reports fresh: false", async () => {
+        const report = vi.fn();
+        const detailKey = purchasePoKeys.detail("po-a");
+        client.setQueryDefaults(detailKey, { queryFn: vi.fn().mockRejectedValue(new Error("detail unavailable")) });
+        client.setQueryData(detailKey, { slug: "po-a" });
+        cancel.mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup(report);
+        await act(async () => { expect(await result.current.outcome.submit(command)).toMatchObject({ sent: true }); });
+        await waitFor(() => expect(report).toHaveBeenCalledWith(false));
+        expect(result.current.outcome.status).toBe("refresh-failed");
+    });
+
+    test("a scope change while a resend waits offline sends no PATCH after the connection returns", async () => {
+        cancel.mockRejectedValueOnce(lost());
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        onlineManager.setOnline(false);
+        let pending: Promise<unknown> | undefined;
+        await act(async () => { pending = result.current.outcome.resend(); await Promise.resolve(); });
+        await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+        act(() => store.set(currentUserAtom, user("b")));
+        onlineManager.setOnline(true);
+        await act(async () => { await pending?.catch(() => undefined); });
+        expect(cancel).toHaveBeenCalledTimes(1);
+    });
 });
