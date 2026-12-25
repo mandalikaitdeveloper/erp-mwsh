@@ -11,6 +11,7 @@ import {
 import { ResponsePurchaseRmCandidateBulkApproveSchema } from "../../../../modules/application/purchase/po/candidates/candidates.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { holdLock, waitForLockWaiters } from "../../../fixtures/race.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import {
   PERIOD, cleanupSignOff, createItemRm, createWorkOrder, markLegacyUnitsOf, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf,
@@ -30,6 +31,8 @@ beforeAll(async () => {
   approveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:candidate-approve"], is_system: false, email: EMAIL });
   correctionToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:candidate-correction"], is_system: false, email: EMAIL });
 });
+// T47 (N9): the old approve and correction answer 503 before the release, so these tests run in the released state.
+useApprovalRelease();
 beforeEach(cleanupSignOff);
 afterAll(cleanupSignOff);
 

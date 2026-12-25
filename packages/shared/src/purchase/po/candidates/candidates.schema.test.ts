@@ -63,6 +63,19 @@ describe("T33: candidate rows without RM fields", () => {
     expect(ResponsePurchaseRmSupplierCompareSchema.parse({ suppliers: [], ...compare })).toEqual({ suppliers: [], ...compare });
   });
 
+  // L1-R2-F2, L2-R2-F2: a token without the PO read key of the category gets null in the four supplier price fields. Null means
+  // "hidden", never a price of 0 in IDR. A consumer that estimates a price skips a row whose price is null.
+  test("the four supplier price fields accept null (hidden) and still refuse a missing field or a wrong type", () => {
+    const hidden = { ...bucket, unit_price: null, currency: null, min_buy: null, locked_rate: null };
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse(hidden)).toMatchObject({ unit_price: null, currency: null, min_buy: null, locked_rate: null });
+    for (const key of ["unit_price", "currency", "min_buy", "locked_rate"] as const) {
+      expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...bucket, [key]: undefined }).success, key).toBe(false);
+    }
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...bucket, unit_price: -1 }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...bucket, currency: "XXX" }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse(bucket)).toMatchObject({ unit_price: 250, currency: "IDR" });
+  });
+
   test("T34: candidate, bucket, and supplier compare rows are refused without an item field; the RM fields are dropped", () => {
     for (const key of ["item", "unit", "item_unit_ratio", "item_unit", "item_unit_qty"] as const) {
       expect(ResponsePurchaseRmCandidateSchema.safeParse({ ...candidate, [key]: undefined }).success, key).toBe(false);

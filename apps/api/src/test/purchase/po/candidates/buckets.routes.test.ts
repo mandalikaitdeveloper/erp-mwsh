@@ -11,6 +11,7 @@ import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po
 import { ResponsePurchaseRmSupplierCompareSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { poItemFixture } from "../po-item.fixture.js";
 
 // S4-1 (T12): the candidate routes on item Work Orders. The paths take `:item_id` (BR4, BR18); the items of this file have
@@ -74,14 +75,16 @@ const clean = async () => {
   await fixture.cleanup();
 };
 beforeAll(async () => {
-  fragranceToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read"], is_system: false, email: actor });
-  generalToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:import:read"], is_system: false, email: actor });
+  // T48 (AC28b): `GET candidates/<category>` needs a candidate key of the category or a forecast key; the read key alone is 403.
+  // These list tokens hold the read key and the candidate-approve key of their categories, as a legacy Purchase reader does.
+  fragranceToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:candidate-approve"], is_system: false, email: actor });
+  generalToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:import:read", "purchase:po:local:candidate-approve", "purchase:po:import:candidate-approve"], is_system: false, email: actor });
   emptyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: actor });
   fragranceCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read", "purchase:po:fragrance:write"], is_system: false, email: actor });
-  fragranceReadOnlyToken = fragranceToken;
+  fragranceReadOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:read"], is_system: false, email: actor });
   fragranceCreateOnlyToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:fragrance:write"], is_system: false, email: actor });
-  localToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: actor });
-  importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read"], is_system: false, email: actor });
+  localToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:candidate-approve"], is_system: false, email: actor });
+  importToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read", "purchase:po:import:candidate-approve"], is_system: false, email: actor });
   localCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:write"], is_system: false, email: actor });
   importCreateToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:import:read", "purchase:po:import:write"], is_system: false, email: actor });
 });
@@ -473,6 +476,8 @@ describe("fragrance candidate scoped workflow", () => {
     expect(response.status).toBe(201);
   });
 });
+// T48: the totals read answers 503 before the release (N9).
+useApprovalRelease();
 beforeEach(async () => {
   await clean();
   const workOrderIds: number[] = [];
@@ -524,7 +529,11 @@ describe("candidate bucket permissions", () => {
     await prisma.pOWorkOrderAllocation.create({
       data: { work_order_id: workOrder.id, po_item_id: `${prefix}candidate-visibility-item`, allocated_qty: workOrder.quantity, created_by: actor },
     });
-    const workOrderResponse = await app.request(path, { headers: auth(fragranceToken) });
+    // T48 (AC28d): the allocation finishes the only legacy unit of the category, so the candidate key gets 403 and a forecast key
+    // reads the list, where the fully allocated legacy Work Order keeps its old drop.
+    expect((await app.request(path, { headers: auth(fragranceToken) })).status).toBe(403);
+    const forecastToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["forecast:rm:submit"], is_system: false, email: actor });
+    const workOrderResponse = await app.request(path, { headers: auth(forecastToken) });
     expect(workOrderResponse.status).toBe(200);
     expect(BucketEnvelopeSchema.parse(await workOrderResponse.json()).data.map((row) => row.item?.id)).not.toContain(ITEM_ID.fragrance);
   });
@@ -564,10 +573,11 @@ describe("candidate bucket permissions", () => {
     expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(fragranceToken) })).status).toBe(403);
   });
   test("each category read key is isolated from both other candidate buckets", async () => {
-    expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(localToken) })).status).toBe(200);
+    // The period of the fixture: a category with no unfinished legacy unit answers 403 to a candidate key (AC28d).
+    expect((await app.request("/api/app/purchase/po/candidates/general/local?month=8&year=2026", { headers: auth(localToken) })).status).toBe(200);
     expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(localToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(localToken) })).status).toBe(403);
-    expect((await app.request("/api/app/purchase/po/candidates/general/import", { headers: auth(importToken) })).status).toBe(200);
+    expect((await app.request("/api/app/purchase/po/candidates/general/import?month=8&year=2026", { headers: auth(importToken) })).status).toBe(200);
     expect((await app.request("/api/app/purchase/po/candidates/general/local", { headers: auth(importToken) })).status).toBe(403);
     expect((await app.request("/api/app/purchase/po/candidates/fragrance", { headers: auth(importToken) })).status).toBe(403);
   });
@@ -801,7 +811,7 @@ describe("candidate Work Order approval and correction", () => {
     expect(await prisma.rMWorkOrderChange.count({ where: { item_id: rm.id, month: 8, year: 2026 } })).toBe(historyBefore);
   });
 
-  test("race: a correction without a Work Order waits while a Work Order is created, then is refused because the unit is DRAFT (BR29)", async () => {
+  test("race: a correction in a unit of the new flow waits while a Work Order is created, then answers 409 RECOMMENDATION_FLOW_UNIT, with or without that Work Order (BR21)", async () => {
     const { rm } = await draftFields(ITEM_ID.fragrance);
     const path = `/api/app/purchase/po/candidates/fragrance/${ITEM_ID.fragrance}/correction`;
     const cleanMonth9 = async () => {
@@ -814,9 +824,43 @@ describe("candidate Work Order approval and correction", () => {
       const correction = await raceBehindItemLock(rm.id, async (tx) => {
         await tx.rMWorkOrder.create({ data: { item_id: rm.id, item_type: "RM", month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
       }, async () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT"));
-      expect(correction.status).toBe(422);
+      // T47: the unit of 9/2026 has no legacy row, so it is a unit of the new flow: 409 RECOMMENDATION_FLOW_UNIT (BR21), not the old 422.
+      expect(correction.status).toBe(409);
+      expect(((await correction.json()) as { code: string }).code).toBe("RECOMMENDATION_FLOW_UNIT");
       expect(await prisma.rMRecommendationCorrection.count({ where: { item_id: rm.id, month: 9, year: 2026 } })).toBe(0);
       expect((await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: rm.id, month: 9, year: 2026 } })).status).toBe("DRAFT");
+    } finally {
+      await cleanMonth9();
+    }
+  });
+
+  // L1-R1-F8 (T07): the unit is a legacy unit at DIAJUKAN, so the decision depends on the stage that the request reads after the item
+  // lock. The Work Order of the unit changes under that lock (its quantity, so the fingerprint of the MAKER row no longer matches).
+  // Before the commit the stage is DIAJUKAN and the call works (the control); after it the stage is DRAFT and the call is 422.
+  test("race: a correction in a DIAJUKAN legacy unit waits while its Work Order changes under the item lock, then is refused as DRAFT (BR29); without the change it works", async () => {
+    const { rm } = await draftFields(ITEM_ID.fragrance);
+    const path = `/api/app/purchase/po/candidates/fragrance/${ITEM_ID.fragrance}/correction`;
+    const cleanMonth9 = async () => {
+      await prisma.rMRecommendationCorrection.deleteMany({ where: { item_id: rm.id, month: 9, year: 2026 } });
+      await prisma.rMWorkOrderChange.deleteMany({ where: { item_id: rm.id, month: 9, year: 2026 } });
+      await prisma.rMWorkOrder.deleteMany({ where: { item_id: rm.id, month: 9, year: 2026 } });
+    };
+    await cleanMonth9();
+    try {
+      const workOrder = await prisma.rMWorkOrder.create({ data: { item_id: rm.id, item_type: "RM", month: 9, year: 2026, quantity: new Prisma.Decimal(50), created_by: actor } });
+      await submitUnitsOf([workOrder.id]); // a legacy unit, MAKER row signed against the content now (DIAJUKAN)
+
+      // Control: with no change in between, the correction of a DIAJUKAN legacy unit is saved and deleted.
+      expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 70, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
+      expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(200);
+
+      const correction = await raceBehindItemLock(rm.id, async (tx) => {
+        await tx.rMWorkOrder.update({ where: { id: workOrder.id }, data: { quantity: new Prisma.Decimal(60), version: { increment: 1 } } });
+      }, async () => post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 80, reason: null, expected_version: 0 }, "PUT"));
+
+      expect(correction.status).toBe(422);
+      expect(((await correction.json()) as { code: string }).code).toBe("RECOMMENDATION_NOT_SUBMITTED");
+      expect(await prisma.rMRecommendationCorrection.count({ where: { item_id: rm.id, month: 9, year: 2026 } })).toBe(0);
     } finally {
       await cleanMonth9();
     }
@@ -825,9 +869,9 @@ describe("candidate Work Order approval and correction", () => {
   test("correction save and delete work with a DRAFT Work Order in a DIAJUKAN unit, stop once it is APPROVED, and a DRAFT unit refuses them (BR29)", async () => {
     const { body, rm } = await draftFields(ITEM_ID.fragrance);
     const path = `/api/app/purchase/po/candidates/fragrance/${ITEM_ID.fragrance}/correction`;
-    // Period 9/2026 has no Work Order and no maker sign-off: the unit is DRAFT, so the correction is refused.
-    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(422);
-    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(422);
+    // Period 9/2026 has no legacy row: the unit is a unit of the new flow, so the old correction is refused with 409 (T47, BR21).
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(409);
+    expect((await post(path, fragranceCorrectionToken, { month: 9, year: 2026, expected_version: 1 }, "DELETE")).status).toBe(409);
     expect((await post(path, fragranceCorrectionToken, { month: 8, year: 2026, quantity: 140, reason: null, expected_version: 0 }, "PUT")).status).toBe(200);
 
     expect((await post(`/api/app/purchase/po/candidates/fragrance/${ITEM_ID.fragrance}/work-order/approve`, fragranceApproveToken, body)).status).toBe(200);

@@ -9,6 +9,10 @@ import type { RequestUser } from "../../../../types/index.js";
 import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
+
+// L1-R2-F1 (N9): a new "Tambah ke PO" request answers 503 before the release, so these tests run in the released state.
+useApprovalRelease();
 
 // CODE be-s2 r1 F1 (D14, BR12): a candidate add-to-draft that merges into an existing draft locked
 // its chosen WO in the candidate hook before the id-ordered WO lock of replace. With two WOs, a

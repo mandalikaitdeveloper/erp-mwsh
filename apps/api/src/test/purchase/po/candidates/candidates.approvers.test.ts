@@ -7,6 +7,7 @@ import { signOff } from "../../../../modules/application/forecast/internal/sign-
 import { cleanupProdev, createRmItem } from "../../../prodev/prodev.fixtures.js";
 import { seedProjection } from "../../../prodev/prodev.seed.js";
 import { cleanupLegacyWorkOrders, seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { markLegacyUnits } from "../../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import {
@@ -39,6 +40,8 @@ async function cleanup() {
   await cleanupSignOff();
   await cleanupProdev();
 }
+// T48: the approvers read answers 503 before the release (N9).
+useApprovalRelease();
 beforeEach(async () => {
   await cleanup();
   reader = await createSigner("Reader");

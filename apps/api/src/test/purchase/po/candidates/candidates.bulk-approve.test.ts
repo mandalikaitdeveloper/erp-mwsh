@@ -19,6 +19,7 @@ import { submitCompleteDraft } from "../po-gate.fixture.js";
 import { ResponsePurchaseRmCandidateBulkApproveSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import type { RequestUser } from "../../../../types/index.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { cleanupUnitFixtures, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { holdSupplierCategoryLock, runBehindSupplierCategoryLock, supplierCategoryWaiters, waitUntil } from "../../../suppliers/supplier-category-lock.fixture.js";
 
@@ -56,6 +57,8 @@ async function cleanup(): Promise<void> {
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
 }
 
+// T48: the totals read answers 503 before the release (N9).
+useApprovalRelease();
 beforeEach(async () => {
     await cleanup();
     const supplier = (key: string, source: "LOCAL" | "IMPORT", isFragrance: boolean) => prisma.supplier.create({
