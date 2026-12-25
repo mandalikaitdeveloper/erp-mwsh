@@ -246,6 +246,18 @@ describe("RmCandidatesList", () => {
         expect(screen.getByText("RM A")).toBeDefined();
         expect(screen.getByText(/Akumulasi 2 kandidat/)).toBeDefined();
     });
+    test("R2-F2: with a filter on and a hidden price in the result, the subtotal note also names the filtered count", () => {
+        const second = { ...candidate, ...itemFields("rm-b", "RM B", "RM-B"), work_order_id: 2, supplier_name: "Supplier B", work_order_quantity: 10 };
+        const hiddenRow = { ...candidate, ...itemFields("rm-h", "RM Hidden", "RM-H"), work_order_id: 3, supplier_name: "Supplier B", unit_price: null, currency: null };
+        render(<StaticPanel rows={[candidate, second, hiddenRow]} />, { wrapper: Wrapper });
+        fireEvent.change(screen.getByRole("textbox", { name: "Cari kebutuhan dari WO" }), { target: { value: "supplier b" } });
+        expect(screen.queryByText("RM A")).toBeNull();
+        expect(screen.getByText(/2 dari 3 kandidat/)).toBeDefined();
+        expect(screen.getByText(/1 kandidat dihitung, 1 kandidat tanpa harga tidak dihitung/)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+        expect(screen.getByText(/2 kandidat dihitung, 1 kandidat tanpa harga tidak dihitung/)).toBeDefined();
+        expect(screen.queryByText(/dari 3 kandidat/)).toBeNull();
+    });
     test("status filter keeps only matching Work Orders", () => {
         const draft = { ...candidate, ...itemFields("rm-b", "RM B", "RM-B"), work_order_status: "DRAFT" as const };
         render(<StaticPanel rows={[candidate, draft]} />, { wrapper: Wrapper });

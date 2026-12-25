@@ -242,7 +242,7 @@ export function RmCandidatesList({
                                     <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{candidateTotalTitle(totals, "Estimasi Pembayaran")}</p>
                                     <p className="text-[10px] text-muted-foreground">
                                         {totals.hiddenCount > 0
-                                            ? `${candidateTotalCountsText(totals)} · harga supplier utama × kuantitas WO`
+                                            ? `${filterActive ? `${visibleRows.length} dari ${candidates.length} kandidat · ` : ""}${candidateTotalCountsText(totals)} · harga supplier utama × kuantitas WO`
                                             : `Akumulasi ${visibleRows.length}${filterActive ? ` dari ${candidates.length}` : ""} kandidat · harga supplier utama × kuantitas WO`}
                                     </p>
                                 </div>
