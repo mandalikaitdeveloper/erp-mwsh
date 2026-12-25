@@ -1,0 +1,137 @@
+# Security review: be-legacy track of the recommendation approval (T47–T49, with T50)
+
+Date: 2026-12-25
+Branch: feature/recommendation-approval-v3-be-legacy
+Plan: docs/plans/2026-12-24-recommendation-approval.md (T50)
+Position: BE (Orca worker, task `task_133f8b2ec0e8`; this run is the `self-review BE` of be-legacy)
+Reviewer: claude:claude-sonnet-5-5, the model that also built the track. The Codex CODE review of T51 reads the same range.
+Range: `635ad3cbfe..36225c0b08` (the Fork SHA of T23 to the last test commit).
+Commits: T47 `3f419295b2`, T48 `ee0e59aa0d`, T49 `7671f3020d`, T49 test fix `36225c0b08`.
+
+Scope: apps/api/src/modules/application/purchase/po/candidates/, apps/api/src/modules/application/forecast/rm/rm-forecast.service.ts, apps/api/scripts/recommendation-legacy-backfill.ts, apps/api/package.json
+Skill: backend-security-review
+Findings: 1 (Low, 🟡 should fix): `apps/api/src/modules/application/purchase/po/candidates/candidates.totals.shared.ts:22` and `apps/api/src/modules/application/purchase/po/candidates/candidates.service.ts:392` read the totals of the new flow with no hard `take` (S22, D10, L203). Severity count: High 0, Medium 0, Low 1.
+Remediation: not applied in T50 (T50 changes no production code). The orchestrator decides the disposition in the continuation launch. Proposed fix: see "🟡 Should fix".
+Re-review: pending the scan of the committed range (the scan line is recorded below after the run).
+Status: PASS
+
+Status rule: PASS means no high or medium finding is open. The one finding is Low and has no disposition yet.
+
+## Routes reviewed
+
+7 routes changed or reached by the changed code. No route was added. No permission key was added.
+
+- `GET /candidates/fragrance`, `GET /candidates/general/local`, `GET /candidates/general/import` (T47, E-route change):
+  the first middleware changed from `requirePerm(<category>:read)` to `requireAnyPerm(forecast:rm:submit, forecast:rm:approve,
+  <category>:candidate-approve, <category>:candidate-correction)` (BR21, R36). Still a permission middleware first (BSEC001).
+  `listCandidates` refines it: a token with no forecast key and no candidate key of its own category gets 403, a token with only
+  candidate keys and no unfinished legacy unit gets 403 (AC28b, AC28d). `purchase:po:<category>:read` alone is 403.
+  The candidate key is read per category through `PURCHASE_ORDER_PERMISSIONS[category]`, so a `local` key never opens `import`.
+- `GET /candidates/{fragrance,general/local,general/import}/approvers` (T48): key unchanged (`<category>:read`). The service adds
+  `assertApprovalReleased` (503 before the cutover) and reads only unfinished legacy units (BR27, AC27e). It always answers 200.
+- `POST /candidates/*/work-order/approve`, `POST /candidates/*/work-order/approve-bulk`, `PUT` and `DELETE /candidates/*/correction`
+  (T47): keys, `forbidActAs`, and `validate(...)` unchanged. The service adds `assertLegacyUnitsOpenAfterLock` after the unit lock
+  and the item lock: 409 `RECOMMENDATION_FLOW_UNIT` for a new-flow unit, 409 `RECOMMENDATION_LEGACY_CLOSED` for a finished unit.
+- Forecast RM item routes `approveItemWorkOrder`, `saveItemCorrection`, `deleteItemCorrection` (T47): keys unchanged, same guard.
+- No new mutating handler. No new `logActivity` call is needed. The existing handlers keep theirs.
+
+The script `recommendation-legacy-backfill.ts` is an operator CLI (`bun run --cwd apps/api recommendation:legacy-backfill`). It
+serves no HTTP route and takes no argument.
+
+## 🔴 Must fix
+
+None.
+
+## 🟡 Should fix
+
+1. **`candidates.totals.shared.ts:22` and `candidates.service.ts:392`, `:403` — the totals read of the new flow has no hard take (S22, D10, L203, API4)**
+   [Certain for the code, Likely for the impact].
+   `findTotalsScopeIds` ends with `ORDER BY ... wo.id ASC` and no `LIMIT`. `listCandidatesForSupplierWhere` then reads
+   `rMWorkOrder.findMany({ where: { id: { in: allIds } } })` with the `take: MAX_CANDIDATES` removed, and calls
+   `findWorkOrderFlows` and `loadAllocatedTotals` with the same unbounded id list. The code comment and the plan (A19, AC49)
+   state that nothing caps these rows, so that no total drops during a revision. L203 says that an argued bound is no cap.
+   Risk: the row count is bounded only by the APPROVED or allocated WOs of one month and one bucket. Only a holder of
+   `forecast:rm:submit` or `forecast:rm:approve` (or a system actor) reaches the read, so the impact is low. It is a latent
+   memory and payload cost, and a growth risk, if one period ever holds thousands of WOs. The 60 s Hono timeout does not cancel
+   the query.
+   Fix (needs a design decision; A19 and AC49 say "no cap"): add a hard safety ceiling (for example 5 000 rows) to
+   `findTotalsScopeIds` (`LIMIT`) that answers a clear 422 or 409 when it is exceeded, instead of a silent truncation. A
+   truncation would break the totals (AC49). Or record a rejection with evidence (the maximum real WO count of a period from
+   the production dump of T81). The legacy scan keeps `MAX_CANDIDATES` and `MAX_PAGES` (bounded).
+
+## Coverage (owasp.md)
+
+- Idempotency: n/a — the range adds no endpoint that posts stock, money, or a document. The mutating routes that it touches only
+  gain a closing guard that refuses (409) before the write. The backfill script is idempotent by design: it takes
+  `FOR UPDATE` on the release setting, returns `ALREADY_RELEASED` with no change when `approval_released_at` exists, and guards
+  every write with `approval_released_at IS NULL` (T49 migration test: second run, held-lock race with `afterInsert`).
+- Race conditions: not found — the closing guard runs after the unit lock and the item lock, in the writer's transaction (D14).
+  `assertLockedWorkOrderUnits` re-reads the unit of each WO and answers 409 `STALE_RM_WORK_ORDER` when it moved. The bulk approve
+  classifies each row under the locks. The backfill holds one row lock for the whole transaction.
+  Tests: `candidates.legacy-closing.test.ts`, `recommendation-approval.migration.test.ts`.
+- N+1: not found — `resolveUnitFlows` reads all units in one set-based pass (D09). `classifyOpenWorkOrders` loops per page
+  (at most `MAX_PAGES` = 20), never per row. The totals read uses one query for the scope, one for the units, one for the sums.
+  `insertGeneralUnits` is one set-based `unnest` insert. See finding 1 for the missing hard take.
+- A01 Access control / API1 / API5 / API7: not found — every changed route keeps a permission middleware first (BSEC001). The
+  `listCandidates` refinement reads the key of its own category (`PURCHASE_ORDER_PERMISSIONS[category]`). S05: the WO-id match
+  of `approveItemWorkOrder` and `approveWorkOrder` now includes item, month, and year, so a WO of another period answers 404 before
+  any unit answer (no unit-flow oracle). The actor comes from the token. No outbound request (S21 n/a).
+  By design (BR21, R36): a holder of a forecast key reads the supplier name and slug of every category without a purchase read
+  key. The row carries no price and no PO data (`active_po` is null for a new-flow row).
+- A02 Misconfiguration / API8: not found — no config, CORS, header, or body-limit change. No debug route.
+- A03 Supply chain: not found — no dependency change (`apps/api/package.json` adds one script line only).
+- A04 Cryptography: n/a — no secret, token, or password code in the range.
+- A05 Injection: not found — every raw query is a tagged template or `Prisma.sql`: `findTotalsScopeIds`, `loadAllocatedTotals`,
+  `findOpenWorkOrderIds` (`excludeIds` is bound as `::int[]`), `resolveUnitFlows`, and the backfill (`unnest` arrays and typed
+  casts, no interpolation). No `$queryRawUnsafe`. `Prisma.raw` is not used. No user text in a log message.
+- A06 Insecure design / API6: not found — the abuse-case walk below. The server decides the flow, the stage, and the totals. The
+  request carries ids, month, year, and quantities only.
+- A07 Authentication / API2: n/a — no auth code changed. `forbidActAs` stays on the approve routes.
+- A08 Data integrity: not found — the totals read is read-only. The closing guard refuses a write on a new-flow unit and a
+  finished unit. The backfill commits the membership rows and the release time together. `recommendation_legacy_units` has
+  no update or delete path in code.
+- A09 Logging and alerting: not found — no new secret in a log. The script prints one summary line with a count and a time.
+  Alerting: no rule exists (reported, not a finding of this range).
+- A10 Exceptional conditions: not found — `AppError` subclasses only (`ConflictError`, `ForbiddenError`, `NotFoundError`,
+  `ServiceUnavailableError`). The script throws a plain `Error` for a missing setting row and for a lost lock; the CLI prints it
+  and exits non-zero (not a request path, so no `errorHandler`).
+- API3 Object properties: not found — responses go through `ResponsePurchaseRmCandidateBucketSchema.array().parse(...)`. The new
+  fields (`allocated_qty`, `work_order_flow`) are server-computed. A new-flow row has `correction: null`, `active_po: null`.
+- API4 Resource consumption: found — finding 1 (no hard take on the new-flow totals). The other reads are bounded:
+  `MAX_CANDIDATES` 500 per legacy scan, `MAX_PAGES` 20. The backfill transaction has `timeout: 120_000`; it is a CLI, not a request path.
+- API9 Inventory: n/a — no route added; the integration OpenAPI is untouched.
+- API10 Third-party APIs: n/a — no third-party call.
+
+## ✅ Checked, no issue
+
+- Authorization: 7 routes checked, each with a permission middleware first; T02 tests exist: `buckets.routes.test.ts`,
+  `candidates.routes.test.ts`, `candidates.totals.test.ts` (AC28b, AC28d: 403 for `purchase:po:local:read` alone, 403 when no
+  unfinished legacy unit is left, 200 for a forecast key).
+- SQL and N+1: see Coverage.
+- Fraud and integrity: no new money or stock write. The guard closes old paths for new-flow and finished units (BR21, BR27).
+  The guard code is used by every old per-unit writer: sign-off maker and approver (`sign-off.shared.ts`,
+  `sign-off.approver.shared.ts`), Add To PO (`po.service.ts`), the candidates approve and correction, and the Forecast RM item
+  routes (the first three are T13 and T14 of be-basis).
+- Business-rule test map (L007): BR21 and BR27 → `candidates.legacy-closing.test.ts`, `candidates.totals.test.ts`,
+  `candidates.approvers-closing.test.ts`, `rm-forecast.work-order.routes.test.ts`; AC27c → `candidates.legacy-closing.test.ts`,
+  `rm-forecast.work-order.routes.test.ts`; AC27e → `candidates.approvers-closing.test.ts`; AC28b and AC28d →
+  `candidates.totals.test.ts`, `buckets.routes.test.ts`; AC49 → `candidates.totals.test.ts`; A29 →
+  `candidates.legacy-closing.test.ts`; BR20 cutover and the migrations A and B → `recommendation-approval.migration.test.ts`.
+
+## Abuse-case walk
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| GET candidates/{category} | ok (flow and totals computed by the server) | ok (read only) | ok (S01 per category; 403 AC28b, AC28d) | ok (WO ids come from the database scope) | n/a | n/a | n/a |
+| GET candidates/{category}/approvers | ok | ok (read only) | ok (`<category>:read` first) | ok | n/a | ok (finished and new-flow units give no box) | n/a |
+| POST work-order/approve (3 categories, Forecast RM item) | ok (month and year join the match, S05) | ok (409 on the second call: version or unit state) | ok (key + bucket permission, `forbidActAs`) | ok (404 for a WO of another item or period) | n/a | ok (409 `RECOMMENDATION_LEGACY_CLOSED`) | n/a |
+| POST work-order/approve-bulk | ok (a row of a moved unit fails `STALE_RM_WORK_ORDER`) | ok (per-row classification under the locks) | ok | ok (`NOT_FOUND` per row) | n/a | ok (per-row closed and flow answers) | n/a |
+| PUT, DELETE correction (3 categories, Forecast RM item) | ok | ok | ok | ok | n/a | ok | n/a |
+| `recommendation:legacy-backfill` (CLI) | n/a (no input) | ok (a second run changes nothing) | n/a (operator, host access) | n/a | n/a | ok (writes nothing after release) | n/a |
+
+## Notes outside the checklist
+
+- The backfill CLI has no authorization of its own. It runs with the `DATABASE_URL` of the operator's host. That is the same
+  model as `qc:hold-backfill` and `release:qc-lots`. [Certain]
+- The 503 `RECOMMENDATION_NOT_RELEASED` answer of `assertApprovalReleased` on the totals and approvers reads reveals only that the
+  cutover has not run. It carries no data. [Certain]
