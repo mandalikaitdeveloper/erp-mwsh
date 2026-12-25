@@ -37,6 +37,15 @@ export function sheetDialogMonths(dialog: SheetDialog | null): ApproveMonth[] {
     return refs.map(({ month, year }) => ({ month, year }));
 }
 
+/**
+ * Keeps the Sheet read of one month alive while a dialog or a failed refresh needs it (FE-R2-F4). A read of a month that left the
+ * filter can leave the cache after its cache time; "Periksa Data" and the refresh of a save then read the month again.
+ */
+export function RecommendationUnitReadKeeper({ month }: { month: ApproveMonth }) {
+    useRecommendationUnits({ months: [month], filter: "ALL" });
+    return null;
+}
+
 interface AllPages {
     rows: ResponseRecommendationUnitsRowDTO[];
     /** Pages are still coming: the batch must not be built from a part of the list, or from a cached list that is being read again. */
@@ -76,24 +85,34 @@ function ApproveAllDialog({ base, sheetMonths }: { base: RecommendationDialogBas
         return readEmptyRows.map((row) => recommendationUnitKey(row.unit)).filter((key) => readyKeys.has(key)).sort().join(",");
     }, [readyRows, readEmptyRows]);
     const settled = !ready.loading && !empty.loading && !ready.isError && !empty.isError;
+    // A re-read belongs to its month scope and to its attempt. The verdict `rereadFinished` names the scope and the conflict that it
+    // judged, and an answer of an older attempt never sets it: the user can change the months while a re-read still runs (FE-R2-F2).
+    const rereadScope = `${months.map((month) => `${month.year}-${month.month}`).sort().join(",")}#${conflict}`;
     const rereadStarted = useRef("");
+    const rereadAttempt = useRef(0);
     const [rereadFinished, setRereadFinished] = useState("");
     // One re-read per conflict. A conflict that the re-read does not clear holds the error with "Coba Lagi" and no empty unit.
-    const conflictStuck = conflict !== "" && settled && rereadFinished === conflict;
+    const conflictStuck = conflict !== "" && settled && rereadFinished === rereadScope;
     useEffect(() => {
         if (conflict === "") {
             rereadStarted.current = "";
+            rereadAttempt.current += 1;
             setRereadFinished((previous) => (previous === "" ? previous : ""));
             return;
         }
-        if (!settled || rereadStarted.current === conflict) return;
-        rereadStarted.current = conflict;
-        void Promise.all([ready.refetch(), empty.refetch()]).then(() => setRereadFinished(conflict));
-        // `ready` and `empty` change on every read; the conflict and the settled flag alone decide when the re-read starts.
-    }, [conflict, settled]);
+        if (!settled || rereadStarted.current === rereadScope) return;
+        rereadStarted.current = rereadScope;
+        rereadAttempt.current += 1;
+        const attempt = rereadAttempt.current;
+        void Promise.all([ready.refetch(), empty.refetch()]).then(() => {
+            if (rereadAttempt.current === attempt) setRereadFinished(rereadScope);
+        });
+        // `ready` and `empty` change on every read; the conflict, the scope, and the settled flag alone decide when the re-read starts.
+    }, [conflict, settled, rereadScope]);
     const emptyRows = useMemo(() => (conflictStuck ? [] : readEmptyRows), [conflictStuck, readEmptyRows]);
     const retryRead = () => {
         rereadStarted.current = "";
+        rereadAttempt.current += 1;
         setRereadFinished("");
         void ready.refetch();
         void empty.refetch();

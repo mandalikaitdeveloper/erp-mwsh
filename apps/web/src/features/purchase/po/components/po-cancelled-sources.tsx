@@ -4,11 +4,15 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { lineItemName, lineSku } from "../po-item-display";
 import { RM_WORK_ORDER_PRIORITY_LABELS } from "../po.labels";
 
+interface PurchaseOrderCancelledSourcesProps {
+    po: ResponsePurchaseOrderDTO;
+}
+
 /**
  * The Recommendation source of a cancelled PO, read-only (BR22, F1-R1-F1). The compact summary of a cancelled PO has no line table,
  * so a PO that a full cancel closed keeps its source unit and its Priority snapshot per line here. Nothing without a source line.
  */
-export function PurchaseOrderCancelledSources({ po }: { po: ResponsePurchaseOrderDTO }) {
+export function PurchaseOrderCancelledSources({ po }: PurchaseOrderCancelledSourcesProps) {
     const sources = po.recommendation_lines ?? {};
     const lines = (po.items ?? []).flatMap((item) => {
         const source = sources[item.slug];
