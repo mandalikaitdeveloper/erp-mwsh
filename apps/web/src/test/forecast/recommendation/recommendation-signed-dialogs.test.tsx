@@ -699,6 +699,20 @@ describe("the unit panel after a dialog (FQ08, L547)", () => {
     });
 });
 
+/**
+ * A period of the panel reads its own unit (the fake answers by the month of the request, never one unit for all months), so a
+ * read of another period cannot overwrite the cache of this one (T61 r3).
+ */
+function answerEachMonthOwnUnit(stage: "DRAFT" | "WAITING_APPROVAL") {
+    const base = api.apiFetch.getMockImplementation()!;
+    api.apiFetch.mockImplementation(async (path: string, options?: { searchParams?: { month?: number } }) => {
+        if (path !== `${BASE}/unit`) return base(path, options);
+        const month = options?.searchParams?.month ?? 1;
+        const unit = { ...RM_UNIT, month };
+        return newFlowUnit(month === 1 ? { stage, ...(stage === "DRAFT" ? {} : withMaker("Rina PPIC")) } : { stage, label: `FFO bulan ${month}`, ...(stage === "DRAFT" ? {} : withMaker("Rina PPIC")) }, unit);
+    });
+}
+
 // ═══ T61 r1: the lost answer survives a read of the unit (R1-R1-F1, F2, F3; R2-R1-F1, F2, F9) ═══
 
 describe("a lost answer survives a read of the unit (FS12, DS-M07)", () => {
@@ -857,6 +871,77 @@ describe("the unit panel after T61 r1", () => {
         expect(bodyOf(callsTo(REJECT_PATH)[1])).toEqual(bodyOf(callsTo(REJECT_PATH)[0]));
     });
 
+    // T61 r3 (S1-R3-F2, FS12): the lock follows the unit of the request, with no limit on the number of held requests.
+    test("S1-R3-F2: requests held for three periods never hold the actions of a fourth period", async () => {
+        unitResponse = newFlowUnit({ stage: "WAITING_APPROVAL", ...withMaker("Rina PPIC") });
+        answerEachMonthOwnUnit("WAITING_APPROVAL");
+        let latest: RecommendationPanelDialogContext | undefined;
+        const tree = (unit: typeof RM_UNIT) => (
+            <RecommendationUnitPanel unit={unit} renderLegacy={() => <p>panel lama</p>} renderDialog={(context) => { latest = context; return <RecommendationSignedDialogs {...context} />; }} />
+        );
+        const view = providers(tree(RM_UNIT));
+        const rerenderWith = (unit: typeof RM_UNIT) => view.rerender(<JotaiProvider store={store}><QueryClientProvider client={client}>{tree(unit)}</QueryClientProvider></JotaiProvider>);
+        await panelReady();
+        for (const month of [1, 2, 3, 4]) {
+            const unit = { ...RM_UNIT, month };
+            if (month > 1) {
+                client.setQueryData(recommendationKeys.unit(unit), newFlowUnit({ stage: "WAITING_APPROVAL", label: `FFO bulan ${month}`, ...withMaker("Rina PPIC") }, unit));
+                rerenderWith(unit);
+                await screen.findByRole("heading", { name: `FFO bulan ${month}` });
+            }
+            if (month === 4) break;
+            act(() => {
+                expect(latest!.slot.claim({
+                    key: `held-${month}`, identity: `identity-${month}`, postReplayCodes: [], target: { kind: "reject" },
+                    payload: { kind: "reject", body: { units: [{ unit, fingerprint: FINGERPRINT, maker_sign_off_id: MAKER_ID }], reason: "x" } },
+                })).toBe(true);
+            });
+        }
+
+        const panel = await panelReady();
+        expect(within(panel).getByRole("button", { name: "Tolak" }).hasAttribute("disabled")).toBe(false);
+        expect(within(panel).getByRole("button", { name: "Setujui" }).hasAttribute("disabled")).toBe(false);
+        expect(within(panel).getAllByRole("alert")).toHaveLength(3);
+    });
+
+    // T61 r3 (S1-R3-F3, FD05): the warning after a saved request belongs to the unit that failed to reload.
+    test("S1-R3-F3: Coba Lagi after the dialog closes reads the unit of the request, and the warning ends only when that read works", async () => {
+        unitResponse = newFlowUnit({ stage: "DRAFT" });
+        answerEachMonthOwnUnit("DRAFT");
+        const FEB = { ...RM_UNIT, month: 2 };
+        posts[SUBMIT_PATH] = vi.fn().mockImplementationOnce(() => { throw lost(); }).mockImplementationOnce(() => submitOk(true));
+        const tree = (unit: typeof RM_UNIT) => <RecommendationUnitPanel unit={unit} renderLegacy={() => <p>panel lama</p>} renderDialog={(context) => <RecommendationSignedDialogs {...context} />} />;
+        const view = providers(tree(RM_UNIT));
+        await panelReady();
+        client.setQueryData(recommendationKeys.unit(FEB), newFlowUnit({ stage: "DRAFT", label: "FFO Februari 2027" }, FEB));
+        click("Ajukan");
+        const open = await dialog();
+        click("Ajukan", open);
+        await within(open).findByRole("button", { name: "Kirim Ulang" });
+        view.rerender(<JotaiProvider store={store}><QueryClientProvider client={client}>{tree(FEB)}</QueryClientProvider></JotaiProvider>);
+
+        const base = api.apiFetch.getMockImplementation()!;
+        let januaryFails = true;
+        api.apiFetch.mockImplementation(async (path: string, options?: { searchParams?: { month?: number } }) => {
+            if (path === `${BASE}/unit` && options?.searchParams?.month === 1 && januaryFails) throw rejection(500, "INTERNAL_ERROR");
+            return base(path, options);
+        });
+        click("Kirim Ulang", screen.getByRole("dialog"));
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
+
+        const monthsRead = () => callsTo(`${BASE}/unit`).map(([, options]) => (options as { searchParams: { month: number } }).searchParams.month);
+        const before = monthsRead().length;
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        await waitFor(() => expect(monthsRead().length).toBeGreaterThan(before));
+        expect(monthsRead().slice(before).every((month) => month === 1)).toBe(true);
+        expect(screen.getByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
+
+        januaryFails = false;
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        await waitFor(() => expect(screen.queryByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeNull());
+    });
+
     // T61 r2 (R3-R2-F1, BR19, FS01): the session can change to act-as after the dialog opened; the dialog must not send.
     test.each([
         ["Ajukan", { stage: "DRAFT" }, "forecast:rm:submit", SUBMIT_PATH],
@@ -895,6 +980,7 @@ describe("the unit panel after T61 r1", () => {
     // T61 r2 (R1-R2-F3, FS12): Back can show another period that is already in the cache while the dialog of the first one stays open.
     test("R1-R2-F3: an open dialog checks and reloads the unit of its own open, not the unit now on screen", async () => {
         unitResponse = newFlowUnit({ stage: "DRAFT" });
+        answerEachMonthOwnUnit("DRAFT");
         const FEB = { ...RM_UNIT, month: 2 };
         posts[SUBMIT_PATH] = vi.fn().mockImplementationOnce(() => { throw lost(); }).mockImplementationOnce(() => submitOk(true));
         const tree = (unit: typeof RM_UNIT) => <RecommendationUnitPanel unit={unit} renderLegacy={() => <p>panel lama</p>} renderDialog={(context) => <RecommendationSignedDialogs {...context} />} />;

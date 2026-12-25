@@ -26,8 +26,6 @@ export interface RecommendationPanelPermissions {
     actAs?: boolean;
     /** The last read of the unit failed: its stage may be old, so every action waits for a new read (FD05, FU04). */
     readStale?: boolean;
-    /** A request of another unit still waits for its answer on this panel: the slot holds one command at a time (FS12). */
-    otherUnitAttempt?: boolean;
 }
 
 export const ACT_AS_REASON = "Tidak bisa dilakukan saat act-as";
@@ -54,7 +52,7 @@ const withReason = (button: Omit<RecommendationPanelButton, "reason">, reason: s
  * UX only: the server answers 403, 409, or 422. Ajukan is the primary action on the RM screen; Prodev and Discontinue
  * have their edit buttons as the primary action, so it is an outline there (ui.md:30, DS-B01). APPROVED has no primary action.
  */
-export function recommendationPanelButtons(view: NewFlowUnitView, { canSubmit, canApprove, actAs = false, readStale = false, otherUnitAttempt = false }: RecommendationPanelPermissions): RecommendationPanelButton[] {
+export function recommendationPanelButtons(view: NewFlowUnitView, { canSubmit, canApprove, actAs = false, readStale = false }: RecommendationPanelPermissions): RecommendationPanelButton[] {
     const buttons: RecommendationPanelButton[] = [];
     const editable = view.stage === "DRAFT" || view.stage === "REVISION_REQUIRED";
 
@@ -72,11 +70,10 @@ export function recommendationPanelButtons(view: NewFlowUnitView, { canSubmit, c
     if (canSubmit && view.stage === "APPROVED") {
         buttons.push({ action: "revise", label: "Mulai Revisi", variant: "outline" });
     }
-    // The first reason that applies stays: act-as, then an old read, then a request of another unit, then the blocker (DS-G05).
+    // The first reason that applies stays: act-as, then an old read, then the blocker (DS-G05). A request of another unit holds nothing.
     return buttons.map((button) => {
         const reason = actAs && ACT_AS_DENIED.includes(button.action) ? ACT_AS_REASON
             : readStale ? STALE_READ_REASON
-            : otherUnitAttempt ? OTHER_UNIT_ATTEMPT_REASON
             : button.reason;
         return reason === button.reason ? button : { ...button, reason };
     });

@@ -43,6 +43,8 @@ export function RecommendationTab({ id, canEdit }: Props) {
     const periodKey = `${period.year}-${period.month}`;
     const [selection, setSelection] = useState<{ periodKey: string; ids: ReadonlySet<string> }>({ periodKey, ids: NO_SELECTION });
     const selected = selection.periodKey === periodKey ? selection.ids : NO_SELECTION;
+    // Every change of the URL period empties the selection for good, so Forward never brings the first visit back (S1-R3-F5).
+    if (selection.periodKey !== periodKey) setSelection({ periodKey, ids: NO_SELECTION });
     const setSelected = (update: ReadonlySet<string> | ((previous: ReadonlySet<string>) => ReadonlySet<string>)) =>
         setSelection((previous) => ({
             periodKey,

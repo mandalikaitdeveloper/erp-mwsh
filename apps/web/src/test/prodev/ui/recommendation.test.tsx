@@ -353,6 +353,20 @@ describe("prodev Rekomendasi RM, table", () => {
         expect((button("Bulk koreksi") as HTMLButtonElement).disabled).toBe(true);
     });
 
+    // T61 r3 (S1-R3-F5, FD04): Back and then Forward must not bring the selection of the first visit back.
+    it("keeps the selection gone after Back and Forward to the same period", async () => {
+        const view = renderTab();
+        await selectRows("RM-A");
+        const february = hooks.urlState.period;
+
+        hooks.urlState.period = { month: february.month === 12 ? 1 : february.month + 1, year: february.year };
+        view.rerender();
+        hooks.urlState.period = february;
+        view.rerender();
+
+        expect((screen.getByRole("checkbox", { name: "Pilih RM-A" }) as HTMLElement).getAttribute("aria-checked")).toBe("false");
+    });
+
     it("hides every edit control when the user cannot edit", () => {
         renderTab({ permissions: READ, canEdit: false });
 

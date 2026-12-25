@@ -12,7 +12,8 @@ import { usePermissions } from "@/features/auth/use.permissions";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { PERMISSIONS } from "@/shared/permissions";
 import { recommendationKeys } from "../recommendation.queries";
-import { recommendationCommandUnits, useRecommendationCommandSlot, useRecommendationUnit, type RecommendationCommandSlot } from "../use.recommendation";
+import { recommendationCommandUnits, useRecommendationUnit, type RecommendationCommandAttempt, type RecommendationCommandSlot } from "../use.recommendation";
+import { useRecommendationSlotFamily, type RecommendationSlotFamily } from "../use.recommendation-slots";
 import { RecommendationBlockerStrip } from "./recommendation-blocker-strip";
 import {
     OTHER_UNIT_ATTEMPT_REASON,
@@ -57,21 +58,7 @@ export interface RecommendationUnitPanelProps {
 interface OpenedDialog {
     action: RecommendationPanelAction;
     view: NewFlowUnitView;
-    /** The slot of the pool that this open uses: a request of another unit holds another slot (R1-R2-F4). */
-    slotIndex: number;
 }
-
-/** The slots of the host: one command at a time for each, and a unit uses the slot that holds its request. */
-const SLOT_POOL_SIZE = 3;
-
-const attemptTouchesUnit = (slot: RecommendationCommandSlot, unit: NewFlowUnitView["unit"]): boolean =>
-    slot.attempt !== null && recommendationCommandUnits(slot.attempt.payload).some((candidate) => recommendationUnitKey(candidate) === recommendationUnitKey(unit));
-
-/** The slot for a unit: the one that holds its request, else the first free one, else none (every slot waits for another unit). */
-const slotIndexFor = (slots: readonly RecommendationCommandSlot[], unit: NewFlowUnitView["unit"]): number => {
-    const own = slots.findIndex((slot) => attemptTouchesUnit(slot, unit));
-    return own >= 0 ? own : slots.findIndex((slot) => slot.attempt === null);
-};
 
 function PanelSkeleton() {
     return (
@@ -116,11 +103,10 @@ const ATTEMPT_TITLES = {
  * attempt, and "Buka Dialog" opens the dialog of its action again over that attempt. The slot outlives a change of
  * period, so a request of another unit is named here with its month and holds the actions until it has an answer (R1-R1-F3).
  */
-function AttemptNotice({ slot, slotIndex, unit, onOpen }: { slot: RecommendationCommandSlot; slotIndex: number; unit: NewFlowUnitView["unit"]; onOpen: (action: RecommendationPanelAction, slotIndex: number) => void }) {
-    const attempt = slot.attempt;
-    if (!attempt || !ATTEMPT_NOTICE_KINDS.includes(attempt.target.kind)) return null;
+function AttemptNotice({ attempt, unitKey, unit, onOpen }: { attempt: RecommendationCommandAttempt; unitKey: string; unit: NewFlowUnitView["unit"]; onOpen: (action: RecommendationPanelAction, unitKey: string) => void }) {
+    if (!ATTEMPT_NOTICE_KINDS.includes(attempt.target.kind)) return null;
     const units = recommendationCommandUnits(attempt.payload);
-    if (!attemptTouchesUnit(slot, unit)) {
+    if (unitKey !== recommendationUnitKey(unit)) {
         // Only the dialog of its own open recovers the request: this unit keeps its own actions (R1-R2-F4).
         const origin = units[0];
         return (
@@ -130,14 +116,14 @@ function AttemptNotice({ slot, slotIndex, unit, onOpen }: { slot: Recommendation
             />
         );
     }
-    return <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => onOpen(attempt.target.kind, slotIndex)} />;
+    return <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => onOpen(attempt.target.kind, unitKey)} />;
 }
 
 interface NewFlowPanelProps {
     view: NewFlowUnitView;
     unit: QueryRecommendationUnitDTO;
-    slots: readonly RecommendationCommandSlot[];
-    lastOpened: { current: Array<OpenedDialog | null> };
+    slots: RecommendationSlotFamily;
+    lastOpened: { current: Map<string, OpenedDialog> };
     /** The last read failed after an earlier answer: the numbers are old and the actions wait (FD05, FU04). */
     readStale: boolean;
     onReload: () => void;
@@ -153,31 +139,36 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
     const queryClient = useQueryClient();
     const [opened, setOpened] = useState<OpenedDialog | null>(null);
     const [savedStale, setSavedStale] = useState(false);
-    // "Periksa Data", "Muat Ulang", and the refresh after a replay follow the unit of the dialog, never the unit now on screen.
-    const dialogUnit = dialogUnitOf(opened?.view.unit ?? view.unit);
+    // The unit of the last open: "Periksa Data", "Muat Ulang", the refresh after a replay, and the retry of its warning all follow it,
+    // also after the dialog closed and another period is on screen (R1-R2-F3, S1-R3-F3).
+    const originUnit = useRef(view.unit);
+    const dialogUnit = dialogUnitOf(opened?.view.unit ?? originUnit.current);
     const dialogUnitKey = recommendationKeys.unit(dialogUnit);
     const reloadDialogUnit = () => void queryClient.refetchQueries({ queryKey: dialogUnitKey });
     const retryRefresh = () => void queryClient.refetchQueries({ queryKey: dialogUnitKey }).then(() => setSavedStale(queryClient.getQueryState(dialogUnitKey)?.status === "error"));
-    // Only a pool that every request of another unit fills holds this unit's actions; one slot of another unit holds nothing of it.
-    const ownSlotIndex = slotIndexFor(slots, view.unit);
+    // A request holds only the actions of its own unit: each unit has its own slot, so no count of held requests limits another unit (S1-R3-F2).
+    const unitKey = recommendationUnitKey(view.unit);
     const buttons = recommendationPanelButtons(view, {
         canSubmit: has(PERMISSIONS.forecastRm.submit),
         canApprove: has(PERMISSIONS.forecastRm.approve),
-        actAs, readStale, otherUnitAttempt: ownSlotIndex < 0,
+        actAs, readStale,
     });
     const maker = view.maker;
     const approver = view.approver;
     // A new open takes the latest read; "Buka Dialog" restores the read of the first open, so the held attempt keeps its identity.
     const openAction = (action: RecommendationPanelAction) => {
-        const next = { action, view, slotIndex: ownSlotIndex };
-        lastOpened.current[ownSlotIndex] = next;
+        const next = { action, view };
+        lastOpened.current.set(unitKey, next);
+        originUnit.current = view.unit;
         setOpened(next);
     };
-    const reopen = (action: RecommendationPanelAction, slotIndex: number) => {
-        const last = lastOpened.current[slotIndex];
-        setOpened(last && last.action === action ? last : { action, view, slotIndex });
+    const reopen = (action: RecommendationPanelAction, heldUnitKey: string) => {
+        const last = lastOpened.current.get(heldUnitKey);
+        const next = last && last.action === action ? last : { action, view };
+        originUnit.current = next.view.unit;
+        setOpened(next);
     };
-    const dialogSlot = slots[opened?.slotIndex ?? Math.max(0, ownSlotIndex)]!;
+    const dialogSlot = slots.slotFor(opened ? recommendationUnitKey(opened.view.unit) : unitKey);
 
     return (
         <section aria-label="Rekomendasi unit" className="flex flex-col gap-3">
@@ -191,7 +182,7 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
             {savedStale && opened === null && (
                 <MutationOutcomeNotice title="Tersimpan, tetapi data gagal dimuat ulang" actionLabel="Coba Lagi" onAction={retryRefresh} />
             )}
-            {opened === null && slots.map((slot, index) => <AttemptNotice key={index} slot={slot} slotIndex={index} unit={view.unit} onOpen={reopen} />)}
+            {opened === null && slots.held().map(({ unitKey: heldKey, attempt }) => <AttemptNotice key={heldKey} attempt={attempt} unitKey={heldKey} unit={view.unit} onOpen={reopen} />)}
             <RecommendationBlockerStrip blockers={view.blockers} rejectNote={view.reject_note} />
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                 <span className="font-medium text-foreground">{view.totals.work_order_count} WO</span>
@@ -237,9 +228,9 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
  */
 export function RecommendationUnitPanel({ unit, renderLegacy, renderDialog }: RecommendationUnitPanelProps) {
     const query = useRecommendationUnit(unit);
-    // A fixed pool (hooks cannot be counted at run time): each unit with a request in flight uses its own slot.
-    const slots = [useRecommendationCommandSlot(), useRecommendationCommandSlot(), useRecommendationCommandSlot()];
-    const lastOpened = useRef<Array<OpenedDialog | null>>(Array.from({ length: SLOT_POOL_SIZE }, () => null));
+    // Each unit with a request in flight has its own slot, whatever the number of units (S1-R3-F2).
+    const slots = useRecommendationSlotFamily();
+    const lastOpened = useRef(new Map<string, OpenedDialog>());
     const view = query.data;
     // A failed read after an answer keeps the old data: the screen says so and holds the actions (FD05).
     const readStale = query.isError && view !== undefined;

@@ -20,6 +20,7 @@ import {
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { BLOCKER_ACTION_TEXT, BLOCKER_OWNER_LABELS } from "@/features/forecast/recommendation/components/blocker-text";
 import { RecommendationBlockerStrip } from "@/features/forecast/recommendation/components/recommendation-blocker-strip";
+import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
 import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
 import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -205,7 +206,8 @@ describe("Permission matrix under act-as: the four signed actions are held with 
         render(
             <JotaiProvider store={store}>
                 <QueryClientProvider client={client}>
-                    <RecommendationUnitPanel unit={unitResponse.unit} renderLegacy={() => <p>panel lama</p>} />
+                    {/* The production dialogs are wired (T61 r3, S2-R3-F5): a denied control must open none of them. */}
+                    <RecommendationUnitPanel unit={unitResponse.unit} renderLegacy={() => <p>panel lama</p>} renderDialog={(context) => <RecommendationSignedDialogs {...context} />} />
                 </QueryClientProvider>
             </JotaiProvider>,
         );

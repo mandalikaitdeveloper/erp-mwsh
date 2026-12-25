@@ -39,9 +39,10 @@ vi.mock("@/features/auth/use.permissions", () => {
     return { usePermissions: () => ({ has, hasAny: (keys: string[]) => keys.some(has), hasAll: (keys: string[]) => keys.every(has) }) };
 });
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ to, params, children, ...rest }: { to: string; params?: Record<string, string>; children: ReactNode }) => {
+    Link: ({ to, params, search, children, ...rest }: { to: string; params?: Record<string, string>; search?: Record<string, unknown>; children: ReactNode }) => {
         const path = Object.entries(params ?? {}).reduce((acc, [key, value]) => acc.replace(`$${key}`, value), to);
-        return <a href={path} {...rest}>{children}</a>;
+        // The search of the target is printed, so a test reads the route parameters that the user would open.
+        return <a href={path} data-search={JSON.stringify(search ?? {})} {...rest}>{children}</a>;
     },
 }));
 
@@ -785,6 +786,142 @@ describe("Sheet after T61 r2", () => {
 
         fireEvent.click(await screen.findByRole("button", { name: "Muat lebih banyak" }));
         await waitFor(() => expect(button("Setujui (1)").getAttribute("aria-disabled")).toBe("false"));
+    });
+
+    // T61 r3 (S2-R3-F1, BR8, BR13, FD05): the proof is per unit and crosses tabs; the newest row of a unit judges each action.
+    test("S2-R3-F1: an unverified unit stays held after a change of tab, and the old snapshot never revives it", async () => {
+        server = readyRows(60);
+        renderSheet();
+        await loadedSheet();
+        select("Prodev 50");
+        server.unshift(sheetRow(900));
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+        await screen.findByText("1 pilihan belum terverifikasi. Muat lebih banyak untuk memeriksanya.");
+
+        openTab(/^Kosong/);
+        await waitFor(() => expect(screen.getByText("Tidak ada unit kosong")).toBeTruthy());
+
+        expect(button(/^Setujui \(/).getAttribute("aria-disabled")).toBe("true");
+        expect(button(/^Tolak \(/).getAttribute("aria-disabled")).toBe("true");
+    });
+
+    test("S2-R3-F1: a unit that left Siap but still waits for approval is judged by its newest row in Belum Siap", async () => {
+        server = [sheetRow(1), sheetRow(2)];
+        renderSheet();
+        await loadedSheet();
+        openTab(/^Siap/);
+        await waitFor(() => expect(rowCheckbox("Prodev 1")).toBeTruthy());
+        select("Prodev 1");
+        server[0] = staleRow(1);
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+        await waitFor(() => expect(button(/^Setujui \(/).getAttribute("aria-disabled")).toBe("true"));
+
+        openTab(/^Belum Siap/);
+        await waitFor(() => expect(rowCheckbox("Prodev 1")).toBeTruthy());
+
+        expect(button("Tolak (1)").getAttribute("aria-disabled")).toBe("false");
+        expect(button(/^Setujui \(/).getAttribute("aria-disabled")).toBe("true");
+    });
+
+    test("S2-R3-F3: the note of gone units ends when the actions clear the selection", async () => {
+        server = [sheetRow(1), sheetRow(2)];
+        renderSheet();
+        await loadedSheet();
+        openTab(/^Siap/);
+        await waitFor(() => expect(rowCheckbox("Prodev 1")).toBeTruthy());
+        select("Prodev 1");
+        Object.assign(server[0]!, { stage: "APPROVED", ready: false });
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+        await screen.findByText("1 pilihan tidak lagi ada di daftar. Pilih lagi bila perlu.");
+
+        select("Prodev 2");
+        fireEvent.click(button("Setujui (1)"));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (1)" }));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: APPROVE_TITLE })).toBeNull());
+
+        expect(screen.queryByText(/pilihan tidak lagi ada di daftar/)).toBeNull();
+    });
+
+    // S2-R3-F2: the last confirmed preview scope survives the remount of the dialog after a failed read.
+    test("S2-R3-F2: coming back to the first scope after a failed read still needs Perbarui Pratinjau", async () => {
+        server = [sheetRow(1), sheetRow(2, { unit: unitAt(2, 2) })];
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(rowCheckbox("Prodev 2")).toBeTruthy());
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui Semua yang Siap (2)" }));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(within(open).getByRole("button", { name: "Perbarui Pratinjau" }).hasAttribute("disabled")).toBe(false));
+        fireEvent.click(within(open).getByRole("button", { name: "Perbarui Pratinjau" }));
+        await waitFor(() => expect(within(open).getByRole("button", { name: /^Setujui \(1\)$/ }).hasAttribute("disabled")).toBe(false));
+
+        failUnits = (query) => query.filter === "READY" && query.months === "1-2027,2-2027";
+        fireEvent.click(within(open).getByRole("checkbox", { name: "Februari 2027" }));
+        await screen.findByText("Daftar unit tidak dapat dimuat");
+        failUnits = () => false;
+        fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
+        const again = await screen.findByRole("dialog", { name: APPROVE_TITLE });
+
+        expect(within(again).getByText("Perbarui pratinjau dulu")).toBeTruthy();
+        expect(within(again).getByRole("button", { name: /^Setujui \(/ }).hasAttribute("disabled")).toBe(true);
+    });
+
+    // S1-R3-F1: after the failed read, Kirim Ulang answers with a mixed result; Hasil must show, not the error dialog.
+    test("S1-R3-F1: a mixed replay result stays in Hasil while the ready list is still unreadable, and a new send is held", async () => {
+        server = readyRows(2);
+        const base = api.apiFetch.getMockImplementation()!;
+        let approves = 0;
+        api.apiFetch.mockImplementation(async (path: string, options?: { json?: ApproveBody; searchParams?: UnitsQuery }) => {
+            if (path !== APPROVE_PATH) return base(path, options);
+            approves += 1;
+            if (approves === 1) throw new ApiOutcomeUnknownError("network", new TypeError("offline"));
+            const units = options!.json!.units;
+            return ResponseRecommendationApproveSchema.parse({
+                results: [
+                    { unit: units[0]!.unit, label: "Prodev 1", result: "APPROVED", cause: null, draft_pos: [] },
+                    { unit: units[1]!.unit, label: "Prodev 2", result: "SKIPPED", cause: "SIGN_OFF_STALE", draft_pos: [] },
+                ],
+                approved_count: 1, already_approved_count: 0, confirmed_empty_count: 0, draft_po_count: 1, skipped_count: 1, replayed: true,
+            });
+        });
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui Semua yang Siap (2)" }));
+        const open = await approveDialog();
+        fireEvent.click(within(open).getByRole("button", { name: "Setujui (2)" }));
+        await within(open).findByRole("button", { name: "Kirim Ulang" });
+        failUnits = (query) => query.filter === "READY";
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+        await within(await screen.findByRole("dialog", { name: APPROVE_TITLE })).findByText("Daftar unit tidak dapat dimuat");
+
+        fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Kirim Ulang" }));
+
+        const hasil = await screen.findByRole("dialog", { name: "Hasil" });
+        expect(within(hasil).getByText("Prodev 2")).toBeTruthy();
+        expect(within(hasil).getByText("Isi berubah setelah diajukan")).toBeTruthy();
+    });
+
+    // S2-R3-F4: "Buka" from Forecast RM to another group or period of the same route.
+    test("S2-R3-F4: 'Buka' of another RM group and period passes the route parameters and closes the Sheet", async () => {
+        permission.keys = new Set(["forecast:rm:read", "forecast:rm:approve"]);
+        server = [sheetRow(1, { unit: { kind: "RM_GROUP", key: "FP_LOCAL", month: 2, year: 2027 }, label: "FP_LOCAL Februari 2027" })];
+        renderSheet();
+        const sheet = await loadedSheet();
+        fireEvent.click(button(/^Bulan:/));
+        fireEvent.click(await screen.findByRole("checkbox", { name: "Februari 2027" }));
+        await waitFor(() => expect(rowCheckbox("FP_LOCAL Februari 2027")).toBeTruthy());
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+
+        const link = within(sheet).getByRole("link", { name: "Buka" });
+        expect(link.getAttribute("href")).toBe("/forecast/rm");
+        expect(JSON.parse(link.getAttribute("data-search")!)).toEqual({ group: "FP_LOCAL", start_month: 2, start_year: 2027 });
+        fireEvent.click(link);
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: "Persetujuan Rekomendasi" })).toBeNull());
     });
 
     test("R3-R2-F5: 'Buka' closes the Sheet, so the panel of the other unit is not hidden behind it", async () => {

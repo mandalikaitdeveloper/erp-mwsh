@@ -14,6 +14,7 @@ import {
 import type { RecommendationUnitRefDTO, ResponseRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { actAsTokenAtom } from "@/features/auth/auth.store";
+import { recommendationApprovalKeys } from "@/features/purchase/po/recommendation-approval/recommendation-approval.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
 class ResizeObserverMock {
@@ -785,6 +786,24 @@ describe("Setujui dialog: grouping, counts, scope text, and waiting units (T61 r
         click("Kirim Ulang", open);
         await waitFor(() => expect(callsTo(APPROVE_PATH)).toHaveLength(2));
         expect(bodyOf(callsTo(APPROVE_PATH)[1]).grouping).toBe("MERGE");
+    });
+
+    // T61 r3 (S1-R3-F4, DS-M07, BR9): the grouping of the stored payload stays on screen when the preview fails.
+    test("S1-R3-F4: a failed preview keeps the grouping of the held request on screen as read-only text", async () => {
+        previews = (body) => previewOf({ unit_count: body.units.length, merge_po_count: 2, separate_po_count: 3, grouping_required: true });
+        approves = vi.fn().mockImplementationOnce(() => { throw lost(); });
+        renderDialog();
+        const open = await previewLoaded();
+        choose(open, /Gabung per supplier/);
+        click(/^Setujui \(3\)$/, open);
+        await within(open).findByText("Status penyimpanan belum pasti");
+
+        previews = () => { throw rejection(500, "INTERNAL_ERROR"); };
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationApprovalKeys.all }); });
+        await waitFor(() => expect(within(open).queryByRole("radio")).toBeNull());
+
+        expect(within(open).getByText("Pengelompokan: Gabung per supplier dan mata uang")).toBeTruthy();
+        expect(within(open).getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     });
 
     test("R2-R2-F3: a new preview of the same units replaces the counts of an older 409", async () => {

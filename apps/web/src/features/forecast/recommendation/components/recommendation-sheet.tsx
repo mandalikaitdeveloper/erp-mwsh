@@ -142,29 +142,52 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     // The proof is kept for each unit: a unit that a settled and complete read of its own list no longer holds is gone for good,
     // also after a change of tab. While more pages wait, an absent unit may only have moved to the next page: it is
     // unverified and holds the actions until it loads (R3-R2-F2).
-    const [goneKeys, setGoneKeys] = useState<ReadonlySet<string>>(new Set());
-    const { selectedRows, unverifiedCount, newlyGone } = useMemo(() => {
+    // The verdict stays for each unit, across tabs: the newest row of the unit judges each action, and a unit with a verdict and no
+    // row in the list on screen stays out until a read shows it again (S2-R3-F1).
+    const [verdicts, setVerdicts] = useState<ReadonlyMap<string, "gone" | "unverified">>(new Map());
+    const { selectedRows, goneCount, unverifiedCount, verdictChanges } = useMemo(() => {
         const byKey = new Map(rows.map((row) => [recommendationUnitKey(row.unit), row] as const));
         const settled = open && units.data !== undefined && !units.isFetching;
         const taken: SheetRow[] = [];
-        const proved: string[] = [];
+        const changes: Array<[string, "gone" | "unverified" | null]> = [];
+        let gone = 0;
         let unverified = 0;
         for (const [key, entry] of selected) {
-            if (goneKeys.has(key)) continue;
             const fresh = byKey.get(key);
-            if (fresh === undefined && settled && entry.readKey === readKey && units.dataUpdatedAt >= entry.readAt) {
-                if (units.hasNextPage) unverified += 1;
-                else proved.push(key);
+            const verdict = verdicts.get(key);
+            if (fresh !== undefined) {
+                // The newest row judges the unit again.
+                if (verdict !== undefined) changes.push([key, null]);
+                taken.push(fresh);
                 continue;
             }
-            taken.push(fresh ?? entry.row);
+            const sameList = settled && entry.readKey === readKey && units.dataUpdatedAt >= entry.readAt;
+            // A complete list that lacks the unit proves it gone; with more pages the unit may only have moved: unverified.
+            const next = verdict === "gone" ? "gone"
+                : sameList ? (units.hasNextPage ? "unverified" : "gone")
+                : verdict;
+            if (next === undefined) {
+                taken.push(entry.row);
+                continue;
+            }
+            if (next !== verdict) changes.push([key, next]);
+            if (next === "gone") gone += 1;
+            else unverified += 1;
         }
         // The order of the server for the whole selection, also for a unit out of view: year, month, kind, key (R2-R2-F5, R3-R2-F3).
-        return { selectedRows: taken.sort(serverOrder), unverifiedCount: unverified, newlyGone: proved };
-    }, [selected, rows, goneKeys, open, units.data, units.isFetching, units.dataUpdatedAt, units.hasNextPage, readKey]);
-    // Keeps the proof in state while rendering, never through an effect (FT05): the next render has nothing new to add.
-    if (newlyGone.length > 0) setGoneKeys((previous) => new Set([...previous, ...newlyGone]));
-    const goneCount = goneKeys.size + newlyGone.length;
+        return { selectedRows: taken.sort(serverOrder), goneCount: gone, unverifiedCount: unverified, verdictChanges: changes };
+    }, [selected, rows, verdicts, open, units.data, units.isFetching, units.dataUpdatedAt, units.hasNextPage, readKey]);
+    // Keeps the verdicts in state while rendering, never through an effect (FT05): the next render has nothing new to add.
+    if (verdictChanges.length > 0) {
+        setVerdicts((previous) => {
+            const next = new Map(previous);
+            for (const [key, verdict] of verdictChanges) {
+                if (verdict === null) next.delete(key);
+                else next.set(key, verdict);
+            }
+            return next;
+        });
+    }
     const bulk = sheetBulkStates({ selected: selectedRows, counts, actAs });
     const selectedKeys = useMemo(() => new Set(selected.keys()), [selected]);
 
@@ -193,7 +216,12 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     };
 
     // A unit that the user ticks again is in the list now, so its old proof of absence ends.
-    const forgetGone = (keys: readonly string[]) => setGoneKeys((previous) => (keys.some((key) => previous.has(key)) ? new Set([...previous].filter((key) => !keys.includes(key))) : previous));
+    const forgetGone = (keys: readonly string[]) => setVerdicts((previous) => {
+        if (!keys.some((key) => previous.has(key))) return previous;
+        const next = new Map(previous);
+        for (const key of keys) next.delete(key);
+        return next;
+    });
     const toggleRow = (row: SheetRow, checked: boolean) => {
         if (checked) forgetGone([recommendationUnitKey(row.unit)]);
         setSelected((previous) => {
@@ -220,7 +248,7 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
         if (next) setMonths([readMonth]);
         if (!next) {
             setSelected(new Map());
-            setGoneKeys(new Set());
+            setVerdicts(new Map());
             setPointed(null);
         }
     };

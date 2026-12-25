@@ -57,9 +57,13 @@ function ApproveAllDialog({ base, sheetMonths }: { base: RecommendationDialogBas
     const emptyRows = useMemo(() => sheetApproveRows(empty.rows).empty, [empty.rows]);
 
     const readFailed = ready.isError || empty.isError;
-    // While the slot holds a request, a failed re-read never replaces the dialog: it would drop "Kirim Ulang" and the close
-    // confirmation. The dialog shows the failure itself (R2-R2-F1).
-    if (readFailed && base.slot.attempt === null) {
+    // The dialog that was shown once stays until the user closes it, also after the slot let go of a replay: Hasil and the causes of
+    // the skipped units must show. A failed re-read appears inside it and holds a new send (R2-R2-F1, S1-R3-F1). Only the first
+    // read can replace it by the error dialog.
+    const [shown, setShown] = useState(false);
+    // The last scope whose preview ran stays here, so a remount of the dialog never skips "Perbarui Pratinjau" (S2-R3-F2).
+    const [previewedKeys, setPreviewedKeys] = useState(() => sheetMonths.map((month) => `${month.year}-${month.month}`).sort().join(","));
+    if (readFailed && !shown && base.slot.attempt === null) {
         return (
             <Dialog open onOpenChange={(open) => { if (!open) base.onClose(); }}>
                 <DialogContent className="sm:max-w-md">
@@ -75,9 +79,12 @@ function ApproveAllDialog({ base, sheetMonths }: { base: RecommendationDialogBas
             </Dialog>
         );
     }
+    if (!shown) setShown(true);
     return (
         <RecommendationApproveDialog
             {...base}
+            initialPreviewedKeys={previewedKeys}
+            onPreviewedKeysChange={setPreviewedKeys}
             scope="all-ready"
             ready={readyRows}
             empty={emptyRows}

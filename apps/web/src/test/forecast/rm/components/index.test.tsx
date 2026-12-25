@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { simulateTabOrderFocus } from "../../keyboard";
+import { ApiClientError } from "@/lib/api";
 
 const { KAIN_ID, OTHER_ID } = vi.hoisted(() => ({ KAIN_ID: "11111111-1111-4111-8111-111111111111", OTHER_ID: "22222222-2222-4222-8222-222222222222" }));
 const planningMocks = vi.hoisted(() => ({
@@ -17,6 +18,9 @@ const planningMocks = vi.hoisted(() => ({
     waitingApproval: false,
     /** A LEGACY unit that finished after the screen loaded (BR27, AC59). */
     legacyFinished: false,
+    /** The unit read is a real query that an invalidation reads again (S2-R3-F5). */
+    live: false,
+    approveItemWorkOrder: vi.fn(),
 }));
 vi.mock("@/features/forecast/rm/sign-off/use.sign-off", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/forecast/rm/sign-off/use.sign-off")>()),
@@ -25,13 +29,16 @@ vi.mock("@/features/forecast/rm/sign-off/use.sign-off", async (importOriginal) =
 // The lock reads the unit of the Recommendation module. This list test checks the legacy stages, so the unit is a LEGACY unit with the faked stage (BR20).
 vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
-    useRecommendationUnit: (params: unknown) => ({
-        data: params && planningMocks.confirmedEmpty ? confirmedEmptyUnitRead({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 })
+    useRecommendationUnit: (params: unknown) => {
+        const read = () => params && planningMocks.confirmedEmpty ? confirmedEmptyUnitRead({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 })
             : params && planningMocks.waitingApproval
                 ? newFlowUnit({ stage: "WAITING_APPROVAL", unit: { kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 }, label: "FFO Januari 2026", ...withMaker("Rina PPIC") })
-            : params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: planningMocks.legacyFinished, blockers: [], stage: planningMocks.stage } : undefined,
-        isLoading: false, isError: false, isFetching: false, refetch: vi.fn(),
-    }),
+            : params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: planningMocks.legacyFinished, blockers: [], stage: planningMocks.stage } : undefined;
+        // T61 r3 (S2-R3-F5): with `live`, the unit is a real query, so an invalidation after a 409 reads it again and the screen follows.
+        const live = useQuery({ queryKey: ["forecast.recommendation", "unit", params ?? "none"], queryFn: async () => read() ?? null, enabled: planningMocks.live && Boolean(params), staleTime: 0 });
+        if (planningMocks.live) return { data: live.data ?? undefined, isLoading: live.isLoading, isError: false, isFetching: live.isFetching, refetch: live.refetch };
+        return { data: read(), isLoading: false, isError: false, isFetching: false, refetch: vi.fn() };
+    },
 }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { profile: { first_name: "Test", last_name: "Planner" }, position: { name: "Planner" }, division: { name: "Operations" }, role: "staff" } }) }));
 vi.mock("@/features/forecast/rm/use.planning-report", () => ({ useActionRmPlanningReport: () => ({ exportCsv: planningMocks.exportCsv, printPdf: planningMocks.printPdf, isPending: false }) }));
@@ -106,7 +113,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
         total: 1, page: 1, take: 25, query: {},
     }),
     run: vi.fn(), getRunStatus: vi.fn(), finalize: vi.fn(), unfinalize: vi.fn().mockResolvedValue({ count: 2 }), resetByRm: vi.fn(), bulkReset: vi.fn(), manualUpdate: vi.fn(), upsertSafetyRatio: vi.fn(),
-    saveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(),
+    saveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(), approveItemWorkOrder: planningMocks.approveItemWorkOrder,
     listOpenPo: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
 }));
 
@@ -255,7 +262,7 @@ describe("ForecastRmList", () => {
     });
     beforeEach(() => {
         vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true; planningMocks.confirmedEmpty = false; planningMocks.waitingApproval = false;
-        planningMocks.stage = undefined; planningMocks.legacyFinished = false;
+        planningMocks.stage = undefined; planningMocks.legacyFinished = false; planningMocks.live = false; planningMocks.approveItemWorkOrder.mockReset();
         vi.mocked(planningService.report).mockImplementation(async () => (await rmService.list({})).items);
     });
     test("master RM restores engine forecast cells without recommendation overlays", async () => {
@@ -482,6 +489,30 @@ describe("ForecastRmList", () => {
         planningMocks.legacyFinished = true;
         view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
 
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull());
+        expect(screen.queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
+    });
+
+    // T61 r3 (S2-R3-F5): the action in the dialog answers 409 RECOMMENDATION_LEGACY_CLOSED; the hook reads the unit again and the dialog follows.
+    test("a 409 RECOMMENDATION_LEGACY_CLOSED from the approve in the review dialog reads the unit again and closes the dialog", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.stage = "DRAFT";
+        planningMocks.live = true;
+        planningMocks.approveItemWorkOrder.mockImplementation(async () => {
+            // The server finished the legacy unit: the next read of the unit says so.
+            planningMocks.stage = "DIRILIS";
+            planningMocks.legacyFinished = true;
+            throw new ApiClientError(409, "server text", { code: "RECOMMENDATION_LEGACY_CLOSED" });
+        });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await screen.findByText("RM-001");
+        fireEvent.click(await screen.findByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
+        const dialog = screen.getByRole("dialog", { name: /Tinjau Work Order Kain Katun/ });
+
+        fireEvent.click(within(dialog).getByRole("button", { name: "Setujui WO" }));
+
+        await waitFor(() => expect(planningMocks.approveItemWorkOrder).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull());
         expect(screen.queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
     });

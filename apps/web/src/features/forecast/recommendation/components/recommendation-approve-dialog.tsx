@@ -65,6 +65,9 @@ export interface RecommendationApproveDialogProps extends RecommendationDialogBa
     keepOpenOnItemRows?: boolean;
     /** "all-ready" only: the re-read of the ready list failed; the dialog stays and shows it with a retry (R2-R2-F1). */
     readFailed?: { onRetry: () => void };
+    /** "all-ready" only: the scope (month keys) whose preview ran last, kept by the host across a remount. */
+    initialPreviewedKeys?: string;
+    onPreviewedKeysChange?: (keys: string) => void;
 }
 
 /** The text of a preview that failed: a request error has its own text, any other answer the generic one (R2-R1-F11). */
@@ -109,7 +112,12 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
     // The preview that ran belongs to one month scope; a month change needs "Perbarui Pratinjau" (S4-R2-F5, S4-R3-F5).
     // A dialog that remounts with a narrower month scope (after a failed read) starts from the scope of the first open, so the new
     // scope still needs its "Perbarui Pratinjau" (ui.md:189, R3-R2-F4).
-    const [previewedKeys, setPreviewedKeys] = useState(() => (scope === "all-ready" && props.initialMonths ? options.map(monthKey).sort().join(",") : chosenKeys));
+    // The host keeps the last scope whose preview ran, so a remount (after a failed read) never skips that step (S2-R3-F2).
+    const [previewedKeys, setPreviewedKeysState] = useState(() => props.initialPreviewedKeys ?? chosenKeys);
+    const setPreviewedKeys = (next: string) => {
+        setPreviewedKeysState(next);
+        props.onPreviewedKeysChange?.(next);
+    };
     const scopeChanged = previewedKeys !== chosenKeys;
 
     const inMonths = ({ unit }: { unit: ApproveMonth }) => months.some((chosen) => monthKey(chosen) === monthKey(unit));
@@ -169,7 +177,9 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
             ? `Cakupan: ${sentEmpty} unit kosong di ${monthsText}`
             : `Cakupan: ${sentReady} unit di ${monthsText}`;
 
+    // A first send never leaves while the ready list cannot be read; a resend of a held request uses its stored body (S1-R3-F1).
     const blockReason = props.loading ? "Memuat unit..."
+        : props.readFailed ? "Daftar unit gagal dimuat"
         : scopeChanged ? "Perbarui pratinjau dulu"
         : entries.length === 0 ? "Tidak ada unit siap"
         : choiceShown && grouping === undefined ? "Pilih pengelompokan"
@@ -311,6 +321,10 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
             )}
             {previewReady && preview.data && <RecommendationApprovePreview preview={preview.data} notReady={scopedNotReady} emptyOnly={emptyOnly} />}
 
+            {/* The grouping of a held request stays on screen as text when the counts are gone (a failed preview) (S1-R3-F4). */}
+            {heldEntries !== null && heldGrouping !== undefined && !(choiceShown && counts) && (
+                <p className="text-sm text-foreground">Pengelompokan: {heldGrouping === "MERGE" ? MERGE_LABEL : SEPARATE_LABEL}</p>
+            )}
             {choiceShown && counts && (
                 <RadioGroup
                     aria-label="Pengelompokan"
