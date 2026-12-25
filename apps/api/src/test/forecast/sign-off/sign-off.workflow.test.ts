@@ -35,8 +35,6 @@ beforeEach(async () => {
   await markLegacyUnits([FFO, LOCAL]);
 });
 afterAll(cleanupSignOff);
-// Sign and revoke are writes: they need the release (L1-R2-F1, BR20, N19).
-useApprovalRelease();
 
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
 const makerSign = async (unit: SignOffUnit, signer: { actor: { id: string; email: string } }) => signOff(prisma, unit, await fingerprintOf(unit), signer.actor);

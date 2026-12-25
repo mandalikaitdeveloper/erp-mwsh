@@ -24,8 +24,6 @@ const system: RequestUser = { id: "system", role: "staff", perms: [], email: "wo
 
 beforeEach(cleanupSignOff);
 afterAll(cleanupSignOff);
-// The sign is a write: it needs the release (L1-R2-F1, BR20, N19).
-useApprovalRelease();
 
 describe("AC16: a PO allocation does not move the fingerprint", () => {
   test("the sign-off of the unit stays VALID after Tambah ke PO allocates the approved WO", async () => {
