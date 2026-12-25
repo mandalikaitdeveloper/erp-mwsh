@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { RECOMMENDATION_ERROR_CODE, SIGN_OFF_ERROR_CODE, type ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { assertApprovalReleased } from "./recommendation-gate.shared.js";
 import { assertLegacyUnitsOpen } from "./recommendation-legacy-guard.shared.js";
 import { computeUnitStage, lockUnits, unitHasPoAllocation, unitWhere } from "./recommendation-stage.shared.js";
 import type { SignOffUnit } from "./sign-off-content.shared.js";
@@ -59,6 +60,8 @@ export const approverSignOff = async (
     actor: ApproverActor,
 ): Promise<ResponseSignOffDTO> => {
     assertApproverKey(unit, actor);
+    // L1-R2-F1, BR20, N19: after the key check (403), before the unit lock and the unit classification.
+    await assertApprovalReleased(db);
     try {
         await db.$transaction(async (tx) => {
             await lockUnits(tx, [unit], "EXCLUSIVE");
@@ -112,6 +115,8 @@ export const approverSignOff = async (
  */
 export const approverRevoke = async (db: PrismaClient, unit: SignOffUnit, actor: ApproverActor): Promise<ResponseSignOffDTO> => {
     assertApproverKey(unit, actor);
+    // L1-R2-F1, BR20, N19: after the key check (403), before the unit lock and the unit classification.
+    await assertApprovalReleased(db);
     await db.$transaction(async (tx) => {
         await lockUnits(tx, [unit], "EXCLUSIVE");
         await assertLegacyUnitsOpen(tx, [unit]);

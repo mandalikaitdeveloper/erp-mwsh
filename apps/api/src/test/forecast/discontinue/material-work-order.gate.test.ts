@@ -5,6 +5,7 @@ import { loadUnitContent, type SignOffUnit } from "../../../modules/application/
 import { saveWorkOrders } from "../../../modules/application/forecast/discontinue/material/material.service.js";
 import { signOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
 import { cleanupLegacyUnits, deleteSignOffRows, markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { PERIOD, cleanupDiscontinue, createItemFg, createItemRm, setItemAnchor, setItemRecipe } from "./discontinue.fixtures.js";
 
 // BR22, AB8: the Discontinue save refuses a DIAJUKAN or DIRILIS unit with 409 RECOMMENDATION_LOCKED and changes nothing.
@@ -20,6 +21,8 @@ async function cleanup() {
 }
 beforeEach(cleanup);
 afterEach(cleanup);
+// The test signs the unit through `signOff`, a write that needs the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 const body = () => ({ ...PERIOD, idempotency_key: randomUUID() });
 const orders = () => prisma.rMWorkOrder.findMany({ where: { source: "DISCONTINUE", ...PERIOD, item: { sku: { startsWith: "FDISC-" } } } });

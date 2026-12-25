@@ -9,6 +9,7 @@ import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { PERIOD, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 
 // The four-field tuples below are the tuples of a legacy unit (recommendation approval BR20, T11): those tests mark their unit legacy.
 // S3b-1 (BR3, BR14): the fingerprint of an RM_GROUP unit hashes item Work Orders only. Old RM Work Orders, and the sign-offs
@@ -25,6 +26,8 @@ async function cleanup() {
 }
 beforeEach(cleanup);
 afterAll(cleanup);
+// The sign is a write: it needs the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 describe("AC5: the sign of the unit covers the item Work Order only", () => {
   test("the maker sign stores the fingerprint of R1's Work Order and the sign-off stays VALID", async () => {

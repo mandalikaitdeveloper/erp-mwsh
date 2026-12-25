@@ -12,6 +12,7 @@ import { approverSignOff } from "../../../modules/application/forecast/internal/
 import { countingTx } from "../../fixtures/counting-tx.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { createCandidateItem, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { LAUNCH, createProdevWorkOrder, createRmItem, seedProjection } from "../../prodev/prodev.seed.js";
 import { ACTOR, PERIOD, createItemRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
@@ -158,6 +159,8 @@ describe("legacy content read stays as the base read (PY1, N18)", () => {
   });
 
   describe("APPROVER sign on a second legacy Discontinue unit (PZ2)", () => {
+    // The approver sign is a write: it needs the release (L1-R2-F1, BR20, N19).
+    useApprovalRelease();
     const unit = discontinueUnit(5, YEAR);
 
     /** A valid MAKER sign-off over a WO of an item in Trash and a WO of a live item, an open allocation, and no APPROVER row. */

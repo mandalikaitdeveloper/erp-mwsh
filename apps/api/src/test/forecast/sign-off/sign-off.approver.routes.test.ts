@@ -3,6 +3,7 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
@@ -43,6 +44,8 @@ beforeEach(async () => {
 });
 afterEach(async () => { await endActAs(pair.actor); });
 afterAll(cleanup);
+// Approver sign and revoke are writes: they need the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 const activeRows = (role: "MAKER" | "APPROVER") => prisma.recommendationSignOff.findMany({ where: { role, ended_at: null, signer_email: approver.email } });
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;

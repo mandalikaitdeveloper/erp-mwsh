@@ -7,6 +7,7 @@ import { signOff, viewSignOff } from "../../../modules/application/forecast/inte
 import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -20,6 +21,8 @@ const system: RequestUser = { id: "system", role: "staff", perms: [], email: "wo
 
 beforeEach(cleanupSignOff);
 afterAll(cleanupSignOff);
+// The sign is a write: it needs the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 describe("AC16: a PO allocation does not move the fingerprint", () => {
   test("the sign-off of the unit stays VALID after Tambah ke PO allocates the approved WO", async () => {

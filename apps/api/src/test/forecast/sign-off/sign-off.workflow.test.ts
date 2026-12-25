@@ -13,6 +13,7 @@ import type { RequestUser } from "../../../types/index.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
@@ -31,6 +32,8 @@ beforeEach(async () => {
   await markLegacyUnits([FFO, LOCAL]);
 });
 afterAll(cleanupSignOff);
+// Sign and revoke are writes: they need the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
 const makerSign = async (unit: SignOffUnit, signer: { actor: { id: string; email: string } }) => signOff(prisma, unit, await fingerprintOf(unit), signer.actor);
