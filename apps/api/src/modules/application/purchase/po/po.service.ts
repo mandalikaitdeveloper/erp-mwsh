@@ -24,6 +24,7 @@ import { ALLOCATION_GATE, assertLockedWorkOrderUnits, lockUnitsOfWorkOrderIds, s
 import { assertLegacyUnitsOpen, resolveUnitFlows } from "../../forecast/internal/sign-off/recommendation-legacy-guard.shared.js";
 import { assertUnitStage, findLegacyWorkOrderIds, unitKeyOf, type WorkOrderRef } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { arrivalRoomQty, loadSupplierCoverage, loadSupplierCoverageForItems, summarizeSupplierCoverage, toItemQuantities, type SupplierCoverageRow } from "../../../../lib/purchase-coverage/coverage.js";
+import { fetchReservedByWorkOrder } from "../../../../lib/purchase-coverage/work-order-reserved.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import { chunk } from "../../../../lib/utils/chunk.js";
 import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierCategoryWhere, MS_PER_DAY, addDays, supplierFromLockedPo, derivePurchaseOrderSource, derivePurchaseOrderStatus, assertCancellationDistribution, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, resolveChargeCategories, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, type LockedPurchaseOrderRow, type LockedPurchaseOrderItemRow, type LockedWorkOrderRow, lockPurchaseOrder, lockWorkOrders, lockAllocatedWorkOrders, lockPurchaseOrderItems, findUnitLockedLineIds, lineItemIdentity, purchasableItemWhere, purchasableItemSelect, toPurchasableItem, resolveLineRatio, orderedEqualsManualPlusAllocated, deriveActiveLineQty, applyPartialAllocationCancel, planCloseAllocationSplit, assertManualCancelWithinCapacity, type PurchasableItem, toNumber, toMoneyNumber, toUnitPriceNumber, toDate, makeSlug, createChargesAndPaymentTerms, assertChargeChoices, resolveChargeChoices, assertPurchaseOrderDateAllowed, workOrderMonthKey, findNumberChangeBlock, purchaseOrderDateRule, type ChargeChoices } from "../internal/purchase-order.shared.js";
@@ -1033,33 +1034,12 @@ export const listApprovals = async (
 
     return { items, total, page, take: limit, query };
 };
-type ReservedRow = { work_order_id: number; total: Prisma.Decimal };
 export type SupplierMaterialPrice = {
     id: number;
     unitPrice: Prisma.Decimal;
 };
-/** Σ (allocated − cancelled) per Work Order over every PO except CANCELLED; the Work Order cap and the candidate remainder. */
-export async function fetchReservedByWorkOrder(
-    tx: Pick<Prisma.TransactionClient, "$queryRaw">,
-    workOrderIds: readonly number[],
-    excludePoId?: string,
-): Promise<Map<number, Prisma.Decimal>> {
-    if (workOrderIds.length === 0) return new Map();
-    const ids = [...new Set(workOrderIds)];
-    // A RECEIVED PO already bought its allocation, so every PO except CANCELLED counts against the
-    // Work Order (audit review F2: RECEIVED was left out and let the same need be bought twice).
-    const rows = await tx.$queryRaw<ReservedRow[]>(Prisma.sql`
-        SELECT a.work_order_id, COALESCE(SUM(a.allocated_qty - a.cancelled_qty), 0) AS total
-        FROM "po_work_order_allocations" a
-        JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
-        JOIN "purchase_orders" po ON po.id = poi.po_id
-        WHERE a.work_order_id IN (${Prisma.join(ids)})
-          AND po.status <> 'CANCELLED'
-          ${excludePoId ? Prisma.sql`AND poi.po_id <> ${excludePoId}` : Prisma.sql``}
-        GROUP BY a.work_order_id
-    `);
-    return new Map(rows.map((row) => [row.work_order_id, row.total]));
-}
+// The reader moved to `lib/purchase-coverage` so the Recommendation read shares it (B1-R1-F2); the callers keep this path.
+export { fetchReservedByWorkOrder };
 /** BR1: the refusal of a line whose item is missing, in Trash, or not purchasable. The allocation gate and the line validation share it. */
 const itemNotPurchasable = (index: number): ValidationError => {
     const message = "Item tidak ditemukan atau tidak dapat dibeli";
