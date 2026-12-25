@@ -145,19 +145,22 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     // The verdict stays for each unit, across tabs: the newest row of the unit judges each action, and a unit with a verdict and no
     // row in the list on screen stays out until a read shows it again (S2-R3-F1).
     const [verdicts, setVerdicts] = useState<ReadonlyMap<string, "gone" | "unverified">>(new Map());
-    const { selectedRows, goneCount, unverifiedCount, verdictChanges } = useMemo(() => {
+    const { selectedRows, goneCount, unverifiedCount, verdictChanges, rowUpdates } = useMemo(() => {
         const byKey = new Map(rows.map((row) => [recommendationUnitKey(row.unit), row] as const));
         const settled = open && units.data !== undefined && !units.isFetching;
         const taken: SheetRow[] = [];
         const changes: Array<[string, "gone" | "unverified" | null]> = [];
+        const updates: Array<[string, SelectedRow]> = [];
         let gone = 0;
         let unverified = 0;
         for (const [key, entry] of selected) {
             const fresh = byKey.get(key);
             const verdict = verdicts.get(key);
-            if (fresh !== undefined) {
-                // The newest row judges the unit again.
+            // A row of a list that was read before the stored one is older: it never judges the unit (R4-F1).
+            if (fresh !== undefined && units.dataUpdatedAt >= entry.readAt) {
+                // The newest row judges the unit again and replaces the stored row with its read time, so no tab falls back to an old row.
                 if (verdict !== undefined) changes.push([key, null]);
+                if (fresh !== entry.row) updates.push([key, { row: fresh, readKey, readAt: units.dataUpdatedAt }]);
                 taken.push(fresh);
                 continue;
             }
@@ -175,8 +178,15 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
             else unverified += 1;
         }
         // The order of the server for the whole selection, also for a unit out of view: year, month, kind, key (R2-R2-F5, R3-R2-F3).
-        return { selectedRows: taken.sort(serverOrder), goneCount: gone, unverifiedCount: unverified, verdictChanges: changes };
+        return { selectedRows: taken.sort(serverOrder), goneCount: gone, unverifiedCount: unverified, verdictChanges: changes, rowUpdates: updates };
     }, [selected, rows, verdicts, open, units.data, units.isFetching, units.dataUpdatedAt, units.hasNextPage, readKey]);
+    if (rowUpdates.length > 0) {
+        setSelected((previous) => {
+            const next = new Map(previous);
+            for (const [key, entry] of rowUpdates) if (next.has(key)) next.set(key, entry);
+            return next;
+        });
+    }
     // Keeps the verdicts in state while rendering, never through an effect (FT05): the next render has nothing new to add.
     if (verdictChanges.length > 0) {
         setVerdicts((previous) => {

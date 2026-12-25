@@ -131,6 +131,8 @@ interface NewFlowPanelProps {
 }
 
 /** The unit identity of a dialog: the fields of the read of its open, which may not be the unit on screen now (R1-R2-F3). */
+const sameUnit = (a: QueryRecommendationUnitDTO, b: QueryRecommendationUnitDTO): boolean => recommendationUnitKey(a) === recommendationUnitKey(b);
+
 const dialogUnitOf = ({ kind, key, month, year }: NewFlowUnitView["unit"]): QueryRecommendationUnitDTO => ({ kind, key, month, year });
 
 function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, renderDialog }: NewFlowPanelProps) {
@@ -138,14 +140,22 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
     const actAs = useAtomValue(isActAsAtom);
     const queryClient = useQueryClient();
     const [opened, setOpened] = useState<OpenedDialog | null>(null);
-    const [savedStale, setSavedStale] = useState(false);
-    // The unit of the last open: "Periksa Data", "Muat Ulang", the refresh after a replay, and the retry of its warning all follow it,
-    // also after the dialog closed and another period is on screen (R1-R2-F3, S1-R3-F3).
-    const originUnit = useRef(view.unit);
-    const dialogUnit = dialogUnitOf(opened?.view.unit ?? originUnit.current);
+    // The warning after a saved request keeps the unit that failed to reload. Opening or cancelling another dialog never changes it;
+    // only a good read of that unit ends it (R4-F2, S1-R3-F3).
+    const [stale, setStale] = useState<QueryRecommendationUnitDTO | null>(null);
+    // "Periksa Data", "Muat Ulang", and the refresh after a replay follow the unit of the open dialog (R1-R2-F3).
+    const dialogUnit = dialogUnitOf(opened?.view.unit ?? view.unit);
     const dialogUnitKey = recommendationKeys.unit(dialogUnit);
     const reloadDialogUnit = () => void queryClient.refetchQueries({ queryKey: dialogUnitKey });
-    const retryRefresh = () => void queryClient.refetchQueries({ queryKey: dialogUnitKey }).then(() => setSavedStale(queryClient.getQueryState(dialogUnitKey)?.status === "error"));
+    const retryRefresh = () => {
+        if (stale === null) return;
+        const staleKey = recommendationKeys.unit(stale);
+        void queryClient.refetchQueries({ queryKey: staleKey }).then(() => {
+            if (queryClient.getQueryState(staleKey)?.status !== "error") setStale((current) => (current !== null && sameUnit(current, stale) ? null : current));
+        });
+    };
+    const savedStale = stale !== null;
+    const dialogSavedStale = stale !== null && sameUnit(stale, dialogUnit);
     // A request holds only the actions of its own unit: each unit has its own slot, so no count of held requests limits another unit (S1-R3-F2).
     const unitKey = recommendationUnitKey(view.unit);
     const buttons = recommendationPanelButtons(view, {
@@ -159,14 +169,11 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
     const openAction = (action: RecommendationPanelAction) => {
         const next = { action, view };
         lastOpened.current.set(unitKey, next);
-        originUnit.current = view.unit;
         setOpened(next);
     };
     const reopen = (action: RecommendationPanelAction, heldUnitKey: string) => {
         const last = lastOpened.current.get(heldUnitKey);
-        const next = last && last.action === action ? last : { action, view };
-        originUnit.current = next.view.unit;
-        setOpened(next);
+        setOpened(last && last.action === action ? last : { action, view });
     };
     const dialogSlot = slots.slotFor(opened ? recommendationUnitKey(opened.view.unit) : unitKey);
 
@@ -213,8 +220,9 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
             {renderDialog?.({
                 action: opened?.action ?? null, view: opened?.view ?? view, slot: dialogSlot, onClose: () => setOpened(null), onReload: reloadDialogUnit,
                 refreshQueryKeys: [dialogUnitKey],
-                onRefreshResult: (fresh) => setSavedStale(!fresh),
-                savedStale, onRetryRefresh: retryRefresh,
+                // The callback keeps the unit of this open, so a late answer names the unit that it refreshed.
+                onRefreshResult: (fresh) => setStale((current) => (fresh ? (current !== null && sameUnit(current, dialogUnit) ? null : current) : dialogUnit)),
+                savedStale: dialogSavedStale, onRetryRefresh: retryRefresh,
             })}
         </section>
     );

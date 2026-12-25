@@ -608,10 +608,11 @@ describe("Sheet after T61 r1: months and dialogs", () => {
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
         const again = await screen.findByRole("dialog", { name: APPROVE_TITLE });
 
+        // T61 r4 (R4-F3): the dialog stays mounted during the retry, so the test waits for the state after the read, not the dialog.
+        expect(await within(again).findByText("Perbarui pratinjau dulu")).toBeTruthy();
         expect(within(again).getByRole("checkbox", { name: "Januari 2027" }).getAttribute("aria-checked")).toBe("true");
         expect(within(again).getByRole("checkbox", { name: "Februari 2027" }).getAttribute("aria-checked")).toBe("false");
         // T61 r2 (R3-R2-F4, ui.md:189): the new scope still needs its "Perbarui Pratinjau" after a failed read.
-        expect(within(again).getByText("Perbarui pratinjau dulu")).toBeTruthy();
         expect(within(again).getByRole("button", { name: /^Setujui \(/ }).hasAttribute("disabled")).toBe(true);
     });
 
@@ -866,8 +867,56 @@ describe("Sheet after T61 r2", () => {
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
         const again = await screen.findByRole("dialog", { name: APPROVE_TITLE });
 
-        expect(within(again).getByText("Perbarui pratinjau dulu")).toBeTruthy();
+        // T61 r4 (R4-F3): wait for the message that follows the read, then check that Setujui stays off.
+        expect(await within(again).findByText("Perbarui pratinjau dulu")).toBeTruthy();
         expect(within(again).getByRole("button", { name: /^Setujui \(/ }).hasAttribute("disabled")).toBe(true);
+    });
+
+    // T61 r4 (R4-F5, S1-R3-F1): the read fails before the first send; a new send is held and nothing leaves.
+    test("R4-F5: with the ready list unreadable before the first send, Setujui is off and no approve is sent", async () => {
+        server = readyRows(2);
+        renderSheet();
+        await loadedSheet();
+        fireEvent.click(await screen.findByRole("button", { name: "Setujui Semua yang Siap (2)" }));
+        const open = await approveDialog();
+
+        failUnits = (query) => query.filter === "READY";
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+        await within(open).findByText("Daftar unit tidak dapat dimuat");
+
+        const confirmButton = within(open).getByRole("button", { name: /^Setujui \(/ });
+        expect(confirmButton.hasAttribute("disabled")).toBe(true);
+        expect(within(open).getByText("Daftar unit gagal dimuat")).toBeTruthy();
+        fireEvent.click(confirmButton);
+        expect(callsTo(APPROVE_PATH)).toHaveLength(0);
+    });
+
+    // T61 r4 (R4-F1, BR8, BR13): a reload moves the unit to another tab; the stored row follows it, so no later tab uses the old row.
+    test("R4-F1: Siap, then Belum Siap, then Kosong never falls back to the first row of the selection", async () => {
+        server = [sheetRow(1), sheetRow(2)];
+        renderSheet();
+        await loadedSheet();
+        openTab(/^Siap/);
+        await waitFor(() => expect(rowCheckbox("Prodev 1")).toBeTruthy());
+        select("Prodev 1");
+        const newest = "b".repeat(64);
+        server[0] = staleRow(1, { fingerprint: newest });
+        await act(async () => { await client.refetchQueries({ queryKey: recommendationKeys.all }); });
+        await waitFor(() => expect(button(/^Setujui \(/).getAttribute("aria-disabled")).toBe("true"));
+        openTab(/^Belum Siap/);
+        await waitFor(() => expect(rowCheckbox("Prodev 1")).toBeTruthy());
+        expect(button("Tolak (1)").getAttribute("aria-disabled")).toBe("false");
+
+        openTab(/^Kosong/);
+        await waitFor(() => expect(screen.getByText("Tidak ada unit kosong")).toBeTruthy());
+
+        expect(button(/^Setujui \(/).getAttribute("aria-disabled")).toBe("true");
+        fireEvent.click(button("Tolak (1)"));
+        const open = await screen.findByRole("dialog", { name: "Tolak Rekomendasi Prodev 1?" });
+        fireEvent.change(within(open).getByLabelText(/Alasan/), { target: { value: "Qty terlalu besar" } });
+        fireEvent.click(within(open).getByRole("button", { name: "Tolak" }));
+        await waitFor(() => expect(callsTo("/forecast/recommendation/reject")).toHaveLength(1));
+        expect(bodyOf(callsTo("/forecast/recommendation/reject")[0]).units[0]).toMatchObject({ fingerprint: newest });
     });
 
     // S1-R3-F1: after the failed read, Kirim Ulang answers with a mixed result; Hasil must show, not the error dialog.

@@ -930,7 +930,13 @@ describe("the unit panel after T61 r1", () => {
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
         expect(await screen.findByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
 
-        const monthsRead = () => callsTo(`${BASE}/unit`).map(([, options]) => (options as { searchParams: { month: number } }).searchParams.month);
+        // T61 r4 (R4-F2): opening and cancelling the dialog of another unit never takes the warning from the unit that failed.
+        click("Ajukan");
+        click("Batal", await dialog());
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        expect(screen.getByText("Tersimpan, tetapi data gagal dimuat ulang")).toBeTruthy();
+
+        const monthsRead =() => callsTo(`${BASE}/unit`).map(([, options]) => (options as { searchParams: { month: number } }).searchParams.month);
         const before = monthsRead().length;
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
         await waitFor(() => expect(monthsRead().length).toBeGreaterThan(before));
