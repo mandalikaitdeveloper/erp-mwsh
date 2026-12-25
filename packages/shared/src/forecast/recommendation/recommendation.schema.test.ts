@@ -263,6 +263,15 @@ describe("submit and revise (BR5, BR6, BR12, BR15)", () => {
 describe("reject and confirm empty (BR13, BR14, AC20e, AC38)", () => {
   const rejectEntry = { unit: ffo, fingerprint, maker_sign_off_id: SIGN_OFF };
 
+  test("C3-R1-F5: the reject reason loses its control characters before the 1-500 bound; a reason of control characters only is empty and fails", () => {
+    const body = { idempotency_key: KEY, units: [rejectEntry], reason: "A\u0000B" };
+    expect(RequestRecommendationRejectSchema.parse(body).reason).toBe("AB");
+    expect(RequestRecommendationRejectSchema.parse({ ...body, reason: " Qty\n\tsalah\u007f\u2028 " }).reason).toBe("Qtysalah");
+    expect(ok(RequestRecommendationRejectSchema, { ...body, reason: "\u0000\u0001\n\t\u2029" })).toBe(false);
+    expect(ok(RequestRecommendationRejectSchema, { ...body, reason: `${"x".repeat(500)}\u0000` })).toBe(true);
+    expect(ok(RequestRecommendationRejectSchema, { ...body, reason: `${"x".repeat(501)}\u0000` })).toBe(false);
+  });
+
   test("reject needs a trimmed reason of 1-500 characters and no duplicate unit", () => {
     const body = { idempotency_key: KEY, units: [rejectEntry], reason: "  Qty salah  " };
     expect(RequestRecommendationRejectSchema.parse(body).reason).toBe("Qty salah");

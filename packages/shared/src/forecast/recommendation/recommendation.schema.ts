@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PurchaseOrderCategory, PurchaseOrderStatus, RECOMMENDATION_SIGN_OFF_SCOPE, RM_WORK_ORDER_PRIORITY } from "../../enums.js";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { withoutControlText } from "../../lib/control-text.js";
 import { zPaginated } from "../../lib/paginated.js";
 import { RmPlanningGroupSchema } from "../rm/rm-planning.schema.js";
 import { RecommendationStageSchema } from "../sign-off/sign-off.schema.js";
@@ -458,7 +459,11 @@ export const RequestRecommendationRejectSchema = z.strictObject({
     .min(1, "Pilih minimal 1 unit")
     .max(RECOMMENDATION_MAX_UNITS, "Maksimal 200 unit sekali proses")
     .check(checkRecommendationUniqueUnits),
-  reason: z.string().trim().min(1, "Alasan wajib diisi").max(500, "Alasan maksimal 500 karakter"),
+  // C3-R1-F5, S26: the control characters go before the length check (like the PO delete reason), so a reason of such
+  // characters is empty (400) and no stored reason holds a character that PostgreSQL rejects or that splits a log line.
+  reason: z.string({ error: "Alasan wajib diisi" })
+    .transform(withoutControlText)
+    .pipe(z.string().trim().min(1, "Alasan wajib diisi").max(500, "Alasan maksimal 500 karakter")),
 });
 export type RequestRecommendationRejectDTO = z.input<typeof RequestRecommendationRejectSchema>;
 

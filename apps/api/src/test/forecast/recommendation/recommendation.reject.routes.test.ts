@@ -206,7 +206,7 @@ describe("released: the reject", () => {
     expect(await logsContaining(`FP_IMPORT 3/${YEAR}`)).toEqual([]);
   });
 
-  test("S26, L139: a reason with line breaks, a tab, and a DEL reaches the activity log without them, and end_note keeps the full reason", async () => {
+  test("S26, L139, C3-R1-F5: a reason with line breaks, a tab, and a DEL reaches the activity log and end_note without them", async () => {
     const unit = unitOf("FFO", 5);
     const { makerId } = await waitingUnit(unit);
     const reason = "Qty RM-003\nINFO forged\r\n\tterlalu\u007fbesar";
@@ -219,7 +219,32 @@ describe("released: the reject", () => {
     expect(logs[0]!.description).toContain("reason: Qty RM-003INFO forgedterlalubesar");
     expect(logs[0]!.description).not.toMatch(/[\u0000-\u001f\u007f]/u);
     const stored = await prisma.recommendationSignOff.findUniqueOrThrow({ where: { id: makerId }, select: { end_note: true } });
-    expect(stored.end_note).toBe(reason);
+    expect(stored.end_note).toBe("Qty RM-003INFO forgedterlalubesar");
+  });
+
+  test("C3-R1-F5: a reason with a NUL stores the stripped text and answers 200, not 500", async () => {
+    const unit = unitOf("FP_LOCAL", 1);
+    const { makerId } = await waitingUnit(unit, "FP_LOCAL");
+    const body = await bodyOf([{ unit, makerId }], { reason: "A\u0000B" });
+
+    expect((await post(body, approveToken)).status).toBe(200);
+
+    const stored = await prisma.recommendationSignOff.findUniqueOrThrow({ where: { id: makerId }, select: { end_note: true, end_reason: true } });
+    expect(stored.end_reason).toBe("REJECTED");
+    expect(stored.end_note).toBe("AB");
+  });
+
+  test("C3-R1-F5: a reason of control characters only answers 400 VALIDATION_ERROR; the sign-off and the idempotency rows stay unchanged", async () => {
+    const unit = unitOf("FP_LOCAL", 2);
+    const { makerId } = await waitingUnit(unit, "FP_LOCAL");
+    const body = await bodyOf([{ unit, makerId }], { reason: "\u0000\u0001\n\t\u2028" });
+
+    const res = await post(body, approveToken);
+
+    expect(res.status).toBe(400);
+    expect(await codeOf(res)).toBe("VALIDATION_ERROR");
+    await unchanged([unit], body.idempotency_key);
+    expect(await stageNow(unit)).toBe("WAITING_APPROVAL");
   });
 
   test("BR13, AC8b (reject part): a unit that changed after level 1 rejects with the reloaded fingerprint; the MAKER fingerprint of level 1 answers 409 SIGN_OFF_STALE and writes nothing", async () => {
