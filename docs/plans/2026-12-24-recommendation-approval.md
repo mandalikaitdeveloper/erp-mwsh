@@ -771,6 +771,7 @@ and no later `APPROVED` row blocks T23.
 | review-CODE | T34 r3 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `a41d5c90dd` | `codex exec -s read-only` | 0 | REVISE (2 medium, 1 low): PO causes still summed across units; statement timeout can outlive the transaction; record `docs/reviews/2026-12-24-recommendation-approval-code-be-core-r3.md` |
 | fix | T34 r3 | claude:sonnet-5-5 (Orca worker ctx_49138f40fd48, dispatch ctx_8296acf9b81d) | `a41d5c90dd` → `670f80ef0c`, `f4ad77f04d` | api suite of the affected folders; api typecheck; `check:conventions`; `check:security` | 0 / 0 / 0 / 0 | R3-F1 `open_qty` per PO line in the four PO causes (RED 3 fail), R3-F2 read statement timeout 10 s (RED 2 fail), R3-F3 exact `ended_at` (mutation RED); 5133 pass 0 fail; note for T68: the web groups the PO causes by `po_slug` for its links; orchestrator rerun `recommendation.unit.routes` + `.units.routes` 71 pass exit 0 |
 | review-CODE | T34 r4 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `f4ad77f04d` | `codex exec -s read-only` | — | launched; delta `a41d5c90dd..f4ad77f04d` |
+| review-CODE | T34 r4 | codex:gpt-6.2-sol high (CLI, 1 slice, delta-only) | `f4ad77f04d` | `codex exec -s read-only` | 0 | REVISE as returned (1 medium, 1 low); R4-F1 set to low (a bounded hold of at most 3 s after the 504, no write) → gate APPROVED; lows fixed without a round; record `docs/reviews/2026-12-24-recommendation-approval-code-be-core-r4.md` |
 
 ### Ledger — be-approve
 
