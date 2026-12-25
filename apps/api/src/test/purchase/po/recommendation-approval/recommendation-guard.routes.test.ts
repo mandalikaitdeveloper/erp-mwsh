@@ -205,7 +205,7 @@ describe("after the release", () => {
 
 // N9: every route file of the folder mounts the 503 guard itself. The check reads the files from the directory, so a new
 // route file without the guard fails here (T27 does the same for the recommendation folder).
-const GUARD = /\brequireApprovalReleased\b/;
+const GUARD = "requireApprovalReleased";
 const REGISTRATION = /\.(?:get|post|put|patch|delete)\(/g;
 
 /** The source text of the arguments of every route registration `x.post(...)` of a file, without comments (A2-R1-F7). */
@@ -226,13 +226,31 @@ const registrationsOf = (source: string): string[] => {
     return found;
 };
 
-// A file passes when it registers at least one route and the arguments of every registration hold the guard. A mention in an import,
-// a comment, or another registration of the same file does not count.
+/** The outermost arguments of a registration, split at the commas of depth 0, after string and template literals are emptied (A2-R2-F2, R3-F1). */
+const topLevelArguments = (args: string): string[] => {
+    const text = args.replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, '""');
+    const pieces: string[] = [];
+    let depth = 0;
+    let start = 0;
+    for (let index = 0; index < text.length; index += 1) {
+        const char = text[index];
+        if (char === "(" || char === "[" || char === "{") depth += 1;
+        else if (char === ")" || char === "]" || char === "}") depth -= 1;
+        else if (char === "," && depth === 0) {
+            pieces.push(text.slice(start, index).trim());
+            start = index + 1;
+        }
+    }
+    pieces.push(text.slice(start).trim());
+    return pieces;
+};
+
+// A file passes when it registers at least one route and every registration has the guard as one of its outermost arguments (an identifier).
+// A mention in an import, a comment, a path, a handler body, a nested call, or another registration of the same file does not count.
 const routeFilesWithoutGuard = (files: ReadonlyArray<{ name: string; text: string }>): string[] =>
     files.filter((file) => {
         const registrations = registrationsOf(file.text);
-        // The guard must be an identifier of the arguments: the text of a string or template literal, such as a path, is removed first (A2-R2-F2).
-        return registrations.length === 0 || registrations.some((args) => !GUARD.test(args.replace(/(["'`])(?:\\.|(?!\1)[^\\])*\1/g, '""')));
+        return registrations.length === 0 || registrations.some((args) => !topLevelArguments(args).some((argument) => argument === GUARD));
     }).map((file) => file.name);
 
 describe("route guard test (N9)", () => {
@@ -258,7 +276,10 @@ describe("route guard test (N9)", () => {
             { name: "none.route.ts", text: "import { requireApprovalReleased } from './guard.js';" },
             { name: "path.route.ts", text: "route.post('/requireApprovalReleased', handler);" },
             { name: "template.route.ts", text: "route.post(`/requireApprovalReleased`, handler);" },
+            // R3-F1: the name inside a handler body or a nested call is not a middleware argument of the registration.
+            { name: "inline.route.ts", text: "route.post('/y', (c) => c.json({ requireApprovalReleased: false }));" },
+            { name: "nested.route.ts", text: "route.post('/y', wrap(requireApprovalReleased), handler);" },
             { name: "full.route.ts", text: "route.post('/x', requireApprovalReleased, validate(schema), handler);\nroute.post('/y', requireApprovalReleased, handler);" },
-        ])).toEqual(["import.route.ts", "comment.route.ts", "partial.route.ts", "none.route.ts", "path.route.ts", "template.route.ts"]);
+        ])).toEqual(["import.route.ts", "comment.route.ts", "partial.route.ts", "none.route.ts", "path.route.ts", "template.route.ts", "inline.route.ts", "nested.route.ts"]);
     });
 });

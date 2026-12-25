@@ -6,6 +6,7 @@ import {
 } from "../../../../modules/application/purchase/po/recommendation-approval/recommendation-approval.service.js";
 import { RECOMMENDATION_SYSTEM_ACTOR } from "../../../../modules/application/purchase/po/recommendation-approval/recommendation-approval.write.shared.js";
 import type { SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { findApprovalRateSnapshot } from "../../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import { cleanupRecommendationStages, deleteSignOffRows } from "../../../fixtures/recommendation-units.js";
 import { cleanupRecommendationFlow, discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import {
@@ -13,7 +14,7 @@ import {
 } from "../candidates/prodev-source.fixture.js";
 import { LAUNCH } from "../../../prodev/prodev.seed.js";
 import {
-    addItem, cleanupDecidedPos, coveredUnit, createSnapshot, draftPosOf, holdRows, only, signedEntry, valueOf, waitingUnit, whileHeld,
+    addItem, cleanupDecidedPos, coveredUnit, createSnapshot, draftPosOf, holdRows, only, signedEntry, sleep, valueOf, waitingUnit, whileHeld,
 } from "./recommendation-approval.fixtures.js";
 
 // CODE review r1 of be-approve (T42): the approve fixes A1-R1-F1..F7 and A2-R1-F2..F6 at the service. Each test names its finding.
@@ -43,6 +44,16 @@ const rowsWritten = async () => ({
     draftPos: await prisma.purchaseOrder.count({ where: { created_by: RECOMMENDATION_SYSTEM_ACTOR } }),
     allocations: await prisma.pOWorkOrderAllocation.count({ where: { created_by: RECOMMENDATION_SYSTEM_ACTOR } }),
     events: await prisma.recommendationUnitEvent.count({ where: { actor_email: ACTOR.email } }),
+});
+
+describe("R3-F2: whileHeld releases the holder when the start fails", () => {
+    test("Given a start that throws at once and a wait that never ends, then whileHeld throws, and the holder is released and settled", async () => {
+        const holder = await holdRows((tx) => tx.$executeRaw`SELECT 1`, async () => undefined);
+
+        await expect(whileHeld(holder, () => { throw new Error("start fails"); })).rejects.toThrow();
+
+        expect(await Promise.race([holder.done.then(() => "settled", () => "settled"), sleep(2000).then(() => "open")])).toBe("settled");
+    }, 30_000);
 });
 
 describe("A1-R1-F8: the last write batch fails", () => {
@@ -118,6 +129,8 @@ describe("A1-R1-F2, A2-R1-F2: the lock set and the supplier map cover every WO a
         const { items, entry } = await waitingUnit(unit, [{ suffix: "SR1", quantity: 10, supplierId: a.id }]);
         const itemId = items[0]!.item.id;
         const before = await rowsWritten();
+        // R3-F3: the scenario needs "no valid snapshot". A snapshot that a WO or a PO still references survives the cleanup, so assert it.
+        expect(await findApprovalRateSnapshot(prisma)).toBeNull();
         const swap = () => holdRows(
             (tx) => tx.$executeRaw`SELECT id FROM items WHERE id = ${itemId} FOR UPDATE`,
             async (tx) => {

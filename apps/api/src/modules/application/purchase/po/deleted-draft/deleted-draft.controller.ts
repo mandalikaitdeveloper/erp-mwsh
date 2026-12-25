@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import { sendSuccess } from "../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import { logActivities, logActivity, type ActivityEntry } from "../../../../../lib/activity-logger.js";
-import { withoutControlText } from "../recommendation-approval/recommendation-approval.label.shared.js";
+import { withoutControlText } from "@erp/shared/lib/control-text";
 import type { RequestUser } from "../../../../../types/index.js";
 import type { ParamPurchaseOrderDTO, RequestPurchaseOrderDeleteDTO } from "../po.schema.js";
 import type { ParamPurchaseOrderDeletionAuditDTO, QueryPurchaseOrderDeletionAuditDTO } from "./deleted-draft.schema.js";

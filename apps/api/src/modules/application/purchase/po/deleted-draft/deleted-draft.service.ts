@@ -14,7 +14,8 @@ import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/lock
 import { assertLockedWorkOrderUnits, lockUnitsOfWorkOrderIds } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { unitKeyOfShape } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import { assertCategoryPermissionBeforeLocks, assertDraftPaymentTermsMutable } from "../po.service.js";
-import { recommendationUnitLabel, withoutControlText } from "../recommendation-approval/recommendation-approval.label.shared.js";
+import { withoutControlText } from "@erp/shared/lib/control-text";
+import { recommendationUnitLabel } from "../recommendation-approval/recommendation-approval.label.shared.js";
 
 const auditMetadataSchema = z.object({
     category: z.enum(PurchaseOrderCategory).optional(),

@@ -157,7 +157,10 @@ export type LockHolder = { release: () => void; done: Promise<unknown>; pid: num
  * release and the settle, so no holder stays open for the next test (A1-R2-F2, A3-R2-F2).
  */
 export async function whileHeld<T>(holder: LockHolder, start: () => Promise<T>): Promise<{ result: PromiseSettledResult<T>; held: PromiseSettledResult<unknown> }> {
-    const pending = start();
+    // `start` runs inside a promise, so a synchronous throw is a rejection. `allSettled` is attached before the poll, so a rejection
+    // that comes early is handled and the holder is released in every case (R3-F2).
+    const pending = Promise.resolve().then(start);
+    const settled = Promise.allSettled([pending, holder.done]);
     let waitError: unknown = null;
     try {
         await waitUntilBlocked(holder.pid);
@@ -166,7 +169,7 @@ export async function whileHeld<T>(holder: LockHolder, start: () => Promise<T>):
     } finally {
         holder.release();
     }
-    const [result, held] = await Promise.allSettled([pending, holder.done]);
+    const [result, held] = await settled;
     if (waitError !== null) throw waitError;
     return { result, held };
 }

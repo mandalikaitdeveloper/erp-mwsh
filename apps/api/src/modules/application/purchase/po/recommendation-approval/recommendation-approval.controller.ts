@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { logActivities, logActivity, type ActivityEntry } from "../../../../../lib/activity-logger.js";
 import { sendSuccess } from "../../../../../lib/api.response.js";
-import { withoutControlText } from "./recommendation-approval.label.shared.js";
+import { withoutControlText } from "@erp/shared/lib/control-text";
 import { getValidated } from "../../../../../lib/validator.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type { RequestRecommendationApproveDTO, RequestRecommendationApprovePreviewDTO, ResponseRecommendationApproveDTO } from "./recommendation-approval.schema.js";
