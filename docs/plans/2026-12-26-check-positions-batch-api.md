@@ -11,20 +11,21 @@ Modules: `-`
 
 ## Design
 
-`scripts/check-positions.ts:222-239` calls `/commits/{sha}/pulls` and then `/commits/{sha}` for each commit, one after another. About 1100 calls ran for PR #1108, and the job hit `timeout-minutes: 5` (CI run 51889826536). The job runs the script from the base SHA (`.github/workflows/sop-gate.yml:108`), so the fix must reach `staging` first.
+`scripts/check-positions.ts` called `/commits/{sha}/pulls` and then `/commits/{sha}` for each commit, one after another. About 1100 calls ran for PR #1108, and the job hit `timeout-minutes: 5` (CI run 51889826536). The job runs the script from the base SHA (`.github/workflows/sop-gate.yml:108`), so the fix must reach `staging` first.
 
-Replace the per-commit calls with list calls and keep the rules of the doc comment:
-1. Track PRs: list the PRs into `headRef` once (`/pulls?state=closed&base=<headRef>`, paged). For each merged one, list its commits (`/pulls/{n}/commits`, paged). The earliest merged track PR that holds a commit gives its author login ("track PR").
-2. Signed commits: read the commit details of the range once through the paged compare endpoint (`/compare/{base}...{head}`), which returns the author login, the committer login, and `commit.verification.verified` per commit. Keep the rule: verified, author equals committer, not `web-flow`.
-3. Fail closed as now: a commit of the range that no list returns, a page limit, or an API error ends the check with an error.
+Round 1 listed the closed PRs into `headRef` and the commits of each merged PR. CODE review r1 rejected it: a PR commit list stops at 250 commits (CP1-F1), a release head lists the whole PR history (CP1-F2), and a commit on the default branch can map to another PR (CP1-F3). Round 2 keeps the rule of the old endpoint and cuts the call count in two other ways:
+1. Track PR: keep `/commits/{sha}/pulls` per commit with the same filter and order as before (merged_at string, user.login string, `base.ref === headRef`, earliest `merged_at` wins).
+2. Skip what cannot matter: call it only for a commit with a path that is in the PR diff, is not `docs/team.md`, and has an owner other than "all" (`commitsToAttribute`). A merge commit counts only its resolution paths. Other commits cannot produce an error in `checkIntegration`.
+3. Run the lookups with a pool of 8. The result keeps the commit order. A failure starts no new lookup.
+4. Signed commits: read the signature data once through the paged compare `/compare/{base}...{head}`. Use it only for a commit without a track PR. A looked-up commit that the compare list lacks fails closed.
+5. Fail closed as before: an API error, a page limit, or a missing commit ends the check with an error.
 
-The function needs the base and head SHAs: pass them from the caller. Keep the `Get` injection so the tests use fakes.
+The caller passes the base and head SHAs. Keep the `Get` injection so the tests use fakes.
 
 ## Tasks
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| build | T1 | claude:sonnet-5-5 | 6109722e5b → 0d27c58a8e (+ lesson f5b763bcc4) | `bun test scripts/__tests__/check-positions.test.ts`; `bun run test:scripts`; `bun run check:workflow`; `bun run check:positions -- --base origin/staging --head HEAD`; `bun x tsc --noEmit -p scripts` | 0 | Red first: the new tests failed on the old code (14 fail), green after (70 pass in the file, 356 pass in `test:scripts`). Call count for 300 commits: 600 before, 5 after. `check:workflow` 0 error; advisory positions run 0 error; tsc clean. Lesson L667 recorded, `lessons.ts check` ok |
 | T1 | be | ARC | script | `scripts/check-positions.ts`, `scripts/__tests__/check-positions.test.ts` | `backend-testing` | `bun test scripts/__tests__/check-positions.test.ts` (the new call-count and parity tests fail first); `bun run test:scripts`; `bun run check:workflow` | – |
 | T2 | be | ARC | review | – | none (CODE review by codex:gpt-6.2-sol high) | review record `docs/reviews/2026-12-26-check-positions-batch-api-code-r1.md` APPROVED | T1 |
 
@@ -48,6 +49,9 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 round 1 | claude:sonnet-5-5 | 6109722e5b → 0d27c58a8e (+ lesson f5b763bcc4) | `bun test scripts/__tests__/check-positions.test.ts`; `bun run test:scripts`; `bun run check:workflow`; `bun x tsc --noEmit -p scripts` | 0 | List-per-PR design. Red first (14 fail on the old code), then 70 pass in the file and 356 in `test:scripts`. The review r1 rejected the design (CP1-F1 to F3) |
+| task | T1 round 2 | claude:sonnet-5-5 | bbf627acbc → 8f9ceb0ebc (+ lesson f71d87f512) | `bun test scripts/__tests__/check-positions.test.ts`; `bun run test:scripts`; `bun run check:workflow`; `lessons.ts check`; `bun x tsc --noEmit -p scripts` | 0 | Red first: 12 tests failed on the round 1 code. Green: 75 pass in the file, 361 in `test:scripts`. Call count for the fixture of 300 commits (60 owned, 20 with a track PR): 580 old, 63 new. Live run on 580 commits: 235 lookups, 7 other calls, 28 s, 0 error. Lesson L667 rewritten; `lessons.ts check` ok |
+| self-review ARC | T1 | claude:sonnet-5-5 | 6109722e5b → f71d87f512 | read the diff against the Design: the filter and the order of the old endpoint; `commitsToAttribute` against the `checkIntegration` filter; pool limit and order; fail closed on a missing compare entry; `bun run check:workflow`; `bun x tsc --noEmit -p scripts` | 0 | The skip is safe: `checkIntegration` raises an error only for a commit with an owned path of the diff (test `a skipped commit cannot change the result`). Parity fixtures cover two candidate track PRs and a commit on the default branch. CP1-F4 (count) and CP1-F5 (ledger) fixed |
 
 ## Record
 
