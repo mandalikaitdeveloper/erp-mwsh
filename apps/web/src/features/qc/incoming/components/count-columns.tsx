@@ -5,9 +5,8 @@ import { Button } from "@/components/ui/button";
 import { InputForm } from "@/components/ui/form/input";
 import { Input } from "@/components/ui/input";
 import { SelectForm } from "@/components/ui/form/select";
-import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
 import { QC_COUNT_MAX_FINDINGS } from "@erp/shared/qc/incoming/incoming-count.schema";
-import { formatQuantity } from "@/lib/utils";
+import { formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { QCFormError } from "@/features/qc/components/qc-ui";
 import { qty } from "@/features/qc/qc-format";
 import { blankFinding, goodBoxCount, withGoodBoxes, type CountFormReading, type CountFormValues } from "../incoming-count-form.schema";
@@ -20,7 +19,6 @@ type CountColumnsFieldProps = {
   form: UseFormReturn<CountFormValues>;
   reading: CountFormReading;
   unit: string | null;
-  receivedQty: number;
 };
 
 /**
@@ -28,7 +26,7 @@ type CountColumnsFieldProps = {
  * the other, so together they are always the opened boxes (BR31).
  * A lot in KG has weights instead of rows, so its columns only show the result.
  */
-export function CountColumnsField({ form, reading, unit, receivedQty }: CountColumnsFieldProps) {
+export function CountColumnsField({ form, reading, unit }: CountColumnsFieldProps) {
   const { fields, append, remove, update, replace } = useFieldArray({ control: form.control, name: "findings" });
   const [addReject, focusAddReject] = useFocusAfterRender<HTMLButtonElement>();
   const [addSurplus, focusAddSurplus] = useFocusAfterRender<HTMLButtonElement>();
@@ -44,7 +42,6 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
     const surplus = fields[index]!.is_surplus;
     return (
       <FindingRow key={fields[index]!.id} form={form} reading={reading} unit={unit} index={index} name={`${surplus ? "Isi lebih" : "Issue"} ${place + 1}`}
-        label={surplus ? "Lebih per Box" : "Issue per Box"}
         onRemove={() => {
           // The column "Issue" keeps one row to type in.
           if (!surplus && rejects.length === 1) update(index, blankFinding());
@@ -73,7 +70,8 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
           )}
         </CountColumn>
         <CountColumn title="Issue" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes}
-          quantity={summary ? qty(rejectedByCount(receivedQty, summary.counted_qty), unit) : undefined}>
+          quantity={columns ? qty(columns.reject_content_qty, unit) : undefined}
+          difference={summary ? formatSignedQuantity(summary.difference_qty, unit) : "—"}>
           {!weighed && rejects.map(row)}
           {!weighed && !full && (
             <Button ref={addReject} type="button" variant="outline" size="sm" className="w-fit max-sm:h-11" onClick={() => add(false)}>
@@ -91,7 +89,7 @@ export function CountColumnsField({ form, reading, unit, receivedQty }: CountCol
 }
 
 /** "Jumlah Box" of Good: the good ones of the opened boxes. A valid number moves the other opened boxes to "Issue" at once. */
-function GoodBoxes({ form, reading, unit, opened, minimum, onFindings }: Omit<CountColumnsFieldProps, "receivedQty"> & {
+function GoodBoxes({ form, reading, unit, opened, minimum, onFindings }: CountColumnsFieldProps & {
   opened: number; minimum: number; onFindings: (rows: CountFormValues["findings"]) => void;
 }) {
   // The text stays as typed while the field has the focus.
@@ -137,20 +135,32 @@ export function GoodRows({ rows, unit, unopened }: { rows: readonly CountColumnR
   );
 }
 
-export function CountColumn({ title, className, boxes, quantityLabel = "Jumlah isi", quantity, children }: { title: string; className: string; boxes: number | undefined; quantityLabel?: string; quantity: string | undefined; children: ReactNode }) {
+type CountColumnProps = {
+  title: string;
+  className: string;
+  boxes: number | undefined;
+  quantityLabel?: string;
+  quantity: string | undefined;
+  /** "Selisih lot" of the column Issue: every difference of the lot, also from the number of boxes (final-decision BR72). */
+  difference?: string | undefined;
+  children: ReactNode;
+};
+
+export function CountColumn({ title, className, boxes, quantityLabel = "Jumlah isi", quantity, difference, children }: CountColumnProps) {
   return (
     <section role="group" aria-label={title} className={`flex min-w-0 flex-col gap-3 rounded-md border p-3 ${className}`}>
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
       <dl className="grid grid-cols-2 gap-3 tabular-nums">
         <div><dt className="text-xs text-muted-foreground">Jumlah box</dt><dd className="text-lg font-semibold text-foreground">{boxes === undefined ? "—" : `${formatQuantity(boxes)} box`}</dd></div>
         <div><dt className="text-xs text-muted-foreground">{quantityLabel}</dt><dd className="text-lg font-semibold text-foreground">{quantity ?? "—"}</dd></div>
+        {difference !== undefined && <div className="col-span-2"><dt className="text-xs text-muted-foreground">Selisih lot</dt><dd className="text-lg font-semibold text-foreground">{difference}</dd></div>}
       </dl>
       {children}
     </section>
   );
 }
 
-function FindingRow({ form, reading, unit, index, name, label, onRemove }: Omit<CountColumnsFieldProps, "receivedQty"> & { index: number; name: string; label: string; onRemove: () => void }) {
+function FindingRow({ form, reading, unit, index, name, onRemove }: CountColumnsFieldProps & { index: number; name: string; onRemove: () => void }) {
   const error = form.formState.errors.findings?.[index];
   const lineCount = form.watch("box_lines").length;
   const effect = reading.findingRows[index]?.effect_qty;
@@ -166,12 +176,12 @@ function FindingRow({ form, reading, unit, index, name, label, onRemove }: Omit<
         </div>
       )}
       <InputForm name={`findings.${index}.box_count`} control={form.control} label="Jumlah Box" inputMode="numeric" autoComplete="off" className={COUNT_FIELD_CLASS} error={error?.box_count} />
-      <InputForm name={`findings.${index}.reject_qty`} control={form.control} label={label} inputMode="decimal" autoComplete="off"
-        suffix={unit && <span className="text-xs text-muted-foreground">{unit}</span>} className={COUNT_FIELD_CLASS} error={error?.reject_qty} />
+      <InputForm name={`findings.${index}.content_qty`} control={form.control} label="Isi Aktual per Box" inputMode="decimal" autoComplete="off"
+        suffix={unit && <span className="text-xs text-muted-foreground">{unit}</span>} className={COUNT_FIELD_CLASS} error={error?.content_qty} />
       <Button type="button" variant="ghost" size="icon" className="mt-5 max-sm:size-11" aria-label={`Hapus ${name.toLowerCase()}`} onClick={onRemove}>
         <Trash2 className="size-4" aria-hidden />
       </Button>
-      {effect !== undefined && <p className="col-span-3 text-xs font-semibold tabular-nums text-foreground">= {qty(Math.abs(effect), unit)}</p>}
+      {effect !== undefined && <p className="col-span-3 text-xs font-semibold tabular-nums text-foreground">Selisih {formatSignedQuantity(effect, unit)}</p>}
     </div>
   );
 }

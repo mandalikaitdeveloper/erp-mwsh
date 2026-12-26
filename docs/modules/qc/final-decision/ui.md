@@ -204,7 +204,7 @@ implemented (docs/plans/2026-12-22-qc-auto-sj.md). "Tidak ada nomor SJ" stands i
 Surat Jalan @primary
 [x] Tidak ada nomor SJ
 Nomor SJ: SJ-2612-IMP-005 · Nomor internal | Tanggal SJ: 22/12/2026
-Tambah File Surat Jalan (opsional) @muted
+Tambah File Surat Jalan · Wajib: PDF atau foto Surat Jalan @muted
 Tanggal terima * 22/12/2026
 Nomor internal * [SJ-2612-IMP-005] @primary
 Saran dari sistem; boleh diubah. Nomor tidak boleh sama dengan Incoming lain. @muted
@@ -215,7 +215,7 @@ Terima ke Gudang QC @success | Batal @muted
 |---|---|---|---|---|
 | Tidak ada nomor SJ | checkbox, shown only while `delivery_note_number` of the Incoming is null. Checked: the inputs Nomor SJ and Tanggal SJ go. Unchecked: they come back empty, or with the stored date. A stored number that arrives while the dialog is open removes the checkbox and its value | sent as `delivery_note_number_absent` | `qc:incoming:receive` + PO category `read` and `receive` | AC89, AC92 |
 | Nomor SJ, Tanggal SJ (checked) | text: the value of "Nomor internal" with the badge "Nomor internal", or "Nomor internal belum diisi" while it is empty; the stored `delivery_note_date`, else Tanggal terima. A changed Tanggal terima changes the text | – | same | AC89, AC94 |
-| File Surat Jalan (checked) | the upload area stays, without the required mark. The Packing List stays required: "File Packing List wajib diunggah" | Pilih file, sent as `sj_files` | same | AC89, AC91 |
+| File Surat Jalan (checked) | the upload area stays required while no Surat Jalan file is stored: "File Surat Jalan wajib diunggah". The Packing List stays required too: "File Packing List wajib diunggah" | Pilih file, sent as `sj_files` | same | AC89, AC91, AC102 |
 | Nomor internal | the one field "Nomor tanpa batch" of the change 2026-12-21, with its suggestion, its read states, and its refusals. It shows while "Tidak ada nomor SJ" or a "Tidak ada batch" is checked. Its label becomes "Nomor internal" in both dialogs, so the messages say "Nomor internal wajib diisi", "Ketik nomor internal.", "Nomor internal belum diisi", and "Batch sama dengan nomor internal". The badge of a batch stays "Tanpa batch supplier" | `GET /qc/incoming/:slug/internal-batch-suggestion` | same | AC90, AC93 |
 | Terima ke Gudang QC | adds `delivery_note_number_absent` and `internal_batch_number`, and sends no `delivery_note_number` and no `delivery_note_date` with the mark. A refusal at `delivery_note_number_absent` reads the Incoming again and shows the stored number. An uncertain save keeps the mark, so a reopen shows it and a resend sends the same body. Only "Tutup" in "Tutup tanpa memastikan status?" ends the attempt (DS-M07). | `POST /qc/incoming/:slug/receive` | same | AC89, AC93 |
 
@@ -269,7 +269,7 @@ Dari Packing List saat Terima Fisik. @muted
 Jumlah box berbeda @muted
 Jumlah box dibuka: 8 box (√40 + 1 = 8 box, dibulatkan ke atas) @card
 Good: 7 box | Total good lot 998 Pcs | Jumlah Box | Isi per Box 25 Pcs | Box isi lebih @card
-Issue: 1 box | 2 Pcs | Jumlah Box | Issue per Box | Tambah Issue @card
+Issue: 1 box | Jumlah isi 23 Pcs | Selisih lot −2 Pcs | Jumlah Box | Isi Aktual per Box | Selisih −2 Pcs | Tambah Issue @card
 Good 998 · Issue 2
 Ulangi Pengecekan | Hold | Release @success | Tutup @muted
 ```
@@ -279,8 +279,8 @@ Ulangi Pengecekan | Hold | Release @success | Tutup @muted
 | Tab per cek | from the second check: "Cek 1 · Cek ulang", "Cek 2 · Sekarang". The last tab of a follow-up is "Tindak Lanjut". An earlier tab is read-only, and its only button is "Kembali ke Cek 2". Cek Kualitas has the same tabs | – | same as the dialog | AC37 |
 | Total Pcs | the total of the boxes, and the boxes of Terima Fisik as text. A lot without box lines shows empty fields | "Jumlah box berbeda" opens the fields, with the boxes of the Packing List above them; then Tambah Isi Lain, remove | `qc:incoming:count` + PO category keys | AC28, AC29, AC31 |
 | Jumlah box dibuka | text: the number and its formula, or "Naik dari 6 box karena 8 box tidak sesuai" | – | `qc:incoming:count` + PO category keys | AC1, AC30 |
-| Good | Jumlah box of the opened boxes, Total good lot, and how that total is made. Jumlah Box is a field: it shows the opened boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Lebih per Box | Box isi lebih, remove | same | AC2, AC40 |
-| Issue | Jumlah box, Jumlah isi. Rows: Jumlah Box, Issue per Box. An empty row is ignored. A lot in KG has no rows | Tambah Issue, remove | same | AC2 |
+| Good | Jumlah box of the opened boxes, Total good lot, and how that total is made. Jumlah Box is a field: it shows the opened boxes without an issue, and another number moves the difference to Issue (BR31). Rows "Box isi lebih": Jumlah Box, Isi Aktual per Box, and the Selisih of the row (BR72). Contents of Isi per Box or less: "Isi harus lebih dari 25" | Box isi lebih, remove | same | AC2, AC40 |
+| Issue | Jumlah box, Jumlah isi (what these boxes hold), Selisih lot. Rows: Jumlah Box, Isi Aktual per Box, and the Selisih of the row (BR72). Contents of Isi per Box or more: "Isi harus kurang dari 25. Isi lebih dicatat di Box isi lebih." An empty row is ignored. A lot in KG has no rows | Tambah Issue, remove | same | AC2 |
 | Ulangi Pengecekan, Hold, Release | replace "Simpan" from the first entry in Issue, and with every difference. "Ulangi Pengecekan" shows no count, and it is off when no recheck is left | `POST /qc/incoming/:slug/counts` with the outcome | same | AC3–AC6 |
 | Simpan | a count without a difference | `POST /qc/incoming/:slug/counts` | same | AC3, AC5 |
 
@@ -346,9 +346,9 @@ Simpan (off) @success | Tutup @muted
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Alert, Keputusan Akhir | warning `Alert` at the top: title "Batch supplier belum diisi", body with `lot_code` and "Ubah Terima Fisik", and "Muat Ulang": a batch saved in another session opens the save after this read; the entries stay, also through a failed read. A failed read adds the line "Data terbaru gagal dimuat. Coba lagi." in the `Alert` until a read succeeds | "Muat Ulang" → `GET /qc/incoming/:slug` | `qc:incoming:release` + PO category `read` | AC53, AC54 |
+| Alert, Keputusan Akhir | warning `Alert` at the top: title "Batch supplier belum diisi", body with `lot_code` and "Ubah Terima Fisik". With the keys of BR46, the button "Ubah Terima Fisik" closes the dialog and opens the "Ubah Terima Fisik" dialog; entries that the device does not keep ask "Buang perubahan?" first (BR21). Without the keys, or while another write has an unknown result, the button is "Muat Ulang": a batch saved in another session opens the save after this read; the entries stay, also through a failed read. A failed read adds the line "Data terbaru gagal dimuat. Coba lagi." in the `Alert` until a read succeeds, and "Muat Ulang" then shows for every user (user 2026-12-24) | "Ubah Terima Fisik" → its dialog; "Muat Ulang" → `GET /qc/incoming/:slug` | `qc:incoming:release` + PO category `read`; "Ubah Terima Fisik": also the keys of BR46 | AC53, AC54 |
 | Simpan | off while the lot of the view has no batch, also on Enter in the form. The "Lot 1 dari 3" select still moves to a lot with a batch, whose save is on. The API refuses a direct request with 422 `QC_SUPPLIER_BATCH_REQUIRED` | `POST /qc/incoming/:slug/final-decisions` | same | AC53, AC54 |
-| Tindak Lanjut Hold, "Tolak seluruh lot" | the same `Alert`; the choice is off while the lot has no batch. "Muat Ulang" runs the plan read of the dialog: a failed read shows "Rencana sampling terbaru gagal dimuat." with "Coba Lagi", and a successful read opens "Simpan" again. "Mulai Cek N" and "Release" stay | `POST /qc/incoming/:slug/decisions` (`REJECT_LOT`) | `qc:incoming:decide` + `qc:incoming:release` + PO category `read` (BR36); a missing key answers 403 | AC59 |
+| Tindak Lanjut Hold, "Tolak seluruh lot" | the same `Alert` with the same buttons; the choice is off while the lot has no batch. "Muat Ulang" runs the plan read of the dialog: a failed read shows "Rencana sampling terbaru gagal dimuat." with "Coba Lagi", and a successful read opens "Simpan" again. "Mulai Cek N" and "Release" stay | `POST /qc/incoming/:slug/decisions` (`REJECT_LOT`) | `qc:incoming:decide` + `qc:incoming:release` + PO category `read` (BR36); a missing key answers 403 | AC59 |
 | 422 `QC_SUPPLIER_BATCH_REQUIRED` from the server | a refusal after the replay check, not an unknown result: the dialog keeps the entries, shows the `Alert`, and reloads the lot. Other writes of the page stay possible (FS12) | both endpoints above | the key of each endpoint above | AC54 |
 
 ### Terima dialog (Penyerahan detail)

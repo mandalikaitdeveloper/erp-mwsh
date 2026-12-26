@@ -719,3 +719,4 @@ Lesson ids on staging differ from main for these lessons:
 | L655 | 2026-12-24 | process | Before the plan approval, describe Postman changes in api.md; edit the collection in a plan task. | postman, plan-gate, planning-paths, apps/api/docs, collection, design | active |
 | L656 | 2026-12-24 | database | Round half up in SQL in whole cents with integer arithmetic, never ROUND of a numeric division. | ROUND, numeric, division, half up, cents, div, migration, rounding, PostgreSQL | active |
 | L657 | 2026-12-25 | database | Before a rename, a rehearsal, or a release PR, compare production _prisma_migrations names with the migration folder. | migration, rename, release, _prisma_migrations, P3018, back-merge, L138 | active |
+| L658 | 2026-12-23 | backend | Call mock.restore() at the top of a test file that tests a shared module which other files fake. | mock.restore, spyOn, s3Lib, putObject, fakeS3Storage, fixture, afterAll, file order, serial, ci | active |

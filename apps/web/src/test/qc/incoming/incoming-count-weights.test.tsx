@@ -81,7 +81,7 @@ describe("Cek Kuantitas in KG: the weight of each opened box", () => {
   it("shows a box outside T as a issue box, and a box within T as a normal box", async () => {
     await weigh(["24,70", "24,75", "25", "25", "25", "25"]);
     expect(goodRows()).toEqual(["19 box @ 25 KG = 475 KG", "1 box @ 24,7 KG = 24,7 KG"]);
-    expect(column("Issue")).toEqual(["1 box", "0,3 KG"]);
+    expect(column("Issue")).toEqual(["1 box", "24,7 KG", "−0,3 KG"]);
   });
 
   it("one box that holds only the remainder compares its weight with the box sisa (AC57)", async () => {

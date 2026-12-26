@@ -18,7 +18,6 @@ import { internalBatchHead } from "../../../modules/application/qc/incoming/inte
 import { waitForLockWaiters, waitUntil } from "../../fixtures/race.js";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
-import { attachReceiveDocuments } from "../qc.fixture.js";
 import { fakeS3Storage, jakartaDate, pdfFile, SYSTEM_ACTOR } from "./incoming.fixture.js";
 import { qcQty, seedItemQcContext, type ItemQcContext } from "../qc-item.fixture.js";
 import { settleUnderHeldLock, takeNumberLock, waitersOn } from "./incoming.internal-batch.fixture.js";
@@ -61,7 +60,7 @@ const expectNothingReceived = async (ctx: ItemQcContext, slug: string, sj: { del
 const takenError = { statusCode: 400, code: "QC_INTERNAL_BATCH_TAKEN", details: [{ path: ["internal_batch_number"], message: `Nomor ${NUMBER} sudah dipakai` }] };
 
 describe("Terima Fisik with Tidak ada nomor SJ (BR63–BR66)", () => {
-    test("AC89: without an SJ file, the Incoming gets the internal number as SJ number and Tanggal terima as SJ date; the lot B-2411 is HOLD in Gudang QC", async () => {
+    test("AC89: with a stored SJ file, the Incoming gets the internal number as SJ number and Tanggal terima as SJ date; the lot B-2411 is HOLD in Gudang QC", async () => {
         const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
         const incoming = await arrivalWithoutSj(ctx, [100]);
 
@@ -76,7 +75,7 @@ describe("Terima Fisik with Tidak ada nomor SJ (BR63–BR66)", () => {
         });
         expect(await packingLinesOf(incoming.slug)).toEqual([BOXED_LINES]);
         expect(await qcQty(ctx, 0, "HOLD")).toBe(100);
-        expect(await prisma.qCAttachment.count({ where: { incoming: { slug: incoming.slug }, document_type: "DELIVERY_NOTE" } })).toBe(0);
+        expect(await prisma.qCAttachment.count({ where: { incoming: { slug: incoming.slug }, document_type: "DELIVERY_NOTE" } })).toBe(1);
     });
 
     test("AC90: after a stored 004, the suggested 005 saves with both marks as the SJ number and the lot batch; another waiting Incoming gets 006", async () => {
@@ -152,9 +151,20 @@ describe("Terima Fisik with Tidak ada nomor SJ (BR63–BR66)", () => {
         expect(await storedOf(incoming.slug)).toMatchObject({ delivery_note_number: NUMBER, delivery_note_number_internal: false, internal_batch_number: NUMBER });
     });
 
-    test("BR66: without the mark the Surat Jalan file stays required", async () => {
+    test("BR66: with the mark the Surat Jalan file is required too: 400 QC_SJ_REQUIRED at sj_files, and nothing is saved", async () => {
         const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
-        const incoming = await arrivalWithoutSj(ctx, [100]);
+        const incoming = await arrivalWithoutSj(ctx, [100], { kinds: ["PACKING_LIST"] });
+
+        await expect(incomingService.receive(incoming.slug, markedBody(ctx, incoming), SYSTEM_ACTOR)).rejects.toMatchObject({
+            statusCode: 400, code: "QC_SJ_REQUIRED", details: [{ path: ["sj_files"], message: "File Surat Jalan wajib dilampirkan" }],
+        });
+
+        await expectNothingReceived(ctx, incoming.slug);
+    });
+
+    test("BR24: without the mark the Surat Jalan file stays required", async () => {
+        const ctx = await seedItemQcContext({ ordered: [100], category: "IMPORT" });
+        const incoming = await arrivalWithoutSj(ctx, [100], { kinds: ["PACKING_LIST"] });
 
         await expect(incomingService.receive(incoming.slug, receiveBody(ctx, incoming, [{ qty: 100 }], { delivery_note_number: "SJ-01", delivery_note_date: jakartaDate() }), SYSTEM_ACTOR))
             .rejects.toMatchObject({ statusCode: 400, code: "QC_SJ_REQUIRED", details: [{ path: ["sj_files"] }] });
@@ -224,7 +234,6 @@ describe("the number race of a marked receive (AB33, BR59, D14)", () => {
         const contexts = [firstContext, await seedItemQcContext({ ordered: [100], category: "IMPORT", base: firstContext })];
         const incomings = [await arrivalWithoutSj(contexts[0]!, [100]), await arrivalWithoutSj(contexts[1]!, [100], { delivery_note_date: jakartaDate() })];
         await prisma.qCIncoming.update({ where: { slug: incomings[1]!.slug }, data: { delivery_note_number: "SJ-02" } });
-        await attachReceiveDocuments(incomings[1]!.slug, ["DELIVERY_NOTE"]);
         const bodies = [
             markedBody(contexts[0]!, incomings[0]!),
             receiveBody(contexts[1]!, incomings[1]!, [{ qty: 100, absent: true }], { internal_batch_number: NUMBER }),
@@ -307,12 +316,13 @@ describe("the receive replay with the mark (S11)", () => {
 });
 
 describe("POST /qc/incoming/:slug/receive with Tidak ada nomor SJ (multipart)", () => {
-    /** The multipart form of the receive: the payload part as sent, a Packing List file, and no Surat Jalan file (BR66). */
+    /** The multipart form of the receive: the payload part as sent, a Packing List file, and a Surat Jalan file (BR66). */
     const sendMarked = (t: string, slug: string, payload: Record<string, unknown>) => {
         fakeS3Storage();
         const form = new FormData();
         form.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify(payload));
         form.append(QC_INCOMING_RECEIVE_PACKING_LIST_FILES_FIELD, pdfFile("pl.pdf", "route"));
+        form.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, pdfFile("sj.pdf", "route-sj"));
         return app.request(`${BASE}/${slug}/receive`, { method: "POST", headers: auth(t), body: form });
     };
     const detailsOf = async (response: Response) => ((await response.json()) as { details: Array<{ path: unknown[]; message: string }> }).details;
@@ -329,8 +339,8 @@ describe("POST /qc/incoming/:slug/receive with Tidak ada nomor SJ (multipart)", 
         const parsed = ResponseQCIncomingSchema.safeParse(((await response.json()) as { data: unknown }).data);
         expect(parsed.success).toBe(true);
         expect(parsed.data).toMatchObject({ delivery_note_number: NUMBER, delivery_note_date: jakartaDate(), delivery_note_number_internal: true });
-        expect(await prisma.qCAttachment.findMany({ where: { incoming: { slug: incoming.slug } }, select: { document_type: true } }))
-            .toEqual([{ document_type: "PACKING_LIST" }]);
+        expect(await prisma.qCAttachment.findMany({ where: { incoming: { slug: incoming.slug } }, select: { document_type: true }, orderBy: { document_type: "asc" } }))
+            .toEqual([{ document_type: "DELIVERY_NOTE" }, { document_type: "PACKING_LIST" }]);
         expect((await storedOf(incoming.slug)).lots).toEqual([{ supplier_batch: "B-2411", supplier_batch_internal: false }]);
         expect(await packingLinesOf(incoming.slug)).toEqual([BOXED_LINES]);
         expect(await qcQty(ctx, 0, "HOLD")).toBe(100);
