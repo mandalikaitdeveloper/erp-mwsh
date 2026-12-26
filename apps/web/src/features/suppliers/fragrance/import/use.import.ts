@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { notificationAtom, errorAtom } from "@/shared/store";
@@ -6,6 +7,7 @@ import { fragranceImportQueries } from "./import.queries";
 import * as fragranceImportService from "./import.service";
 import type { ResponseFragranceImport, ResponseEnqueueFragranceImport, ImportMode } from "./import.schema";
 import { FRAGRANCE_SUPPLIER_KEY } from "../fragrance.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 
 export function useFragranceImportActions() {
     const setNotif = useSetAtom(notificationAtom);
@@ -39,11 +41,25 @@ export function useFragranceImportPreview(importId: string) {
 }
 
 export function useFragranceImportStatus(importId: string) {
+    const qc = useQueryClient();
     const q = useQuery(fragranceImportQueries.status(importId));
+    const state = q.data?.state;
+    const terminal = state === "completed" || state === "failed";
+
+    // The worker saves each batch in its own transaction, so a failed job may have saved earlier batches. Each job end
+    // refreshes the Recommendation reads once per import id: imported suppliers move the supplier fields and the blockers
+    // of a Recommendation unit (T19, BR22, S2-R1-F1).
+    const refreshed = useRef(new Set<string>());
+    useEffect(() => {
+        if (!terminal || refreshed.current.has(importId)) return;
+        refreshed.current.add(importId);
+        void invalidateRecommendationQueries(qc);
+    }, [terminal, importId, qc]);
+
     return {
         ...q,
-        done: q.data?.state === "completed",
-        failed: q.data?.state === "failed",
+        done: state === "completed",
+        failed: state === "failed",
         failedReason: q.data?.failedReason,
         progress: q.data?.progress ?? 0,
         result: q.data?.result,

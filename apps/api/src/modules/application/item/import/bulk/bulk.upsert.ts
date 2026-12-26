@@ -11,6 +11,9 @@ import { purchaseRowError } from "../import-purchase.shared.js";
 import type { ItemImportMode, ItemImportRecord } from "../import.schema.js";
 import { lockBatchGroups, readStoredGroups, writeBatchForecast } from "./bulk.forecast.shared.js";
 import {
+    assertItemBatchFence, guardItemBatch, lockItemBatchUnits, planItemBatch, recordItemBatch,
+} from "../../../forecast/internal/sign-off/recommendation-group-move.shared.js";
+import {
     lockBatchSuppliers,
     readStoredPurchases,
     writeSupplierLinks,
@@ -128,6 +131,21 @@ export const bulkUpsertItemBatch = async (
         const code = supplierCodeOf(item.record);
         return code === undefined ? [] : [code];
     });
+    // Recommendation approval PE3, A14, P2-R5-F2 (flow.md → WO writer guards): a row can change the planning group of its item (the
+    // category, the setting, the supplier cell) and a restore row puts the WOs of a trashed item back into their units. The
+    // unit locks come first, before the supplier and item row locks. A batch with a supplier cell or a restore row takes the
+    // shared SUPPLIER_CATEGORY lock before its first read (C1-R1-F1, F3), as the item save does. Skip mode writes no existing
+    // row and takes none of this.
+    const groupFence = mode === "skip" ? null : await lockItemBatchUnits(
+        tx,
+        type,
+        await planItemBatch(tx, type, unique.map((item) => ({
+            sku: item.record.sku,
+            categorySlug: normalizeSlug(item.record.category.trim()),
+            planPurchase: item.record.plan_purchase ?? undefined,
+            supplierCode: supplierCodeOf(item.record),
+        })), { supplierCategory: codes.length > 0 }),
+    );
     const suppliers = await lockBatchSuppliers(tx, [...new Set(codes)]);
 
     // S8 BR12: the groups of the batch lock after the suppliers and before the items (the order of the group save of Settings).
@@ -143,6 +161,8 @@ export const bulkUpsertItemBatch = async (
         WHERE sku = ANY(${unique.map((item) => item.record.sku)}::text[]) ORDER BY id FOR UPDATE`;
     const locked = await lockedWithConversionBase(tx, lockedRows);
     const lockedBySku = new Map(locked.map((item) => [item.sku, item]));
+    // Step 3 of the move: the group, the months, and the units of the trashed items are read again under the item locks.
+    if (groupFence) await assertItemBatchFence(tx, groupFence, lockedRows);
 
     // S9a BR14, N9: the locked items that an OPEN Projection manages, read after the item locks in their own statement (FG only).
     const managed = type === "FG" && locked.length > 0
@@ -236,6 +256,11 @@ export const bulkUpsertItemBatch = async (
     if (movedAway.length > 0) toUpdate = toUpdate.filter(keepsConversionBase);
     const writable = [...toCreate, ...toUpdate];
     if (writable.length === 0) return { created: 0, updated: 0, restored: 0, skipped, errors: errors.sort((a, b) => a.row - b.row) };
+    // Steps 4 and 5 of the move, for the rows that the batch writes: a locked unit or a WO that cannot move answers 409.
+    const guarded = groupFence === null ? null : await guardItemBatch(tx, groupFence, {
+        itemIds: new Set(toUpdate.map((item) => item.id)),
+        restoredIds: new Set(toUpdate.filter((item) => lockedBySku.get(item.record.sku)?.deleted_at).map((item) => item.id)),
+    });
     const categories = await findOrCreateItemCategories(tx, writable.map((item) => item.record.category));
     const sizes = type === "FG"
         ? await findOrCreateSizes(tx, [...new Set(writable.map((item) => item.record.size!))])
@@ -304,6 +329,8 @@ export const bulkUpsertItemBatch = async (
 
     // 6. The supplier rows of the written SKUs (S2B step 6).
     await writeSupplierLinks(tx, supplierLinksOf(written, suppliers, stored));
+    // Steps 6 and 7 of the move: after the supplier rows, because the preferred supplier is part of the group.
+    if (guarded) await recordItemBatch(tx, guarded, actorEmail);
 
     // S8 BR6, BR12: the parameter row of every written FG item, and the group attach of the rows that name a group.
     if (type === "FG") await writeBatchForecast(tx, written, storedGroups, actorEmail);

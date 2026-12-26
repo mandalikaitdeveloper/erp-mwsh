@@ -34,7 +34,8 @@ const approver = { email: "a@example.com", name: "Approver", signature_url: null
 describe("sign-off enums", () => {
   test("scope and end reason values", () => {
     expect([...RECOMMENDATION_SIGN_OFF_SCOPE]).toEqual(["RM_GROUP", "PRODEV", "DISCONTINUE"]);
-    expect([...RECOMMENDATION_SIGN_OFF_END_REASON]).toEqual(["REVOKED", "REPLACED_STALE"]);
+    // Recommendation approval (data.md → Enums): REJECTED, REVISED, EMPTY_ENDED.
+    expect([...RECOMMENDATION_SIGN_OFF_END_REASON]).toEqual(["REVOKED", "REPLACED_STALE", "REJECTED", "REVISED", "EMPTY_ENDED"]);
     expect([...SIGN_OFF_STATUS]).toEqual(["VALID", "STALE", "UNSIGNED"]);
   });
   test("role and stage values (BR21)", () => {

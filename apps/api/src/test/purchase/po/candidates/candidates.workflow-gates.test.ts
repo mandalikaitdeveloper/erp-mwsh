@@ -11,12 +11,15 @@ import {
 import { ResponsePurchaseRmCandidateBulkApproveSchema } from "../../../../modules/application/purchase/po/candidates/candidates.schema.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { holdLock, waitForLockWaiters } from "../../../fixtures/race.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import {
-  PERIOD, cleanupSignOff, createItemRm, createWorkOrder, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf,
+  PERIOD, cleanupSignOff, createItemRm, createWorkOrder, markLegacyUnitsOf, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 
 // BR25, BR29, BR30, AB7: approve (single and bulk) needs a DIAJUKAN unit; a correction needs DIAJUKAN too.
+// Every unit here is a legacy unit (recommendation approval BR20, T10): `submitUnitsOf` and `releaseUnitsOf` write the
+// legacy row, and a DRAFT unit without a sign-off gets it from `markLegacyUnitsOf`.
 const EMAIL = "wosg.cand@wosg.test";
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
 const system: RequestUser = { id: "system", role: "staff", perms: [], email: EMAIL, is_system: true };
@@ -28,6 +31,8 @@ beforeAll(async () => {
   approveToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:candidate-approve"], is_system: false, email: EMAIL });
   correctionToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:candidate-correction"], is_system: false, email: EMAIL });
 });
+// T47 (N9): the old approve and correction answer 503 before the release, so these tests run in the released state.
+useApprovalRelease();
 beforeEach(cleanupSignOff);
 afterAll(cleanupSignOff);
 
@@ -40,6 +45,7 @@ describe("single approve (BR25, AC39, AB7)", () => {
   test("AC39: a DRAFT unit gives 422 RECOMMENDATION_NOT_SUBMITTED by route, and the WO stays DRAFT", async () => {
     const rm = await createItemRm("AP1", "FP_LOCAL");
     const wo = await createWorkOrder(rm.id, 10);
+    await markLegacyUnitsOf([wo.id]);
 
     const res = await post(`/${rm.id}/work-order/approve`, approveToken, approveBody(wo));
 
@@ -81,6 +87,7 @@ describe("single approve (BR25, AC39, AB7)", () => {
   test("BR30: a legacy WO is approvable in a DRAFT unit; a legacy WO whose quantity changes becomes DRAFT, non-legacy, and gated", async () => {
     const rm = await createItemRm("AP5", "FP_LOCAL");
     const wo = await createWorkOrder(rm.id, 10, { status: "APPROVED" });
+    await markLegacyUnitsOf([wo.id]);
     const released = (await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).released_at;
     await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { approved_by: EMAIL, approved_at: new Date(released.getTime() - 86_400_000) } });
 
@@ -120,6 +127,7 @@ describe("bulk approve (BR25, AC39)", () => {
     const rmB = await createItemRm("BK2", "FP_LOCAL");
     const woB = await createWorkOrder(rmB.id, 10, { period: { month: 8, year: 2037 } });
     await submitUnitsOf([woA.id]);
+    await markLegacyUnitsOf([woB.id]);
 
     const result = await approveWorkOrdersBulk("LOCAL", { rows: [
       { work_order_id: woA.id, expected_version: woA.version },
@@ -136,6 +144,7 @@ describe("bulk approve (BR25, AC39)", () => {
   test("AB7 by route: a DRAFT unit returns 200 with a failed row, and nothing is written", async () => {
     const rm = await createItemRm("BK3", "FP_LOCAL");
     const wo = await createWorkOrder(rm.id, 10);
+    await markLegacyUnitsOf([wo.id]);
 
     const res = await post("/work-order/approve-bulk", approveToken, { rows: [{ work_order_id: wo.id, expected_version: wo.version }] });
 
@@ -151,7 +160,8 @@ describe("corrections (BR29, A7, AC47)", () => {
 
   test("AB7 by route: a DRAFT unit gives 422 RECOMMENDATION_NOT_SUBMITTED on save and delete, and no row changes", async () => {
     const rm = await createItemRm("CR1", "FP_LOCAL");
-    await createWorkOrder(rm.id, 10);
+    const wo = await createWorkOrder(rm.id, 10);
+    await markLegacyUnitsOf([wo.id]);
 
     const res = await post(`/${rm.id}/correction`, correctionToken, body(12), "PUT");
     const del = await post(`/${rm.id}/correction`, correctionToken, { ...PERIOD, expected_version: 1 }, "DELETE");

@@ -109,8 +109,10 @@ export async function createPoLine(options: {
   currency: "IDR" | "USD";
   itemId: string;
   allocations: Array<{ workOrderId: number; qty: number; cancelledQty?: number }>;
+  /** The line quantity. Default: the sum of the allocations. A caller that adds the allocations later sets it (a line with no manual part). */
+  orderedQty?: number;
 }) {
-  const total = options.allocations.reduce((sum, allocation) => sum + allocation.qty, 0);
+  const total = options.orderedQty ?? options.allocations.reduce((sum, allocation) => sum + allocation.qty, 0);
   const item = await prisma.item.findUniqueOrThrow({ where: { id: options.itemId }, select: { unit_id: true, type: true } });
   const po = await prisma.purchaseOrder.create({
     data: {

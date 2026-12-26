@@ -2,7 +2,7 @@
 
 - Reviewed commit: 0111f3c5c3 (delta b93e041a96..0111f3c5c3, apps and packages: the r3 lows and the FD05 test-only CI fix)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Verdict: APPROVED (1 low)
 - Round: 4
 - Review checkout: detached scratch checkout at 0111f3c5c3; `git status --short` empty before and after

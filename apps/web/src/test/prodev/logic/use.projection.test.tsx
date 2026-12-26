@@ -35,6 +35,11 @@ import {
 } from "@/features/prodev/use.projection";
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 const ID = "0b9e4a52-1f0c-4a6e-8b7e-2f5d3c1a9e10";
 const ITEM_A = "11111111-1111-4111-8111-111111111111";
@@ -351,5 +356,106 @@ describe("useFormProdevWorkOrder idempotency key", () => {
         await waitFor(() => expect(result.current.idempotencyKey).not.toBe(key));
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [PRODEV_KEY], type: "all" });
         expectSeededCachesInvalidated(qc);
+    });
+});
+
+// The Prodev writers that change a Prodev unit (T19 extension, BR14b, BR22): the WO upsert and discard and the
+// corrections write its content and fingerprint (sign-off-content.shared.ts:100-117); a create, a delete, and a finish
+// add or remove the row of an open Projection on the Sheet (ui.md:328); an update and a delete can move member items to
+// Trash, which leave the unit content (README BR3). The run and the forecast adjust write `prodev_forecasts` only.
+describe("Prodev writers refresh the Recommendation reads (T19 extension)", () => {
+    type Action = ReturnType<typeof useActionProdevProjection>;
+    const projectionBody = {
+        group: { mode: "ADOPT" as const, group_id: "5c2f7a10-3d4e-4b6f-9a1c-7e8d9f0a1b2c", gender: "UNISEX" as const },
+        reference_group_id: "5a1c7d3e-9b2f-4e8a-a6d4-3c0f1b2e7a99",
+        launch_month: 2,
+        launch_year: 2027,
+        horizon: 3,
+        members: [],
+    };
+    const workOrderRows = [{ item_id: ITEM_KA, month: 3, year: 2027, quantity: 5, expected_work_order_id: null, expected_version: null }];
+
+    async function loadedReads() {
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+        return { wrapper, reads };
+    }
+
+    it("a Projection create fetches the unit, history, Sheet list, and totals again", async () => {
+        const { wrapper, reads } = await loadedReads();
+        service.create.mockResolvedValueOnce({ id: ID } as Awaited<ReturnType<typeof projectionService.create>>);
+        const { result } = renderHook(() => useFormProdevProjection(), { wrapper });
+
+        await act(async () => { await result.current.create.mutateAsync(projectionBody); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a Projection update fetches the Recommendation reads again", async () => {
+        const { wrapper, reads } = await loadedReads();
+        service.update.mockResolvedValueOnce({ id: ID } as Awaited<ReturnType<typeof projectionService.update>>);
+        const { result } = renderHook(() => useFormProdevProjection(), { wrapper });
+
+        await act(async () => { await result.current.update.mutateAsync({ id: ID, body: { ...projectionBody, version: 2 } }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a Prodev WO upsert fetches the Recommendation reads again", async () => {
+        const { wrapper, reads } = await loadedReads();
+        service.upsertWorkOrders.mockResolvedValueOnce({ results: [] });
+        const { result } = renderHook(() => useFormProdevWorkOrder(true), { wrapper });
+
+        await act(async () => { await result.current.mutateAsync({ id: ID, body: { rows: workOrderRows } }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it.each([
+        ["remove", (a: Action) => a.remove.mutateAsync(ID), () => service.remove.mockResolvedValueOnce({ message: "ok" })],
+        ["saveCorrections", (a: Action) => a.saveCorrections.mutateAsync({ id: ID, body: { rows: [{ item_id: ITEM_KA, quantity: 1, version: 0 }] } }),
+            () => service.saveCorrections.mockResolvedValueOnce({} as Awaited<ReturnType<typeof projectionService.saveCorrections>>)],
+        ["discardWorkOrders", (a: Action) => a.discardWorkOrders.mutateAsync({ id: ID, body: { rows: [{ work_order_id: 1, expected_version: 1 }] } }),
+            () => service.discardWorkOrders.mockResolvedValueOnce({} as Awaited<ReturnType<typeof projectionService.discardWorkOrders>>)],
+        ["finish", (a: Action) => a.finish.mutateAsync(ID), () => service.finish.mockResolvedValueOnce({} as Awaited<ReturnType<typeof projectionService.finish>>)],
+    ] as const)("a successful %s fetches the Recommendation reads again", async (_name, trigger, arrange) => {
+        const { wrapper, reads } = await loadedReads();
+        arrange();
+        const { result } = renderHook(() => useActionProdevProjection(), { wrapper });
+
+        await act(async () => { await trigger(result.current); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a failed Projection delete fetches no Recommendation read again", async () => {
+        const { wrapper, reads } = await loadedReads();
+        service.remove.mockRejectedValueOnce(new ApiClientError(409, "Proyeksi punya Work Order"));
+        const { result } = renderHook(() => useActionProdevProjection(), { wrapper });
+
+        await act(async () => { await result.current.remove.mutateAsync(ID).catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a forecast run and a forecast adjust fetch no Recommendation read again (they write prodev_forecasts only)", async () => {
+        const { wrapper, reads } = await loadedReads();
+        service.run.mockResolvedValueOnce({} as Awaited<ReturnType<typeof projectionService.run>>);
+        service.adjustForecast.mockResolvedValueOnce({} as Awaited<ReturnType<typeof projectionService.adjustForecast>>);
+        const { result } = renderHook(() => useActionProdevProjection(), { wrapper });
+
+        await act(async () => { await result.current.run.mutateAsync({ id: ID, body: { model_used: "AUTO" } }); });
+        await act(async () => {
+            await result.current.adjustForecast.mutateAsync({ id: ID, body: { item_id: ITEM_A, month: 2, year: 2027, final_forecast: 5, version: 1 } });
+        });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 });

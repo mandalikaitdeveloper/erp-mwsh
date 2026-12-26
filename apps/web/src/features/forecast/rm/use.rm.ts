@@ -25,6 +25,7 @@ import { forecastRmQueries, forecastRmKeys, getCurrentPeriod, normalizeForecastR
 import * as forecastRmService from "./rm.service";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
+import { invalidateRecommendationQueries, invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 
 const ROUTE_ID = "/(application)/forecast/rm";
 const ROUTE_PATH = "/forecast/rm";
@@ -167,6 +168,11 @@ export function useForecastRmTableState() {
         (work_order_review: QueryForecastRmDTO["work_order_review"] | null) => patch({ work_order_review: work_order_review ?? undefined, page: 1 }),
         [patch],
     );
+    // recommendation-approval AC3: the Priority of the row's WO; a change goes back to page 1.
+    const setPriority = useCallback(
+        (priority: QueryForecastRmDTO["priority"] | null) => patch({ priority: priority ?? undefined, page: 1 }),
+        [patch],
+    );
     const setPageSize = useCallback((take: number) => patch({ take, page: 1 }), [patch]);
     const setHorizon = useCallback((horizon: number) => patch({ horizon, page: 1 }), [patch]);
     const setPoMonths = useCallback((po_months: number) => patch({ po_months, page: 1 }), [patch]);
@@ -197,7 +203,7 @@ export function useForecastRmTableState() {
         externalSyncSearch.current = "";
         selfNavigationSearch.current = null;
         setSearchInput("");
-        patch({ visibility: "VISIBLE", status: undefined, work_order_review: undefined, search: undefined, category_slugs: undefined, page: 1 });
+        patch({ visibility: "VISIBLE", status: undefined, work_order_review: undefined, priority: undefined, search: undefined, category_slugs: undefined, page: 1 });
     }, [patch]);
 
     const queryParams = useMemo<z.infer<typeof QueryForecastRmSchema>>(
@@ -212,6 +218,7 @@ export function useForecastRmTableState() {
             start_year: search.start_year ?? undefined,
             status: search.status,
             work_order_review: search.work_order_review,
+            priority: search.priority,
             category_slugs: search.category_slugs,
             month: search.month,
             year: search.year,
@@ -232,6 +239,8 @@ export function useForecastRmTableState() {
         setStatus,
         workOrderReview: search.work_order_review,
         setWorkOrderReview,
+        priority: search.priority,
+        setPriority,
         categorySlugs,
         setCategorySlugs,
         toggleCategorySlug,
@@ -312,6 +321,7 @@ export function useActionFinalizeForecastRm() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecastRm();
+    const qc = useQueryClient();
     return useMutation<
         ResponseForecastRmCountDTO,
         ApiClientError,
@@ -322,6 +332,8 @@ export function useActionFinalizeForecastRm() {
         onSuccess: (data) => {
             setNotif({ title: "Finalize", message: data.count > 0 ? `${data.count} periode di-lock` : "Tidak ada periode RM yang dapat difinalize" });
             invalidate();
+            // A finalize adds the RM_PERIOD_FINALIZED blocker to the Recommendation unit (T19, BR24).
+            void invalidateRecommendationQueries(qc);
         },
         onError: (err) => setError({ message: err.message || "Gagal finalize periode" }),
     });
@@ -331,6 +343,7 @@ export function useActionUnfinalizeForecastRm() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecastRm();
+    const qc = useQueryClient();
     return useMutation<
         ResponseForecastRmCountDTO,
         ApiClientError,
@@ -341,6 +354,8 @@ export function useActionUnfinalizeForecastRm() {
         onSuccess: (data) => {
             setNotif({ title: "Unfinalize", message: data.count > 0 ? `${data.count} forecast RM dibuka kembali` : "Tidak ada forecast RM finalized pada periode ini" });
             invalidate();
+            // An unfinalize removes the RM_PERIOD_FINALIZED blocker from the Recommendation unit (T19, BR24).
+            void invalidateRecommendationQueries(qc);
         },
         onError: (err) => setError({ message: err.message || "Gagal unfinalize periode" }),
     });
@@ -482,9 +497,12 @@ export function useActionForecastRmWorkOrder() {
     // "perlu diorder" candidates on the purchase PO page — that card reads a
     // different query, so it must be invalidated too or it stays stale.
     const queryClient = useQueryClient();
+    // The save and the reset also change the content, fingerprint, and totals of the Recommendation unit (T19 extension,
+    // BR14b).
     const workOrderInvalidate = () => {
         invalidate();
         void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+        void invalidateRecommendationReads(queryClient);
     };
     const onError = (err: ApiClientError) => setError({ message: err.message || "Gagal memproses Workorder" });
 

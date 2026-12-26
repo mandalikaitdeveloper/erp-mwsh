@@ -85,9 +85,15 @@ export async function resetDatabase(): Promise<void> {
   await prisma.notification.deleteMany();
   // Ledger payments restrict their PO and their legacy term (L144).
   await prisma.purchaseOrderPayment.deleteMany();
+  // Recommendation approval: unit events and allocations restrict their APPROVER sign-off row,
+  // and an APPROVER row restricts its MAKER row (L144). Events, allocations, APPROVER rows, then MAKER rows.
+  await prisma.recommendationUnitEvent.deleteMany();
   // D9 repair audit rows: no FK (R30), so any order works; delete them next to the allocations (T6, L137).
   await prisma.pOAllocationCancelRepair.deleteMany();
   await prisma.pOWorkOrderAllocation.deleteMany();
+  await prisma.recommendationSignOff.deleteMany({ where: { role: "APPROVER" } });
+  await prisma.recommendationSignOff.deleteMany();
+  await prisma.recommendationActionRequest.deleteMany();
   await prisma.purchaseOrderItem.deleteMany();
   // The number registry rows go with their PO (ON DELETE CASCADE); the delete guard refuses a direct
   // delete while the PO exists (po-number-format N1).
@@ -137,6 +143,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.prodevForecast.deleteMany();
   await prisma.prodevSalesCopy.deleteMany();
   await prisma.prodevProjectionMember.deleteMany();
+  // A legacy unit restricts its Projection (L144).
+  await prisma.recommendationLegacyUnit.deleteMany();
   await prisma.prodevProjection.deleteMany();
   // Projections restrict their Forecast Group; members' params go to NULL (SET NULL).
   // A group left by another owner blocks the seed, which fills only its own groups.

@@ -9,7 +9,13 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import { PurchaseOrderCategory } from "@erp/shared/enums";
 import { ResponsePurchaseOrderDeletionAuditSchema, type ResponsePurchaseOrderDeletionAuditDTO, type QueryPurchaseOrderDeletionAuditDTO } from "@erp/shared/purchase/po/po-deletion-audit.schema";
 import { stalePurchaseOrder, derivePurchaseOrderCategory, assertPurchaseOrderPermission, purchaseOrderCategoriesForAction, supplierFromLockedPo, lockPurchaseOrder, lockAllocatedWorkOrders } from "../../internal/purchase-order.shared.js";
-import { assertDraftPaymentTermsMutable } from "../po.service.js";
+import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
+import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
+import { assertLockedWorkOrderUnits, lockUnitsOfWorkOrderIds } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { unitKeyOfShape } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
+import { assertCategoryPermissionBeforeLocks, assertDraftPaymentTermsMutable } from "../po.service.js";
+import { withoutControlText } from "@erp/shared/lib/control-text";
+import { recommendationUnitLabel } from "../recommendation-approval/recommendation-approval.label.shared.js";
 
 const auditMetadataSchema = z.object({
     category: z.enum(PurchaseOrderCategory).optional(),
@@ -112,13 +118,82 @@ const collectDeletedDraftSnapshot = async (
         approvals: serializeAuditRoot(approvals),
     };
 };
-export const deleteDraft = async (
+const DELETE_REASON_REQUIRED = "Catatan penghapusan wajib diisi untuk draft dari Rekomendasi RM";
+
+/** The unit of a Recommendation allocation: the unit of the APPROVER row that the allocation carries (BR22, A25). */
+type DeletedDraftUnitRow = Prisma.RecommendationSignOffGetPayload<{
+    select: { id: true; scope: true; planning_group: true; prodev_projection_id: true; month: true; year: true };
+}>;
+
+/** One unit of the deleted draft: the APPROVER row of its allocations and the name that the activity log shows. */
+export type DeletedDraftUnit = { signOff: DeletedDraftUnitRow; label: string };
+
+/**
+ * The result of the delete: the response, the units of the Recommendation lines for the controller (one log row per unit), and the
+ * reason as stored, without control characters (null when there is none). The log uses this reason, not the request one.
+ */
+export type DeleteDraftResult = { data: { deleted_slug: string; matched_version: number }; units: DeletedDraftUnit[]; reason: string | null };
+
+/** The unit name of the delete log: the shared label with the period as `MM/YYYY`. */
+const unitLabelOf = (row: DeletedDraftUnitRow, prodevNames: ReadonlyMap<string, string>): string => recommendationUnitLabel({
+    scope: row.scope,
+    group: row.planning_group,
+    projectionName: row.prodev_projection_id ? prodevNames.get(row.prodev_projection_id) ?? null : null,
+    month: row.month,
+    year: row.year,
+}, "NUMBER");
+
+/**
+ * The units of the Recommendation allocations of a draft, one per unit and in the order of the first APPROVER row (`seq`).
+ * The unit is the one that approved the allocation, the same unit that holds its `DRAFT_PO_CREATED` row. An ordinary draft
+ * has no such allocation, so it has no unit.
+ */
+const deletedDraftUnits = async (
+    tx: Prisma.TransactionClient,
+    allocations: ReadonlyArray<{ recommendation_sign_off_id: string | null }>,
+): Promise<DeletedDraftUnit[]> => {
+    const signOffIds = [...new Set(allocations.flatMap((allocation) => (allocation.recommendation_sign_off_id ? [allocation.recommendation_sign_off_id] : [])))];
+    if (signOffIds.length === 0) return [];
+    const rows = await tx.recommendationSignOff.findMany({
+        where: { id: { in: signOffIds } },
+        select: { id: true, scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true },
+        orderBy: { seq: "asc" },
+    });
+    const firstOfUnit = new Map<string, DeletedDraftUnitRow>();
+    for (const row of rows) {
+        const key = unitKeyOfShape(row);
+        if (!firstOfUnit.has(key)) firstOfUnit.set(key, row);
+    }
+    const prodevNames = new Map([...await loadProdevProjectionLabels(tx, rows.flatMap((row) => (row.prodev_projection_id ? [row.prodev_projection_id] : [])))]
+        .map(([id, label]) => [id, label.name]));
+    // The unit key order (scope, group, period) makes the order of the rows and the log lines stable.
+    return [...firstOfUnit.entries()].sort(([left], [right]) => left.localeCompare(right))
+        .map(([, signOff]) => ({ signOff, label: unitLabelOf(signOff, prodevNames) }));
+};
+
+/**
+ * Deletes a Draft PO. Lock order (recommendation-approval flow.md → Lock order, Draft PO delete; PV4, PD2, S2-F16):
+ * the SUPPLIER_CATEGORY shared domain lock first, then the WO ids of the allocations without a lock, the unit locks (SHARED), the
+ * supplier and PO rows, and the allocations again. A WO outside the locked units rolls back with 409. A draft that holds a
+ * Recommendation line needs a reason (BR17) and writes one `DRAFT_PO_DELETED` row per unit (BR22).
+ */
+export const deleteDraftWithUnits = async (
     slug: string,
     body: RequestPurchaseOrderDeleteDTO,
     actor: RequestUser,
     actorEmail: string,
-): Promise<{ deleted_slug: string; matched_version: number }> => {
-    await prisma.$transaction(async (tx) => {
+): Promise<DeleteDraftResult> => {
+    // BR17, AB6: the reason without its control characters, then checked. A reason of control characters only is no reason.
+    const reason = withoutControlText(body.reason ?? "").trim() || null;
+    const units = await prisma.$transaction(async (tx) => {
+        // First statement (BR18, PV4): the supplier category reads of the unit lock set stay stable, as in the draft create.
+        await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+        // S05: the category permission comes before the allocation read and any unit lock (A3-R1-F4); it is checked again after the PO lock.
+        await assertCategoryPermissionBeforeLocks(tx, slug, actor, "delete");
+        // The first read has no lock. The unit locks come before the PO row lock (the order of `createDraft`).
+        const firstWorkOrderIds = (await tx.pOWorkOrderAllocation.findMany({ where: { po_item: { po: { slug } } }, select: { work_order_id: true } }))
+            .map((row) => row.work_order_id);
+        const lockedUnits = await lockUnitsOfWorkOrderIds(tx, firstWorkOrderIds);
         // Route through the shared row-level lock helper like every other
         // lifecycle mutation (order/amend/cancel) instead of an unguarded
         // findUnique + delete, so a concurrent mutation on the same PO can't
@@ -131,9 +206,33 @@ export const deleteDraft = async (
         if (po.version !== body.expected_version) {
             stalePurchaseOrder();
         }
+        // The second read, under the unit locks. An allocation of a WO outside the locked units came in after the first read.
+        const allocations = await tx.pOWorkOrderAllocation.findMany({
+            where: { po_item: { po_id: po.id } },
+            select: { work_order_id: true, recommendation_sign_off_id: true },
+        });
+        const lockedWorkOrderIds = new Set((lockedUnits?.refs ?? []).flatMap((ref) => (ref.id === undefined ? [] : [ref.id])));
+        if (allocations.some((allocation) => !lockedWorkOrderIds.has(allocation.work_order_id))) stalePurchaseOrder();
+        const deletedUnits = await deletedDraftUnits(tx, allocations);
+        // BR17: a draft that holds a Recommendation line is deleted with a reason. Other drafts keep the optional reason.
+        if (deletedUnits.length > 0 && reason === null) {
+            throw new ValidationError(DELETE_REASON_REQUIRED, [{ path: ["reason"], message: DELETE_REASON_REQUIRED }], 400);
+        }
         // BR12: the delete releases reservations, so it holds the WO rows (PO → WO, D14).
-        await lockAllocatedWorkOrders(tx, po.id);
+        const lockedWorkOrders = await lockAllocatedWorkOrders(tx, po.id);
+        // A WO that moved to another unit after the unit read leaves the lock set stale (409 STALE_RM_WORK_ORDER, the client retries).
+        if (lockedUnits) await assertLockedWorkOrderUnits(tx, lockedUnits.refs, lockedUnits.units, lockedWorkOrders.map((row) => row.id));
         const snapshot = await collectDeletedDraftSnapshot(tx, po.id);
+        if (deletedUnits.length > 0) {
+            await tx.recommendationUnitEvent.createMany({
+                data: deletedUnits.map(({ signOff }) => ({
+                    scope: signOff.scope, planning_group: signOff.planning_group, prodev_projection_id: signOff.prodev_projection_id,
+                    month: signOff.month, year: signOff.year, event_type: "DRAFT_PO_DELETED" as const, actor_email: actorEmail,
+                    sign_off_id: signOff.id, po_slug: po.slug, po_number: po.po_number, supplier_name: snapshot.supplier_name.slice(0, 100),
+                    note: reason,
+                })),
+            });
+        }
         await tx.purchaseOrderDeletionAudit.create({
             data: {
                 purchase_order_id: po.id,
@@ -143,7 +242,7 @@ export const deleteDraft = async (
                 po_version: po.version,
                 actor_id: actor.id,
                 actor_email: actorEmail,
-                reason: body.reason ?? null,
+                reason,
                 snapshot,
             },
         });
@@ -157,9 +256,19 @@ export const deleteDraft = async (
         // The locked PO exists for the duration of this transaction; its
         // dependent rows are removed first, so P2025/P2003 are not reachable.
         await tx.purchaseOrder.delete({ where: { id: po.id } });
+        return deletedUnits;
     });
     return {
-        deleted_slug: slug,
-        matched_version: Number(body.expected_version),
+        data: { deleted_slug: slug, matched_version: Number(body.expected_version) },
+        units,
+        reason,
     };
 };
+
+/** The delete without its units: the response of the route. The controller calls `deleteDraftWithUnits` for the log rows. */
+export const deleteDraft = async (
+    slug: string,
+    body: RequestPurchaseOrderDeleteDTO,
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<DeleteDraftResult["data"]> => (await deleteDraftWithUnits(slug, body, actor, actorEmail)).data;

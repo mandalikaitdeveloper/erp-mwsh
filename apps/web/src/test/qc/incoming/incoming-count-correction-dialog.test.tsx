@@ -53,7 +53,7 @@ describe("Koreksi Hitung", () => {
     expect(field("Isi per Box")).toHaveProperty("value", "30");
     expect(field("Jumlah Box Fisik")).toHaveProperty("value", "300");
     expect(openedBoxCount()).toBe("19 box");
-    expect([field("Issue per Box"), field("Lebih per Box")]).toMatchObject([{ value: "2" }, { value: "1" }]);
+    expect(dialog().getAllByRole("textbox", { name: "Isi Aktual per Box" })).toMatchObject([{ value: "31" }, { value: "28" }]);
     expect(dialogText()).toContain("Good 8.999 PCS · Issue 1 PCS");
     expect(field(REASON)).toHaveProperty("value", "");
   });
@@ -61,7 +61,7 @@ describe("Koreksi Hitung", () => {
   it("starts empty for a count from before the release (BR43)", async () => {
     await openCorrection(stored());
     expect(field("Isi per Box")).toHaveProperty("value", "");
-    expect(field("Issue per Box")).toHaveProperty("value", "");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "");
   });
 
   it("needs the reason, then sends the new boxes with the source count (AC15)", async () => {

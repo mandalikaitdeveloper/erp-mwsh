@@ -27,6 +27,8 @@ export const RmPlanningColumnSchema = z.enum([
   "open_po_monthly", "total_po", "supplier_group", "source", "total_need_two_months",
   // rm-notes A1: the note of the read month ("Catatan").
   "note",
+  // recommendation-approval BR2: the WO Priority of the read month ("Priority"); the cell is empty for a row with no WO.
+  "work_order_priority",
 ]);
 export type RmPlanningColumnDTO = z.infer<typeof RmPlanningColumnSchema>;
 

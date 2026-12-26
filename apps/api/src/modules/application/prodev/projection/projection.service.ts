@@ -21,6 +21,9 @@ import {
 } from "../../../../lib/recipe-write.js";
 import { MAX_PRODEV_MEMBERS } from "@erp/shared/prodev/prodev.fields";
 import { createFgItems, type FgItemCreateRow } from "../../item/item-create.shared.js";
+import {
+    guardItemsTrashTransition, lockSetChanged, lockUnitsOfItemsWorkOrders,
+} from "../../forecast/internal/sign-off/recommendation-group-move.shared.js";
 import { abbreviationOf } from "../internal/prodev.code.utils.js";
 import { hasAdoptableMembers, loadSalesHistoryMonths } from "../internal/prodev.fg.shared.js";
 import {
@@ -637,6 +640,15 @@ const updateInTransaction = async (
     actorEmail: string,
 ): Promise<SaveResult> => {
     await takeDomainLock(tx, PRODUCTION_RECIPE_GRAPH);
+    // C3-R1-F1 (BR3, BR15, BR16, D14): a member that leaves goes to Trash, so it takes the Trash guard of the item: the EXCLUSIVE
+    // unit locks of every unit that holds a WO of it come before the Projection row and the item rows (lock 2). The set is read
+    // here without a lock and compared again after the item locks.
+    const keptFirst = new Set(data.members.filter(isAdoptedMember).map((member) => member.item_id));
+    const leavingFirst = (await tx.prodevProjectionMember.findMany({
+        where: { projection_id: id, fg_created: true, ...ITEM_MEMBER },
+        select: { item_id: true },
+    })).flatMap((member) => (member.item_id === null || keptFirst.has(member.item_id) ? [] : [member.item_id]));
+    const trashFence = await lockUnitsOfItemsWorkOrders(tx, leavingFirst, "FG", false);
     const projection = await lockOpenProjection(tx, id);
     if (projection.version !== data.version) throw staleProjection();
     await lockGroup(tx, projection.forecast_group_id);
@@ -669,6 +681,10 @@ const updateInTransaction = async (
             throw new BadRequestError(`Item ${memberLabel(locked, member.item_id)} adalah anggota grup yang dipakai dan tidak bisa dikeluarkan`);
         }
     }
+    // C3-R1-F1: the members that leave, read again under the item locks. A different set means units that were not locked.
+    const leaving = current.filter((member) => !keptIds.has(member.item_id)).map((member) => member.item_id);
+    if ([...leaving].sort().join("|") !== [...leavingFirst].sort().join("|")) throw lockSetChanged();
+    await guardItemsTrashTransition(tx, trashFence);
 
     const references = await resolveReferences(tx, data, locked);
     const newRows = data.members.filter(isNewMember).map((member) => {
@@ -775,6 +791,13 @@ export const destroy = async (
     actorEmail: string,
 ): Promise<ResponseProdevProjectionDeleteDTO & { trashedSkus: string[] }> =>
     prisma.$transaction(async (tx) => {
+        // C3-R1-F1: the items that Prodev created go to Trash, so the delete takes the Trash guard of the item: the unit locks
+        // come before the Projection row and the item rows. The set is read without a lock and compared again after them.
+        const createdFirst = (await tx.prodevProjectionMember.findMany({
+            where: { projection_id: id, fg_created: true, ...ITEM_MEMBER },
+            select: { item_id: true },
+        })).flatMap((member) => (member.item_id === null ? [] : [member.item_id]));
+        const trashFence = await lockUnitsOfItemsWorkOrders(tx, createdFirst, "FG", false);
         const locked = await lockOpenProjection(tx, id);
         await lockGroup(tx, locked.forecast_group_id);
         const members = await tx.prodevProjectionMember.findMany({
@@ -788,6 +811,8 @@ export const destroy = async (
         }
         const created = members.flatMap((member) =>
             member.fg_created && member.item_id !== null ? [{ id: member.item_id, sku: memberLabel(rows, member.item_id) }] : []);
+        if (created.map((item) => item.id).sort().join("|") !== [...createdFirst].sort().join("|")) throw lockSetChanged();
+        await guardItemsTrashTransition(tx, trashFence);
         if (!locked.group_adopted) {
             await tx.finishGoodForecastParam.updateMany({
                 where: { forecast_group_id: locked.forecast_group_id },

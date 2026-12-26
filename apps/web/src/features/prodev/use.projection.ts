@@ -8,6 +8,7 @@ import type { ApiClientError } from "@/lib/api";
 import * as projectionService from "./projection.service";
 import { PRODEV_KEY, projectionQueries } from "./projection.queries";
 import { PRODEV_OPTION_KEY } from "./option.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { parseProdevDetailSearch, type ProdevDetailSearch } from "./detail-search.schema";
 import {
     QueryProdevProjectionSchema,
@@ -174,7 +175,7 @@ function currentPeriod() {
 
 /**
  * The Recommendation tab state in the detail URL: page, take, search, and the Work Order period
- * (FD04). The period sets only a new Work Order, so it does not reset the page.
+ * (FD04). The period sets only a new Work Order, so it does not reset the page, unless a Priority filter reads it.
  */
 export function useProdevRecommendationState() {
     const navigate = useNavigate({ from: DETAIL_ROUTE_PATH });
@@ -193,10 +194,12 @@ export function useProdevRecommendationState() {
     );
     const { value: searchInput, setValue: setSearchInput } = useDebouncedUrlInput(search.search ?? "", commitSearch);
 
-    const { page = 1, take = 25, search: committedSearch, month, year } = search;
+    const { page = 1, take = 25, search: committedSearch, priority, month, year } = search;
+    // The filter reads the WO of the chosen period, so the request carries the whole period with it (api.md → Changed
+    // behavior, P2-R4-F2). The parser keeps `priority` only with a whole period.
     const queryParams = useMemo<QueryProdevRecommendationDTO>(
-        () => ({ page, take, search: committedSearch }),
-        [page, take, committedSearch],
+        () => ({ page, take, search: committedSearch, ...(priority !== undefined ? { priority, month, year } : {}) }),
+        [page, take, committedSearch, priority, month, year],
     );
     const period = useMemo(
         () => (month !== undefined && year !== undefined ? { month, year } : currentPeriod()),
@@ -208,7 +211,12 @@ export function useProdevRecommendationState() {
         setSearch: setSearchInput,
         queryParams,
         period,
-        setPeriod: (next: { month: number; year: number }) => patch(next),
+        priority,
+        // A new filter writes the shown period with it, because the API needs both; any change goes back to page 1.
+        setPriority: (next: ProdevDetailSearch["priority"]) =>
+            patch(next === undefined ? { priority: undefined, page: 1 } : { priority: next, month: period.month, year: period.year, page: 1 }),
+        // The period sets only a new Work Order, but with a Priority filter it changes the result set: back to page 1 (R1-R1-F9).
+        setPeriod: (next: { month: number; year: number }) => patch(priority !== undefined ? { ...next, page: 1 } : next),
         setPage: (next: number) => patch({ page: next }),
         setPageSize: (next: number) => patch({ take: next, page: 1 }),
     };
@@ -226,11 +234,24 @@ function useInvalidateProdev() {
     }, [qc]);
 }
 
+// A writer that changes a Prodev Recommendation unit also refreshes the Recommendation reads (T19 extension, BR14b,
+// BR22): the WO upsert and discard and the corrections change its content and fingerprint; a create, a delete, and a
+// finish add or remove the Sheet row of an open Projection; an update and a delete can move member items to Trash.
+// The run and the forecast adjust write the Projection forecast only, so they keep `useInvalidateProdev`.
+function useInvalidateProdevUnit() {
+    const qc = useQueryClient();
+    const invalidateProdev = useInvalidateProdev();
+    return useCallback(() => {
+        invalidateProdev();
+        void invalidateRecommendationQueries(qc);
+    }, [qc, invalidateProdev]);
+}
+
 /* ─── WRITE HOOKS ──────────────────────────────────────────────────────────── */
 
 export function useFormProdevProjection() {
     const setNotif = useSetAtom(notificationAtom);
-    const invalidate = useInvalidateProdev();
+    const invalidate = useInvalidateProdevUnit();
 
     const create = useMutation<ResponseProdevProjectionDTO, ApiClientError, RequestProdevProjectionDTO>({
         mutationKey: [PRODEV_KEY, "create"],
@@ -265,7 +286,7 @@ type UpsertBody = Omit<RequestProdevWorkOrderUpsertDTO, "idempotency_key">;
  */
 export function useFormProdevWorkOrder(open?: boolean) {
     const setNotif = useSetAtom(notificationAtom);
-    const invalidate = useInvalidateProdev();
+    const invalidate = useInvalidateProdevUnit();
     const [idempotencyKey, setIdempotencyKey] = useState<string>(() => crypto.randomUUID());
     const prevOpenRef = useRef<boolean | undefined>(open);
     const lastPayloadKeyRef = useRef<string | null>(null);
@@ -312,13 +333,14 @@ export function useActionProdevProjection() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateProdev();
+    const invalidateUnit = useInvalidateProdevUnit();
 
     const remove = useMutation<ResponseProdevProjectionDeleteDTO, ApiClientError, string>({
         mutationKey: [PRODEV_KEY, "delete"],
         mutationFn: (id) => projectionService.remove(id),
         onSuccess: () => {
             setNotif({ title: NOTIF_TITLE, message: "Proyeksi berhasil dihapus" });
-            invalidate();
+            invalidateUnit();
         },
         onError: (err) => setError({ message: err.message || "Gagal menghapus proyeksi" }),
     });
@@ -353,7 +375,7 @@ export function useActionProdevProjection() {
         mutationFn: ({ id, body }) => projectionService.saveCorrections(id, body),
         onSuccess: () => {
             setNotif({ title: NOTIF_TITLE, message: "Koreksi berhasil disimpan" });
-            invalidate();
+            invalidateUnit();
         },
     });
 
@@ -366,7 +388,7 @@ export function useActionProdevProjection() {
         mutationFn: ({ id, body }) => projectionService.discardWorkOrders(id, body),
         onSuccess: () => {
             setNotif({ title: NOTIF_TITLE, message: "Draft Work Order berhasil dibuang" });
-            invalidate();
+            invalidateUnit();
         },
     });
 
@@ -375,7 +397,7 @@ export function useActionProdevProjection() {
         mutationFn: (id) => projectionService.finish(id),
         onSuccess: () => {
             setNotif({ title: NOTIF_TITLE, message: "Proyeksi selesai" });
-            invalidate();
+            invalidateUnit();
         },
     });
 

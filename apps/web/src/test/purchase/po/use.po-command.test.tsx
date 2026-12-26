@@ -11,6 +11,12 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import {
+    expectRecommendationReadsFetchedAgainCandidatesStale,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+    RECOMMENDATION_READS_INVALIDATIONS,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 const amend = vi.fn();
 const approve = vi.fn();
@@ -74,7 +80,29 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
             [{ queryKey: candidatesKeys.all, type: "all", refetchType: "none" }],
             [{ queryKey: forecastRmKeys.all, type: "all", refetchType: "none" }],
             [{ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" }],
+            // S2-R1-F2: the Kandidat WO root keeps refetchType none; the helper adds the Recommendation reads only.
+            ...RECOMMENDATION_READS_INVALIDATIONS,
         ]);
+    });
+
+    test("fetches the Recommendation stage, blockers, and history again and marks the Kandidat WO totals stale after a confirmed command (T20)", async () => {
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+        mock.mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command); });
+        await expectRecommendationReadsFetchedAgainCandidatesStale(reads);
+        reads.stop();
+    });
+
+    test("fetches no Recommendation read again after a server rejection (T20)", async () => {
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+        mock.mockRejectedValueOnce(rejection(422, "VALIDATION_ERROR"));
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 
     test("a server rejection is confirmed and can be acknowledged", async () => {

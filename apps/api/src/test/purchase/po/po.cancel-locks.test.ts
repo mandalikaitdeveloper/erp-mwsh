@@ -11,7 +11,9 @@ import { cleanupCoverage } from "../../qc/incoming/incoming.coverage.fixture.js"
 import { poItemFixture } from "./po-item.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, type ItemQcPo } from "./po-item-qc.fixture.js";
 
-// D9 T12 (N3, AB7, AB9, BR11, BR13): the cancel and the amend of one PO race on the PO row lock. Each test holds the PO row with a
+// D9 T12 (N3, AB7, AB9, BR11, BR13): the cancel and the amend of one PO race on their first lock. Since Recommendation T32 the PO writers take
+// the Supplier row `FOR UPDATE` before the PO row (flow.md → Lock order, item 4), so the first lock that they wait on is the Supplier row of the PO.
+// Each test holds that Supplier row with a
 // blocker transaction, starts the real requests (`PATCH .../cancel` and `PATCH .../amend` through `app.request`), and proves the
 // order of the two waits from `pg_locks` and `pg_blocking_pids`, never from a sleep, before it releases the blocker. The loser
 // reads the state that the winner committed, so it answers by its own check order and writes nothing.
@@ -75,14 +77,17 @@ const amendRequest = async (line: SeededLine, expectedVersion: number, orderedQt
 
 type Blocker = { pid: number; xid: string; release: (work?: (tx: Prisma.TransactionClient) => Promise<void>) => Promise<void> };
 
-/** Holds the PO row `FOR UPDATE` in a test transaction until `release()`; `release(work)` runs `work` in that transaction before the commit. */
-async function holdPurchaseOrder(poId: string): Promise<Blocker> {
+/**
+ * Holds the Supplier row of the PO `FOR UPDATE` in a test transaction until `release()`; `release(work)` runs `work` in that transaction before the commit.
+ * The writers take the Supplier row first (lock order item 4), so they wait on this row and hold no PO row while they wait.
+ */
+async function holdPurchaseOrderSupplier(poId: string): Promise<Blocker> {
     let resolveRelease!: (work: (tx: Prisma.TransactionClient) => Promise<void>) => void;
     const released = new Promise<(tx: Prisma.TransactionClient) => Promise<void>>((resolve) => { resolveRelease = resolve; });
     let resolveTaken!: (held: { pid: number; xid: string }) => void;
     const taken = new Promise<{ pid: number; xid: string }>((resolve) => { resolveTaken = resolve; });
     const holder = prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM purchase_orders WHERE id = ${poId} FOR UPDATE`;
+        await tx.$queryRaw`SELECT s.id FROM suppliers s JOIN purchase_orders po ON po.supplier_id = s.id WHERE po.id = ${poId} FOR UPDATE OF s`;
         const [row] = await tx.$queryRaw<Array<{ pid: number; xid: string }>>`
             SELECT pg_backend_pid() AS pid, transactionid::text AS xid FROM pg_locks
             WHERE pid = pg_backend_pid() AND locktype = 'transactionid' AND mode = 'ExclusiveLock'`;
@@ -90,27 +95,27 @@ async function holdPurchaseOrder(poId: string): Promise<Blocker> {
         await (await released)(tx);
     }, { timeout: 60_000, maxWait: 10_000 });
     // A failed lock must fail the test instead of hanging on `taken`.
-    const held = await Promise.race([taken, holder.then(() => { throw new Error("the blocker transaction ended before it held the PO row"); })]);
+    const held = await Promise.race([taken, holder.then(() => { throw new Error("the blocker transaction ended before it held the Supplier row"); })]);
     return { ...held, release: async (work = async () => undefined) => { resolveRelease(work); await holder; } };
 }
 
 type Waiter = { pid: number; locktype: string; blocked_by: number[] };
 /**
- * The backends of this database that wait for a lock of the PO row now: the first waiter waits on the transaction id of the
+ * The backends of this database that wait for a lock of the Supplier row of the PO now: the first waiter waits on the transaction id of the
  * holder, every later one on the `tuple` lock of the row that the first waiter holds. A waiter on another lock does not count.
  */
-async function poRowWaiters(blocker: Blocker): Promise<Waiter[]> {
+async function supplierRowWaiters(blocker: Blocker): Promise<Waiter[]> {
     return prisma.$queryRaw<Waiter[]>`
         SELECT l.pid, l.locktype, pg_blocking_pids(l.pid) AS blocked_by
         FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
         WHERE NOT l.granted AND a.datname = current_database() AND l.pid <> ${blocker.pid}
-          AND ((l.locktype = 'tuple' AND l.relation = 'purchase_orders'::regclass)
+          AND ((l.locktype = 'tuple' AND l.relation = 'suppliers'::regclass)
             OR (l.locktype = 'transactionid' AND l.transactionid::text = ${blocker.xid}))`;
 }
 
 /**
  * The two-waiter proof (N3, P1-R3-F4): after `first` starts, one backend W1 waits and is blocked by the holder; after `second`
- * starts, a second backend W2 ≠ W1 waits on the PO row and is blocked by W1 or the holder. Only then the blocker is released.
+ * starts, a second backend W2 ≠ W1 waits on the Supplier row and is blocked by W1 or the holder. Only then the blocker is released.
  */
 async function raceOnPurchaseOrder<A, B>(
     line: SeededLine,
@@ -118,20 +123,20 @@ async function raceOnPurchaseOrder<A, B>(
     second: () => Promise<B>,
     releaseWork?: (tx: Prisma.TransactionClient) => Promise<void>,
 ): Promise<{ first: A; second: B }> {
-    const blocker = await holdPurchaseOrder(line.po.po_id);
+    const blocker = await holdPurchaseOrderSupplier(line.po.po_id);
     let firstResult: Promise<A> | undefined;
     let secondResult: Promise<B> | undefined;
     try {
         firstResult = first();
         let w1 = 0;
         await waitUntil(async () => {
-            const found = (await poRowWaiters(blocker)).find((waiter) => waiter.blocked_by.includes(blocker.pid));
+            const found = (await supplierRowWaiters(blocker)).find((waiter) => waiter.blocked_by.includes(blocker.pid));
             w1 = found?.pid ?? 0;
             return found !== undefined;
-        }, "the first writer waiting on the PO row");
+        }, "the first writer waiting on the Supplier row");
         secondResult = second();
-        await waitUntil(async () => (await poRowWaiters(blocker)).some((waiter) => waiter.pid !== w1 && (waiter.blocked_by.includes(w1) || waiter.blocked_by.includes(blocker.pid))),
-            "the second writer waiting on the PO row behind the first");
+        await waitUntil(async () => (await supplierRowWaiters(blocker)).some((waiter) => waiter.pid !== w1 && (waiter.blocked_by.includes(w1) || waiter.blocked_by.includes(blocker.pid))),
+            "the second writer waiting on the Supplier row behind the first");
     } finally {
         await blocker.release(releaseWork);
     }
@@ -194,13 +199,13 @@ describe("AB7: a cancel and an amend of one PO with the same expected_version (h
 });
 
 describe("AB9, BR13: an Incoming that commits while the close waits on the PO lock", () => {
-    test("R4: the close of 100 waits on the PO row; the blocker transaction inserts an active Incoming of 60 and commits; the close reads room 40 after the lock, answers 422, and writes nothing", async () => {
+    test("R4: the close of 100 waits on the Supplier row; the blocker transaction inserts an active Incoming of 60 and commits; the close reads room 40 after the lock, answers 422, and writes nothing", async () => {
         const line = await seedLine();
         const itemLine = await prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id: line.po.po_item_ids[0]! }, select: { item_id: true, item_type: true } });
         const before = await storedState(line);
         const tag = crypto.randomUUID().slice(0, 8);
         // The insert runs inside the blocker transaction: an insert from a third connection would wait on the FK check of `qc_incomings.po_id`.
-        // It leaves the PO version unchanged; the commit releases the PO row (N3, R4).
+        // It leaves the PO version unchanged; the commit releases the Supplier row (N3, R4).
         const insertIncoming = async (tx: Prisma.TransactionClient): Promise<void> => {
             const incoming = await tx.qCIncoming.create({ data: {
                 slug: `pclk-in-${tag}`, incoming_number: `QCI-PCLK-${tag}`.slice(0, 30), po_id: line.po.po_id, qc_warehouse_id: line.po.qc_warehouse_id, destination_warehouse_id: null,
@@ -213,11 +218,11 @@ describe("AB9, BR13: an Incoming that commits while the close waits on the PO lo
             } });
         };
 
-        const blocker = await holdPurchaseOrder(line.po.po_id);
+        const blocker = await holdPurchaseOrderSupplier(line.po.po_id);
         let close: Promise<Response> | undefined;
         try {
             close = closeRequest(line, 1, 100);
-            await waitUntil(async () => (await poRowWaiters(blocker)).some((waiter) => waiter.blocked_by.includes(blocker.pid)), "the close waiting on the PO row");
+            await waitUntil(async () => (await supplierRowWaiters(blocker)).some((waiter) => waiter.blocked_by.includes(blocker.pid)), "the close waiting on the Supplier row");
         } finally {
             await blocker.release(insertIncoming);
         }

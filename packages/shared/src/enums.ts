@@ -197,7 +197,7 @@ export const QCSamplingStandardEventType = ["CREATED", "UPDATED", "PUBLISHED", "
 // RM Work Order and RM planning. Each array matches the Prisma enum with the same name (enum parity).
 export const RMWorkOrderStatus = ["DRAFT", "APPROVED"] as const;
 export const RmPlanningGroup = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;
-export const RMWorkOrderChangeType = ["CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET", "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED"] as const;
+export const RMWorkOrderChangeType = ["CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET", "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED", "PRIORITY_UPDATED"] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
@@ -413,6 +413,11 @@ export const RM_WORK_ORDER_SOURCE = ["GENERAL", "PRODEV", "DISCONTINUE"] as cons
 
 // Prisma enums RecommendationSignOffScope and RecommendationSignOffEndReason (wo-signature).
 export const RECOMMENDATION_SIGN_OFF_SCOPE = ["RM_GROUP", "PRODEV", "DISCONTINUE"] as const;
-export const RECOMMENDATION_SIGN_OFF_END_REASON = ["REVOKED", "REPLACED_STALE"] as const;
+// recommendation-approval adds REJECTED, REVISED, and EMPTY_ENDED (data.md → Enums).
+export const RECOMMENDATION_SIGN_OFF_END_REASON = ["REVOKED", "REPLACED_STALE", "REJECTED", "REVISED", "EMPTY_ENDED"] as const;
 // Prisma enum RecommendationSignOffRole (wo-signature workflow change, BR21).
 export const RECOMMENDATION_SIGN_OFF_ROLE = ["MAKER", "APPROVER"] as const;
+// Prisma enum RMWorkOrderPriority (recommendation-approval BR2).
+export const RM_WORK_ORDER_PRIORITY = ["PRIORITY", "NON_PRIORITY"] as const;
+// Prisma enum RecommendationUnitEventType (recommendation-approval BR22, A25).
+export const RECOMMENDATION_UNIT_EVENT_TYPE = ["DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN"] as const;

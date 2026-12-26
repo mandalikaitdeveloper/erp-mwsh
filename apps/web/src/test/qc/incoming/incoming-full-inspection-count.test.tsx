@@ -67,7 +67,7 @@ beforeEach(() => {
 describe("the choice Hitung 100% of Cek Kuantitas", () => {
   it("AC2 staff save a count of 998 as Hitung 100%, between Cek ulang and Hold, and the dialog closes", async () => {
     await openStaff();
-    issue(1, "1", "2");
+    issue(1, "1", "23");
     expect(radios()).toEqual(["Cek ulang", FULL, "Hold", "Release"]);
     choose(FULL);
     expect([checked(FULL), checked("Hold")]).toEqual(["true", "false"]);
@@ -82,7 +82,7 @@ describe("the choice Hitung 100% of Cek Kuantitas", () => {
 
   it("a change from Hitung 100% to Hold sends a plain Hold", async () => {
     await openStaff();
-    issue(1, "1", "2");
+    issue(1, "1", "23");
     choose(FULL);
     choose("Hold");
     expect([checked(FULL), checked("Hold")]).toEqual(["false", "true"]);
@@ -94,7 +94,7 @@ describe("the choice Hitung 100% of Cek Kuantitas", () => {
 
   it("AC5 a lot of 3 boxes with a shortage has no Hitung 100%, because the count opened every box", async () => {
     await openStaff(countIncoming([countLot("a", 75, boxes(25, 3))]));
-    issue(1, "1", "2");
+    issue(1, "1", "23");
     expect(radios()).toEqual(["Cek ulang", "Hold", "Release"]);
   });
 
@@ -190,7 +190,7 @@ describe("the dialog Hasil Hitung 100%", () => {
   it("AC10 staff find 995 in 40 boxes: the shortage is 5, not 7, and the result ends the check", async () => {
     await openResult();
     click("Tambah Issue");
-    issue(2, "1", "3");
+    issue(2, "1", "22");
     expect(dialogText()).toContain("Good 995 PCS · Issue 5 PCS");
     click("Simpan");
     await waitFor(() => expect(sent()).toEqual({
@@ -309,7 +309,7 @@ describe("the dialog Hasil Hitung 100%", () => {
     const { show } = await openResult(KEPALA);
     click("Simpan");
     expect(await dialog().findByText("Status penyimpanan belum pasti")).toBeDefined();
-    expect(field("Issue per Box").closest("fieldset")?.disabled).toBe(true);
+    expect(field("Isi Aktual per Box").closest("fieldset")?.disabled).toBe(true);
     expect([button("Simpan"), button(WITHOUT)]).toEqual([null, null]);
     show(done());
     expect(screen.getByRole("dialog", { name: RESULT })).toBeDefined();
@@ -348,12 +348,12 @@ describe("Putuskan tanpa hasil of a count (BR10)", () => {
 
   it("asks before it drops the typed result (DS-M03)", async () => {
     await openResult(KEPALA);
-    issue(1, "1", "5");
+    issue(1, "1", "20");
     click(WITHOUT);
     const question = within(await screen.findByRole("dialog", { name: "Buang perubahan?" }));
     fireEvent.click(question.getByRole("button", { name: "Batal" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Buang perubahan?" })).toBeNull());
-    expect(field("Issue per Box")).toHaveProperty("value", "5");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "20");
     click(WITHOUT);
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Buang" }));
     expect(await screen.findByRole("dialog", { name: "Tindak Lanjut Hold" })).toBeDefined();
@@ -363,13 +363,13 @@ describe("Putuskan tanpa hasil of a count (BR10)", () => {
   it("drops the entries that a close kept, and Mulai dari awal goes back to the result", async () => {
     const restored = () => dialog().findByText("Isian terakhir dipulihkan.");
     const { open } = await openResult(KEPALA);
-    issue(1, "1", "5");
+    issue(1, "1", "20");
     await waitFor(() => expect(drafts.size).toBe(1));
     click("Batal");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     open();
     await restored();
-    expect(field("Issue per Box")).toHaveProperty("value", "5");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "20");
 
     click(WITHOUT);
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Buang perubahan?" })).getByRole("button", { name: "Buang" }));
@@ -385,7 +385,7 @@ describe("Putuskan tanpa hasil of a count (BR10)", () => {
     expect(field("Alasan release")).toHaveProperty("value", "Dipakai segera");
     click("Mulai dari awal");
     expect(screen.getByRole("dialog", { name: RESULT })).toBeDefined();
-    expect(field("Issue per Box")).toHaveProperty("value", "2");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "23");
   });
 
   it("a plain Hold keeps Cek lagi and shows no result form", async () => {
@@ -417,7 +417,7 @@ describe("Koreksi Hitung of a full count", () => {
     expect(dialogText()).toContain(ALL_BOXES);
     expect(radios()).toEqual([]);
     expect(button(WITHOUT)).toBeNull();
-    issue(1, "1", "4");
+    issue(1, "1", "21");
     expect(dialogText()).toContain("Good 996 PCS · Issue 4 PCS");
     type("Alasan Koreksi", "Salah baca");
     click("Simpan Koreksi");
@@ -437,7 +437,7 @@ describe("Koreksi Hitung of a full count", () => {
     it("998 corrected to 996 opens all 40 boxes, and offers no outcome that the server refuses", async () => {
       await correct(orderedHold(), wireCount("c-2", { reason: "Dipakai segera" }));
       expect(openedBoxCount()).toBe("40 box");
-      issue(1, "1", "4");
+      issue(1, "1", "21");
       expect(radios()).toEqual([]);
       type("Alasan Koreksi", "Salah baca");
       click("Simpan Koreksi");

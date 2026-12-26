@@ -14,17 +14,10 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoTrackingLink } from "./po-tracking-link";
+import { PoDeleteDraftDialog } from "./po-delete-draft-dialog";
 
 export interface PurchaseOrderDetailActionsProps {
     po: ResponsePurchaseOrderDTO;
@@ -50,8 +43,8 @@ export interface PurchaseOrderDetailActionsProps {
     onRequestCorrection: () => void;
     onAmend: () => void;
     onCancel: () => void;
-    onDeleteDraft: () => void;
-    isDeletePending: boolean;
+    /** The Hapus Draf dialog finished: the draft is gone (BR17). The screen leaves the detail. */
+    onDeleted: () => void;
     attemptKind?: "amend" | "approve" | "submit" | "cancel" | null;
 }
 
@@ -74,8 +67,7 @@ export function PurchaseOrderDetailActions({
     onRequestCorrection,
     onAmend,
     onCancel,
-    onDeleteDraft,
-    isDeletePending,
+    onDeleted,
     attemptKind = null,
 }: PurchaseOrderDetailActionsProps) {
     const [deleteOpen, setDeleteOpen] = useState(false);
@@ -191,22 +183,14 @@ export function PurchaseOrderDetailActions({
             )}
 
             {isDraft && canDelete && (
-                <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-                    <DialogContent className="sm:max-w-md">
-                        <DialogHeader>
-                            <DialogTitle>Hapus Draf</DialogTitle>
-                            <DialogDescription>Draf PO ini akan dihapus dan tidak dapat dikembalikan.</DialogDescription>
-                        </DialogHeader>
-                        <DialogFooter>
-                            <Button variant="outline" size="sm" disabled={isDeletePending} onClick={() => setDeleteOpen(false)}>
-                                Batal
-                            </Button>
-                            <Button variant="destructive" size="sm" className="font-bold" disabled={isDeletePending} onClick={() => { setDeleteOpen(false); onDeleteDraft(); }}>
-                                {isDeletePending ? "Memproses..." : "Ya, Hapus Draf"}
-                            </Button>
-                        </DialogFooter>
-                    </DialogContent>
-                </Dialog>
+                // Keyed by the PO: the attempt of one draft never carries over to the detail of another (FS12).
+                <PoDeleteDraftDialog
+                    key={po.slug}
+                    po={po}
+                    open={deleteOpen}
+                    onOpenChange={setDeleteOpen}
+                    onDeleted={() => { setDeleteOpen(false); onDeleted(); }}
+                />
             )}
         </div>
     );

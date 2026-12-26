@@ -93,13 +93,78 @@ describe("purchase PO route guards", () => {
         }
     });
 
-    it("index route with a readable category does not redirect", () => {
+    it("index route with a readable category does not redirect on a document tab", () => {
+        // A URL without a tab opens Kebutuhan WO, which a read key alone cannot open (T62, AC28b UI); the Draf tab stays open.
         expect(() =>
             PurchaseOrderListRoute.options.beforeLoad?.({
                 ...routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })),
-                search: { category: "LOCAL" },
+                search: { category: "LOCAL", status: "DRAFT" },
             } as never),
         ).not.toThrow();
+    });
+
+    describe("tab Kebutuhan WO guard (T62, BR21, P4-R4-F9)", () => {
+        const beforeLoad = (permissions: string[], search: Record<string, unknown>, isSystem = false) =>
+            PurchaseOrderListRoute.options.beforeLoad?.({
+                ...routeContext(makeUser({ permissions, ...(isSystem ? { is_system: true } : {}) } as Partial<AuthUser>)),
+                search,
+            } as never);
+        const redirectOptions = (invoke: () => unknown): { to: string; search: Record<string, unknown> } => {
+            try {
+                invoke();
+            } catch (error) {
+                expect(isRedirect(error)).toBe(true);
+                return (error as { options: { to: string; search: Record<string, unknown> } }).options;
+            }
+            return expect.fail("Expected a redirect");
+        };
+
+        it.each([PERMISSIONS.forecastRm.submit, PERMISSIONS.forecastRm.approve])(
+            "AC28b UI: a token with only %s and no purchase key opens /purchase/po without a tab on the first category of the picker",
+            (key) => {
+                const options = redirectOptions(() => beforeLoad([key], { wo_month: 1, wo_year: 2027 }));
+                expect(options).toMatchObject({ to: "/purchase/po", search: { category: "FRAGRANCE", wo_month: 1, wo_year: 2027 } });
+                expect(options.search).not.toHaveProperty("status");
+            },
+        );
+
+        it("a forecast-only token opens the tab on every category of the picker, without a purchase read key", () => {
+            for (const category of ["FRAGRANCE", "IMPORT", "LOCAL"]) {
+                expect(() => beforeLoad([PERMISSIONS.forecastRm.approve], { category })).not.toThrow();
+            }
+        });
+
+        it("each other PO tab keeps its guard and refuses a forecast-only token with the 403 answer", () => {
+            for (const search of [{ status: "DRAFT" }, { status: "PENDING_APPROVAL" }, { scope: "open" }, { status: "RECEIVED" }, { scope: "all" }]) {
+                expectPermissionDenied(() => beforeLoad([PERMISSIONS.forecastRm.submit], { category: "LOCAL", ...search }));
+            }
+        });
+
+        it("AC28b UI: a token with only purchase:po:local:read cannot open the tab; it lands on the Draf tab", () => {
+            const options = redirectOptions(() => beforeLoad([PERMISSIONS.purchase.localRead], { category: "LOCAL" }));
+            expect(options).toMatchObject({ to: "/purchase/po", search: { category: "LOCAL", status: "DRAFT" } });
+        });
+
+        it("a token with a read key and no read key of the URL category stays refused with 403 on the tab", () => {
+            expectPermissionDenied(() => beforeLoad([PERMISSIONS.purchase.localRead], { category: "IMPORT" }));
+        });
+
+        it("AC56: a legacy-key holder opens the tab only on a category with a candidate key and a read key", () => {
+            const keys = [PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.importRead];
+            expect(() => beforeLoad(keys, { category: "LOCAL" })).not.toThrow();
+            expectPermissionDenied(() => beforeLoad(keys, { category: "IMPORT" }));
+            expect(redirectOptions(() => beforeLoad(keys, {}))).toMatchObject({ search: { category: "LOCAL" } });
+            expect(redirectOptions(() => beforeLoad(keys, {})).search).not.toHaveProperty("status");
+        });
+
+        it("AC56: a candidate key without the read key of its category gives no category on the tab", () => {
+            const keys = [PERMISSIONS.purchase.localCandidateApprove];
+            expectPermissionDenied(() => beforeLoad(keys, {}));
+        });
+
+        it("a super admin opens the tab on every category", () => {
+            expect(() => beforeLoad([], { category: "IMPORT" }, true)).not.toThrow();
+        });
     });
 
     it("index route validates the WO period keys, keeps legacy filters, and drops the removed WO Siap Dibeli keys", () => {

@@ -41,15 +41,17 @@ type IncomingDecisionDialogProps = DecisionRecovery & {
   initialLot?: string | undefined;
   /** The last lot was released: "Keputusan Akhir" follows. */
   onFinal: (lotSlug?: string) => void;
+  /** Closes this dialog and opens "Ubah Terima Fisik"; undefined without its keys (final-decision BR46). */
+  onEditBatch?: (() => void) | undefined;
   incoming: ResponseQCIncomingDTO;
 };
 
 /** "Cek Kualitas": one lot per view (ui.md → D1, D2, D12). It stays mounted, so a sent save without a shown answer can show its entries again. */
-export function IncomingDecisionDialog({ open, onOpenChange, onFinal, incoming, initialLot, ...recovery }: IncomingDecisionDialogProps) {
+export function IncomingDecisionDialog({ open, onOpenChange, onFinal, onEditBatch, incoming, initialLot, ...recovery }: IncomingDecisionDialogProps) {
   const [draft, setDraft] = useState<DecisionDraft | null>(null);
   if (!open) return null;
   return <OpenDecisionDialog incoming={incoming} initialLot={initialLot} recovery={recovery} draft={recovery.command.attempt ? draft : null} onDraft={setDraft}
-    onClose={() => onOpenChange(false)} onFinal={onFinal} />;
+    onClose={() => onOpenChange(false)} onFinal={onFinal} onEditBatch={onEditBatch} />;
 }
 
 type OpenDecisionDialogProps = {
@@ -60,9 +62,10 @@ type OpenDecisionDialogProps = {
   initialLot: string | undefined;
   onClose: () => void;
   onFinal: (lotSlug?: string) => void;
+  onEditBatch: (() => void) | undefined;
 };
 
-function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, onClose, onFinal }: OpenDecisionDialogProps) {
+function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, onClose, onFinal, onEditBatch }: OpenDecisionDialogProps) {
   const { has } = usePermissions();
   // The combobox lists versions through qc:sampling-standard:read (sampling-standard-simplify ui.md → Elements).
   const canChoose = has(PERMISSIONS.qc.incomingSamplingChoose) && has(PERMISSIONS.qc.samplingStandardRead);
@@ -152,7 +155,8 @@ function OpenDecisionDialog({ incoming, recovery, draft, onDraft, initialLot, on
                 notice={decision.batchMissing && !closedHold && !uncertain && (
                   // The read of a refusal in the refresh cycle: the entries stay through a failed read (L472), and the
                   // plan status above shows that failure with "Coba Lagi" (BR2-F2).
-                  <SupplierBatchAlert alertRef={decision.batchAlert} lotCode={row.lot.lot_code} onReload={decision.reloadBatch} />
+                  <SupplierBatchAlert alertRef={decision.batchAlert} lotCode={row.lot.lot_code} onReload={decision.reloadBatch}
+                    onEditBatch={onEditBatch && (() => guard.requestLot(onEditBatch))} />
                 )} />}
               {onHold && canRecheck(row) && <HoldRecheckCard checkNumber={context.check_number} example="Pakai bila supplier sudah mengganti atau memperbaiki barang."
                 disabled={waiting || busy || uncertain} onStart={decision.startRecheck} />}

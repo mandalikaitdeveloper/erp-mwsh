@@ -1,4 +1,4 @@
-# L667 — Limit the GitHub calls of a CI script to the items that can change the result
+# L668 — Limit the GitHub calls of a CI script to the items that can change the result
 
 Date: 2026-12-26 · Area: tooling · Source: verify · Status: active
 Keywords: check-positions, GitHub API, compare, pagination, timeout, rate limit, commits, positions, PR 1108, concurrency, parity

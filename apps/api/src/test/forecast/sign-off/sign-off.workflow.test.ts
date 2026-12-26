@@ -12,7 +12,12 @@ import { addToDraft } from "../../../modules/application/purchase/po/candidates/
 import type { RequestUser } from "../../../types/index.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
+import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
+
+// L1-R2-F1 (N9): a new "Tambah ke PO" request answers 503 before the release, so these tests run in the released state.
+useApprovalRelease();
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 // One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
@@ -23,7 +28,12 @@ const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
 const KEY = { fragrance: "purchase:po:fragrance:candidate-approve", local: "purchase:po:local:candidate-approve", import: "purchase:po:import:candidate-approve" };
 
-beforeEach(cleanupSignOff);
+// The old sign-off functions work only for an unfinished legacy unit (recommendation approval BR20, BR27): FFO and
+// FP_LOCAL are legacy units, and no test allocates a WO in full.
+beforeEach(async () => {
+  await cleanupSignOff();
+  await markLegacyUnits([FFO, LOCAL]);
+});
 afterAll(cleanupSignOff);
 
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
@@ -45,6 +55,11 @@ async function seedUnit(approver: Awaited<ReturnType<typeof createSigner>>, appr
 }
 
 describe("stage (BR21, A8)", () => {
+  // The old stages DRAFT, DIAJUKAN, DIRILIS answer a legacy unit only (recommendation approval BR20, T10).
+  beforeEach(async () => {
+    await markLegacyUnits([FFO]);
+  });
+
   test("DRAFT without a maker row, DIAJUKAN after the maker sign, DIRILIS after the approver sign", async () => {
     const maker = await createSigner("MakerA", { signature: true });
     const approver = await createSigner("ApproverC", { signature: true });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ITEM_TYPE, RMWorkOrderStatus } from "../../enums.js";
+import { ITEM_TYPE, RM_WORK_ORDER_PRIORITY, RMWorkOrderStatus } from "../../enums.js";
 import { zQueryNumber, withListWindow } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { createReportRequestSchema } from "../../report/report.schema.js";
@@ -125,6 +125,8 @@ export const QueryDiscontinueMaterialSchema = withListWindow(z.object({
   search,
   sortBy: z.enum(DISCONTINUE_MATERIAL_SORT_KEYS).optional(),
   order,
+  // recommendation-approval (BR2, AC3): the rows whose WO of the period has this Priority; applied before the page.
+  priority: z.enum(RM_WORK_ORDER_PRIORITY).optional(),
 }));
 export type QueryDiscontinueMaterialDTO = z.infer<typeof QueryDiscontinueMaterialSchema>;
 
@@ -149,6 +151,10 @@ export const ResponseDiscontinueMaterialSchema = z.object({
   }).nullable(),
   // Additive (rm-notes BR1): the item note for the view's month; null = none (S9b BR12).
   note: ResponseRmNoteSchema.nullable().optional(),
+  // Additive (recommendation-approval BR2, BR16, R22): the Priority of the row's WO (null = no WO), and true when any
+  // allocation row of the WO exists, also a fully cancelled one.
+  work_order_priority: z.enum(RM_WORK_ORDER_PRIORITY).nullable().optional(),
+  has_allocation: z.boolean().optional(),
 });
 export type ResponseDiscontinueMaterialDTO = z.infer<typeof ResponseDiscontinueMaterialSchema>;
 
@@ -191,6 +197,8 @@ export const DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS = [
   "recommendation",
   "work_order_status",
   "work_order_quantity",
+  // recommendation-approval (BR2): the WO Priority ("Priority").
+  "work_order_priority",
   // rm-notes A1: the note of the item and the view's month ("Catatan").
   "note",
 ] as const;
@@ -202,6 +210,8 @@ export const QueryDiscontinueMaterialReportSchema = z.object({
   search,
   sortBy: z.enum(DISCONTINUE_MATERIAL_SORT_KEYS).optional(),
   order: z.enum(["asc", "desc"]).optional(),
+  // recommendation-approval (BR2, AC3; DESIGN.md DS-B02): the report holds every row that passes the screen filter.
+  priority: z.enum(RM_WORK_ORDER_PRIORITY).optional(),
 }).strict();
 export type QueryDiscontinueMaterialReportDTO = z.infer<typeof QueryDiscontinueMaterialReportSchema>;
 

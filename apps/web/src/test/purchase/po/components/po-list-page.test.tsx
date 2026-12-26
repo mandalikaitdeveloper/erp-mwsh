@@ -91,7 +91,8 @@ beforeEach(() => {
     lineRows = [];
     heldPermissions.clear();
     for (const permission of [
-        "purchase:po:local:read", "purchase:po:local:write", "supplier:read", PERMISSIONS.master.chargeCategoryRead,
+        // The candidate key opens the tab Kebutuhan WO: a read key alone no longer does (T62, BR21).
+        "purchase:po:local:read", "purchase:po:local:write", PERMISSIONS.purchase.localCandidateApprove, "supplier:read", PERMISSIONS.master.chargeCategoryRead,
     ]) heldPermissions.add(permission);
     Element.prototype.scrollIntoView = vi.fn();
 });
@@ -176,14 +177,14 @@ describe("Kebutuhan dari WO: one card for the active category (bugfix 2026-12-02
     const cardCategories = () => candidatesCardMock.mock.calls.map(([props]) => (props as { category: string }).category);
 
     test("without a category in the URL, the first readable category shows, never all of them", () => {
-        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        for (const key of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(key);
         renderList({ wo_month: 11, wo_year: 2026 });
         expect([...new Set(cardCategories())]).toEqual(["IMPORT"]);
         expect(candidatesCardMock.mock.calls.at(-1)?.[0]).toMatchObject({ categoryLabel: "Impor" });
     });
 
     test("a chosen category shows only its card", () => {
-        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        for (const key of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(key);
         renderList({ category: "LOCAL" });
         expect([...new Set(cardCategories())]).toEqual(["LOCAL"]);
     });
@@ -214,7 +215,7 @@ describe("one category at a time (AC30, bugfix 2026-12-02)", () => {
         expect(screen.queryByRole("radiogroup", { name: "Kategori PO" })).toBeNull();
         expect(screen.getByText("Lokal")).toBeDefined();
         cleanup();
-        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        for (const key of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(key);
         renderList({});
         expect(screen.queryByRole("radio", { name: "Semua kategori" })).toBeNull();
         expect(screen.getByRole("radio", { name: "Impor", checked: true })).toBeDefined();
@@ -223,19 +224,19 @@ describe("one category at a time (AC30, bugfix 2026-12-02)", () => {
     });
 
     test("the chosen category scopes the draft feed", () => {
-        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        for (const key of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(key);
         renderList({ category: "LOCAL", status: "DRAFT" });
         expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ status: "DRAFT", category: "LOCAL" });
     });
 
     test("every document tab sends the category, also without one in the URL", () => {
-        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        for (const key of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(key);
         renderList({ scope: "open" });
         expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ scope: "open", category: "IMPORT" });
     });
 
     test("category tabs show only readable categories", () => {
-        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        for (const key of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(key);
         renderList({ category: "LOCAL" });
         expect(screen.getByRole("radio", { name: "Lokal" })).toBeDefined();
         expect(screen.getByRole("radio", { name: "Impor" })).toBeDefined();
@@ -245,7 +246,7 @@ describe("one category at a time (AC30, bugfix 2026-12-02)", () => {
 
 describe("category and tab patches carry only their own keys (D)", () => {
     test("changing the category patches only the category", () => {
-        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        for (const key of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(key);
         renderList({ category: "IMPORT", scope: "open", search: "bahan" });
         expect(screen.getByRole("tab", { name: "Terbuka" }).getAttribute("aria-selected")).toBe("true");
         fireEvent.click(screen.getByRole("radio", { name: "Lokal" }));
@@ -442,7 +443,7 @@ describe("opening the wizard (AC1, AC19)", () => {
     });
 
     test("with several draft categories, Buat PO Manual uses the active category without a question", async () => {
-        for (const permission of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite]) heldPermissions.add(permission);
+        for (const permission of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(permission);
         renderList({});
         openMenu("Buat PO");
         fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
@@ -451,7 +452,7 @@ describe("opening the wizard (AC1, AC19)", () => {
     });
 
     test("an active category the user may only read asks the category, and the pick opens the wizard", async () => {
-        heldPermissions.add(PERMISSIONS.purchase.importRead);
+        for (const key of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(key);
         renderList({ category: "IMPORT" });
         openMenu("Buat PO");
         fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
@@ -463,7 +464,8 @@ describe("opening the wizard (AC1, AC19)", () => {
 
     test("a filter on a category the user may only read does not pick another one silently", async () => {
         for (const permission of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceWrite]) heldPermissions.add(permission);
-        renderList({ category: "IMPORT" });
+        // The Draf tab: the picker of Kebutuhan WO needs a candidate key, so a read-only import filter lives on a document tab.
+        renderList({ category: "IMPORT", status: "DRAFT" });
         openMenu("Buat PO");
         fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
         expect(await screen.findByRole("dialog", { name: "Pilih kategori PO" })).toBeDefined();
@@ -480,10 +482,135 @@ describe("opening the wizard (AC1, AC19)", () => {
     });
 
     test("Buat PO Manual uses the selected category when the user can draft in it", async () => {
-        for (const permission of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite]) heldPermissions.add(permission);
+        for (const permission of [PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.importCandidateApprove]) heldPermissions.add(permission);
         renderList({ category: "IMPORT" });
         openMenu("Buat PO");
         fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO Manual" }));
         await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/new", search: { category: "IMPORT" } }));
+    });
+});
+
+describe("tab Kebutuhan WO: category picker and tab limits (T62, BR21, AC56, R25)", () => {
+    const woCard = () => candidatesCardMock.mock.calls.at(-1)?.[0] as { category: string; period: { month: number; year: number } } | undefined;
+    const tabNames = () => within(screen.getByRole("tablist", { name: "Status pesanan pembelian" })).getAllByRole("tab").map((tab) => tab.textContent);
+    const hold = (...keys: string[]) => {
+        heldPermissions.clear();
+        for (const key of keys) heldPermissions.add(key);
+    };
+
+    test("AC56: a candidate key and the read key of local, plus the read key of import: the picker holds local only", () => {
+        hold(PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.importRead);
+        renderList({ category: "IMPORT" });
+        expect(woCard()?.category).toBe("LOCAL");
+        expect(screen.queryByRole("radio", { name: "Impor" })).toBeNull();
+        expect(screen.queryByRole("radiogroup", { name: "Kategori PO" })).toBeNull();
+    });
+
+    test("AC56: a candidate key without the read key of its category gives no category and no tab", () => {
+        hold(PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.importRead);
+        renderList({ category: "LOCAL" });
+        expect(candidatesCardMock).not.toHaveBeenCalled();
+        expect(tabNames()).not.toContain("Kebutuhan WO");
+    });
+
+    test("AC56: the correction key counts as a candidate key, and fragrance with both keys shows", () => {
+        hold(PERMISSIONS.purchase.fragranceCandidateCorrection, PERMISSIONS.purchase.fragranceRead);
+        renderList({});
+        expect(woCard()?.category).toBe("FRAGRANCE");
+    });
+
+    test("AC56: a holder of forecast:rm:submit sees all three categories for the totals, with no purchase key", () => {
+        hold(PERMISSIONS.forecastRm.submit);
+        renderList({ category: "IMPORT", wo_month: 1, wo_year: 2027 });
+        for (const label of ["Fragrance", "Impor", "Lokal"]) expect(screen.getByRole("radio", { name: label })).toBeDefined();
+        expect(screen.getByRole("radio", { name: "Impor", checked: true })).toBeDefined();
+        expect(woCard()).toMatchObject({ category: "IMPORT", period: { month: 1, year: 2027 } });
+        fireEvent.click(screen.getByRole("radio", { name: "Lokal" }));
+        expect(patchSearchMock).toHaveBeenCalledWith({ category: "LOCAL" });
+    });
+
+    test("a forecast:rm:approve holder without a category opens the first category of the picker", () => {
+        hold(PERMISSIONS.forecastRm.approve);
+        renderList({});
+        expect(woCard()?.category).toBe("FRAGRANCE");
+    });
+
+    test("a forecast-only token sees only the tab Kebutuhan WO, no Buat PO menu, and no other PO tab", () => {
+        hold(PERMISSIONS.forecastRm.submit);
+        renderList({});
+        expect(tabNames()).toEqual(["Kebutuhan WO"]);
+        expect(screen.queryByRole("button", { name: "Buat PO" })).toBeNull();
+        expect(feedMock).not.toHaveBeenCalled();
+    });
+
+    test("AC28b UI: a token with only a read key has no tab Kebutuhan WO and no 'Buat PO dari WO' item", () => {
+        hold(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.master.chargeCategoryRead, "supplier:read");
+        renderList({ status: "DRAFT" });
+        expect(tabNames()).toEqual(["Draf", "Menunggu Persetujuan", "Terbuka", "Selesai", "Dibatalkan", "Semua"]);
+        openMenu("Buat PO");
+        expect(screen.queryByRole("menuitem", { name: "Buat PO dari WO" })).toBeNull();
+        expect(screen.getByRole("menuitem", { name: "Buat PO Manual" })).toBeDefined();
+        expect(candidatesCardMock).not.toHaveBeenCalled();
+    });
+
+    test("AC28d UI: the picker still opens LOCAL for a candidate-key holder; the server answer decides the rest", () => {
+        hold(PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localRead);
+        renderList({});
+        expect(woCard()?.category).toBe("LOCAL");
+    });
+});
+
+describe("a tab switch keeps the category only when the target tab allows it (P1-R1-F2, FD04)", () => {
+    // The patch goes through the page's own navigate, so the test applies the search updater to the URL the page had.
+    const renderOnRoute = (search: Record<string, unknown>) => {
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(<QueryClientProvider client={qc}><PurchaseOrderListPage search={parsePurchaseOrderListSearch(search)} /></QueryClientProvider>);
+        return (): Record<string, unknown> => {
+            const call = navigateMock.mock.calls.at(-1)?.[0] as { search: (current: Record<string, unknown>) => Record<string, unknown> };
+            return call.search(search);
+        };
+    };
+    const hold = (...keys: string[]) => {
+        heldPermissions.clear();
+        for (const key of keys) heldPermissions.add(key);
+    };
+
+    test("Draf IMPORT to Kebutuhan WO drops the category when IMPORT has no candidate key, so the guard picks LOCAL", () => {
+        hold(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.importRead);
+        const landed = renderOnRoute({ status: "DRAFT", category: "IMPORT" });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Kebutuhan WO" }));
+        expect(landed().category).toBeUndefined();
+        expect(landed().status).toBeUndefined();
+    });
+
+    test("Kebutuhan WO IMPORT to Draf drops the category when the token reads no IMPORT PO (Forecast key, LOCAL read)", () => {
+        hold(PERMISSIONS.forecastRm.submit, PERMISSIONS.purchase.localRead);
+        const landed = renderOnRoute({ category: "IMPORT" });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Draf" }));
+        expect(landed().category).toBeUndefined();
+        expect(landed().status).toBe("DRAFT");
+    });
+
+    test("a category that both tabs allow stays", () => {
+        hold(PERMISSIONS.forecastRm.submit, PERMISSIONS.purchase.localRead);
+        const landed = renderOnRoute({ category: "LOCAL" });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Draf" }));
+        expect(landed().category).toBe("LOCAL");
+    });
+
+    test("the shortcut 'Buat PO dari WO' drops a category that the WO tab refuses", () => {
+        hold(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.importRead,
+            PERMISSIONS.purchase.importWrite, PERMISSIONS.supplier.read, PERMISSIONS.master.chargeCategoryRead);
+        const landed = renderOnRoute({ status: "DRAFT", category: "IMPORT" });
+        openMenu("Buat PO");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Buat PO dari WO" }));
+        expect(landed().category).toBeUndefined();
+    });
+
+    test("a URL without a category stays without one", () => {
+        hold(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localCandidateApprove);
+        const landed = renderOnRoute({ status: "DRAFT" });
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Kebutuhan WO" }));
+        expect(landed().category).toBeUndefined();
     });
 });

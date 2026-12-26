@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { cleanupUnitFixtures, releaseUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { poItemFixture } from "../po-item.fixture.js";
 
 // S4-1 (BR4): the candidate rows name the item by id; the removed unscoped paths stay 404.
@@ -22,10 +23,13 @@ const cleanup = async (): Promise<void> => {
 };
 
 beforeAll(async () => {
-  readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: ACTOR });
+  // T48 (AC28b): the category read key alone cannot list candidates; a legacy Purchase reader also holds the candidate key.
+  readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read", "purchase:po:local:candidate-approve"], is_system: false, email: ACTOR });
   noPermToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: [], is_system: false, email: ACTOR });
 });
 
+// T48: the totals read answers 503 before the release (N9).
+useApprovalRelease();
 beforeEach(async () => {
   await cleanup();
   const supplier = await fixture.createSupplier("S");

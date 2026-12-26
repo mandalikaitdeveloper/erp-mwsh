@@ -43,7 +43,7 @@ describe("parseDiscontinueSearch", () => {
 describe("toReportColumnIds", () => {
     it("exports every report column before the table reports its visible columns", () => {
         expect(toReportColumnIds(undefined)).toEqual([
-            "sku", "name", "uom", "stock", "open_po", "total_need", "recommendation", "work_order_status", "work_order_quantity", "note",
+            "sku", "name", "uom", "stock", "open_po", "total_need", "recommendation", "work_order_status", "work_order_quantity", "work_order_priority", "note",
         ]);
     });
 

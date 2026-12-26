@@ -17,6 +17,7 @@ import { printHtmlInHost } from "@/lib/utils/print-host";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { invalidateRecommendationReads, recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { discontinueSignOffQueries } from "./sign-off/sign-off.queries";
 import { DISCONTINUE_KEY, discontinueQueries } from "./discontinue.queries";
 import { renderDiscontinuePrintHtml } from "./discontinue-print";
@@ -60,9 +61,11 @@ export function useActionDiscontinueWorkOrderSave(suppliedSlot?: WorkOrderSaveSl
         execute: (body, key, isCurrent) => discontinueService.saveWorkOrders({ ...body, idempotency_key: key }, isCurrent),
         checkQueryKeys: [[DISCONTINUE_KEY]],
         onCommit: () => {
-            // The saved Work Orders show in the PO Candidate list.
+            // The saved Work Orders show in the PO Candidate list and change the content, fingerprint, and totals of the
+            // Discontinue Recommendation unit (T19 extension, BR14b).
             void qc.invalidateQueries({ queryKey: [DISCONTINUE_KEY], type: "all" });
             void qc.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+            void invalidateRecommendationReads(qc);
         },
     });
 }
@@ -76,7 +79,17 @@ type ReportOptions = {
 };
 
 export function buildDiscontinueMaterialReportRequest(options: ReportOptions): RequestDiscontinueMaterialReportDTO {
-    const { page: _page, take: _take, ...query } = options.query;
+    // The report query is strict (month, year, search, sort, order, priority). Page and take are list-only fields: pick the
+    // supported ones, so no extra property reaches the schema (T61 r1, R1-R1-F7). Priority is a filter, so the report holds
+    // every row that passes the screen filter (DS-B02, ARC report Priority item).
+    const { month, year, search, sortBy, order, priority } = options.query;
+    const query = {
+        month, year,
+        ...(search === undefined ? {} : { search }),
+        ...(sortBy === undefined ? {} : { sortBy }),
+        ...(order === undefined ? {} : { order }),
+        ...(priority === undefined ? {} : { priority }),
+    };
     const columns = [...new Set(options.columnIds.filter(isReportColumn))];
     if (!columns.length) throw new Error("Pilih minimal satu kolom laporan");
     return RequestDiscontinueMaterialReportSchema.parse({
@@ -128,12 +141,17 @@ export function useActionDiscontinueMaterialPrint() {
         try {
             const period = { month: query.month, year: query.year };
             await printHtmlInHost(async () => {
-                const [materials, signOff] = await Promise.all([
+                // The unit read is the source of the boxes of a unit of the new flow; a legacy unit keeps its sign-off read (BR20, BR23, AC30).
+                const readSource = async () => {
+                    const unit = await qc.query({ ...recommendationQueries.unit({ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }), staleTime: 0 });
+                    return unit.flow === "RECOMMENDATION" ? unit : qc.query({ ...discontinueSignOffQueries.view(period), staleTime: 0 });
+                };
+                const [materials, source] = await Promise.all([
                     qc.query({ ...discontinueQueries.materialList(query), staleTime: 0 }),
-                    qc.query({ ...discontinueSignOffQueries.view(period), staleTime: 0 }),
+                    readSource(),
                 ]);
                 // A search or a longer list than the page: the table holds part of the unit (F2).
-                return renderDiscontinuePrintHtml(materials.items, period, signOff, Boolean(query.search) || materials.total > materials.items.length);
+                return renderDiscontinuePrintHtml(materials.items, period, source, Boolean(query.search) || query.priority !== undefined || materials.total > materials.items.length);
             });
         } catch (error) {
             // Only an ApiClientError carries text that the backend wrote for the user; any other error gets the fallback (FS06).

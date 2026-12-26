@@ -664,7 +664,7 @@ describe("PurchaseOrderDetail", () => {
         await openMoreMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus Draf" }));
         expect(deleteDraftMock).not.toHaveBeenCalled();
-        fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Hapus Draf" }));
         await waitFor(() =>
             expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/draft/local" }),
         );
@@ -673,14 +673,47 @@ describe("PurchaseOrderDetail", () => {
     test("shows the backend deletion error after confirmation", async () => {
         heldPermissions.add("purchase:po:local:delete");
         const draft = { ...po, status: "DRAFT" as const, po_number: null };
-        deleteDraftMock.mockRejectedValue(new Error("Draft sudah digunakan"));
+        deleteDraftMock.mockRejectedValue(new ApiClientError(422, "Draft sudah digunakan", { success: false, code: "PURCHASE_ORDER_INVALID_STATUS" }));
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
 
         await openMoreMenu();
         fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus Draf" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Ya, Hapus Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Hapus Draf" }));
 
         expect((await screen.findByRole("alert")).textContent).toContain("Draft sudah digunakan");
+    });
+
+    // T63 (BR17, AC24 screen part): the detail passes has_recommendation_lines to the dialog, which then asks for a reason.
+    test("BR17: a Recommendation draft asks for a reason in the Hapus Draf dialog and sends it with the version", async () => {
+        heldPermissions.add("purchase:po:local:delete");
+        const draft = { ...po, status: "DRAFT" as const, po_number: null, has_recommendation_lines: true };
+        deleteDraftMock.mockResolvedValue({ deleted_slug: draft.slug, matched_version: draft.version });
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+
+        await openMoreMenu();
+        fireEvent.click(await screen.findByRole("menuitem", { name: "Hapus Draf" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Hapus Draf" }));
+        expect(await screen.findByText("Alasan penghapusan wajib diisi")).toBeDefined();
+        expect(deleteDraftMock).not.toHaveBeenCalled();
+
+        fireEvent.change(screen.getByRole("textbox"), { target: { value: "Salah supplier" } });
+        fireEvent.click(screen.getByRole("button", { name: "Hapus Draf" }));
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/draft/local" }));
+        expect(deleteDraftMock).toHaveBeenCalledWith(draft.slug, { expected_version: draft.version, reason: "Salah supplier" }, expect.any(Function));
+    });
+
+    test("BR22: the detail shows the column Sumber from recommendation_lines, keyed by the line slug", () => {
+        const draft = {
+            ...po,
+            status: "DRAFT" as const,
+            po_number: null,
+            has_recommendation_lines: true,
+            recommendation_lines: { "item-1": { priority: "PRIORITY" as const, source_units: [{ label: "FFO Januari 2027", work_order_ids: [7] }] } },
+        };
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        expect(screen.getByRole("columnheader", { name: "Sumber" })).toBeDefined();
+        expect(screen.getByText("FFO Januari 2027")).toBeDefined();
+        expect(screen.getByText("Priority")).toBeDefined();
     });
 
     test("does not render raw receipt JSON", () => {
@@ -1048,5 +1081,35 @@ describe("cancel dialog on the PO detail (T17, AC34, DS-M07)", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
         expect(await screen.findByText("Cancelled At")).toBeDefined();
         expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
+    });
+});
+
+describe("cancelled PO summary keeps the Recommendation source (F1-R1-F1, BR22, AC15c)", () => {
+    beforeEach(() => heldPermissions.clear());
+    const cancelledFromRecommendation = (lines: ResponsePurchaseOrderDTO["recommendation_lines"]): ResponsePurchaseOrderDTO => ({
+        ...po, status: "CANCELLED", cancelled_at: new Date("2026-08-12T00:00:00.000Z"), recommendation_lines: lines,
+    });
+
+    test("a fully cancelled PO shows the source unit and the Priority of each Recommendation line, read-only", () => {
+        render(<PurchaseOrderDetail po={cancelledFromRecommendation({
+            "item-1": { priority: "PRIORITY", source_units: [{ label: "FFO Januari 2027", work_order_ids: [7] }, { label: "Lokal Februari 2027", work_order_ids: [9] }] },
+        })} />, { wrapper });
+        expect(screen.getByText("Cancelled At")).toBeDefined();
+        const card = screen.getByRole("region", { name: "Sumber Rekomendasi" });
+        expect(within(card).getByText("RM-A")).toBeDefined();
+        expect(within(card).getByText("FFO Januari 2027")).toBeDefined();
+        expect(within(card).getByText("Lokal Februari 2027")).toBeDefined();
+        expect(within(within(card).getByText("RM-A").closest("tr")!).getByText("Priority")).toBeDefined();
+        expect(within(card).queryAllByRole("button")).toHaveLength(0);
+    });
+
+    test("a cancelled PO without recommendation_lines shows no source card", () => {
+        render(<PurchaseOrderDetail po={cancelledFromRecommendation(undefined)} />, { wrapper });
+        expect(screen.queryByRole("region", { name: "Sumber Rekomendasi" })).toBeNull();
+    });
+
+    test("an empty recommendation_lines map shows no source card", () => {
+        render(<PurchaseOrderDetail po={cancelledFromRecommendation({})} />, { wrapper });
+        expect(screen.queryByRole("region", { name: "Sumber Rekomendasi" })).toBeNull();
     });
 });

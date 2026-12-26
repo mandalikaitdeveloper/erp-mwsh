@@ -64,4 +64,6 @@ its hand-off.
 
 QA report: n/a — a CI script change with no endpoint, screen, or form
 
-Lessons: L667 (limit the GitHub calls of check-positions to the owned commits)
+Lessons: L668 (limit the GitHub calls of check-positions to the owned commits)
+
+Lesson id map: the staging merge renumbered this lesson L667 → L668, because staging took L667. The review records keep the old id.

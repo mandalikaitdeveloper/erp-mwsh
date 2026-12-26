@@ -96,6 +96,39 @@ describe("RmCandidatesList", () => {
         expect(screen.queryByText(/Setara IDR/)).toBeNull();
         expect(apiFetchMock).not.toHaveBeenCalled();
     });
+    // ARC item (contract a02e874df5): null price fields mean hidden. The row stays, shows "-", and stays out of the totals.
+    test("a hidden price row shows '-' for Harga/Unit and Estimasi, stays visible, and the totals skip it", () => {
+        const hiddenRow = { ...candidate, ...itemFields("rm-h", "RM Hidden", "RM-H"), work_order_id: 2, unit_price: null, currency: null };
+        render(<StaticPanel rows={[candidate, hiddenRow]} />, { wrapper: Wrapper });
+        const tr = screen.getByText("RM-H").closest("tr") as HTMLElement;
+        expect(within(tr).getByText("RM Hidden")).toBeDefined();
+        const cells = within(tr).getAllByRole("cell").map((cell) => cell.textContent);
+        expect(cells.filter((text) => text === "-").length).toBeGreaterThanOrEqual(3); // Min. Order, Harga/Unit, Estimasi
+        expect(within(tr).queryByText(/Rp0/)).toBeNull();
+        expect(screen.getByText("Total IDR")).toBeDefined();
+        expect(screen.getAllByText("Rp180.000").length).toBe(2); // priced row estimate + grand total
+        // D4: the total skips the hidden price, so it is the subtotal of the visible prices with both counts.
+        expect(screen.getByText("Subtotal Estimasi (harga terlihat)")).toBeDefined();
+        expect(screen.getByText(/1 kandidat dihitung, 1 kandidat tanpa harga tidak dihitung/)).toBeDefined();
+        expect(screen.queryByText(/Akumulasi/)).toBeNull();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+    test("a list of hidden price rows shows no totals block and does not fetch rates", () => {
+        const hiddenRow = { ...candidate, unit_price: null, currency: null };
+        render(<StaticPanel row={hiddenRow} />, { wrapper: Wrapper });
+        expect(screen.getByText("RM A")).toBeDefined();
+        expect(screen.queryByText("Total IDR")).toBeNull();
+        expect(screen.queryByText(/NaN|Rp0/)).toBeNull();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
+    test("Detail sheet of a hidden price row opens without a price estimate", async () => {
+        const hiddenRow = { ...candidate, work_order_status: "DRAFT" as const, unit_price: null, currency: null };
+        render(<StaticPanel row={hiddenRow} />, { wrapper: Wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Detail RM A" }));
+        expect(await screen.findByRole("button", { name: "Setujui WO" })).toBeDefined();
+        expect(screen.queryByText("Estimasi Harga")).toBeNull();
+        expect(apiFetchMock).not.toHaveBeenCalled();
+    });
     test("foreign supplier rows add a per-currency bucket and an IDR approximation from the rate snapshot", async () => {
         const usdRow = { ...candidate, ...itemFields("rm-b", "RM B", "RM-B"), work_order_quantity: 10, unit_price: 2.5, currency: "USD" as const, source: "IMPORT" as const };
         apiFetchMock.mockImplementation((path) => {
@@ -212,6 +245,18 @@ describe("RmCandidatesList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Reset" }));
         expect(screen.getByText("RM A")).toBeDefined();
         expect(screen.getByText(/Akumulasi 2 kandidat/)).toBeDefined();
+    });
+    test("R2-F2: with a filter on and a hidden price in the result, the subtotal note also names the filtered count", () => {
+        const second = { ...candidate, ...itemFields("rm-b", "RM B", "RM-B"), work_order_id: 2, supplier_name: "Supplier B", work_order_quantity: 10 };
+        const hiddenRow = { ...candidate, ...itemFields("rm-h", "RM Hidden", "RM-H"), work_order_id: 3, supplier_name: "Supplier B", unit_price: null, currency: null };
+        render(<StaticPanel rows={[candidate, second, hiddenRow]} />, { wrapper: Wrapper });
+        fireEvent.change(screen.getByRole("textbox", { name: "Cari kebutuhan dari WO" }), { target: { value: "supplier b" } });
+        expect(screen.queryByText("RM A")).toBeNull();
+        expect(screen.getByText(/2 dari 3 kandidat/)).toBeDefined();
+        expect(screen.getByText(/1 kandidat dihitung, 1 kandidat tanpa harga tidak dihitung/)).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+        expect(screen.getByText(/2 kandidat dihitung, 1 kandidat tanpa harga tidak dihitung/)).toBeDefined();
+        expect(screen.queryByText(/dari 3 kandidat/)).toBeNull();
     });
     test("status filter keeps only matching Work Orders", () => {
         const draft = { ...candidate, ...itemFields("rm-b", "RM B", "RM-B"), work_order_status: "DRAFT" as const };

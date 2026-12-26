@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import { formatRmQuantity } from "../recommendation-state";
+import { PRIORITY_LABELS } from "./priority-labels";
 import { useForecastRmWorkOrderHistory } from "../use.rm";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ResponseRmWorkOrderHistoryDTO } from "@erp/shared/forecast/rm/work-order.schema";
@@ -44,6 +45,8 @@ function HistoryBadge({ type }: { type: ResponseRmWorkOrderHistoryDTO["type"] })
             return <Badge variant="outline" className="text-muted-foreground">Koreksi Dihapus</Badge>;
         case "PO_ALLOCATED":
             return <Badge variant="default">Alokasi PO</Badge>;
+        case "PRIORITY_UPDATED":
+            return <Badge variant="outline">Priority Diubah</Badge>;
         default:
             return <Badge variant="secondary">{type}</Badge>;
     }
@@ -109,6 +112,13 @@ function HistoryEventContent({ item }: { item: ResponseRmWorkOrderHistoryDTO }) 
             return (
                 <p className="text-xs text-muted-foreground">
                     Usulan koreksi rekomendasi dibersihkan
+                </p>
+            );
+        case "PRIORITY_UPDATED":
+            // One text node, so the line reads and tests as one string (ui.md:143).
+            return (
+                <p className="text-xs text-foreground">
+                    {`Priority: ${item.before?.priority ? PRIORITY_LABELS[item.before.priority] : "–"} → ${item.after.priority ? PRIORITY_LABELS[item.after.priority] : "–"}`}
                 </p>
             );
         case "PO_ALLOCATED":

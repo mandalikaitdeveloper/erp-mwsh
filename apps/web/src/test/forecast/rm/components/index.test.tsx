@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { simulateTabOrderFocus } from "../../keyboard";
+import { ApiClientError } from "@/lib/api";
 
 const { KAIN_ID, OTHER_ID } = vi.hoisted(() => ({ KAIN_ID: "11111111-1111-4111-8111-111111111111", OTHER_ID: "22222222-2222-4222-8222-222222222222" }));
 const planningMocks = vi.hoisted(() => ({
@@ -11,10 +12,33 @@ const planningMocks = vi.hoisted(() => ({
     horizon: vi.fn().mockResolvedValue(undefined),
     search: {} as Record<string, string | number>, navigate: vi.fn(), fgActive: true, method: "MODEL" as "MODEL" | "PERCENTAGE",
     stage: undefined as "DRAFT" | "DIAJUKAN" | "DIRILIS" | undefined,
+    /** The unit of the new flow in the stage Kosong Terkonfirmasi (T58, BR14, BR23). */
+    confirmedEmpty: false,
+    /** The unit of the new flow in the stage Menunggu Approval with a maker (T59: the dialogs and the Sheet button of the screen). */
+    waitingApproval: false,
+    /** A LEGACY unit that finished after the screen loaded (BR27, AC59). */
+    legacyFinished: false,
+    /** The unit read is a real query that an invalidation reads again (S2-R3-F5). */
+    live: false,
+    approveItemWorkOrder: vi.fn(),
 }));
 vi.mock("@/features/forecast/rm/sign-off/use.sign-off", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/forecast/rm/sign-off/use.sign-off")>()),
     useRmSignOff: (params: unknown) => ({ data: params && planningMocks.stage ? { stage: planningMocks.stage } : undefined, isLoading: false, isFetching: false, refetch: vi.fn() }),
+}));
+// The lock reads the unit of the Recommendation module. This list test checks the legacy stages, so the unit is a LEGACY unit with the faked stage (BR20).
+vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/forecast/recommendation/use.recommendation")>()),
+    useRecommendationUnit: (params: unknown) => {
+        const read = () => params && planningMocks.confirmedEmpty ? confirmedEmptyUnitRead({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 })
+            : params && planningMocks.waitingApproval
+                ? newFlowUnit({ stage: "WAITING_APPROVAL", unit: { kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 }, label: "FFO Januari 2026", ...withMaker("Rina PPIC") })
+            : params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: planningMocks.legacyFinished, blockers: [], stage: planningMocks.stage } : undefined;
+        // T61 r3 (S2-R3-F5): with `live`, the unit is a real query, so an invalidation after a 409 reads it again and the screen follows.
+        const live = useQuery({ queryKey: ["forecast.recommendation", "unit", params ?? "none"], queryFn: async () => read() ?? null, enabled: planningMocks.live && Boolean(params), staleTime: 0 });
+        if (planningMocks.live) return { data: live.data ?? undefined, isLoading: live.isLoading, isError: false, isFetching: live.isFetching, refetch: live.refetch };
+        return { data: read(), isLoading: false, isError: false, isFetching: false, refetch: vi.fn() };
+    },
 }));
 vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { profile: { first_name: "Test", last_name: "Planner" }, position: { name: "Planner" }, division: { name: "Operations" }, role: "staff" } }) }));
 vi.mock("@/features/forecast/rm/use.planning-report", () => ({ useActionRmPlanningReport: () => ({ exportCsv: planningMocks.exportCsv, printPdf: planningMocks.printPdf, isPending: false }) }));
@@ -89,7 +113,7 @@ vi.mock("@/features/forecast/rm/rm.service", () => ({
         total: 1, page: 1, take: 25, query: {},
     }),
     run: vi.fn(), getRunStatus: vi.fn(), finalize: vi.fn(), unfinalize: vi.fn().mockResolvedValue({ count: 2 }), resetByRm: vi.fn(), bulkReset: vi.fn(), manualUpdate: vi.fn(), upsertSafetyRatio: vi.fn(),
-    saveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(),
+    saveWorkOrder: vi.fn(), resetWorkOrder: vi.fn(), approveItemWorkOrder: planningMocks.approveItemWorkOrder,
     listOpenPo: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} }),
 }));
 
@@ -97,6 +121,8 @@ import { ForecastRmList } from "@/features/forecast/rm/components";
 import { getGlobalSettings } from "@/features/forecast/settings/settings.service";
 import * as rmService from "@/features/forecast/rm/rm.service";
 import * as planningService from "@/features/forecast/rm/planning.service";
+import { confirmedEmptyUnitRead } from "@/test/forecast/recommendation/print-unit.fixtures";
+import { newFlowUnit, withMaker } from "@/test/forecast/recommendation/unit-panel.fixtures";
 
 function renderList() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -166,6 +192,7 @@ describe("ForecastRmList", () => {
     // wo-single-approval AC24, AC25 (2026-11-13): bulk approval returns to the toolbar; row review stays.
     test("offers Work Order approval from the selection toolbar and from row review", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.stage = "DRAFT";
         localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["sku", "moq", "bulk_approve", "recipe_safety_stock_avg"]));
         localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({ left: ["sku", "moq", "bulk_approve"], right: [] }));
         renderList();
@@ -181,6 +208,22 @@ describe("ForecastRmList", () => {
         fireEvent.click(within(table).getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
         const dialog = screen.getByRole("dialog", { name: "Tinjau Work Order Kain Katun" });
         expect(within(dialog).getByRole("button", { name: "Setujui WO" })).toBeTruthy();
+    });
+    // T61 r1 (R1-R1-F4, R3-R1-F2, BR21, BR27, AC59): the old approval controls open only for a legacy unit that is not finished.
+    test.each([
+        ["a unit of the new flow", () => { planningMocks.waitingApproval = true; }],
+        ["a legacy unit that finished after the screen loaded", () => { planningMocks.stage = "DIRILIS"; planningMocks.legacyFinished = true; }],
+        ["a unit that the screen has not read yet", () => {}],
+    ])("hides bulk approval, row review, and the review dialog for %s", async (_name, arrange) => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        arrange();
+        renderList();
+        await screen.findByText("RM-001");
+        const table = screen.getByRole("table");
+        expect(within(table).queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
+        fireEvent.click(within(table).getByRole("checkbox", { name: "Select row" }));
+        expect(within(screen.getByLabelText("Aksi RM terpilih")).queryByRole("button", { name: /^Setujui \d+ WO$/ })).toBeNull();
+        expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull();
     });
     test("bulk horizon picker preserves table selection and uses its explicit material targets", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
@@ -218,7 +261,8 @@ describe("ForecastRmList", () => {
         expect(planningService.report).toHaveBeenCalledWith(expect.not.objectContaining({ page: expect.anything(), take: expect.anything() }));
     });
     beforeEach(() => {
-        vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true;
+        vi.clearAllMocks(); localStorage.clear(); planningMocks.search = {}; planningMocks.fgActive = true; planningMocks.confirmedEmpty = false; planningMocks.waitingApproval = false;
+        planningMocks.stage = undefined; planningMocks.legacyFinished = false; planningMocks.live = false; planningMocks.approveItemWorkOrder.mockReset();
         vi.mocked(planningService.report).mockImplementation(async () => (await rmService.list({})).items);
     });
     test("master RM restores engine forecast cells without recommendation overlays", async () => {
@@ -263,10 +307,10 @@ describe("ForecastRmList", () => {
         const positions = ["SKU", "Nama", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Qty WO", "Koreksi", "Status WO"].map(label => headers.findIndex(header => header?.startsWith(label)));
         expect(positions.every(position => position >= 0)).toBe(true);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
-        // Qty WO, Koreksi, and Status WO sit under one "Work Order" group header.
+        // Priority, Qty WO, Koreksi, and Status WO sit under one "Work Order" group header (AC3, BR2).
         const group = screen.getByRole("columnheader", { name: "Work Order" });
-        expect(group.getAttribute("colspan")).toBe("3");
-        for (const leaf of ["Qty WO", "Koreksi", "Status WO"]) expect(screen.getByRole("columnheader", { name: leaf }).getAttribute("rowspan")).toBe("1");
+        expect(group.getAttribute("colspan")).toBe("4");
+        for (const leaf of ["Priority", "Qty WO", "Koreksi", "Status WO"]) expect(screen.getByRole("columnheader", { name: leaf }).getAttribute("rowspan")).toBe("1");
         expect(screen.getByRole("columnheader", { name: /^Rekomendasi/ }).getAttribute("rowspan")).toBe("2");
         expect(headers.some(header => header?.includes("MAPE"))).toBe(false);
         expect(headers.some(header => header?.includes("Total Fc"))).toBe(false);
@@ -320,6 +364,72 @@ describe("ForecastRmList", () => {
         expect(options.columnIds).not.toContain("recommendation_correction");
     });
 
+    // BR14, BR23: a unit in the stage Kosong Terkonfirmasi has no rows, and its print still shows the three boxes and the note.
+    test("Print PDF stays enabled for a CONFIRMED_EMPTY unit with no rows, and CSV stays disabled", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.confirmedEmpty = true;
+        const page = await rmService.list({});
+        vi.mocked(rmService.list).mockResolvedValue({ ...page, items: [], total: 0 });
+        try {
+            renderList();
+            await screen.findByRole("region", { name: "Rekomendasi unit" });
+            const print = screen.getByRole("button", { name: "Print PDF" });
+            await waitFor(() => expect(print.hasAttribute("disabled")).toBe(false));
+            expect(screen.getByRole("button", { name: "CSV" }).hasAttribute("disabled")).toBe(true);
+            fireEvent.click(print);
+            expect(planningMocks.printPdf).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.mocked(rmService.list).mockResolvedValue(page);
+        }
+    });
+
+    // T59 sweep, ui.md → Unit panel and Header button "Persetujuan Bulan" (AC7, AC17): the screen mounts the dialogs and the Sheet button.
+    test("the unit panel of the RM screen opens its Tolak dialog and the header holds the button Persetujuan Bulan", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.waitingApproval = true;
+        renderList();
+        const panel = await screen.findByRole("region", { name: "Rekomendasi unit" });
+
+        fireEvent.click(within(panel).getByRole("button", { name: "Tolak" }));
+
+        expect(await screen.findByRole("dialog", { name: "Tolak Rekomendasi FFO Januari 2026?" })).toBeTruthy();
+        // The dialog hides the page from the accessibility tree: the header button is read by its text.
+        expect(screen.getByText("Persetujuan Bulan")).toBeTruthy();
+    });
+
+    test("Persetujuan Bulan opens the Sheet for the read month of the screen", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+
+        fireEvent.click(screen.getByRole("button", { name: "Persetujuan Bulan" }));
+
+        const sheet = await screen.findByRole("dialog", { name: "Persetujuan Rekomendasi" });
+        expect(within(sheet).getByRole("button", { name: /^Bulan: Januari 2026$/ })).toBeTruthy();
+    });
+
+    test("the Master RM screen without a group has no Persetujuan Bulan button", async () => {
+        planningMocks.search = { start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+
+        expect(screen.queryByRole("button", { name: "Persetujuan Bulan" })).toBeNull();
+    });
+
+    test("Print PDF stays disabled for a unit with no rows that is not confirmed empty", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        const page = await rmService.list({});
+        vi.mocked(rmService.list).mockResolvedValue({ ...page, items: [], total: 0 });
+        try {
+            renderList();
+            await waitFor(() => expect(screen.getByRole("button", { name: "Print PDF" })).toBeTruthy());
+            await waitFor(() => expect(rmService.list).toHaveBeenCalled());
+            expect(screen.getByRole("button", { name: "Print PDF" }).hasAttribute("disabled")).toBe(true);
+        } finally {
+            vi.mocked(rmService.list).mockResolvedValue(page);
+        }
+    });
+
     test("reports selected rows with persisted visible column order and preparer", async () => {
         localStorage.setItem("forecast-rm-table-v2-order", JSON.stringify(["name", "sku", "total_need"]));
         localStorage.setItem("forecast-rm-table-v2-visibility", JSON.stringify({ total_need: false }));
@@ -364,8 +474,53 @@ describe("ForecastRmList", () => {
         vi.unstubAllGlobals();
     });
 
+    // T61 r2 (R3-R2-F6, BR27, AC59): the unit finishes after the screen loaded and the dialog is already open; the refresh after the
+    // 409 closes it, and the toolbar and the review button leave with it.
+    test("closes an open Work Order review dialog when the unit read says that the legacy unit finished", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.stage = "DRAFT";
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
+        expect(screen.getByRole("dialog", { name: /Tinjau Work Order Kain Katun/ })).toBeTruthy();
+
+        planningMocks.stage = "DIRILIS";
+        planningMocks.legacyFinished = true;
+        view.rerender(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull());
+        expect(screen.queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
+    });
+
+    // T61 r3 (S2-R3-F5): the action in the dialog answers 409 RECOMMENDATION_LEGACY_CLOSED; the hook reads the unit again and the dialog follows.
+    test("a 409 RECOMMENDATION_LEGACY_CLOSED from the approve in the review dialog reads the unit again and closes the dialog", async () => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.stage = "DRAFT";
+        planningMocks.live = true;
+        planningMocks.approveItemWorkOrder.mockImplementation(async () => {
+            // The server finished the legacy unit: the next read of the unit says so.
+            planningMocks.stage = "DIRILIS";
+            planningMocks.legacyFinished = true;
+            throw new ApiClientError(409, "server text", { code: "RECOMMENDATION_LEGACY_CLOSED" });
+        });
+        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
+        await screen.findByText("RM-001");
+        fireEvent.click(await screen.findByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
+        const dialog = screen.getByRole("dialog", { name: /Tinjau Work Order Kain Katun/ });
+
+        fireEvent.click(within(dialog).getByRole("button", { name: "Setujui WO" }));
+
+        await waitFor(() => expect(planningMocks.approveItemWorkOrder).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull());
+        expect(screen.queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
+    });
+
     test("closes the Work Order review dialog when the period scope changes, and keeps it closed after", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        // The old review opens only for a legacy unit that has not finished (T61 r1, BR27).
+        planningMocks.stage = "DRAFT";
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
         await screen.findByText("RM-001");

@@ -63,6 +63,19 @@ describe("T33: candidate rows without RM fields", () => {
     expect(ResponsePurchaseRmSupplierCompareSchema.parse({ suppliers: [], ...compare })).toEqual({ suppliers: [], ...compare });
   });
 
+  // L1-R2-F2, L2-R2-F2: a token without the PO read key of the category gets null in the four supplier price fields. Null means
+  // "hidden", never a price of 0 in IDR. A consumer that estimates a price skips a row whose price is null.
+  test("the four supplier price fields accept null (hidden) and still refuse a missing field or a wrong type", () => {
+    const hidden = { ...bucket, unit_price: null, currency: null, min_buy: null, locked_rate: null };
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse(hidden)).toMatchObject({ unit_price: null, currency: null, min_buy: null, locked_rate: null });
+    for (const key of ["unit_price", "currency", "min_buy", "locked_rate"] as const) {
+      expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...bucket, [key]: undefined }).success, key).toBe(false);
+    }
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...bucket, unit_price: -1 }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...bucket, currency: "XXX" }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse(bucket)).toMatchObject({ unit_price: 250, currency: "IDR" });
+  });
+
   test("T34: candidate, bucket, and supplier compare rows are refused without an item field; the RM fields are dropped", () => {
     for (const key of ["item", "unit", "item_unit_ratio", "item_unit", "item_unit_qty"] as const) {
       expect(ResponsePurchaseRmCandidateSchema.safeParse({ ...candidate, [key]: undefined }).success, key).toBe(false);
@@ -115,6 +128,26 @@ describe("canonical purchase RM candidate contract", () => {
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_released: "yes" }).success).toBe(false);
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, work_order_released: true }).work_order_released).toBe(true);
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, work_order_released: false }).work_order_released).toBe(false);
+  });
+
+  test("bucket allocated_qty and work_order_flow are optional and kept with their values (recommendation-approval A19, PF7)", () => {
+    const row = {
+      ...ITEM_FIELDS,
+      month: 9, year: 2026, approved_qty: 10,
+      work_order_id: 1, work_order_version: 1,
+      work_order_status: "APPROVED", work_order_quantity: 10, work_order_released: true, correction: null,
+      supplier_slug: "sup-a", supplier_name: "Supplier A", source: "LOCAL",
+      unit_price: 1500, currency: "IDR", min_buy: null, locked_rate: null,
+    };
+    const parsed = ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, allocated_qty: 4, work_order_flow: "RECOMMENDATION" });
+    expect(parsed.allocated_qty).toBe(4);
+    expect(parsed.work_order_flow).toBe("RECOMMENDATION");
+    expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...row, allocated_qty: 0, work_order_flow: "LEGACY" }).allocated_qty).toBe(0);
+    const old = ResponsePurchaseRmCandidateBucketSchema.parse(row);
+    expect(old).not.toHaveProperty("allocated_qty");
+    expect(old).not.toHaveProperty("work_order_flow");
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, work_order_flow: "NEW" }).success).toBe(false);
+    expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...row, allocated_qty: -1 }).success).toBe(false);
   });
 
   test("bucket remaining_qty is optional and nonnegative (audit #5, #6)", () => {
@@ -244,6 +277,12 @@ describe("canonical purchase RM candidate contract", () => {
     expect(ResponsePurchaseRmCandidateBucketSchema.safeParse({ ...base, correction: undefined }).success).toBe(false);
     const correction = { quantity: 120, reason: "Buffer", version: 2, updated_by: "a@b.c", updated_at: "2026-08-01T00:00:00.000Z" };
     expect(ResponsePurchaseRmCandidateBucketSchema.parse({ ...base, correction }).correction?.updated_at).toBeInstanceOf(Date);
+  });
+
+  test("candidate correction quantity: 1,000,000,000 is the upper bound, as for a PO line (B2-R1-F2)", () => {
+    const body = { month: 8, year: 2026, expected_version: 0 };
+    expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ ...body, quantity: 1_000_000_000 }).success).toBe(true);
+    expect(RequestPurchaseRmCandidateCorrectionSchema.safeParse({ ...body, quantity: 1_000_000_000.01 }).success).toBe(false);
   });
 
   test("correction delete request is strict and requires an existing version", async () => {
@@ -376,10 +415,14 @@ describe("wo-single-approval: bulk WO approve (BR2, AB2)", () => {
   });
 
   test("code enum holds the api.md codes in check order, SELF_APPROVAL last (N9, BR25)", () => {
+    // recommendation-approval BR21, BR27: the unit flow check runs after the WO lookup, before the WO checks.
     expect(PurchaseRmCandidateBulkApproveCode).toEqual([
-      "NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL",
+      "NOT_FOUND", "RECOMMENDATION_FLOW_UNIT", "RECOMMENDATION_LEGACY_CLOSED",
+      "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL",
     ]);
     expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("RECOMMENDATION_NOT_SUBMITTED").success).toBe(true);
+    expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("RECOMMENDATION_FLOW_UNIT").success).toBe(true);
+    expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("RECOMMENDATION_LEGACY_CLOSED").success).toBe(true);
     expect(PurchaseRmCandidateBulkApproveCodeEnumSchema.safeParse("CONFLICT").success).toBe(false);
   });
 

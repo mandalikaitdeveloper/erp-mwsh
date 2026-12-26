@@ -1,5 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { z } from "zod";
 import {
+  checkProdevRecommendationPeriod,
+  QueryProdevRecommendationFieldsSchema,
   QueryProdevRecommendationSchema,
   RequestProdevCorrectionsSchema,
   ResponseProdevRecommendationListSchema,
@@ -19,8 +22,55 @@ describe("Recommendation list query", () => {
     }
   });
 
-  test("has no month or year filter: the list covers the whole Projection (BR7)", () => {
-    expect(Object.keys(QueryProdevRecommendationSchema.shape).sort()).toEqual(["page", "search", "take"]);
+  test("month and year exist only for the Priority filter: the list still covers the whole Projection (BR7)", () => {
+    expect(Object.keys(QueryProdevRecommendationSchema.shape).sort()).toEqual(["month", "page", "priority", "search", "take", "year"]);
+  });
+});
+
+describe("Recommendation list Priority filter (recommendation-approval api.md → Changed behavior, P2-R4-F2)", () => {
+  test("keeps priority with a whole period", () => {
+    expect(QueryProdevRecommendationSchema.parse({ priority: "PRIORITY", month: "3", year: "2027" }))
+      .toEqual({ page: 1, take: 25, priority: "PRIORITY", month: 3, year: 2027 });
+  });
+
+  test("refuses priority without a period or with half a period, and a value outside the enum", () => {
+    for (const query of [
+      { priority: "PRIORITY" },
+      { priority: "NON_PRIORITY", month: "3" },
+      { priority: "NON_PRIORITY", year: "2027" },
+      { priority: "HIGH", month: "3", year: "2027" },
+    ]) {
+      expect(QueryProdevRecommendationSchema.safeParse(query).success).toBe(false);
+    }
+  });
+
+  test("a period without priority stays valid (it only sets the period of a new Work Order)", () => {
+    expect(QueryProdevRecommendationSchema.parse({ month: "3", year: "2027" })).toEqual({ page: 1, take: 25, month: 3, year: 2027 });
+  });
+
+  test("a caller extends the exported object part and applies the exported check (P4-R5-F3)", () => {
+    const extended = QueryProdevRecommendationFieldsSchema.extend({ tab: z.string().optional() })
+      .check(checkProdevRecommendationPeriod);
+    expect(extended.parse({ tab: "recommendation", priority: "PRIORITY", month: "3", year: "2027" }).tab).toBe("recommendation");
+    expect(extended.safeParse({ tab: "recommendation", priority: "PRIORITY" }).success).toBe(false);
+    expect(extended.safeParse({ priority: "PRIORITY", month: "3" }).success).toBe(false);
+  });
+});
+
+describe("Recommendation Work Order entry Priority and allocation (PO2, PP2)", () => {
+  const workOrder = { id: 7, version: 2, month: 3, year: 2027, status: "DRAFT" as const, quantity: 30 };
+
+  test("keeps work_order_priority and has_allocation with their values, false included", () => {
+    const entry = ResponseProdevRecommendationSchema.shape.work_orders.element;
+    expect(entry.parse({ ...workOrder, work_order_priority: "PRIORITY", has_allocation: false }))
+      .toEqual({ ...workOrder, work_order_priority: "PRIORITY", has_allocation: false });
+    expect(entry.parse({ ...workOrder, work_order_priority: "NON_PRIORITY", has_allocation: true }).has_allocation).toBe(true);
+  });
+
+  test("an old entry without the two fields still parses; a wrong Priority is refused", () => {
+    const entry = ResponseProdevRecommendationSchema.shape.work_orders.element;
+    expect(entry.parse(workOrder)).toEqual(workOrder);
+    expect(entry.safeParse({ ...workOrder, work_order_priority: "HIGH" }).success).toBe(false);
   });
 });
 

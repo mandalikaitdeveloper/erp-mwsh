@@ -3,10 +3,11 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import {
-  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, submitUnitsOf, type SignerFixture,
+  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, markLegacyUnitsOf, submitUnitsOf, type SignerFixture,
 } from "./sign-off.fixtures.js";
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, dataOf, endActAs, postJson, tokenFor,
@@ -43,6 +44,8 @@ beforeEach(async () => {
 });
 afterEach(async () => { await endActAs(pair.actor); });
 afterAll(cleanup);
+// Approver sign and revoke are writes: they need the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 const activeRows = (role: "MAKER" | "APPROVER") => prisma.recommendationSignOff.findMany({ where: { role, ended_at: null, signer_email: approver.email } });
 const fingerprintOf = async (unit: SignOffUnit) => (await loadUnitContent(prisma, unit)).fingerprint;
@@ -93,7 +96,10 @@ describe("POST /forecast/rm/sign-off/approver (AC43, AC44, AB10)", () => {
 
   test("422 RECOMMENDATION_NOT_SUBMITTED for a DRAFT unit", async () => {
     const rm = await createItemRm("AR2", "FP_LOCAL");
-    await approve((await createWorkOrder(rm.id, 40)).id, planner);
+    const wo = await createWorkOrder(rm.id, 40);
+    await approve(wo.id, planner);
+    // A legacy unit without a sign-off (BR20, T10): the old stage DRAFT.
+    await markLegacyUnitsOf([wo.id]);
 
     const res = await postJson(RM_BASE, await signBody(), await tokenFor(approver, LOCAL));
 

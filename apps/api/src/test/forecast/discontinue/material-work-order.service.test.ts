@@ -10,9 +10,15 @@ import {
   lockWaiters, setItemAnchor, setItemForecastStatus, setItemRecipe, waitUntil,
 } from "./discontinue.fixtures.js";
 import { createLegacyFg, createLegacyRecipe, createLegacyRm } from "../../fixtures/legacy-rows.js";
+import { cleanupLegacyUnits, markLegacyUnits } from "../../fixtures/recommendation-units.js";
 
-beforeEach(cleanupDiscontinue);
-afterEach(cleanupDiscontinue);
+// The legacy unit marker (recommendation approval BR20) is removed before the fixtures, as a PRODEV row restricts its Projection.
+const cleanup = async () => {
+  await cleanupLegacyUnits();
+  await cleanupDiscontinue();
+};
+beforeEach(cleanup);
+afterEach(cleanup);
 
 const SAVER = { id: randomUUID(), email: "fdisc.saver@test.local" };
 const body = (extra: Partial<{ month: number; year: number; idempotency_key: string }> = {}) => ({ ...PERIOD, idempotency_key: randomUUID(), ...extra });
@@ -107,7 +113,9 @@ describe("BR9 save Discontinue item Work Orders", () => {
     expect((await changesOf(orphan.id)).map((change) => [change.type, change.work_order_id])).toEqual([["RESET", draft.id]]);
   });
 
-  test("AC11: a Work Order with a PO allocation stays unchanged and is skipped with WORK_ORDER_HAS_PURCHASE_ALLOCATIONS, for a new positive value and for 0", async () => {
+  // A unit of the new flow takes the below-allocated rule instead (material-work-order.guards.test.ts); a legacy unit keeps this skip.
+  test("AC11: in a legacy unit a Work Order with a PO allocation stays unchanged and is skipped with WORK_ORDER_HAS_PURCHASE_ALLOCATIONS, for a new positive value and for 0", async () => {
+    await markLegacyUnits([{ scope: "DISCONTINUE", ...PERIOD }]);
     const { s } = await seed();
     const orphan = await createItemRm("alloc0");
     const changed = await createItemDiscontinueOrder(s, 7, { createdBy: SAVER.email });

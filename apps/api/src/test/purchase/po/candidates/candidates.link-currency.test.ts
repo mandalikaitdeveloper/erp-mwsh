@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { addToDraft, listCandidates, listSuppliers } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { poItemFixture } from "../po-item.fixture.js";
 
 // S4-1 (BR8, BR18): the draft currency is the link currency of (supplier, item) in `item_suppliers`.
@@ -21,6 +22,8 @@ const clean = async (): Promise<void> => {
   await fixture.cleanup();
 };
 
+// T48: the totals read answers 503 before the release (N9).
+useApprovalRelease();
 beforeEach(async () => {
   await clean();
   // An IDR supplier quotes one item in USD and another in IDR.

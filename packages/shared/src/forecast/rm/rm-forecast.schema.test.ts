@@ -632,3 +632,51 @@ describe("Forecast RM sales history split (issuance-mode BR10, H06)", () => {
     }
   });
 });
+
+describe("Forecast RM Priority (recommendation-approval BR2, api.md → Changed behavior, PO2)", () => {
+  const row = {
+    item_id: ITEM_ID, sku: "KEM-GIF", name: "Kemasan Gift", item_type: "RM", z_value: 1.65, lead_time: null, moq: 0,
+    current_stock: 890, need_produce: 0, total_forecast: 0, safety_stock: 0, total_demand: 0, add_ss_ratio: 0,
+    safety_percentage: 0, mape: null, sales_history: [{ month: 1, year: 2026, actual_sales: 0 }],
+    monthly_data: [], safety_stock_summary: null, recipe_safety_stock_avg: 0, effective_safety_stock: 0,
+    total_need: 0, total_need_horizon_effective: 1, net_stock: 890, recommendation_quantity: 0,
+    open_po_quantity: 0, open_po_monthly: [], available_stock: 890, total_need_horizon: null,
+    work_order_status: "DRAFT", work_order_quantity: 10,
+  };
+
+  test("the list query keeps priority and refuses a value outside the enum", () => {
+    expect(QueryForecastRmSchema.parse({ priority: "PRIORITY" }).priority).toBe("PRIORITY");
+    expect(QueryForecastRmSchema.parse({ priority: "NON_PRIORITY" }).priority).toBe("NON_PRIORITY");
+    expect(QueryForecastRmSchema.safeParse({ priority: "HIGH" }).success).toBe(false);
+    expect(QueryForecastRmSchema.parse({})).not.toHaveProperty("priority");
+  });
+
+  test("the row keeps work_order_priority and has_allocation with their values, false included", () => {
+    const parsed = ResponseForecastRmSchema.parse({ ...row, work_order_priority: "PRIORITY", has_allocation: false });
+    expect(parsed.work_order_priority).toBe("PRIORITY");
+    expect(parsed.has_allocation).toBe(false);
+    expect(ResponseForecastRmSchema.parse({ ...row, work_order_priority: null, has_allocation: true }).has_allocation).toBe(true);
+  });
+
+  test("the CSV and print report queries keep priority and refuse a value outside the enum (C2-R1-F7)", async () => {
+    const { RequestForecastRmReportSchema, RequestForecastRmPrintReportSchema } = await import("./rm-forecast.schema.ts");
+    for (const schema of [RequestForecastRmReportSchema, RequestForecastRmPrintReportSchema]) {
+      expect(schema.parse({ scope: "ALL", query: { priority: "PRIORITY" } }).query?.priority).toBe("PRIORITY");
+      expect(schema.parse({ scope: "ALL", query: { priority: "NON_PRIORITY" } }).query?.priority).toBe("NON_PRIORITY");
+      expect(schema.safeParse({ scope: "ALL", query: { priority: "HIGH" } }).success).toBe(false);
+      expect(schema.parse({ scope: "ALL", query: {} }).query).not.toHaveProperty("priority");
+    }
+  });
+
+  test("the report column list takes work_order_priority", async () => {
+    const { RequestForecastRmReportSchema } = await import("./rm-forecast.schema.ts");
+    expect(RequestForecastRmReportSchema.safeParse({ scope: "ALL", columns: ["sku", "work_order_priority"] }).success).toBe(true);
+  });
+
+  test("an old row without the two fields still parses; a wrong Priority is refused", () => {
+    const parsed = ResponseForecastRmSchema.parse(row);
+    expect(parsed).not.toHaveProperty("work_order_priority");
+    expect(parsed).not.toHaveProperty("has_allocation");
+    expect(ResponseForecastRmSchema.safeParse({ ...row, work_order_priority: "HIGH" }).success).toBe(false);
+  });
+});

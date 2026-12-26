@@ -2,7 +2,7 @@
 
 - Reviewed commit: 2c17446c73 (delta 74e2963530..2c17446c73, without the fixture file)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Verdict: APPROVED (no high, no medium; 3 low)
 - Round: 2
 - Review checkout: detached scratch checkout at 2c17446c73; `git status --short` empty before and after

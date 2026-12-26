@@ -23,6 +23,7 @@ import type { RequestUser } from "../../../types/index.js";
 import runRoute from "./run/run.route.js";
 import settingsRoute from "./settings/settings.route.js";
 import rmForecastRoute from "./rm/rm-forecast.route.js";
+import recommendationRoute from "./recommendation/recommendation.route.js";
 import discontinueRoute from "./discontinue/discontinue.route.js";
 import salesAnalyticsRoute from "./sales-analytics/sales-analytics.route.js";
 import { isForecastPeriodRangeValid, FORECAST_PERIOD_RANGE_ERROR } from "@erp/shared/forecast/forecast-period";
@@ -44,6 +45,7 @@ forecastRoute.post("/report/csv", requirePerm("forecast:read"), bodyLimit({ maxS
 forecastRoute.route("/settings", settingsRoute);
 forecastRoute.route("/run", runRoute);
 forecastRoute.route("/rm", rmForecastRoute);
+forecastRoute.route("/recommendation", recommendationRoute);
 // The FG recipe screens moved to production/recipe (BR16, AC22). Without this line, GET /:item_id reads "recipe" as an item id and answers 422.
 forecastRoute.all("/recipe", requirePerm("forecast:read"), (c) => c.notFound());
 forecastRoute.route("/discontinue", discontinueRoute);

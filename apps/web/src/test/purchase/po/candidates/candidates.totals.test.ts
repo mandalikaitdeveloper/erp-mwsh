@@ -67,7 +67,7 @@ describe("candidate totals", () => {
     });
 
     test("empty list yields no buckets and a zero IDR total", () => {
-        expect(summarizeCandidateTotals([], undefined)).toEqual({ byCurrency: [], idrTotal: 0, missingRates: [], hasForeign: false, rateSources: [], needsLiveRate: false });
+        expect(summarizeCandidateTotals([], undefined)).toEqual({ byCurrency: [], idrTotal: 0, missingRates: [], hasForeign: false, rateSources: [], needsLiveRate: false, pricedCount: 0, hiddenCount: 0 });
     });
 
     // `base`/`usdRow` in this file are APPROVED without a lock → "live-unlocked"; use explicit DRAFT and locked variants.
@@ -122,5 +122,40 @@ describe("candidate totals", () => {
         expect(summary.idrTotal).toBe(180_000 + 25 * 15000);
         expect(summary.missingRates).toEqual([]);
         expect(summary.needsLiveRate).toBe(false);
+    });
+
+    // ARC item (contract a02e874df5): a token without the PO read key gets null price fields. Null means hidden, never 0.
+    describe("hidden price (null unit_price and currency)", () => {
+        const hiddenRow: ResponsePurchaseRmCandidateBucketDTO = {
+            ...base, ...itemFields("rm-h", "RM Hidden", "RM-H"), unit_price: null, currency: null, locked_rate: null,
+        };
+
+        test("line total is null, not 0", () => {
+            expect(candidateLineTotal(hiddenRow)).toBeNull();
+        });
+
+        test("rate helpers ignore a row without a currency", () => {
+            expect(rateForRow(hiddenRow, rates)).toBeNull();
+            expect(lockStatusLabel(hiddenRow)).toBeNull();
+            expect(candidatesNeedLiveRate([hiddenRow])).toBe(false);
+        });
+
+        test("summary skips the hidden row: no bucket, no missing rate, no live rate need", () => {
+            expect(summarizeCandidateTotals([hiddenRow], undefined)).toEqual({
+                byCurrency: [], idrTotal: 0, missingRates: [], hasForeign: false, rateSources: [], needsLiveRate: false, pricedCount: 0, hiddenCount: 1,
+            });
+        });
+
+        test("D4: the summary counts the candidates in the total and the candidates it leaves out", () => {
+            expect(summarizeCandidateTotals([base, hiddenRow, usdRow, hiddenRow], rates)).toMatchObject({ pricedCount: 2, hiddenCount: 2 });
+            expect(summarizeCandidateTotals([base, usdRow], rates)).toMatchObject({ pricedCount: 2, hiddenCount: 0 });
+        });
+
+        test("summary keeps the totals of the priced rows when a hidden row sits among them", () => {
+            const summary = summarizeCandidateTotals([base, hiddenRow, usdRow], rates);
+            expect(summary.byCurrency).toEqual([{ currency: "IDR", amount: 180_000 }, { currency: "USD", amount: 25 }]);
+            expect(summary.idrTotal).toBe(180_000 + 25 * 16000);
+            expect(summary.missingRates).toEqual([]);
+        });
     });
 });
