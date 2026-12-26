@@ -5,11 +5,11 @@ Keywords: build, heap, node_options, tsc, sop-gate, oom
 
 ## Symptom
 
-In PR #1108, job `sop-gate (@erp/web)` failed at step `@erp/api#build` (CI run 51888904972, job 160425566767). `tsc -p tsconfig.build.json` printed "Ineffective mark-compacts near heap limit" and exited 137.
+In PR #1108, job `sop-gate (@erp/web)` failed at step `@erp/api#build` (CI run 51888904972, job 160425566767). `tsc -p tsconfig.build.json` printed "Ineffective mark-compacts near heap limit" and aborted with SIGABRT. The build command and the CI step then exited 137.
 
 ## Cause
 
-The `build` script in `apps/api/package.json` sets `NODE_OPTIONS=--max-old-space-size=4096` inline. An inline value overrides the workflow env of 6144 (`.github/workflows/sop-gate.yml`). This branch adds types. A local build used 4.04 GB ("Memory used: 4236492K", 1,713,601 types), at the edge of 4096.
+The `build` script in `apps/api/package.json` sets `NODE_OPTIONS=--max-old-space-size=4096` inline. An inline value overrides the workflow env of 6144 (`.github/workflows/sop-gate.yml`). This branch adds types. A local `--extendedDiagnostics` run reported "Memory used: 4236492K" (about 4.04 GiB, the TypeScript heap estimate) and 1,713,601 types. The CI GC log and the fatal message prove that the compiler hit the 4096 MiB heap limit.
 
 ## Rule
 
