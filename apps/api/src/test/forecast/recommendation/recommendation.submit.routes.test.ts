@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import * as s3Lib from "../../../lib/s3.js";
 import { ResponseRecommendationSubmitSchema, ResponseRecommendationUnitSchema } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import type { ResponseRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { computeRecommendationState, lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
@@ -29,6 +30,9 @@ const unitBody = (unit: SignOffUnit) => ({
   year: unit.year,
 });
 
+// The unit read presigns the signature image; CI has no S3 credentials, so the presign is stubbed (L666).
+spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
+
 let submitToken: string;
 const cleanup = async () => {
   await prisma.recommendationUnitEvent.deleteMany({ where: { event_type: { in: ["WO_MOVED_OUT", "WO_MOVED_IN"] }, year: YEAR } });
@@ -40,7 +44,10 @@ beforeAll(async () => {
   submitToken = await tokenWith([KEY.submit]);
 });
 beforeEach(cleanup);
-afterAll(cleanup);
+afterAll(async () => {
+  mock.restore();
+  await cleanup();
+});
 
 const post = async (body: unknown, bearer?: string): Promise<Response> =>
   app.request(`${BASE}/submit`, {
