@@ -27,7 +27,7 @@
         "worker:dev": "bun --hot src/worker.ts",
         "typecheck": "tsc --noEmit",
         "typecheck:heap": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
-        "build": "prisma generate && NODE_OPTIONS=--max-old-space-size=4096 tsc -p tsconfig.build.json",
+        "build": "prisma generate && NODE_OPTIONS=--max-old-space-size=6144 tsc -p tsconfig.build.json",
         "test": "bun ../../scripts/check-bun-version.ts && bun scripts/test-parallel.ts",
         "test:serial": "bun ../../scripts/check-bun-version.ts && NODE_ENV=test bun test --serial --isolate --timeout 60000 --path-ignore-patterns '**/migration/**'",
         "test:migration": "NODE_ENV=test bun test --serial src/test/migration/",
