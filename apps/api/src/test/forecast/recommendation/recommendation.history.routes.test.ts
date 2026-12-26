@@ -383,7 +383,7 @@ describe("GET unit/history: keys and scope (S05, AC50, AB10)", () => {
     const unknown = await get(historyUrl({ scope: "PRODEV", projectionId: UNKNOWN_ID, month: 6, year: LAUNCH_YEAR }), token);
 
     expect([known.status, unknown.status]).toEqual([403, 403]);
-    expect(await codeOf(known)).toBe(await codeOf(unknown));
+    expect([await codeOf(known), await codeOf(unknown)]).toEqual(["FORBIDDEN", "FORBIDDEN"]);
   });
 
   test("Given a token with prodev:read, then a Projection with a WO answers 200 and an unknown Projection answers 404; a General unit answers 403", async () => {

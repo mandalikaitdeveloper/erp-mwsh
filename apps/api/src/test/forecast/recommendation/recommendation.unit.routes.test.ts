@@ -237,7 +237,7 @@ describe("GET unit: Prodev units and the scope key check (S05, AC50, AB10)", () 
 
     expect([knownRes.status, unknownRes.status]).toEqual([403, 403]);
     // AB10: the same code, so the answer does not tell whether the Projection exists.
-    expect(await codeOf(knownRes)).toBe(await codeOf(unknownRes));
+    expect([await codeOf(knownRes), await codeOf(unknownRes)]).toEqual(["FORBIDDEN", "FORBIDDEN"]);
   });
 
   test("Given a token with prodev:read, then a Projection id that does not exist answers 404", async () => {

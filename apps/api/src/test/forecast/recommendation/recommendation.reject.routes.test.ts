@@ -119,7 +119,7 @@ describe("released: the reject", () => {
     }
   });
 
-  test("AC18, AC38, N10: no reason, a blank reason, a reason of 501 characters, a duplicate unit, a missing or malformed key, an unknown field, a short fingerprint, an empty list, and 201 units answer 400 and write nothing", async () => {
+  test("AC18, AC38, N10: no reason, a blank reason, a reason of 501 characters, a duplicate unit, a missing or malformed key, an unknown field, a short fingerprint, and an empty list answer 400 and write nothing", async () => {
     const unit = unitOf("FFO", 1);
     const { makerId } = await waitingUnit(unit);
     const good = await bodyOf([{ unit, makerId }]);

@@ -103,7 +103,7 @@ describe("released: the confirm empty", () => {
     }
   });
 
-  test("AC20e, AC38, N10: units of two months, a duplicate unit, a missing or malformed key, an unknown field, a short fingerprint, an empty list, and 201 units answer 400 and write nothing", async () => {
+  test("AC20e, AC38, N10: units of two months, a duplicate unit, a missing or malformed key, an unknown field, a short fingerprint, and an empty list answer 400 and write nothing", async () => {
     const january = unitOf("FFO", 1);
     const february = unitOf("FFO", 2);
     const good = await bodyOf([{ unit: january }]);
