@@ -130,6 +130,19 @@ describe("stage gate (BR3, AC4)", () => {
         expect(Number((await current(wo.id))?.quantity)).toBe(100);
     });
 
+    test("BR3, QA1-F5: an APPROVED unit refuses a quantity change by save and the reset with 409 RECOMMENDATION_LOCKED and nothing changes", async () => {
+        const { rm, wo } = await seed(100);
+        await setRecommendationStage(FFO, "APPROVED");
+        // The stage fixture approves the WO and raises its version; the writers get that current version, so only the stage gate can refuse them.
+        const approved = (await current(wo.id))!;
+
+        await expect(saveWorkOrder(saveBody(rm.id, 25, approved), WRITER)).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_LOCKED" });
+        await expect(resetWorkOrder(rm.id, PERIOD.month, PERIOD.year, approved.id, approved.version, WRITER)).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_LOCKED" });
+
+        const stored = await current(wo.id);
+        expect([Number(stored?.quantity), stored?.version, stored?.status]).toEqual([100, approved.version, "APPROVED"]);
+    });
+
     test("held lock, save: a second connection moves the unit to WAITING_APPROVAL before it releases the unit lock; the waiting save answers 409 (the stage check runs after the lock)", async () => {
         const { rm, wo } = await seed(100);
         const hold = await holdLock((tx) => lockUnits(tx, [FFO], "EXCLUSIVE"));

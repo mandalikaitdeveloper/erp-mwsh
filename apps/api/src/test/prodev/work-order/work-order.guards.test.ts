@@ -117,6 +117,19 @@ describe("Prodev writers: the stage gate after the unit lock (BR3, AC4)", () => 
         expect(Number((await current(wo.id))?.quantity)).toBe(100);
     });
 
+    test("BR3, QA1-F5: an APPROVED unit refuses upsert and discard with 409 RECOMMENDATION_LOCKED and the WO keeps its quantity and version", async () => {
+        const { item, projection, wo, unit } = await seed(100);
+        await setRecommendationStage(unit, "APPROVED");
+        // The stage fixture approves the WO and raises its version; the writers get that current version, so only the stage gate can refuse them.
+        const approved = (await current(wo.id))!;
+
+        await expect(upsert(projection.id, upsertBody(item.id, 25, approved), actor())).rejects.toMatchObject(LOCKED);
+        await expect(discard(projection.id, discardBody(approved), ACTOR)).rejects.toMatchObject(LOCKED);
+
+        const stored = await current(wo.id);
+        expect([Number(stored?.quantity), stored?.version, stored?.status]).toEqual([100, approved.version, "APPROVED"]);
+    });
+
     test("held lock, upsert: the unit moves to WAITING_APPROVAL while a second connection holds the unit lock; the waiting upsert answers 409", async () => {
         const { item, projection, wo, unit } = await seed(100);
         const hold = await holdLock((tx) => lockUnits(tx, [unit], "EXCLUSIVE"));

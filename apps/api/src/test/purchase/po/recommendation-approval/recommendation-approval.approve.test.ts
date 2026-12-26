@@ -377,6 +377,25 @@ describe("approve writes (flow.md → Approve algorithm, step 6)", () => {
         expect(only(await draftPosOf(a.id)).items).toHaveLength(1);
     });
 
+    test("AC28c, BR21b, QA1-F10: Given a Prodev Projection unit whose WO the Manager SC created and another account updated last, then the approve passes and a Draft PO exists", async () => {
+        const a = await createSupplier("a", "LOCAL");
+        const item = await createCandidateItem("PD2", a.id);
+        const projection = await createOpenProjection("pd2", item);
+        const wo = await createProdevWo({
+            itemId: item.id, projectionId: projection.projectionId, quantity: 12, status: "DRAFT", createdBy: ACTOR.email, updatedBy: "prodev.other@test.local",
+            month: LAUNCH.month, year: LAUNCH.year,
+        });
+        expect([wo.created_by, wo.updated_by]).toEqual([ACTOR.email, "prodev.other@test.local"]);
+        const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.projectionId, month: LAUNCH.month, year: LAUNCH.year };
+        const { entry } = await signedEntry(unit);
+
+        const outcome = await approve([entry]);
+
+        expect(outcome).toMatchObject({ approved_count: 1, draft_po_count: 1 });
+        expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id }, select: { status: true } })).toEqual({ status: "APPROVED" });
+        expect(only(await draftPosOf(a.id)).items).toHaveLength(1);
+    });
+
     test("AC33: Given an active PO of the same month that holds item X and does not come from a Recommendation, then the approve creates a new Draft PO line for X and the old PO is unchanged", async () => {
         const a = await createSupplier("a", "LOCAL");
         const unit = discontinueUnit(5, YEAR + 1);

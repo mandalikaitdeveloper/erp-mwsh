@@ -14,7 +14,7 @@ import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs, tokenFor } 
 import { insertSignOffRow, trashItem } from "../sign-off/recommendation-flow.fixtures.js";
 import { createItemRm, createSigner, createWorkOrder, type PreferredKind } from "../sign-off/sign-off.fixtures.js";
 import {
-  actionRowsOf, createBulkItems, createBulkWorkOrders, fingerprintNow, lifecycleNow, logsContaining, postAction, rowsOf, shapeOf, stageNow, unitBody,
+  actionRowsOf, createBulkItems, createBulkWorkOrders, fingerprintNow, lifecycleNow, logsContaining, postAction, rowsOf, shapeOf, stageNow, uniqueUnitEntries, issuePathsOf, unitBody,
 } from "./recommendation.action.fixtures.js";
 import { ACTOR_EMAIL, KEY, cleanupT27, codeOf, dataOf, tokenWith } from "./recommendation.fixtures.js";
 
@@ -119,11 +119,24 @@ describe("released: the confirm empty", () => {
       await post({ ...good, reason: "x" }, approveToken),
       await post({ ...good, units: [{ ...entry, fingerprint: "abc" }] }, approveToken),
       await post({ ...good, units: [] }, approveToken),
-      await post({ ...good, units: Array.from({ length: 201 }, (_, index) => ({ ...entry, unit: { ...entry.unit, key: "FFO", month: 1, year: 3000 + index } })) }, approveToken),
     ].map((res) => res.status);
 
-    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400]);
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400]);
     await nothingWritten([january, february], good.idempotency_key);
+  });
+
+  test("AC38, QA1-F1: 200 unique valid units of one month pass the validation (404 for the unknown Projections, not 400); 201 unique valid units of one month answer 400 on the list length only (details: units, too_big) and write nothing", async () => {
+    const lifecycle = () => ({ lifecycle_id: null });
+    const atLimit = { idempotency_key: crypto.randomUUID(), units: uniqueUnitEntries(200, lifecycle, 1, YEAR) };
+    const overLimit = { idempotency_key: crypto.randomUUID(), units: uniqueUnitEntries(201, lifecycle, 1, YEAR) };
+
+    const accepted = await post(atLimit, approveToken);
+    const refused = await post(overLimit, approveToken);
+
+    expect(accepted.status).toBe(404);
+    expect(refused.status).toBe(400);
+    expect(await issuePathsOf(refused)).toEqual([["units", "too_big"]]);
+    for (const key of [atLimit.idempotency_key, overLimit.idempotency_key]) expect(await actionRowsOf(key)).toEqual([]);
   });
 
   test("AC45: a legacy unit answers 409 RECOMMENDATION_LEGACY_UNIT and writes no row", async () => {

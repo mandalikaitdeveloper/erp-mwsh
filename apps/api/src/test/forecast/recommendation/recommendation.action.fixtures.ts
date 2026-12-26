@@ -66,3 +66,20 @@ export async function createBulkWorkOrders(itemIds: readonly string[], unit: Sig
   });
   return rows.map((row) => row.id);
 }
+
+/**
+ * `count` unit entries with valid, unique unit keys in one month: each is a Prodev unit with its own random Projection id, so
+ * only the list length can make the schema refuse the list (QA1-F1). The Projections do not exist; a request that passes the
+ * validation answers 404, not 400. `extra` adds the endpoint field (`maker_sign_off_id` or `lifecycle_id`).
+ */
+export const uniqueUnitEntries = (count: number, extra: () => Record<string, unknown>, month = 1, year = 2066) =>
+  Array.from({ length: count }, () => ({
+    unit: { kind: "PRODEV", key: crypto.randomUUID(), month, year },
+    fingerprint: "a".repeat(64),
+    ...extra(),
+  }));
+
+/** The `details` of a 400 body: the zod issues of the schema, as `[path, code]` pairs. */
+export const issuePathsOf = async (res: Response): Promise<Array<[string, string]>> =>
+  ((await res.json()) as { details?: Array<{ path: Array<string | number>; code: string }> }).details
+    ?.map((issue) => [issue.path.join("."), issue.code] as [string, string]) ?? [];
