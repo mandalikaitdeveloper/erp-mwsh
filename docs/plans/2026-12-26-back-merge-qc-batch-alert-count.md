@@ -67,6 +67,7 @@ its hand-off.
 | review | CODE r1 | codex:gpt-6-luna medium (7 Orca slices) | `611a82104f` | `.agents/prompt-review.md` stage CODE | 0 | APPROVED; S3 split into S3a and S3b; S3b-F1 rejected with evidence, S3b r2 APPROVED; `docs/reviews/2026-12-26-back-merge-qc-batch-alert-count-code-branch-r1.md` |
 | finish | – | claude:claude-opus-5-5 | `05bc83c508` | `check:security` (merge base `09618ab147`); `lessons.ts check`; `check-protected-branch --base staging`; `check-positions`; `check-commit-msg`; `check:plan-gate`; `check:golden`; `check:workflow`; `check:bun` | 0 | security PASS (50 files); lessons ok (658); positions 0 errors; 16 subjects ok (2 length warnings on main's merge subjects); plan-gate ok; golden ok; workflow 0 error; Bun 1.4.5. Gate reuse: T3 verify rows hold, later commits change only review records and ledger rows (`POLICY.md` → Manual merge rule, item 3). Full parallel API suite: CI (test Redis 6380 not running locally) |
 | self-review QA | T3 | claude:claude-opus-5-5 | `05bc83c508` | interdiff `git diff 6ce6ff1311 268bfcd03e -- apps packages` vs `git diff 09618ab147 1c57f0e6be -- apps packages` | 0 | merged `apps/` changes equal main's except the `delivery_note_*` and `DELIVERY_NOTE` port, `seedItemQcContext`, and the staging test grant `qc:category:local:read` |
+| review | CODE r2 | codex:gpt-6-luna medium (1 Orca worker) | `cd232a23b7` | `.agents/prompt-review.md` stage CODE, delta `611a82104f..cd232a23b7` | 0 | APPROVED; `docs/reviews/2026-12-26-back-merge-qc-batch-alert-count-code-branch-r2.md` |
 
 ## Record
 
