@@ -176,6 +176,8 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
 
     const openDialog = (next: SheetDialog) => {
         lastDialog.current = next;
+        // A dialog never inherits the save of an older one: its late refresh result must find no save to match (R6-F1).
+        lastSave.current = null;
         setSavedStale(false);
         setDialog(next);
     };
@@ -272,6 +274,7 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     const base = {
         slot,
         onClose: () => {
+            lastSave.current = null;
             setSavedStale(false);
             setDialog(null);
         },
@@ -318,7 +321,7 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
                     </SheetHeader>
                     <div className="flex flex-col gap-3 px-4">
                         {dialog === null && attempt && lastDialog.current && (
-                            <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => setDialog(lastDialog.current)} />
+                            <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => { lastSave.current = null; setDialog(lastDialog.current); }} />
                         )}
                         <Tabs value={filter} onValueChange={(next) => setFilter(SHEET_TABS.find((candidate) => candidate.filter === next)?.filter ?? "ALL")}>
                             <TabsList>
