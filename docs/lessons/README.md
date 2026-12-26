@@ -726,3 +726,4 @@ Lesson ids on staging differ from main for these lessons:
 | L662 | 2026-12-25 | process | Mutate a shared checkout only while you hold its test lock, with a trap that restores before you release it. | mutation, N18, in-place, restore, trap, shared-checkout, heavy-gate, worker | active |
 | L663 | 2026-12-25 | frontend | Give an apiFetch mock a JSON-shaped body with ISO date strings; a Date object hides a missing schema parse. | apiFetch, mock, zDate, parse, Date, toISOString, JSON, service | active |
 | L664 | 2026-12-26 | process | Join two commit scopes with a slash; check-commit-msg rejects a comma in the scope. | commit, scope, comma, conventional, subject, worker | active |
+| L665 | 2026-12-26 | tooling | Keep the heap in a package build script equal to the gate step value; inline NODE_OPTIONS overrides the workflow env. | build, heap, node_options, tsc, sop-gate, oom | active |
