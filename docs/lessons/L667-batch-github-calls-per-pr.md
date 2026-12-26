@@ -1,4 +1,4 @@
-# L658 — Batch GitHub calls by PR, not by commit
+# L667 — Batch GitHub calls by PR, not by commit
 
 Date: 2026-12-26 · Area: tooling · Source: verify · Status: active
 Keywords: check-positions, GitHub API, compare, pagination, timeout, rate limit, commits, positions, PR 1108

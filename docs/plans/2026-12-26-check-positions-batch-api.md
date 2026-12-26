@@ -24,7 +24,7 @@ The function needs the base and head SHAs: pass them from the caller. Keep the `
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| build | T1 | claude:sonnet-5-5 | 6109722e5b → 0d27c58a8e (+ lesson f5b763bcc4) | `bun test scripts/__tests__/check-positions.test.ts`; `bun run test:scripts`; `bun run check:workflow`; `bun run check:positions -- --base origin/staging --head HEAD`; `bun x tsc --noEmit -p scripts` | 0 | Red first: the new tests failed on the old code (14 fail), green after (70 pass in the file, 356 pass in `test:scripts`). Call count for 300 commits: 600 before, 5 after. `check:workflow` 0 error; advisory positions run 0 error; tsc clean. Lesson L658 recorded, `lessons.ts check` ok |
+| build | T1 | claude:sonnet-5-5 | 6109722e5b → 0d27c58a8e (+ lesson f5b763bcc4) | `bun test scripts/__tests__/check-positions.test.ts`; `bun run test:scripts`; `bun run check:workflow`; `bun run check:positions -- --base origin/staging --head HEAD`; `bun x tsc --noEmit -p scripts` | 0 | Red first: the new tests failed on the old code (14 fail), green after (70 pass in the file, 356 pass in `test:scripts`). Call count for 300 commits: 600 before, 5 after. `check:workflow` 0 error; advisory positions run 0 error; tsc clean. Lesson L667 recorded, `lessons.ts check` ok |
 | T1 | be | ARC | script | `scripts/check-positions.ts`, `scripts/__tests__/check-positions.test.ts` | `backend-testing` | `bun test scripts/__tests__/check-positions.test.ts` (the new call-count and parity tests fail first); `bun run test:scripts`; `bun run check:workflow` | – |
 | T2 | be | ARC | review | – | none (CODE review by codex:gpt-6.2-sol high) | review record `docs/reviews/2026-12-26-check-positions-batch-api-code-r1.md` APPROVED | T1 |
 
@@ -53,4 +53,4 @@ its hand-off.
 
 QA report: n/a — a CI script change with no endpoint, screen, or form
 
-Lessons: L658 (batch GitHub calls by PR, not by commit)
+Lessons: L667 (batch GitHub calls by PR, not by commit)
