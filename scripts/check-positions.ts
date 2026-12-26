@@ -207,6 +207,12 @@ interface CommitSummary {
     commit?: { verification?: { verified?: boolean } };
 }
 
+/** An entry has the data that attribution reads: `verified` is a boolean, `author` and `committer` are an object or null. */
+function hasSignatureData(entry: CommitSummary): boolean {
+    const isUser = (v: unknown) => v === null || (typeof v === "object" && v !== undefined);
+    return typeof entry.commit?.verification?.verified === "boolean" && isUser(entry.author) && isUser(entry.committer);
+}
+
 /** Commit lookups in flight at once. A small pool keeps the CI job fast and inside the GitHub rate limit. */
 const LOOKUP_POOL = 8;
 
@@ -295,6 +301,9 @@ export async function attributeByApi(
         }
         const detail = detailOf.get(commit.sha);
         if (!detail) throw new Error(`GitHub API: no compare entry for ${commit.sha.slice(0, 9)}; the check fails closed`);
+        if (!hasSignatureData(detail)) {
+            throw new Error(`GitHub API: incomplete compare entry for ${commit.sha.slice(0, 9)}; the check fails closed`);
+        }
         const author = detail.author?.login?.toLowerCase();
         const committer = detail.committer?.login?.toLowerCase();
         const verified = detail.commit?.verification?.verified === true;
@@ -388,21 +397,23 @@ export function nextLink(header: string | null): string | undefined {
     return match?.[1];
 }
 
-async function githubGet(url: string, token: string): Promise<unknown> {
+export async function githubGet(url: string, token: string): Promise<unknown> {
     const response = await fetch(url, {
         headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
     });
     if (!response.ok) throw new Error(`GitHub API ${response.status} for ${url}`);
-    return toListAnswer(await response.json(), nextLink(response.headers.get("link")));
+    const isCompare = new URL(url).pathname.includes("/compare/");
+    return toListAnswer(await response.json(), nextLink(response.headers.get("link")), isCompare);
 }
 
 /**
- * The shape `getAllPages` reads. A compare answer is an object whose page of commits is in
- * `commits`; it becomes that list. A list with a `rel="next"` link becomes a `ListPage`.
- * Any other body stays as it is.
+ * The shape `getAllPages` reads. A compare answer (`unwrapCommits`) is an object whose page of
+ * commits is in `commits`; it becomes that list. Any other endpoint must answer with an array:
+ * `{commits: []}` from a lookup stays an object, so `getAllPages` rejects it. A list with a
+ * `rel="next"` link becomes a `ListPage`. Any other body stays as it is.
  */
-export function toListAnswer(body: unknown, next: string | undefined): unknown {
-    const list = Array.isArray(body) ? body : (body as { commits?: unknown } | null)?.commits;
+export function toListAnswer(body: unknown, next: string | undefined, unwrapCommits = true): unknown {
+    const list = Array.isArray(body) ? body : unwrapCommits ? (body as { commits?: unknown } | null)?.commits : undefined;
     if (!Array.isArray(list)) return body;
     return next ? ({ items: list, next } satisfies ListPage) : list;
 }

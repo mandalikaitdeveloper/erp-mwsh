@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +17,7 @@ import {
     resolvePusher,
     getAllPages,
     toListAnswer,
+    githubGet,
     nextLink,
     whoami,
 } from "../check-positions.ts";
@@ -521,6 +522,27 @@ describe("attributeByApi", () => {
         expect([...map.values()]).toEqual([undefined, undefined, undefined]);
     });
 
+    test("a compare entry that holds only a SHA fails closed for a commit that needs it (CP2-F1)", async () => {
+        const bad: unknown[] = [
+            { sha: "c" },
+            { sha: "c", author: null, committer: null },
+            { sha: "c", author: null, committer: null, commit: {} },
+            { sha: "c", author: null, committer: null, commit: { verification: {} } },
+            { sha: "c", author: null, committer: null, commit: { verification: { verified: "true" } } },
+            { sha: "c", author: "x", committer: null, commit: { verification: { verified: false } } },
+            { sha: "c", author: null, commit: { verification: { verified: false } } },
+        ];
+        for (const entry of bad) {
+            const api = fakeApi({ compare: [entry] });
+            await expect(run([{ sha: "c" }], api.get)).rejects.toThrow("incomplete compare entry");
+        }
+    });
+
+    test("an incomplete compare entry of a commit with a track PR does not matter", async () => {
+        const api = fakeApi({ pulls: { c: [pull(1, "feature/x", "Citra-FE")] }, compare: [] });
+        expect((await run([{ sha: "c" }], api.get)).get("c")).toEqual({ login: "citra-fe", via: "track PR" });
+    });
+
     test("an API answer that is not a list fails closed", async () => {
         await expect(run([{ sha: "c" }], async () => ({ message: "Not Found" }))).rejects.toThrow("no list for");
     });
@@ -703,7 +725,7 @@ describe("commitsToAttribute (only a commit that can produce an error is looked 
             const lookup = /\/commits\/(m\d+)\/pulls\?per_page=100$/.exec(url);
             // 20 of the 60 looked-up commits have a track PR.
             if (lookup) return Number((lookup[1] ?? "m0").slice(1)) < 20 ? [{ number: 1, merged_at: "2026-11-15T01:00:00Z", user: { login: "Citra-FE" }, base: { ref: "feature/x" } }] : [];
-            const page = (from: number, to: number) => many.slice(from, to).map((c) => ({ sha: c.sha, author: null, committer: null }));
+            const page = (from: number, to: number) => many.slice(from, to).map((c) => ({ sha: c.sha, author: null, committer: null, commit: { verification: { verified: false } } }));
             if (url === "https://api.github.com/repos/o/r/compare/b0...h0?per_page=100") return { items: page(0, 100), next: "https://api.github.com/cmp-2" };
             if (url === "https://api.github.com/cmp-2") return { items: page(100, 200), next: "https://api.github.com/cmp-3" };
             if (url === "https://api.github.com/cmp-3") return page(200, 300);
@@ -724,11 +746,41 @@ describe("toListAnswer (compare answers)", () => {
         expect(toListAnswer(body, undefined)).toEqual([{ sha: "a" }]);
     });
 
+    test("a lookup answer {commits: []} is not a list (CP2-F1)", () => {
+        expect(toListAnswer({ commits: [] }, undefined, false)).toEqual({ commits: [] });
+        expect(toListAnswer({ commits: [{ sha: "a" }] }, "n", false)).toEqual({ commits: [{ sha: "a" }] });
+    });
+
     test("an array body, a single object, and null stay as they are", () => {
         expect(toListAnswer([1], undefined)).toEqual([1]);
         expect(toListAnswer([1], "n")).toEqual({ items: [1], next: "n" });
         expect(toListAnswer({ sha: "x" }, undefined)).toEqual({ sha: "x" });
         expect(toListAnswer(null, undefined)).toBeNull();
+    });
+});
+
+describe("githubGet (the commits wrapper belongs to the compare endpoint only)", () => {
+    const answerWith = (body: unknown) => spyOn(globalThis, "fetch").mockImplementation((async () => Response.json(body)) as unknown as typeof fetch);
+
+    test("a 2xx {commits: []} from a commit lookup is not read as an empty PR list", async () => {
+        const spy = answerWith({ commits: [] });
+        try {
+            expect(await githubGet("https://api.github.com/repos/o/r/commits/abc/pulls?per_page=100", "t")).toEqual({ commits: [] });
+            await expect(
+                attributeByApi([{ sha: "abc", email: "x", files: [] }], "o/r", "t", "feature/x", "b0", "h0", githubGet),
+            ).rejects.toThrow("no list for");
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    test("a compare answer is still read as its commit list", async () => {
+        const spy = answerWith({ commits: [{ sha: "a" }] });
+        try {
+            expect(await githubGet("https://api.github.com/repos/o/r/compare/b0...h0?per_page=100", "t")).toEqual([{ sha: "a" }]);
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 
