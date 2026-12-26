@@ -28,8 +28,8 @@ export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({
   full_count: true,
 }).extend({
   box_lines: z.array(QCCountBoxLineInputSchema.extend({ box_content_qty: text, box_count: text })),
-  // QC types the pcs that a box misses, or has too many of (is_surplus). The request has the contents: Isi per Box − Reject.
-  findings: z.array(QCCountBoxFindingInputSchema.omit({ content_qty: true }).extend({ box_count: text, reject_qty: text, is_surplus: z.boolean() })),
+  // QC types the pcs that a box really holds (final-decision BR72). `is_surplus`: the row stands in Good, for a box with too many pcs.
+  findings: z.array(QCCountBoxFindingInputSchema.extend({ box_count: text, content_qty: text, is_surplus: z.boolean() })),
   // One row per opened box. Rows beyond the opened boxes keep their text and stay out of the request. Position 0: no choice yet.
   weights: z.array(QCCountBoxWeightInputSchema.extend({ line_position: z.number(), weight_qty: text })),
   /** "Jumlah Box" of Good, only while that text is no valid number (final-decision BR31). Else Good follows the issues. */
@@ -51,6 +51,26 @@ export const CountFormFieldsSchema = QCCountItemFieldsSchema.omit({
   reason: text,
 });
 export type CountFormValues = z.infer<typeof CountFormFieldsSchema>;
+
+const OldFindingSchema = CountFormFieldsSchema.shape.findings.element.omit({ content_qty: true }).extend({ reject_qty: text });
+const OldDraftSchema = CountFormFieldsSchema.extend({ findings: z.array(OldFindingSchema) });
+
+/**
+ * The stored entries of a draft, or null when they fit no form (FT03). A draft from before final-decision BR72 has the pcs that a box
+ * misses or has too many of. It opens with the actual contents, so an old "2" never reads as a box with 2 pcs.
+ */
+export function parseCountDraft(value: unknown): CountFormValues | null {
+  const current = CountFormFieldsSchema.safeParse(value).data;
+  if (current) return current;
+  const old = OldDraftSchema.safeParse(value).data;
+  return old ? { ...old, findings: old.findings.map(({ reject_qty, ...row }) => {
+    const content = parseQCNumber(old.box_lines[row.line_position - 1]?.box_content_qty ?? "", 2);
+    const typed = parseQCNumber(reject_qty, 2);
+    const actual = content === null || typed === null ? null : round2(row.is_surplus ? content + typed : content - typed);
+    // Contents that cannot be read stay empty, so QC types them again.
+    return { ...row, content_qty: actual === null || actual < 0 ? "" : formatQuantity(actual) };
+  }) } : null;
+}
 
 /** What the rules of one count need from its lot. */
 export type CountFormLot = {
@@ -74,8 +94,8 @@ export type CountFormLot = {
 const blankLine = (): CountFormValues["box_lines"][number] => ({ box_content_qty: "", box_count: "", has_remainder_box: true });
 
 /** An empty row of the column "Issue", or of the boxes with too many pcs. The form ignores it until QC types in it. */
-export const blankFinding = (is_surplus = false): CountFormValues["findings"][number] => ({ line_position: 1, box_count: "", reject_qty: "", is_surplus });
-export const isBlankFinding = (row: CountFormValues["findings"][number]): boolean => !row.box_count.trim() && !row.reject_qty.trim();
+export const blankFinding = (is_surplus = false): CountFormValues["findings"][number] => ({ line_position: 1, box_count: "", content_qty: "", is_surplus });
+export const isBlankFinding = (row: CountFormValues["findings"][number]): boolean => !row.box_count.trim() && !row.content_qty.trim();
 
 export const blankCountValues = (): CountFormValues => ({
   box_lines: [blankLine()], findings: [blankFinding()], weights: [], over_receipt_reason: "", release_reason: "", recheck: false, outcome: "", reason: "",
@@ -103,7 +123,7 @@ export function countStartValues(count: Pick<Count, "box_lines" | "over_receipt_
   const contentOf = new Map(lines.map((line) => [line.position, line.box_content_qty]));
   const findings = weighed ? [] : rows.map((row) => {
     const effect = round2(row.content_qty - (contentOf.get(row.line_position) ?? 0));
-    return { line_position: row.line_position, box_count: formatQuantity(row.box_count), reject_qty: formatQuantity(Math.abs(effect)), is_surplus: effect > 0 };
+    return { line_position: row.line_position, box_count: formatQuantity(row.box_count), content_qty: formatQuantity(row.content_qty), is_surplus: effect > 0 };
   });
   return {
     box_lines: lines.map((line) => ({
@@ -283,18 +303,15 @@ export function readCountForm(values: CountFormValues, lot: CountFormLot): Count
   const minimum = total === 0 ? null : fullCount ? total : minimumOpenedBoxes(total);
   const kinds = lines ? weightKinds(lines, lot.received_qty) : [];
 
-  /** The contents of these boxes: Isi per Box less the reject, or more with a surplus. */
+  /** The actual contents of these boxes: below Isi per Box in Issue, above it in "Box isi lebih" (final-decision BR72). */
   const readContent = (row: CountFormValues["findings"][number], index: number): number | null => {
-    const path = ["findings", index, "reject_qty"];
-    const typed = read(path, row.reject_qty, 2, row.is_surplus ? "Lebih per box wajib diisi" : "Issue per box wajib diisi");
+    const path = ["findings", index, "content_qty"];
+    const actual = read(path, row.content_qty, 2, "Isi aktual per box wajib diisi");
     const content = parsedLines[row.line_position - 1]?.box_content_qty;
-    if (typed === null || content === undefined) return null;
-    if (typed === 0) issues.push({ path, message: "Isi lebih dari 0" });
-    else if (!row.is_surplus && typed > content) {
-      issues.push({ path, message: `Paling banyak ${formatQuantity(content)} per box` });
-      return null;
-    }
-    return round2(row.is_surplus ? content + typed : content - typed);
+    if (actual === null || content === undefined) return null;
+    if (row.is_surplus ? actual > content : actual < content) return actual;
+    issues.push({ path, message: row.is_surplus ? `Isi harus lebih dari ${formatQuantity(content)}` : `Isi harus kurang dari ${formatQuantity(content)}. Isi lebih dicatat di Box isi lebih.` });
+    return null;
   };
   const findings = keepRows(weighed ? [] : values.findings.map((row, index) => isBlankFinding(row) ? { line_position: row.line_position, box_count: null, content_qty: null } : ({
     line_position: row.line_position,
@@ -396,7 +413,7 @@ function formPath(path: readonly PropertyKey[], findingRows: readonly number[], 
   const rows = section === "findings" ? findingRows : section === "weights" ? weightRows : null;
   if (section === undefined) return [];
   if (row === undefined) return [section];
-  return [section, rows && typeof row === "number" ? rows[row] ?? row : row, ...(section === "findings" ? rest.map((part) => (part === "content_qty" ? "reject_qty" : part)) : rest)];
+  return [section, rows && typeof row === "number" ? rows[row] ?? row : row, ...rest];
 }
 
 /** The summary groups the rows per baris isi and keeps their order. */
@@ -426,7 +443,7 @@ const LISTS: ReadonlySet<string> = new Set(["box_lines", "findings", "weights"])
 
 /** The form field of an error path of the server. Null: the form has no field for it, so its text is a form message. */
 export function countFormPath(path: string): FieldPath<CountFormValues> | null {
-  const field = path.replace(/^count_items\.0\./, "").replace(/^(findings\.\d+)\.content_qty$/, "$1.reject_qty");
+  const field = path.replace(/^count_items\.0\./, "");
   if (LISTS.has(field)) return null;
   // "Hitung 100%" is one of the choices of "Kelanjutan lot".
   if (field === "full_inspection") return "outcome";

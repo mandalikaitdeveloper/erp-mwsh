@@ -19,7 +19,7 @@ import { qty } from "@/features/qc/qc-format";
 import { useFocusFirstError } from "@/features/qc/use.focus-first-error";
 import { useQCDraft } from "@/features/qc/use.qc-draft";
 import {
-  confirmedCount, countEntriesFor, countFormPath, countFormSchema, CountFormFieldsSchema, countOriginOf, countStartOf, growWeights, nextCheckValues, readCountForm, type CountFormValues,
+  confirmedCount, countEntriesFor, countFormPath, countFormSchema, countOriginOf, countStartOf, growWeights, parseCountDraft, nextCheckValues, readCountForm, type CountFormValues,
 } from "../incoming-count-form.schema";
 import { countResultText, openedBoxFormula, type CountLot } from "../incoming-count-forms";
 import { baCountHoldOf } from "../incoming-decision-forms";
@@ -40,9 +40,6 @@ import { LotDraftMessage, LotDraftNotice } from "./lot-draft-notice";
 import { LotDialogFrame, LotSaveActions } from "./lot-dialog-frame";
 import { LotDiscardDialog } from "./lot-discard-dialog";
 import { checkOutcomes, LotOutcomeField } from "./lot-outcome-field";
-
-/** A read of the draft gives null for entries of an older form (FT03). */
-const parseDraft = (value: unknown): CountFormValues | null => CountFormFieldsSchema.safeParse(value).data ?? null;
 
 const DATA_CHANGED = { type: "server", message: countDataChangedMessage };
 const ConfirmationSchema = z.object({ details: z.object({ received_qty: z.number(), counted_qty: z.number() }) });
@@ -109,7 +106,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
   const values = form.watch();
   const reading = readCountForm(values, facts);
   const draft = useQCDraft<CountFormValues>({
-    form: "count", lot: keepsDraft ? lot.slug : null, values, dirty: isDirty, paused: uncertain || waiting, sending: busy, parse: parseDraft,
+    form: "count", lot: keepsDraft ? lot.slug : null, values, dirty: isDirty, paused: uncertain || waiting, sending: busy, parse: parseCountDraft,
     fit: (stored) => countEntriesFor(stored, lot),
     onRestore: (entries) => form.reset(entries, { keepDefaultValues: true }),
   });
@@ -313,7 +310,7 @@ export function CountLotDialog({ incoming, title, description, saveLabel, lots, 
               {!lot.is_correction && !reading.weighed && lot.checks.at(-1)?.box_lines.some((line) => line.findings.length > 0) && (
                 <p className="text-xs font-semibold text-foreground">Issue diisi dari Cek {lot.check_number - 1}. Periksa lagi.</p>
               )}
-              <CountColumnsField form={form} reading={reading} unit={lot.unit} receivedQty={lot.received_qty} />
+              <CountColumnsField form={form} reading={reading} unit={lot.unit} />
             </>
           )}
           {choosing && (

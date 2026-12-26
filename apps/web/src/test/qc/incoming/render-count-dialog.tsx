@@ -75,6 +75,6 @@ export const text = (node: Element | null) => (node?.textContent ?? "").replace(
 /** The number under "Jumlah box dibuka", which QC cannot type (final-decision BR1). */
 export const openedBoxCount = () => text(within(dialog().getByRole("group", { name: "Jumlah box dibuka" })).getByRole("status"));
 export const dialogText = () => text(screen.getByRole("dialog"));
-/** "Jumlah box" and "Jumlah isi" of a column. */
+/** "Jumlah box" and "Jumlah isi" of a column; Issue also has "Selisih lot". */
 export const column = (name: "Good" | "Issue") => Array.from(dialog().getByRole("group", { name }).querySelectorAll("dd"), text);
 export const goodRows = () => within(dialog().getByRole("list", { name: "Rincian good" })).getAllByRole("listitem").map(text);

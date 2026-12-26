@@ -97,12 +97,17 @@ describe("receiveDocumentProblems with Tidak ada nomor SJ (BR66, AC91)", () => {
   const marked = { packing_list_files: [] as File[], delivery_note_number: "", delivery_note_date: "", sj_files: [] as File[], delivery_note_number_absent: true };
   const none = { packingList: false, sj: false };
 
-  test("AC91 without a Packing List file only the Packing List is refused: no SJ number, SJ date, or SJ file", () => {
-    expect(receiveDocumentProblems(marked, { delivery_note_number: null }, none)).toEqual([{ field: "packing_list_files", message: "File Packing List wajib diunggah" }]);
+  test("AC91 the Packing List and the Surat Jalan file are refused, never the SJ number or the SJ date", () => {
+    expect(receiveDocumentProblems(marked, { delivery_note_number: null }, none)).toEqual([
+      { field: "packing_list_files", message: "File Packing List wajib diunggah" },
+      { field: "sj_files", message: "File Surat Jalan wajib diunggah" },
+    ]);
   });
 
-  test("AC89 with a Packing List file and no SJ file nothing is refused", () => {
-    expect(receiveDocumentProblems({ ...marked, packing_list_files: [pdf("pl.pdf")] }, { delivery_note_number: null }, none)).toEqual([]);
+  test("AC89 a new or a stored Surat Jalan file is enough", () => {
+    const packed = { ...marked, packing_list_files: [pdf("pl.pdf")] };
+    expect(receiveDocumentProblems({ ...packed, sj_files: [pdf("sj.pdf")] }, { delivery_note_number: null }, none)).toEqual([]);
+    expect(receiveDocumentProblems(packed, { delivery_note_number: null }, { packingList: false, sj: true })).toEqual([]);
   });
 });
 
