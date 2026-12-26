@@ -92,12 +92,10 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     const [pointed, setPointed] = useState<BulkId | null>(null);
     const [dialog, setDialog] = useState<SheetDialog | null>(null);
     const lastDialog = useRef<SheetDialog | null>(null);
-    // The reads of a confirmed save whose refresh failed, by their query key: "Coba Lagi" reads these again, not only the filter on screen.
-    // Each save adds its own reads when its own refresh fails, and only a fresh read of the same query removes them (R3-F3, R4-F2).
-    const [staleTargets, setStaleTargets] = useState<ReadonlyMap<string, RecommendationUnitsSheetQuery>>(new Map());
-    const savedStale = staleTargets.size > 0;
-    // The reads that a save refreshes, noted when the server confirmed it: its result is judged against these reads (R4-F2).
-    const targetsOfSave = useRef(new WeakMap<readonly RecommendationUnitRefDTO[], RecommendationUnitsSheetQuery[]>());
+    // The recovery of a failed refresh stays inside the dialog of its save (DS-M07): one flag for the save of this dialog, gone when the dialog
+    // closes. A list query of the Sheet shows its own error state with "Coba Lagi" (a read of that query only).
+    const [savedStale, setSavedStale] = useState(false);
+    const lastSave = useRef<readonly RecommendationUnitRefDTO[] | null>(null);
 
     const query = { months, filter };
     const units = useRecommendationUnits(open ? query : null);
@@ -178,6 +176,7 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
 
     const openDialog = (next: SheetDialog) => {
         lastDialog.current = next;
+        setSavedStale(false);
         setDialog(next);
     };
     // A selected row that a button leaves out is named with its cause before the run (DS-G05, ui.md:326).
@@ -263,47 +262,39 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
         return queries;
     };
     const readKeysFor = (units: ReadonlyArray<ApproveMonth>): QueryKey[] => readQueriesFor(units).map((read) => recommendationKeys.units(read));
-    // The reads that stay alive while a dialog, a held request, or a failed refresh may need them: the months of the dialog, the months
-    // of the stored payload (also for "Setujui Semua yang Siap", whose units the dialog does not hold), and the failed reads (R4-F3).
+    // The reads that stay alive while a dialog or a held request may need them: the months of the dialog and the months of the stored
+    // payload (also for "Setujui Semua yang Siap", whose units the dialog does not hold) (R4-F3).
     const screenKey = unitsKeyText(query);
     const keptReads = new Map<string, RecommendationUnitsSheetQuery>();
     const keep = (read: RecommendationUnitsSheetQuery) => { if (unitsKeyText(read) !== screenKey) keptReads.set(unitsKeyText(read), read); };
     const heldMonths = slot.attempt ? recommendationCommandUnits(slot.attempt.payload) : [];
     for (const { month, year } of [...sheetDialogMonths(dialog), ...heldMonths]) if (!screenMonths.has(monthKey({ month, year }))) keep({ months: [{ month, year }], filter: "ALL" });
-    for (const target of staleTargets.values()) keep(target);
     const base = {
         slot,
-        onClose: () => setDialog(null),
+        onClose: () => {
+            setSavedStale(false);
+            setDialog(null);
+        },
         onReload: reload,
         refreshQueryKeys: readKeysFor,
         // The save is confirmed: the selection of this moment is processed and leaves at once. A unit that the user ticks while the
-        // refresh runs stays, because the result of the refresh only sets the stale notice (F1-R1-F4).
+        // refresh runs stays (F1-R1-F4).
         onCommitted: (committed: ReadonlyArray<RecommendationUnitRefDTO>) => {
-            targetsOfSave.current.set(committed, readQueriesFor(committed));
+            lastSave.current = committed;
+            setSavedStale(false);
             setSelected(new Map());
         },
+        // The result of an older save never changes the dialog of a newer one.
         onRefreshResult: (fresh: boolean, committed: ReadonlyArray<RecommendationUnitRefDTO>) => {
-            const targets = targetsOfSave.current.get(committed) ?? readQueriesFor(committed);
-            setStaleTargets((previous) => {
-                const next = new Map(previous);
-                for (const target of targets) {
-                    if (fresh) next.delete(unitsKeyText(target));
-                    else next.set(unitsKeyText(target), target);
-                }
-                return next;
-            });
+            if (lastSave.current === committed) setSavedStale(!fresh);
         },
         savedStale,
-        // The failed reads are read again together; only a fresh answer ends their notice.
+        // The reads of the save are read again; only a fresh answer ends the notice of the dialog.
         onRetryRefresh: () => {
-            const retried = [...staleTargets];
-            void refetchQueryTargetsFresh(queryClient, retried.map(([, target]) => recommendationKeys.units(target))).then((fresh) => {
-                if (!fresh) return;
-                setStaleTargets((previous) => {
-                    const next = new Map(previous);
-                    for (const [key] of retried) next.delete(key);
-                    return next;
-                });
+            const committed = lastSave.current;
+            if (committed === null) return;
+            void refetchQueryTargetsFresh(queryClient, readKeysFor(committed)).then((fresh) => {
+                if (fresh && lastSave.current === committed) setSavedStale(false);
             });
         },
     };
@@ -326,9 +317,6 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
                         <MonthFilter options={options} months={months} onChange={setMonths} />
                     </SheetHeader>
                     <div className="flex flex-col gap-3 px-4">
-                        {savedStale && dialog === null && (
-                            <MutationOutcomeNotice title="Tersimpan, tetapi data gagal dimuat ulang" actionLabel="Coba Lagi" onAction={base.onRetryRefresh} />
-                        )}
                         {dialog === null && attempt && lastDialog.current && (
                             <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => setDialog(lastDialog.current)} />
                         )}
