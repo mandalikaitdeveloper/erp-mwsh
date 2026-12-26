@@ -231,9 +231,13 @@ describe("GET unit: Prodev units and the scope key check (S05, AC50, AB10)", () 
     const { unit } = await prodevUnit();
     const rmRead = await tokenWith([KEY.read]);
 
-    expect((await get(unitUrl(unit), rmRead)).status).toBe(403);
+    const knownRes = await get(unitUrl(unit), rmRead);
     const unknown = `/api/app/forecast/recommendation/unit?kind=PRODEV&key=${UNKNOWN_ID}&month=6&year=${LAUNCH_YEAR}`;
-    expect((await get(unknown, rmRead)).status).toBe(403);
+    const unknownRes = await get(unknown, rmRead);
+
+    expect([knownRes.status, unknownRes.status]).toEqual([403, 403]);
+    // AB10: the same code, so the answer does not tell whether the Projection exists.
+    expect(await codeOf(knownRes)).toBe(await codeOf(unknownRes));
   });
 
   test("Given a token with prodev:read, then a Projection id that does not exist answers 404", async () => {
