@@ -6,7 +6,7 @@ Modules: `-`
 ## Brief
 
 - Goal: the CI job `positions` times out on a PR with many commits. PR #1108 has more than 540 commits, and `attributeByApi` makes two GitHub API calls per commit.
-- Expected result: the attribution of a large PR takes a fixed small number of paged calls and finishes well inside the 5-minute job limit and the GITHUB_TOKEN rate limit, with the same attribution result.
+- Expected result: the attribution of a large PR makes one paged lookup per owned commit (a commit with a path of the diff that has an owner other than "all") plus the pages of one compare. It finishes well inside the 5-minute job limit and the GITHUB_TOKEN rate limit, with the same attribution result.
 - Non-goals: no change to the ownership rules, to `checkIntegration`, to `resolvePusher`, or to the workflow file.
 
 ## Design
@@ -27,7 +27,7 @@ The caller passes the base and head SHAs. Keep the `Get` injection so the tests 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T1 | be | ARC | script | `scripts/check-positions.ts`, `scripts/__tests__/check-positions.test.ts` | `backend-testing` | `bun test scripts/__tests__/check-positions.test.ts` (the new call-count and parity tests fail first); `bun run test:scripts`; `bun run check:workflow` | – |
-| T2 | be | ARC | review | – | none (CODE review by codex:gpt-6.2-sol high) | review record `docs/reviews/2026-12-26-check-positions-batch-api-code-r1.md` APPROVED | T1 |
+| T2 | be | ARC | review | – | none (CODE review by codex:gpt-6.2-sol high) | the approving round record in `docs/reviews/` (`2026-12-26-check-positions-batch-api-code-r<N>.md`, verdict APPROVED) | T1 |
 
 ## Execution Context
 
@@ -51,6 +51,7 @@ its hand-off.
 |---|---|---|---|---|---|---|
 | task | T1 round 1 | claude:sonnet-5-5 | 6109722e5b → 0d27c58a8e (+ lesson f5b763bcc4) | `bun test scripts/__tests__/check-positions.test.ts`; `bun run test:scripts`; `bun run check:workflow`; `bun x tsc --noEmit -p scripts` | 0 | List-per-PR design. Red first (14 fail on the old code), then 70 pass in the file and 356 in `test:scripts`. The review r1 rejected the design (CP1-F1 to F3) |
 | task | T1 round 2 | claude:sonnet-5-5 | bbf627acbc → 8f9ceb0ebc (+ lesson f71d87f512) | `bun test scripts/__tests__/check-positions.test.ts`; `bun run test:scripts`; `bun run check:workflow`; `lessons.ts check`; `bun x tsc --noEmit -p scripts` | 0 | Red first: 12 tests failed on the round 1 code. Green: 75 pass in the file, 361 in `test:scripts`. Call count for the fixture of 300 commits (60 owned, 20 with a track PR): 580 old, 63 new. Live run on 580 commits: 235 lookups, 7 other calls, 28 s, 0 error. Lesson L667 rewritten; `lessons.ts check` ok |
+| task | T1 round 3 | claude:sonnet-5-5 | 0dca2a21ae → 860505e0f1 | `bun test scripts/__tests__/check-positions.test.ts`; `bun run test:scripts`; `bun run check:workflow`; `bun x tsc --noEmit -p scripts`; live check of PR #1108 | 0 | CP2-F1: `{commits}` unwrap only for compare; a lookup answer that is not an array fails (`no list`); a compare entry of a looked-up commit needs boolean `verified` and object-or-null author and committer. Red first: 3 tests failed on the round 2 code. Green: 80 pass in the file, 366 in `test:scripts`. Live run on 580 commits, 620 files: 27 s, 0 error. CP2-F2: plan wording fixed |
 | self-review ARC | T1 | claude:sonnet-5-5 | 6109722e5b → f71d87f512 | read the diff against the Design: the filter and the order of the old endpoint; `commitsToAttribute` against the `checkIntegration` filter; pool limit and order; fail closed on a missing compare entry; `bun run check:workflow`; `bun x tsc --noEmit -p scripts` | 0 | The skip is safe: `checkIntegration` raises an error only for a commit with an owned path of the diff (test `a skipped commit cannot change the result`). Parity fixtures cover two candidate track PRs and a commit on the default branch. CP1-F4 (count) and CP1-F5 (ledger) fixed |
 
 ## Record
