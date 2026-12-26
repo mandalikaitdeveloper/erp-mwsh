@@ -538,6 +538,22 @@ describe("attributeByApi", () => {
         }
     });
 
+    test("an author or committer that is not null or an object with a non-empty login fails closed (CP3-F1)", async () => {
+        const verification = { verified: true };
+        const goodUser = { login: "budi-dev" };
+        const badUsers: unknown[] = [{}, { login: "" }, { login: "   " }, { login: 5 }, { login: null }, [], "budi-dev", 7, true];
+        for (const bad of badUsers) {
+            for (const entry of [
+                { sha: "c", author: bad, committer: bad, commit: { verification } },
+                { sha: "c", author: goodUser, committer: bad, commit: { verification } },
+                { sha: "c", author: bad, committer: goodUser, commit: { verification } },
+            ]) {
+                const api = fakeApi({ compare: [entry] });
+                await expect(run([{ sha: "c" }], api.get)).rejects.toThrow("incomplete compare entry");
+            }
+        }
+    });
+
     test("an incomplete compare entry of a commit with a track PR does not matter", async () => {
         const api = fakeApi({ pulls: { c: [pull(1, "feature/x", "Citra-FE")] }, compare: [] });
         expect((await run([{ sha: "c" }], api.get)).get("c")).toEqual({ login: "citra-fe", via: "track PR" });
@@ -739,36 +755,50 @@ describe("commitsToAttribute (only a commit that can produce an error is looked 
     });
 });
 
-describe("toListAnswer (compare answers)", () => {
+describe("toListAnswer (the shape of each endpoint kind)", () => {
     test("a compare answer is read as its commit list, with the next link kept", () => {
         const body = { total_commits: 150, commits: [{ sha: "a" }] };
-        expect(toListAnswer(body, "https://api.github.com/p2")).toEqual({ items: [{ sha: "a" }], next: "https://api.github.com/p2" });
-        expect(toListAnswer(body, undefined)).toEqual([{ sha: "a" }]);
+        expect(toListAnswer(body, "https://api.github.com/p2", "compare")).toEqual({ items: [{ sha: "a" }], next: "https://api.github.com/p2" });
+        expect(toListAnswer(body, undefined, "compare")).toEqual([{ sha: "a" }]);
     });
 
-    test("a lookup answer {commits: []} is not a list (CP2-F1)", () => {
-        expect(toListAnswer({ commits: [] }, undefined, false)).toEqual({ commits: [] });
-        expect(toListAnswer({ commits: [{ sha: "a" }] }, "n", false)).toEqual({ commits: [{ sha: "a" }] });
+    test("a compare answer that is not an object with a commits array throws (CP3-F2)", () => {
+        const bad: unknown[] = [[], [{ sha: "a" }], { items: [] }, { commits: {} }, { commits: "x" }, {}, null, "x", 7];
+        for (const body of bad) expect(() => toListAnswer(body, undefined, "compare")).toThrow("unexpected answer shape");
     });
 
-    test("an array body, a single object, and null stay as they are", () => {
-        expect(toListAnswer([1], undefined)).toEqual([1]);
-        expect(toListAnswer([1], "n")).toEqual({ items: [1], next: "n" });
-        expect(toListAnswer({ sha: "x" }, undefined)).toEqual({ sha: "x" });
-        expect(toListAnswer(null, undefined)).toBeNull();
+    test("a list answer is an array; any other body throws (CP2-F1, CP3-F2)", () => {
+        expect(toListAnswer([1], undefined, "array")).toEqual([1]);
+        expect(toListAnswer([1], "n", "array")).toEqual({ items: [1], next: "n" });
+        const bad: unknown[] = [{ commits: [] }, { items: [] }, { commits: [{ sha: "a" }] }, {}, { sha: "x" }, null, "x"];
+        for (const body of bad) expect(() => toListAnswer(body, undefined, "array")).toThrow("unexpected answer shape");
     });
 });
 
-describe("githubGet (the commits wrapper belongs to the compare endpoint only)", () => {
+describe("githubGet (each endpoint kind keeps its own answer shape)", () => {
     const answerWith = (body: unknown) => spyOn(globalThis, "fetch").mockImplementation((async () => Response.json(body)) as unknown as typeof fetch);
+    const LOOKUP = "https://api.github.com/repos/o/r/commits/abc/pulls?per_page=100";
+    const COMPARE = "https://api.github.com/repos/o/r/compare/b0...h0?per_page=100";
+    const ACTIVITY = "https://api.github.com/repos/o/r/activity?ref=refs%2Fheads%2Ffeature%2Fx&per_page=100";
 
-    test("a 2xx {commits: []} from a commit lookup is not read as an empty PR list", async () => {
-        const spy = answerWith({ commits: [] });
+    test("a commit lookup that is not an array throws, through attributeByApi too", async () => {
+        for (const body of [{ commits: [] }, { items: [] }, {}, null]) {
+            const spy = answerWith(body);
+            try {
+                await expect(githubGet(LOOKUP, "t")).rejects.toThrow("unexpected answer shape");
+                await expect(
+                    attributeByApi([{ sha: "abc", email: "x", files: [] }], "o/r", "t", "feature/x", "b0", "h0", githubGet),
+                ).rejects.toThrow("unexpected answer shape");
+            } finally {
+                spy.mockRestore();
+            }
+        }
+    });
+
+    test("a commit lookup array is still read", async () => {
+        const spy = answerWith([{ merged_at: "2026-11-15T01:00:00Z" }]);
         try {
-            expect(await githubGet("https://api.github.com/repos/o/r/commits/abc/pulls?per_page=100", "t")).toEqual({ commits: [] });
-            await expect(
-                attributeByApi([{ sha: "abc", email: "x", files: [] }], "o/r", "t", "feature/x", "b0", "h0", githubGet),
-            ).rejects.toThrow("no list for");
+            expect(await githubGet(LOOKUP, "t")).toEqual([{ merged_at: "2026-11-15T01:00:00Z" }]);
         } finally {
             spy.mockRestore();
         }
@@ -777,7 +807,35 @@ describe("githubGet (the commits wrapper belongs to the compare endpoint only)",
     test("a compare answer is still read as its commit list", async () => {
         const spy = answerWith({ commits: [{ sha: "a" }] });
         try {
-            expect(await githubGet("https://api.github.com/repos/o/r/compare/b0...h0?per_page=100", "t")).toEqual([{ sha: "a" }]);
+            expect(await githubGet(COMPARE, "t")).toEqual([{ sha: "a" }]);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    test("a compare answer without a commits array throws", async () => {
+        for (const body of [[{ sha: "a" }], { items: [] }, {}, { commits: "x" }]) {
+            const spy = answerWith(body);
+            try {
+                await expect(githubGet(COMPARE, "t")).rejects.toThrow("unexpected answer shape");
+            } finally {
+                spy.mockRestore();
+            }
+        }
+    });
+
+    test("the activity endpoint keeps its array shape and rejects any other body", async () => {
+        const push = [{ after: "h1", activity_type: "push", actor: { login: "budi-dev" } }];
+        let spy = answerWith(push);
+        try {
+            expect(await githubGet(ACTIVITY, "t")).toEqual(push);
+            expect(await resolvePusher("o/r", "feature/x", "h1", "t", githubGet)).toBe("budi-dev");
+        } finally {
+            spy.mockRestore();
+        }
+        spy = answerWith({ items: push });
+        try {
+            await expect(githubGet(ACTIVITY, "t")).rejects.toThrow("unexpected answer shape");
         } finally {
             spy.mockRestore();
         }

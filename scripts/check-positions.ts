@@ -207,9 +207,14 @@ interface CommitSummary {
     commit?: { verification?: { verified?: boolean } };
 }
 
-/** An entry has the data that attribution reads: `verified` is a boolean, `author` and `committer` are an object or null. */
+/**
+ * An entry has the data that attribution reads: `verified` is a boolean, `author` and `committer`
+ * are null or an object with a non-empty string `login`. Any other shape fails closed.
+ */
 function hasSignatureData(entry: CommitSummary): boolean {
-    const isUser = (v: unknown) => v === null || (typeof v === "object" && v !== undefined);
+    const isUser = (v: unknown) =>
+        v === null ||
+        (typeof v === "object" && !Array.isArray(v) && typeof (v as { login?: unknown }).login === "string" && (v as { login: string }).login.trim() !== "");
     return typeof entry.commit?.verification?.verified === "boolean" && isUser(entry.author) && isUser(entry.committer);
 }
 
@@ -402,20 +407,24 @@ export async function githubGet(url: string, token: string): Promise<unknown> {
         headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
     });
     if (!response.ok) throw new Error(`GitHub API ${response.status} for ${url}`);
-    const isCompare = new URL(url).pathname.includes("/compare/");
-    return toListAnswer(await response.json(), nextLink(response.headers.get("link")), isCompare);
+    const kind: ListKind = new URL(url).pathname.includes("/compare/") ? "compare" : "array";
+    return toListAnswer(await response.json(), nextLink(response.headers.get("link")), kind, url);
 }
 
+/** The JSON shape of an endpoint: a compare answer is an object with a `commits` array; every other list endpoint answers with an array. */
+export type ListKind = "compare" | "array";
+
 /**
- * The shape `getAllPages` reads. A compare answer (`unwrapCommits`) is an object whose page of
- * commits is in `commits`; it becomes that list. Any other endpoint must answer with an array:
- * `{commits: []}` from a lookup stays an object, so `getAllPages` rejects it. A list with a
- * `rel="next"` link becomes a `ListPage`. Any other body stays as it is.
+ * The page list of a GitHub answer, checked against the shape of its endpoint kind. A compare
+ * answer (`compare`) must be an object whose page of commits is `commits`. Every other list
+ * (`array`: the PR lookup of a commit, the activity list) must be an array. Any other shape throws:
+ * a wrong body such as `{items: []}` or `{commits: []}` must never become an empty page.
+ * A list with a `rel="next"` link becomes a `ListPage`.
  */
-export function toListAnswer(body: unknown, next: string | undefined, unwrapCommits = true): unknown {
-    const list = Array.isArray(body) ? body : unwrapCommits ? (body as { commits?: unknown } | null)?.commits : undefined;
-    if (!Array.isArray(list)) return body;
-    return next ? ({ items: list, next } satisfies ListPage) : list;
+export function toListAnswer(body: unknown, next: string | undefined, kind: ListKind, url = ""): unknown[] | ListPage {
+    const list = kind === "compare" ? (Array.isArray(body) ? undefined : (body as { commits?: unknown } | null)?.commits) : body;
+    if (!Array.isArray(list)) throw new Error(`GitHub API: unexpected answer shape for the ${kind} list${url ? ` ${url}` : ""}; the check fails closed`);
+    return next ? { items: list, next } : list;
 }
 
 /** Local advisory: the commit author email is not proof (git commit --author can set it). */
