@@ -79,28 +79,28 @@ describe("Cek Kuantitas: the boxes of one lot", () => {
     click("Tambah Isi Lain");
     type("Isi per Box baris 2", "50");
     type("Jumlah Box Fisik baris 2", "20");
-    const row = addFinding(1, "1", "2");
+    const row = addFinding(1, "1", "48");
     pick(row.getByRole("combobox"), /Baris 2 \(@ 50 PCS\)/);
 
-    expect(text(row.getByText(/^=/))).toBe("= 2 PCS");
+    expect(text(row.getByText(/^Selisih/))).toBe("Selisih −2 PCS");
     expect(dialogText()).toContain("Good 3.998 PCS · Issue 2 PCS");
   });
 
   it("shows the opened boxes and the pcs of Good and Issue: 1 and 10 of 11 boxes, 69.980 and 20 pcs (final-decision BR2, BR31)", async () => {
     await openCount(countIncoming([countLot("a", 70_000, { packing_lines: [{ box_content_qty: 700, box_count: 100 }] })]));
-    expect([column("Good"), column("Issue")]).toEqual([["11 box", "70.000 PCS"], ["0 box", "0 PCS"]]);
-    addFinding(1, "10", "2");
-    expect([column("Good"), column("Issue")]).toEqual([["1 box", "69.980 PCS"], ["10 box", "20 PCS"]]);
+    expect([column("Good"), column("Issue")]).toEqual([["11 box", "70.000 PCS"], ["0 box", "0 PCS", "0 PCS"]]);
+    addFinding(1, "10", "698");
+    expect([column("Good"), column("Issue")]).toEqual([["1 box", "69.980 PCS"], ["10 box", "6.980 PCS", "−20 PCS"]]);
   });
 
   it("shows the normal boxes and both findings: 298 and 8.999 (AC4, AC8)", async () => {
     await openCount(countIncoming([countLot("a", 9_000)]));
     enter("30", "300");
-    addFinding(1, "1", "2");
-    addFinding(1, "1", "1", "Isi lebih");
+    addFinding(1, "1", "28");
+    addFinding(1, "1", "31", "Isi lebih");
 
     expect(goodRows()).toEqual(["298 box @ 30 PCS = 8.940 PCS", "1 box @ 28 PCS = 28 PCS", "1 box @ 31 PCS = 31 PCS"]);
-    expect(column("Issue")).toEqual(["1 box", "1 PCS"]);
+    expect(column("Issue")).toEqual(["1 box", "28 PCS", "−1 PCS"]);
     expect(dialogText()).toContain("Good 8.999 PCS · Issue 1 PCS");
   });
 
@@ -138,8 +138,8 @@ describe("Cek Kuantitas: the boxes of one lot", () => {
     click("Tambah Isi Lain");
     type("Isi per Box baris 2", "50");
     type("Jumlah Box Fisik baris 2", "20");
-    addFinding(1, "1", "2");
-    pick(addFinding(2, "1", "2").getByRole("combobox"), /Baris 2/);
+    addFinding(1, "1", "28");
+    pick(addFinding(2, "1", "48").getByRole("combobox"), /Baris 2/);
     click("Hapus baris isi 1");
     expect(dialogText()).toContain("Good 998 PCS");
     choose("Release");
@@ -154,10 +154,10 @@ describe("Cek Kuantitas: the boxes of one lot", () => {
     await openCount(countIncoming([countLot("a", 4_000)]));
     enter("30", "100");
     click("Tambah Isi Lain");
-    addFinding(1, "1", "2");
+    addFinding(1, "1", "28");
     click("Hapus issue 1");
     expect(document.activeElement).toBe(dialog().getByRole("button", { name: "Tambah Issue" }));
-    expect(field("Issue per Box")).toHaveProperty("value", "");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "");
     click("Hapus baris isi 2");
     expect(document.activeElement).toBe(dialog().getByRole("button", { name: "Tambah Isi Lain" }));
     expect(dialog().queryByRole("button", { name: /Hapus baris isi/ })).toBeNull();
@@ -170,7 +170,7 @@ describe("Cek Kuantitas: what stops a save", () => {
     expect(openedBoxCount()).toBe("—");
     enter("100", "21");
     expect(openedBoxCount()).toBe("6 box");
-    addFinding(1, "8", "10");
+    addFinding(1, "8", "90");
     expect(openedBoxCount()).toBe("8 box");
     expect(dialogText()).toContain("Naik dari 6 box karena 8 box tidak sesuai");
     choose("Release");
@@ -180,10 +180,10 @@ describe("Cek Kuantitas: what stops a save", () => {
     expect(sentItem()).not.toHaveProperty("opened_box_reason");
   });
 
-  it("a issue of 0 pcs shows its error at the line (AC5)", async () => {
+  it("an issue with the contents of Isi per Box shows its error at the line (AC5, BR72)", async () => {
     await openCount(countIncoming([countLot("a", 9_000)]));
     enter("30", "300");
-    const row = addFinding(1, "1", "0");
+    const row = addFinding(1, "1", "30");
     click("Simpan");
 
     await waitFor(() => expect(row.getByRole("alert")).toBeDefined());
@@ -244,7 +244,7 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
   const short = async (fields = {}, incoming = countIncoming([countLot("a", 1_000, fields)])) => {
     const view = await openCount(incoming);
     enter("25", "40");
-    addFinding(1, "1", "2");
+    addFinding(1, "1", "23");
     return view;
   };
   const file = { slug: "ba-1", owner_type: "COUNT", document_type: "BERITA_ACARA", title: "BA", original_name: "ba-1.pdf", mime_type: "application/pdf", size_bytes: 1024,
@@ -279,11 +279,11 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     fireEvent.change(row.getByRole("textbox", { name: "Jumlah Box" }), { target: { value: "1" } });
     choose("Release");
     click("Simpan");
-    expect(await row.findByText("Issue per box wajib diisi")).toBeDefined();
+    expect(await row.findByText("Isi aktual per box wajib diisi")).toBeDefined();
     expect(count).not.toHaveBeenCalled();
-    fireEvent.change(row.getByRole("textbox", { name: "Issue per Box" }), { target: { value: "26" } });
+    fireEvent.change(row.getByRole("textbox", { name: "Isi Aktual per Box" }), { target: { value: "26" } });
     click("Simpan");
-    expect(await row.findByText("Paling banyak 25 per box")).toBeDefined();
+    expect(await row.findByText("Isi harus kurang dari 25. Isi lebih dicatat di Box isi lebih.")).toBeDefined();
     expect(count).not.toHaveBeenCalled();
   });
 
@@ -305,7 +305,7 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     await waitFor(() => expect(dialogText()).toContain("Cek ke-2 · Jumlah diterima 1.000 PCS"));
     // BR32: the next check starts with the boxes and the issue of the saved one.
     await waitFor(() => expect(field("Isi per Box")).toHaveProperty("value", "25"));
-    expect(field("Issue per Box")).toHaveProperty("value", "2");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "23");
     expect(dialogText()).toContain("Issue diisi dari Cek 1. Periksa lagi.");
   });
 
@@ -347,8 +347,8 @@ describe("Cek Kuantitas: a count that differs (final-decision BR3 to BR7)", () =
     await openCount(countIncoming([countLot("a", 1_000, held()), countLot("b", 600)]), { kind: "COUNT", lotSlug: "a" });
     click("Mulai Cek 2");
     expect(dialog().getByRole("heading", { name: "Cek Kuantitas" })).toBeDefined();
-    expect(field("Issue per Box")).toHaveProperty("value", "2");
-    fireEvent.change(field("Issue per Box"), { target: { value: "1" } });
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "23");
+    fireEvent.change(field("Isi Aktual per Box"), { target: { value: "24" } });
     choose("Hold");
     click("Simpan");
     await waitFor(() => expect(sentItem()).toMatchObject({ outcome: "HOLD", findings: [{ box_count: 1, content_qty: 24 }] }));
@@ -713,15 +713,15 @@ describe("Cek Kuantitas: the order of the form and the boxes of Good (final-deci
     expect(good()).toBe("5");
     type("Jumlah Box Good", "4");
     expect(issueBoxes()).toBe("1");
-    addFinding(1, "1", "2");
+    addFinding(1, "1", "998");
     expect(dialogText()).toContain("Good 11.998 PCS · Issue 2 PCS");
-    addFinding(2, "1", "5");
+    addFinding(2, "1", "995");
     fireEvent.blur(field("Jumlah Box Good"));
     expect(good()).toBe("3");
     type("Jumlah Box Good", "5");
     expect(dialogText()).toContain("Good 12.000 PCS · Issue 0 PCS");
     type("Jumlah Box Good", "4");
-    addFinding(1, "1", "2");
+    addFinding(1, "1", "998");
     choose("Release");
     click("Simpan");
     await waitFor(() => expect(count).toHaveBeenCalledTimes(1));

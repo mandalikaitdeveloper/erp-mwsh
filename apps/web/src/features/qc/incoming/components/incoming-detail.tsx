@@ -20,7 +20,7 @@ import { useIncomingHoldAction } from "../use.incoming-hold-action";
 import { BaUploadProvider } from "./ba-upload-provider";
 import { FullInspectionMoveNotice, useFullInspectionMovePart } from "./full-inspection-move-card";
 import { HoldActionProvider } from "./hold-action-provider";
-import { IncomingBatchPart, useIncomingBatchPart } from "./incoming-batch-part";
+import { IncomingBatchPart, useBatchEditable, useIncomingBatchPart } from "./incoming-batch-part";
 import { IncomingDetailView } from "./incoming-detail-view";
 
 const defaultListSearch = QueryQCIncomingSchema.parse({});
@@ -80,6 +80,10 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
     recovery, open: decisionOpen, lot: decisionLot, show: showDecision, permissions, allowed: !!detail.data && permissions.every(has),
     finalPermissions, finalAllowed: !!detail.data && finalPermissions.every(has),
   };
+  const batchEditable = useBatchEditable(detail.data);
+  // One unknown save at a time (ui.md → Uncertain save): another write with an unknown result keeps "Ubah Terima Fisik" closed.
+  const otherUncertain = count.uncertain || upload.uncertain || holdAction.uncertain || issue.uncertain || move.move.uncertain;
+  const editBatch = batchEditable && !otherUncertain ? () => batch.setDialogOpen(true) : undefined;
   let content;
   if (detail.data && showDetail) {
     content = <>
@@ -102,6 +106,6 @@ function ScopedIncomingDetail({ slug, listSearch = defaultListSearch, work: star
   }
   return <BaUploadProvider upload={upload} visible={showDetail}><HoldActionProvider holdAction={holdAction} visible={showDetail}>
     <IncomingBatchPart batch={batch} incoming={showDetail ? detail.data : undefined} readAt={detail.dataUpdatedAt} onReload={reload} />{content}
-    {detail.data && <IncomingDecisionDialogs decision={decision} incoming={detail.data} visible={showDetail} />}
+    {detail.data && <IncomingDecisionDialogs decision={decision} incoming={detail.data} visible={showDetail} onEditBatch={editBatch} />}
   </HoldActionProvider></BaUploadProvider>;
 }

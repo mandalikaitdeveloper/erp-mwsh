@@ -43,18 +43,21 @@ export function IncomingDecisionNotice({ decision: { recovery, open, show, permi
 }
 
 /** `visible`: the page shows the detail. The dialogs stay mounted, so a hidden detail does not end its attempt. */
-export function IncomingDecisionDialogs({ decision: { recovery, open, lot, show, permissions, allowed, finalPermissions, finalAllowed }, incoming, visible }: {
+export function IncomingDecisionDialogs({ decision: { recovery, open, lot, show, permissions, allowed, finalPermissions, finalAllowed }, incoming, visible, onEditBatch }: {
   decision: IncomingDecisionPart;
   incoming: ResponseQCIncomingDTO;
   visible: boolean;
+  /** Opens "Ubah Terima Fisik" in place of the decision; undefined when the page does not offer it (final-decision BR46). */
+  onEditBatch: (() => void) | undefined;
 }) {
   const shown = visible ? open : null;
+  const editBatch = onEditBatch && (() => { show(null); onEditBatch(); });
   return <>
     <Can allOf={permissions}>
-      <IncomingDecisionDialog {...recovery} incoming={incoming} initialLot={lot} open={shown === "QUALITY" && allowed} onOpenChange={(next) => show(next ? "QUALITY" : null)} onFinal={(next) => show(finalAllowed ? "FINAL" : null, next)} />
+      <IncomingDecisionDialog {...recovery} incoming={incoming} initialLot={lot} open={shown === "QUALITY" && allowed} onOpenChange={(next) => show(next ? "QUALITY" : null)} onFinal={(next) => show(finalAllowed ? "FINAL" : null, next)} onEditBatch={editBatch} />
     </Can>
     <Can allOf={finalPermissions}>
-      <IncomingFinalDialog incoming={incoming} recovery={recovery} initialLot={lot} open={shown === "FINAL" && finalAllowed} onClose={() => show(null)} />
+      <IncomingFinalDialog incoming={incoming} recovery={recovery} initialLot={lot} open={shown === "FINAL" && finalAllowed} onClose={() => show(null)} onEditBatch={editBatch} />
     </Can>
   </>;
 }

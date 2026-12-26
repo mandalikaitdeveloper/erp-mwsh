@@ -33,7 +33,11 @@ import { SupplierBatchAlert } from "./supplier-batch-alert";
 const NOTES_MAX = 2000;
 const leftList = (lotCode: string) => `Lot ${lotCode} tidak menunggu keputusan akhir lagi. Isian lot itu belum tersimpan. Periksa statusnya di halaman Incoming.`;
 
-type IncomingFinalDialogProps = { incoming: ResponseQCIncomingDTO; recovery: DecisionRecovery; initialLot?: string | undefined; onClose: () => void };
+type IncomingFinalDialogProps = {
+  incoming: ResponseQCIncomingDTO; recovery: DecisionRecovery; initialLot?: string | undefined; onClose: () => void;
+  /** Closes this dialog and opens "Ubah Terima Fisik"; undefined without its keys (BR46). */
+  onEditBatch?: (() => void) | undefined;
+};
 /** The entries of the last sent save: its lot shows them until the answer is sure and shown, also in a reopened dialog (DS-M07, FS12). */
 type SentFinal = { row: DecisionLotRow; values: FinalFormValues };
 
@@ -46,7 +50,7 @@ export function IncomingFinalDialog({ open, ...props }: IncomingFinalDialogProps
 
 type OpenFinalDialogProps = IncomingFinalDialogProps & { sent: SentFinal | null; onSend: (sent: SentFinal) => void };
 
-function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose }: OpenFinalDialogProps) {
+function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose, onEditBatch }: OpenFinalDialogProps) {
   const returnFocus = useReturnFocusToPage(true);
   const rows = finalLots(incoming);
   const [slug, setSlug] = useState(() => sent?.row.lot.slug ?? initialLot ?? rows[0]?.lot.slug);
@@ -77,7 +81,7 @@ function OpenFinalDialog({ incoming, recovery, initialLot, sent, onSend, onClose
 
   if (!row) return <CountDoneDialog title="Keputusan Akhir" message="Tidak ada lot yang menunggu keputusan akhir." refusal={refusal} onClose={onClose} onCloseAutoFocus={returnFocus} />;
   return (
-    <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={shownRows} row={row} sent={sent} onClose={onClose}
+    <FinalLotDialog key={row.lot.slug} incoming={incoming} recovery={recovery} rows={shownRows} row={row} sent={sent} onClose={onClose} onEditBatch={onEditBatch}
       onSend={(entries) => { setRefusedLot(null); onSend(entries); }} onLotChange={(changed) => { setRefusedLot(null); setSlug(changed); }}
       refusal={refusal} onRefusedLot={() => setRefusedLot(row.lot)} onReadBatch={readBatch} batchReadFailed={batchReadFailedAt === recovery.readAt}
       batchRefused={batchRefusedAt[row.lot.slug] === recovery.readAt}
@@ -103,7 +107,7 @@ type FinalLotDialogProps = OpenFinalDialogProps & {
   onBatchRefused: () => void;
 };
 
-function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onLotChange, refusal, onRefusedLot, onReadBatch, batchReadFailed, batchRefused, onBatchRefused }: FinalLotDialogProps) {
+function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, onEditBatch, onLotChange, refusal, onRefusedLot, onReadBatch, batchReadFailed, batchRefused, onBatchRefused }: FinalLotDialogProps) {
   const { item, lot } = row;
   const uom = item.unit.name;
   const { command } = recovery;
@@ -201,6 +205,7 @@ function FinalLotDialog({ incoming, recovery, rows, row, sent, onSend, onClose, 
           {uncertain && <DecisionStatusNotice canResend={command.canResend} busy={busy} reload={recovery.reload} />}
           {/* The read of a refusal: the page keeps the dialog through a failed read, so the entries stay (L472). */}
           {batchMissing && !uncertain && <SupplierBatchAlert alertRef={batchAlert} lotCode={lot.lot_code} onReload={onReadBatch}
+            onEditBatch={onEditBatch && (() => guard.requestLot(onEditBatch))}
             readFailed={batchReadFailed} />}
           {draft.restored && !uncertain && !busy && <LotDraftNotice onRestart={() => { draft.clear(); form.reset(blankFinalValues(stored?.slug)); }} />}
           {!uncertain && <LotDraftMessage failed={draft.failed} />}
