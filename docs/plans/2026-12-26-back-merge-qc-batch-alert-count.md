@@ -64,9 +64,12 @@ its hand-off.
 | self-review BE | T1 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `git diff origin/staging..HEAD -- apps/api` | 0 | main's receive rule kept (file required with the mark); only the names differ from main |
 | self-review FE | T1 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `git diff origin/staging..HEAD -- apps/web` | 0 | main's behavior kept; only the names and one test grant differ from main |
 | self-review ARC | T2 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `git diff origin/staging..HEAD -- docs/lessons` | 0 | lesson map L617 → L658 only; no rule changed |
+| review | CODE r1 | codex:gpt-6-luna medium (7 Orca slices) | `611a82104f` | `.agents/prompt-review.md` stage CODE | 0 | APPROVED; S3 split into S3a and S3b; S3b-F1 rejected with evidence, S3b r2 APPROVED; `docs/reviews/2026-12-26-back-merge-qc-batch-alert-count-code-branch-r1.md` |
 
 ## Record
 
 Lesson id map (main → staging): L617 → L658.
 
 QA report: n/a — a back-merge of two merged and QA-signed main changes; QA runs the verify gate (T3).
+
+Lessons: none new — the S3 split and the S3b-F1 rejection are reviewer-run limits that existing rules cover (lessons.ts check ✅, 658 lessons)
