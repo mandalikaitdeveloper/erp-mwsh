@@ -1,4 +1,4 @@
-# L666 — Stub presignUrl in every test that reaches it; CI has no S3 credentials
+# L666 — Stub presignUrl in an integration test that reaches it; CI has no S3 credentials
 
 Date: 2026-12-26 · Area: backend · Source: verify · Status: active
 Keywords: presign, presignUrl, s3, ci, credentials, signature, spyOn, 502, env.test
@@ -13,11 +13,11 @@ The unit read presigns the signature image (`recommendation.read.shared.ts` call
 
 ## Rule
 
-Stub presignUrl with spyOn in every API test that reaches it; CI has no S3 credentials.
+Stub presignUrl with spyOn in each integration test that reaches it; CI has no S3 credentials.
 
 ## Guard
 
-The submit test now stubs `presignUrl`. Run an API test that reads a signature or file link with `S3_ACCESS_KEY_ID= S3_SECRET_ACCESS_KEY= S3_ENDPOINT=` empty before you push. There is none yet as an automatic check.
+The submit test now stubs `presignUrl`. Run an API test that reads a signature or file link with `S3_ACCESS_KEY_ID= S3_SECRET_ACCESS_KEY= S3_ENDPOINT=` empty before you push. There is none yet as an automatic check. A unit test of `lib/s3.ts` itself (`src/test/lib/s3.test.ts`) stubs `S3Client.prototype.file` instead, so it still tests `presignUrl`.
 
 ## Evidence
 
