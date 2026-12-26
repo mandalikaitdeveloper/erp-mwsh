@@ -59,6 +59,7 @@ its hand-off.
 | review-CODE | T2 r3 | codex:gpt-6.2-sol high (CLI) | `4fac171041` | `codex exec -s read-only` | 0 | REVISE (2 medium): two more malformed shapes (also accepted by the old code); record `-code-r3.md` |
 | review-CODE | T2 r4 | codex:gpt-6.2-sol high (CLI) | `fcdf2e9d99` | `codex exec -s read-only` | 0 | **APPROVED** after the disposition: CP4-F1 medium → low (needs a repository named `compare`; the job runs only for erp-mwsh and fails closed); record `-code-r4.md` |
 | live | T1 | claude:opus-5-5 (orchestrator) and the worker | `fcdf2e9d99` | `check-positions.ts` with GITHUB_TOKEN on PR #1108 (base `09618ab147`, head `d88c9ce2ff`) | 0 | 580 commits, 620 files, 27 s, 0 errors (the old script timed out at 5 minutes in CI run 51889826536) |
+| review-CODE | merge delta | codex:gpt-6.2-sol high (CLI) | `722e87623c` | `codex exec -s read-only` on `git show --remerge-diff 722e87623c` | 0 | **APPROVED**; MD-F1 low (wording of the lesson id map) fixed with the reviewer text; record `-code-merge-delta.md` |
 
 ## Record
 
@@ -66,4 +67,4 @@ QA report: n/a — a CI script change with no endpoint, screen, or form
 
 Lessons: L668 (limit the GitHub calls of check-positions to the owned commits)
 
-Lesson id map: the staging merge renumbered this lesson L667 → L668, because staging took L667. The review records keep the old id.
+Lesson id map: staging kept L667 for the lesson about restoring fakes. The merge changed the `check-positions` lesson id from L667 to L668. The existing review records and ledger rows keep the original id.
