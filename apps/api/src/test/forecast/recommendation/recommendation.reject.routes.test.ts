@@ -15,7 +15,7 @@ import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs, postJson, t
 import { insertSignOffRow } from "../sign-off/recommendation-flow.fixtures.js";
 import { createItemRm, createSigner, createWorkOrder, type PreferredKind } from "../sign-off/sign-off.fixtures.js";
 import {
-  actionRowsOf, createBulkItems, createBulkWorkOrders, fingerprintNow, lifecycleNow, logsContaining, postAction, rowsOf, shapeOf, stageNow, unitBody,
+  actionRowsOf, createBulkItems, createBulkWorkOrders, fingerprintNow, lifecycleNow, logsContaining, postAction, rowsOf, shapeOf, stageNow, uniqueUnitEntries, issuePathsOf, unitBody,
 } from "./recommendation.action.fixtures.js";
 import { ACTOR_EMAIL, BASE, KEY, cleanupT27, codeOf, dataOf, get, tokenWith } from "./recommendation.fixtures.js";
 
@@ -137,11 +137,24 @@ describe("released: the reject", () => {
       await post({ ...good, grouping: "MERGE" }, approveToken),
       await post({ ...good, units: [{ ...entry, fingerprint: "abc" }] }, approveToken),
       await post({ ...good, units: [] }, approveToken),
-      await post({ ...good, units: Array.from({ length: 201 }, (_, index) => ({ ...entry, unit: { ...entry.unit, year: 3000 + index } })) }, approveToken),
     ].map((res) => res.status);
 
-    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400, 400]);
+    expect(statuses).toEqual([400, 400, 400, 400, 400, 400, 400, 400, 400]);
     await unchanged([unit], good.idempotency_key);
+  });
+
+  test("AC38, QA1-F1: 200 unique valid units pass the validation (404 for the unknown Projections, not 400); 201 unique valid units answer 400 on the list length only (details: units, too_big) and write nothing", async () => {
+    const makerId = () => ({ maker_sign_off_id: crypto.randomUUID() });
+    const atLimit = { idempotency_key: crypto.randomUUID(), units: uniqueUnitEntries(200, makerId), reason: "Qty terlalu besar" };
+    const overLimit = { idempotency_key: crypto.randomUUID(), units: uniqueUnitEntries(201, makerId), reason: "Qty terlalu besar" };
+
+    const accepted = await post(atLimit, approveToken);
+    const refused = await post(overLimit, approveToken);
+
+    expect(accepted.status).toBe(404);
+    expect(refused.status).toBe(400);
+    expect(await issuePathsOf(refused)).toEqual([["units", "too_big"]]);
+    for (const key of [atLimit.idempotency_key, overLimit.idempotency_key]) expect(await actionRowsOf(key)).toEqual([]);
   });
 
   test("AC45: a legacy unit answers 409 RECOMMENDATION_LEGACY_UNIT and writes no row", async () => {

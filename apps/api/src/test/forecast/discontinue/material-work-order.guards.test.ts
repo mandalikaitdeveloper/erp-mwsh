@@ -184,6 +184,19 @@ describe("Discontinue save: the stage gate after the unit lock (BR3, AC4)", () =
         expect((await orders()).map((order) => [order.id, Number(order.quantity), order.version])).toEqual([[wo.id, 100, wo.version]]);
     });
 
+    test("BR3, QA1-F5: an APPROVED unit refuses a quantity change by save with 409 RECOMMENDATION_LOCKED and nothing changes", async () => {
+        const { a } = await seed(50);
+        const wo = await createItemDiscontinueOrder(a, 100);
+        await setRecommendationStage(UNIT, "APPROVED");
+        // The stage fixture approves the WO and raises its version; the save reads that state, so only the stage gate can refuse it.
+        const approved = (await orders()).map((order) => [order.id, Number(order.quantity), order.version, order.status]);
+        expect(approved).toEqual([[wo.id, 100, wo.version + 1, "APPROVED"]]);
+
+        await expect(saveWorkOrders(body(), SAVER)).rejects.toMatchObject(LOCKED);
+
+        expect((await orders()).map((order) => [order.id, Number(order.quantity), order.version, order.status])).toEqual(approved);
+    });
+
     test("held lock: the unit moves to WAITING_APPROVAL while a second connection holds the unit lock; the waiting save answers 409", async () => {
         const { a } = await seed(50);
         const wo = await createItemDiscontinueOrder(a, 100);

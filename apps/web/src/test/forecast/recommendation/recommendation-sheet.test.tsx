@@ -351,9 +351,14 @@ describe("Sheet: the four bulk buttons, their conditions and their reasons (DS-G
         renderSheet();
         await loadedSheet();
         select("Prodev 1");
+        // QA1-F11: with only a legacy empty unit selected the button is disabled (the count 0), and a click opens no dialog.
+        expect(button("Konfirmasi Kosong (0)").getAttribute("aria-disabled")).toBe("true");
         fireEvent.click(button("Konfirmasi Kosong (0)"));
         expect(screen.getByText("Unit lama diselesaikan di alur lama")).toBeTruthy();
         expect(screen.queryByText("Konfirmasi Kosong hanya untuk satu bulan")).toBeNull();
+        // The Sheet is the only dialog on screen: no confirm dialog of "Konfirmasi Kosong" opened.
+        expect(screen.getAllByRole("dialog")).toHaveLength(1);
+        expect(screen.queryByRole("dialog", { name: /^Konfirmasi .+ kosong/ })).toBeNull();
     });
 
     test("AC61: new-flow empty units of January and February give 'Konfirmasi Kosong hanya untuk satu bulan'", async () => {

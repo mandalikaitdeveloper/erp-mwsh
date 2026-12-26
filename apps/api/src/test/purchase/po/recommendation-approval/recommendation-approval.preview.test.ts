@@ -260,6 +260,19 @@ describe("preview plan (AC10, AC10b, AC14, step 4 and 5)", () => {
         expect(result).toMatchObject({ merge_po_count: 2, separate_po_count: 2, grouping_required: false });
     });
 
+    test("AC10c, QA1-F3: Given 130 NON_PRIORITY lines of one supplier in one unit, then the preview counts 2 Draft POs for Merge (100 and 30 lines) and writes no row", async () => {
+        const a = await createSupplier("a", "LOCAL");
+        const unit = discontinueUnit(8, YEAR + 2);
+        const specs: ItemSpec[] = Array.from({ length: 130 }, (_value, index) => ({ suffix: `Z${String(index).padStart(3, "0")}`, quantity: 3, supplierId: a.id }));
+        const { entry } = await waitingUnit(unit, specs);
+        const before = await rowCounts();
+
+        const result = await preview(entry);
+
+        expect(result).toMatchObject({ unit_count: 1, work_order_count: 130, skipped: [], merge_po_count: 2 });
+        expect(await rowCounts()).toEqual(before);
+    }, 180_000);
+
     test("AC42: Given ready units of two months with one supplier and Merge, then one Draft PO holds both months", async () => {
         const a = await createSupplier("a", "LOCAL");
         const january = discontinueUnit(3, YEAR + 2);
