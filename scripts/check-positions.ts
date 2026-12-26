@@ -195,7 +195,6 @@ export function checkIntegration(config: TeamConfig, check: PrCheck): { errors: 
 type Get = (url: string, token: string) => Promise<unknown>;
 
 interface PullSummary {
-    number: number;
     merged_at: string;
     user: { login: string };
     base: { ref: string };
@@ -208,16 +207,50 @@ interface CommitSummary {
     commit?: { verification?: { verified?: boolean } };
 }
 
+/** Commit lookups in flight at once. A small pool keeps the CI job fast and inside the GitHub rate limit. */
+const LOOKUP_POOL = 8;
+
+/**
+ * The commits of a PR check that can produce an error in `checkIntegration`: a commit with at
+ * least one path that is in the PR diff, is not docs/team.md, and has an owner other than "all".
+ * A merge commit carries only its resolution paths (`commitsInRange`). Any other commit cannot
+ * produce an error, whoever it is attributed to, so it needs no GitHub lookup.
+ */
+export function commitsToAttribute(config: TeamConfig, check: Pick<PrCheck, "files" | "commits">): CommitChange[] {
+    const inDiff = new Set(check.files);
+    return check.commits.filter((commit) => commit.files.some((f) => inDiff.has(f) && f !== TEAM_FILE && ownersOf(config, f) !== "all"));
+}
+
+/** `fn` over `items` with at most `limit` calls in flight. The result keeps the order of `items`. A failure starts no new call and rejects. */
+async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+    const results: R[] = new Array(items.length);
+    let next = 0;
+    let failed = false;
+    const worker = async () => {
+        while (!failed && next < items.length) {
+            const i = next++;
+            try {
+                results[i] = await fn(items[i] as T);
+            } catch (error) {
+                failed = true;
+                throw error;
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return results;
+}
+
 /**
  * Ties each commit to an authenticated login (Attributed). First a merged PR into `headRef`
  * (the integration branch); PRs into other branches do not count. The earliest merged PR wins.
- * Then a verified signature whose author and committer logins agree. GitHub's own `web-flow`
- * signer is not a person.
+ * This is the rule of the endpoint `/commits/{sha}/pulls`, asked once per commit, with a small
+ * pool of parallel lookups. Then a verified signature whose author and committer logins agree.
+ * GitHub's own `web-flow` signer is not a person.
  *
- * The number of calls does not grow with the number of commits: one paged list of the closed
- * PRs into `headRef`, one paged commit list per merged PR, and one paged compare of
- * `base...head` that holds the signature data of every commit. A commit of `commits` that the
- * compare list does not return fails closed.
+ * The caller passes only the commits that can produce an error (`commitsToAttribute`). The
+ * signature data of every commit without a track PR comes from one paged compare of
+ * `base...head`. A commit that the compare list does not return fails closed.
  */
 export async function attributeByApi(
     commits: CommitChange[],
@@ -231,42 +264,37 @@ export async function attributeByApi(
     const attribution: Attribution = new Map();
     if (commits.length === 0) return attribution;
     const api = `https://api.github.com/repos/${repo}`;
+    const trackLogins = await mapPool(commits, LOOKUP_POOL, async (commit) => {
+        const pulls = await getAllPages(get, `${api}/commits/${commit.sha}/pulls`, token);
+        const merged = (pulls as Array<Partial<PullSummary> | null>)
+            .filter(
+                (p): p is PullSummary =>
+                    typeof p === "object" &&
+                    p !== null &&
+                    typeof p.merged_at === "string" &&
+                    typeof p.user?.login === "string" &&
+                    p.base?.ref === headRef,
+            )
+            .sort((a, b) => a.merged_at.localeCompare(b.merged_at));
+        return merged[0]?.user.login.toLowerCase();
+    });
 
-    const closed = await getAllPages(get, `${api}/pulls?state=closed&base=${encodeURIComponent(headRef)}`, token);
-    const tracks = (closed as Array<Partial<PullSummary> | null>)
-        .filter(
-            (p): p is PullSummary =>
-                typeof p === "object" &&
-                p !== null &&
-                typeof p.number === "number" &&
-                typeof p.merged_at === "string" &&
-                typeof p.user?.login === "string" &&
-                p.base?.ref === headRef,
-        )
-        .sort((a, b) => a.merged_at.localeCompare(b.merged_at));
-    // One list per merged track PR, earliest first: the first PR that holds a commit keeps it.
-    const trackLogin = new Map<string, string>();
-    for (const pull of tracks) {
-        const held = await getAllPages(get, `${api}/pulls/${pull.number}/commits`, token);
-        for (const item of held as Array<CommitSummary | null>) {
-            if (typeof item?.sha === "string" && !trackLogin.has(item.sha)) trackLogin.set(item.sha, pull.user.login.toLowerCase());
+    const untracked = commits.filter((_, i) => !trackLogins[i]);
+    const detailOf = new Map<string, CommitSummary>();
+    if (untracked.length > 0) {
+        const range = await getAllPages(get, `${api}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, token);
+        for (const item of range as Array<CommitSummary | null>) {
+            if (typeof item?.sha === "string") detailOf.set(item.sha, item);
         }
     }
-
-    const range = await getAllPages(get, `${api}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, token);
-    const detailOf = new Map<string, CommitSummary>();
-    for (const item of range as Array<CommitSummary | null>) {
-        if (typeof item?.sha === "string") detailOf.set(item.sha, item);
-    }
-
-    for (const commit of commits) {
-        const detail = detailOf.get(commit.sha);
-        if (!detail) throw new Error(`GitHub API: no compare entry for ${commit.sha.slice(0, 9)}; the check fails closed`);
-        const track = trackLogin.get(commit.sha);
+    for (const [i, commit] of commits.entries()) {
+        const track = trackLogins[i];
         if (track) {
             attribution.set(commit.sha, { login: track, via: "track PR" });
             continue;
         }
+        const detail = detailOf.get(commit.sha);
+        if (!detail) throw new Error(`GitHub API: no compare entry for ${commit.sha.slice(0, 9)}; the check fails closed`);
         const author = detail.author?.login?.toLowerCase();
         const committer = detail.committer?.login?.toLowerCase();
         const verified = detail.commit?.verification?.verified === true;
@@ -531,7 +559,9 @@ if (import.meta.main) {
             try {
                 // The pusher of the head SHA, never the login of the event that started the run.
                 actor = await resolvePusher(repo, headRef, head, token);
-                if (config.mode === "team") attribution = await attributeByApi(commits, repo, token, headRef, base, head);
+                if (config.mode === "team") {
+                    attribution = await attributeByApi(commitsToAttribute(config, { files, commits }), repo, token, headRef, base, head);
+                }
             } catch (error) {
                 console.error(`✗ cannot read the GitHub identity: ${(error as Error).message}; the check fails closed`);
                 process.exit(1);
