@@ -393,7 +393,7 @@ describe("approve writes (flow.md → Approve algorithm, step 6)", () => {
 
         expect(outcome).toMatchObject({ approved_count: 1, draft_po_count: 1 });
         expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: wo.id }, select: { status: true } })).toEqual({ status: "APPROVED" });
-        expect(only(await draftPosOf(a.id)).items).toHaveLength(1);
+        expect(only(await draftPosOf(a.id))).toMatchObject({ status: "DRAFT", items: [{ allocations: [{ work_order_id: wo.id }] }] });
     });
 
     test("AC33: Given an active PO of the same month that holds item X and does not come from a Recommendation, then the approve creates a new Draft PO line for X and the old PO is unchanged", async () => {

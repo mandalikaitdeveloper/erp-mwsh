@@ -208,7 +208,7 @@ describe("GET unit/draft-pos: keys, scope, and the 503 guard (S05, AC50, AB10, N
     const unknownRes = await get(draftPosUrl(unknown), token);
 
     expect([knownRes.status, unknownRes.status]).toEqual([403, 403]);
-    expect(await codeOf(knownRes)).toBe(await codeOf(unknownRes));
+    expect([await codeOf(knownRes), await codeOf(unknownRes)]).toEqual(["FORBIDDEN", "FORBIDDEN"]);
   });
 
   test("Given a token with prodev:read, then a Projection with a WO answers 200 and an unknown Projection answers 404", async () => {
