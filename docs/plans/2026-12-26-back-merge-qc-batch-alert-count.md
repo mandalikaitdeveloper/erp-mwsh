@@ -52,6 +52,18 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | claude:claude-sonnet-5-5 | `821a29a46` → `1c57f0e6be` | `git diff --cached --check`; AC58 `rg`; `bun test src/test/qc/incoming src/test/lib/s3.test.ts`; `vitest run src/test/qc --maxWorkers=2`; API and web `tsc --noEmit` (8 GB heap) | 0 | 17 conflicts resolved; port to `delivery_note_*`, `DELIVERY_NOTE`, and the grant `qc:category:local:read` in the batch alert test; AC58 `rg` empty; API 85 tests (internal-sj + s3) passed; web qc 139 files, 3240 tests passed (4 failed before the grant port, then 5/5); `git diff --check` only flags trailing space in main's review record (history, unchanged) |
+| task | T2 | claude:claude-sonnet-5-5 | in `1c57f0e6be` | `lessons.ts check` | 0 | main L617 → L658 (file, heading, README row) done in the merge commit; lessons ok (658 lessons). The only main citation of L617 is its own plan file (history, kept) |
+| verify | T3 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `bun run check:bun` | 0 | Bun matches the pin |
+| verify | T3 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api gate` | 0 | 0 error, 1 warn (R007 item-forecast, not in this range); archunit 128 tests passed |
+| verify | T3 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` | 0 | 0 error, 6 warn (F003 advisory); 610 files, 7180 tests passed |
+| verify | T3 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `bun run --cwd apps/web test:ui --maxWorkers=2` | 0 | 467 files, 6613 tests passed |
+| verify | T3 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `bun scripts/check-parity.ts --strict` | 0 | 0 error, 0 warn |
+| security | T3 | claude:claude-sonnet-5-5 | `1c57f0e6be` → `0f0a59ebe6` | `backend-security-review`; `frontend-security-review` | 0 | `docs/reviews/2026-12-26-back-merge-qc-batch-alert-count-security.md`, no finding |
+| verify | T3 | claude:claude-sonnet-5-5 | `0f0a59ebe6` | `bun run check:security -- --base <merge-base> --head HEAD` | 0 | PASS (49 changed files, 2 security scopes) |
+| self-review BE | T1 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `git diff origin/staging..HEAD -- apps/api` | 0 | main's receive rule kept (file required with the mark); only the names differ from main |
+| self-review FE | T1 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `git diff origin/staging..HEAD -- apps/web` | 0 | main's behavior kept; only the names and one test grant differ from main |
+| self-review ARC | T2 | claude:claude-sonnet-5-5 | `1c57f0e6be` | `git diff origin/staging..HEAD -- docs/lessons` | 0 | lesson map L617 → L658 only; no rule changed |
 
 ## Record
 
