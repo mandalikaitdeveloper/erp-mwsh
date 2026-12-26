@@ -195,12 +195,14 @@ export function checkIntegration(config: TeamConfig, check: PrCheck): { errors: 
 type Get = (url: string, token: string) => Promise<unknown>;
 
 interface PullSummary {
+    number: number;
     merged_at: string;
     user: { login: string };
     base: { ref: string };
 }
 
 interface CommitSummary {
+    sha?: string;
     author?: { login?: string } | null;
     committer?: { login?: string } | null;
     commit?: { verification?: { verified?: boolean } };
@@ -208,38 +210,66 @@ interface CommitSummary {
 
 /**
  * Ties each commit to an authenticated login (Attributed). First a merged PR into `headRef`
- * (the integration branch); PRs into other branches do not count. Then a verified signature
- * whose author and committer logins agree. GitHub's own `web-flow` signer is not a person.
+ * (the integration branch); PRs into other branches do not count. The earliest merged PR wins.
+ * Then a verified signature whose author and committer logins agree. GitHub's own `web-flow`
+ * signer is not a person.
+ *
+ * The number of calls does not grow with the number of commits: one paged list of the closed
+ * PRs into `headRef`, one paged commit list per merged PR, and one paged compare of
+ * `base...head` that holds the signature data of every commit. A commit of `commits` that the
+ * compare list does not return fails closed.
  */
 export async function attributeByApi(
     commits: CommitChange[],
     repo: string,
     token: string,
     headRef: string,
+    base: string,
+    head: string,
     get: Get = githubGet,
 ): Promise<Attribution> {
     const attribution: Attribution = new Map();
+    if (commits.length === 0) return attribution;
+    const api = `https://api.github.com/repos/${repo}`;
+
+    const closed = await getAllPages(get, `${api}/pulls?state=closed&base=${encodeURIComponent(headRef)}`, token);
+    const tracks = (closed as Array<Partial<PullSummary> | null>)
+        .filter(
+            (p): p is PullSummary =>
+                typeof p === "object" &&
+                p !== null &&
+                typeof p.number === "number" &&
+                typeof p.merged_at === "string" &&
+                typeof p.user?.login === "string" &&
+                p.base?.ref === headRef,
+        )
+        .sort((a, b) => a.merged_at.localeCompare(b.merged_at));
+    // One list per merged track PR, earliest first: the first PR that holds a commit keeps it.
+    const trackLogin = new Map<string, string>();
+    for (const pull of tracks) {
+        const held = await getAllPages(get, `${api}/pulls/${pull.number}/commits`, token);
+        for (const item of held as Array<CommitSummary | null>) {
+            if (typeof item?.sha === "string" && !trackLogin.has(item.sha)) trackLogin.set(item.sha, pull.user.login.toLowerCase());
+        }
+    }
+
+    const range = await getAllPages(get, `${api}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, token);
+    const detailOf = new Map<string, CommitSummary>();
+    for (const item of range as Array<CommitSummary | null>) {
+        if (typeof item?.sha === "string") detailOf.set(item.sha, item);
+    }
+
     for (const commit of commits) {
-        const pulls = await getAllPages(get, `https://api.github.com/repos/${repo}/commits/${commit.sha}/pulls`, token);
-        const merged = (pulls as Array<Partial<PullSummary> | null>)
-            .filter(
-                (p): p is PullSummary =>
-                    typeof p === "object" &&
-                    p !== null &&
-                    typeof p.merged_at === "string" &&
-                    typeof p.user?.login === "string" &&
-                    p.base?.ref === headRef,
-            )
-            .sort((a, b) => a.merged_at.localeCompare(b.merged_at));
-        const track = merged[0]?.user.login.toLowerCase();
+        const detail = detailOf.get(commit.sha);
+        if (!detail) throw new Error(`GitHub API: no compare entry for ${commit.sha.slice(0, 9)}; the check fails closed`);
+        const track = trackLogin.get(commit.sha);
         if (track) {
             attribution.set(commit.sha, { login: track, via: "track PR" });
             continue;
         }
-        const detail = (await get(`https://api.github.com/repos/${repo}/commits/${commit.sha}`, token)) as CommitSummary;
-        const author = detail?.author?.login?.toLowerCase();
-        const committer = detail?.committer?.login?.toLowerCase();
-        const verified = detail?.commit?.verification?.verified === true;
+        const author = detail.author?.login?.toLowerCase();
+        const committer = detail.committer?.login?.toLowerCase();
+        const verified = detail.commit?.verification?.verified === true;
         if (verified && author && author === committer && author !== "web-flow") {
             attribution.set(commit.sha, { login: author, via: "signed commit" });
         } else {
@@ -335,9 +365,18 @@ async function githubGet(url: string, token: string): Promise<unknown> {
         headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
     });
     if (!response.ok) throw new Error(`GitHub API ${response.status} for ${url}`);
-    const body: unknown = await response.json();
-    const next = nextLink(response.headers.get("link"));
-    return Array.isArray(body) && next ? ({ items: body, next } satisfies ListPage) : body;
+    return toListAnswer(await response.json(), nextLink(response.headers.get("link")));
+}
+
+/**
+ * The shape `getAllPages` reads. A compare answer is an object whose page of commits is in
+ * `commits`; it becomes that list. A list with a `rel="next"` link becomes a `ListPage`.
+ * Any other body stays as it is.
+ */
+export function toListAnswer(body: unknown, next: string | undefined): unknown {
+    const list = Array.isArray(body) ? body : (body as { commits?: unknown } | null)?.commits;
+    if (!Array.isArray(list)) return body;
+    return next ? ({ items: list, next } satisfies ListPage) : list;
 }
 
 /** Local advisory: the commit author email is not proof (git commit --author can set it). */
@@ -492,7 +531,7 @@ if (import.meta.main) {
             try {
                 // The pusher of the head SHA, never the login of the event that started the run.
                 actor = await resolvePusher(repo, headRef, head, token);
-                if (config.mode === "team") attribution = await attributeByApi(commits, repo, token, headRef);
+                if (config.mode === "team") attribution = await attributeByApi(commits, repo, token, headRef, base, head);
             } catch (error) {
                 console.error(`✗ cannot read the GitHub identity: ${(error as Error).message}; the check fails closed`);
                 process.exit(1);

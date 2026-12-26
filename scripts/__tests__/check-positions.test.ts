@@ -15,6 +15,7 @@ import {
     policyAt,
     resolvePusher,
     getAllPages,
+    toListAnswer,
     nextLink,
     whoami,
 } from "../check-positions.ts";
@@ -449,86 +450,209 @@ describe("integration PR opened by QA", () => {
 });
 
 describe("attributeByApi", () => {
-    const pulls = (base: string, login: string, mergedAt: string | null = "2026-11-15T01:00:00Z") => ({ merged_at: mergedAt, user: { login }, base: { ref: base } });
+    const API = "https://api.github.com/repos/o/r";
+    const CLOSED = `${API}/pulls?state=closed&base=feature%2Fx&per_page=100`;
+    const COMPARE = `${API}/compare/b0...h0?per_page=100`;
+    const pull = (number: number, base: string, login: string, mergedAt: string | null = "2026-11-15T01:00:00Z") => ({
+        number,
+        merged_at: mergedAt,
+        user: { login },
+        base: { ref: base },
+    });
+    const unsigned = (sha: string) => ({ sha, author: null, committer: null, commit: { verification: { verified: false } } });
+    const signed = (sha: string, author: string, committer: string, verified = true) => ({
+        sha,
+        author: { login: author },
+        committer: { login: committer },
+        commit: { verification: { verified } },
+    });
+    const shas = (...list: string[]) => list.map((sha) => ({ sha, email: "x", files: [] }));
+    const run = (commits: { sha: string }[], get: (url: string) => Promise<unknown>) =>
+        attributeByApi(shas(...commits.map((c) => c.sha)), "o/r", "t", "feature/x", "b0", "h0", get);
 
-    test("counts only a merged PR into the integration branch, lower case, earliest first", async () => {
+    /** A fake GitHub: closed PRs into the head ref, the commits of each PR, the compare list. */
+    const fakeApi = (world: { closed: unknown[]; prCommits?: Record<number, { sha: string }[]>; compare: unknown[] }) => {
         const calls: string[] = [];
         const get = async (url: string) => {
             calls.push(url);
-            if (url.includes("/aaa/pulls?")) {
-                return [
-                    pulls("feature/x", "Open", null),
-                    pulls("main", "MainAuthor", "2026-11-14T00:00:00Z"),
-                    pulls("feature/x", "Later", "2026-11-15T02:00:00Z"),
-                    pulls("feature/x", "Citra-FE", "2026-11-15T01:00:00Z"),
-                ];
-            }
-            if (url.includes("/pulls?")) return [];
-            return { author: null, committer: null, commit: { verification: { verified: false } } };
+            if (url === CLOSED) return world.closed;
+            const prCommits = /\/pulls\/(\d+)\/commits\?per_page=100$/.exec(url);
+            if (prCommits) return world.prCommits?.[Number(prCommits[1])] ?? [];
+            if (url === COMPARE) return world.compare;
+            throw new Error(`unexpected call ${url}`);
         };
-        const map = await attributeByApi(
-            [
-                { sha: "aaa", email: "x", files: [] },
-                { sha: "bbb", email: "x", files: [] },
+        return { calls, get };
+    };
+
+    test("counts only a merged PR into the integration branch, lower case, earliest first", async () => {
+        const api = fakeApi({
+            closed: [
+                pull(1, "feature/x", "Open", null),
+                pull(2, "main", "MainAuthor", "2026-11-14T00:00:00Z"),
+                pull(3, "feature/x", "Later", "2026-11-15T02:00:00Z"),
+                pull(4, "feature/x", "Citra-FE", "2026-11-15T01:00:00Z"),
             ],
-            "org/repo",
-            "token",
-            "feature/x",
-            get,
-        );
+            prCommits: { 1: [{ sha: "aaa" }], 2: [{ sha: "bbb" }], 3: [{ sha: "aaa" }], 4: [{ sha: "aaa" }] },
+            compare: [unsigned("aaa"), unsigned("bbb")],
+        });
+        const map = await run([{ sha: "aaa" }, { sha: "bbb" }], api.get);
         expect(map.get("aaa")).toEqual({ login: "citra-fe", via: "track PR" });
         expect(map.get("bbb")).toBeUndefined();
-        expect(calls[0]).toBe("https://api.github.com/repos/org/repo/commits/aaa/pulls?per_page=100");
+        expect(api.calls[0]).toBe(CLOSED);
+        // An open PR and a PR into another branch are never read.
+        expect(api.calls.some((u) => u.includes("/pulls/1/") || u.includes("/pulls/2/"))).toBe(false);
     });
 
     test("a PR merged into another branch does not attribute the commit", async () => {
-        const get = async (url: string) =>
-            url.includes("/pulls?") ? [pulls("feature/other", "budi-dev")] : { commit: { verification: { verified: false } } };
-        const map = await attributeByApi([{ sha: "c1", email: "x", files: [] }], "o/r", "t", "feature/x", get);
-        expect(map.get("c1")).toBeUndefined();
+        const api = fakeApi({
+            closed: [pull(7, "feature/other", "budi-dev")],
+            prCommits: { 7: [{ sha: "c1" }] },
+            compare: [unsigned("c1")],
+        });
+        expect((await run([{ sha: "c1" }], api.get)).get("c1")).toBeUndefined();
     });
 
     test("a verified signature with matching author and committer attributes the signer", async () => {
-        const get = async (url: string) =>
-            url.includes("/pulls?")
-                ? []
-                : { author: { login: "Budi-Dev" }, committer: { login: "budi-dev" }, commit: { verification: { verified: true } } };
-        const map = await attributeByApi([{ sha: "c2", email: "x", files: [] }], "o/r", "t", "feature/x", get);
-        expect(map.get("c2")).toEqual({ login: "budi-dev", via: "signed commit" });
+        const api = fakeApi({ closed: [], compare: [signed("c2", "Budi-Dev", "budi-dev")] });
+        expect((await run([{ sha: "c2" }], api.get)).get("c2")).toEqual({ login: "budi-dev", via: "signed commit" });
     });
 
     test("an unverified commit, a web-flow signer, or mismatched logins attribute nobody", async () => {
-        const answers: Record<string, unknown> = {
-            u1: { author: { login: "budi-dev" }, committer: { login: "budi-dev" }, commit: { verification: { verified: false } } },
-            u2: { author: { login: "web-flow" }, committer: { login: "web-flow" }, commit: { verification: { verified: true } } },
-            u3: { author: { login: "budi-dev" }, committer: { login: "citra-fe" }, commit: { verification: { verified: true } } },
-        };
-        const get = async (url: string) => (url.includes("/pulls?") ? [] : answers[url.split("/").pop() ?? ""]);
-        const map = await attributeByApi(
-            ["u1", "u2", "u3"].map((sha) => ({ sha, email: "x", files: [] })),
-            "o/r",
-            "t",
-            "feature/x",
-            get,
-        );
+        const api = fakeApi({
+            closed: [],
+            compare: [signed("u1", "budi-dev", "budi-dev", false), signed("u2", "web-flow", "web-flow"), signed("u3", "budi-dev", "citra-fe")],
+        });
+        const map = await run([{ sha: "u1" }, { sha: "u2" }, { sha: "u3" }], api.get);
         expect([...map.values()]).toEqual([undefined, undefined, undefined]);
     });
 
     test("an API answer that is not a list fails closed", async () => {
-        await expect(
-            attributeByApi([{ sha: "c", email: "x", files: [] }], "o/r", "t", "feature/x", async () => ({ message: "Not Found" })),
-        ).rejects.toThrow("no list for");
+        await expect(run([{ sha: "c" }], async () => ({ message: "Not Found" }))).rejects.toThrow("no list for");
     });
 
     test("follows pagination: the integration-branch PR on page 2 still attributes the commit", async () => {
-        const page1 = Array.from({ length: 100 }, (_, i) => pulls("feature/other", `other${i}`));
+        const page1 = Array.from({ length: 100 }, (_, i) => pull(100 + i, "feature/other", `other${i}`));
         const get = async (url: string) => {
-            if (url.endsWith("/pulls?per_page=100")) return { items: page1, next: "https://api.github.com/next-page-2" };
-            if (url === "https://api.github.com/next-page-2") return [pulls("feature/x", "Citra-FE")];
-            return { commit: { verification: { verified: false } } };
+            if (url === CLOSED) return { items: page1, next: "https://api.github.com/next-page-2" };
+            if (url === "https://api.github.com/next-page-2") return [pull(5, "feature/x", "Citra-FE")];
+            if (url === `${API}/pulls/5/commits?per_page=100`) return [{ sha: "p2" }];
+            if (url === COMPARE) return [unsigned("p2")];
+            throw new Error(`unexpected call ${url}`);
         };
-        const map = await attributeByApi([{ sha: "p2", email: "x", files: [] }], "o/r", "t", "feature/x", get);
-        expect(map.get("p2")).toEqual({ login: "citra-fe", via: "track PR" });
+        expect((await run([{ sha: "p2" }], get)).get("p2")).toEqual({ login: "citra-fe", via: "track PR" });
+    });
+
+    test("300 commits take a fixed number of paged calls, not two calls per commit", async () => {
+        const all = Array.from({ length: 300 }, (_, i) => `s${String(i).padStart(3, "0")}`);
+        const calls: string[] = [];
+        const get = async (url: string) => {
+            calls.push(url);
+            if (url === CLOSED) return [pull(9, "feature/x", "Citra-FE")];
+            if (url === `${API}/pulls/9/commits?per_page=100`) return all.slice(0, 50).map((sha) => ({ sha }));
+            if (url === COMPARE) return { items: all.slice(0, 100).map((sha) => signed(sha, "budi-dev", "budi-dev")), next: "https://api.github.com/cmp-2" };
+            if (url === "https://api.github.com/cmp-2") return { items: all.slice(100, 200).map((sha) => signed(sha, "budi-dev", "budi-dev")), next: "https://api.github.com/cmp-3" };
+            if (url === "https://api.github.com/cmp-3") return all.slice(200).map((sha) => signed(sha, "budi-dev", "budi-dev"));
+            throw new Error(`unexpected call ${url}`);
+        };
+        const map = await run(all.map((sha) => ({ sha })), get);
+        // 1 closed-PR list + 1 PR commit list + 3 compare pages. The old code made 600 calls here.
+        expect(calls).toHaveLength(5);
+        expect(map.get("s000")).toEqual({ login: "citra-fe", via: "track PR" });
+        expect(map.get("s049")).toEqual({ login: "citra-fe", via: "track PR" });
+        expect(map.get("s050")).toEqual({ login: "budi-dev", via: "signed commit" });
+        expect(map.get("s299")).toEqual({ login: "budi-dev", via: "signed commit" });
+        expect(map.size).toBe(300);
+    });
+
+    test("parity: a mix of commits gets the attribution of the per-commit rules", async () => {
+        const api = fakeApi({
+            closed: [
+                pull(11, "feature/x", "Citra-FE", "2026-11-15T01:00:00Z"),
+                pull(12, "feature/x", "Later-Dev", "2026-11-15T03:00:00Z"),
+                pull(13, "feature/x", "Dewi-BE", "2026-11-15T02:00:00Z"),
+                pull(14, "feature/other", "Other-Dev", "2026-11-15T00:00:00Z"),
+                pull(15, "feature/x", "Open-Dev", null),
+            ],
+            prCommits: {
+                11: [{ sha: "track-early" }],
+                12: [{ sha: "track-early" }, { sha: "track-late" }],
+                13: [{ sha: "track-mid" }],
+                14: [{ sha: "other-base" }],
+                15: [{ sha: "open-pr" }],
+            },
+            compare: [
+                signed("track-early", "someone", "someone"),
+                signed("track-late", "someone", "someone"),
+                signed("track-mid", "someone", "someone"),
+                unsigned("other-base"),
+                unsigned("open-pr"),
+                signed("signed-same", "Budi-Dev", "budi-dev"),
+                signed("signed-web", "web-flow", "web-flow"),
+                unsigned("unsigned"),
+                signed("signed-diff", "budi-dev", "citra-fe"),
+            ],
+        });
+        const map = await run(
+            ["track-early", "track-late", "track-mid", "other-base", "open-pr", "signed-same", "signed-web", "unsigned", "signed-diff"].map((sha) => ({ sha })),
+            api.get,
+        );
+        expect(Object.fromEntries(map)).toEqual({
+            "track-early": { login: "citra-fe", via: "track PR" },
+            "track-late": { login: "later-dev", via: "track PR" },
+            "track-mid": { login: "dewi-be", via: "track PR" },
+            "other-base": undefined,
+            "open-pr": undefined,
+            "signed-same": { login: "budi-dev", via: "signed commit" },
+            "signed-web": undefined,
+            unsigned: undefined,
+            "signed-diff": undefined,
+        });
+    });
+
+    test("no commits in the range make no call", async () => {
+        const calls: string[] = [];
+        const map = await run([], async (url) => {
+            calls.push(url);
+            return [];
+        });
+        expect(map.size).toBe(0);
+        expect(calls).toEqual([]);
+    });
+
+    test("fails closed: a commit of the range that the compare list does not return", async () => {
+        const api = fakeApi({ closed: [pull(3, "feature/x", "Citra-FE")], prCommits: { 3: [{ sha: "known" }] }, compare: [unsigned("known")] });
+        await expect(run([{ sha: "known" }, { sha: "missing" }], api.get)).rejects.toThrow("missing");
+    });
+
+    test("fails closed: a GitHub API error", async () => {
+        const get = async (url: string) => {
+            if (url === CLOSED) return [];
+            throw new Error("GitHub API 502 for compare");
+        };
+        await expect(run([{ sha: "c" }], get)).rejects.toThrow("GitHub API 502");
+    });
+
+    test("fails closed: more pages than the page limit", async () => {
+        const endless = async () => ({ items: [pull(1, "feature/other", "x")], next: "https://api.github.com/again" });
+        await expect(run([{ sha: "c" }], endless)).rejects.toThrow("more than 20 pages");
+        const compareEndless = async (url: string) =>
+            url === CLOSED ? [] : { items: [unsigned("c")], next: "https://api.github.com/again" };
+        await expect(run([{ sha: "c" }], compareEndless)).rejects.toThrow("more than 20 pages");
+    });
+});
+
+describe("toListAnswer (compare answers)", () => {
+    test("a compare answer is read as its commit list, with the next link kept", () => {
+        const body = { total_commits: 150, commits: [{ sha: "a" }] };
+        expect(toListAnswer(body, "https://api.github.com/p2")).toEqual({ items: [{ sha: "a" }], next: "https://api.github.com/p2" });
+        expect(toListAnswer(body, undefined)).toEqual([{ sha: "a" }]);
+    });
+
+    test("an array body, a single object, and null stay as they are", () => {
+        expect(toListAnswer([1], undefined)).toEqual([1]);
+        expect(toListAnswer([1], "n")).toEqual({ items: [1], next: "n" });
+        expect(toListAnswer({ sha: "x" }, undefined)).toEqual({ sha: "x" });
+        expect(toListAnswer(null, undefined)).toBeNull();
     });
 });
 
