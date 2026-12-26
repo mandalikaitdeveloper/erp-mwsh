@@ -279,6 +279,20 @@ describe("Sheet Persetujuan Bulan: open, tab counts, and rows (AC9, AC43c)", () 
         expect(unitsQueries().at(-1)).toEqual({ months: "1-2027", filter: "READY", limit: 50 });
     });
 
+    // QA1-F15 (Q11): ui.md → States, Sheet row. Siap and Kosong render their text in the tests above and below.
+    test.each([
+        { tab: /^Semua/, filter: "ALL", text: "Tidak ada unit", units: [] as ResponseRecommendationUnitsRowDTO[] },
+        { tab: /^Belum Siap/, filter: "NOT_READY", text: "Tidak ada unit belum siap", units: [sheetRow(1)] },
+        { tab: /^Selesai/, filter: "DONE", text: "Belum ada unit selesai", units: [sheetRow(1)] },
+    ])("the tab $filter shows its empty text when the server lists no unit for it", async ({ tab, filter, text, units }) => {
+        server = units;
+        renderSheet();
+        await loadedSheet();
+        if (filter !== "ALL") openTab(tab);
+        expect(await screen.findByText(text)).toBeTruthy();
+        expect(unitsQueries().at(-1)).toEqual({ months: "1-2027", filter, limit: 50 });
+    });
+
     test("a failed list shows the Alert with 'Coba Lagi', which reads again", async () => {
         server = readyRows(2);
         failUnits = () => true;
