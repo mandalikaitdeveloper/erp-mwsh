@@ -23,6 +23,7 @@ import {
     ResponsePurchaseOrderSchema,
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderLineDTO,
+    type RequestPurchaseOrderDeleteDTO,
     type RequestPurchaseOrderDTO,
     type RequestPurchaseOrderFinancialsDTO,
     type RequestPurchaseOrderPaymentCancelDTO,
@@ -198,11 +199,13 @@ export const updateDraftFinancials = (
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/financials`, { method: "PATCH", json: body, throwOnUnknownOutcome: true })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
+/** The reason is required by the server for a draft with a Recommendation line (BR17). A lost answer must reach the dialog (DS-M07). */
 export const deleteDraft = (
     slug: string,
-    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version">>,
+    body: RequestPurchaseOrderDeleteDTO,
+    isCurrent?: () => boolean,
 ): Promise<{ deleted_slug: string; matched_version: number }> =>
-    apiFetch<{ deleted_slug: string; matched_version: number }>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body });
+    apiFetch<{ deleted_slug: string; matched_version: number }>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body, isCurrent, throwOnUnknownOutcome: true });
 
 export const submitPurchaseOrder = (
     slug: string,

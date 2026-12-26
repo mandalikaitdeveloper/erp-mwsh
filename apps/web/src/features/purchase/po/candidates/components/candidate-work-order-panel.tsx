@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
+import { isActAsAtom } from "@/features/auth/auth.store";
 import { CheckCircle2, ClipboardList, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -7,14 +8,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Can } from "@/components/auth/can";
-import { ApiClientError } from "@/lib/api";
 import { cn, formatIdr, formatUnitPrice } from "@/lib/utils";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
 import type { PurchaseOrderCategoryDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateCorrectionDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { CANDIDATE_RATE_ESTIMATE_NOTE, formatCandidateAmount, formatCandidateUnitPrice, formatRateSourceLabel, type CandidateRowRate } from "../candidates.totals";
-import { useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
+import { candidateActionErrorMessage } from "../candidates.errors";
+import { ACT_AS_APPROVE_REASON, useActionApproveCandidateWorkOrder, useActionDeleteCandidateCorrection, useFormCandidateCorrection } from "../use.candidates";
 
 export type CandidateWorkOrderPanelProps = {
     scope: PurchaseOrderCategoryDTO;
@@ -40,10 +41,7 @@ export type CandidateWorkOrderPanelProps = {
 
 const formatQty = (value: number) => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
-const conflictMessage = (error: unknown, fallback: string) =>
-    error instanceof ApiClientError
-        ? error.status === 409 ? "Data berubah oleh proses lain. Muat ulang Kebutuhan dari WO lalu coba lagi" : error.message
-        : fallback;
+const conflictMessage = candidateActionErrorMessage;
 
 /**
  * Approval and correction for one candidate Work Order. Both live here, not in
@@ -57,6 +55,8 @@ export function CandidateWorkOrderPanel({ scope, itemId, itemLabel, month, year,
     const deleteCorrection = useActionDeleteCandidateCorrection(scope);
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(setNotificationAtom);
+    // The WO approve is `forbidActAs` (api.md:252): an act-as session has the action disabled and sends nothing (P1-R1-F6).
+    const actAs = useAtomValue(isActAsAtom);
     const [quantity, setQuantity] = useState("");
     const [reason, setReason] = useState("");
     const [confirmDelete, setConfirmDelete] = useState(false);
@@ -75,7 +75,7 @@ export function CandidateWorkOrderPanel({ scope, itemId, itemLabel, month, year,
     const expectedVersion = correction?.version ?? 0;
 
     const handleApprove = async () => {
-        if (!workOrder) return;
+        if (!workOrder || actAs) return;
         try {
             await approve.mutateAsync({ itemId, body: { work_order_id: workOrder.id, expected_version: workOrder.version, month, year } });
             setNotification({ title: "Work Order disetujui", message: "Supplier dapat dipilih untuk bahan baku ini." });
@@ -167,9 +167,12 @@ export function CandidateWorkOrderPanel({ scope, itemId, itemLabel, month, year,
                 </div>
                 {workOrder?.status === "DRAFT" && (
                     <Can perm={poPermission(scope, "candidate-approve")}>
-                        <Button type="button" size="sm" onClick={() => void handleApprove()} disabled={approve.isPending}>
-                            <CheckCircle2 className="size-4" aria-hidden /> {approve.isPending ? "Menyetujui..." : "Setujui WO"}
-                        </Button>
+                        <div className="flex flex-col items-end gap-1">
+                            <Button type="button" size="sm" onClick={() => void handleApprove()} disabled={approve.isPending || actAs}>
+                                <CheckCircle2 className="size-4" aria-hidden /> {approve.isPending ? "Menyetujui..." : "Setujui WO"}
+                            </Button>
+                            {actAs && <p className="text-[10px] text-muted-foreground">{ACT_AS_APPROVE_REASON}</p>}
+                        </div>
                     </Can>
                 )}
             </div>

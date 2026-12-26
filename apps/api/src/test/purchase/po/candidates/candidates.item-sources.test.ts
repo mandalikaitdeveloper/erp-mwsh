@@ -7,6 +7,7 @@ import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po
 import { addToDraft, approveWorkOrder, approveWorkOrdersBulk, listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { listProdevSources } from "../../../../modules/application/purchase/po/prodev-source/prodev-source.service.js";
 import { seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { releaseUnitsOf, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
@@ -34,6 +35,8 @@ const addBody = (workOrder: { id: number; version: number }, qty: number) => ({
   ...PERIOD, unit_price: 250, currency: "IDR" as const, idempotency_key: crypto.randomUUID(),
 });
 
+// T48: the totals read answers 503 before the release (N9).
+useApprovalRelease();
 beforeAll(() => setSystemTime(NOW));
 afterAll(async () => { setSystemTime(); await cleanup(); });
 beforeEach(async () => {

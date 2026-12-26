@@ -25,3 +25,12 @@ export const itemUnitQuantity = (
     }
     return new Prisma.Decimal(exact.n.toString()).div(exact.d.toString());
 };
+
+/**
+ * The remainder of a WO cut down to the precision of its item unit: whole units for an FG item, 2 decimals for an RM item
+ * (`itemUnitQuantity`, BR15). The part under one unit is not bought. The Recommendation read, the approve preview, and the approve
+ * all take the remainder of a WO from here, so a fraction that a D9 close left on an allocation never decides a blocker in one
+ * place and a Draft PO line in another (B2-R1-F1, BE-R2-F2).
+ */
+export const floorToItemUnit = (remaining: Prisma.Decimal, type: "FG" | "RM"): Prisma.Decimal =>
+    remaining.toDecimalPlaces(type === "FG" ? 0 : 2, Prisma.Decimal.ROUND_DOWN);

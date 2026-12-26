@@ -13,6 +13,7 @@ import { fetchReservedByWorkOrder } from "../../../modules/application/purchase/
 import { listWorkOrders } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
+import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 import { arriveShipmentOf, countLot, receivePhysical, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { MATCHES_SJ } from "../../qc/incoming/incoming.count-body.fixture.js";
@@ -243,6 +244,11 @@ const isRandomIdentity = (path: string[]): boolean => {
 };
 /** `po_date_rule` is read from the clock (the month of today), so its month and year change with the day the test runs. */
 const isClockValue = (path: string[]): boolean => path[0] === "po_date_rule" && (path[1] === "month" || path[1] === "year");
+/**
+ * The two optional fields that Recommendation approval added to the PO detail (T22 of its plan: `has_recommendation_lines`, `recommendation_lines`).
+ * They belong to the Recommendation contract, not to the cancel dialog, so the D9 fixture holds neither of them; the comparison leaves them out.
+ */
+const RECOMMENDATION_ONLY_KEYS: ReadonlySet<string> = new Set(["has_recommendation_lines", "recommendation_lines"]);
 const normalize = (value: unknown, path: string[] = []): unknown => {
     const key = path[path.length - 1] ?? "";
     if (typeof value === "string") {
@@ -252,7 +258,7 @@ const normalize = (value: unknown, path: string[] = []): unknown => {
     }
     if (typeof value === "number" && isClockValue(path)) return "<now>";
     if (Array.isArray(value)) return value.map((entry) => normalize(entry, [...path, "[]"]));
-    if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value as Json).map(([entryKey, entry]) => [entryKey, normalize(entry, [...path, entryKey])]));
+    if (value !== null && typeof value === "object") return Object.fromEntries(Object.entries(value as Json).filter(([entryKey]) => !RECOMMENDATION_ONLY_KEYS.has(entryKey)).map(([entryKey, entry]) => [entryKey, normalize(entry, [...path, entryKey])]));
     return value;
 };
 
@@ -350,6 +356,8 @@ const cleanup = async (): Promise<void> => {
 };
 beforeEach(cleanup);
 afterEach(cleanup);
+// The Kandidat WO read answers 503 RECOMMENDATION_NOT_RELEASED until Recommendation approval is released (T10, N9).
+useApprovalRelease();
 afterAll(async () => {
     await cleanup();
     if (RECORD) {

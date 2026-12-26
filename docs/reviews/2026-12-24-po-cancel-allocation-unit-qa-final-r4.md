@@ -2,7 +2,7 @@
 
 - Reviewed commit: d3b9df0269 (delta e6fd6bdde3..d3b9df0269: the QA report, the review record, and the ledger)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Verdict: APPROVED (3 low)
 - Round: 4
 - Review checkout: detached scratch checkout at d3b9df0269; `git status --short` empty before and after

@@ -1281,6 +1281,16 @@ describe("Catatan messages of the PO request reason fields (BR8, AC12)", () => {
     expect(messagesAt(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: long }), "reason")).toEqual(["Catatan penghapusan maksimal 500 karakter"]);
   });
 
+  // A3-R2-F1 (BR17, AB6, S26): a reason of Unicode control or line separator characters is no reason; inside a text they are removed.
+  test("the delete reason loses every Unicode control and line separator character before the check", () => {
+    for (const bad of ["\u0007", "\u0085", "\u2028", "\u2029", " \u0085\u2028 ", "\u007f", "\u009f"]) {
+      expect(messagesAt(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: bad }), "reason")).toEqual(["Catatan penghapusan tidak boleh kosong"]);
+    }
+    const parsed = RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: "Salah\u0085 supplier\u2028 lagi" });
+    expect(parsed.success && parsed.data.reason).toBe("Salah supplier lagi");
+    expect(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1, reason: null }).success).toBe(true);
+  });
+
 });
 
 describe("PO number edit additions (T4: BR2, BR3, BR6, BR11, BR12)", () => {
@@ -1492,6 +1502,58 @@ describe("termin-tracking S2: estimated_completion_date on the PO list row (BR14
 
   test("refuses a non-date text", () => {
     expect(shape.safeParse("soon").success).toBe(false);
+  });
+});
+
+describe("recommendation-approval: PO detail Recommendation fields (api.md:215-216, BR17, BR22, PP2)", () => {
+  const detail = {
+    ...WO_SINGLE_APPROVAL_FIELDS,
+    slug: "po-draft-1", po_number: null,
+    supplier: { slug: "supplier-idr", code: "SUP-001", name: "Supplier IDR" },
+    category: "LOCAL" as const, source: "MANUAL" as const, status: "DRAFT" as const, currency: "IDR" as const,
+    exchange_rate: 1, exchange_rate_date: null, exchange_rate_history_id: null, rate_locked: false, version: 1,
+    po_date: new Date("2027-01-10T00:00:00.000Z"), expected_delivery_date: null, notes: null,
+    subtotal_amount: 1000, subtotal_amount_idr: 1000, total_amount: 1000, total_amount_idr: 1000,
+    supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000, payment_status: "UNPAID" as const,
+    ordered_by: null, ordered_at: null, cancelled_by: null, cancelled_at: null,
+    created_by: "system", updated_by: "system",
+    created_at: new Date("2027-01-10T07:00:00.000Z"), updated_at: new Date("2027-01-10T07:00:00.000Z"),
+    item_count: 1, ordered_qty: 1, net_received_qty: 0, missing_qty: 0, cancelled_qty: 0, open_qty: 1,
+  };
+  const lines = {
+    "line-1": {
+      priority: "PRIORITY" as const,
+      source_units: [{ label: "FFO Januari 2027", work_order_ids: [7, 8] }],
+    },
+  };
+
+  test("keeps has_recommendation_lines and recommendation_lines with their values, false included", () => {
+    const parsed = ResponsePurchaseOrderSchema.parse({ ...detail, has_recommendation_lines: true, recommendation_lines: lines });
+    expect(parsed.has_recommendation_lines).toBe(true);
+    expect(parsed.recommendation_lines).toEqual(lines);
+    expect(ResponsePurchaseOrderSchema.parse({ ...detail, has_recommendation_lines: false, recommendation_lines: {} }).has_recommendation_lines).toBe(false);
+  });
+
+  test("an old detail without the two fields still parses", () => {
+    const parsed = ResponsePurchaseOrderSchema.parse(detail);
+    expect(parsed).not.toHaveProperty("has_recommendation_lines");
+    expect(parsed).not.toHaveProperty("recommendation_lines");
+  });
+
+  test("refuses a wrong Priority, an empty source unit list, and a non-positive WO id", () => {
+    const line = lines["line-1"];
+    for (const broken of [
+      { ...line, priority: "HIGH" },
+      { ...line, source_units: [] },
+      { ...line, source_units: [{ label: "FFO Januari 2027", work_order_ids: [0] }] },
+    ]) {
+      expect(ResponsePurchaseOrderSchema.safeParse({ ...detail, recommendation_lines: { "line-1": broken } }).success).toBe(false);
+    }
+  });
+
+  test("the delete request schema stays as it is: reason is optional in the schema; the service checks it (PP2)", () => {
+    expect(RequestPurchaseOrderDeleteSchema.safeParse({ expected_version: 1 }).success).toBe(true);
+    expect(Object.keys(RequestPurchaseOrderDeleteSchema.shape).sort()).toEqual(["expected_version", "reason"]);
   });
 });
 

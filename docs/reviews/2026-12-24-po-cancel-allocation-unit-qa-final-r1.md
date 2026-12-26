@@ -2,7 +2,7 @@
 
 - Reviewed commit: 0024dc1140
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Verdict: REVISE (5 medium, 6 low; no high)
 - Round: 1
 - Review checkout: detached scratch checkout at 0024dc1140; `git status --short` empty before and after

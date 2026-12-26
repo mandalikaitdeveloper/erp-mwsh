@@ -4,8 +4,10 @@ import { BadRequestError, ConflictError, NotFoundError } from "../../../../lib/e
 import { IDEMPOTENCY_CONFLICT_MESSAGE, assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../lib/prisma-errors.js";
 import { WRITER_GATE } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
-import { assertUnitStage, lockUnits } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
+import { assertUnitStage, endStaleEmptyConfirmations, lockUnits } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
+import { changeRowUnitIdentityOf, type ChangeRowUnitIdentity } from "../../forecast/internal/sign-off/recommendation-unit-identity.shared.js";
 import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
+import { assertNotBelowAllocated as assertHeldNotAbove, findHeldAllocationQuantities } from "../../forecast/rm/internal/rm-work-order.shared.js";
 import { PLANNED_COMPONENT_SQL } from "../internal/prodev.component.shared.js";
 import { finishedProjection, lockOpenProjection, lockProjection, staleVersion } from "../internal/prodev.lock.shared.js";
 import {
@@ -43,6 +45,27 @@ const prodevUnits = (projectionId: string, periods: ReadonlyArray<{ month: numbe
     periods.map((period) => ({ scope: "PRODEV", projectionId, month: period.month, year: period.year }));
 
 const orderKey = (order: { item_id: string; year: number; month: number }): string => `${order.item_id}|${order.year}|${order.month}`;
+
+/** The unit identity of each period of a Projection (A29): a change row carries the unit that holds the WO when it changes. */
+const identityByPeriod = (units: readonly SignOffUnit[]): ((period: { month: number; year: number }) => ChangeRowUnitIdentity) => {
+    const identities = new Map(units.map((unit) => [`${unit.year}-${unit.month}`, changeRowUnitIdentityOf(unit)] as const));
+    return (period) => identities.get(`${period.year}-${period.month}`) ?? changeRowUnitIdentityOf(null);
+};
+
+/**
+ * BR16, AC23b: a new quantity cannot be below what the WO holds on PO lines, the sum of (allocated − cancelled) in the unit
+ * of the item. 422 `WORK_ORDER_BELOW_ALLOCATED`, with the detail on the field `work_order_quantity`. One grouped read for the
+ * whole batch. The aggregation and the error shape are the ones of the General save (`rm-work-order.shared.ts`): one copy
+ * (AGENTS.md → Coding guidelines 3, C1-R1-F12).
+ */
+const assertNotBelowAllocated = async (
+    tx: Prisma.TransactionClient,
+    changes: ReadonlyArray<{ workOrderId: number; quantity: number }>,
+): Promise<void> => {
+    if (changes.length === 0) return;
+    const held = await findHeldAllocationQuantities(tx, changes.map((change) => change.workOrderId));
+    for (const change of changes) assertHeldNotAbove(held, change.workOrderId, change.quantity);
+};
 const snapshot = (order: { quantity: Prisma.Decimal; status: string; version: number }) => ({
     quantity: order.quantity.toNumber(), status: order.status, version: order.version,
 });
@@ -145,6 +168,9 @@ export const upsert = async (
                 if (order.status !== "DRAFT") throw new ConflictError("Work Order sudah disetujui dan tidak bisa diubah");
                 updates.push({ row, order });
             }
+            // BR16: a quantity below what the WO holds on PO lines is refused; the revise already set the WO to DRAFT.
+            await assertNotBelowAllocated(tx, updates.map(({ row, order }) => ({ workOrderId: order.id, quantity: row.quantity })));
+            const identityOf = identityByPeriod(units);
 
             const created = creates.length === 0
                 ? []
@@ -181,15 +207,17 @@ export const upsert = async (
                 data: [
                     ...created.flatMap((order) => (order.item_id === null || order.item_type === null ? [] : [{
                         item_id: order.item_id, item_type: order.item_type, month: order.month, year: order.year, work_order_id: order.id,
-                        type: "CREATED" as const, before: Prisma.DbNull, after: snapshot(order), created_by: actor.email,
+                        ...identityOf(order), type: "CREATED" as const, before: Prisma.DbNull, after: snapshot(order), created_by: actor.email,
                     }])),
                     ...updated.map((order) => ({
                         item_id: order.item_id, item_type: order.item_type, month: order.month, year: order.year, work_order_id: order.id,
-                        type: "QUANTITY_UPDATED" as const, before: snapshot(orderBefore.get(order.id)!), after: snapshot(order),
+                        ...identityOf(order), type: "QUANTITY_UPDATED" as const, before: snapshot(orderBefore.get(order.id)!), after: snapshot(order),
                         created_by: actor.email,
                     })),
                 ],
             });
+            // BR14b: a quantity above 0 ends the empty confirmation of its unit (the stage then reads DRAFT).
+            await endStaleEmptyConfirmations(tx, prodevUnits(projectionId, data.rows.filter((row) => row.quantity > 0)), actor.email);
 
             const resultByKey = new Map<string, Omit<Result, "item_id">>([
                 ...created.flatMap((order): Array<[string, Omit<Result, "item_id">]> => (order.item_id === null ? [] : [[orderKey({ ...order, item_id: order.item_id }), {
@@ -244,11 +272,19 @@ export const discard = async (
         const ids = data.rows.map((row) => row.work_order_id);
         // Unit keys come from a read without a lock; the unit locks come before the Projection and row locks.
         const periods = await tx.rMWorkOrder.findMany({
-            where: { id: { in: ids }, prodev_projection_id: projectionId, item_id: { not: null } }, select: { month: true, year: true },
+            where: { id: { in: ids }, prodev_projection_id: projectionId, item_id: { not: null } }, select: { month: true, year: true, item_id: true },
         });
         const units = prodevUnits(projectionId, periods);
         await lockUnits(tx, units, "SHARED");
         await lockOpenProjection(tx, projectionId);
+        // PY2: the items of the WOs `FOR SHARE` after the Projection lock, as the upsert does. A WO of an item in Trash is
+        // not found, so a restore brings it back. The `deleted_at` filter is read under the lock (L354).
+        const itemIds = [...new Set(periods.flatMap((period) => (period.item_id === null ? [] : [period.item_id])))];
+        if (itemIds.length > 0) {
+            const liveItems = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+                SELECT i.id FROM "items" i WHERE i.id IN (${Prisma.join(itemIds)}) AND i.deleted_at IS NULL ORDER BY i.id FOR SHARE OF i`);
+            if (liveItems.length !== itemIds.length) throw new NotFoundError("Work Order Prodev tidak ditemukan");
+        }
         const orders = await tx.$queryRaw<LockedOrder[]>(Prisma.sql`
             SELECT id, item_id, item_type, month, year, status, version, quantity FROM "rm_work_orders"
             WHERE id IN (${Prisma.join(ids)}) AND prodev_projection_id = ${projectionId} AND item_id IS NOT NULL
@@ -264,10 +300,11 @@ export const discard = async (
         if (await tx.pOWorkOrderAllocation.count({ where: { work_order_id: { in: ids } } }) > 0) {
             throw new ConflictError("Work Order dipakai Purchase Order dan tidak bisa dihapus");
         }
+        const identityOf = identityByPeriod(units);
         await tx.rMWorkOrderChange.createMany({
             data: orders.map((order) => ({
                 item_id: order.item_id, item_type: order.item_type, month: order.month, year: order.year, work_order_id: order.id,
-                type: "RESET" as const, before: snapshot(order), after: { deleted: true }, created_by: actorEmail,
+                ...identityOf(order), type: "RESET" as const, before: snapshot(order), after: { deleted: true }, created_by: actorEmail,
             })),
         });
         const deleted = await tx.rMWorkOrder.deleteMany({ where: { id: { in: ids }, status: "DRAFT", prodev_projection_id: projectionId } });

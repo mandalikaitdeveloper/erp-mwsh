@@ -3,6 +3,8 @@ import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { RECOMMENDATION_ERROR_CODE, SIGN_OFF_ERROR_CODE, type ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { assertApprovalReleased } from "./recommendation-gate.shared.js";
+import { assertLegacyUnitsOpen } from "./recommendation-legacy-guard.shared.js";
 import { computeUnitStage, lockUnits, unitHasPoAllocation, unitWhere } from "./recommendation-stage.shared.js";
 import type { SignOffUnit } from "./sign-off-content.shared.js";
 import { findActiveSignature, resolveAccountName, viewSignOff, type SignOffActor } from "./sign-off.shared.js";
@@ -46,7 +48,9 @@ const assertApproverKey = (unit: SignOffUnit, actor: ApproverActor): void => {
 const existsError = () => new ConflictError(messages.exists, RECOMMENDATION_ERROR_CODE.APPROVER_SIGN_OFF_EXISTS);
 
 /**
- * Approver sign (BR26). The unit lock is EXCLUSIVE and first. Order of refusals: key (403), DRAFT unit (422), body
+ * Approver sign (BR26). The unit lock is EXCLUSIVE and first. Order of refusals: key (403), release not stored (503
+ * RECOMMENDATION_NOT_RELEASED, before the lock), the legacy closing guard after the lock (409 RECOMMENDATION_FLOW_UNIT or
+ * RECOMMENDATION_LEGACY_CLOSED, recommendation-approval BR27), DRAFT unit (422), body
  * fingerprint differs from the maker fingerprint (409 SIGN_OFF_STALE), a WO not APPROVED (422), an active approver row (409).
  * The APPROVER row stores the signer snapshot and the maker fingerprint. The partial unique index decides a parallel sign.
  */
@@ -57,9 +61,12 @@ export const approverSignOff = async (
     actor: ApproverActor,
 ): Promise<ResponseSignOffDTO> => {
     assertApproverKey(unit, actor);
+    // L1-R2-F1, BR20, N19: after the key check (403), before the unit lock and the unit classification.
+    await assertApprovalReleased(db);
     try {
         await db.$transaction(async (tx) => {
             await lockUnits(tx, [unit], "EXCLUSIVE");
+            await assertLegacyUnitsOpen(tx, [unit]);
             const state = await computeUnitStage(tx, unit);
             if (state.stage === "DRAFT" || !state.maker) {
                 throw new ValidationError(messages.notSubmitted, undefined, 422, RECOMMENDATION_ERROR_CODE.RECOMMENDATION_NOT_SUBMITTED);
@@ -105,12 +112,17 @@ export const approverSignOff = async (
 
 /**
  * Approver revoke (BR27). The unit lock is EXCLUSIVE and first, so it waits for a running allocation and an allocation
- * waits for it (AB11). 409 RECOMMENDATION_HAS_PO while a WO of the unit has a live PO allocation; 404 without an active approver row.
+ * waits for it (AB11). Order of refusals: key (403), release not stored (503 RECOMMENDATION_NOT_RELEASED, before the lock),
+ * the legacy closing guard after the lock (recommendation-approval BR27). 409 RECOMMENDATION_HAS_PO while a WO of the unit
+ * has a live PO allocation; 404 without an active approver row.
  */
 export const approverRevoke = async (db: PrismaClient, unit: SignOffUnit, actor: ApproverActor): Promise<ResponseSignOffDTO> => {
     assertApproverKey(unit, actor);
+    // L1-R2-F1, BR20, N19: after the key check (403), before the unit lock and the unit classification.
+    await assertApprovalReleased(db);
     await db.$transaction(async (tx) => {
         await lockUnits(tx, [unit], "EXCLUSIVE");
+        await assertLegacyUnitsOpen(tx, [unit]);
         const active = await tx.recommendationSignOff.findFirst({ where: unitWhere(unit, "APPROVER"), select: { id: true } });
         if (!active) throw new NotFoundError(messages.notFound);
         const { workOrderIds } = await computeUnitStage(tx, unit);

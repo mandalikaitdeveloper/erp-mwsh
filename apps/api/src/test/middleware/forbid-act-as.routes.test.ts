@@ -96,7 +96,16 @@ const PENYERAHAN_ROUTES = [
 // Main mark (S4-2a T10, S14): the move changes the old holder and the new one, so an act-as session sets no mark.
 const MAIN_MARK_ROUTES = ["POST /api/app/warehouse/:slug/main"];
 
-const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES, ...PENYERAHAN_ROUTES, ...MAIN_MARK_ROUTES];
+// Recommendation approval (BR19, AC35; api.md names `forbidActAs` on these four): the level 1 submit, the Manager SC reject and confirm empty,
+// and the level 2 approve are signatures. The revise and the Priority write are not signed and stay open.
+const RECOMMENDATION_ROUTES = [
+    "POST /api/app/forecast/recommendation/submit",
+    "POST /api/app/forecast/recommendation/reject",
+    "POST /api/app/forecast/recommendation/confirm-empty",
+    "POST /api/app/purchase/po/recommendation-approval/approve",
+];
+
+const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES, ...PENYERAHAN_ROUTES, ...MAIN_MARK_ROUTES, ...RECOMMENDATION_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];

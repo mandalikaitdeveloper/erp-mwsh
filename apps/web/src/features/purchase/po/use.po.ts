@@ -34,19 +34,29 @@ import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import { candidatesKeys } from "./candidates/candidates.queries";
 import { useDebounce } from "@/shared/hooks";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { readPurchaseOrderViewMode, writePurchaseOrderViewMode, type PurchaseOrderViewMode } from "./po-view-mode";
 
-type DeleteDraftResult = { deleted_slug: string; matched_version: number };
-
-const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>): Promise<void> => {
+/**
+ * `exceptDetailSlug`: a PO that the server no longer has keeps its cached detail. A refetch of it answers 404, and the
+ * detail page would replace the open dialog with its load error.
+ */
+export const invalidatePurchaseAndForecast = async (queryClient: ReturnType<typeof useQueryClient>, exceptDetailSlug?: string): Promise<void> => {
+    const keptDetailKey = exceptDetailSlug === undefined ? null : purchasePoKeys.detail(exceptDetailSlug);
     await Promise.all([
-        queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" }),
+        queryClient.invalidateQueries({
+            queryKey: purchasePoKeys.all,
+            type: "all",
+            ...(keptDetailKey === null ? {} : { predicate: (query: { queryKey: readonly unknown[] }) => !keptDetailKey.every((part, index) => query.queryKey[index] === part) }),
+        }),
         queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: [...forecastRmKeys.all, "workorders"], type: "all" }),
+        // A PO write changes a blocker, the totals, or the history of a Recommendation unit (BR16, BR22).
+        invalidateRecommendationReads(queryClient),
     ]);
 };
 
@@ -523,12 +533,8 @@ export function useFormPurchaseOrder() {
             void invalidate();
         },
     });
-    const remove = useMutation<DeleteDraftResult, ApiClientError, { slug: string; expected_version: number }>({
-        mutationFn: ({ slug, expected_version }) => poService.deleteDraft(slug, { expected_version }),
-        onSuccess: () => void invalidate(),
-    });
-
-    return { create, replace, updateFinancials, remove };
+    // Hapus Draf is not here: the dialog sends it through `useActionPoDeleteDraft` (the outcome layer).
+    return { create, replace, updateFinancials };
 }
 
 /**

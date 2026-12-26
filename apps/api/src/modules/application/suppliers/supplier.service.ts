@@ -23,6 +23,7 @@ import {
 import { enqueueSupplierSheetSync } from "../../../queues/supplier-sheet.queue.js";
 import { buildSupplierCode } from "../../../lib/supplier-code.js";
 import { SUPPLIER_CATEGORY, takeDomainLock } from "../../../lib/locks.js";
+import { beginSupplierWrite, finishSupplierWrite } from "../forecast/internal/sign-off/recommendation-group-move.shared.js";
 
 // ── Private helpers ──────────────────────────────────────────────────────────
 
@@ -154,11 +155,16 @@ export const update = async (
             await takeDomainLock(tx, SUPPLIER_CATEGORY);
             const existing = await tx.supplier.findUnique({
                 where: { slug },
-                select: { is_fragrance: true, deleted_at: true },
+                select: { id: true, source: true, is_fragrance: true, deleted_at: true },
             });
             if (!existing || existing.deleted_at !== null || existing.is_fragrance)
                 throw new NotFoundError("Supplier tidak ditemukan");
-            return tx.supplier.update({
+            // Recommendation approval BR3, A14, PD1: a source change moves the General WOs of every item that prefers this
+            // supplier. The unit locks, the supplier row, and the item rows come after the domain lock (flow.md → Lock order).
+            const move = await beginSupplierWrite(tx, [
+                { id: existing.id, source: restData.source ?? existing.source, isFragrance: false, deleted: false },
+            ]);
+            const updated = await tx.supplier.update({
                 where: { slug },
                 data:  {
                     ...restData,
@@ -167,6 +173,8 @@ export const update = async (
                     updated_by: actorEmail,
                 },
             });
+            await finishSupplierWrite(tx, move, actorEmail);
+            return updated;
         });
         void enqueueSupplierSheetSync({ action: "upsert", supplierId: row.id, slug: row.slug });
         return mapResponse(row);
@@ -192,12 +200,15 @@ export const softDelete = async (
         const row = await tx.supplier.findUnique({ where: { slug } });
         if (!row || row.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
         if (row.deleted_at !== null) throw new BadRequestError("Supplier sudah ada di trash");
+        // Recommendation approval BR3, A14, PD1: the planning group reads only live suppliers, so a delete moves WOs.
+        const move = await beginSupplierWrite(tx, [{ id: row.id, source: row.source, isFragrance: false, deleted: true }]);
 
         const result = await tx.supplier.updateMany({
             where: { slug, deleted_at: null, is_fragrance: false },
             data:  { deleted_at: new Date(), updated_by: actorEmail },
         });
         if (result.count === 0) throw new BadRequestError("Supplier sudah ada di trash");
+        await finishSupplierWrite(tx, move, actorEmail);
         return row;
     });
     void enqueueSupplierSheetSync({ action: "delete", supplierId: existing.id, slug });
@@ -213,12 +224,15 @@ export const restore = async (
         const row = await tx.supplier.findUnique({ where: { slug } });
         if (!row || row.is_fragrance) throw new NotFoundError("Supplier tidak ditemukan");
         if (row.deleted_at === null) throw new BadRequestError("Supplier tidak ada di trash");
+        // Recommendation approval BR3, A14, PD1: a restore gives the supplier back to the items that prefer it.
+        const move = await beginSupplierWrite(tx, [{ id: row.id, source: row.source, isFragrance: false, deleted: false }]);
 
         const result = await tx.supplier.updateMany({
             where: { slug, deleted_at: { not: null }, is_fragrance: false },
             data:  { deleted_at: null, updated_by: actorEmail },
         });
         if (result.count === 0) throw new BadRequestError("Supplier tidak ada di trash");
+        await finishSupplierWrite(tx, move, actorEmail);
         return row;
     });
     void enqueueSupplierSheetSync({ action: "upsert", supplierId: existing.id, slug });

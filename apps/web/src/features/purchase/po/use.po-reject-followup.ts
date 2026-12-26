@@ -6,6 +6,7 @@ import type {
     ResponsePurchaseRejectFollowupDecisionDTO,
 } from "@erp/shared/purchase/po/reject-followup/reject-followup.schema";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import { useDecisionIdempotencyKey } from "./use.po";
@@ -22,7 +23,7 @@ export const useRejectPhotoLink = (slug: string, photoSlug: string) =>
 
 /**
  * Tindak Lanjut REJECT. One command key per dialog open (FS10): the same payload reuses the key, a changed payload or a
- * success renews it, and a 409 `IDEMPOTENCY_CONFLICT` releases it (the server holds the key for another payload). The outcome moves the PO Open quantity, so PO and tracking caches refresh.
+ * success renews it, and a 409 `IDEMPOTENCY_CONFLICT` releases it (the server holds the key for another payload). The outcome moves the PO Open quantity, so PO, tracking, and Recommendation caches refresh.
  */
 export function useFormRejectFollowup(open: boolean) {
     const queryClient = useQueryClient();
@@ -38,6 +39,8 @@ export function useFormRejectFollowup(open: boolean) {
             reset();
             void queryClient.invalidateQueries({ queryKey: purchasePoKeys.all, type: "all" });
             void queryClient.invalidateQueries({ queryKey: purchaseTrackingKeys.all, type: "all" });
+            // A REPLACE reopens PO quantity, so the Recommendation unit shows an open PO blocker again (BR16, BR22).
+            void invalidateRecommendationQueries(queryClient);
         },
         onError: (error) => {
             if (error.status === 409 && apiErrorCode(error) === PURCHASE_TRACKING_ERROR_CODE.IDEMPOTENCY_CONFLICT) reset();

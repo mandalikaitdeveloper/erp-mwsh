@@ -27,6 +27,7 @@ import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoDraftRequirements } from "./po-draft-requirements";
 import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
+import { PurchaseOrderCancelledSources } from "./po-cancelled-sources";
 import { PurchaseOrderDetailActions } from "./po-detail-actions";
 import { PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
 import { PoRejectFollowups } from "./po-reject-followups";
@@ -36,7 +37,7 @@ import { printFailureMessage } from "@/lib/utils/print-host";
 import { usePageTitle } from "@/components/providers/page-title";
 import { PoTrackingLink } from "./po-tracking-link";
 import { formatPoNumberLabel } from "../po-number-label";
-import { useActionPurchaseOrder, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
+import { useActionPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
@@ -91,6 +92,7 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
           ))}
         </CardContent>
       </Card>
+      <PurchaseOrderCancelledSources po={po} />
       {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {printError}
@@ -124,7 +126,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
     item: PurchaseOrderReceiptItemDTO;
   } | null>(null);
   const { has, hasAll } = usePermissions();
-  const { remove } = useFormPurchaseOrder();
   const settings = usePurchaseSettings(po.status === "DRAFT");
   const { refreshAfterConflict } = useActionPurchaseOrder();
 
@@ -146,12 +147,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   const showApprovalControls = pendingApproval && canApprove && po.viewer_can_decide === true;
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
-  const deleteDraft = () => {
-    remove.mutate(
-      { slug: po.slug, expected_version: po.version },
-      { onSuccess: () => void navigate({ to: listRoute }) },
-    );
-  };
   // The wizard replaces the editor drawer: each old section opens the step that now owns it.
   // Anchors only to sections that have content for this PO.
   const sections: PoDetailSectionLink[] = [
@@ -201,8 +196,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             onRequestCorrection={() => setRequestCorrectionOpen(true)}
             onAmend={() => setEditor("amend")}
             onCancel={() => setEditor("cancel")}
-            onDeleteDraft={deleteDraft}
-            isDeletePending={remove.isPending}
+            onDeleted={() => void navigate({ to: listRoute })}
             attemptKind={slot.attempt?.target.kind ?? null}
           />
         }
@@ -220,11 +214,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       <PoDraftRequirements po={po} canEdit={canEdit} onOpenFinancials={() => setFinancialsMode("edit")} />
 
       <PurchaseOrderDetailSummary po={po} />
-      {remove.error && (
-        <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {remove.error.message}
-        </p>
-      )}
       {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {printError}
@@ -259,6 +248,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             charges={po.charges ?? []}
             corrected={corrected}
             itemExtras={po.item_extras}
+            recommendationLines={po.recommendation_lines}
           />
         </CardContent>
       </Card>

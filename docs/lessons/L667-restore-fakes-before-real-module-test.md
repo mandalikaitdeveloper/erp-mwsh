@@ -1,4 +1,4 @@
-# L658 — Restore fakes before a real-module test
+# L667 — Restore fakes before a real-module test
 
 Date: 2026-12-23 · Area: backend · Source: verify · Status: active
 Keywords: mock.restore, spyOn, s3Lib, putObject, fakeS3Storage, fixture, afterAll, file order, serial, ci

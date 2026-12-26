@@ -28,6 +28,18 @@ describe("sign-off error mapping", () => {
     });
 });
 
+// T91 (BR27, FD05): a finished legacy unit answers 409 RECOMMENDATION_LEGACY_CLOSED to every old action.
+describe("legacy closed mapping (T91)", () => {
+    it("maps RECOMMENDATION_LEGACY_CLOSED to the text of ui.md, and not to the server text", () => {
+        expect(signOffErrorMessage(err(409, "RECOMMENDATION_LEGACY_CLOSED", "server text"))).toBe("Unit lama sudah selesai. Tidak ada aksi lagi.");
+    });
+
+    it("keeps the text of today for a 409 with another code", () => {
+        expect(signOffErrorMessage(err(409, "RECOMMENDATION_FLOW_UNIT", "Unit memakai alur baru"))).toBe("Unit memakai alur baru");
+        expect(signOffErrorMessage(err(409, "RECOMMENDATION_LOCKED"))).toBe("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.");
+    });
+});
+
 describe("workflow error mapping", () => {
     it("maps the workflow codes to the texts of ui.md", () => {
         expect(signOffErrorMessage(err(422, "RECOMMENDATION_NOT_ALL_APPROVED"))).toBe("Semua WO harus disetujui dulu");

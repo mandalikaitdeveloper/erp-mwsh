@@ -114,7 +114,11 @@ const buildItemRows = async (
             }),
             db.rMWorkOrder.findMany({
                 where: { item_id: { in: ids }, ...anchorPeriod, ...GENERAL_WORK_ORDER_WHERE },
-                select: { id: true, item_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true },
+                // R22: `_count` joins in the same statement, so a page runs one WO read whatever its rows (D09).
+                select: {
+                    id: true, item_id: true, status: true, quantity: true, version: true, approved_by: true, approved_at: true, priority: true,
+                    _count: { select: { po_allocations: true } },
+                },
             }),
             db.rMRecommendationCorrection.findMany({
                 where: { item_id: { in: ids }, ...anchorPeriod },
@@ -167,7 +171,8 @@ const buildItemRows = async (
     const historyByItem = displayUsage.history;
 
     return items.map((item) => {
-        const workOrder = workOrderByItem.get(item.id) ?? null;
+        const found = workOrderByItem.get(item.id);
+        const workOrder = found ? { ...found, allocation_count: found._count.po_allocations } : null;
         const need = ctx.needs.get(item.id);
         const response = buildForecastRmResponse(
             item,
@@ -272,6 +277,7 @@ export const getForecastRm = async (
         visibility: query.visibility ?? "ALL",
         status: query.status,
         workOrderReview: query.work_order_review,
+        priority: query.priority,
         sortBy: query.sortBy,
         sortOrder: query.sortOrder ?? "asc",
         anchor: { month: anchorMonth, year: anchorYear },

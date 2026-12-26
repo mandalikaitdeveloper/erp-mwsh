@@ -13,10 +13,15 @@ interface RmSignOffProps {
     /** The read month of the screen. */
     month: number;
     year: number;
+    /** A finished legacy unit shows the boxes only: no sign or revoke button (BR27, AC59). */
+    legacyFinished?: boolean;
 }
 
-/** The signature panel of one RM Recommendation unit (group and read month). Master RM has none. */
-export function RmSignOff({ group, month, year }: RmSignOffProps) {
+/**
+ * The old signature panel of one RM Recommendation unit (group and read month), for a unit of the legacy flow (BR20).
+ * Master RM has none. A unit of the new flow renders the unit panel of `features/forecast/recommendation/components`.
+ */
+export function RmSignOff({ group, month, year, legacyFinished = false }: RmSignOffProps) {
     const unit = { group, month, year };
     const view = useRmSignOff(unit);
     const sign = useActionRmSignOff();
@@ -24,8 +29,8 @@ export function RmSignOff({ group, month, year }: RmSignOffProps) {
     const approverSign = useActionRmApproverSignOff();
     const approverRevoke = useActionRmApproverRevokeSignOff();
     const { has, hasAny } = usePermissions();
-    const canSign = has(PERMISSIONS.forecastRm.finalize);
-    const canApprove = hasAny(approverSignKeys({ kind: "RM_GROUP", key: group }));
+    const canSign = has(PERMISSIONS.forecastRm.finalize) && !legacyFinished;
+    const canApprove = hasAny(approverSignKeys({ kind: "RM_GROUP", key: group })) && !legacyFinished;
 
     return (
         <SignOffSection

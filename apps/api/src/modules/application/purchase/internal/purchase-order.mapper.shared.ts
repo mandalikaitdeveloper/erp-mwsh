@@ -108,6 +108,8 @@ export type PurchaseOrderDetailPayload = {
     // The gate result for DRAFT and PENDING_APPROVAL (flow.md → Completeness gate); null past it.
     completeness_missing: string[] | null;
     amend_choice_changes: NonNullable<ResponsePurchaseOrderDTO["amend_choice_changes"]>;
+    // recommendation-approval BR18, BR22: the Priority snapshot and the source units per line slug; only a line with a Recommendation allocation.
+    recommendation_lines?: NonNullable<ResponsePurchaseOrderDTO["recommendation_lines"]>;
     items: PurchaseOrderItemPayload[];
     receipts: ReceiptSummaryPayload[];
     qc?: SupplierCoverageSummary;
@@ -413,6 +415,11 @@ export function mapPurchaseOrderDetail(
             wo_open_qty: item.wo_open_qty === null ? null : toNumber(item.wo_open_qty),
         }])),
         amend_choice_changes: payload.amend_choice_changes,
+        // Additive (H06): the draft delete needs a reason when a line holds a Recommendation allocation (BR17).
+        ...(payload.recommendation_lines && {
+            has_recommendation_lines: Object.keys(payload.recommendation_lines).length > 0,
+            recommendation_lines: payload.recommendation_lines,
+        }),
     };
     return ResponsePurchaseOrderSchema.parse(raw);
 }

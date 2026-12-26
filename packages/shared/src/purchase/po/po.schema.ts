@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { withoutControlText } from "../../lib/control-text.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
@@ -10,6 +11,7 @@ import {
   PurchaseOrderSource,
   PurchaseOrderStatus,
   PurchaseReceiptType,
+  RM_WORK_ORDER_PRIORITY,
   SupplierCurrency,
   PurchaseOrderChargeTypeEnumSchema,
   PurchaseChargeBilledByEnumSchema,
@@ -283,7 +285,12 @@ export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof ty
 
 export const RequestPurchaseOrderDeleteSchema = z.object({
   expected_version: z.number().int().positive(),
-  reason: z.string({ error: "Catatan penghapusan tidak boleh kosong" }).trim().min(1, "Catatan penghapusan tidak boleh kosong").max(500, "Catatan penghapusan maksimal 500 karakter").nullable().optional(),
+  // BR17, AB6, S26: the Unicode control characters (`\p{Cc}`, also U+0085) and the line and paragraph separators go before the length
+  // check, so a reason of such characters is empty (400), and a stored reason holds no character that splits a log line.
+  reason: z.string({ error: "Catatan penghapusan tidak boleh kosong" })
+    .transform(withoutControlText)
+    .pipe(z.string().trim().min(1, "Catatan penghapusan tidak boleh kosong").max(500, "Catatan penghapusan maksimal 500 karakter"))
+    .nullable().optional(),
 }).strict();
 export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderDeleteSchema>;
 
@@ -699,6 +706,17 @@ export const ResponsePurchaseOrderSchema = z.object({
     manual_reason: z.string().nullable(),
     wo_open_qty: z.number().nonnegative().nullable(),
   }).strict()).nullable(),
+  // recommendation-approval, detail-only, additive (H06, L034): true when a line holds a Recommendation allocation, so
+  // the draft delete needs a reason (BR17). The line schema is strict, so the per-line source (BR22) is a PO-level map
+  // keyed by the line slug: the Priority snapshot of the allocation and the source units with their WO ids.
+  has_recommendation_lines: z.boolean().optional(),
+  recommendation_lines: z.record(z.string(), z.object({
+    priority: z.enum(RM_WORK_ORDER_PRIORITY),
+    source_units: z.array(z.object({
+      label: z.string(),
+      work_order_ids: z.array(z.number().int().positive()).min(1),
+    })).min(1),
+  })).optional(),
   // Detail-only: flag changes of AMENDED rows (BR17); [] when none, null on list.
   amend_choice_changes: z.array(z.object({
     change_created_at: zDate,

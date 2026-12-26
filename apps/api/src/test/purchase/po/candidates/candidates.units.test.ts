@@ -7,9 +7,13 @@ import { cleanupProdev, createRmItem } from "../../../prodev/prodev.fixtures.js"
 import { seedProjection } from "../../../prodev/prodev.seed.js";
 import { cleanupLegacyWorkOrders, seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
 import {
-  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, releaseUnitsOf, submitUnitsOf, cleanupUnitFixtures, type SignerFixture,
+  PERIOD, approve, cleanupSignOff, createItemRm, createSigner, createWorkOrder, markLegacyUnitsOf, releaseUnitsOf, submitUnitsOf, cleanupUnitFixtures, type SignerFixture,
 } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupActivity, dataOf, getJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
+import { cleanupRecommendationStages, setRecommendationStage } from "../../../fixtures/recommendation-units.js";
+import type { SignOffUnit } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { computeRecommendationStates, unitKeyOf } from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 
 spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test/${key}`);
 // One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
@@ -29,10 +33,13 @@ let leakApprover: SignerFixture;
 async function cleanup() {
   await cleanupActivity();
   await cleanupLegacyWorkOrders();
+  await cleanupRecommendationStages();
   await cleanupUnitFixtures();
   await cleanupSignOff();
   await cleanupProdev();
 }
+// T48: the reads answer 503 before the release (N9).
+useApprovalRelease();
 beforeEach(async () => {
   await cleanup();
   reader = await createSigner("ReaderU");
@@ -49,13 +56,16 @@ async function ffoWorkOrder(options: { approver?: SignerFixture } = {}) {
   counter += 1;
   const item = await createItemRm(`UI${counter}`, "FFO");
   const wo = await createWorkOrder(item.id, 100);
+  // The old stages answer a legacy unit only (recommendation approval BR20, T10): also the DRAFT unit without a sign-off.
+  await markLegacyUnitsOf([wo.id]);
   const listed = options.approver ? await approve(wo.id, options.approver) : wo;
   return Object.assign(listed, { itemWorkOrderId: listed.id });
 }
-const list = async (perms = READ) => getJson(`${BASE}/fragrance?${QUERY}`, await tokenFor(reader, perms));
+// T48 (AC28b): the list needs a candidate key of the category (or a forecast key); the read key alone is 403.
+const list = async (perms = READ_AND_APPROVE) => getJson(`${BASE}/fragrance?${QUERY}`, await tokenFor(reader, perms));
 const approvers = async (perms = READ) => getJson(`${BASE}/fragrance/approvers?${QUERY}`, await tokenFor(reader, perms));
 const parsedApprovers = async (perms = READ) => ResponseApproversSchema.parse(await dataOf(await approvers(perms)));
-const listedIds = async () => (await dataOf<Array<{ work_order_id: number }>>(await list())).map((row) => row.work_order_id).sort();
+const listedIds = async (perms?: string[]) => (await dataOf<Array<{ work_order_id: number }>>(await list(perms))).map((row) => row.work_order_id).sort();
 
 describe("AC38: a DRAFT unit is hidden", () => {
   test("3 DRAFT WOs of FFO with no maker sign-off are not listed; the unit shows label, stage, and WO count only", async () => {
@@ -150,8 +160,32 @@ describe("units[] per stage", () => {
     const data = await parsedApprovers();
 
     expect(data.units).toEqual([]);
-    expect(await listedIds()).toEqual([]);
+    // No legacy unit holds a row here, so only a forecast key reads the list (AC28d); it shows nothing.
+    expect(await listedIds(["forecast:rm:submit"])).toEqual([]);
     expect(projection.id).toBeDefined();
+  });
+});
+
+describe("transition interface (T11, P1-R3-F5, L446)", () => {
+  test("Given a legacy DIAJUKAN unit and a new-flow WAITING_APPROVAL unit, then units[] answers the legacy stage union, and the separate result carries the flow and the new stage", async () => {
+    const legacy = await ffoWorkOrder();
+    await submitUnitsOf([legacy.id]);
+    const localItem = await createItemRm("UNF", "FP_LOCAL");
+    await createWorkOrder(localItem.id, 10);
+    const LOCAL_UNIT: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
+    const FFO_UNIT: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
+    await setRecommendationStage(LOCAL_UNIT, "WAITING_APPROVAL");
+
+    const ffoUnits = (await parsedApprovers()).units;
+    const localRes = await getJson(`${BASE}/general/local/approvers?${QUERY}`, await tokenFor(reader, ["purchase:po:local:read"]));
+    const localUnits = ResponseApproversSchema.parse(await dataOf(localRes)).units;
+    const states = await computeRecommendationStates(prisma, [FFO_UNIT, LOCAL_UNIT]);
+
+    expect(ffoUnits[0]).toMatchObject({ key: "FFO", stage: "DIAJUKAN" });
+    // T48 (BR27, AC27e): the approvers read is a collection of legacy units, so the unit of the new flow has no entry.
+    expect(localUnits).toEqual([]);
+    expect(states.get(unitKeyOf(FFO_UNIT))).toMatchObject({ flow: "LEGACY", stage: "DIAJUKAN", approvalStage: null });
+    expect(states.get(unitKeyOf(LOCAL_UNIT))).toMatchObject({ flow: "RECOMMENDATION", stage: "DIAJUKAN", approvalStage: "WAITING_APPROVAL" });
   });
 });
 
@@ -205,6 +239,8 @@ describe("the 500-row cap counts visible WOs only (D10, BR24)", () => {
     await prisma.itemSupplier.createMany({ data: hidden.map((row) => ({ item_id: row.id, supplier_id: link.supplier_id, currency: "IDR" as const, unit_price: 1000, is_preferred: true })) });
     await prisma.rMWorkOrder.createMany({ data: hidden.map((row) => ({ item_id: row.id, item_type: "RM" as const, month: PERIOD.month, year: PERIOD.year, quantity: 1, status: "DRAFT" as const, created_by: "wosg.cap@wosg.test" })) });
     const released = await approve((await createWorkOrder(visibleItem.id, 20)).id, legacyApprover);
+    // T48: only the legacy units are read (BR21, BR27). The unit that holds the pre-release WO is a legacy unit (BR20).
+    await markLegacyUnitsOf([released.id]);
     const releasedAt = (await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).released_at;
     await prisma.rMWorkOrder.update({ where: { id: released.id }, data: { approved_at: new Date(releasedAt.getTime() - 86_400_000) } });
 

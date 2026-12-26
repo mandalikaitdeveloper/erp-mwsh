@@ -4,6 +4,7 @@ import { useSetAtom } from "jotai";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import { notificationAtom, errorAtom } from "@/shared/store";
 import type { ItemImportPreviewResponseDTO } from "@erp/shared/item/import/import.schema";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { ITEM_CATEGORY_KEY } from "../category/category.queries";
 import { ITEM_FG_KEY } from "../fg/fg.queries";
 import { ITEM_RM_KEY } from "../rm/rm.queries";
@@ -63,6 +64,8 @@ export function useItemImportStatus(type: ItemImportRoute, importId: string) {
     const itemRoot = type === "fg" ? ITEM_FG_KEY : ITEM_RM_KEY;
     void qc.invalidateQueries({ queryKey: [itemRoot], type: "all" });
     void qc.invalidateQueries({ queryKey: [ITEM_CATEGORY_KEY], type: "all" });
+    // Imported items move the rows and the totals of a Recommendation unit (T19, BR14b).
+    void invalidateRecommendationQueries(qc);
   }, [terminal, importId, type, qc]);
 
   return { ...query, done, failed };

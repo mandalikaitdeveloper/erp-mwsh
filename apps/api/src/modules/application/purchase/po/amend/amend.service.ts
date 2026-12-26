@@ -18,7 +18,7 @@ import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../../../../
 import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, NUMBER_CHANGE_BLOCK_MESSAGE, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
 import { amendRequestKey, findDecisionReplay, storeDecisionRequest } from "../../internal/purchase-request-replay.shared.js";
-import { assertNoActivePoLineForItem } from "../po.service.js";
+import { assertNoActivePoLineForItem, lockItemRowsInOrder } from "../po.service.js";
 import { itemUnitQuantity } from "../../../../../lib/item-unit-quantity.js";
 import { findUnitLockedLineIds, purchasableItemSelect, resolveLineRatio, toPurchasableItem, type PurchasableItem } from "../../internal/purchase-order.shared.js";
 import type { RatioText } from "@erp/shared/lib/unit-ratio";
@@ -152,6 +152,7 @@ export const amendPurchaseOrder = async (
         const requestedPoDate = body.po_date === undefined ? null : requestDay("po_date", body.po_date);
         const poDateChanged = requestedPoDate !== null && !sameDay(po.po_date, requestedPoDate);
         const nextPoDate = poDateChanged && requestedPoDate !== null ? requestedPoDate : po.po_date;
+        let movesToAnotherMonth = false;
         if (poDateChanged || numberChange !== undefined) {
             // BR15: only an ORDERED PO without a receipt or a QC incoming may change them.
             const block = await findNumberChangeBlock(tx, po);
@@ -171,15 +172,10 @@ export const amendPurchaseOrder = async (
             })).map((row) => workOrderMonthKey(row.work_order.month, row.work_order.year));
             assertPurchaseOrderDateAllowed(woMonths, nextPoDate);
             if (purchasePeriodKey(nextPoDate) !== purchasePeriodKey(po.po_date) && po.source !== "MANUAL") {
-                // BR11 (AC11): a moved free PO still passes the one-active-PO rule of the new month, per item.
-                try {
-                    await assertNoActivePoLineForItem(tx, items.flatMap((item) => item.item_id === null ? [] : [item.item_id]), nextPoDate, po.id);
-                } catch (error) {
-                    if (error instanceof ValidationError) {
-                        throw new ValidationError(error.message, [{ path: ["po_date"], message: error.message }]);
-                    }
-                    throw error;
-                }
+                // BR11 (AC11): a moved free PO still passes the one-active-PO rule of the new month, per item. The check runs after the
+                // quantity plan, on the allocations that stay (BR26, A3-R1-F2); the item rows are locked here already, before any WO row (D14).
+                movesToAnotherMonth = true;
+                await lockItemRowsInOrder(tx, items.flatMap((item) => (item.item_id === null ? [] : [item.item_id])));
             }
         }
         const existingTerms = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
@@ -312,6 +308,37 @@ export const amendPurchaseOrder = async (
         // A unit change always restates the quantity, even to the same number.
         const qtyInputs = lineInputs.flatMap(({ item, index, input }) => input.ordered_qty === undefined || (item.ordered_qty.equals(input.ordered_qty) && !unitLineIds.has(item.id)) ? []
             : [{ item, index, orderedQty: new Prisma.Decimal(input.ordered_qty) }]);
+        // The `item_suppliers` rows of a master price sync come before the WO rows: the approve takes the links of its items first, then
+        // the WOs (flow.md → Lock order), so the two writers never wait for each other in a circle (A3-R1-F1).
+        const syncInputs = priceInputs.filter((input) => input.sync);
+        const syncWrites: Array<{ itemSupplierId: number; unitPrice: Prisma.Decimal }> = [];
+        if (syncInputs.length > 0) {
+            // BR12: only a line in the item unit has a master price, so a sync of another unit is refused (also after a unit change).
+            for (const input of syncInputs) {
+                const purchasable = purchasableById.get(itemIdOf(input.item));
+                const unitId = unitPlans.get(input.item.id)?.unitId ?? input.item.unit_id;
+                if (purchasable !== undefined && unitId !== purchasable.unit.id) {
+                    const message = `Harga master hanya dapat disinkronkan untuk satuan item ${purchasable.unit.name}`;
+                    throw new ValidationError(message, [{ path: ["items", input.index, "sync_master_price"], message }]);
+                }
+            }
+            // The `item_suppliers` rows are locked in item order, like the draft save does (D14).
+            const links = await tx.$queryRaw<Array<{ id: number; item_id: string }>>(Prisma.sql`
+                SELECT id, item_id FROM "item_suppliers"
+                WHERE supplier_id = ${po.supplier_id} AND item_id IN (${Prisma.join(syncInputs.map((input) => itemIdOf(input.item)))})
+                ORDER BY item_id, id
+                FOR UPDATE
+            `);
+            const linkByItem = new Map(links.map((row) => [row.item_id, row.id]));
+            for (const input of syncInputs) {
+                const itemSupplierId = linkByItem.get(itemIdOf(input.item));
+                if (itemSupplierId === undefined) {
+                    const message = "Supplier belum terdaftar untuk item ini";
+                    throw new ValidationError(message, [{ path: ["items", input.index, "sync_master_price"], message }]);
+                }
+                syncWrites.push({ itemSupplierId, unitPrice: input.unitPrice });
+            }
+        }
         const qtyPlans = new Map<string, AmendQtyPlan>();
         if (qtyInputs.length > 0) {
             // BR12: a writer that moves a reservation holds the WO rows (same order as cancel: PO, items, WOs).
@@ -359,33 +386,21 @@ export const amendPurchaseOrder = async (
         }
         const qtyBySlug = new Map(qtyInputs.map((input) => [input.item.slug, input.orderedQty]));
 
-        const syncInputs = priceInputs.filter((input) => input.sync);
-        const syncWrites: Array<{ itemSupplierId: number; unitPrice: Prisma.Decimal }> = [];
-        if (syncInputs.length > 0) {
-            // BR12: only a line in the item unit has a master price, so a sync of another unit is refused (also after a unit change).
-            for (const input of syncInputs) {
-                const purchasable = purchasableById.get(itemIdOf(input.item));
-                const unitId = unitPlans.get(input.item.id)?.unitId ?? input.item.unit_id;
-                if (purchasable !== undefined && unitId !== purchasable.unit.id) {
-                    const message = `Harga master hanya dapat disinkronkan untuk satuan item ${purchasable.unit.name}`;
-                    throw new ValidationError(message, [{ path: ["items", input.index, "sync_master_price"], message }]);
+        // BR26 on the allocations that stay (A3-R1-F2): the quantity plan decides which Recommendation allocations the amend removes,
+        // so the one-active-PO check of a moved date reads them after it. The item rows are locked since the date step.
+        if (movesToAnotherMonth) {
+            const removedAllocationIds = new Set([...qtyPlans.values()].flatMap((plan) => plan.removed));
+            const recommendationLineIds = new Set((await tx.pOWorkOrderAllocation.findMany({
+                where: { po_item: { po_id: po.id }, recommendation_sign_off_id: { not: null } },
+                select: { id: true, po_item_id: true },
+            })).filter((row) => !removedAllocationIds.has(row.id)).map((row) => row.po_item_id));
+            try {
+                await assertNoActivePoLineForItem(tx, items.flatMap((item) => item.item_id === null || recommendationLineIds.has(item.id) ? [] : [item.item_id]), nextPoDate, po.id);
+            } catch (error) {
+                if (error instanceof ValidationError) {
+                    throw new ValidationError(error.message, [{ path: ["po_date"], message: error.message }]);
                 }
-            }
-            // The `item_suppliers` rows are locked in item order, like the draft save does (D14).
-            const links = await tx.$queryRaw<Array<{ id: number; item_id: string }>>(Prisma.sql`
-                SELECT id, item_id FROM "item_suppliers"
-                WHERE supplier_id = ${po.supplier_id} AND item_id IN (${Prisma.join(syncInputs.map((input) => itemIdOf(input.item)))})
-                ORDER BY item_id, id
-                FOR UPDATE
-            `);
-            const linkByItem = new Map(links.map((row) => [row.item_id, row.id]));
-            for (const input of syncInputs) {
-                const itemSupplierId = linkByItem.get(itemIdOf(input.item));
-                if (itemSupplierId === undefined) {
-                    const message = "Supplier belum terdaftar untuk item ini";
-                    throw new ValidationError(message, [{ path: ["items", input.index, "sync_master_price"], message }]);
-                }
-                syncWrites.push({ itemSupplierId, unitPrice: input.unitPrice });
+                throw error;
             }
         }
 

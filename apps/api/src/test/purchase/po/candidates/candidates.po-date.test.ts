@@ -5,6 +5,10 @@ import { addToDraft } from "../../../../modules/application/purchase/po/candidat
 import type { RequestUser } from "../../../../types/index.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
+
+// L1-R2-F1 (N9): a new "Tambah ke PO" request answers 503 before the release, so these tests run in the released state.
+useApprovalRelease();
 
 // T8 (BR4, BR5), on items (S4-1 T12): the default PO date of Add To PO follows the WO month, and a merge only joins a
 // draft whose PO date month is that same month. The clock is fixed (plan N5).

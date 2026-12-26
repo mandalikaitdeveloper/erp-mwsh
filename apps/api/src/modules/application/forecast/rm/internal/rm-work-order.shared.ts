@@ -1,10 +1,13 @@
 import { Prisma, type ItemType } from "@prisma/client";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "../../../../../lib/errors.js";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import type { ResponseForecastRmWorkOrderDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RequestRmWorkOrderCorrectionDTO, ResponseRmWorkOrderDTO } from "@erp/shared/forecast/rm/work-order.schema";
+import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 import { findApproverSnapshot } from "../../internal/sign-off/sign-off.shared.js";
 import { APPROVE_GATE, CORRECTION_GATE, assertWorkOrderUnits, type LockedWorkOrderUnits } from "../../internal/sign-off/recommendation-gate.shared.js";
+import { resolveChangeRowUnit } from "../../internal/sign-off/recommendation-unit-identity.shared.js";
+import { unitKeyOf, unitsOfWorkOrders } from "../../internal/sign-off/recommendation-stage.shared.js";
 
 /**
  * Work Order approval and correction writers shared by Forecast RM and Purchase
@@ -52,6 +55,48 @@ export const mapWorkOrder = (row: { id: number; version: number; status: "DRAFT"
     approved_by: row.approved_by,
     approved_at: row.approved_at,
 });
+
+/**
+ * The quantity that each WO still holds on PO lines: the sum of (allocated − cancelled) over its allocation rows, in the unit
+ * of the item (BR16). A WO without an allocation row is not in the map. One grouped read, whatever the number of WOs (D09).
+ */
+export const findHeldAllocationQuantities = async (
+    tx: Prisma.TransactionClient,
+    workOrderIds: readonly number[],
+): Promise<Map<number, Prisma.Decimal>> => {
+    if (workOrderIds.length === 0) return new Map();
+    const rows = await tx.pOWorkOrderAllocation.groupBy({
+        by: ["work_order_id"],
+        where: { work_order_id: { in: [...workOrderIds] } },
+        _sum: { allocated_qty: true, cancelled_qty: true },
+    });
+    const zero = new Prisma.Decimal(0);
+    return new Map(rows.map((row) => [row.work_order_id, (row._sum.allocated_qty ?? zero).minus(row._sum.cancelled_qty ?? zero)]));
+};
+
+/**
+ * 422 WORK_ORDER_BELOW_ALLOCATED when `quantity` is below what the WO holds on PO lines (BR16, AC23b). The detail names the
+ * field `work_order_quantity`, so the Work Order dialog shows the message at the quantity field (api.md → 422 row).
+ */
+export const assertNotBelowAllocated = (held: ReadonlyMap<number, Prisma.Decimal>, workOrderId: number, quantity: Prisma.Decimal.Value): void => {
+    const heldQuantity = held.get(workOrderId);
+    if (!heldQuantity || !heldQuantity.gt(quantity)) return;
+    const message = `Qty tidak boleh di bawah qty yang sudah dialokasikan (${heldQuantity.toString()})`;
+    throw new ValidationError(message, [{ code: "custom", path: ["work_order_quantity"], message }], 422, RECOMMENDATION_APPROVAL_ERROR_CODE.WORK_ORDER_BELOW_ALLOCATED);
+};
+
+/**
+ * The compatible lock of a planning group move (flow.md → WO writer guards): after the item row lock the writer reads the unit
+ * of each locked ref again. A group that changed since the unit lock means a unit that this writer did not lock, so it rolls
+ * back with 409 RECOMMENDATION_LOCK_SET_CHANGED and the client repeats the action (AB15).
+ */
+export const assertPlanningGroupUnchanged = async (tx: Prisma.TransactionClient, locked: LockedWorkOrderUnits): Promise<void> => {
+    const current = await unitsOfWorkOrders(tx, locked.refs);
+    const keyOrNull = (unit: (typeof current)[number]): string | null => (unit ? unitKeyOf(unit) : null);
+    if (current.some((unit, index) => keyOrNull(unit) !== keyOrNull(locked.units[index] ?? null))) {
+        throw new ConflictError("Rekomendasi berubah. Muat ulang, lalu coba lagi.", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_LOCK_SET_CHANGED);
+    }
+};
 
 /** A snapshot usable for locking: every rate positive (JPY present). Mirrors the migration backfill predicate. */
 export const VALID_SNAPSHOT_WHERE = {
@@ -140,8 +185,8 @@ export const approveWorkOrderWithClient = async (
         await assertWorkOrderPeriodOpen(tx, rm, body.month, body.year);
         // Lock by id and RM: General and Prodev Work Orders share an RM and period (BR10). The period stays in the
         // key, so the finalized check above reads the period of the row that changes.
-        const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null; prodev_projection_id: string | null; created_by: string | null; updated_by: string | null }>>(Prisma.sql`
-          SELECT id, version, quantity, status, approved_by, approved_at, prodev_projection_id, created_by, updated_by FROM "rm_work_orders"
+        const rows = await tx.$queryRaw<Array<{ id: number; version: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; approved_by: string | null; approved_at: Date | null; prodev_projection_id: string | null; source: "GENERAL" | "PRODEV" | "DISCONTINUE"; created_by: string | null; updated_by: string | null }>>(Prisma.sql`
+          SELECT id, version, quantity, status, approved_by, approved_at, prodev_projection_id, source::text AS source, created_by, updated_by FROM "rm_work_orders"
           WHERE id = ${body.work_order_id} AND ${ownerSql(rm)} AND month = ${body.month} AND year = ${body.year} FOR UPDATE
         `);
         const current = rows[0];
@@ -165,8 +210,12 @@ export const approveWorkOrderWithClient = async (
             exchange_rate_history_id: snapshot?.id ?? null,
             version: { increment: 1 }, updated_by: actorEmail,
         } });
+        // A29: the row carries the unit that holds the WO now. The approve reaches a General, a Prodev, or a Discontinue WO.
+        const unitIdentity = await resolveChangeRowUnit(tx, current.source === "PRODEV" && current.prodev_projection_id
+            ? { source: "PRODEV", itemId: rm.id, projectionId: current.prodev_projection_id, month: body.month, year: body.year }
+            : { source: current.source === "DISCONTINUE" ? "DISCONTINUE" : "GENERAL", itemId: rm.id, month: body.month, year: body.year });
         await tx.rMWorkOrderChange.create({ data: {
-            ...ownerData(rm), month: body.month, year: body.year, work_order_id: current.id,
+            ...ownerData(rm), ...unitIdentity, month: body.month, year: body.year, work_order_id: current.id,
             type: "APPROVED", before: { quantity: current.quantity.toNumber(), status: current.status, version: current.version },
             after: {
                 quantity: updated.quantity.toNumber(), status: updated.status, version: updated.version,
@@ -264,9 +313,11 @@ export const saveCorrectionWithClient = async (
           reason: body.reason ?? null, version: nextVersion, created_by: actorEmail, updated_by: actorEmail },
       });
   const type = body.quantity === null ? "CORRECTION_CLEARED" : "CORRECTION_UPDATED";
+  // A29: a correction can exist before its WO, so the identity comes from the item and the period, never from a WO id.
+  const unitIdentity = await resolveChangeRowUnit(tx, { source: "GENERAL", itemId: rm.id, month: body.month, year: body.year });
   await tx.rMWorkOrderChange.create({
     data: {
-      ...ownerData(rm), month: body.month, year: body.year, type,
+      ...ownerData(rm), ...unitIdentity, month: body.month, year: body.year, type,
       before: current ? { quantity: current.quantity?.toNumber() ?? null, reason: current.reason, version: current.version } : Prisma.JsonNull,
       after: { quantity: correction.quantity?.toNumber() ?? null, reason: correction.reason, version: correction.version },
       reason: body.reason ?? null, created_by: actorEmail,
@@ -300,9 +351,10 @@ export const deleteCorrectionWithClient = async (
     throw new ConflictError("Correction berubah. Muat ulang sebelum menghapus", "STALE_RM_CORRECTION");
   }
   await tx.rMRecommendationCorrection.delete({ where: { id: current.id } });
+  const unitIdentity = await resolveChangeRowUnit(tx, { source: "GENERAL", itemId: rm.id, month: body.month, year: body.year });
   await tx.rMWorkOrderChange.create({
     data: {
-      ...ownerData(rm), month: body.month, year: body.year, type: "CORRECTION_CLEARED",
+      ...ownerData(rm), ...unitIdentity, month: body.month, year: body.year, type: "CORRECTION_CLEARED",
       before: { quantity: current.quantity?.toNumber() ?? null, reason: current.reason, version: current.version },
       after: { quantity: null, reason: null, version: 0, deleted: true },
       reason: null, created_by: actorEmail,

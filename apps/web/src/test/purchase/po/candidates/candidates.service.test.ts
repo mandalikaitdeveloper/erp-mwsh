@@ -69,12 +69,14 @@ describe("candidates.service", () => {
         });
 
         expect(apiFetchMock).toHaveBeenNthCalledWith(1, `/purchase/po/candidates/fragrance/${ITEM_ID}/suppliers`);
+        // A lost answer must reach the outcome layer (DS-M07, P1-R1-F4).
         expect(apiFetchMock).toHaveBeenNthCalledWith(2, `/purchase/po/candidates/fragrance/${ITEM_ID}/add-to-draft`, {
             method: "POST",
             json: {
                 supplier_slug: "sup-a", qty: 1, unit_price: 1000, currency: "IDR",
                 work_order_id: 1, expected_work_order_version: 1, month: 8, year: 2026, idempotency_key: KEY,
             },
+            throwOnUnknownOutcome: true,
         });
         expect(apiFetchMock.mock.calls.map(([path]) => path)).not.toContain("/purchase/po");
         expect(apiFetchMock.mock.calls.some(([path]) => String(path).startsWith("/purchase/po/po-"))).toBe(false);

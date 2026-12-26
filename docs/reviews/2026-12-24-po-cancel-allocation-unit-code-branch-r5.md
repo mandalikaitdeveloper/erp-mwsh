@@ -2,7 +2,7 @@
 
 - Reviewed commit: 65f9faeb89 (delta 0111f3c5c3..65f9faeb89: the R4-F1 fix and its test)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Verdict: APPROVED (1 low)
 - Round: 5
 - Review checkout: detached scratch checkout at 65f9faeb89; `git status --short` empty before and after

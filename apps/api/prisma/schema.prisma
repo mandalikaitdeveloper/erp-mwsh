@@ -40,6 +40,13 @@ enum RMWorkOrderChangeType {
   CORRECTION_UPDATED
   CORRECTION_CLEARED
   PO_ALLOCATED
+  PRIORITY_UPDATED
+}
+
+// Recommendation approval (BR2): the Priority of a Work Order. Docs: docs/modules/forecast/recommendation-approval/data.md.
+enum RMWorkOrderPriority {
+  PRIORITY
+  NON_PRIORITY
 }
 
 enum RMWorkOrderSource {
@@ -1122,6 +1129,9 @@ model RMWorkOrder {
   source               RMWorkOrderSource @default(GENERAL)
   prodev_projection_id String?           @db.VarChar(36)
 
+  // Recommendation approval (BR2). Part of the new-flow fingerprint (BR9).
+  priority RMWorkOrderPriority @default(NON_PRIORITY)
+
   rm                    RawMaterial?         @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
   item                  Item?                @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
@@ -1141,6 +1151,7 @@ model RMWorkOrder {
   @@unique([item_id, month, year, prodev_projection_id], where: raw("source = 'PRODEV' AND item_id IS NOT NULL"), map: "rm_work_orders_prodev_item_period_key")
   @@unique([item_id, month, year], where: raw("source = 'DISCONTINUE' AND item_id IS NOT NULL"), map: "rm_work_orders_discontinue_item_period_key")
   @@index([year, month, status])
+  @@index([year, month, priority])
   @@index([exchange_rate_history_id])
   @@index([prodev_projection_id])
   @@index([approved_signature_id])
@@ -1148,8 +1159,9 @@ model RMWorkOrder {
 }
 
 // One sign-off of one unit (RM group, Prodev Projection, or Discontinue) of one month. Ended rows stay as history (BR2, BR4, BR6, BR7).
-// CHECKs are added by SQL: recommendation_sign_offs_scope_shape_check, _end_check, _month_check (1-12), _year_check (2000-2100).
-// Docs: docs/modules/forecast/wo-signature/data.md.
+// CHECKs are added by SQL: recommendation_sign_offs_scope_shape_check, _end_check, _month_check (1-12), _year_check (2000-2100),
+// _end_reason_role_check, _end_note_check, _empty_confirmation_check, _maker_link_check.
+// Docs: docs/modules/forecast/wo-signature/data.md, docs/modules/forecast/recommendation-approval/data.md.
 model RecommendationSignOff {
   id                   String                          @id @default(uuid())
   scope                RecommendationSignOffScope
@@ -1167,25 +1179,111 @@ model RecommendationSignOff {
   ended_by             String?                         @db.VarChar(100)
   end_reason           RecommendationSignOffEndReason?
   role                 RecommendationSignOffRole       @default(MAKER)
+  // Recommendation approval (R15): the order of the rows of a unit. The latest row has the greatest seq.
+  // Migration B fills old rows in the order of signed_at, id, then sets the nextval default.
+  seq                  BigInt                          @unique @default(autoincrement())
+  // Reject reason; set only when end_reason = REJECTED (BR13).
+  end_note             String?                         @db.VarChar(500)
+  // APPROVER row of a confirm empty (BR14).
+  is_empty_confirmation Boolean                        @default(false)
+  // APPROVER row of a non-empty approve: the MAKER row that it approves (BR12).
+  maker_sign_off_id    String?
 
-  prodev_projection ProdevProjection? @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
-  user_signature    UserSignature?    @relation(fields: [user_signature_id], references: [id], onDelete: Restrict)
+  prodev_projection ProdevProjection?       @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
+  user_signature    UserSignature?          @relation(fields: [user_signature_id], references: [id], onDelete: Restrict)
+  maker_sign_off    RecommendationSignOff?  @relation("RecommendationSignOffMaker", fields: [maker_sign_off_id], references: [id], onDelete: Restrict)
+  approver_sign_off RecommendationSignOff?  @relation("RecommendationSignOffMaker")
+  po_allocations    POWorkOrderAllocation[]
+  unit_events       RecommendationUnitEvent[]
 
   // One active MAKER row and one active APPROVER row per unit.
   @@unique([planning_group, year, month, role], where: raw("scope = 'RM_GROUP' AND ended_at IS NULL"), map: "recommendation_sign_offs_rm_group_active_key")
   @@unique([prodev_projection_id, year, month, role], where: raw("scope = 'PRODEV' AND ended_at IS NULL"), map: "recommendation_sign_offs_prodev_active_key")
   @@unique([year, month, role], where: raw("scope = 'DISCONTINUE' AND ended_at IS NULL"), map: "recommendation_sign_offs_discontinue_active_key")
+  // A level-1 sign-off is approved once (BR12).
+  @@unique([maker_sign_off_id], where: raw("maker_sign_off_id IS NOT NULL"), map: "recommendation_sign_offs_maker_sign_off_key")
   @@index([scope, year, month])
+  @@index([scope, year, month, seq])
+  @@index([maker_sign_off_id])
   @@index([prodev_projection_id])
   @@index([user_signature_id])
   @@map("recommendation_sign_offs")
 }
 
+// The frozen set of units that finish in the old flow (BR20, A27). Never deleted.
+// CHECKs are added by SQL: recommendation_legacy_units_scope_shape_check, _month_check, _year_check.
+// Docs: docs/modules/forecast/recommendation-approval/data.md.
+model RecommendationLegacyUnit {
+  id                   String                     @id @default(uuid())
+  scope                RecommendationSignOffScope
+  planning_group       RmPlanningGroup?
+  prodev_projection_id String?                    @db.VarChar(36)
+  month                Int                        @db.SmallInt
+  year                 Int                        @db.SmallInt
+  created_at           DateTime                   @default(now())
+
+  prodev_projection ProdevProjection? @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
+
+  // One row per unit, by scope shape.
+  @@unique([planning_group, year, month], where: raw("scope = 'RM_GROUP'"), map: "recommendation_legacy_units_rm_group_key")
+  @@unique([prodev_projection_id, year, month], where: raw("scope = 'PRODEV'"), map: "recommendation_legacy_units_prodev_key")
+  @@unique([year, month], where: raw("scope = 'DISCONTINUE'"), map: "recommendation_legacy_units_discontinue_key")
+  @@map("recommendation_legacy_units")
+}
+
+// Idempotency of the signed Recommendation actions (BR12, S11): scope recommendation:<action>:<actor id>.
+// The first result of every success status is stored; a replay answers 200, another payload for the key 409.
+model RecommendationActionRequest {
+  id                String   @id @default(uuid())
+  idempotency_scope String   @db.VarChar(100)
+  idempotency_key   String   @db.Uuid
+  request_hash      String   @db.VarChar(64)
+  result            Json
+  created_at        DateTime @default(now())
+
+  @@unique([idempotency_scope, idempotency_key])
+  @@map("recommendation_action_requests")
+}
+
+// Append-only lifecycle events of a unit (BR22, A25). Never deleted. No FK to the PO or the Work Order:
+// the PO copy (slug, number, supplier) is a fact of the moment of the event.
+// CHECKs are added by SQL: recommendation_unit_events_scope_shape_check, _month_check, _year_check,
+// _po_event_check, _move_event_check.
+model RecommendationUnitEvent {
+  id                   String                      @id @default(uuid())
+  scope                RecommendationSignOffScope
+  planning_group       RmPlanningGroup?
+  prodev_projection_id String?                     @db.VarChar(36)
+  month                Int                         @db.SmallInt
+  year                 Int                         @db.SmallInt
+  event_type           RecommendationUnitEventType
+  occurred_at          DateTime                    @default(now())
+  actor_email          String                      @db.VarChar(100)
+  // APPROVER row of the unit; null for a move.
+  sign_off_id          String?
+  po_slug              String?                     @db.VarChar(255)
+  po_number            String?                     @db.VarChar(20)
+  supplier_name        String?                     @db.VarChar(100)
+  // Set only for a move.
+  work_order_id        Int?
+  // Delete reason of a Draft PO.
+  note                 String?                     @db.VarChar(500)
+
+  sign_off RecommendationSignOff? @relation(fields: [sign_off_id], references: [id], onDelete: Restrict)
+
+  @@index([scope, year, month])
+  @@index([prodev_projection_id])
+  @@index([sign_off_id])
+  @@map("recommendation_unit_events")
+}
+
 // One-row table (id = 1). The migration inserts the row with NOW(). Legacy rule BR30: a WO approved before released_at counts as released.
 // Docs: docs/modules/forecast/wo-signature/data.md → Workflow change (2026-11-24).
+// approval_released_at (BR20, A20): null until recommendation:legacy-backfill stores it; the new API answers 503 while null.
 model RecommendationReleaseSetting {
-  id          Int      @id @default(1)
-  released_at DateTime
+  id                   Int       @id @default(1)
+  released_at          DateTime
+  approval_released_at DateTime?
 
   @@map("recommendation_release_settings")
 }
@@ -1312,6 +1410,7 @@ model ProdevProjection {
   work_order_batches ProdevWorkOrderBatch[]
   work_orders        RMWorkOrder[]
   sign_offs          RecommendationSignOff[]
+  legacy_units       RecommendationLegacyUnit[]
 
   @@index([status, created_at])
   @@index([reference_group_id])
@@ -1519,6 +1618,12 @@ model RMWorkOrderChange {
   created_by    String                @db.VarChar(100)
   created_at    DateTime              @default(now())
 
+  // Recommendation approval (BR22, A29): the unit that held the WO at the change. Null on rows from before the
+  // migration. CHECK rm_work_order_changes_unit_shape_check is added by SQL: all null, or the shape of scope_shape.
+  unit_scope                RecommendationSignOffScope?
+  unit_planning_group       RmPlanningGroup?
+  unit_prodev_projection_id String?                     @db.VarChar(36)
+
   rm   RawMaterial? @relation(fields: [rm_id], references: [id], onDelete: Restrict)
   // Composite key (item_id, item_type) pins item_type to items.type. A null value skips it (ADR 0029).
   item Item?        @relation(fields: [item_id, item_type], references: [id, type], onDelete: Restrict, onUpdate: Restrict)
@@ -1526,6 +1631,7 @@ model RMWorkOrderChange {
   @@index([rm_id, year, month, created_at, id])
   @@index([item_id, year, month, created_at, id])
   @@index([work_order_id, created_at])
+  @@index([unit_scope, year, month, created_at])
   @@map("rm_work_order_changes")
 }
 
@@ -2384,11 +2490,20 @@ model POWorkOrderAllocation {
   created_at         DateTime @default(now())
   updated_at         DateTime @updatedAt
 
-  work_order RMWorkOrder       @relation(fields: [work_order_id], references: [id], onDelete: Restrict)
-  po_item    PurchaseOrderItem @relation(fields: [po_item_id], references: [id], onDelete: Restrict)
+  // Recommendation approval (BR11, BR12): the APPROVER row and the WO Priority at the approve. Both null for the old
+  // flow and manual drafts. CHECK po_work_order_allocations_recommendation_pair_check is added by SQL: both null or both set.
+  recommendation_sign_off_id String?
+  work_order_priority        RMWorkOrderPriority?
+
+  work_order              RMWorkOrder            @relation(fields: [work_order_id], references: [id], onDelete: Restrict)
+  po_item                 PurchaseOrderItem      @relation(fields: [po_item_id], references: [id], onDelete: Restrict)
+  recommendation_sign_off RecommendationSignOff? @relation(fields: [recommendation_sign_off_id], references: [id], onDelete: Restrict)
 
   @@unique([work_order_id, po_item_id])
+  // One allocation per WO per APPROVER row (BR12).
+  @@unique([work_order_id, recommendation_sign_off_id], where: raw("recommendation_sign_off_id IS NOT NULL"), map: "po_work_order_allocations_work_order_sign_off_key")
   @@index([po_item_id])
+  @@index([recommendation_sign_off_id])
   @@map("po_work_order_allocations")
 }
 
@@ -3153,6 +3268,18 @@ enum RecommendationSignOffRole {
 enum RecommendationSignOffEndReason {
   REVOKED
   REPLACED_STALE
+  REJECTED
+  REVISED
+  EMPTY_ENDED
+}
+
+// Lifecycle events of a Recommendation unit that no other row holds with a unit identity (BR22, A25).
+enum RecommendationUnitEventType {
+  DRAFT_PO_CREATED
+  PO_ALLOCATED
+  DRAFT_PO_DELETED
+  WO_MOVED_OUT
+  WO_MOVED_IN
 }
 
 enum RmAnchorRole {

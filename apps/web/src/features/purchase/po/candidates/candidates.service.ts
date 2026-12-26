@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api";
+import { apiFetch, type IdentityGuard } from "@/lib/api";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import {
     QueryPurchaseRmCandidateSchema,
@@ -60,10 +60,14 @@ export const addCandidateToDraft = (
     scope: PurchaseOrderCategoryDTO,
     itemId: string,
     body: RequestPurchaseRmCandidateDraftActionDTO,
+    isCurrent?: IdentityGuard,
 ): Promise<ResponsePurchaseOrderDTO> =>
+    // A lost answer reaches the outcome layer as `ApiOutcomeUnknownError` (DS-M07, P1-R1-F4).
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${scopePath(scope)}/${encodeURIComponent(itemId)}/add-to-draft`, {
         method: "POST",
         json: RequestPurchaseRmCandidateDraftActionSchema.parse(body),
+        isCurrent,
+        throwOnUnknownOutcome: true,
     }).then((response) => ResponsePurchaseOrderSchema.parse(response));
 
 export const approveCandidateWorkOrder = (

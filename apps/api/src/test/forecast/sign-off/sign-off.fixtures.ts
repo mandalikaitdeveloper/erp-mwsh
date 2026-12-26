@@ -4,6 +4,7 @@ import { loadUnitContent } from "../../../modules/application/forecast/internal/
 import { unitsOfWorkOrders } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { itemPlanningFixture } from "../rm/fixtures/item-planning.fixture.js";
 import { cleanupLegacyRows } from "../../fixtures/legacy-rows.js";
+import { cleanupLegacyUnits, deleteSignOffRows, markLegacyUnits } from "../../fixtures/recommendation-units.js";
 
 // Fixtures of the WO signature tests. Every row carries the "WOSG-" barcode prefix or the "@wosg.test" email
 // suffix, so cleanup stays scoped. The period is far from the periods of other test files, because a
@@ -26,7 +27,9 @@ export type SignerFixture = Awaited<ReturnType<typeof createSigner>>;
 export async function cleanupSignOff(): Promise<void> {
   await cleanupLegacyRows();
   const itemsOfMine = { item: { OR: [{ sku: { startsWith: WOSG } }, { name: EXCLUDED_ITEM_NAME }] } };
-  await prisma.recommendationSignOff.deleteMany({ where: { signer_email: { endsWith: EMAIL_SUFFIX } } });
+  // N5: unit events, allocations, APPROVER rows, then MAKER rows. The legacy rows go with them (a PRODEV row restricts its Projection).
+  await deleteSignOffRows({ signer_email: { endsWith: EMAIL_SUFFIX } });
+  await cleanupLegacyUnits();
   // A PO draft made through the candidates path restricts the WO, the RM, and the supplier.
   const mySupplier = { supplier: { code: { startsWith: WOSG } } };
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: mySupplier } } });
@@ -155,6 +158,8 @@ export function clearCorrection(rmId: string, period = PERIOD) {
 // A test that approves a Work Order or adds it to a PO needs a DIAJUKAN or DIRILIS unit. These helpers write the maker and
 // approver rows straight into the table, signed against the fingerprint of the unit now. Call them after the last WO of the unit exists:
 // a later change makes the maker row stale (DRAFT). Rows carry the "@wosg.test" suffix, so `cleanupUnitFixtures` removes them.
+// They are the legacy unit fixture (recommendation approval T10, BR20): each unit also gets its legacy row, so the old
+// endpoints and the old stages keep answering it. A new-flow unit uses `setRecommendationStage` (fixtures/recommendation-units.ts).
 const UNIT_FIXTURE_EMAIL = "wosg.unit.fixture@wosg.test";
 
 type UnitFixtureStage = "DIAJUKAN" | "DIRILIS";
@@ -172,7 +177,9 @@ async function unitsOfIds(workOrderIds: number[]) {
 
 /** Sets the stage of the units of these WOs: the maker row (DIAJUKAN), plus the approver row (DIRILIS). Replaces any active row. */
 export async function setUnitStage(workOrderIds: number[], stage: UnitFixtureStage): Promise<void> {
-  for (const unit of await unitsOfIds(workOrderIds)) {
+  const units = await unitsOfIds(workOrderIds);
+  await markLegacyUnits(units);
+  for (const unit of units) {
     const content = await loadUnitContent(prisma, unit);
     const where = {
       scope: unit.scope, month: unit.month, year: unit.year, ended_at: null,
@@ -189,6 +196,11 @@ export async function setUnitStage(workOrderIds: number[], stage: UnitFixtureSta
     await prisma.recommendationSignOff.create({ data: { ...base, role: "MAKER" } });
     if (stage === "DIRILIS") await prisma.recommendationSignOff.create({ data: { ...base, role: "APPROVER" } });
   }
+}
+
+/** A legacy unit without a sign-off row: the old stage DRAFT of the units of these WOs (BR20). */
+export async function markLegacyUnitsOf(workOrderIds: number[]): Promise<void> {
+  await markLegacyUnits(await unitsOfIds(workOrderIds));
 }
 
 export const submitUnitsOf = (workOrderIds: number[]) => setUnitStage(workOrderIds, "DIAJUKAN");
@@ -208,5 +220,11 @@ export async function withdrawUnitsOf(workOrderIds: number[]): Promise<void> {
   }
 }
 
-/** Deletes the rows that `setUnitStage` wrote. Call it in beforeEach and afterEach of a file that uses the helpers. */
-export const cleanupUnitFixtures = () => prisma.recommendationSignOff.deleteMany({ where: { signer_email: UNIT_FIXTURE_EMAIL } });
+/**
+ * Deletes the rows that `setUnitStage` and `markLegacyUnitsOf` wrote (N5 order, then the legacy rows).
+ * Call it in beforeEach and afterEach of a file that uses the helpers, before a Projection delete.
+ */
+export async function cleanupUnitFixtures(): Promise<void> {
+  await deleteSignOffRows({ signer_email: UNIT_FIXTURE_EMAIL });
+  await cleanupLegacyUnits();
+}

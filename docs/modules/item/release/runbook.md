@@ -60,8 +60,9 @@ The queue `ITEM_STOCK_SALES_IMPORT` (S7g) is new in the item world. Let a runnin
 
 These are the steps of [flow.md §3](flow.md#3-cutover-release-1). Do them in order.
 
-1. Stop every writer: web, API, and worker. Drain the queues of §3. Keep them stopped until step 6: after the deploy the readers use the item history tables only, and these tables stay empty until the script commits (S12f, flow.md §6 Timing, A8).
+1. Stop every writer: web, API, and worker. Drain the queues of §3. Keep them stopped until step 7: after the deploy the readers use the item history tables only, and these tables stay empty until the script commits (S12f, flow.md §6 Timing, A8).
 2. Take a backup of the production database. This backup is only a safety copy. It is not a rollback step (§8).
+2a. **Check the 17 QC migration names (L657).** Release 1 also carries the Recommendation revision. Its migration D9 renames 17 QC migrations. Compare the `_prisma_migrations` names of the production dump with the rename map before step 3. See [data.md → Release runbook](../../forecast/recommendation-approval/data.md#release-runbook), prerequisite 2.
 3. Deploy the `staging` build. `prisma migrate deploy` applies every pending migration.
 4. Run the script as a dry run. It must list no blocker:
 
@@ -76,12 +77,19 @@ These are the steps of [flow.md §3](flow.md#3-cutover-release-1). Do them in or
    ```
 
    The script commits fully or writes nothing. Compare the source and target control totals of the output, the S12f `history_*` totals and hashes included. `live_balance_hash` must be equal before and after the S12f stages ([data.md §9](data.md#9-pre-cutover-history-on-item-keys-s12f-br30br35-adr-0032)). Keep the report JSON: it holds the map of each old FG and RM id to its item.
-6. Start the API and the worker. Reload the web app.
-7. Check the result:
+6. Run the Recommendation backfill. It must exit 0 (its post-deploy checks), see [data.md → Migration notes](../../forecast/recommendation-approval/data.md#migration-notes) 4 and 5:
+
+   ```bash
+   bun run --cwd apps/api recommendation:legacy-backfill
+   ```
+
+   Run it after `item:migrate --apply`. The General unit of a WO comes from the planning group of its item, and step 5 sets the item key of the WOs.
+7. Start the API and the worker. Reload the web app.
+8. Check the result:
    1. Open the FG item list, the RM item list, and the stock screens. The counts must equal the script report.
    2. Run one FG Forecast run. Check the screens.
    3. When FG Forecast is active, the RM forecast run answers 409 `RM_RUN_FG_FORECAST_ACTIVE`. This is expected (rm-items BR22). The RM Recommendation screen reads the plan from the FG BOM. When FG Forecast is not active, run one RM forecast run.
-8. Apply the Rollout notes of §7 for the first hours (notices, Warehouse main marks).
+9. Apply the Rollout notes of §7 for the first hours (notices, Warehouse main marks).
 
 ## 5. Mapping file
 
@@ -177,7 +185,7 @@ Rules:
    6. A backup restore is only the user's disaster recovery (rule 6).
 3. **After `migrate deploy`, before the script:** do not start the `main` build as a rollback. Fix the cause and run the next steps. If the user chooses to return to `main` anyway, the user re-adds the removed role keys and client scopes by hand first. That is a user decision with its own risk. This runbook does not give the steps.
 4. **A failed script:** the script writes nothing (BR13). Read the blocker list or the control total mismatch. Fix the cause (mapping file or source data). Run the dry run and then `--apply` again.
-5. **After the script and step 6 of §4:** new item rows exist. A return to `main` would hide them. Fix forward with a new commit.
+5. **After the script and step 7 of §4:** new item rows exist. A return to `main` would hide them. Fix forward with a new commit.
 6. **Disaster recovery:** a backup restore is the user's decision for a lost or damaged database. It returns the database to the state of step 2 of §4 and loses every write after it. It is never a routine step.
 
 Production is never reset, and no step of this runbook deletes a table.

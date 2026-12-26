@@ -2,7 +2,7 @@
 
 - Reviewed commit: 74e2963530 (diff 72f15a9da9..74e2963530)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 2 slices (X1 integration, X2 migration, records, lesson)
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Authors: Claude Code (claude-opus-5-5, claude-sonnet-5-5)
 - Verdict: REVISE (X1 REVISE: 1 medium, 5 low; X2 REVISE: 1 high design, 6 low)
 - Round: 1

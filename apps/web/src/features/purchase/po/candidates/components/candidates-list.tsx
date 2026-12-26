@@ -1,6 +1,8 @@
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, PackageSearch, Printer, Search } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ApiClientError } from "@/lib/api";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
@@ -15,12 +17,13 @@ import { exchangeRateQueries } from "@/features/master/exchange-rate/exchange-ra
 import type { PermissionKey } from "@/shared/permissions";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { CANDIDATE_RATE_ESTIMATE_NOTE, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, summarizeCandidateTotals } from "../candidates.totals";
+import { CANDIDATE_RATE_ESTIMATE_NOTE, candidateTotalCountsText, candidateTotalTitle, candidatesNeedLiveRate, formatCandidateAmount, formatRateSourceLabel, hasVisiblePrice, summarizeCandidateTotals } from "../candidates.totals";
 import { candidateRowKey } from "../candidates.bulk";
-import { candidateRowSourceLabel, candidateUnitName, isNonGeneralBucket, sourcedItemIds } from "../candidates.source";
+import { RECOMMENDATION_TOTALS_NOTE, candidateRowSourceLabel, candidateUnitName, isLegacyFlowRow, isNonGeneralBucket, sourcedItemIds } from "../candidates.source";
 import { useDraftBulkApprove } from "../use.candidates";
 import { BulkApproveDialog } from "./bulk-approve-dialog";
 import { workOrderAddBlockedReason } from "../candidates-units";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
 import { RmSupplierCompareDialog } from "./rm-supplier-compare-dialog";
 import { RmCandidateColumns } from "./table/columns";
 
@@ -39,8 +42,11 @@ export type RmCandidatesListProps = {
     data: RmCandidateRow[] | undefined;
     isLoading: boolean;
     isError: boolean;
+    /** The read error. A 403 shows the Alert "Anda tidak punya akses" with no retry (AC28d UI). */
+    error?: unknown;
     refetch: () => void;
-    readPerm: PermissionKey;
+    /** One key, or the keys that each open the list (a Forecast key reads the totals without a purchase key, BR21). */
+    readPerm: PermissionKey | readonly PermissionKey[];
     createPerm: PermissionKey;
     detailPerm?: PermissionKey;
     /** "Cetak terpilih" of the selection toolbar (wo-single-approval AC46); omit it and the toolbar has no print. */
@@ -61,6 +67,7 @@ export function RmCandidatesList({
     data,
     isLoading,
     isError,
+    error,
     refetch,
     readPerm,
     createPerm,
@@ -76,7 +83,11 @@ export function RmCandidatesList({
     // open detail sheet must follow the refreshed Work Order state. One RM can have a General, a Prodev, and a
     // Discontinue Work Order in the same month, so the RM slug picks the wrong one.
     const [selectedWorkOrderId, setSelectedWorkOrderId] = useState<number | null>(null);
-    const selectedCandidate = selectedWorkOrderId === null ? null : candidates.find((row) => row.work_order_id === selectedWorkOrderId) ?? null;
+    // A 403 on the reread (for example after a closed legacy unit) leaves the old rows in the cache. The detail sheet closes
+    // and its old actions go with it (P1-R1-F3, BR27).
+    const accessDenied = isError && error instanceof ApiClientError && error.status === 403;
+    useEffect(() => { if (accessDenied) setSelectedWorkOrderId(null); }, [accessDenied]);
+    const selectedCandidate = selectedWorkOrderId === null || accessDenied ? null : candidates.find((row) => row.work_order_id === selectedWorkOrderId) ?? null;
     const sourcedItems = useMemo(() => sourcedItemIds(candidates), [candidates]);
     // Only foreign-currency buckets need the rate snapshot for the IDR approximation.
     // Locked rows carry their own snapshot; the live rate is fetched only when an unlocked foreign row needs it.
@@ -101,6 +112,8 @@ export function RmCandidatesList({
     const pageRows = visibleRows.slice((safePage - 1) * pageSize, safePage * pageSize);
     const resetFilters = () => { setSearch(""); setStatus("ALL"); setPage(1); };
     const showDetail = detailPerm === undefined || has(detailPerm);
+    // A legacy row of a token without the read key shows why it has no Detail button (R37, P1-R1-F5).
+    const detailReason = !showDetail && candidates.some(isLegacyFlowRow) ? `Perlu akses baca PO ${PURCHASE_ORDER_CATEGORY_LABELS[scope]}` : undefined;
     const rateSnapshot = rateQuery.data;
     // One shared selection column (wo-single-approval AC24). The bucket loads at once, so the selection holds rows of every
     // page; a period, category, search, or status change gives a new fingerprint and clears it (list-and-table.md:14).
@@ -119,12 +132,14 @@ export function RmCandidatesList({
     }, [onRowSelectionChange]);
     const approvalViewKey = JSON.stringify(selectionQuery);
     const approval = useDraftBulkApprove({ rows: selectedRows, category: scope, viewKey: approvalViewKey, onApproved: dropApproved });
+    // A new-flow row is a totals row (BR21, A19): the page adds the totals columns and the info strip for it.
+    const hasRecommendationRows = candidates.some((row) => !isLegacyFlowRow(row));
     const columns = useMemo(
-        () => RmCandidateColumns({ rateSnapshot, showDetail, onDetail: setSelectedWorkOrderId, sourcedItems, approvalFailures: approval.failures }),
-        [rateSnapshot, showDetail, sourcedItems, approval.failures],
+        () => RmCandidateColumns({ rateSnapshot, showDetail, ...(detailReason === undefined ? {} : { detailReason }), onDetail: setSelectedWorkOrderId, sourcedItems, approvalFailures: approval.failures, showTotals: hasRecommendationRows }),
+        [rateSnapshot, showDetail, detailReason, sourcedItems, approval.failures, hasRecommendationRows],
     );
 
-    if (!has(readPerm)) return null;
+    if (!(Array.isArray(readPerm) ? readPerm.some((key) => has(key)) : has(readPerm as PermissionKey))) return null;
 
     return (
         <>
@@ -140,6 +155,10 @@ export function RmCandidatesList({
                     {unitsSlot}
                     {isLoading ? (
                         <div className="flex flex-col gap-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+                    ) : isError && error instanceof ApiClientError && error.status === 403 ? (
+                        <Alert variant="destructive">
+                            <AlertDescription>Anda tidak punya akses</AlertDescription>
+                        </Alert>
                     ) : isError ? (
                         <div className="flex flex-col items-center gap-2 py-6 text-center">
                             <AlertTriangle className="h-8 w-8 text-destructive" aria-hidden />
@@ -153,6 +172,11 @@ export function RmCandidatesList({
                         </div>
                     ) : (
                         <div className="flex flex-col gap-3">
+                            {hasRecommendationRows && (
+                                <Alert>
+                                    <AlertDescription>{RECOMMENDATION_TOTALS_NOTE}</AlertDescription>
+                                </Alert>
+                            )}
                             <div className="flex flex-wrap items-center gap-2">
                                 <InputGroup className="h-9 min-w-full flex-1 bg-card sm:min-w-64 pointer-coarse:h-11">
                                     <InputGroupAddon>
@@ -211,11 +235,15 @@ export function RmCandidatesList({
                                 onRowSelectionChange={onRowSelectionChange}
                                 selectedCount={reportSelection.selectedCount}
                             />
+                            {/* No priced row (every price hidden): there is no estimate to show. */}
+                            {totals.byCurrency.length > 0 && (
                             <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 md:flex-row md:items-end md:justify-between">
                                 <div className="space-y-0.5">
-                                    <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Estimasi Pembayaran</p>
+                                    <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">{candidateTotalTitle(totals, "Estimasi Pembayaran")}</p>
                                     <p className="text-[10px] text-muted-foreground">
-                                        Akumulasi {visibleRows.length}{filterActive ? ` dari ${candidates.length}` : ""} kandidat · harga supplier utama × kuantitas WO
+                                        {totals.hiddenCount > 0
+                                            ? `${filterActive ? `${visibleRows.length} dari ${candidates.length} kandidat · ` : ""}${candidateTotalCountsText(totals)} · harga supplier utama × kuantitas WO`
+                                            : `Akumulasi ${visibleRows.length}${filterActive ? ` dari ${candidates.length}` : ""} kandidat · harga supplier utama × kuantitas WO`}
                                     </p>
                                 </div>
                                 <dl className="flex flex-wrap gap-x-5 gap-y-2 md:justify-end">
@@ -249,6 +277,7 @@ export function RmCandidatesList({
                                     )}
                                 </dl>
                             </div>
+                            )}
                             {approverSlot}
                         </div>
                     )}
@@ -274,7 +303,8 @@ export function RmCandidatesList({
                 year={selectedCandidate?.year}
                 createPerm={createPerm}
                 addBlockedReason={workOrderAddBlockedReason(selectedCandidate)}
-                estimate={selectedCandidate ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name, lockedRate: selectedCandidate.locked_rate } : undefined}
+                // A hidden price (null) gives no estimate: the sheet opens without the "Estimasi Harga" block.
+                estimate={selectedCandidate && hasVisiblePrice(selectedCandidate) ? { unit_price: selectedCandidate.unit_price, currency: selectedCandidate.currency, supplier_name: selectedCandidate.supplier_name, lockedRate: selectedCandidate.locked_rate } : undefined}
                 open={selectedCandidate !== null}
                 onOpenChange={(open) => { if (!open) setSelectedWorkOrderId(null); }}
             />

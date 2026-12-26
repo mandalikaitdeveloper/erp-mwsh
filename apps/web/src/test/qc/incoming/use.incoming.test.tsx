@@ -13,7 +13,9 @@ vi.mock("@/features/qc/incoming/incoming.service", () => ({
     orderFullInspection: vi.fn(),
 }));
 
-import { onlineManager } from "@tanstack/react-query";
+import { onlineManager, QueryObserver } from "@tanstack/react-query";
+import { recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
+import { UNIT, unitResponse } from "@/test/forecast/recommendation/fixtures";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { notificationAtom } from "@/shared/store";
 import { ResponseQCIncomingSchema } from "@erp/shared/qc/incoming/incoming.schema";
@@ -36,7 +38,15 @@ import {
     useIncomingReceive,
     useIncomingReceiveSlot,
 } from "@/features/qc/incoming/use.incoming";
-import { FG_STOCK_KEYS, invalidatedKeys, keySet, PURCHASE_KEYS, RM_STOCK_KEYS, setupQueryClient } from "../qc.render";
+import {
+    FG_STOCK_KEYS, filterSet, invalidatedFilters, invalidatedKeys, keySet, PURCHASE_KEYS, RECOMMENDATION_FILTERS, RM_STOCK_FILTERS, setupQueryClient,
+} from "../qc.render";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectOnlyCandidatesFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 import { DETAIL, LISTS, UUID, expectKeyAndInvalidation, expectKeyPerSession, signedIn } from "./render-incoming-hook";
 import { selectQCFile } from "@/features/qc/qc-file-selection";
 
@@ -155,7 +165,7 @@ describe("incoming mutation hooks", () => {
             hook: () => useIncomingCorrect("inc-1"),
             vars: { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE" as const, source_event_slug: "rcv-1", reason: "Salah terima" },
             service: incomingService.correct,
-            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ["qc.issue"], ...RM_STOCK_KEYS, ...FG_STOCK_KEYS],
+            keys: [LISTS, DETAIL, ...PURCHASE_KEYS, ["qc.issue"], ...RM_STOCK_FILTERS, ...FG_STOCK_KEYS, ...RECOMMENDATION_FILTERS],
         },
         {
             name: "useIncomingCancel",
@@ -167,6 +177,108 @@ describe("incoming mutation hooks", () => {
     ];
 
     it.each(cases)("$name calls the service with a UUID idempotency key and invalidates the exact affected keys", expectKeyAndInvalidation);
+});
+
+// A receipt and its correction change the open PO quantity that the revise blocker reads (coverage.ts, BR16, BR22).
+describe("Recommendation reads after a QC receipt writer (T20)", () => {
+    const correctVars = { expected_version: 3, expected_po_version: 5, correction_kind: "RECEIVE" as const, source_event_slug: "rcv-1", reason: "Salah terima" };
+    const mountReceive = () => {
+        const { client, wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useIncomingReceive("inc-1", useIncomingReceiveSlot()), { wrapper });
+        return { client, send: () => result.current.submit(receiveVars) };
+    };
+    const mountCorrect = () => {
+        const { client, wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useIncomingCorrect("inc-1"), { wrapper });
+        return { client, send: () => result.current.mutateAsync(correctVars) };
+    };
+    const writers = [
+        { name: "the receipt", mount: mountReceive, service: incomingService.receive },
+        { name: "the receipt correction", mount: mountCorrect, service: incomingService.correct },
+    ];
+
+    // S2-R1-F6: the full argument list, the options included. The receipt keeps its old calls and adds the Recommendation reads.
+    it("the receipt invalidates exactly its old keys with their options plus the Recommendation reads", async () => {
+        const { client, send } = mountReceive();
+        const invalidate = vi.spyOn(client, "invalidateQueries");
+
+        await act(async () => { await send(); });
+
+        expect(invalidatedFilters(invalidate)).toEqual(filterSet([
+            LISTS, { queryKey: DETAIL, refetchType: "none" }, ...PURCHASE_KEYS, ...RECOMMENDATION_FILTERS, ...RM_STOCK_FILTERS, ...FG_STOCK_KEYS,
+        ]));
+    });
+
+    // S2-R1-F5: the correction resolves when it is saved; the Recommendation refresh runs after it.
+    it("a saved correction resolves while the Recommendation refresh is still pending", async () => {
+        const { client, send } = mountCorrect();
+        const unitRead = vi.fn().mockResolvedValueOnce(unitResponse).mockImplementation(() => new Promise(() => undefined));
+        const observer = new QueryObserver(client, { queryKey: recommendationQueries.unit(UNIT).queryKey, queryFn: unitRead });
+        const stop = observer.subscribe(() => undefined);
+        await waitFor(() => expect(unitRead).toHaveBeenCalledTimes(1));
+
+        let outcome: string | undefined;
+        await act(async () => {
+            outcome = await Promise.race([
+                send().then(() => "saved"),
+                new Promise<string>((resolve) => { setTimeout(() => resolve("waiting"), 300); }),
+            ]);
+        });
+
+        expect(outcome).toBe("saved");
+        expect(unitRead).toHaveBeenCalledTimes(2);
+        stop();
+        await client.cancelQueries();
+    });
+
+    it.each(writers)("$name fetches the stage, blockers, totals, and history again", async ({ mount }) => {
+        const { client, send } = mount();
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await send(); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    // coverage.ts:26-71 reads receipt items and quantity corrections only; an edit or a cancel of an awaiting Incoming writes neither.
+    const mountEdit = () => {
+        const { client, wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useIncomingEdit("inc-1"), { wrapper });
+        return { client, send: () => result.current.mutateAsync({ expected_version: 3, delivery_note_number: "SJ-001A" }) };
+    };
+    const mountCancel = () => {
+        const { client, wrapper } = setupQueryClient();
+        const { result } = renderHook(() => useIncomingCancel("inc-1"), { wrapper });
+        return { client, send: () => result.current.mutateAsync(cancelVars) };
+    };
+    it.each([
+        { name: "an edit", mount: mountEdit, service: incomingService.edit },
+        { name: "a cancel", mount: mountCancel, service: incomingService.cancel },
+    ])("$name of an awaiting Incoming fetches no Recommendation read again, only its old Kandidat WO refresh", async ({ mount, service }) => {
+        const { client, send } = mount();
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await send(); });
+
+        expect(service).toHaveBeenCalledTimes(1);
+        await expectOnlyCandidatesFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it.each(writers)("a refused $name fetches no Recommendation read again", async ({ mount, service }) => {
+        const { client, send } = mount();
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+        vi.mocked(service).mockRejectedValueOnce(new ApiClientError(400, "Status berubah", { code: "QC_STATE_INVALID" }));
+
+        await act(async () => { await send().catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
+    });
 });
 
 describe("incoming idempotency and conflicts", () => {

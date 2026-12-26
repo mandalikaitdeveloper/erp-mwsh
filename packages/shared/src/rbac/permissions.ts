@@ -88,6 +88,9 @@ const CATALOG = {
     horizonSettings: { key: "forecast:rm:horizon-settings", description: "Atur horizon kebutuhan & Open PO rekomendasi RM per kategori (berlaku untuk semua user)" },
     anchorGroups: { key: "forecast:rm:anchor-groups", description: "Kelola grup anchor RM: kertas tester, konversi, yield" },
     buffer: { key: "forecast:rm:buffer", description: "Kelola buffer forecast RM (tambah, ubah, aktifkan, hapus)" },
+    // recommendation-approval (api.md → Keys): level 1 and level 2 of the Recommendation approval, every unit scope.
+    submit: { key: "forecast:rm:submit", description: "Ajukan dan revisi Rekomendasi RM, atur Priority WO" },
+    approve: { key: "forecast:rm:approve", description: "Setujui, tolak, dan konfirmasi kosong Rekomendasi RM" },
   },
   production: {
     recipeRead: { key: "production:recipe:read", description: "Lihat resep (BOM) produksi dan detail bahan" },

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import type { ApiClientError } from "@/lib/api";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { exchangeRateQueries, skipRetryWhenNoRate } from "./exchange-rate.queries";
 import * as exchangeRateService from "./exchange-rate.service";
 import type { ResponseExchangeRateDTO } from "./exchange-rate.schema";
@@ -38,6 +39,8 @@ export function useActionRefreshExchangeRates() {
         mutationFn: () => exchangeRateService.refreshRates(),
         onSuccess: (data) => {
             queryClient.setQueryData(exchangeRateQueries.rates().queryKey, data);
+            // A new rate removes the RATE_MISSING blocker of a Recommendation unit (T19, BR24).
+            void invalidateRecommendationQueries(queryClient);
             setNotif({ title: "Kurs Valuta", message: "Kurs diperbarui dari Bank Indonesia" });
         },
         onError: (err) => setError({ message: err.message || "Kurs gagal diperbarui. Coba lagi beberapa saat lagi." }),

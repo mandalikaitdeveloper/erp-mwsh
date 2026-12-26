@@ -2,7 +2,7 @@
 
 - Reviewed commit: e6fd6bdde3 (delta cb922a5dbf..e6fd6bdde3)
 - Reviewer: Codex CLI, model gpt-6.2-sol, effort high, `codex exec -s read-only`, 1 slice, delta-only
-- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L655)
+- Codex account: `CODEX_HOME=~/.codex` (promax), as the user chose (L658)
 - Verdict: REVISE (1 medium, 4 low)
 - Round: 3
 - Review checkout: detached scratch checkout at e6fd6bdde3; `git status --short` empty before and after

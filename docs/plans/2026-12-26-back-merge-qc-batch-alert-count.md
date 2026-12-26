@@ -71,7 +71,7 @@ its hand-off.
 
 ## Record
 
-Lesson id map (main → staging): L617 → L658.
+Lesson id map (main → staging): L617 → L658. The #1108 merge into staging renumbered it L658 → L667: the #1108 branch already used L658–L666.
 
 QA report: n/a — a back-merge of two merged and QA-signed main changes; QA runs the verify gate (T3).
 

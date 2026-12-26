@@ -17,6 +17,14 @@ vi.mock("@/features/purchase/po/po.service", () => ({
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { purchaseTrackingKeys } from "@/features/purchase/tracking/tracking.queries";
 import { useFormRejectFollowup, useRejectPhotoLink } from "@/features/purchase/po/use.po-reject-followup";
+import { ResponseRecommendationUnitSchema } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { unitResponse } from "@/test/forecast/recommendation/fixtures";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    expectUnitBlockers,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 let queryClient: QueryClient;
 function wrapper({ children }: { children: ReactNode }) {
@@ -96,6 +104,51 @@ describe("useFormRejectFollowup", () => {
         await act(async () => { await result.current.mutateAsync(variables()); });
         const [first, second] = keys();
         expect(first).toBe(second);
+    });
+});
+
+// A REPLACE writes a REJECT_REPLACE quantity correction, which reopens PO quantity (coverage.ts, P1-R4-F3, P4-R4-F5).
+describe("Recommendation reads after a reject follow-up decision (T20)", () => {
+    // S2-R1-F8: Mulai Revisi is for an APPROVED unit (flow.md:76), so the scenario starts there without a blocker.
+    const signer = { signer_name: "Rina", signer_email: "rina@test.local", signature_url: null, signed_at: "2027-02-20T08:00:00.000Z" };
+    const approvedUnit = ResponseRecommendationUnitSchema.parse({
+        ...unitResponse,
+        stage: "APPROVED",
+        maker: { sign_off_id: "1c0a5d3f-6e7b-4c8d-9eaf-102b3c4d5e6f", ...signer },
+        approver: { sign_off_id: "2d1b6e4a-7f8c-4d9e-afb0-213c4d5e6f70", ...signer, is_empty_confirmation: false },
+        blockers: [],
+    });
+    const approvedWithOpenPo = ResponseRecommendationUnitSchema.parse({
+        ...approvedUnit,
+        blockers: [{ cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY" }],
+    });
+
+    test("a REPLACE decision fetches the APPROVED unit again, which now shows the open PO quantity blocker", async () => {
+        const reads = observeRecommendationReads(queryClient, { unit: [approvedUnit, approvedWithOpenPo] });
+        await reads.ready();
+        await expectUnitBlockers(reads, []);
+        expect(reads.observers.unit.getCurrentResult().data?.stage).toBe("APPROVED");
+        decideMock.mockResolvedValueOnce(response);
+        const { result } = renderHook(() => useFormRejectFollowup(true), { wrapper });
+
+        await act(async () => { await result.current.mutateAsync(variables()); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        await expectUnitBlockers(reads, ["PO_OPEN_QTY"]);
+        expect(reads.observers.unit.getCurrentResult().data?.stage).toBe("APPROVED");
+        reads.stop();
+    });
+
+    test("a refused decision fetches no Recommendation read again", async () => {
+        const reads = observeRecommendationReads(queryClient);
+        await reads.ready();
+        decideMock.mockRejectedValueOnce(new ApiClientError(422, "Data tidak valid", { code: "VALIDATION_ERROR" }));
+        const { result } = renderHook(() => useFormRejectFollowup(true), { wrapper });
+
+        await act(async () => { await result.current.mutateAsync(variables()).catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 });
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Download, Printer, Search } from "lucide-react";
+import { Download, FilterX, Printer, Search } from "lucide-react";
 import type { ResponseDiscontinueMaterialDTO } from "@erp/shared/forecast/discontinue/discontinue.schema";
 import { Can } from "@/components/auth/can";
 import { UnitLockHint } from "@/components/signature/unit-lock-hint";
@@ -13,8 +13,12 @@ import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { formatQuantity } from "@/lib/utils";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useAuthQuery } from "@/features/auth/use.auth";
+import { PriorityFilter, PriorityMenu } from "@/features/forecast/rm/components/priority-controls";
 import { toReportColumnIds } from "../discontinue-state";
-import { useDiscontinueSignOff } from "../sign-off/use.sign-off";
+import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
+import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
+import { RecommendationMonthSheet } from "@/features/forecast/recommendation/components/recommendation-sheet";
+import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import type { useDiscontinueTableState } from "../use.discontinue";
 import { useActionDiscontinueMaterialPrint, useActionDiscontinueMaterialReport, useDiscontinueMaterials, type WorkOrderSaveSlot } from "../use.discontinue-material";
 import { getDiscontinueMaterialColumns } from "./material-columns";
@@ -57,8 +61,10 @@ export function MaterialTab({ table, saveSlot }: Props) {
     const materials = useDiscontinueMaterials(materialQuery);
     const report = useActionDiscontinueMaterialReport();
     const print = useActionDiscontinueMaterialPrint();
-    // The same query as the signature panel: one request. A submitted or released unit refuses the WO save (BR22).
-    const locked = isUnitLocked(useDiscontinueSignOff(period).data?.stage);
+    // The same query as the unit panel: one request. A submitted or approved unit refuses the WO save (BR22).
+    const unit = { kind: "DISCONTINUE", key: "DISCONTINUE", month: period.month, year: period.year } as const;
+    const unitStage = useRecommendationUnit(unit).data?.stage;
+    const locked = isUnitLocked(unitStage);
     const [saveOpen, setSaveOpen] = useState(false);
     // The dialog is open whenever the page-owned slot holds an attempt, on mount or later: the next open shows the same
     // attempt, never a new command (FS12). The send handlers set `saveOpen` too, so the result stays on screen after a
@@ -70,7 +76,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
         actor: user?.id ?? null,
         dataset: "forecast.discontinue.material",
         // The sort order and the page do not change what a selection means.
-        query: { month: period.month, year: period.year, search: materialQuery?.search },
+        query: { month: period.month, year: period.year, search: materialQuery?.search, priority: materialQuery?.priority },
     });
 
     const columns = useMemo(
@@ -78,6 +84,11 @@ export function MaterialTab({ table, saveSlot }: Props) {
         [table.sortBy, table.order, table.onSort, period],
     );
     const rows = materials.data?.items ?? [];
+    // "Atur Priority" of the selection menu: the selected rows of this page that have a WO, at most 500 (ui.md:142).
+    // The selection survives a page change, but the targets are the WOs of the page on screen: the menu names the rest (R1-R1-F8).
+    const selectedOnPage = rows.filter((row) => selection.selectedIds.includes(row.item_id)).length;
+    const priorityTargets = rows.flatMap((row) =>
+        selection.selectedIds.includes(row.item_id) && row.work_order ? [{ work_order_id: row.work_order.id, expected_version: row.work_order.version }] : []);
 
     const exportCsv = (scope: "ALL" | "SELECTED") => {
         if (!materialQuery) return;
@@ -99,7 +110,16 @@ export function MaterialTab({ table, saveSlot }: Props) {
                         onChange={(event) => table.setSearch(event.target.value)}
                     />
                 </InputGroup>
+                <div className="w-full md:w-44">
+                    <PriorityFilter value={table.priority} onChange={table.setPriority} />
+                </div>
+                {(table.priority || table.search) && (
+                    <Button variant="ghost" size="sm" className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground md:self-end" onClick={table.resetFilters}>
+                        <FilterX className="mr-2 size-4" aria-hidden /> Reset
+                    </Button>
+                )}
                 <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+                    <RecommendationMonthSheet readMonth={period} />
                     <Can perm={PERMISSIONS.forecastRm.read}>
                         <Button size="sm" variant="outline" disabled={report.isPending || materials.isLoading} onClick={() => exportCsv("ALL")}>
                             <Download className="mr-2 size-4" aria-hidden />CSV
@@ -115,7 +135,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
                     </Can>
                 </div>
             </div>
-            <UnitLockHint locked={locked} />
+            <UnitLockHint locked={locked} stage={unitStage} />
             {materials.isError ? (
                 <div role="alert" className="flex flex-wrap items-center gap-3 rounded border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
                     <span>{materials.error.message || "Gagal memuat kebutuhan material"}</span>
@@ -147,6 +167,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
                     renderSelectedActions={() => (
                         <Can perm={PERMISSIONS.forecastRm.read}>
                             <div className="flex flex-wrap items-center gap-2" aria-label="Laporan terpilih">
+                                <PriorityMenu variant="bulk" unit={{ kind: "DISCONTINUE", key: "DISCONTINUE", ...period }} targets={priorityTargets} offPageCount={selection.selectedIds.length - selectedOnPage} noWorkOrderCount={selectedOnPage - priorityTargets.length} onDone={selection.clearSelection} />
                                 <Button size="sm" variant="outline" disabled={report.isPending || selection.selectedCount === 0} onClick={() => exportCsv("SELECTED")}>
                                     <Download className="mr-2 size-4" aria-hidden />CSV Terpilih
                                 </Button>
@@ -156,7 +177,11 @@ export function MaterialTab({ table, saveSlot }: Props) {
                     )}
                 />
             )}
-            <MaterialSignOff period={period} />
+            <RecommendationUnitPanel
+                unit={unit}
+                renderLegacy={(legacyFinished) => <MaterialSignOff period={period} legacyFinished={legacyFinished} />}
+                renderDialog={(context) => <RecommendationSignedDialogs {...context} />}
+            />
             {dialogOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onSendStart={() => setSaveOpen(true)} onClose={() => setSaveOpen(false)} />}
         </div>
     );

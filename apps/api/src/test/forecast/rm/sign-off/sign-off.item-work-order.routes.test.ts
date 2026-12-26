@@ -5,6 +5,7 @@ import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { itemPlanningFixture } from "../fixtures/item-planning.fixture.js";
 import { PERIOD, cleanupSignOff, releaseUnitsOf, submitUnitsOf } from "../../sign-off/sign-off.fixtures.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 
 // AC17b, wo-signature BR22, BR25, BR29 on an item Work Order (S3b-1 T12): approve, correction, and save of an item Work Order
 // follow the stage of the unit (month, group). The unit holds item Work Orders, so the fixture signs over the item row.
@@ -22,6 +23,9 @@ beforeAll(async () => {
   tokens.localCorrection = await sign(["purchase:po:local:candidate-correction"]);
   tokens.writer = await sign(["forecast:rm:workorder-write"]);
 });
+
+// T47 (N9): the old approve and correction answer 503 before the release, so these tests run in the released state.
+useApprovalRelease();
 
 let itemId = "";
 async function cleanup() {
