@@ -109,3 +109,5 @@ of a command attempt moves into the page slot (`use-command-attempt-slot.ts`, op
 The r4 fixes make the owner guard (`beforeSend`) and the slot `left` state opt-in (`ownerGuard`, only the Recommendation signed
 commands). Every other caller of `useCommandOutcome` and `apiFetch` keeps the plain guard and the same number of guard calls.
 Scan after r4: `security-quality: PASS (71 changed files, 1 security scope(s))` (the count did not change).
+
+Re-review (integration, 2026-12-26, orchestrator ARC): branch head `4774048336`, after the merge phase fixes (combined CODE review r1–r3), the T85 fixes (CODE branch review r1–r7, APPROVED), fix4, fix5, and fix6. `bun run check:security -- --base 09618ab147 --head HEAD`: exit 0, `security-quality: PASS (611 changed files, 2 security scope(s))`. From the T73 merge `5df6da3e8d` to `4774048336` no route file, permission key, or migration changed; each CODE round rated security findings, and none stays open.

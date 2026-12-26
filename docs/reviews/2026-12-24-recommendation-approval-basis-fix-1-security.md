@@ -84,3 +84,5 @@ None.
 |---|---|---|---|---|---|---|---|
 | POST sign, revoke (RM, Discontinue, Prodev) | ok (no new field) | ok (row state decides; 503 before release) | ok (403 first) | n/a | n/a | n/a | n/a |
 | POST approver sign, approver revoke | ok (no new field) | ok (row state decides; 503 before release) | ok (403 first) | n/a | n/a | n/a | n/a |
+
+Re-review (integration, 2026-12-26, orchestrator ARC): branch head `4774048336`, after the merge phase fixes (combined CODE review r1–r3), the T85 fixes (CODE branch review r1–r7, APPROVED), fix4, fix5, and fix6. `bun run check:security -- --base 09618ab147 --head HEAD`: exit 0, `security-quality: PASS (611 changed files, 2 security scope(s))`. From the T73 merge `5df6da3e8d` to `4774048336` no route file, permission key, or migration changed; each CODE round rated security findings, and none stays open.

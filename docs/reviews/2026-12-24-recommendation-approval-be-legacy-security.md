@@ -154,3 +154,5 @@ None.
   model as `qc:hold-backfill` and `release:qc-lots`. [Certain]
 - The 503 `RECOMMENDATION_NOT_RELEASED` answer of `assertApprovalReleased` on the totals and approvers reads reveals only that the
   cutover has not run. It carries no data. [Certain]
+
+Re-review (integration, 2026-12-26, orchestrator ARC): branch head `4774048336`, after the merge phase fixes (combined CODE review r1–r3), the T85 fixes (CODE branch review r1–r7, APPROVED), fix4, fix5, and fix6. `bun run check:security -- --base 09618ab147 --head HEAD`: exit 0, `security-quality: PASS (611 changed files, 2 security scope(s))`. From the T73 merge `5df6da3e8d` to `4774048336` no route file, permission key, or migration changed; each CODE round rated security findings, and none stays open.

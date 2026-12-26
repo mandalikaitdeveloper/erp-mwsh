@@ -148,3 +148,5 @@ None.
 - `NODE_ENV=test bun test --serial --isolate src/test/forecast/rm/rm-reset-work-order-eligibility.test.ts src/test/purchase/po/candidates/candidates.item-candidates.test.ts`: exit 0, 41 pass.
 - `bun run --cwd apps/api test` on `9390b29ee6`: exit 0, 13566 pass, 0 fail, 853 files.
 - `NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/api typecheck`: exit 0.
+
+Re-review (integration, 2026-12-26, orchestrator ARC): branch head `4774048336`, after the merge phase fixes (combined CODE review r1–r3), the T85 fixes (CODE branch review r1–r7, APPROVED), fix4, fix5, and fix6. `bun run check:security -- --base 09618ab147 --head HEAD`: exit 0, `security-quality: PASS (611 changed files, 2 security scope(s))`. From the T73 merge `5df6da3e8d` to `4774048336` no route file, permission key, or migration changed; each CODE round rated security findings, and none stays open.

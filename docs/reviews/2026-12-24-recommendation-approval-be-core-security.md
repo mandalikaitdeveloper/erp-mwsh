@@ -165,3 +165,5 @@ None.
 - `NODE_ENV=test bun test --serial --isolate src/test/forecast/recommendation/ src/test/purchase/po/po.lock-order.test.ts src/test/purchase/tracking/tracking.po-lock.test.ts src/test/qc/incoming/incoming.po-lock-order.test.ts` on `eb099856a6`: exit 0, 252 pass, 0 fail, 17 files (`/tmp/recommendation-revision/be-core/T33-tests.log`).
 - After the F1 fix, `baac78fc66`: `NODE_ENV=test bun test --serial --isolate src/test/forecast/recommendation/recommendation.reject.routes.test.ts`: exit 0, 24 pass; API typecheck: exit 0.
 - No full gate here (T33 row). The BSEC scan line is recorded under `Re-review:` after the commit.
+
+Re-review (integration, 2026-12-26, orchestrator ARC): branch head `4774048336`, after the merge phase fixes (combined CODE review r1–r3), the T85 fixes (CODE branch review r1–r7, APPROVED), fix4, fix5, and fix6. `bun run check:security -- --base 09618ab147 --head HEAD`: exit 0, `security-quality: PASS (611 changed files, 2 security scope(s))`. From the T73 merge `5df6da3e8d` to `4774048336` no route file, permission key, or migration changed; each CODE round rated security findings, and none stays open.

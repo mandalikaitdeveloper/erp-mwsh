@@ -122,3 +122,5 @@ the whole-branch CODE review.
 - Vitest UI project, `src/test/forecast/recommendation` and `src/test/components/signature`: 13 files, 353 tests pass.
 - Vitest UI project, `src/test/forecast/rm`, `src/test/prodev`, `src/test/forecast/discontinue`: 50 files, 546 tests pass.
 - Vitest logic project, the same four folders plus `src/test/forecast/recommendation`: 80 files, 873 tests pass.
+
+Re-review (integration, 2026-12-26, orchestrator ARC): branch head `4774048336`, after the merge phase fixes (combined CODE review r1–r3), the T85 fixes (CODE branch review r1–r7, APPROVED), fix4, fix5, and fix6. `bun run check:security -- --base 09618ab147 --head HEAD`: exit 0, `security-quality: PASS (611 changed files, 2 security scope(s))`. From the T73 merge `5df6da3e8d` to `4774048336` no route file, permission key, or migration changed; each CODE round rated security findings, and none stays open.
