@@ -37,6 +37,8 @@ import { TrackingRemarkSection } from "./tracking-remark-section";
 import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
 import { TrackingShipmentSheet } from "./tracking-shipment-sheet";
+import { TrackingEtaSection } from "./tracking-eta-section";
+import { TrackingIndicatorBadges, TrackingStatusPill } from "./tracking-status-pills";
 
 /** A send that is running or lost its answer is not certain; a confirmed first-send failure no sheet has shown yet is. */
 const pendingShipmentNoticeTitle = (attempt: TrackingShipmentCommandAttempt): string =>
@@ -146,12 +148,12 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
                 title={detail.po_number ?? detail.slug}
                 titleProps={{ tabIndex: -1, "data-tracking-focus-fallback": true }}
                 titleClassName="outline-none"
-                statuses={<><PurchaseOrderStatusBadge status={detail.status} /><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /></>}
+                statuses={<><PurchaseOrderStatusBadge status={detail.status} /><PurchaseOrderPaymentStatusBadge status={detail.payment_status} /><TrackingStatusPill status={detail.tracking_status} /><TrackingIndicatorBadges indicators={detail.indicators} overdueDays={detail.overdue_days} /></>}
                 subtitle={<><span className="font-bold text-foreground">{detail.supplier.name}</span><span> · </span><span>{PURCHASE_ORDER_CATEGORY_LABELS[detail.category]}</span><span> · </span><span>{formatTrackingDate(detail.po_date)}</span></>}
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
                 sections={view === "delivery"
                     ? [{ id: "tracking-items", label: "Item PO" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]
-                    : [{ id: "tracking-items", label: "Item PO" }, { id: "tracking-remark", label: "Keterangan" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
+                    : [{ id: "tracking-items", label: "Item PO" }, ...(detail.eta === undefined ? [] : [{ id: "tracking-eta", label: "ETA" }]), { id: "tracking-remark", label: "Keterangan" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
                 navigationLabel={view === "delivery" ? "Bagian PO Delivery" : "Bagian PO Tracking"}
             />
 
@@ -187,6 +189,12 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
                     onShip={view === "delivery" && pendingShipment === null && canSend ? openShipment : undefined}
                 />
             </ObjectPageSection>
+
+            {view === "production" && detail.eta !== undefined && (
+                <ObjectPageSection id="tracking-eta" label="ETA">
+                    <TrackingEtaSection poSlug={poSlug} poNumber={detail.po_number ?? detail.slug} status={detail.status} eta={detail.eta} onReload={async () => (await reload()).eta ?? null} />
+                </ObjectPageSection>
+            )}
 
             {view === "production" && <ObjectPageSection id="tracking-remark" label="Keterangan"><TrackingRemarkSection remark={detail.remark ?? null} canEdit={writable} onEdit={() => setRemarkOpen(true)} /></ObjectPageSection>}
 
