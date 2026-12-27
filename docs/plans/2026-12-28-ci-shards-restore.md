@@ -47,11 +47,14 @@ its hand-off.
 | review r1 | T2 | codex:gpt-6-luna high | 2c5115f8e0 | `codex exec -s read-only` | 0 | REVISE, F1–F4 low → `docs/reviews/2026-12-28-ci-shards-restore-design-r1.md` |
 | fix | T2 | claude:opus-5-5 | 2c5115f8e0 → af391b9e7f | L386 → L385 in workflow and `ci.md`; `check:workflow`; `test:scripts` | 0 | 0 error; 370 pass, 0 fail; F3 git evidence in Design 1; F4 Lessons filled |
 | review r2 | T2 | codex:gpt-6-luna high | 1080eb850d | `codex exec -s read-only` (delta) | 0 | REVISE, F3 low (git command without paths) → `docs/reviews/2026-12-28-ci-shards-restore-design-r2.md` |
-| fix | T2 | claude:opus-5-5 | 1080eb850d → this commit | Design 1 names the command with both paths | 0 | plan text only |
+| fix | T2 | claude:opus-5-5 | 1080eb850d → ea525a3197 | Design 1 names the command with both paths | 0 | plan text only |
+| review r3 | T2 | codex:gpt-6-luna high | ea525a3197 | `codex exec -s read-only` (scope-limited, F3 fix) | 0 | APPROVED → `docs/reviews/2026-12-28-ci-shards-restore-design-r3.md` |
+| verify | – | claude:opus-5-5 | ea525a3197 | `check:bun`; `check:workflow`; `test:scripts`; `check:security --base dd81b1b4e2` | 0 | Bun 1.4.5 ok; 0 error; 370 pass, 0 fail; security-quality PASS (5 files, 0 scopes) |
+| self-review ARC | T1–T2 | claude:opus-5-5 | ea525a3197 | diff read against the plan Design 1–3 | 0 | workflow equals 6649d73614 plus the L385 fix; 3 matrices; `ci.md` job table matches; one new Rules bullet |
 
 ## Record
 
-Fast: the verify output goes here. The real CI duration shows on the first ready PR run.
+Fast: verify on ea525a3197 — `check:bun` ok, `check:workflow` 0 error, `test:scripts` 370 pass 0 fail, `check:security` PASS. The real CI duration shows on the first ready PR run.
 
 QA report: n/a — CI configuration only, no product behavior
 
