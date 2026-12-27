@@ -23,13 +23,24 @@ import { createPaymentFormSchema, parsePaymentAmount, poCreatedDayInJakarta, toP
 import { buildPaymentPreview, paymentUnallocatedAmount } from "@/features/purchase/po/payment-preview";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { defaultTermDocumentTitle } from "@/features/purchase/po/term-document-files";
+import { usePayloadIdempotencyKey, termDocumentPayloadId } from "@/features/purchase/po/use-payload-idempotency-key";
 import { useActionPurchaseOrderTermDocument, useFormPurchaseOrderPayment } from "@/features/purchase/po/use.po";
-import { EMPTY_PAYMENT_DOCUMENT, PaymentDocumentFields, type PaymentDocumentDraft } from "./payment-document-fields";
+import { TermDocumentFormSchema, toTermDocumentRequest, type TermDocumentFormValues } from "@/features/purchase/po/term-document-form.schema";
+import { EMPTY_PAYMENT_DOCUMENT, PaymentDocumentFields, type PaymentDocumentDraft, type PaymentDocumentErrors } from "./payment-document-fields";
 
 const STALE_MESSAGE = "PO sudah berubah. Muat ulang lalu catat lagi.";
 const NO_DUPLICATE = "Pembayaran tidak akan tercatat dua kali.";
 const formatRemaining = (value: number): string => value.toLocaleString("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const toInputText = (value: number): string => value.toLocaleString("id-ID", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** The form values of the document step, in the shape of `TermDocumentFormSchema`; an empty title falls back to the file name. */
+const documentFormValues = (draft: PaymentDocumentDraft, file: File): TermDocumentFormValues => ({
+    document_type: draft.documentType,
+    title: draft.title.trim() || defaultTermDocumentTitle(file.name),
+    invoice_number: draft.invoiceNumber,
+    invoice_date: draft.invoiceDate,
+});
+const documentRequest = (draft: PaymentDocumentDraft, file: File) => toTermDocumentRequest(documentFormValues(draft, file));
 
 /** `Catat Pembayaran`: one amount, the server allocates it over the terms. The body mounts per open: one attempt, one key (AB2). */
 type BodyProps = {
@@ -54,11 +65,12 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     const schema = useMemo(() => createPaymentFormSchema(createdDay), [createdDay]);
     const form = useForm<PaymentFormValues>({ resolver: zodResolver(schema), defaultValues: { amount: "", paid_on: todayInJakarta(), note: "" } });
     const [draft, setDraft] = useState<PaymentDocumentDraft>(EMPTY_PAYMENT_DOCUMENT);
+    const [docErrors, setDocErrors] = useState<PaymentDocumentErrors>({});
     const [message, setMessage] = useState<string | null>(null);
     const [savedTerm, setSavedTerm] = useState<string | null | undefined>(undefined);
     const [closeConfirm, setCloseConfirm] = useState(false);
-    // One key per dialog open (FS10): "Coba unggah lagi" replays the same upload.
-    const [uploadKey] = useState(() => crypto.randomUUID());
+    // One key per dialog open (FS10): "Coba unggah lagi" replays the same upload; an edited draft gets a new key.
+    const keyFor = usePayloadIdempotencyKey();
 
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const saved = savedTerm !== undefined;
@@ -88,7 +100,8 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     const uploadDocument = (termSlug: string | null) => {
         if (draft.file === null) return finish();
         if (termSlug === null) return setMessage("Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: termin tujuan tidak ditemukan");
-        upload.mutate({ slug: po.slug, termSlug, file: draft.file, document_type: draft.documentType, title: draft.title.trim() || defaultTermDocumentTitle(draft.file.name), idempotency_key: uploadKey }, {
+        const body = documentRequest(draft, draft.file);
+        upload.mutate({ slug: po.slug, termSlug, file: draft.file, ...body, idempotency_key: keyFor(termDocumentPayloadId(termSlug, draft.file, body)) }, {
             onSuccess: finish,
             onError: (error) => setMessage(`Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: ${error.message}`),
         });
@@ -102,8 +115,25 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
         uploadDocument(termSlug);
     };
 
+    // BR10: no file, no document check. BR11: a file is checked before the payment is sent, so the payment never saves with an upload that must fail.
+    const checkDocument = (): boolean => {
+        if (draft.file === null) return true;
+        const result = TermDocumentFormSchema.safeParse(documentFormValues(draft, draft.file));
+        const next: PaymentDocumentErrors = {};
+        if (!result.success) {
+            for (const issue of result.error.issues) {
+                if (issue.path[0] === "invoice_number") next.invoiceNumber ??= issue.message;
+                else if (issue.path[0] === "invoice_date") next.invoiceDate ??= issue.message;
+                else setMessage(issue.message);
+            }
+        }
+        setDocErrors(next);
+        return result.success;
+    };
+
     const save = form.handleSubmit(async (values) => {
         setMessage(null);
+        if (!checkDocument()) return;
         const amount = parsePaymentAmount(values.amount);
         // The shared allocation (decimal strings) tells whether money stays above the remaining payable; the 422 stays the authority.
         const unallocated = amount === null ? null : paymentUnallocatedAmount(po, amount, values.paid_on);
@@ -167,7 +197,7 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
                             </ul>
                         </section>}
                     </>}
-                    <PaymentDocumentFields draft={draft} onChange={setDraft} disabled={readOnly && !saved} documentPermission={poPermission(po.category, "document")} />
+                    <PaymentDocumentFields draft={draft} onChange={setDraft} disabled={readOnly && !saved} documentPermission={poPermission(po.category, "document")} errors={docErrors} />
                     {shownMessage && <p role="alert" className="text-xs text-destructive">{shownMessage}</p>}
                     <div className="flex items-center justify-end gap-2">
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => requestClose(false)}>{uncertain || saved ? "Tutup" : "Batal"}</Button>
