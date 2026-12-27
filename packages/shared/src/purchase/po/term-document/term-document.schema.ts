@@ -19,7 +19,8 @@ const isCalendarDay = (value: string): boolean => {
   return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 };
 
-export const RequestPurchaseOrderTermDocumentSchema = z.object({
+/** The unrefined fields: a form schema extends this; the refined request schema below adds BR11. */
+export const RequestPurchaseOrderTermDocumentBaseSchema = z.object({
   document_type: PurchaseOrderTermDocumentTypeEnumSchema,
   title: z.string().trim().min(1, "Judul dokumen wajib diisi").max(120, "Judul maksimal 120 karakter"),
   // S11, D1: one key per upload attempt; a retry sends the same key.
@@ -27,7 +28,10 @@ export const RequestPurchaseOrderTermDocumentSchema = z.object({
   // BR11: required for SUPPLIER_INVOICE, refused for the other types (checked below).
   invoice_number: z.string().trim().max(100, "Nomor invoice maksimal 100 karakter").transform(emptyAsAbsent).optional(),
   invoice_date: z.string().trim().transform(emptyAsAbsent).optional(),
-}).strict().superRefine((value, ctx) => {
+}).strict();
+export type RequestPurchaseOrderTermDocumentBaseDTO = z.input<typeof RequestPurchaseOrderTermDocumentBaseSchema>;
+
+export const RequestPurchaseOrderTermDocumentSchema = RequestPurchaseOrderTermDocumentBaseSchema.superRefine((value, ctx) => {
   if (value.document_type !== "SUPPLIER_INVOICE") {
     if (value.invoice_number !== undefined) ctx.addIssue({ code: "custom", path: ["invoice_number"], message: "Nomor invoice hanya untuk Invoice Supplier" });
     if (value.invoice_date !== undefined) ctx.addIssue({ code: "custom", path: ["invoice_date"], message: "Tanggal invoice hanya untuk Invoice Supplier" });

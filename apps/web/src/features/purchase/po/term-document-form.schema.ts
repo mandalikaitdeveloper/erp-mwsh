@@ -1,19 +1,14 @@
 import { z } from "zod";
 import {
     PURCHASE_TERM_INVOICE_MIN_DATE,
-    RequestPurchaseOrderTermDocumentSchema,
+    RequestPurchaseOrderTermDocumentBaseSchema,
     type RequestPurchaseOrderTermDocumentDTO,
 } from "@erp/shared/purchase/po/term-document/term-document.schema";
 import { todayInJakarta } from "./payment-form.schema";
 
-// Zod 4 refuses `.extend()` on a refined schema, and the shared request is refined (BR11) and carries the
-// `idempotency_key` that the dialog owns (FS10). The form therefore reuses the shared field rules (`.shape`)
-// and adds the form-only invoice fields as text. The server validates the same rules again (FA01).
-const { document_type, title } = RequestPurchaseOrderTermDocumentSchema.shape;
-
-export const TermDocumentFormSchema = z.object({
-    document_type,
-    title,
+// The form extends the unrefined shared base. The dialog owns the `idempotency_key` (FS10), so the form omits it,
+// and the invoice fields become required text with the BR11 check below. The server validates again (FA01).
+export const TermDocumentFormSchema = RequestPurchaseOrderTermDocumentBaseSchema.omit({ idempotency_key: true }).extend({
     invoice_number: z.string().trim().max(100, "Nomor invoice maksimal 100 karakter"),
     invoice_date: z.string(),
 }).superRefine((value, ctx) => {
