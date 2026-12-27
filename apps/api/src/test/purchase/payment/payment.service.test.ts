@@ -275,6 +275,27 @@ describe("payment reads — status and Missing Invoice (BR3, BR9)", () => {
         expect(earlier.items.map((row) => row.status)).toEqual(["PAID", "OVERDUE", "SCHEDULED"]);
     });
 
+    test("AC26: term 3 is Upcoming, Partially Paid, with Rp20.000.000 remaining; terms 1 and 2 are Paid without the flag", async () => {
+        await seedPoA("A", {
+            terms: [
+                { due: "2027-01-05", amount: 30_000_000, paid: 30_000_000 },
+                { due: "2027-01-15", amount: 40_000_000, paid: 40_000_000 },
+                { due: "2027-01-30", amount: 30_000_000, paid: 10_000_000 },
+            ],
+            payments: [
+                { amount: 30_000_000, paid_on: "2027-01-04" },
+                { amount: 40_000_000, paid_on: "2027-01-15" },
+                { amount: 10_000_000, paid_on: "2027-01-20" },
+            ],
+        });
+
+        const result = await listTerms(termQuery(), ALL_READER, jakartaNoon("2027-01-23"));
+
+        expect(result.items.map((row) => row.status)).toEqual(["PAID", "PAID", "UPCOMING"]);
+        expect(result.items.map((row) => row.flags.partially_paid)).toEqual([false, false, true]);
+        expect(result.items[2]).toMatchObject({ term_number: 3, amount: 30_000_000, paid_amount: 10_000_000, remaining_amount: 20_000_000 });
+    });
+
     test("the Jakarta day, not the UTC day, picks today", async () => {
         await seedPoA();
         // 14 Jan 20:00 UTC is 15 Jan 03:00 in Jakarta: term 2 is due today.
