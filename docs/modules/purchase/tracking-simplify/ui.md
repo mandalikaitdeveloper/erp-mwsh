@@ -1,6 +1,6 @@
 # Purchase — PO Tracking simplify (PU4) — UI
 
-Status: designed (DESIGN review pending). Rules: [README](README.md) BR1–BR24, AC1–AC32.
+Status: designed (DESIGN review pending). Rules: [README](README.md) BR1–BR24, AC1–AC35.
 Changed screens only. The frame of each screen stays as in [tracking ui](../tracking/ui.md),
 [termin-tracking ui](../termin-tracking/ui.md) (Slice S3), and [shipment-arrival ui](../shipment-arrival/ui.md).
 UI text is Indonesian (DS-W). Docs text is English.
@@ -114,7 +114,8 @@ two columns (request §13.4).
 | `Kategori PO` | sends `category` | same | same | AC9 |
 | Cards | `summary.cards.open`, `.waiting_shipment`, `.in_transit`, `.upcoming_eta`, `.overdue`, `.partially_received`, `.completed`; a click sends `tracking_status` or `indicator` | same | same | AC8, AC9 |
 | `Nomor PO`, `Supplier`, `Tanggal PO` | `po_number`, `supplier.name`, `po_date`; `Nomor PO` opens `/purchase/tracking/$poSlug` | `GET /:poSlug` | same | AC1 |
-| `Sumber`, `Prioritas` | `source`, `priority` (PU1) | - | same | - (PU1) |
+| `Sumber`, `Prioritas` | `source`, `priority` (PU1) | - | same | AC35 (headers; values after PU1) |
+| Column headers (whole table) | the 16 headers in the order of the wireframe | - | same | AC35 |
 | `ETA Terbaru` | `latest_eta_date` | - | same | AC10, AC12 |
 | `Total Item`, `Dipesan`, `Dikirim`, `Diterima`, `Outstanding` | `item_count`, `totals[]` (`unit`, `ordered_qty`, `shipped_qty`, `received_qty`, `supplier_open_qty`) | - | same | AC1 |
 | `Progres Pengiriman` | bar and text from `totals[].in_transit_qty`, `totals[].remaining_to_ship_qty`, `totals[].received_qty` | - | same | AC1, AC7 |
@@ -190,7 +191,7 @@ PO amend shows the source `Amend PO`. Only revisions get a number (`Revisi n`); 
 | `Ubah ETA` (section action, outline) | opens the side panel; shown when `eta.can_revise` | - | `purchase:tracking:write` | AC11, AC27 |
 | Riwayat ETA | `items[]`: `kind`, `revision_no`, `eta_date`, `previous_eta_date`, `source`, `shipment_reference`, `reason`, `actor_email`, `created_at`; `Muat lebih banyak` loads the next page | `GET /:poSlug/eta-history` | tracking read + category read | AC11, AC24, AC26, AC28 |
 | Pengiriman dan QC table | per item: `net_ordered_qty`, `remaining_to_ship_qty`, `in_transit_qty`, `received_qty`, `supplier_open_qty`, `qc.undecided_qty`, `qc.hold_qty`, `qc.good_qty`, `qc.reject_qty`, `qc.good_shortfall_qty`; one total row per unit from `totals[]` | `GET /:poSlug` | same | AC2, AC3, AC21 |
-| REJECT follow-up `Alert` | `pending_reject_followup_count`; `Buka PO` opens `/purchase/po/$slug`; hidden at 0 | same | same (the PO detail checks the `order` key) | AC6, AC23 |
+| REJECT follow-up `Alert` | `pending_reject_followup_count`; `Buka PO` opens `/purchase/po/$slug`; hidden at 0 | same | same (the PO detail checks the `order` key) | AC6, AC23, AC34 |
 | `PO Delivery` link (existing, per item) | unchanged | - | tracking read | - |
 
 States of the new sections: `ETA` loads with the page (skeleton of the page). `Riwayat ETA` has its
@@ -241,7 +242,7 @@ Surat Jalan (data lama): sj-0099.pdf [Lihat] [Unduh] @muted
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Card reference | `reference` with the label `No. Referensi / BL`; `Tanpa referensi` when null | `GET /api/app/purchase/tracking/:poSlug/shipments` | tracking read + category read | AC19, AC20 |
-| Packing List files | `documents[]` with `document_type` `PACKING_LIST`: `file_name`, `Lihat` (opens `url` in a new tab), `Unduh` (downloads `url`) | same (presigned `url`, existing) | same | RO1 (BR12) |
+| Packing List files | `documents[]` with `document_type` `PACKING_LIST`: `file_name`, `Lihat` (opens `url` in a new tab), `Unduh` (downloads `url`) | same (presigned `url`, existing) | same | AC33 |
 | Legacy SJ files | `documents[]` with the Surat Jalan type, label `Surat Jalan (data lama)` | same | same | AC18 |
 | `PL Belum Ada` pill | `missing_packing_list` (shipment before `Terima Fisik` without an active Packing List) | same | same | AC18 |
 
@@ -280,7 +281,7 @@ Batal | Simpan @primary
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Search placeholder | `Cari nomor PO / No. Referensi / BL`; sends `search` (unchanged API) | `GET /api/app/purchase/tracking/deliveries` | tracking read + category read | AC31 |
-| Column `No. Referensi / BL` | `reference` (header renamed from `Referensi`) | same | same | AC31 |
+| Column `No. Referensi / BL` | `reference` (header renamed from `Referensi`) | same | same | AC31, AC35 |
 
 ## Permission matrix
 

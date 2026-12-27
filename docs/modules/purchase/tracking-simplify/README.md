@@ -256,7 +256,7 @@ Rows follow the answers of round 1 (Q1–Q8) and round 2 (R1, R2), all option 1,
 | BR9 | After `Terima Fisik` the ETA of that shipment is locked (shipment-arrival BR6, A4). | shipment-arrival BR6; S13 | service | existing |
 | BR10 | A delivery (shipment) save carries at least one active Packing List file, for every PO category (Import, Lokal, Fragrance). The shipment form no longer offers the Surat Jalan type, SJ number, or SJ date. `Terima Fisik` keeps requiring the SJ number, SJ date, SJ file, and a Packing List (final-decision BR24, BR66 unchanged). | user 2026-12-27 (Q5, P08); request §15.1, §15.3; Practice ASN and packing list before arrival, delivery note at receipt | contract, service, form | agreed |
 | BR11 | A shipment saved before the release with SJ files only keeps them, and an SJ number and date already stored stay prefilled at `Terima Fisik` (shipment-arrival BR14). Until `Terima Fisik` it shows `Missing PL`, and its next edit must add a Packing List file. A delete that leaves a shipment before `Terima Fisik` without an active Packing List is refused (shipment-arrival BR7 with Packing List in place of "SJ or Packing List"). After `Terima Fisik` its documents stay locked (shipment-arrival BR6). | user 2026-12-27 (Q5); default from termin-tracking BR36 (legacy shipment gets a document at next edit) and shipment-arrival BR7, BR14 | service | agreed (default) |
-| BR12 | The Packing List files of a delivery can be previewed and downloaded from the PO Tracking detail. A replace or delete keeps the old file in the change history. | request §15.1; shipment-arrival BR7; file checks of arrival-document BR1 | service, UI | agreed (request, existing rules) |
+| BR12 | The Packing List files of a delivery can be previewed and downloaded from the PO Delivery detail (`/purchase/delivery/$poSlug`). A replace or delete keeps the old file in the change history. | request §15.1; shipment-arrival BR7; file checks of arrival-document BR1; user 2026-12-27 (RO1: location after the 2026-12-13 page split) | service, UI | agreed |
 | BR13 | The shipment reference field is the BL number field "No. Referensi / BL", one optional value per shipment for every PO category, entered once (max 100 characters, `schema.prisma:2635`). The PO Tracking list and detail and PO Delivery show it. The search of the PO Tracking first tab and of PO Delivery matches it (PO Delivery already does). | user 2026-12-27 (Q6); request §15.2; `tracking.service.ts:519-522`; Practice Wikipedia BL, Maersk tracking | contract, service, UI | agreed |
 | BR14 | Per PO Item and per PO (per unit): Belum dikirim = max(net ordered − shipped, 0); Dalam perjalanan = sum of shipped shipments without `Terima Fisik`; Diterima = supplier received (coverage); Outstanding = coverage open quantity. | request §15.4, §16.2, §16.3; tracking BR28; coverage `coverage.ts:211-240`; Practice Microsoft delivery schedule, SAP order confirmation | service | agreed (request, existing rules) |
 | BR15 | QC monitoring per PO Item and per PO (per unit): Belum diputuskan (Pending QC) = `hold_qty` of lots with no quality status; HOLD = `hold_qty` of lots with status HOLD; GOOD = `good_qty`; REJECT = `reject_qty`. HOLD, REJECT, and Belum diputuskan never count as GOOD. Belum terpenuhi baik = max(net ordered − GOOD, 0). | request §16.1, §16.3; product-context "HOLD (lot)" ("Belum diputuskan"); lot-release BR6; Practice SAP QM inspection stock, SAP usage decision | service | agreed (request, existing rules) |
@@ -310,8 +310,11 @@ and the Import read and `receive` keys. Today is the date in each row (Asia/Jaka
 | AC30 | BR24 | Given 60 active POs in the Import category, when P opens `/purchase/tracking`, then the tabs are, in order, the per-PO list, `Produksi`, and `Riwayat`; the list shows the first page and loads the next page on scroll without a click; the menu PO Delivery is still in the sidebar | `/purchase/tracking` (tabs, infinite list); sidebar | UI test + QA black box |
 | AC31 | BR13 | Given S1 with reference "BL-2027-0001", when P searches "BL-2027-0001" in PO Delivery, then the S1 row is the only row and shows the reference in the column "No. Referensi / BL" | `/purchase/delivery` | route test + UI test |
 | AC32 | BR10 | Given a Lokal PO, when P saves a delivery with a Surat Jalan file only, then the save is refused with 422 at `documents` (the rule holds for every category) | shipment sheet on `/purchase/delivery/$poSlug` | route test |
+| AC33 | BR12 | Given S1 with one Packing List PDF, when P opens `/purchase/delivery/$poSlug`, then the S1 card lists the file with `Lihat` and `Unduh`, and both open the stored file | `/purchase/delivery/$poSlug` shipment card | route test + UI test |
+| AC34 | BR17 | Given PO-A with one `PENDING` REJECT follow-up, when P opens the tracking detail, then the section `Pengiriman dan QC` shows the follow-up `Alert` with `Buka PO`, which opens `/purchase/po/$slug` | `/purchase/tracking/$poSlug` section `Pengiriman dan QC` | UI test |
+| AC35 | BR5, BR13 | Given PO-A, when P opens tab `PO Terbuka`, then the headers are, in order, `Nomor PO`, `Supplier`, `Sumber`, `Prioritas`, `Tanggal PO`, `ETA Terbaru`, `Total Item`, `Dipesan`, `Dikirim`, `Diterima`, `Outstanding`, `Progres Pengiriman`, `Status Tracking`, `Indikator`, `Keterangan`, `Tindakan`; the PO Delivery list header reads `No. Referensi / BL` (L525) | `/purchase/tracking` tab `PO Terbuka`; `/purchase/delivery` | UI test |
 
-QA scope: report needed — black box AC1–AC32, white box BR1–BR24 and the abuse cases
+QA scope: report needed — black box AC1–AC35, white box BR1–BR24 and the abuse cases
 (`docs/qa/README.md`, Full tier).
 
 ## Abuse cases
@@ -352,7 +355,7 @@ QA scope: report needed — black box AC1–AC32, white box BR1–BR24 and the a
 | C1 | Problem and outcome | Clear | request §13.1, §16; user 2026-12-27 |
 | C2 | Actors, permissions, scope | Clear | `permissions.ts:193-195`; tracking BR6, BR11; no new key |
 | C3 | Scope and non-goals | Clear | SCOPES.md (user 2026-12-27); Q3 (menu kept), Q5 (QC rule kept) |
-| C4 | Rules and examples | Clear | BR1–BR24 with AC1–AC32, negative cases included (AC13, AC14, AC16, AC18, AC27, AC32); user R1 (BR6, BR22, BR23), R2 (BR4) |
+| C4 | Rules and examples | Clear | BR1–BR24 with AC1–AC35, negative cases included (AC13, AC14, AC16, AC18, AC27, AC32); user R1 (BR6, BR22, BR23), R2 (BR4); RO1 added AC33–AC35 (user 2026-12-27) |
 | C5 | Data, lifecycle, delete strategy | Clear | append-only journal (D11); first ETA BR19 (default, no data rewrite); BR20 keeps the issued PO |
 | C6 | States and transitions | Clear | user Q1 (PO status kept), Q2 (tracking status order); BR22 (who revises the ETA, when) |
 | C7 | UX flow and list mode | Clear | user Q3 (three tabs, PO Delivery kept), Q8 (infinite); BR24 |
@@ -361,7 +364,7 @@ QA scope: report needed — black box AC1–AC32, white box BR1–BR24 and the a
 | C10 | Non-functional, privacy, compliance | Clear | audit journal (S02); bounded lists (D10); no personal data added |
 | C11 | Impact on modules and the contract | Clear | QC and coverage read only (Q1, Q5); PO amend read only (BR20, BR21); PU1 dependency for Source and Priority; tracking contract additive (H06) |
 | C12 | Terminology | Clear | user Q2 (status names), Q6 ("No. Referensi / BL"); "Belum diputuskan" (product-context); card and indicator wording final in `ui.md` (DS-W, UI text Indonesian by `AGENTS.md`) |
-| C13 | Completion signal | Clear | AC1–AC32, each a route, service, UI, or migration test or a QA black-box case; AB1–AB7 |
+| C13 | Completion signal | Clear | AC1–AC35, each a route, service, UI, or migration test or a QA black-box case; AB1–AB7 |
 
 ## Dependencies on other slices
 
@@ -396,10 +399,19 @@ PU3 (named above). No other P item touches PU4.
 
 ## Clarifications
 
+### Session 2026-12-27 (design round 1 answers, user via the orchestrator)
+
+- D1: Angka card mengikuti pencarian? → A: option 1. Cards follow the category and the search, not the active card filter (user 2026-12-27). Applied: ui.md → tab `PO Terbuka`; api.md → `summary.cards`.
+- D2: Penyimpanan ETA awal dan revisi ETA PO? → A: option 1. New table `purchase_tracking_po_etas` with one helper in `purchase/internal/` that approval, amend, and the tracking revision call; the first ETA is frozen by a DB trigger (user 2026-12-27). Applied: data.md → Approach, Records, Writers of the ETA row; flow.md.
+- D3: Isi kolom `Tindakan`? → A: option 1. The server sends `next_action`; the web shows one button for the next action (user 2026-12-27). Applied: ui.md → `Tindakan`; api.md → `next_action`.
+- D4: Field Surat Jalan di API pengiriman? → A: option 1. The API keeps accepting `sj_files`, `delivery_note_number`, and `delivery_note_date` with no behavior change; the web stops sending them; the minimum of 1 Packing List applies (user 2026-12-27). Applied: api.md → Shipment save; shipment-arrival delta BR1.
+- D5: Riwayat ETA? → A: option 1. New endpoint `GET /:poSlug/eta-history`: one time-ordered list with server revision numbers, 50 per page (user 2026-12-27). Applied: api.md; ui.md → `Riwayat ETA`.
+- RO1: BR5, BR12, BR17 tanpa AC; lokasi BR12? → A: option 1, reopen accepted. BR12 reads "from the PO Delivery detail (`/purchase/delivery/$poSlug`)"; AC33 (BR12), AC34 (BR17), and AC35 (BR5) are added as proposed (user 2026-12-27, a user-approved change of BR12). Applied: BR12; AC33–AC35; ui.md Elements rows; QA scope AC1–AC35.
+
 ### Design choices (round 1)
 
-The design uses the recommended option of each choice. The user may pick another option at the
-DESIGN review; the docs then change before the plan.
+The design used the recommended option of each choice. The user chose option 1 for each (session
+above).
 
 **D1 — Apakah angka card mengikuti pencarian?**
 Kenapa penting: card dan daftar harus cocok; pengguna mencari nomor PO atau BL lalu melihat card.
@@ -432,8 +444,8 @@ Kenapa penting: riwayat menggabungkan revisi tracking, amend PO, dan ETA pengiri
 **RO1 — BR5, BR12, BR17 tidak punya AC; BR12 menyebut "PO Tracking detail".**
 The Ready note said every BR has an AC; three do not. Since the page split of 2026-12-13 (tracking
 ui.md), shipments and their files live on the PO Delivery detail, not on the PO Tracking detail. The
-design shows the Packing List files on `/purchase/delivery/$poSlug` (ui.md). Proposed, for the user
-to accept; BR5, BR12, BR17 and the AC table stay unchanged until then:
+design shows the Packing List files on `/purchase/delivery/$poSlug` (ui.md). Proposed as below;
+the user accepted option 1 on 2026-12-27 (session above), and BR12 and AC33–AC35 now hold it:
 1. BR12 reads "from the PO Delivery detail (`/purchase/delivery/$poSlug`)", and new rows:
    - AC33 (BR12): Given S1 with one Packing List PDF, when P opens `/purchase/delivery/$poSlug`, then
      the S1 card lists the file with `Lihat` and `Unduh`, and both open the stored file. Route test + UI test.
@@ -578,7 +590,8 @@ Ready: 2026-12-27, user.
 
 The Definition of Ready held at the stop: every coverage category is Clear or N/A, every question is
 answered, the abuse cases exist, and no rule assumes an organization boundary (S09). The design
-self-review found one gap: BR5, BR12, and BR17 have no AC (Reopen RO1).
+self-review found one gap: BR5, BR12, and BR17 had no AC. The user accepted Reopen RO1 on
+2026-12-27; AC33–AC35 close it.
 
 ## Self-review (design, 2026-12-27)
 
@@ -587,10 +600,10 @@ Part A — requirement files (SA):
 - [x] Every user answer appears in the docs; every Clarifications entry still holds (Q1–Q8, R1, R2 → BR rows and ui.md; no answer changed).
 - [x] No business rule or term is invented. New UI terms (`PO Terbuka`, `PL Belum Ada`, `Menunggu QC`, `Masalah Pengiriman`, `Sesuai Jadwal`, `Selisih dari ETA Awal`) are the DS-W wording that BR4, BR6, and C12 left to `ui.md`. No ASSUMPTION row is needed.
 - [x] Each AC can be tested or checked as a QA black-box case (each row names a route, service, UI, or migration test).
-- [ ] Every BR has an AC — not checked: BR5, BR12, and BR17 have none. Reopen RO1 proposes AC33–AC35; the AC table stays unchanged until the user accepts.
+- [x] Every BR has an AC: BR5 → AC35, BR12 → AC33, BR17 → AC34 (RO1, user 2026-12-27); every other BR already had one.
 - [x] Every screen has its Screen flow entry and Elements table; every Elements row names its data; no permission matrix cell is empty (ui.md).
 - [x] `ui.md` has the Screen design decisions table before any Elements table (L326).
-- [x] BR5 and BR13 name UI columns; their screens are listed (ui.md → tab `PO Terbuka`, PO Delivery list). The header UI test is proposed as AC35 (L525), pending RO1.
+- [x] BR5 and BR13 name UI columns; their screens are listed (ui.md → tab `PO Terbuka`, PO Delivery list). The header UI test is AC35 (L525).
 
 Part B — technical files and the whole folder (ARC):
 
@@ -606,8 +619,8 @@ Part B — technical files and the whole folder (ARC):
 - [x] The lock of each check before a side effect is stated: ETA revision under the PO row lock; the Packing List recount under the PO row lock after the unlocked pre-check, with the existing S3 cleanup on rollback (flow.md, L233).
 - [x] Restated rules quoted by path:line: the target CHECK (`20261214130000_tracking_production_batches/migration.sql:76`), the operation CHECK (`:78`), the document trigger (`20261221100200_qc_delivery_note_names/migration.sql:14`, `:147-150`), the delete count (`attachment.service.ts:339-342`). Polarity checked: the new branch refuses only when no other active Packing List remains.
 - [x] No "previous run" is read from a result table (L368 N/A).
-- [ ] The design part of the `module-documentation` checklist passes — one item open: "Every `BRn` has at least one `ACn`" (RO1). The rest holds: README, ui, api, data (with Normalization), flow exist; every touched AC names its screen or `-`; the QA scope is recorded; neighbor deltas are marked `planned (plan pending)`.
+- [x] The design part of the `module-documentation` checklist passes. "Every `BRn` has at least one `ACn`" holds after RO1 (AC33–AC35). The rest holds: README, ui, api, data (with Normalization), flow exist; every touched AC names its screen or `-`; the QA scope is recorded; neighbor deltas are marked `planned (plan pending)`.
 
 ## Open questions
 
-- Reopen RO1 and the design choices D1–D5 wait for the user at the DESIGN review (Clarifications → Design choices (round 1), Reopen (round 1)). Owner: user.
+- None. D1–D5 and RO1 are answered (user 2026-12-27). The DESIGN review is next (owner: orchestrator).
