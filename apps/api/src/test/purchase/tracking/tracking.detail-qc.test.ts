@@ -211,6 +211,42 @@ describe("BR17: pending REJECT follow-up count", () => {
     });
 });
 
+describe("BR3, BR15: a cancelled incoming does not count", () => {
+    /** One lot whose incoming is cancelled afterwards (data.md → Read calculations: lots of incomings that are not cancelled). */
+    const seedCancelledLot = async (po: ItemQcPo, receipt: ItemReceipt, lot: { hold?: number; status?: "HOLD" | null }) => {
+        const created = await seedLot(po, receipt, lot);
+        await prisma.qCIncoming.update({
+            where: { id: created.incoming_id },
+            data: { status: "CANCELLED", cancel_reason: "Salah input", cancelled_by: ITEM_QC_ACTOR, cancelled_at: new Date() },
+        });
+        return created;
+    };
+
+    test("the HOLD quantity of a cancelled incoming does not keep a fully received PO off Selesai in the list", async () => {
+        const po = await seedItemTrackingPo({ quantities: [10_000] });
+        const good = await seedItemReceipt(po, { qty: 10_000 });
+        await seedLot(po, good, { good: 10_000, status: "RELEASE" });
+        const cancelled = await seedItemReceipt(po, { qty: 300 });
+        await seedCancelledLot(po, cancelled, { hold: 300, status: "HOLD" });
+
+        const history = await trackingService.list({ tab: "history", page: 1, take: 50 }, TRACKING_READER, NOW);
+
+        expect(history.items.find((item) => item.slug === po.po_slug)).toMatchObject({ tracking_status: "COMPLETED" });
+    });
+
+    test("the lot quantities of a cancelled incoming do not show in the detail", async () => {
+        const po = await seedItemTrackingPo({ quantities: [10_000] });
+        const good = await seedItemReceipt(po, { qty: 6_000 });
+        await seedLot(po, good, { good: 6_000, status: "RELEASE" });
+        const cancelled = await seedItemReceipt(po, { qty: 300 });
+        await seedCancelledLot(po, cancelled, { hold: 300, status: "HOLD" });
+
+        const detail = await detailOf(po);
+
+        expect(detail.items[0]?.qc).toMatchObject({ undecided_qty: 0, hold_qty: 0, good_qty: 6_000, reject_qty: 0 });
+    });
+});
+
 describe("AC21, BR16: the reads write nothing", () => {
     const snapshotOf = async (po: ItemTrackingPoFixture) => {
         const items = { po_item: { po_id: po.po_id } };

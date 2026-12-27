@@ -145,6 +145,8 @@ const monitorCtes = (filter: MonitorFilter): Prisma.Sql => {
                    COALESCE(SUM(lot.hold_qty) FILTER (WHERE lot.quality_status IS NULL), 0) AS undecided_qty,
                    BOOL_OR(lot.hold_qty > 0) AS any_hold
             FROM qc_lots lot
+            -- data.md → Read calculations: only lots of incomings that are not cancelled.
+            JOIN qc_incomings qinc ON qinc.id = lot.incoming_id AND qinc.status::text <> 'CANCELLED'
             JOIN purchase_order_items it ON it.id = lot.po_item_id
             JOIN scoped s ON s.po_id = it.po_id
             GROUP BY it.po_id
@@ -369,7 +371,7 @@ export const loadQcByItem = async (db: Prisma.TransactionClient, poItemIds: read
     if (poItemIds.length === 0) return result;
     const rows = await db.qCLot.groupBy({
         by: ["po_item_id", "quality_status"],
-        where: { po_item_id: { in: [...poItemIds] } },
+        where: { po_item_id: { in: [...poItemIds] }, incoming: { status: { not: "CANCELLED" } } },
         _sum: { hold_qty: true, good_qty: true, reject_qty: true },
     });
     const zero = new Prisma.Decimal(0);

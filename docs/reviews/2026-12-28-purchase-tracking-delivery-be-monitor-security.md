@@ -83,5 +83,8 @@ Section result: PASS. The review re-read the committed source of T14 and T15 (HE
 | GET /api/app/purchase/tracking | ok (strict query, no status key) | ok (no write) | ok (401, 403 tests) | ok (Local-only reader, AC9) | n/a | n/a | n/a |
 | GET /api/app/purchase/tracking/:poSlug | ok (slug only) | ok (no write, AC21) | ok (401, 403 tests) | ok (404, AC9) | n/a | n/a | n/a |
 
+- Code review r1 finding pu4-bemon-c1-s1-F1 (BR3, BR15, data integrity): fixed. `qc_facts` and `loadQcByItem` now count only lots
+  of incomings that are not cancelled, so a cancelled incoming cannot keep a PO off Selesai or inflate the detail quantities.
+  Both reads stay one statement or one grouped query. Two tests in `tracking.detail-qc.test.ts` cover it (RED before the fix).
 - Business rules with tests: BR2, BR4, BR6, BR13, BR15, BR16, BR17, BR23 map to `tracking-monitor.shared.test.ts`,
   `tracking.open-list.test.ts`, and `tracking.detail-qc.test.ts`.
