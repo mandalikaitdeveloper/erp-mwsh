@@ -1,6 +1,6 @@
 # Purchase — Purchase Payment (slice PU5)
 
-Status: Discovery (round 1 answered, round 2 open, 2026-12-27). Not designed, not planned.
+Status: Ready (waiting for the user Ready stop). Discovery rounds 1 and 2 answered on 2026-12-27. Not designed, not planned.
 Owner modules: TBD in design. Expected: backend `apps/api/src/modules/application/purchase/payment/` (new), the existing
 `purchase/po/payment-term/` and `purchase/po/term-document/`, `apps/api/src/lib/notification.ts`, `apps/api/src/worker.ts`;
 contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/payment/` (new).
@@ -191,7 +191,7 @@ Out of scope:
 
 ## Business rules
 
-Rules after round 1 (user 2026-12-27). BR5 waits for Q9. The screen labels of BR3, BR9, and BR20 wait for Q11.
+Rules after rounds 1 and 2 (user 2026-12-27). BR, AC, and code use the English status codes; the screen shows the labels of BR24.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
@@ -199,7 +199,7 @@ Rules after round 1 (user 2026-12-27). BR5 waits for Q9. The screen labels of BR
 | BR2 | The remaining amount of a term is `amount − paid_amount`, in the PO currency. Its IDR remaining is `amount_idr − paid_amount_idr`. | `schema.prisma:2381-2392` | service | planned |
 | BR3 | The term status is derived on each read, never stored. Today is the Asia/Jakarta calendar day. Remaining 0 → `Paid`; else today > due date → `Overdue`; else today = due date → `Due Today`; else due date − today ≤ 7 → `Upcoming`; else `Scheduled`. A PO without terms is `Not Scheduled` (BR1). Each term has exactly one of these six statuses. | request §17.5; user Q5 2026-12-27; Practice (SAP overdue by key date); Recommendation | service, shared function | planned |
 | BR4 | The "Upcoming" window is 7 days. Default from request §17.6 (first reminder at H-7) and termin-tracking BR21 (`Hampir Selesai` at ≤ 7 days). | request §17.6; termin-tracking BR21 | shared function | planned |
-| BR5 | The dashboard shows six cards over the PO set of Q9: Total Purchase Value (Σ `supplier_payable_amount`), Total Paid (Σ active payments), Outstanding (value − paid), Due Today, Upcoming, and Overdue (each Σ remaining of the terms in that status, with the term count). The total amount of a PO (with third-party charges) is not used. | request §17.3; user Q3 2026-12-27; `purchase-order.shared.ts:284` | service, UI | planned (Q9) |
+| BR5 | The dashboard shows six cards over the PO set of BR22: Total Purchase Value (Σ `supplier_payable_amount`), Total Paid (Σ active payments), Outstanding (value − paid), Due Today, Upcoming, and Overdue (each Σ remaining of the terms in that status, with the term count). The total amount of a PO (with third-party charges) is not used. | request §17.3; user Q3 2026-12-27; `purchase-order.shared.ts:284` | service, UI | planned |
 | BR6 | Amounts in different currencies are never added. Each card shows one amount per currency and one line `Ekuivalen IDR`. The IDR line adds the stored IDR values at the locked rate of each PO: `supplier_payable_amount_idr`, payment `amount_idr`, and term `amount_idr − paid_amount_idr`. It never uses today's rate. | request §17.3; user Q4 2026-12-27; termin-tracking BR8 | service, UI | planned |
 | BR7 | The forecast splits one month into four periods: days 1–7, 8–14, 15–21, and 22 to the month end. Each period shows the Σ remaining of unpaid terms with a due date in it, per currency, with the `Ekuivalen IDR` line of BR6, and a total. The default month is the current month. | request §17.4; user Q4 2026-12-27 | service, UI | planned |
 | BR8 | In the forecast, a term that is overdue today is shown in one row `Terlambat` above the periods, not in its past period. | Practice (SAP payment run date) | service, UI | planned |
@@ -216,6 +216,9 @@ Rules after round 1 (user 2026-12-27). BR5 waits for Q9. The screen labels of BR
 | BR19 | Recording and cancelling a payment keep the existing key `purchase:po:<category>:pay`. No new key and no second approval. Now only Purchase roles hold it. A Finance role can get it later through the RBAC editor without a code change. | request P09; user Q1 2026-12-27 ("untuk sekarang purchase dulu saja") | route, service (existing) | implemented (termin-tracking BR11) |
 | BR20 | A term has the flag `Partially Paid` when 0 < `paid_amount` < `amount`. The flag is separate from the status of BR3. | request §17.5; user Q5 2026-12-27; termin-tracking BR6, BR7 | shared function | planned |
 | BR21 | A reminder shows the `Missing Invoice` flag of its term at the time of the job run. | user Q6 2026-12-27 | job, UI | planned |
+| BR22 | The default PO set `Terbuka` holds the listed PO (BR1) with a payment remainder above 0: `supplier_payable_amount` − Σ active payments > 0. A PO `Not Scheduled` is in it. The choice `Semua` adds the listed PO with remainder 0. Filters: PO category, supplier, and currency. The set and the filters apply to the cards, the term list, the payment history, and the invoice monitoring list. The forecast reads only unpaid terms (BR7) and takes the same filters. | user Q9 2026-12-27; Practice (SAP aging: open items at the key date); PO list tab `Terbuka` (`po.schema.ts:301`) | service, UI | planned |
+| BR23 | The term list, the payment history, and the invoice monitoring list load as infinite lists: the next page loads when the user scrolls to the end, without a click. The cards are computed on the server over every filtered row, not over the loaded rows. | user Q10 2026-12-27; termin-tracking BR28; `use-load-more-sentinel.ts:35-47` | service, UI | planned |
+| BR24 | The screen shows Indonesian labels: `Not Scheduled` → "Belum Dijadwalkan", `Scheduled` → "Terjadwal", `Upcoming` → "Segera Jatuh Tempo", `Due Today` → "Jatuh Tempo Hari Ini", `Overdue` → "Lewat Jatuh Tempo", `Paid` → "Lunas"; flags `Partially Paid` → "Dibayar Sebagian", `Missing Invoice` → "Invoice Belum Ada". "Terlambat" stays the ETA label of PO Tracking. | `AGENTS.md` → Language (UI text is Indonesian); `payment-preview.ts:65-66`; termin-tracking BR21 | UI | planned |
 
 ## Acceptance criteria
 
@@ -254,8 +257,14 @@ Base example (request §17.2): PO-A, currency IDR, supplier payable Rp100.000.00
 | AC28 | BR11 | Given the same upload without a number, or with date 13 Jan 2027 on 12 Jan 2027, when the save runs, then the API answers 422 at that field and no file or row is stored | PO detail | route test |
 | AC29 | BR21 | Given term 2 without an invoice, when the H-3 reminder is created on 12 Jan 2027, then the reminder shows `Missing Invoice` | topbar bell | job test, UI test |
 | AC30 | BR6 | Given the AC7 terms and one unpaid USD term due 10 Jan 2027 of USD 1,000.00 at locked rate 16,000, when the January forecast loads, then period 8–14 shows Rp250.000.000 and USD 1,000.00 as two lines, and its `Ekuivalen IDR` is Rp266.000.000 | `Purchase Payment` | service test |
+| AC31 | BR22 | Given PO-A (supplier payable Rp100.000.000, paid Rp30.000.000) and PO-E in IDR fully paid (supplier payable Rp50.000.000, paid Rp50.000.000), and today 15 Jan 2027, when the page loads with `Terbuka`, then Total Purchase Value Rp100.000.000, Total Paid Rp30.000.000, Outstanding Rp70.000.000, and PO-E is not listed | `Purchase Payment` | service test |
+| AC32 | BR22 | Given the AC31 data, when the user chooses `Semua`, then Total Purchase Value Rp150.000.000, Total Paid Rp80.000.000, Outstanding Rp70.000.000, and the PO-E terms are listed as `Paid` | `Purchase Payment` | service test |
+| AC33 | BR22 | Given PO-B `ORDERED` without terms (supplier payable Rp20.000.000, no payment), when the page loads with `Terbuka`, then PO-B is listed as `Not Scheduled` and adds Rp20.000.000 to Total Purchase Value and Outstanding | `Purchase Payment` | service test |
+| AC34 | BR22 | Given PO-A (IDR, outstanding Rp70.000.000) and PO-D (USD, outstanding USD 5,000.00 at locked rate 16,000), when the user filters currency USD, then the cards show only USD 5,000.00 with `Ekuivalen IDR` Rp80.000.000, and no PO-A term is listed | `Purchase Payment` | service test |
+| AC35 | BR23 | Given more terms than one page, when the user scrolls to the end of the term list, then the next page loads without a click and the card values do not change | `Purchase Payment` | UI test |
+| AC36 | BR24 | Given term 2 of PO-A is `Overdue` with `Missing Invoice` and today 16 Jan 2027, when the page loads, then the row shows "Lewat Jatuh Tempo" and "Invoice Belum Ada", and never "Terlambat" | `Purchase Payment` | UI test |
 
-QA scope: report needed: black box AC1–AC30, white box BR1–BR21 (confirmed at design).
+QA scope: report needed: black box AC1–AC36, white box BR1–BR24 (confirmed at design).
 
 ## Abuse cases
 
@@ -286,20 +295,29 @@ Draft; design confirms them.
 | C1 | Problem and outcome | Clear | request §17; Problem and impact |
 | C2 | Actors, permissions, scope | Clear | user Q1, Q2, Q8 2026-12-27; BR15, BR17, BR19 |
 | C3 | Scope and non-goals | Clear | SCOPES.md (user 2026-12-27); Scope |
-| C4 | Rules and examples | Partial | BR1–BR21 with AC1–AC30; the PO set of the cards (BR5) is open: Q9 |
+| C4 | Rules and examples | Clear | BR1–BR24 with AC1–AC36; user Q9 2026-12-27 (BR22) |
 | C5 | Data, lifecycle, delete strategy | Clear | user Q7 2026-12-27 (BR11); A4 (old invoice files); reminders follow notification D11 (never deleted) |
 | C6 | States and transitions | Clear | user Q5 2026-12-27; derived status BR3, flags BR9, BR20; no stored transition |
-| C7 | UX flow and list mode | Partial | One page (request §20.1); list mode per list is an open decision (`AGENTS.md` → Open decisions): Q10 |
+| C7 | UX flow and list mode | Clear | One page (request §20.1); infinite for all three lists, user Q10 2026-12-27 (BR23); screens, empty and error states are written in `ui.md` at design |
 | C8 | Edge, failure, and abuse cases | Clear | AB1–AB6; A1 (missed day), A2 (weekends), A3 (cancelled PO); BR13 (repeat, parallel run, changed due date) |
 | C9 | Integrations and background work | Clear | user Q8 2026-12-27; BR12–BR15, BR21 |
 | C10 | Non-functional, privacy, compliance | Clear | user Q4 2026-12-27 (BR6); no personal data beyond account ids; no export requested; row volume is read at design (development data not read here) |
 | C11 | Impact on modules and the contract | Clear | Codebase findings → Affected; new key `purchase:payment:read` |
-| C12 | Terminology | Partial | Status names approved (user Q5); the UI language of the labels is open: Q11 |
+| C12 | Terminology | Clear | Status codes: user Q5 2026-12-27; Indonesian labels: `AGENTS.md` → Language (BR24) |
 | C13 | Completion signal | Clear | AC1–AC30 (automated test or QA black box each) |
 
 ## Clarifications
 
-### Session 2026-12-27 (round 2, open)
+### Session 2026-12-27 (round 2, answered)
+
+- Q9: Which PO do the cards count? → A: option 1, default `Terbuka` = PO with a payment remainder above 0, PO `Not Scheduled`
+  included; `Semua` adds paid PO; filters category, supplier, and currency (user 2026-12-27). BR5, BR22, AC31–AC34.
+- Q10: List mode? → A: option 1, infinite with load on scroll for the term list, the payment history, and the invoice
+  monitoring list (user 2026-12-27). BR23, AC35.
+- Q11: Label language? → A: option 1, Indonesian labels. Decided from `AGENTS.md` → Language (UI text is Indonesian), not a
+  user answer. BR24, AC36.
+
+Round 2 question text (as asked):
 
 **Q9 — C4: PO mana yang dihitung di kartu dashboard (Total Purchase Value, Total Paid, Outstanding)?**
 Kenapa penting: tanpa batas, Total Purchase Value dan Total Paid terus naik dengan semua PO lama yang sudah lunas.
@@ -413,12 +431,29 @@ an invoice for BR9; BR11 applies to new uploads only (production data rule: old 
   keeps both names apart (request §21.1).
 - PU6: a PO from a Purchase Request reaches this page like any ordered PO. No other link.
 
+## Ready summary
+
+- Problem: Purchasing sees payment terms only inside each PO detail. Nobody sees due, overdue, or next-week obligations across
+  PO, and nobody gets a reminder (request §17).
+- Scope in: one `Purchase Payment` page (cards, term list, payment history, invoice monitoring, weekly forecast); derived term
+  status and flags; invoice number and date on the `SUPPLIER_INVOICE` document; daily bell reminders H-7, H-3, H-1, H, and
+  overdue every 7 days; new key `purchase:payment:read`; `Catat Pembayaran` from the page through the existing endpoint.
+- Scope out: term creation and edit, the "Missing Terms" submit blocker, PO approval and revision, tracking, Purchase Request,
+  Accurate, payment currency check, payment edit, supplier credit, email or push, a reminder settings screen.
+- Rules and examples: 24 BR (BR1–BR24), 36 AC (AC1–AC36), 6 abuse cases (AB1–AB6), 4 ASSUMPTION (A1–A4).
+- Dependencies:
+  - PU1: "Missing Terms" submit blocker and PO blockers (item 29); the PO detail tab `Payment`.
+  - PU3: PO revision after Ordered changes terms and due dates (P07); reminders follow the current due date (BR13); cancel
+    after a payment (A3).
+  - PU4: a new `Completed` status must join the payable statuses (BR1); "Lewat Jatuh Tempo" stays apart from the ETA label
+    "Terlambat" (BR24).
+  - PU2 and PU6: no blocking link (Dependencies on other slices).
+- Design inputs still to read: development data (holder count of `purchase:payment:read` recipients, L552; row volume).
+
 ## Ready
 
-Not ready. Round 1 (Q1–Q8) is answered. Round 2 questions Q9–Q11 are open.
+Ready: pending — the Definition of Ready holds; waiting for the user Ready stop (`feature-discovery` step 7).
 
 ## Open questions
 
-- Q9 — owner: user, blocks: BR5 and AC5.
-- Q10 — owner: user, blocks: the list mode in `ui.md`.
-- Q11 — owner: user, blocks: the screen labels of BR3, BR9, BR20.
+- None open. The four ASSUMPTION rows (A1–A4) go to the user at the Ready stop.
