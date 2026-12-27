@@ -193,6 +193,8 @@ const CATALOG = {
     // Tracking needs one of these keys plus at least one PO category read key; the category key sets the scope.
     trackingRead: { key: "purchase:tracking:read", description: "Lihat PO Tracking Purchase Order", group: "Purchase Order — PO Tracking" },
     trackingWrite: { key: "purchase:tracking:write", description: "Catat produksi dan pengiriman PO Tracking Purchase Order", group: "Purchase Order — PO Tracking" },
+    // Purchase Payment page and its term reminders; every read also needs a PO category read key (payment BR17).
+    paymentRead: { key: "purchase:payment:read", description: "Lihat halaman Purchase Payment dan pengingat jatuh tempo", group: "Purchase Order — Purchase Payment" },
   },
   // QC access to a PO category needs the QC category key; receive and reverse also need the Purchase receive or reverse key of the category.
   // Non-system users get these keys through Role (Jabatan) permissions; no Divisi/Posisi name is hard-coded.

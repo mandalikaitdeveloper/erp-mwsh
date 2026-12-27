@@ -633,3 +633,13 @@ test("the registry holds only the issuance channel key under inventory: (S12b)",
     expect(isValidPermissionKey(removed)).toBe(false);
   }
 });
+
+test("purchase-payment D4: the Purchase Payment read key has a group, no prerequisite, and level view", () => {
+  expect(PERMISSIONS.purchase.paymentRead).toBe("purchase:payment:read");
+  expect(isValidPermissionKey("purchase:payment:read")).toBe(true);
+  expect(getAllPermissions()).toContainEqual(expect.objectContaining({
+    key: "purchase:payment:read", group: "Purchase Order — Purchase Payment",
+  }));
+  expect(permissionPrerequisites(PERMISSIONS.purchase.paymentRead)).toEqual([]);
+  expect(permissionLevel(PERMISSIONS.purchase.paymentRead)).toBe("view");
+});
