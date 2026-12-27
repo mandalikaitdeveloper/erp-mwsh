@@ -289,7 +289,17 @@ models of N1), `worker.ts` and `config/queue.ts` (be-reminder: one queue). A tex
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; start bundle 2026-12-28)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (orchestrator O3, 2026-12-28; local Postgres on localhost:5432; one Redis server per slot,
+  `--save '' --appendonly no`; dev `REDIS_DB` 15, test 14; the full parallel suite uses the shared test Redis 6380 with its lock):
+
+| Track | Worktree | Development database | Test database | Redis port | API port | Vite port |
+|---|---|---|---|---|---|---|
+| contract, basis, then integration and QA | `<branch>` (`../ERP-FLAMBOYAN-pu5-payment`) | `flamboyan_pu5pay` | `flamboyan_pu5pay_test` | 6430 | 3150 | 3151 |
+| be-reads | `<branch>-be-reads` | `flamboyan_pu5pay_reads` | `flamboyan_pu5pay_reads_test` | 6432 | – | – |
+| be-upload | `<branch>-be-upload` | `flamboyan_pu5pay_upload` | `flamboyan_pu5pay_upload_test` | 6434 | – | – |
+| be-reminder | `<branch>-be-reminder` | `flamboyan_pu5pay_remind` | `flamboyan_pu5pay_remind_test` | 6436 | – | – |
+| be-notify | `<branch>-be-notify` | `flamboyan_pu5pay_notify` | `flamboyan_pu5pay_notify_test` | 6438 | – | – |
+| fe-page, fe-po-docs | `<branch>-fe-page`, `<branch>-fe-po-docs` | – (web logic and UI suites only) | – | – | – | – |
 - Roster source: user 2026-12-27 (wave 1 roster); user 2026-12-27 reviewer effort change medium → high
 
 ## GitHub
@@ -315,3 +325,5 @@ table under this heading (L479).
 | review-DESIGN | – | codex:gpt-6-luna high | `57675223ed` → `f03d9dd81d` | `codex exec -s read-only` r1 (4 slices) + r2 delta | 0 | APPROVED r2; records `f57c020c82`, `153aefd7b9` |
 | review-PLAN | – | codex:gpt-6-luna high | `36be24134a` → `17f30e541b` | `codex exec -s read-only` r1 (4 slices) + r2 delta | 0 | r1 REVISE (S1-F1 stale PU4 note, S2-F1 T15 401/403, S3-F1 T24 mark-read; migrations moved to 20261231050000+), fixed `17f30e541b`; APPROVED r2; records `9604c7690d`, `d45984e89b` |
 | approval | – | claude:opus (orchestrator) | `575b732aee` → this commit | start bundle (user 2026-12-28); `bun scripts/base-branch.ts --fetch --require`; `bun run check:workflow` | 0 | Design and plan approved, mode 1, H06 accepted, basis before fork accepted; Base commit `6649d73614` |
+| readiness | – | claude:sonnet (Orca probe, dispatch ctx_ff107b97238e) | `6649d73614` → `697e2c0e2a` (throwaway branch, removed) | file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits | 0 | O3 smoke pass 2026-12-28 (shared with PU4); slots created: 10 databases, Redis 6430–6438 |
+| launch | T5 phase A | claude:sonnet (Orca dispatch ctx_d4f52a3a1efe) | `93e16b5721` → – | schema.prisma only | – | contract lock phase A (O4) |
