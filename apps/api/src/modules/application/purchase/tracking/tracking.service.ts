@@ -45,12 +45,11 @@ import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCovera
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { distinctFlags, loadShortItemIds, quantityFlagOf, shipmentLotSelect, type QuantityFlag } from "./tracking-quantity-flag.shared.js";
 import { parseStoredShipment } from "./tracking-stored-result.shared.js";
+import { emptyCards, loadInTransitByItem, readTrackingMonitor, toMonitorRow, type MonitorFilter } from "./tracking-monitor.shared.js";
 import { purchaseTrackingArrival } from "@erp/shared/purchase/tracking/tracking-arrival";
 import { purchaseTrackingTimeline } from "@erp/shared/purchase/tracking/tracking-timeline";
 import {
-    PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_ERROR_CODE,
-    PURCHASE_TRACKING_HISTORY_STATUS,
     PURCHASE_TRACKING_STATUS,
     ResponsePurchaseTrackingBatchDeleteSchema,
     ResponsePurchaseTrackingBatchSchema,
@@ -347,6 +346,11 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
 };
 
 // ─── List ────────────────────────────────────────────────────────────────────
+const dayTextOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
+
+/** The PO record of a list page: the shared select plus the PO source of the row (BR5, N3). */
+const monitorPoSelect = { ...poSelect, source: true } satisfies Prisma.PurchaseOrderSelect;
+
 export const list = async (
     query: QueryPurchaseTrackingDTO,
     actor: Actor,
@@ -356,30 +360,40 @@ export const list = async (
     const { skip, take } = GetPagination(query.page, query.take);
     const scoped = query.category ? categories.filter((category) => category === query.category) : categories;
     // A valid category filter outside the actor's scope is an empty list, not an error.
-    if (scoped.length === 0) return { items: [], total: 0, page: query.page, take, query };
-    const statuses = query.status ? [query.status] : [...(query.tab === "active" ? PURCHASE_TRACKING_ACTIVE_STATUS : PURCHASE_TRACKING_HISTORY_STATUS)];
-    const where: Prisma.PurchaseOrderWhereInput = {
-        status: { in: statuses },
-        supplier: supplierCategoryWhere(scoped),
-        ...itemPoOnly,
-        ...(query.search && { po_number: { contains: query.search, mode: "insensitive" } }),
+    if (scoped.length === 0) return { items: [], total: 0, page: query.page, take, query, summary: { cards: emptyCards() } };
+    const filter: MonitorFilter = {
+        categories: scoped,
+        tab: query.tab,
+        status: query.status,
+        tracking_status: query.tracking_status,
+        indicator: query.indicator,
+        search: query.search,
+        today: dayTextOf(jakartaDay(now))!,
     };
     return readSnapshot(async (db) => {
-        const rows = await db.purchaseOrder.findMany({ where, select: poSelect, orderBy: [{ po_date: "desc" }, { id: "desc" }], skip, take });
-        const total = await db.purchaseOrder.count({ where });
-        const facts = await loadFacts(db, rows.map((row) => row.id));
+        // PU4 BR1 to BR6: one statement gives the page, its status and indicators, and the cards (BR4). The page then loads its
+        // quantities with the batched reads below, a fixed number of queries per page (D09).
+        const monitor = await readTrackingMonitor(db, filter, { skip, take });
+        const ids = monitor.rows.map((row) => row.po_id);
+        const records = new Map((await db.purchaseOrder.findMany({ where: { id: { in: ids } }, select: monitorPoSelect })).map((record) => [record.id, record]));
+        const facts = await loadFacts(db, ids);
+        const inTransit = await loadInTransitByItem(db, ids);
         return {
-            items: rows.map((row) => buildRow(toPoRow(row), facts.get(row.id) ?? emptyFacts(), now)),
-            total,
+            items: monitor.rows.map((row) => {
+                const record = records.get(row.po_id);
+                if (!record) throw poNotFound();
+                return toMonitorRow(buildRow(toPoRow(record), facts.get(row.po_id) ?? emptyFacts(), now), row, record, inTransit);
+            }),
+            total: monitor.total,
             page: query.page,
             take,
             query,
+            summary: { cards: monitor.cards },
         };
     });
 };
 
 // ─── Production items (PO Tracking, tab Produksi; BR21–BR24) ──────────────────
-const dayTextOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
 /**
  * Outstanding PO items of active PO (shipped − net ordered < 0), the BR21 timeline status of each, and the BR24 totals

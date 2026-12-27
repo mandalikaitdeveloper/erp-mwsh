@@ -256,7 +256,9 @@ describe("reads: AC20 envelope, scope and paging", () => {
         const po = await seedItemTrackingPo({ quantities: [100] });
 
         for (const path of [
-            "?tab=active&status=RECEIVED", "?tab=history&status=ORDERED", "?tab=other", "?category=OTHER", "?take=501", "?take=0", "?page=0",
+            "?tab=active&status=CANCELLED", "?tab=history&status=ORDERED", "?tab=other",
+            // PU4 api.md → Query: a tracking status or an indicator outside its tab is a 400.
+            "?tab=active&tracking_status=COMPLETED", "?tab=history&tracking_status=IN_TRANSIT", "?tab=history&indicator=OVERDUE", "?indicator=ON_SCHEDULE", "?category=OTHER", "?take=501", "?take=0", "?page=0",
             "?page=abc", "?foo=1", `?search=${"x".repeat(101)}`,
             `/${po.po_slug}/shipments?take=501`, `/${po.po_slug}/shipments?sort=asc`, `/${po.po_slug}/changes?page=0`,
             `/${po.po_slug}/changes?take=501`,
@@ -264,6 +266,10 @@ describe("reads: AC20 envelope, scope and paging", () => {
             expect([path, (await get(tokens.reader, path)).status]).toEqual([path, 400]);
         }
         expect((await get(tokens.reader, "?tab=history&status=CANCELLED")).status).toBe(200);
+        // PU4 BR1: the tab `active` also accepts RECEIVED, a PO that is fully received but not Selesai yet.
+        expect((await get(tokens.reader, "?tab=active&status=RECEIVED")).status).toBe(200);
+        expect((await get(tokens.reader, "?tab=active&tracking_status=FULLY_RECEIVED&indicator=OVERDUE")).status).toBe(200);
+        expect((await get(tokens.reader, "?tab=history&tracking_status=COMPLETED")).status).toBe(200);
         expect((await get(tokens.reader, "?search=%20%20")).status).toBe(200);
         // Blank slug parameters are rejected by the shared param schema.
         expect((await get(tokens.reader, "/%20")).status).toBe(400);
