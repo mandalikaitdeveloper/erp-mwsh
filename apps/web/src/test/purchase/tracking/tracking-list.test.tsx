@@ -24,6 +24,7 @@ type Feed = {
 const fetchNextPage = vi.fn(() => Promise.resolve(undefined));
 const refetch = vi.fn(() => Promise.resolve(undefined));
 const historyFeedMock = vi.fn((_query: unknown) => feed);
+const openFeedMock = vi.fn((_query: unknown) => ({ ...feed, data: { pages: [{ items: [], total: 0, page: 1, take: 50, summary: undefined }] } }));
 let feed: Feed;
 
 // The router is a double: the route API serves the URL search and a navigation runs its updater against it, so the
@@ -35,6 +36,8 @@ let onSearchChange: (search: unknown) => void = () => undefined;
 vi.mock("@/features/purchase/tracking/use.tracking", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/features/purchase/tracking/use.tracking")>()),
     useTrackingHistoryFeed: (query: unknown) => historyFeedMock(query),
+    // The tab `PO Terbuka` is covered by tracking-open-list.test.tsx; here it only has to render.
+    useTrackingOpenFeed: (query: unknown) => openFeedMock(query),
 }));
 vi.mock("@/features/purchase/tracking/components/tracking-production-list", () => ({
     TrackingProductionList: ({ search, filtered }: { search: unknown; filtered: boolean }) => (
@@ -104,11 +107,20 @@ afterEach(() => {
 });
 
 describe("TrackingList tabs (S3)", () => {
-    test("opens on the tab Produksi when the URL has no tab, and offers Produksi and Riwayat only", () => {
+    test("opens on the tab PO Terbuka when the URL has no tab, and offers PO Terbuka, Produksi and Riwayat only", () => {
         renderList({});
-        expect(screen.getByRole("tab", { name: "Produksi" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByRole("tab", { name: "PO Terbuka" }).getAttribute("aria-selected")).toBe("true");
+        expect(screen.getByRole("tab", { name: "Produksi" }).getAttribute("aria-selected")).toBe("false");
         expect(screen.getByRole("tab", { name: "Riwayat" }).getAttribute("aria-selected")).toBe("false");
         expect(screen.queryByRole("tab", { name: "Aktif" })).toBeNull();
+        expect(screen.queryByTestId("production-list")).toBeNull();
+        expect(openFeedMock).toHaveBeenCalled();
+        expect(historyFeedMock).not.toHaveBeenCalled();
+    });
+
+    test("shows the production list on the tab Produksi", () => {
+        renderList({ tab: "production" });
+        expect(screen.getByRole("tab", { name: "Produksi" }).getAttribute("aria-selected")).toBe("true");
         expect(screen.getByTestId("production-list")).toBeTruthy();
         expect(historyFeedMock).not.toHaveBeenCalled();
     });
@@ -135,7 +147,7 @@ describe("TrackingList tabs (S3)", () => {
 
 describe("TrackingList filters (DS-G01, FD04)", () => {
     test("the production tab has a search over PO number, RM code and RM name, the category radio of the PO list, and no status filter", () => {
-        renderList({});
+        renderList({ tab: "production" });
         expect(screen.getByLabelText("Cari nomor PO / kode RM / nama RM")).toBeTruthy();
         const radios = within(screen.getByRole("radiogroup", { name: "Kategori PO" })).getAllByRole("radio");
         expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual(["Fragrance", "Impor", "Lokal"]);
@@ -177,8 +189,8 @@ describe("TrackingList filters (DS-G01, FD04)", () => {
         expect(screen.getByTestId("production-list").getAttribute("data-filtered")).toBe("false");
         cleanup();
         // No category in the URL: the first readable category applies, like the PO list.
-        renderList({});
-        expect(JSON.parse(screen.getByTestId("production-list").getAttribute("data-search") ?? "null")).toEqual({ category: "FRAGRANCE" });
+        renderList({ tab: "production" });
+        expect(JSON.parse(screen.getByTestId("production-list").getAttribute("data-search") ?? "null")).toEqual({ tab: "production", category: "FRAGRANCE" });
     });
 
     test("picking a category writes it to the URL and keeps the tab and the search", () => {
@@ -212,7 +224,7 @@ describe("TrackingList tab Riwayat (BR28)", () => {
 
     test("keeps the history columns: PO, supplier, category, statuses, ETA, ATA, remark, and no follow-up (AC27)", () => {
         renderList({ tab: "history" });
-        expect(headers()).toEqual(["Nomor PO", "Supplier", "Kategori", "Status PO", "Status Pembayaran", "ETA", "ATA", "Keterangan"]);
+        expect(headers()).toEqual(["Nomor PO", "Supplier", "Kategori", "Status Tracking", "Status Pembayaran", "ETA", "ATA", "Keterangan"]);
         expect(screen.getByText("Diterima")).toBeTruthy();
     });
 
