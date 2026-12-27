@@ -45,11 +45,17 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:opus-5-5 | 6649d73614 → c265ca1005 | `bun run check:workflow`; `bun run test:scripts`; `Bun.YAML.parse` of the workflow | 0 | workflow-check 0 error; 370 pass, 0 fail; no job has `strategy`, timeouts 45/90/30 |
+| review r1 | T2 | codex:gpt-6-luna high | c265ca1005 | `codex exec -s read-only` | 0 | REVISE, F1 low (wrong lesson id) → `docs/reviews/2026-12-28-ci-single-jobs-design-r1.md` |
+| fix | T2 | claude:opus-5-5 | c265ca1005 → 81a4c388d6 | L386 → L385 in workflow and `ci.md` | 0 | commit 81a4c388d6 |
+| review r2 | T2 | codex:gpt-6-luna high | 81a4c388d6 | `codex exec -s read-only` (delta) | 0 | APPROVED → `docs/reviews/2026-12-28-ci-single-jobs-design-r2.md` |
+| verify | – | claude:opus-5-5 | 9bf36bf21a | `check:bun`; `check:workflow`; `test:scripts`; `check:security --base 6649d73614` | 0 | Bun 1.4.5 ok; 0 error; 370 pass; security-quality PASS (5 files, 0 scopes) |
+| self-review ARC | T1–T2 | claude:opus-5-5 | 9bf36bf21a | diff read against the plan Design 1–5 | 0 | matrices removed, steps unconditioned, `ci-ok` unchanged, docs match the workflow |
 
 ## Record
 
-Fast: the verify output goes here.
+Fast: verify on 9bf36bf21a — `check:bun` ok, `check:workflow` 0 error, `test:scripts` 370 pass 0 fail, `check:security` PASS. The real CI duration of the single jobs shows on the first ready PR run.
 
 QA report: n/a — CI configuration only, no product behavior
 
-Lessons: PENDING
+Lessons: none — the one review finding was an inherited wrong lesson id, fixed in the same branch
