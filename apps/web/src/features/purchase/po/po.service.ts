@@ -271,6 +271,12 @@ export const uploadTermDocument = (
     formData.append("file", input.file);
     formData.append("document_type", input.document_type);
     formData.append("title", input.title);
+    formData.append("idempotency_key", input.idempotency_key);
+    // BR11: only a supplier invoice carries the invoice fields; the server refuses them for the other types.
+    if (input.document_type === "SUPPLIER_INVOICE") {
+        if (input.invoice_number !== undefined) formData.append("invoice_number", input.invoice_number);
+        if (input.invoice_date !== undefined) formData.append("invoice_date", input.invoice_date);
+    }
     return apiFetch<ResponsePurchaseOrderTermDocumentDTO>(termDocumentsPath(slug, termSlug), { method: "POST", formData })
         .then((response) => ResponsePurchaseOrderTermDocumentSchema.parse(response))
         .catch((error: unknown) => {
