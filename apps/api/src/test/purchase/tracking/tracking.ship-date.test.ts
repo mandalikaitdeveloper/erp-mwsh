@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
+import { PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -44,6 +44,7 @@ const save = async (method: "POST" | "PATCH", path: string, payload: Record<stri
     const data = new FormData();
     data.set("payload", JSON.stringify(sent.payload));
     for (const file of sent.files?.sj_files ?? []) data.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+    for (const file of sent.files?.packing_list_files ?? []) data.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
     return app.request(`${BASE}${path}`, { method, headers: { Authorization: `Bearer ${tokens.writer}` }, body: data });
 };
 const failure = async (response: Response) =>

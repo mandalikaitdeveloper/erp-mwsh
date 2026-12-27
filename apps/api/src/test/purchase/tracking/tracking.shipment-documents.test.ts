@@ -139,7 +139,8 @@ const seedDocumented = async (files: Files = { packing: [pdfFile("pl.pdf")] }) =
     return { ...planned, destination, shipment: ResponsePurchaseTrackingShipmentSchema.parse(await data(response)) };
 };
 
-const NO_DOCUMENT_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
+// PU4 BR10: the required document of a shipment save is a Packing List (an SJ file never counts; see tracking.shipment-packing-list.test.ts).
+const NO_DOCUMENT_MESSAGE = "Unggah minimal 1 file Packing List.";
 const UNFINISHED_MESSAGE = "Produksi item ini belum selesai.";
 
 describe("a shipment needs a document (BR36: AC54, AC55)", () => {
@@ -172,7 +173,7 @@ describe("a shipment needs a document (BR36: AC54, AC55)", () => {
     test("AC54: a document without a destination answers 422 at the destination and uploads nothing", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po), { sj: [pdfFile("sj.pdf", "nodest")] });
+        const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po), { packing: [pdfFile("pl.pdf", "nodest")] });
 
         expect(response.status).toBe(422);
         expect((await failure(response)).details).toEqual([expect.objectContaining({ path: ["destination_warehouse_slug"] })]);
@@ -184,7 +185,7 @@ describe("a shipment needs a document (BR36: AC54, AC55)", () => {
         const po = await seedTrackingPo({ quantities: [100] });
         const destination = await createWarehouse("STANDARD");
 
-        const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po, { destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "ac54")] });
+        const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po, { destination_warehouse_slug: destination }), { packing: [pdfFile("pl.pdf", "ac54")] });
 
         expect(response.status).toBe(201);
         expect(ResponsePurchaseTrackingShipmentSchema.parse(await data(response))).toMatchObject({ incoming_created: true, qc_incoming: { status: "AWAITING_RECEIPT" } });
@@ -218,7 +219,7 @@ describe("a shipment needs a document (BR36: AC54, AC55)", () => {
         const destination = await createWarehouse("STANDARD");
 
         const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchPayload(shipment.revision, { reference: "BL-LEGACY", destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "ac55")] });
+            patchPayload(shipment.revision, { reference: "BL-LEGACY", destination_warehouse_slug: destination }), { packing: [pdfFile("pl.pdf", "ac55")] });
 
         expect(response.status).toBe(200);
         expect(ResponsePurchaseTrackingShipmentSchema.parse(await data(response))).toMatchObject({ revision: 2, reference: "BL-LEGACY", incoming_created: true });
@@ -253,7 +254,7 @@ describe("a shipment carries only finished items (BR37: AC56, AC57)", () => {
         const po = await twoItems(second);
         const destination = await createWarehouse("STANDARD");
 
-        const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, itemBody(po, 1, { destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", `b-${second}`)] });
+        const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, itemBody(po, 1, { destination_warehouse_slug: destination }), { packing: [pdfFile("pl.pdf", `b-${second}`)] });
 
         expect(response.status).toBe(422);
         expect((await failure(response)).details).toEqual([expect.objectContaining({ path: ["items", 0, "quantity"], message: UNFINISHED_MESSAGE })]);
@@ -270,8 +271,8 @@ describe("a shipment carries only finished items (BR37: AC56, AC57)", () => {
         const both = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, {
             idempotency_key: key(), transport_method: "SEA", destination_warehouse_slug: destination,
             items: [{ po_item_slug: po.po_item_slugs[0], quantity: 10 }, { po_item_slug: po.po_item_slugs[1], quantity: 10 }],
-        }, { sj: [pdfFile("sj.pdf", "ab")] });
-        const onlyA = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, itemBody(po, 0, { destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "a")] });
+        }, { packing: [pdfFile("pl.pdf", "ab")] });
+        const onlyA = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, itemBody(po, 0, { destination_warehouse_slug: destination }), { packing: [pdfFile("pl.pdf", "a")] });
 
         expect(both.status).toBe(422);
         expect((await failure(both)).details).toEqual([expect.objectContaining({ path: ["items", 1, "quantity"], message: UNFINISHED_MESSAGE })]);
@@ -284,8 +285,8 @@ describe("a shipment carries only finished items (BR37: AC56, AC57)", () => {
         const po = await twoItems("none", "IMPORT");
         const destination = await createWarehouse("STANDARD");
 
-        const unfinished = await save(importer, "POST", `/${po.po_slug}/shipments`, itemBody(po, 1, { destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "imp-b")] });
-        const finished = await save(importer, "POST", `/${po.po_slug}/shipments`, itemBody(po, 0, { destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "imp-a")] });
+        const unfinished = await save(importer, "POST", `/${po.po_slug}/shipments`, itemBody(po, 1, { destination_warehouse_slug: destination }), { packing: [pdfFile("pl.pdf", "imp-b")] });
+        const finished = await save(importer, "POST", `/${po.po_slug}/shipments`, itemBody(po, 0, { destination_warehouse_slug: destination }), { packing: [pdfFile("pl.pdf", "imp-a")] });
 
         expect(unfinished.status).toBe(422);
         expect((await failure(unfinished)).details).toEqual([expect.objectContaining({ path: ["items", 0, "quantity"], message: UNFINISHED_MESSAGE })]);
@@ -299,7 +300,7 @@ describe("a shipment carries only finished items (BR37: AC56, AC57)", () => {
 
         // The first edit attaches the document (BR36); the unfinished item B keeps its stored quantity.
         const note = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${old.slug}`,
-            patchPayload(1, { note: "Catatan baru", destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "ac57")] });
+            patchPayload(1, { note: "Catatan baru", destination_warehouse_slug: destination }), { packing: [pdfFile("pl.pdf", "ac57")] });
         const raised = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${old.slug}`, patchPayload(2, { items: [{ po_item_slug: po.po_item_slugs[1], quantity: 120 }] }));
         const same = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${old.slug}`, patchPayload(2, { items: [{ po_item_slug: po.po_item_slugs[1], quantity: 100 }], note: "Sama" }));
 
@@ -313,13 +314,13 @@ describe("a shipment carries only finished items (BR37: AC56, AC57)", () => {
     test("an update that adds an unfinished item answers 422 before any file is stored", async () => {
         const po = await twoItems("in_production");
         const destination = await createWarehouse("STANDARD");
-        const created = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, itemBody(po, 0, { destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "base")] });
+        const created = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, itemBody(po, 0, { destination_warehouse_slug: destination }), { packing: [pdfFile("pl.pdf", "base")] });
         const shipment = ResponsePurchaseTrackingShipmentSchema.parse(await data(created));
         putSpy.mockClear();
 
         const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`, patchPayload(shipment.revision, {
             items: [{ po_item_slug: po.po_item_slugs[0], quantity: 60 }, { po_item_slug: po.po_item_slugs[1], quantity: 5 }],
-        }), { sj: [pdfFile("sj.pdf", "more")] });
+        }), { packing: [pdfFile("pl.pdf", "more")] });
 
         expect(response.status).toBe(422);
         expect((await failure(response)).details).toEqual([expect.objectContaining({ path: ["items", 1, "quantity"], message: UNFINISHED_MESSAGE })]);
@@ -345,7 +346,7 @@ describe("create and edit with documents (AC2, AC3, AC4, AC7)", () => {
         const destination = await createWarehouse("STANDARD");
 
         const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`,
-            createPayload(po, { destination_warehouse_slug: destination, delivery_note_number: "SJ-9", delivery_note_date: "2026-12-12" }), { sj: [pdfFile("sj.pdf")] });
+            createPayload(po, { destination_warehouse_slug: destination, delivery_note_number: "SJ-9", delivery_note_date: "2026-12-12" }), { sj: [pdfFile("sj.pdf")], packing: [pdfFile("pl.pdf")] });
 
         expect(response.status).toBe(201);
         const created = ResponsePurchaseTrackingShipmentSchema.parse(await data(response));
@@ -371,7 +372,7 @@ describe("create and edit with documents (AC2, AC3, AC4, AC7)", () => {
     test("BR3: a file without a destination is refused at destination_warehouse_slug", async () => {
         const po = await seedTrackingPo({ quantities: [100] });
 
-        const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po), { sj: [pdfFile("sj.pdf")] });
+        const response = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, createPayload(po), { packing: [pdfFile("pl.pdf")] });
 
         expect(response.status).toBe(422);
         expect((await failure(response)).details).toEqual([expect.objectContaining({ path: ["destination_warehouse_slug"] })]);
@@ -658,7 +659,7 @@ describe("the note on a date change (BR12, AC15, AC16, AC17)", () => {
         const destination = await createWarehouse("STANDARD");
 
         const response = await save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${legacy.slug}`,
-            patchPayload(1, { transit_days: 10, destination_warehouse_slug: destination }), { sj: [pdfFile("sj.pdf", "ac17")] });
+            patchPayload(1, { transit_days: 10, destination_warehouse_slug: destination }), { packing: [pdfFile("pl.pdf", "ac17")] });
 
         expect(response.status).toBe(200);
         const row = (await shipmentsOf(po))[0]!;
@@ -683,8 +684,8 @@ describe("replay and races (X2, X3, AC27)", () => {
         const destination = await createWarehouse("STANDARD");
         const payload = createPayload(po, { destination_warehouse_slug: destination });
 
-        const first = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, payload, { sj: [pdfFile("sj.pdf", "same")] });
-        const retry = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, payload, { sj: [pdfFile("sj.pdf", "same")] });
+        const first = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, payload, { packing: [pdfFile("pl.pdf", "same")] });
+        const retry = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, payload, { packing: [pdfFile("pl.pdf", "same")] });
 
         expect([first.status, retry.status]).toEqual([201, 200]);
         expect(await data(retry)).toEqual(await data(first));
@@ -699,8 +700,8 @@ describe("replay and races (X2, X3, AC27)", () => {
         const destination = await createWarehouse("STANDARD");
         const payload = createPayload(po, { destination_warehouse_slug: destination });
 
-        await save(tokens.full, "POST", `/${po.po_slug}/shipments`, payload, { sj: [pdfFile("sj.pdf", "one")] });
-        const other = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, payload, { sj: [pdfFile("sj.pdf", "two")] });
+        await save(tokens.full, "POST", `/${po.po_slug}/shipments`, payload, { packing: [pdfFile("pl.pdf", "one")] });
+        const other = await save(tokens.full, "POST", `/${po.po_slug}/shipments`, payload, { packing: [pdfFile("pl.pdf", "two")] });
 
         expect(other.status).toBe(409);
         expect((await failure(other)).code).toBe("IDEMPOTENCY_CONFLICT");
@@ -711,7 +712,7 @@ describe("replay and races (X2, X3, AC27)", () => {
         const { po, shipment } = await seedPlanned();
         const destination = await createWarehouse("STANDARD");
         const run = (variant: string) => save(tokens.full, "PATCH", `/${po.po_slug}/shipments/${shipment.slug}`,
-            patchPayload(shipment.revision, { destination_warehouse_slug: destination }), { sj: [pdfFile(`${variant}.pdf`, variant)] });
+            patchPayload(shipment.revision, { destination_warehouse_slug: destination }), { packing: [pdfFile(`${variant}.pdf`, variant)] });
 
         const results = await Promise.all([run("a"), run("b")]);
 

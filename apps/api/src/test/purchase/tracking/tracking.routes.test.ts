@@ -16,7 +16,7 @@ import {
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
 import { pdfFile } from "../../qc/incoming/incoming.fixture.js";
-import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
+import { PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 import type { ArrivalFilesInput } from "../../../modules/application/qc/incoming/internal/incoming-arrival-files.shared.js";
 import { cleanupTracking, day, seedItemTrackingPo, seedProduction, seedShipment, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 
@@ -61,6 +61,7 @@ const multipart = (payload: Record<string, unknown>, files: ArrivalFilesInput | 
     const data = new FormData();
     data.set("payload", JSON.stringify(payload));
     for (const file of files?.sj_files ?? []) data.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+    for (const file of files?.packing_list_files ?? []) data.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
     return data;
 };
 // Since BR36 and BR37 a shipment save carries a document and a finished item: `routeShipmentSave` adds both (the production is

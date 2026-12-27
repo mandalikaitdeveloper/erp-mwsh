@@ -103,8 +103,8 @@ export const destinationFor = async (_key: string): Promise<string> => {
     })();
     return mainDestination;
 };
-/** The same key gives the same bytes, so a replay of the same body keeps its file hash. */
-export const documentFor = (key: string): ArrivalFilesInput => ({ sj_files: [pdfFile("sj.pdf", key)] });
+/** The same key gives the same bytes, so a replay of the same body keeps its file hash. Every shipment save carries one Packing List (PU4 BR10, plan N5). */
+export const documentFor = (key: string): ArrivalFilesInput => ({ sj_files: [], packing_list_files: [pdfFile("pl.pdf", key)] });
 
 /** Removes the warehouses of the helpers; call it after `cleanupTracking` (the incomings are gone by then). */
 export const cleanupShipping = async (): Promise<void> => {

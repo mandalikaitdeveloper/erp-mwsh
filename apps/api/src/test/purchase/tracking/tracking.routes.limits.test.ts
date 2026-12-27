@@ -5,7 +5,7 @@ import prisma from "../../../config/prisma.js";
 import { logger } from "../../../lib/logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
+import { PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 // S4-2b T9: every PO of this file is an item PO (the shipment save answers 404 for an old-row PO, BR28).
 import { cleanupTracking, day, seedItemTrackingPo, seedShipment, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
@@ -183,6 +183,7 @@ describe("request log omits tracking mutation bodies (S03)", () => {
         const acceptedForm = new FormData();
         acceptedForm.set("payload", JSON.stringify(sent.payload));
         for (const file of sent.files?.sj_files ?? []) acceptedForm.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+        for (const file of sent.files?.packing_list_files ?? []) acceptedForm.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
         const accepted = await app.request(`${BASE}/${active.po_slug}/shipments`, { method: "POST", headers: { Authorization: `Bearer ${tokens.shipper}` }, body: acceptedForm });
         // Refused by validation (422), refused by the lifecycle (409 with a reason) and unauthenticated (401). Each
         // request declares its Content-Length, the condition under which the shared logger would re-read a small
