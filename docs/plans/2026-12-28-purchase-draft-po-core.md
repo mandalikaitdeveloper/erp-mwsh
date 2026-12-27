@@ -378,15 +378,20 @@ fe-legacy, T47). `app.routes.ts` and `permission-scopes.ts` are not touched (no 
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; no new migration on `staging` after `20261230000100`; start bundle 2026-12-28)
 - Fork SHA (the seven track worktrees start here): `PENDING`
 - Contract SHA: `PENDING`
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`. The
-  orchestrator fills one slot per backend worktree (contract, be-basis, be-draft, be-read, be-submit, be-totals, integration
-  and QA); an FE worktree needs no database. A `_test` database name and an isolated Redis index per slot (flow §6.4); the
-  full suites, gates, typechecks, and builds run one at a time on the machine (flow §6.4 → Heavy gates)
+- Environment per track (orchestrator O3, 2026-12-28; local Postgres on localhost:5432; one Redis server per slot,
+  `--save '' --appendonly no`; dev `REDIS_DB` 15, test 14; the full suites, gates, typechecks, and builds run one at a time
+  on the machine (flow §6.4 → Heavy gates); the full parallel suite uses the shared test Redis 6380 with its lock):
 
-## GitHub
-
-Filled by `github-tracking` after the approval (T5).
-
+| Track | Worktree | Development database | Test database | Redis port | API port | Vite port |
+|---|---|---|---|---|---|---|
+| integration and QA | `<branch>` (`../ERP-FLAMBOYAN-pu1-draft-core`) | `flamboyan_pu1drf` | `flamboyan_pu1drf_test` | 6440 | 3160 | 3161 |
+| contract | `<branch>-contract` (`../ERP-FLAMBOYAN-pu1-draft-core-contract`) | `flamboyan_pu1drf_ctr` | `flamboyan_pu1drf_ctr_test` | 6442 | – | – |
+| be-basis | `<branch>-be-basis` | `flamboyan_pu1drf_basis` | `flamboyan_pu1drf_basis_test` | 6444 | – | – |
+| be-draft | `<branch>-be-draft` | `flamboyan_pu1drf_draft` | `flamboyan_pu1drf_draft_test` | 6446 | – | – |
+| be-read | `<branch>-be-read` | `flamboyan_pu1drf_read` | `flamboyan_pu1drf_read_test` | 6448 | – | – |
+| be-submit | `<branch>-be-submit` | `flamboyan_pu1drf_submit` | `flamboyan_pu1drf_submit_test` | 6450 | – | – |
+| be-totals | `<branch>-be-totals` | `flamboyan_pu1drf_totals` | `flamboyan_pu1drf_totals_test` | 6452 | – | – |
+| fe-basis, fe-list, fe-object, fe-legacy | their `<branch>-<track>` worktrees | – (web logic and UI suites only) | – | – | – | – |
 - Milestone: #96
 - Phase issues: SA #1140 (closed at the SA hand-off), ARC #1141, BE #1142, FE #1143, QA #1144
 - Issues: contract #1145, be-basis #1146, fe-basis #1147, be-draft #1148, be-read #1149, be-submit #1150, be-totals #1151,
@@ -412,3 +417,5 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | self-review ARC | – | claude:opus (Orca worker, task_ddca235e6e32) | `702ab59768` → plan commit | `feature-plan` checklist and `references/plan-checks.md` | 0 | every task has Owner, Layer, Files, REQUIRED SKILL, Rules, Verification, Depends; groups in hand-off order, each with self-review and hand-off rows; QA group with black box, white box, self-review, sign-off; Coverage matrix maps AC1–AC37, AB1–AB11, BR1–BR21; contract lock first, no `apps/api/src/` path, additive for `apps/api`, typecheck Verification (L247), no permission key; lock callers from a grep (N3; T6 records the real list, L566); gate fixtures (N5, L121); named constraints checked against exact-list tests (`po.database.test.ts`, L148); one owner per §6.3 file; shared files with function owners and merge order (N4); list loading modes in T14 (L396); last fe task per track checks `Elements` and the Permission matrix (L230); held-lock tests in T19 and T28 (L381); removed tests rule (N10, L234); no pipe in a task cell |
 | review-PLAN | r1–r3 | codex:gpt-6-luna high (cli) | `39c1eeb20d` → `55a521aef8` | r1 (3 slices) + r2, r3 delta | APPROVED r3 | r1 REVISE: S1-F1 rejected with evidence, S2-F1 (bulk key claimed before any draft effect, design change) and S3-F1 (approve-only tab) fixed `0ec1fd112f`; r2 REVISE: R2-F1 diagram fixed `55a521aef8`; records `d43aa15aa1`, `ad5e418145`, `38d29f1c27` |
 | approval | T5 | claude:opus (orchestrator) | `0feec2f6a4` → this commit | start bundle (user 2026-12-28); `bun scripts/base-branch.ts --fetch --require`; `bun run check:workflow` | 0 | Design and plan approved, mode 1, ASSUMPTION-1..5 accepted; Base commit `6649d73614` |
+| readiness | – | claude:sonnet (Orca probe, dispatch ctx_ff107b97238e) | `6649d73614` → `697e2c0e2a` (throwaway branch, removed) | file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits | 0 | O3 smoke pass 2026-12-28 (shared with PU4, PU5); slots created: 14 databases, Redis 6440–6452; contract worktree from `6387c8e66f` |
+| launch | T6 phase A | claude:sonnet (Orca dispatch ctx_66d4bfa7b9d5) | `6387c8e66f` → – | schema.prisma only (contract worktree) | – | contract lock phase A (O4) |
