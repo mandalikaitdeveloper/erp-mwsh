@@ -14,9 +14,17 @@ Findings:
 Remediation:
 1. Type the mutation error as `ApiClientError | ApiOutcomeUnknownError` and have the bulk dialog (T36) show the "Kirim Ulang"
    uncertain state with the same payload, or drop `throwOnUnknownOutcome` from `bulkSubmit`. Prefer the first: it keeps the
-   lost-answer signal that DS-M07 needs. This is an owner decision for the orchestrator; no code changed in this launch.
+   lost-answer signal that DS-M07 needs.
+   Disposition: accepted and fixed in e26e0b9aaa. `useActionPoBulkSubmit` (`use.po-bulk-submit.ts`) runs the command on `useCommandOutcome`
+   with its own attempt slot, as `useFormPurchaseOrderPayment` does. A lost answer gives `status: "uncertain"` and `canResend`;
+   `resend()` sends the same key and payload; `response` holds the confirmed result. The older plain mutation hook
+   `useActionBulkSubmitPurchaseOrders` stays with its tests, now typed `ApiClientError | ApiOutcomeUnknownError`, and is marked
+   `@deprecated`; the bulk dialog (fe-list T36) uses the new hook and removes the old one with its tests.
 2. Pass `isCurrent` from the dialog (read the auth scope at each send, as `useActionPoDeleteDraft` does) when T36 wires the hook.
-Re-review: not run yet. The fix launch updates this line with the `check:security` output after the accepted fixes are committed.
+   Disposition: accepted and fixed in e26e0b9aaa. The primitive builds the guard from `authScopeFromStore` and the hook passes it to
+   `poService.bulkSubmit(body, isCurrent)`. The test switches the account during the request: the guard turns false, the service
+   rejects with the identity error, and `response` stays null.
+Re-review: `use.po-bulk-submit.test.tsx` 13 tests (5 new: UUID key and guard to the service, lost answer then Kirim Ulang with the same key and payload, confirmed refusal, account switch drops the result, list invalidation), `use.po-recommendation-reads.test.tsx` has the new writer, web gate 632 files and 7857 tests green, `test:ui src/test/purchase/po` 90 files and 1198 tests green, verify-greps no hit. The scan output: `bun run check:security -- --base 6649d736145b19920df8cbcd41902ccf1aeacd61 --head HEAD` prints `security-quality: PASS (56 changed files, 1 security scope(s))`.
 Section result: Authorization — no new screen, route, sidebar entry, or write control in this track. The new reads
 (`history`, `purchaseTotals`) and the write (`bulkSubmit`) are services and hooks only. Their permission gates are `requireAnyPerm`
 on the API routes (api.md) and `<Can>` or route guards in the consumers (fe-list T36, fe-object, fe-legacy T57): verify after merge.
@@ -39,4 +47,4 @@ no SQL, no redirects). Data exposure: no new field is stored in the browser.
 Section result: Transitional type — `createDraft` and `replaceDraft` still accept the old `RequestPurchaseOrderDTO` next to the draft
 schemas, because `po-editor.tsx` (fe-object T41) builds that type. The server schema is strict and refuses extra keys, so a wrong key
 fails with 400 and never widens authority. T41 removes the old member.
-Status: OPEN (2 low findings; PASS after the fix launch records the accepted dispositions and the scan output)
+Status: PASS
