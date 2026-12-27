@@ -274,7 +274,7 @@ Sources: README BR28–BR32, AC41–AC49, AB10–AB12, Clarifications Session 20
 |---|---|---|
 | Floorplans | Unchanged: detail = object page; upload and approve stay dialogs | DS-F, `frontend-design` |
 | Preview rows | A table of every valid row inside the upload dialog, with a client-side search box; the dialog body scrolls, the footer stays | DS-M, user Q-R4 |
-| Extreme list | Inside the approve dialog; loads every extreme item, 100 per page, largest absolute difference first, with "Muat lagi" until all are loaded | user Q-D1 |
+| Extreme list | Inside the approve dialog; loads every extreme item, 100 per page, largest absolute difference first, with "Muat lagi" until all are loaded; the list query keeps every loaded page (no page cap) | user Q-D1 |
 | Confirmation | One required checkbox; enabled after every extreme item is loaded; "Approve" is disabled until it is ticked | user Q-R3, Q-D1; DS-M |
 | Item table | Badge "Ekstrem" and filter "Hanya selisih ekstrem", shown with the toleransi filter (after the first finish); summary card "Selisih ekstrem" | user Q-D2; BR10 |
 | Messages | 422 `STOCK_OPNAME_EXTREME_UNCONFIRMED` on approve → error toast and reload of the summary and the list | DS-O |

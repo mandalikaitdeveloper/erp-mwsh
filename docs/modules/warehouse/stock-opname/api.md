@@ -332,9 +332,9 @@ with `difference_pct` rounded as BR14. One TypeScript helper next to `itemResult
 |---|---|---|
 | GET | `/:slug` | `summary.extreme_count`: integer, null while the result is hidden |
 | GET | `/:slug/items` | Row adds `is_extreme` (null while hidden). Query adds `extreme_only` (boolean, default false; ignored while hidden, like `outside_only`) and the sort key `abs_difference` (only after the first finish, like `difference_pct`; ties by `sku`/`code`) |
-| POST | `/:slug/counts/preview` | Each valid row adds `name`. When the result is visible (not `isResultHidden`): `system_qty`, `difference`, `is_extreme`; while hidden these three are absent |
+| POST | `/:slug/counts/preview` | Each valid row adds `line` (the CSV line number) and `name`. When the result is visible (not `isResultHidden`): `system_qty`, `difference`, `is_extreme`; while hidden these three are absent |
 | POST | `/:slug/post` | 409 `STOCK_OPNAME_STATUS_CONFLICT` when one item is extreme (BR30, AB12) |
-| POST | `/:slug/approve` | Body adds `extreme_confirmed_count` (integer ≥ 0, optional, default 0). The server counts the extreme items inside the transaction after the opname lock; a different number answers 422 `STOCK_OPNAME_EXTREME_UNCONFIRMED` and posts nothing (BR32, AB11). The S11 request hash covers the new field |
+| POST | `/:slug/approve` | Body adds `extreme_confirmed_count` (integer ≥ 0, optional, default 0). The server counts the extreme items inside the transaction after the opname lock; a different number answers 422 `STOCK_OPNAME_EXTREME_UNCONFIRMED` and posts nothing (BR32, AB11). The S11 request hash (`requestHashOf`, today slug + action + actor) adds the new field, so a replay with another count answers 409 `IDEMPOTENCY_CONFLICT` |
 
 The finish, count save, and corrections responses keep their shape; their status rule changes (flow.md).
 
@@ -354,4 +354,4 @@ the count template never returns a system quantity; the count preview returns it
 
 | Date | Change | Breaking | Plan |
 |---|---|---|---|
-| 2026-12-28 | Summary `extreme_count`; item row `is_extreme`; item query `extreme_only`, sort `abs_difference`; preview valid row `name`, `system_qty`, `difference`, `is_extreme`; approve body `extreme_confirmed_count` | no (additive; an old client that sends no count gets 422 only for an opname with extreme items) | [plan](../../../plans/2026-12-28-so-upload-review.md) |
+| 2026-12-28 | Summary `extreme_count`; item row `is_extreme`; item query `extreme_only`, sort `abs_difference`; preview valid row `line`, `name`, `system_qty`, `difference`, `is_extreme`; approve body `extreme_confirmed_count` | no (additive; an old client that sends no count gets 422 only for an opname with extreme items) | [plan](../../../plans/2026-12-28-so-upload-review.md) |
