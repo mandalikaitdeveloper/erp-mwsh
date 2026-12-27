@@ -11,7 +11,7 @@ Modules: `-`
 
 ## Design
 
-1. Restore `.github/workflows/sop-gate.yml` and `docs/testing/ci.md` to their content at 6649d73614 (the first parent of merge dd81b1b4e2). No commit after dd81b1b4e2 touches them.
+1. Restore `.github/workflows/sop-gate.yml` and `docs/testing/ci.md` to their content at 6649d73614 (the first parent of merge dd81b1b4e2). `git log 6649d73614..dd81b1b4e2` shows only the PR #1157 commits c265ca1005 and 81a4c388d6 on these files; no later commit touches them. Keep the L385 fix of 81a4c388d6.
 2. Measured cost of the two modes (GitHub Actions): shards about 106–108 billed minutes per full run, wall about 18–22 minutes (run 51910130893). Single jobs about 93 billed minutes, wall 45–51 minutes (runs 52158661539, 52164441896). `frontend-ui` as one job was slower and billed more (28 vs 23 minutes).
 3. Add one Rules line to `docs/testing/ci.md`: keep the shards; PR #1157 removed them for about 13% fewer billed minutes, and the user restored them on 2026-12-28 for a faster CI. This stops a third reversal without new evidence.
 
@@ -44,6 +44,8 @@ its hand-off.
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | build | T1 | claude:sonnet-5-5 | b5c2fb7064 → ed7a6a169c | `check:workflow`; `test:scripts`; `git diff 6649d73614 -- sop-gate.yml`; `git grep` matrices; `check:bun` | 0 | workflow-check 0 error; test:scripts 370 pass, 0 fail; diff empty; 3 matrices (package, shard 1-4, shard 1-2); Bun 1.4.5 ok |
+| review r1 | T2 | codex:gpt-6-luna high | 2c5115f8e0 | `codex exec -s read-only` | 0 | REVISE, F1–F4 low → `docs/reviews/2026-12-28-ci-shards-restore-design-r1.md` |
+| fix | T2 | claude:opus-5-5 | 2c5115f8e0 → af391b9e7f | L386 → L385 in workflow and `ci.md`; `check:workflow`; `test:scripts` | 0 | 0 error; 370 pass, 0 fail; F3 git evidence in Design 1; F4 Lessons filled |
 
 ## Record
 
@@ -51,4 +53,4 @@ Fast: the verify output goes here. The real CI duration shows on the first ready
 
 QA report: n/a — CI configuration only, no product behavior
 
-Lessons: <L0NN | none — reason>
+Lessons: none — the review findings were an inherited wrong lesson id (fixed again, as in PR #1157) and plan wording; the reversal is a user priority change, recorded in `docs/testing/ci.md` → Rules
