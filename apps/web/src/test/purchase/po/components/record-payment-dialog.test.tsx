@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createStore, Provider } from "jotai";
 import { ApiClientError } from "@/lib/api";
@@ -388,5 +388,102 @@ describe("RecordPaymentDialog Tanggal Bayar lower bound (A12, AC1b)", () => {
         renderDialog();
         expect(await screen.findByText("Tanggal bayar tidak boleh sebelum tanggal PO")).toBeDefined();
         expect(acknowledge).toHaveBeenCalledWith("k9");
+    });
+});
+
+describe("RecordPaymentDialog invoice fields of the document step (BR10, BR11, T36)", () => {
+    // jsdom has no pointer capture or scrollIntoView; the Radix Select reads them.
+    beforeAll(() => {
+        Element.prototype.hasPointerCapture = () => false;
+        Element.prototype.releasePointerCapture = () => undefined;
+        Element.prototype.scrollIntoView = () => undefined;
+    });
+    const saved = () => buildLedgerPurchaseOrder({
+        terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000, paid_amount: 1400 }, { amount: 1000, paid_amount: 600 }],
+        payments: [{ amount: 600, paid_on: "2027-03-01" }, { amount: 2000, paid_on: "2027-03-05" }],
+    });
+    const chooseFile = () => {
+        const input = document.body.querySelector('input[type="file"]') as HTMLInputElement;
+        fireEvent.change(input, { target: { files: [new File(["x"], "inv.pdf", { type: "application/pdf" })] } });
+    };
+    const chooseType = async (label: string) => {
+        fireEvent.keyDown(screen.getByRole("combobox", { name: "Jenis dokumen" }), { key: "Enter" });
+        fireEvent.click(await screen.findByRole("option", { name: label }));
+        // The closing Select gives the focus back to its trigger; a popover opened before that would close on the focus change.
+        await waitFor(() => expect(screen.queryByRole("option")).toBeNull());
+    };
+    const pickInvoiceDate = async (name: string) => {
+        fireEvent.click(screen.getByRole("button", { name: "Tanggal Invoice" }));
+        fireEvent.click(await screen.findByRole("button", { name }));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Tanggal Invoice" }).textContent).not.toContain("Pilih tanggal"));
+    };
+    const pay = () => {
+        type("2.000");
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+    };
+
+    test("shows the invoice number and date only for Invoice Supplier", async () => {
+        grants.add(DOC);
+        renderDialog();
+        expect(screen.queryByLabelText("Nomor Invoice")).toBeNull();
+        await chooseType("Invoice Supplier");
+        expect(screen.getByLabelText("Nomor Invoice")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Tanggal Invoice" })).toBeDefined();
+        await chooseType("Lainnya");
+        expect(screen.queryByLabelText("Nomor Invoice")).toBeNull();
+    });
+
+    test("BR10: a payment without a document saves and uploads nothing", async () => {
+        grants.add(DOC);
+        submit.mockResolvedValue({ sent: true, response: { ...saved(), recorded_payment: { slug: "pay-2", first_term_slug: "pot-2" } } });
+        const onOpenChange = renderDialog();
+        await chooseType("Invoice Supplier");
+        pay();
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(submit).toHaveBeenCalledTimes(1);
+        expect(uploadMutate).not.toHaveBeenCalled();
+    });
+
+    test("BR11: an invoice file without number and date stops before the payment is sent", async () => {
+        grants.add(DOC);
+        renderDialog();
+        await chooseType("Invoice Supplier");
+        chooseFile();
+        pay();
+        expect(await screen.findByText("Nomor invoice wajib diisi")).toBeDefined();
+        expect(screen.getByText("Tanggal invoice wajib diisi")).toBeDefined();
+        expect(submit).not.toHaveBeenCalled();
+    });
+
+    test("the upload carries the invoice fields and the one idempotency_key of the dialog", async () => {
+        grants.add(DOC);
+        submit.mockResolvedValue({ sent: true, response: { ...saved(), recorded_payment: { slug: "pay-2", first_term_slug: "pot-2" } } });
+        uploadMutate.mockImplementation((_input: unknown, options: { onError: (error: Error) => void }) => options.onError(new Error("Gagal")));
+        renderDialog();
+        await chooseType("Invoice Supplier");
+        fireEvent.change(screen.getByLabelText("Nomor Invoice"), { target: { value: "INV-2027-001" } });
+        await pickInvoiceDate("Rabu, 3 Maret 2027");
+        chooseFile();
+        pay();
+        await screen.findByRole("button", { name: "Coba unggah lagi" });
+        fireEvent.click(screen.getByRole("button", { name: "Coba unggah lagi" }));
+        await waitFor(() => expect(uploadMutate).toHaveBeenCalledTimes(2));
+        const first = uploadMutate.mock.calls[0]?.[0] as { idempotency_key?: string };
+        expect(first).toMatchObject({ document_type: "SUPPLIER_INVOICE", invoice_number: "INV-2027-001", invoice_date: "2027-03-03" });
+        expect(uploadMutate.mock.calls[1]?.[0]).toEqual(first);
+    });
+
+    test("a Bukti Pembayaran upload carries no invoice fields", async () => {
+        grants.add(DOC);
+        submit.mockResolvedValue({ sent: true, response: { ...saved(), recorded_payment: { slug: "pay-2", first_term_slug: "pot-2" } } });
+        uploadMutate.mockImplementation((_input: unknown, options: { onSuccess: () => void }) => options.onSuccess());
+        renderDialog();
+        chooseFile();
+        pay();
+        await waitFor(() => expect(uploadMutate).toHaveBeenCalledTimes(1));
+        const input = uploadMutate.mock.calls[0]?.[0] as Record<string, unknown>;
+        expect(input.document_type).toBe("PAYMENT_PROOF");
+        expect("invoice_number" in input).toBe(false);
+        expect("invoice_date" in input).toBe(false);
     });
 });
