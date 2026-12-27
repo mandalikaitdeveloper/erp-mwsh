@@ -236,7 +236,8 @@ export async function postStartedItemOpname(row: { id: string; slug: string }, o
     const finished = await countService.finish(row.slug, actorOf(options.pj), ALL_SCOPE);
     // A count with no difference beyond the tolerance is COUNTED: the PJ posts it. Otherwise the approver approves it.
     if (finished.status === "COUNTED") await decisionService.post(row.slug, { idempotency_key: crypto.randomUUID() }, actorOf(options.pj), ALL_SCOPE);
-    else await decisionService.approve(row.slug, { idempotency_key: crypto.randomUUID() }, actorOf(options.approver), ALL_SCOPE);
+    // BR32: an approve confirms the server's own extreme count (the finish summary).
+    else await decisionService.approve(row.slug, { idempotency_key: crypto.randomUUID(), extreme_confirmed_count: finished.summary.extreme_count ?? 0 }, actorOf(options.approver), ALL_SCOPE);
     return row;
 }
 

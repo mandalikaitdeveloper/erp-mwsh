@@ -290,3 +290,17 @@ The item trash and item cleanup guards are in the item docs.
 1. The cross-type snapshot lists active items only. A trashed item is not listed (README AC15, item E).
 2. A Warehouse type change answers 409 `WAREHOUSE_STOCK_OPNAME_ACTIVE` while ANY opname is active at the Warehouse, in either domain. This matches the role branch (`warehouse.service.ts:107-115`) and the Warehouse-wide freeze.
 3. The plan names the ledger entry point that writes `stock_opname_id` on a movement.
+
+## Revision 2026-12-28: extreme differences in the status rule (implemented)
+
+Sources: README BR29, BR30, BR32. Status: implemented ([plan](../../../plans/2026-12-28-so-upload-review.md)). Both domains.
+
+| Point | Today | After |
+|---|---|---|
+| "Selesai hitung" (`count.service.ts:351`) | WAITING_APPROVAL when `outside_count > 0`, else COUNTED | WAITING_APPROVAL when `outside_count > 0` OR `extreme_count > 0`, else COUNTED |
+| Count change in COUNTED or WAITING_APPROVAL (`count.service.ts:197`) | same rule as finish | same new rule |
+| Post (PJ, COUNTED) | posts | after the opname lock, counts the extreme items; > 0 → 409 `STOCK_OPNAME_STATUS_CONFLICT`, nothing posts (a status set before this release, or a race) |
+| Approve (WAITING_APPROVAL) | posts | after the opname lock and the S11 replay check, counts the extreme items; differs from `extreme_confirmed_count` → 422 `STOCK_OPNAME_EXTREME_UNCONFIRMED`, nothing posts |
+
+Lock: the count runs inside the existing transaction after `lockOpname`. A count save or correction takes the same
+opname row lock, so no count changes between the check and the posting (D12). No new lock, table, queue, or migration.

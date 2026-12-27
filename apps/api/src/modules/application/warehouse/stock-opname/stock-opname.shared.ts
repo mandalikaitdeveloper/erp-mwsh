@@ -123,11 +123,27 @@ export function itemResult(systemQty: Prisma.Decimal.Value, countedQty: Prisma.D
     return { difference: difference.toNumber(), difference_pct: pct.toNumber(), within_tolerance: within };
 }
 
+const EXTREME_PCT = 100;
+
+/**
+ * BR29: a counted item is extreme when its system quantity is 0 and the count is above 0, or when the absolute difference
+ * percent is 100 or more. The percent is the rounded value of `itemResult` (N2). An uncounted line is never extreme.
+ */
+export function isExtremeDifference(systemQty: Prisma.Decimal.Value, countedQty: Prisma.Decimal.Value | null): boolean {
+    if (countedQty === null) return false;
+    const system = new Prisma.Decimal(systemQty);
+    const counted = new Prisma.Decimal(countedQty);
+    if (system.isZero()) return counted.greaterThan(0);
+    const { difference_pct } = itemResult(system, counted, 0);
+    return difference_pct !== null && Math.abs(difference_pct) >= EXTREME_PCT;
+}
+
 /**
  * `itemResult` in SQL, so `outside_only` and the percent sort run before LIMIT and OFFSET (S22). The join `result` has `pct` and `outside`.
  * `pct` is null for an uncounted line and for system 0 with a count above 0; `outside` is false for an uncounted line. The rules and the
  * rounding match `itemResult`: a zero difference is 0 and within, tolerance 0 lets only a zero difference pass, and a percent rounds half
  * away from zero (decimal ROUND_HALF_UP and PostgreSQL `ROUND` agree). The columns are fixed fragments of the caller (D05).
+ * `extreme` is `isExtremeDifference` (BR29): counted, and system 0 with a count above 0 or |`pct`| at 100 or more. It is false for an uncounted line.
  */
 export function itemResultJoinSql(system: Prisma.Sql, counted: Prisma.Sql, tolerancePct: Prisma.Decimal.Value): Prisma.Sql {
     const tolerance = Prisma.sql`${new Prisma.Decimal(tolerancePct).toFixed()}::numeric`;
@@ -135,7 +151,9 @@ export function itemResultJoinSql(system: Prisma.Sql, counted: Prisma.Sql, toler
         CROSS JOIN LATERAL (
             SELECT d.pct,
                    (${counted} IS NOT NULL
-                    AND NOT (${counted} = ${system} OR (${system} <> 0 AND ${tolerance} > 0 AND ABS(d.pct) <= ${tolerance}))) AS outside
+                    AND NOT (${counted} = ${system} OR (${system} <> 0 AND ${tolerance} > 0 AND ABS(d.pct) <= ${tolerance}))) AS outside,
+                   (${counted} IS NOT NULL
+                    AND ((${system} = 0 AND ${counted} > 0) OR (${system} <> 0 AND ABS(d.pct) >= ${EXTREME_PCT}::numeric))) AS extreme
             FROM (
                 SELECT CASE
                     WHEN ${counted} IS NULL THEN NULL
@@ -154,14 +172,16 @@ export function summarizeItems(items: CountedItem[], tolerancePct: Prisma.Decima
     let counted = 0;
     let outside = 0;
     let exact = 0;
+    let extreme = 0;
     for (const item of items) {
         if (item.counted_qty === null) continue;
         counted += 1;
         const result = itemResult(item.system_qty, item.counted_qty, tolerancePct);
         if (!result.within_tolerance) outside += 1;
         if (result.difference === 0) exact += 1;
+        if (isExtremeDifference(item.system_qty, item.counted_qty)) extreme += 1;
     }
-    return { item_count: items.length, counted_count: counted, outside_count: outside, accuracy_pct: accuracyPct(exact, items.length) };
+    return { item_count: items.length, counted_count: counted, outside_count: outside, extreme_count: extreme, accuracy_pct: accuracyPct(exact, items.length) };
 }
 
 /** BR16: items without a difference over all items, two decimals. No item at all is 100. */
@@ -249,7 +269,7 @@ export async function loadDetail(client: OpnameClient, id: string): Promise<Resp
     const hidden = isSummaryHidden(row);
     return {
         ...toHeader(row),
-        summary: { ...summary, outside_count: hidden ? null : summary.outside_count, accuracy_pct: hidden ? null : summary.accuracy_pct },
+        summary: { ...summary, outside_count: hidden ? null : summary.outside_count, extreme_count: hidden ? null : summary.extreme_count, accuracy_pct: hidden ? null : summary.accuracy_pct },
         decisions: decisions.map((decision) => ({
             type: decision.type, note: decision.note, round: decision.round,
             decided_by: { id: decision.decided_by.id, name: accountName(decision.decided_by) },
@@ -284,6 +304,7 @@ export function toItemLineResponse(row: ItemLineRow, tolerancePct: Prisma.Decima
         difference_pct: result?.difference_pct ?? null,
         within_tolerance: result?.within_tolerance ?? null,
         initial_counted_qty: hidden || row.initial_counted_qty === null ? null : row.initial_counted_qty.toNumber(),
+        is_extreme: hidden ? null : isExtremeDifference(row.system_qty, row.counted_qty),
     };
 }
 

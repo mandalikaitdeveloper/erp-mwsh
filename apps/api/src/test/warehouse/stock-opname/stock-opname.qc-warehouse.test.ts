@@ -99,7 +99,7 @@ describe("AC63: the opname at Q counts GOOD only and lists the items with a bala
         expect(detail).toMatchObject({ status: "COUNTING", stock_period: null, summary: { item_count: 2 } });
         const row = await prisma.stockOpname.findUniqueOrThrow({ where: { slug: opname.slug } });
         expect(await lines(row.id)).toEqual({ [SHR]: 1400, [KTP]: 100 });
-        const page = await planService.listItems(opname.slug, { page: 1, take: 100, sortOrder: "asc", uncounted_only: false, outside_only: false, sortBy: "group" }, all);
+        const page = await planService.listItems(opname.slug, { page: 1, take: 100, sortOrder: "asc", uncounted_only: false, outside_only: false, extreme_only: false, sortBy: "group" }, all);
         for (const item of page.items) expect(ResponseStockOpnameItemSchema.safeParse(item).success).toBe(true);
     });
 

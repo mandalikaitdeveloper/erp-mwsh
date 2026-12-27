@@ -262,3 +262,81 @@ lets the administrator untick one key of a level (AC33).
 - A frozen Warehouse on another screen (adjust, reject, QC handover) shows the 409 message of
   the server in the error channel of that screen. The adjust and reject dialogs show it in their
   error Alert (DS-M01): "<nama Gudang> sedang stock opname <nomor>. …" (BR9).
+
+## Revision 2026-12-28: count upload review and extreme differences (implemented)
+
+Sources: README BR28–BR32, AC41–AC49, AB10–AB12, Clarifications Session 2026-12-28. Status: implemented
+([plan](../../../plans/2026-12-28-so-upload-review.md)). Both domains (ITEM and LEGACY) follow it.
+
+### Screen design decisions
+
+| Decision | Choice | Rule |
+|---|---|---|
+| Floorplans | Unchanged: detail = object page; upload and approve stay dialogs | DS-F, `frontend-design` |
+| Preview rows | A table of every valid row inside the upload dialog, with a client-side search box; the dialog body scrolls, the footer stays | DS-M, user Q-R4 |
+| Extreme list | Inside the approve dialog; loads every extreme item, 100 per page, largest absolute difference first, with "Muat lagi" until all are loaded; the list query keeps every loaded page (no page cap) | user Q-D1 |
+| Confirmation | One required checkbox; enabled after every extreme item is loaded; "Approve" is disabled until it is ticked | user Q-R3, Q-D1; DS-M |
+| Item table | Badge "Ekstrem" and filter "Hanya selisih ekstrem", shown with the toleransi filter (after the first finish); summary card "Selisih ekstrem" | user Q-D2; BR10 |
+| Messages | 422 `STOCK_OPNAME_EXTREME_UNCONFIRMED` on approve → error toast and reload of the summary and the list | DS-O |
+
+### Screen flow (changed part)
+
+```mermaid
+flowchart LR
+  detail["Detail SO"] -->|"Upload CSV"| upload{{"Upload CSV dialog: preview table"}}
+  upload -->|"Terapkan"| detail
+  detail -->|"Approve (approver)"| approve{{"Approve dialog: extreme list + checkbox"}}
+  approve -->|"Approve"| detail
+  detail -->|"Hanya selisih ekstrem"| detail
+```
+
+### Upload CSV dialog (changed)
+
+```wireframe
+Upload hitungan CSV @primary
+Petunjuk SKU Excel @warning
+Pilih file
+Preview: 448 baris valid | 3 baris ditolak @muted
+Cari SKU atau nama
+Table baris valid: Baris | SKU | Nama | Dihitung | (ronde 2+: Sistem | Selisih | Ekstrem) @table
+Table baris ditolak: Baris | SKU | Alasan @table
+Batal @muted | Terapkan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Valid rows table | `valid[].line`, `sku` (ITEM) or `code` (LEGACY), `name`, `counted_qty`; when the result is visible: `system_qty`, `difference`, `is_extreme` (badge "Ekstrem") | from `POST .../:slug/counts/preview` | `warehouse:opname:write`, PJ | AC41, AC46 |
+| Cari SKU atau nama | filters the valid rows table on the client; "Terapkan" still sends every valid row | – | – | AC42 |
+| Rejected rows table | unchanged | – | – | AC16 |
+
+Rule: in COUNTING round 1 the table has no system, difference, or extreme column (BR10, AB10).
+
+### Detail (changed)
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Ringkasan | adds `extreme_count` ("Selisih ekstrem"), null and absent while the result is hidden | `GET .../:slug` | `warehouse:opname:read` | AC47 |
+| Item table | adds `is_extreme` (badge "Ekstrem"), null while the result is hidden | `GET .../:slug/items` | `warehouse:opname:read` | AC43 |
+| Hanya selisih ekstrem | shown with "Hanya di luar toleransi" (after the first finish) | `extreme_only=true` → same endpoint | `warehouse:opname:read` | AC43 |
+
+### Approve dialog (changed)
+
+```wireframe
+Approve dan posting SO-202612-00001? @primary
+Selisih 206 item masuk ke stok GOOD sekarang. 206 item di luar toleransi.
+Alert: 12 item selisih ekstrem. Periksa setiap item sebelum approve. @warning
+Table: SKU | Nama | Sistem | Dihitung | Selisih @table
+Muat lagi (12 dari 40 termuat) @muted
+Checkbox: Saya sudah memeriksa 12 item selisih ekstrem
+Batal @muted | Approve @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Extreme list | `sku`/`code`, `name`, `system_qty`, `counted_qty`, `difference` | `GET .../:slug/items?extreme_only=true&sortBy=abs_difference&sortOrder=desc&take=100&page=n` | `warehouse:opname:read` | AC49 |
+| Checkbox | "Saya sudah memeriksa <extreme_count> item selisih ekstrem"; disabled until every page is loaded | – | – | AC49 |
+| Approve | sends `idempotency_key` and `extreme_confirmed_count` = `summary.extreme_count`; 422 → error toast, reload | `POST .../:slug/approve` | `warehouse:opname:approve` | AC47, AC48 |
+
+With `extreme_count` 0 the dialog is unchanged: no alert, no list, no checkbox; it sends `extreme_confirmed_count` 0.
+
+Permission matrix: unchanged (the existing keys and actors of the actions above).
