@@ -110,10 +110,10 @@ Notes:
 - Team mode: team
 - Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=mikaeladityan.99; FE=mikaeladityan.99; QA=mikaeladityan.99`
 - QA report: `docs/qa/2026-12-28-so-upload-review.md`
-- Contract SHA: `PENDING`
-- Fork SHA: `PENDING`
+- Contract SHA: `b116dbe965`
+- Fork SHA: `b116dbe965`
 - Base commit: `dd81b1b4e2` (origin/staging)
-- Environment per track: `PENDING`
+- Environment per track: be = dev DB `flamboyan_sour_be`, test DB `flamboyan_sour_be_test`, dev `REDIS_DB` 14, test `REDIS_DB` 12 (6379), parallel test Redis 6380 (be only); fe = no database (Vitest only); contract = none
 
 ## GitHub
 
@@ -131,3 +131,4 @@ Notes:
 | review-DESIGN+PLAN | r1 | codex:gpt-6-luna medium | 9305f049de | 3 cli slices | REVISE, 1 high 3 medium | docs/reviews/2026-12-28-so-upload-review-plan-r1.md; fixed in c00dba11a0 |
 | review-DESIGN+PLAN | r2 | codex:gpt-6-luna medium | 245812c5e0 | 3 cli slices, delta | s2, s3 APPROVED; s1 F1 rejected (pre-build, specified in T10) | docs/reviews/2026-12-28-so-upload-review-plan-r2.md |
 | approval | – | user | a1e56d2bfd | start bundle | approved | design delta + plan approved, mode 1, contract executor claude:sonnet; GitHub milestone #97, issues #1158–#1166 |
+| T4 | T4 | claude:sonnet (orca ctx_78bb0e219f5b) | ecdc0ce425 → b116dbe965 | shared test; shared gate; check:parity; turbo typecheck (8 GB) | 0 / 0 / 0 / 2 | contract lock; 5 expected web caller errors (`extreme_only` required in output type): use.stock-opname.ts:501, stock-opname.service.test.ts:165,171, use.stock-opname.test.tsx:165,185 → first fe task. Orchestrator reran shared test: 76 pass |
