@@ -1,11 +1,17 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
 import { Banknote } from "lucide-react";
 import type { PurchasePaymentTermStatusDTO } from "@erp/shared/purchase/payment/payment-term-status";
 import type { ResponsePurchasePaymentTermDTO } from "@erp/shared/purchase/payment/payment.schema";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TermDocumentPanel } from "@/features/purchase/po/components/term-documents/term-document-panel";
+import { usePurchaseOrderDetail } from "@/features/purchase/po/use.po";
+import { errorAtom } from "@/shared/store";
 import { PAYMENT_TAB_LABELS } from "../payment.labels";
+import { invalidatePurchasePayment } from "../payment.queries";
 import {
     PAYMENT_TABS,
     paymentForecastFilters,
@@ -57,8 +63,19 @@ export function PaymentPage() {
     const filters = useMemo(() => paymentListFilters(search), [search]);
     const forecastQuery = useMemo(() => paymentForecastFilters(search), [search]);
     const invoicesQuery = useMemo(() => ({ ...filters, invoice: search.invoice ?? ("all" as const) }), [filters, search.invoice]);
-    // The side panel `Tambah Dokumen` mounts in T43 and reads this row; until then the row is only held.
-    const [, setInvoiceTarget] = useState<ResponsePurchasePaymentTermDTO | null>(null);
+    // `Unggah Invoice` holds the row; the PO detail gives the term that the side panel `Tambah Dokumen` needs (N5).
+    const [invoiceTarget, setInvoiceTarget] = useState<ResponsePurchasePaymentTermDTO | null>(null);
+    const queryClient = useQueryClient();
+    const setError = useSetAtom(errorAtom);
+    const invoiceDetail = usePurchaseOrderDetail(invoiceTarget?.po.slug ?? null);
+    const invoiceDetailFailed = invoiceTarget !== null && invoiceDetail.isError;
+    useEffect(() => {
+        if (!invoiceDetailFailed) return;
+        setError({ message: "PO gagal dimuat. Coba lagi." });
+        setInvoiceTarget(null);
+    }, [invoiceDetailFailed, setError]);
+    const invoiceTermIndex = invoiceTarget === null ? -1 : (invoiceDetail.data?.payment_terms?.findIndex((term) => term.slug === invoiceTarget.term_slug) ?? -1);
+    const invoiceTerm = invoiceTermIndex < 0 ? undefined : invoiceDetail.data?.payment_terms?.[invoiceTermIndex];
     const filtered = isPaymentFiltered(search);
     const showCards = search.tab !== "forecast";
     const summary = usePaymentSummary(filters, showCards);
@@ -105,6 +122,18 @@ export function PaymentPage() {
             {search.tab === "invoices" && <PaymentInvoicesTab query={invoicesQuery} filtered={filtered} onReset={reset} onUploadInvoice={setInvoiceTarget} />}
             {search.tab === "forecast" && (
                 <PaymentForecastTab query={forecastQuery} onMonthChange={(month) => patch({ month })} onSelectOverdue={() => selectStatus("OVERDUE")} onSelectPeriod={selectPeriod} />
+            )}
+
+            {invoiceTarget !== null && invoiceTerm !== undefined && (
+                <TermDocumentPanel
+                    open
+                    onOpenChange={(open) => { if (!open) setInvoiceTarget(null); }}
+                    poSlug={invoiceTarget.po.slug}
+                    term={invoiceTerm}
+                    index={invoiceTermIndex}
+                    defaultType="SUPPLIER_INVOICE"
+                    onUploaded={() => { void invalidatePurchasePayment(queryClient); }}
+                />
             )}
         </div>
     );
