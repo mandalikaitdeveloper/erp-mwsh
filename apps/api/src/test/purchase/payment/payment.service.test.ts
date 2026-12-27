@@ -1,0 +1,509 @@
+import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { Project, SyntaxKind } from "ts-morph";
+import { derivePaymentTermStatus } from "@erp/shared/purchase/payment/payment-term-status";
+import {
+    QueryPurchasePaymentForecastSchema,
+    QueryPurchasePaymentPaymentSchema,
+    QueryPurchasePaymentSummarySchema,
+    QueryPurchasePaymentSupplierSchema,
+    QueryPurchasePaymentTermSchema,
+    ResponsePurchasePaymentForecastSchema,
+    ResponsePurchasePaymentPaymentListSchema,
+    ResponsePurchasePaymentSummarySchema,
+    ResponsePurchasePaymentSupplierListSchema,
+    ResponsePurchasePaymentTermListSchema,
+    type QueryPurchasePaymentForecastDTO,
+    type QueryPurchasePaymentPaymentDTO,
+    type QueryPurchasePaymentSummaryDTO,
+    type QueryPurchasePaymentSupplierDTO,
+    type QueryPurchasePaymentTermDTO,
+} from "@erp/shared/purchase/payment/payment.schema";
+import prisma from "../../../config/prisma.js";
+import * as businessDay from "../../../lib/business-day.js";
+import {
+    getForecast,
+    getSummary,
+    listPayments,
+    listSuppliers,
+    listTerms,
+} from "../../../modules/application/purchase/payment/payment.service.js";
+import {
+    ALL_READER,
+    PAYMENT_PREFIX,
+    SYSTEM_ACTOR,
+    cleanupPaymentFixtures,
+    jakartaNoon,
+    paymentActor,
+    seedPo,
+    seedPoA,
+    seedTermDocument,
+} from "./payment.fixture.js";
+import { PERMISSIONS } from "@erp/shared/rbac/permissions";
+
+// Purchase Payment reads, service layer (T10; docs/modules/purchase/payment README AC1, AC5–AC10, AC20, AC30–AC34).
+// Every query is scoped by the PO number prefix, so rows of other suites never reach a total.
+const SCOPE = `${PAYMENT_PREFIX.toUpperCase()}-`;
+
+const summaryQuery = (query: QueryPurchasePaymentSummaryDTO = {}) => QueryPurchasePaymentSummarySchema.parse({ search: SCOPE, ...query });
+const termQuery = (query: QueryPurchasePaymentTermDTO = {}) => QueryPurchasePaymentTermSchema.parse({ search: SCOPE, ...query });
+const paymentQuery = (query: QueryPurchasePaymentPaymentDTO = {}) => QueryPurchasePaymentPaymentSchema.parse({ search: SCOPE, ...query });
+const forecastQuery = (query: QueryPurchasePaymentForecastDTO = {}) => QueryPurchasePaymentForecastSchema.parse({ search: SCOPE, ...query });
+const supplierQuery = (query: QueryPurchasePaymentSupplierDTO = {}) => QueryPurchasePaymentSupplierSchema.parse({ search: "Supplier", ...query });
+
+const JAN_15 = jakartaNoon("2027-01-15");
+const JAN_9 = jakartaNoon("2027-01-09");
+const JAN_1 = jakartaNoon("2027-01-01");
+
+/** The AC7 terms: five unpaid IDR terms of January 2027, one PO. */
+const seedAc7Po = (key = "F") => seedPo({
+    key, payable: 825_000_000,
+    terms: [
+        { due: "2027-01-03", amount: 150_000_000 },
+        { due: "2027-01-10", amount: 250_000_000 },
+        { due: "2027-01-18", amount: 125_000_000 },
+        { due: "2027-01-25", amount: 200_000_000 },
+        { due: "2027-01-31", amount: 100_000_000 },
+    ],
+});
+
+/** PO-D of the examples: USD, payable USD 5,000.00, locked rate 16,000, one term due 1 Mar 2027. */
+const seedPoD = (key = "D", dueDate = "2027-03-01") => seedPo({
+    key, category: "IMPORT", currency: "USD", rate: 16_000, payable: 5_000,
+    terms: [{ due: dueDate, amount: 5_000 }],
+});
+
+const clockSpy = spyOn(businessDay, "jakartaDay");
+afterAll(() => clockSpy.mockRestore());
+
+beforeEach(async () => {
+    await cleanupPaymentFixtures();
+    clockSpy.mockClear();
+});
+afterEach(cleanupPaymentFixtures);
+
+describe("payment reads — listed PO (BR1, AC1)", () => {
+    test("AC1: an ORDERED PO without terms is one Not Scheduled row; a DRAFT PO with terms is not listed", async () => {
+        await seedPo({ key: "B", payable: 20_000_000 });
+        await seedPo({ key: "C", status: "DRAFT", payable: 10_000_000, terms: [{ due: "2027-02-01", amount: 10_000_000 }] });
+
+        const result = await listTerms(termQuery(), ALL_READER, JAN_15);
+
+        expect(ResponsePurchasePaymentTermListSchema.safeParse(result).success).toBe(true);
+        expect(result.total).toBe(1);
+        expect(result.items).toHaveLength(1);
+        expect(result.items[0]).toMatchObject({
+            po: { slug: "pu5r-po-B", po_number: "PU5R-B" }, status: "NOT_SCHEDULED", term_slug: null, term_number: null, term_count: 0,
+            due_date: null, days_to_due: null, amount: 20_000_000, paid_amount: 0, remaining_amount: 20_000_000, po_remaining_amount: 20_000_000,
+            flags: { partially_paid: false, missing_invoice: false }, invoices: [],
+        });
+    });
+
+    test("lists PARTIALLY_RECEIVED and RECEIVED PO and skips PENDING_APPROVAL and CANCELLED, with active payments too", async () => {
+        await seedPo({ key: "P1", status: "PARTIALLY_RECEIVED", payable: 1_000 });
+        await seedPo({ key: "P2", status: "RECEIVED", payable: 2_000 });
+        await seedPo({ key: "P3", status: "PENDING_APPROVAL", payable: 4_000 });
+        // The database refuses a payment on a cancelled PO or on a PO without terms, so P4 holds terms only.
+        await seedPo({ key: "P4", status: "CANCELLED", payable: 8_000, terms: [{ due: "2027-01-20", amount: 8_000 }] });
+
+        const result = await listTerms(termQuery(), ALL_READER, JAN_15);
+
+        expect(result.items.map((row) => row.po.po_number).sort()).toEqual(["PU5R-P1", "PU5R-P2"]);
+    });
+
+    test("a listed PO term row carries its position, count, days, remaining, and invoices", async () => {
+        const po = await seedPoA();
+        await seedTermDocument(po, 2, { invoice: { number: "INV-77", date: "2027-01-08" } });
+
+        const result = await listTerms(termQuery(), ALL_READER, JAN_9);
+
+        expect(result.items.map((row) => row.term_number)).toEqual([1, 2, 3]);
+        expect(result.items[1]).toMatchObject({
+            term_slug: "pu5r-po-A-t2", term_count: 3, due_date: "2027-01-15", days_to_due: 6, amount: 40_000_000, paid_amount: 0,
+            remaining_amount: 40_000_000, remaining_amount_idr: 40_000_000, po_remaining_amount: 70_000_000, status: "UPCOMING",
+        });
+        expect(result.items[1]!.invoices).toEqual([{ slug: expect.any(String), invoice_number: "INV-77", invoice_date: "2027-01-08", title: expect.any(String) }]);
+    });
+
+    test("the order is due date ascending with Not Scheduled last, then PO number and term number", async () => {
+        await seedPo({ key: "Z", payable: 10, terms: [{ due: "2027-01-10", amount: 10 }] });
+        await seedPo({ key: "Y", payable: 10, terms: [{ due: "2027-01-10", amount: 5 }, { due: "2027-01-05", amount: 5 }] });
+        await seedPo({ key: "X", payable: 10 });
+
+        const result = await listTerms(termQuery(), ALL_READER, JAN_1);
+
+        expect(result.items.map((row) => `${row.po.po_number}#${row.term_number}`)).toEqual(["PU5R-Y#2", "PU5R-Y#1", "PU5R-Z#1", "PU5R-X#null"]);
+    });
+
+    test("filters the term list by status, due range, and invoice, and a due range drops Not Scheduled rows", async () => {
+        await seedPoA();
+        await seedPo({ key: "B", payable: 20_000_000 });
+
+        const dueToday = await listTerms(termQuery({ status: "DUE_TODAY" }), ALL_READER, JAN_15);
+        const ranged = await listTerms(termQuery({ due_from: "2027-01-10", due_to: "2027-01-20" }), ALL_READER, JAN_15);
+        const notScheduled = await listTerms(termQuery({ status: "NOT_SCHEDULED" }), ALL_READER, JAN_15);
+
+        expect(dueToday.items.map((row) => row.term_number)).toEqual([2]);
+        expect(ranged.items.map((row) => `${row.po.po_number}#${row.term_number}`)).toEqual(["PU5R-A#2"]);
+        expect(notScheduled.items.map((row) => row.po.po_number)).toEqual(["PU5R-B"]);
+    });
+});
+
+describe("payment reads — cards (BR5, BR6, BR22)", () => {
+    test("AC5: PO-A at 15 Jan 2027 gives the six cards", async () => {
+        await seedPoA();
+
+        const result = await getSummary(summaryQuery(), ALL_READER, JAN_15);
+
+        expect(ResponsePurchasePaymentSummarySchema.safeParse(result).success).toBe(true);
+        expect(result).toEqual({
+            total_value: { lines: [{ currency: "IDR", amount: 100_000_000 }], amount_idr: 100_000_000 },
+            total_paid: { lines: [{ currency: "IDR", amount: 30_000_000 }], amount_idr: 30_000_000 },
+            outstanding: { lines: [{ currency: "IDR", amount: 70_000_000 }], amount_idr: 70_000_000 },
+            due_today: { lines: [{ currency: "IDR", amount: 40_000_000 }], amount_idr: 40_000_000, term_count: 1 },
+            upcoming: { lines: [{ currency: "IDR", amount: 0 }], amount_idr: 0, term_count: 0 },
+            overdue: { lines: [{ currency: "IDR", amount: 0 }], amount_idr: 0, term_count: 0 },
+            as_of: "2027-01-15",
+        });
+    });
+
+    test("AC6: IDR and USD stay two lines and Ekuivalen IDR adds the stored IDR values at the locked rate", async () => {
+        await seedPoA();
+        await seedPoD();
+
+        const result = await getSummary(summaryQuery(), ALL_READER, JAN_15);
+
+        expect(result.outstanding).toEqual({
+            lines: [{ currency: "IDR", amount: 70_000_000 }, { currency: "USD", amount: 5_000 }],
+            amount_idr: 150_000_000,
+        });
+        expect(result.total_value.amount_idr).toBe(180_000_000);
+        expect(result.total_paid.amount_idr).toBe(30_000_000);
+    });
+
+    test("AC31: Terbuka leaves out a fully paid PO and totals only the open one", async () => {
+        await seedPoA();
+        await seedPo({
+            key: "E", payable: 50_000_000, terms: [{ due: "2027-01-10", amount: 50_000_000, paid: 50_000_000 }],
+            payments: [{ amount: 50_000_000, paid_on: "2027-01-09" }],
+        });
+
+        const cards = await getSummary(summaryQuery({ set: "open" }), ALL_READER, JAN_15);
+        const terms = await listTerms(termQuery({ set: "open" }), ALL_READER, JAN_15);
+
+        expect(cards.total_value.lines).toEqual([{ currency: "IDR", amount: 100_000_000 }]);
+        expect(cards.total_paid.lines).toEqual([{ currency: "IDR", amount: 30_000_000 }]);
+        expect(cards.outstanding.lines).toEqual([{ currency: "IDR", amount: 70_000_000 }]);
+        expect(terms.items.map((row) => row.po.po_number)).not.toContain("PU5R-E");
+    });
+
+    test("AC32: Semua adds the fully paid PO and lists its terms as Paid", async () => {
+        await seedPoA();
+        await seedPo({
+            key: "E", payable: 50_000_000, terms: [{ due: "2027-01-10", amount: 50_000_000, paid: 50_000_000 }],
+            payments: [{ amount: 50_000_000, paid_on: "2027-01-09" }],
+        });
+
+        const cards = await getSummary(summaryQuery({ set: "all" }), ALL_READER, JAN_15);
+        const terms = await listTerms(termQuery({ set: "all" }), ALL_READER, JAN_15);
+
+        expect(cards.total_value.lines).toEqual([{ currency: "IDR", amount: 150_000_000 }]);
+        expect(cards.total_paid.lines).toEqual([{ currency: "IDR", amount: 80_000_000 }]);
+        expect(cards.outstanding.lines).toEqual([{ currency: "IDR", amount: 70_000_000 }]);
+        expect(terms.items.filter((row) => row.po.po_number === "PU5R-E").map((row) => row.status)).toEqual(["PAID"]);
+    });
+
+    test("AC33: a PO Not Scheduled with no payment is listed under Terbuka and adds to value and outstanding", async () => {
+        await seedPoA();
+        await seedPo({ key: "B", payable: 20_000_000 });
+
+        const cards = await getSummary(summaryQuery(), ALL_READER, JAN_15);
+        const terms = await listTerms(termQuery({ status: "NOT_SCHEDULED" }), ALL_READER, JAN_15);
+
+        expect(cards.total_value.lines).toEqual([{ currency: "IDR", amount: 120_000_000 }]);
+        expect(cards.outstanding.lines).toEqual([{ currency: "IDR", amount: 90_000_000 }]);
+        expect(cards.due_today.term_count).toBe(1);
+        expect(terms.items.map((row) => row.po.po_number)).toEqual(["PU5R-B"]);
+    });
+
+    test("AC34: the currency filter USD keeps only the USD PO in the cards and the term list", async () => {
+        await seedPoA();
+        await seedPoD();
+
+        const cards = await getSummary(summaryQuery({ currency: "USD" }), ALL_READER, JAN_15);
+        const terms = await listTerms(termQuery({ currency: "USD" }), ALL_READER, JAN_15);
+
+        expect(cards.outstanding).toEqual({ lines: [{ currency: "USD", amount: 5_000 }], amount_idr: 80_000_000 });
+        expect(terms.items.map((row) => row.po.po_number)).toEqual(["PU5R-D"]);
+    });
+
+    test("the cards sum every filtered row, not the loaded page (BR23)", async () => {
+        await Promise.all(["K1", "K2", "K3"].map((key) => seedPo({ key, payable: 1_000, terms: [{ due: "2027-01-20", amount: 1_000 }] })));
+
+        const page = await listTerms(termQuery({ take: 1 }), ALL_READER, JAN_15);
+        const cards = await getSummary(summaryQuery(), ALL_READER, JAN_15);
+
+        expect(page.items).toHaveLength(1);
+        expect(page.total).toBe(3);
+        expect(cards.total_value.lines).toEqual([{ currency: "IDR", amount: 3_000 }]);
+        expect(cards.upcoming).toMatchObject({ term_count: 3, amount_idr: 3_000 });
+    });
+
+    test("the filters category and supplier apply to the cards", async () => {
+        await seedPo({ key: "L1", category: "LOCAL", payable: 100 });
+        await seedPo({ key: "F1", category: "FRAGRANCE", payable: 200 });
+        await seedPo({ key: "F2", category: "FRAGRANCE", supplier: "other", supplierName: "Supplier other", payable: 400 });
+
+        const fragrance = await getSummary(summaryQuery({ category: "FRAGRANCE" }), ALL_READER, JAN_15);
+        const bySupplier = await getSummary(summaryQuery({ supplier_slug: "pu5r-sup-other" }), ALL_READER, JAN_15);
+
+        expect(fragrance.total_value.amount_idr).toBe(600);
+        expect(bySupplier.total_value.amount_idr).toBe(400);
+    });
+});
+
+describe("payment reads — status and Missing Invoice (BR3, BR9)", () => {
+    test("the status is the shared derivePaymentTermStatus at the Jakarta day, at the 7 and 8 day edges", async () => {
+        await seedPoA();
+        const today = "2027-01-23";
+
+        const result = await listTerms(termQuery(), ALL_READER, jakartaNoon(today));
+
+        expect(result.items.map((row) => row.status)).toEqual(result.items.map((row) => derivePaymentTermStatus({ due_date: row.due_date, amount: row.amount, paid_amount: row.paid_amount }, today)));
+        expect(result.items.map((row) => row.status)).toEqual(["PAID", "OVERDUE", "UPCOMING"]);
+        const earlier = await listTerms(termQuery(), ALL_READER, jakartaNoon("2027-01-22"));
+        expect(earlier.items.map((row) => row.status)).toEqual(["PAID", "OVERDUE", "SCHEDULED"]);
+    });
+
+    test("the Jakarta day, not the UTC day, picks today", async () => {
+        await seedPoA();
+        // 14 Jan 20:00 UTC is 15 Jan 03:00 in Jakarta: term 2 is due today.
+        const result = await listTerms(termQuery(), ALL_READER, new Date("2027-01-14T20:00:00.000Z"));
+
+        expect(result.items[1]!.status).toBe("DUE_TODAY");
+    });
+
+    test("AC9: term 2 (6 days left, no invoice) has Missing Invoice and term 3 (21 days left) has none", async () => {
+        await seedPoA();
+
+        const all = await listTerms(termQuery(), ALL_READER, JAN_9);
+        const missing = await listTerms(termQuery({ invoice: "missing" }), ALL_READER, JAN_9);
+
+        expect(all.items.map((row) => row.flags.missing_invoice)).toEqual([true, true, false]);
+        expect(missing.items.map((row) => row.term_number)).toEqual([1, 2]);
+    });
+
+    test("AC10: a deleted invoice document makes Missing Invoice return; a document without invoice fields still counts (A4)", async () => {
+        const po = await seedPoA();
+        const documentSlug = await seedTermDocument(po, 2, { invoice: { number: "INV-1", date: "2027-01-08" } });
+        await seedTermDocument(po, 1);
+        const flagsOf = async () => (await listTerms(termQuery(), ALL_READER, JAN_9)).items.map((row) => row.flags.missing_invoice);
+
+        expect(await flagsOf()).toEqual([false, false, false]);
+
+        await prisma.purchaseOrderPaymentTermDocument.update({ where: { slug: documentSlug }, data: { deleted_at: new Date(), deleted_by: "x", delete_reason: "salah" } });
+
+        expect(await flagsOf()).toEqual([false, true, false]);
+        const present = await listTerms(termQuery({ invoice: "present" }), ALL_READER, JAN_9);
+        expect(present.items.map((row) => row.term_number)).toEqual([1]);
+        expect(present.items[0]!.invoices[0]).toMatchObject({ invoice_number: null, invoice_date: null });
+    });
+
+    test("a payment proof document is not an invoice", async () => {
+        const po = await seedPoA();
+        await seedTermDocument(po, 2, { type: "PAYMENT_PROOF" });
+
+        const result = await listTerms(termQuery(), ALL_READER, JAN_9);
+
+        expect(result.items[1]!.flags.missing_invoice).toBe(true);
+        expect(result.items[1]!.invoices).toEqual([]);
+    });
+
+    test("AC20: a derived status change writes no change row and no activity log row (BR16)", async () => {
+        await seedPoA();
+        const count = async () => [await prisma.purchaseOrderChange.count(), await prisma.loggingActivity.count()];
+        const before = await count();
+
+        const day14 = await listTerms(termQuery(), ALL_READER, jakartaNoon("2027-01-14"));
+        const day15 = await listTerms(termQuery(), ALL_READER, JAN_15);
+        await getSummary(summaryQuery(), ALL_READER, JAN_15);
+        await getForecast(forecastQuery(), ALL_READER, JAN_15);
+
+        expect(day14.items[1]!.status).toBe("UPCOMING");
+        expect(day15.items[1]!.status).toBe("DUE_TODAY");
+        expect(await count()).toEqual(before);
+    });
+});
+
+describe("payment reads — forecast (BR7, BR8, BR6)", () => {
+    test("AC7: four periods of January 2027 and the total, today 1 Jan", async () => {
+        await seedAc7Po();
+
+        const result = await getForecast(forecastQuery({ month: "2027-01" }), ALL_READER, JAN_1);
+
+        expect(ResponsePurchasePaymentForecastSchema.safeParse(result).success).toBe(true);
+        expect(result.month).toBe("2027-01");
+        expect(result.periods.map((period) => [period.start_day, period.end_day, period.from, period.to])).toEqual([
+            [1, 7, "2027-01-01", "2027-01-07"], [8, 14, "2027-01-08", "2027-01-14"], [15, 21, "2027-01-15", "2027-01-21"], [22, 31, "2027-01-22", "2027-01-31"],
+        ]);
+        expect(result.periods.map((period) => period.amount_idr)).toEqual([150_000_000, 250_000_000, 125_000_000, 300_000_000]);
+        expect(result.periods.map((period) => period.term_count)).toEqual([1, 1, 1, 2]);
+        expect(result.total).toMatchObject({ amount_idr: 825_000_000, term_count: 5, lines: [{ currency: "IDR", amount: 825_000_000 }] });
+        expect(result.overdue).toMatchObject({ amount_idr: 0, term_count: 0 });
+    });
+
+    test("AC8: an overdue term moves to the row Lewat Jatuh Tempo and leaves its past period empty, today 9 Jan", async () => {
+        await seedAc7Po();
+
+        const result = await getForecast(forecastQuery({ month: "2027-01" }), ALL_READER, JAN_9);
+
+        expect(result.overdue).toMatchObject({ amount_idr: 150_000_000, term_count: 1, lines: [{ currency: "IDR", amount: 150_000_000 }] });
+        expect(result.periods.map((period) => period.amount_idr)).toEqual([0, 250_000_000, 125_000_000, 300_000_000]);
+        expect(result.total.amount_idr).toBe(825_000_000);
+    });
+
+    test("AC30: IDR and USD terms of one period stay two lines and Ekuivalen IDR adds the locked rate", async () => {
+        await seedAc7Po();
+        await seedPo({ key: "U", category: "IMPORT", currency: "USD", rate: 16_000, payable: 1_000, terms: [{ due: "2027-01-10", amount: 1_000 }] });
+
+        const result = await getForecast(forecastQuery({ month: "2027-01" }), ALL_READER, JAN_1);
+
+        expect(result.periods[1]).toMatchObject({
+            amount_idr: 266_000_000, term_count: 2, lines: [{ currency: "IDR", amount: 250_000_000 }, { currency: "USD", amount: 1_000 }],
+        });
+        expect(result.total.amount_idr).toBe(841_000_000);
+    });
+
+    test("only unpaid terms count, with their remaining amount, and a paid PO is not read (no set)", async () => {
+        await seedPo({
+            key: "H", payable: 100, terms: [{ due: "2027-01-12", amount: 60, paid: 20 }, { due: "2027-01-13", amount: 40, paid: 40 }],
+            payments: [{ amount: 60, paid_on: "2027-01-02" }],
+        });
+
+        const result = await getForecast(forecastQuery({ month: "2027-01" }), ALL_READER, JAN_1);
+
+        expect(result.periods[1]).toMatchObject({ amount_idr: 40, term_count: 1 });
+        expect(result.total.term_count).toBe(1);
+    });
+
+    test("a future month has no overdue row; the default month is the current Jakarta month", async () => {
+        await seedPo({ key: "M", payable: 100, terms: [{ due: "2027-01-03", amount: 50 }, { due: "2027-02-03", amount: 50 }] });
+
+        const future = await getForecast(forecastQuery({ month: "2027-02" }), ALL_READER, JAN_15);
+        const current = await getForecast(forecastQuery(), ALL_READER, JAN_15);
+
+        expect(future.overdue).toBeNull();
+        expect(future.periods[0]).toMatchObject({ amount_idr: 50, term_count: 1 });
+        expect(future.total.amount_idr).toBe(50);
+        expect(current.month).toBe("2027-01");
+        expect(current.overdue).toMatchObject({ amount_idr: 50, term_count: 1 });
+    });
+
+    test("a month before the current month answers 400 at month", async () => {
+        await expect(getForecast(forecastQuery({ month: "2026-12" }), ALL_READER, JAN_15)).rejects.toMatchObject({ statusCode: 400, code: "VALIDATION_ERROR" });
+    });
+});
+
+describe("payment reads — payment history and suppliers (BR22)", () => {
+    test("lists active and cancelled payments of the PO set, newest paid day first, and honours the set", async () => {
+        await seedPoA();
+        await seedPo({
+            key: "E", payable: 50, terms: [{ due: "2027-01-10", amount: 50, paid: 50 }],
+            payments: [{ amount: 50, paid_on: "2027-01-09" }, { amount: 5, paid_on: "2027-01-11", status: "CANCELLED" }],
+        });
+
+        const open = await listPayments(paymentQuery(), ALL_READER);
+        const all = await listPayments(paymentQuery({ set: "all" }), ALL_READER);
+
+        expect(ResponsePurchasePaymentPaymentListSchema.safeParse(all).success).toBe(true);
+        expect(open.items.map((row) => row.po.po_number)).toEqual(["PU5R-A"]);
+        expect(all.items.map((row) => [row.po.po_number, row.paid_on, row.status])).toEqual([
+            ["PU5R-E", "2027-01-11", "CANCELLED"], ["PU5R-E", "2027-01-09", "ACTIVE"], ["PU5R-A", "2027-01-04", "ACTIVE"],
+        ]);
+        expect(all.items[0]).toMatchObject({ cancel_note: "Salah input", note: null, currency: "IDR", amount: 5, amount_idr: 5 });
+        expect(all.total).toBe(3);
+    });
+
+    test("pages the payment history", async () => {
+        await seedPo({
+            key: "Q", payable: 100, terms: [{ due: "2027-02-01", amount: 100 }],
+            payments: [{ amount: 1, paid_on: "2027-01-01" }, { amount: 2, paid_on: "2027-01-02" }, { amount: 3, paid_on: "2027-01-03" }],
+        });
+
+        const second = await listPayments(paymentQuery({ take: 2, page: 2 }), ALL_READER);
+
+        expect(second).toMatchObject({ total: 3, page: 2, take: 2 });
+        expect(second.items.map((row) => row.amount)).toEqual([1]);
+    });
+
+    test("lists supplier options of listed PO, searched by name, with a take limit", async () => {
+        await seedPo({ key: "S1", supplier: "alpha", supplierName: "Supplier Alpha", payable: 1 });
+        await seedPo({ key: "S2", supplier: "beta", supplierName: "Supplier Beta", payable: 1 });
+        await seedPo({ key: "S3", supplier: "gamma", supplierName: "Supplier Gamma", status: "DRAFT", payable: 1 });
+
+        const all = await listSuppliers(supplierQuery(), ALL_READER);
+        const searched = await listSuppliers(supplierQuery({ search: "beta" }), ALL_READER);
+        const limited = await listSuppliers(supplierQuery({ take: 1 }), ALL_READER);
+
+        expect(ResponsePurchasePaymentSupplierListSchema.safeParse(all).success).toBe(true);
+        expect(all.items.map((row) => row.name)).toEqual(["Supplier Alpha", "Supplier Beta"]);
+        expect(searched.items.map((row) => row.slug)).toEqual(["pu5r-sup-beta"]);
+        expect(limited.items).toHaveLength(1);
+    });
+});
+
+describe("payment reads — category scope (S05, BR17, AB1)", () => {
+    test("a token reads only the categories it holds; another category filter is empty, not an error", async () => {
+        await seedPo({ key: "L1", category: "LOCAL", payable: 100 });
+        await seedPo({ key: "F1", category: "FRAGRANCE", payable: 200 });
+        const localOnly = paymentActor([PERMISSIONS.purchase.paymentRead, PERMISSIONS.purchase.localRead], "local");
+
+        const cards = await getSummary(summaryQuery(), localOnly, JAN_15);
+        const terms = await listTerms(termQuery(), localOnly, JAN_15);
+        const outside = await listTerms(termQuery({ category: "FRAGRANCE" }), localOnly, JAN_15);
+        const payments = await listPayments(paymentQuery(), localOnly);
+        const forecast = await getForecast(forecastQuery(), localOnly, JAN_15);
+        const suppliers = await listSuppliers(supplierQuery(), localOnly);
+
+        expect(cards.total_value.amount_idr).toBe(100);
+        expect(terms.items.map((row) => row.category)).toEqual(["LOCAL"]);
+        expect(outside).toMatchObject({ items: [], total: 0 });
+        expect(payments.items).toEqual([]);
+        expect(forecast.total.term_count).toBe(0);
+        expect(suppliers.items.map((row) => row.slug)).toEqual(["pu5r-sup-local"]);
+    });
+
+    test("a token without any category read key gets 403 and a system actor reads all categories", async () => {
+        await seedPo({ key: "L1", category: "LOCAL", payable: 100 });
+        await seedPo({ key: "F1", category: "FRAGRANCE", payable: 200 });
+        const noCategory = paymentActor([PERMISSIONS.purchase.paymentRead], "none");
+
+        await expect(getSummary(summaryQuery(), noCategory, JAN_15)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(listTerms(termQuery(), noCategory, JAN_15)).rejects.toMatchObject({ statusCode: 403 });
+        expect((await getSummary(summaryQuery(), SYSTEM_ACTOR, JAN_15)).total_value.amount_idr).toBe(300);
+    });
+});
+
+describe("payment reads — one clock and no query in a loop (D13)", () => {
+    test("each read takes the Jakarta day once", async () => {
+        await seedPoA();
+        const calls = async (read: () => Promise<unknown>): Promise<number> => { clockSpy.mockClear(); await read(); return clockSpy.mock.calls.length; };
+
+        expect(await calls(() => getSummary(summaryQuery(), ALL_READER, JAN_15))).toBe(1);
+        expect(await calls(() => listTerms(termQuery(), ALL_READER, JAN_15))).toBe(1);
+        expect(await calls(() => getForecast(forecastQuery(), ALL_READER, JAN_15))).toBe(1);
+    });
+
+    test("the service has no await inside a loop or an async callback over rows", async () => {
+        const project = new Project({ skipAddingFilesFromTsConfig: true });
+        const source = project.addSourceFileAtPath(new URL("../../../modules/application/purchase/payment/payment.service.ts", import.meta.url).pathname);
+        const loops = [SyntaxKind.ForStatement, SyntaxKind.ForOfStatement, SyntaxKind.ForInStatement, SyntaxKind.WhileStatement, SyntaxKind.DoStatement];
+        const offenders = source.getDescendantsOfKind(SyntaxKind.AwaitExpression).filter((node) => {
+            if (node.getFirstAncestor((ancestor) => loops.includes(ancestor.getKind()))) return true;
+            const callback = node.getFirstAncestor((ancestor) => ancestor.isKind(SyntaxKind.ArrowFunction) || ancestor.isKind(SyntaxKind.FunctionExpression));
+            const call = callback?.getParent();
+            return Boolean(call?.isKind(SyntaxKind.CallExpression) && /\.(map|forEach|flatMap|filter|reduce)$/.test(call.getExpression().getText()));
+        });
+
+        expect(offenders.map((node) => node.getStartLineNumber())).toEqual([]);
+    });
+});
