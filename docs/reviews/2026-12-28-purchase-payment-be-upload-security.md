@@ -2,12 +2,12 @@
 
 Scope: apps/api/src/modules/application/purchase/po/term-document/term-document.service.ts, apps/api/src/modules/application/purchase/po/term-document/term-document.utils.ts, apps/api/src/modules/application/purchase/po/term-document/term-document.controller.ts, apps/api/src/test/purchase/po/term-document/term-document.service.test.ts, apps/api/src/test/purchase/po/term-document/term-document.routes.test.ts (diff 207bbd2262..HEAD)
 Skill: backend-security-review
-Findings: 2 open, both 🟡 (no 🔴). F1 term-document.service.ts:43 — the invoice date format is checked only by the shared schema, not by the service (S10, D13). F2 term-document.service.ts:77 — a replay can answer the row of a soft-deleted document (S11, S13).
-Remediation: F1 — in `resolveInvoiceFields`, refuse a value that is not a real calendar day (`/^\d{4}-\d{2}-\d{2}$/` and a round-trip through `toISOString().slice(0, 10)`) with `fieldError("invoice_date", …)`, and add one service test with "2026-02-30". F2 — add `deleted_at: null` handling in `replayOf`: either keep the first-result rule and state it in api.md, or answer 409 `IDEMPOTENCY_CONFLICT` for a deleted row; the orchestrator or ARC picks, then one service test. Nothing is fixed in this launch (checkpoint).
-Re-review: not run yet. After F1 and F2 are fixed or rejected with evidence, run the term-document service and routes tests, then `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD`, then set the final Status line.
-Status: OPEN
+Findings: 2 🟡 (no 🔴), both accepted and closed. F1 term-document.service.ts:43 — the invoice date format was checked only by the shared schema, not by the service (S10, D13). F2 term-document.service.ts:77 — a replay can answer the row of a soft-deleted document (S11, S13).
+Remediation: F1 fixed in commit 190fce4aa0: `resolveInvoiceFields` refuses a value that is not a real calendar day (format regex and a round-trip through `toISOString().slice(0, 10)`) with `fieldError("invoice_date", …)`; service test with "2026-02-30", "garbage", "2026-13-01", "20261201" (RED before the fix: the promise resolved; GREEN after). F2 resolved by the documented rule (commit 29c303ae59, api.md Replay paragraph: a replay after the first row was deleted answers that first row and stores nothing: the key names one result). No code change; the same commit 190fce4aa0 adds the service test that proves it (one row, `deleted_at` set, one S3 put, one ADDED change row). The response DTO is strict (L034) and carries no `deleted_at`; the test reads `deleted_at` from the row.
+Re-review: the term-document service test file (26 pass) and routes test file (11 pass) were run after the fix; `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` was run on the committed refs (output in the worker report).
+Status: PASS
 
-Section result: no 🔴 finding; 2 🟡 findings open (above).
+Section result: no 🔴 finding; F1 fixed, F2 resolved by the documented rule and a test.
 
 ## Backend Security Review — POST /api/app/purchase/po/:slug/payment-terms/:term_slug/documents
 
@@ -16,7 +16,7 @@ Routes reviewed: 3 (POST upload, DELETE `/:document_slug`, GET `/:document_slug/
 ### 🔴 Must fix
 None.
 
-### 🟡 Should fix
+### 🟡 Should fix (both closed, see Remediation above)
 1. **term-document.service.ts:43 — the service trusts the format of `invoice_date` (S10, D13).**
    `resolveInvoiceFields` compares `new Date(`${invoice_date}T00:00:00.000Z`)` with the Jakarta today. The controller always parses the body with the shared schema, which refuses a bad format. A direct service caller (a job, a script, a future controller) with "garbage" gets an Invalid Date: the comparison is false, the value passes, Prisma or the database CHECK then fails and the client sees a 500.
    Risk: low today (one caller). Defense in depth only. Fix: check the calendar day in the service, as in Remediation F1.
