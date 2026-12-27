@@ -377,7 +377,7 @@ fe-legacy, T47). `app.routes.ts` and `permission-scopes.ts` are not touched (no 
 - QA report: `docs/qa/<YYYY-MM-DD>-purchase-draft-po-core.md` (black box: AC1–AC37 and AB1–AB11; white box: BR1–BR21)
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; no new migration on `staging` after `20261230000100`; start bundle 2026-12-28)
 - Fork SHA (the seven track worktrees start here): `PENDING`
-- Contract SHA: `PENDING`
+- Contract SHA: `5343d81fb2` (T7 merge of `feature/purchase-draft-po-core-contract` at `77668fcd43`, 2026-12-28)
 - Environment per track (orchestrator O3, 2026-12-28; local Postgres on localhost:5432; one Redis server per slot,
   `--save '' --appendonly no`; dev `REDIS_DB` 15, test 14; the full suites, gates, typechecks, and builds run one at a time
   on the machine (flow §6.4 → Heavy gates); the full parallel suite uses the shared test Redis 6380 with its lock):
@@ -418,4 +418,7 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | review-PLAN | r1–r3 | codex:gpt-6-luna high (cli) | `39c1eeb20d` → `55a521aef8` | r1 (3 slices) + r2, r3 delta | APPROVED r3 | r1 REVISE: S1-F1 rejected with evidence, S2-F1 (bulk key claimed before any draft effect, design change) and S3-F1 (approve-only tab) fixed `0ec1fd112f`; r2 REVISE: R2-F1 diagram fixed `55a521aef8`; records `d43aa15aa1`, `ad5e418145`, `38d29f1c27` |
 | approval | T5 | claude:opus (orchestrator) | `0feec2f6a4` → this commit | start bundle (user 2026-12-28); `bun scripts/base-branch.ts --fetch --require`; `bun run check:workflow` | 0 | Design and plan approved, mode 1, ASSUMPTION-1..5 accepted; Base commit `6649d73614` |
 | readiness | – | claude:sonnet (Orca probe, dispatch ctx_ff107b97238e) | `6649d73614` → `697e2c0e2a` (throwaway branch, removed) | file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits | 0 | O3 smoke pass 2026-12-28 (shared with PU4, PU5); slots created: 14 databases, Redis 6440–6452; contract worktree from `6387c8e66f` |
-| launch | T6 phase A | claude:sonnet (Orca dispatch ctx_66d4bfa7b9d5) | `6387c8e66f` → – | schema.prisma only (contract worktree) | – | contract lock phase A (O4) |
+| launch | T6 phase A | claude:sonnet (Orca dispatch ctx_66d4bfa7b9d5) | `6387c8e66f` → – | schema.prisma only (contract worktree) | 0 | contract lock phase A (O4); checkpoint |
+| migrate diff | T6 | claude:opus (orchestrator) | – | `prisma migrate diff --from-config-datasource --to-schema` on `flamboyan_pu1drf_ctr`; split: three `ALTER TYPE ... ADD VALUE` → `20261230000200`, the rest → `20261230000300` | 0 | generated SQL held 5 drift `DROP INDEX`; phase B removed them |
+| contract | T6 | claude:sonnet (Orca dispatch ctx_9af4fb500d74) | `6387c8e66f` → `77668fcd43` | migrate deploy/status (dev, test), generate, `test:migration`, shared tests and gate, `check:parity`, two-app typecheck | 0 | test:migration 1536 pass; shared gate 3485 pass; apps/api error only the never switch `purchase-order.mapper.shared.ts:681` (T8); web green. Orchestrator check: checksums of both migrations = `shasum -a 256` on both DBs; the only DROP is the quantity CHECK drop-and-add (other clauses equal to `20260825090000`) |
+| merge | T7 | claude:opus (orchestrator, ARC) | `5991a84cdd` → `5343d81fb2` | `git merge --no-ff feature/purchase-draft-po-core-contract` | 0 | Contract SHA `5343d81fb2`; hand-off to BE (be-basis) and FE (fe-basis) |
