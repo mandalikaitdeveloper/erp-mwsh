@@ -7,7 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatQuantity } from "@/lib/utils";
+import { MAX_LIST_WINDOW } from "@erp/shared/lib/boundary";
+import { formatNumber, formatQuantity } from "@/lib/utils";
 import { useStockOpnameExtremeItems } from "@/features/warehouse/stock-opname/use.stock-opname";
 import type { ResponseStockOpnameDTO } from "@erp/shared/warehouse/stock-opname/stock-opname.schema";
 import { differenceTone, formatSignedDifference } from "./extreme-parts";
@@ -68,7 +69,9 @@ function ExtremeApproveDialog({ onOpenChange, slug, extremeCount, title, descrip
     const list = useStockOpnameExtremeItems(slug);
     const [checked, setChecked] = useState(false);
     const [busy, setBusy] = useState(false);
-    const allLoaded = !list.isLoading && !list.isError && !list.hasNextPage;
+    const allLoaded = !list.isLoading && !list.isError && !list.hasNextPage && list.items.length >= list.total;
+    // The list window stops the paging at MAX_LIST_WINDOW: the remaining items cannot be opened (FS10).
+    const windowCapped = !list.isLoading && !list.isError && !list.hasNextPage && list.total > list.items.length;
     const pending = busy || isPending;
 
     const submitApproval = async () => {
@@ -140,6 +143,13 @@ function ExtremeApproveDialog({ onOpenChange, slug, extremeCount, title, descrip
                                 {list.isFetchingNextPage ? <><Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" aria-hidden="true" />Memuat...</> : "Muat lagi"}
                             </Button>
                         </div>
+                    )}
+                    {windowCapped && (
+                        <Alert variant="warning">
+                            <AlertDescription>
+                                Hanya {formatNumber(MAX_LIST_WINDOW)} item pertama yang bisa dibuka dari {formatNumber(list.total)} item ekstrem. Approve belum bisa dilakukan.
+                            </AlertDescription>
+                        </Alert>
                     )}
                     <div className="flex items-center gap-2">
                         <Checkbox id="opname-extreme-confirm" checked={checked} disabled={!allLoaded || pending} onCheckedChange={(value) => setChecked(value === true)} />

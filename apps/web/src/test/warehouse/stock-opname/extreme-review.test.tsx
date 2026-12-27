@@ -114,6 +114,16 @@ describe("Approve dialog with extreme items (AC49, BR32)", () => {
         expect(screen.getByText("Daftar item ekstrem gagal dimuat. Coba lagi.")).toBeDefined();
     });
 
+    it("keeps the checkbox and Approve disabled when the extreme total is above the list window", () => {
+        extremeState.total = 10_500;
+        extremeState.hasNextPage = false;
+        renderApprove();
+        expect((screen.getByRole("checkbox") as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Approve" }) as HTMLButtonElement).disabled).toBe(true);
+        expect(screen.getByText(/10\.000 item pertama/)).toBeDefined();
+        expect(screen.getByText("EXT-1")).toBeDefined();
+    });
+
     it("zero extreme items: the dialog stays unchanged and sends count 0", async () => {
         const { onApprove } = renderApprove({ opname: { ...OPNAME, summary: { ...OPNAME.summary, extreme_count: 0 } } });
         expect(screen.getByText("Approve dan posting SO-202612-00001?")).toBeDefined();
