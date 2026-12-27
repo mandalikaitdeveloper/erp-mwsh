@@ -49,7 +49,7 @@ const columnsFor = (origin: TrackingDeliverySearch): ColumnDef<ResponsePurchaseT
     },
     { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="text-sm font-medium">{row.original.po.supplier.name}</span> },
     { id: "method", header: "Metode", cell: ({ row }) => <span className="text-sm">{row.original.transport_method}</span> },
-    { id: "reference", header: "Referensi", cell: ({ row }) => <span className="text-sm">{row.original.reference ?? EMPTY_CELL}</span> },
+    { id: "reference", header: "No. Referensi / BL", cell: ({ row }) => <span className="text-sm">{row.original.reference ?? EMPTY_CELL}</span> },
     { id: "shipped_on", header: "Tanggal Kirim", cell: ({ row }) => <span className="text-sm tabular-nums">{dateCell(row.original.shipped_on)}</span> },
     { id: "transit_days", header: "Lama Kirim", meta: { getCellClassName: () => "text-right tabular-nums", headerClassName: "text-right" }, cell: ({ row }) => <span className="text-sm">{row.original.transit_days === null ? EMPTY_CELL : formatTransitDays(row.original.transit_days)}</span> },
     {
@@ -113,10 +113,10 @@ export function TrackingDeliveryList() {
 
             <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-end">
                 <div className="flex flex-col gap-1.5">
-                    <label htmlFor="delivery-search" className="text-[10px] font-extrabold uppercase text-muted-foreground">Cari nomor PO / referensi</label>
+                    <label htmlFor="delivery-search" className="text-[10px] font-extrabold uppercase text-muted-foreground">Cari nomor PO / No. Referensi / BL</label>
                     <Input
                         id="delivery-search"
-                        placeholder="Cari nomor PO atau referensi…"
+                        placeholder="Cari nomor PO atau No. Referensi / BL…"
                         value={table.search}
                         maxLength={100}
                         onChange={(event) => table.setSearch(event.target.value)}

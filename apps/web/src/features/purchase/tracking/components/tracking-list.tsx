@@ -1,14 +1,13 @@
 import { PackageSearch, RotateCcw } from "lucide-react";
-import { PURCHASE_TRACKING_HISTORY_STATUS } from "@erp/shared/purchase/tracking/tracking.schema";
+import { PURCHASE_TRACKING_PO_HISTORY_STATUS } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PurchaseOrderCategoryRadio } from "@/features/purchase/po/components/po-category-radio";
-import { purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
 import { TRACKING_LIST_TABS } from "../tracking-search";
-import { TRACKING_LIST_TAB_LABELS } from "../tracking.labels";
+import { TRACKING_LIST_TAB_LABELS, TRACKING_PO_STATUS } from "../tracking.labels";
 import { useTrackingCategories, useTrackingTableState } from "../use.tracking";
 import { TrackingHistoryList } from "./tracking-history-list";
 import { TrackingOpenList } from "./tracking-open-list";
@@ -67,11 +66,12 @@ export function TrackingList() {
                     />
                 </div>
                 {tab === "history" && (
-                    <Select value={search.status ?? ALL} onValueChange={(value) => table.patch({ status: PURCHASE_TRACKING_HISTORY_STATUS.find((item) => item === value) })}>
+                    // `Selesai` and `Dibatalkan` (BR1). The old `status` of an older link is cleared by any choice.
+                    <Select value={search.tracking_status ?? ALL} onValueChange={(value) => table.patch({ tracking_status: PURCHASE_TRACKING_PO_HISTORY_STATUS.find((item) => item === value), status: undefined })}>
                         <SelectTrigger aria-label="Status" className="h-9 w-full bg-card text-xs md:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value={ALL}>Semua status</SelectItem>
-                            {PURCHASE_TRACKING_HISTORY_STATUS.map((status) => <SelectItem key={status} value={status}>{purchaseOrderStatusLabel(status)}</SelectItem>)}
+                            {PURCHASE_TRACKING_PO_HISTORY_STATUS.map((status) => <SelectItem key={status} value={status}>{TRACKING_PO_STATUS[status].label}</SelectItem>)}
                         </SelectContent>
                     </Select>
                 )}

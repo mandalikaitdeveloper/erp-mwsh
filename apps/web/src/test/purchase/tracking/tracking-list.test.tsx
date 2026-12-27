@@ -224,7 +224,7 @@ describe("TrackingList tab Riwayat (BR28)", () => {
 
     test("keeps the history columns: PO, supplier, category, statuses, ETA, ATA, remark, and no follow-up (AC27)", () => {
         renderList({ tab: "history" });
-        expect(headers()).toEqual(["Nomor PO", "Supplier", "Kategori", "Status PO", "Status Pembayaran", "ETA", "ATA", "Keterangan"]);
+        expect(headers()).toEqual(["Nomor PO", "Supplier", "Kategori", "Status Tracking", "Status Pembayaran", "ETA", "ATA", "Keterangan"]);
         expect(screen.getByText("Diterima")).toBeTruthy();
     });
 

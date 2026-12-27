@@ -17,6 +17,7 @@ import { useTrackingHistoryFeed } from "../use.tracking";
 import { TrackingDataTable } from "./tracking-data-table";
 import { TrackingFeedState } from "./tracking-feed-state";
 import { TrackingQuantityFlags } from "./tracking-quantity-flag";
+import { TrackingStatusPill } from "./tracking-status-pills";
 
 const EMPTY_CELL = "-";
 
@@ -38,7 +39,7 @@ const dateCell = (date: Date | null | undefined): string => (date ? formatTracki
 
 function emptyText(search: TrackingListSearch): string {
     if (search.search) return "Tidak ada hasil untuk pencarian ini";
-    if (search.status) return "Tidak ada PO yang cocok dengan filter";
+    if (search.status || search.tracking_status) return "Tidak ada PO yang cocok dengan filter";
     return "Belum ada riwayat PO";
 }
 
@@ -67,10 +68,10 @@ export function TrackingHistoryList({ search }: TrackingHistoryListProps) {
             { id: "category", header: "Kategori", cell: ({ row }) => <span className="text-sm">{PURCHASE_ORDER_CATEGORY_LABELS[row.original.category]}</span> },
             {
                 id: "status",
-                header: "Status PO",
+                header: "Status Tracking",
                 cell: ({ row }) => (
                     <div className="flex flex-col items-start gap-1">
-                        <PurchaseOrderStatusBadge status={row.original.status} />
+                        {row.original.tracking_status === undefined ? <PurchaseOrderStatusBadge status={row.original.status} /> : <TrackingStatusPill status={row.original.tracking_status} />}
                         <TrackingQuantityFlags flags={row.original.quantity_flags} />
                         {!row.original.tracking_available && <span className="text-[11px] text-muted-foreground">{TRACKING_UNAVAILABLE_LABEL}</span>}
                     </div>
