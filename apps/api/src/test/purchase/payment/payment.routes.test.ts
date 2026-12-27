@@ -136,6 +136,27 @@ describe("category scope (AC18, AB1, BR17)", () => {
     });
 });
 
+describe("supplier filter outside the token scope (S05, T02, AB1)", () => {
+    test.each(["IMPORT", "FRAGRANCE"] as const)("a LOCAL-only token with the supplier_slug of a %s-only supplier gets no row and zero totals", async (category) => {
+        await seedPo({ key: "L1", category: "LOCAL", payable: 100, terms: [{ due: "2099-01-20", amount: 100 }] });
+        await seedPo({ key: "X1", category, payable: 200, terms: [{ due: "2099-01-20", amount: 200 }], payments: [{ amount: 20, paid_on: "2027-01-02" }] });
+        const filter = `${SCOPE}&supplier_slug=pu5r-sup-${category.toLowerCase()}`;
+
+        const terms = await (await get(`/terms?${filter}`, localReadToken)).json();
+        const payments = await (await get(`/payments?${filter}&set=all`, localReadToken)).json();
+        const summary = await (await get(`/summary?${filter}&set=all`, localReadToken)).json();
+        const forecast = await (await get(`/forecast?${filter}&month=2099-01`, localReadToken)).json();
+        const own = await (await get(`/summary?${SCOPE}&set=all`, localReadToken)).json();
+
+        expect(terms.data).toMatchObject({ items: [], total: 0 });
+        expect(payments.data).toMatchObject({ items: [], total: 0 });
+        expect(summary.data.total_value).toEqual({ lines: [], amount_idr: 0 });
+        expect(summary.data.total_paid).toEqual({ lines: [], amount_idr: 0 });
+        expect(forecast.data.total).toMatchObject({ term_count: 0, amount_idr: 0 });
+        expect(own.data.total_value.amount_idr).toBe(100);
+    });
+});
+
 describe("recording a payment from the page keeps the PO rules (BR10, BR18, BR19)", () => {
     let po: PaymentPoFixture;
     beforeEach(async () => {

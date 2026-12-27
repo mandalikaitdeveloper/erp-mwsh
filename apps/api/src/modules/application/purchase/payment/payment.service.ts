@@ -91,17 +91,22 @@ const listedPoWhere = (filter: PoFilter, categories: readonly PurchaseOrderCateg
     }),
 });
 
-const poSelect = {
+/** The columns that the cards and the rows need, and no more (S22). The payment history reads no term. */
+const poBaseSelect = {
     id: true, slug: true, po_number: true, po_number_sort: true, currency: true,
     supplier_payable_amount: true, supplier_payable_amount_idr: true,
     supplier: { select: { slug: true, name: true, is_fragrance: true, source: true } },
+} satisfies Prisma.PurchaseOrderSelect;
+
+const poWithTermsSelect = {
+    ...poBaseSelect,
     payment_terms: {
         orderBy: { sort_order: "asc" },
         select: { slug: true, sort_order: true, due_date: true, amount: true, amount_idr: true, paid_amount: true, paid_amount_idr: true },
     },
 } satisfies Prisma.PurchaseOrderSelect;
 
-type PoRecord = Prisma.PurchaseOrderGetPayload<{ select: typeof poSelect }>;
+type PoRecord = Prisma.PurchaseOrderGetPayload<{ select: typeof poWithTermsSelect }>;
 
 interface ListedPo extends PoRecord {
     category: PurchaseOrderCategoryDTO;
@@ -114,11 +119,16 @@ interface ListedPo extends PoRecord {
 /**
  * BR22: the listed PO of the filters. `open` keeps a PO with a payment remainder above 0 (supplier payable − Σ active
  * payments); `all` keeps every listed PO. One query for the PO and one grouped query for their active payments.
+ * Bound: one row per listed PO of the token categories and filters (the open PO by default), and with `withTerms` their terms.
+ * The cards and the forecast sum every filtered row (BR23), so no cap applies; the statement count stays constant (D09).
  */
-const loadListedPo = async (db: Db, filter: PoFilter, categories: readonly PurchaseOrderCategoryDTO[], set: "open" | "all"): Promise<ListedPo[]> => {
+const loadListedPo = async (
+    db: Db, filter: PoFilter, categories: readonly PurchaseOrderCategoryDTO[], set: "open" | "all", withTerms = true,
+): Promise<ListedPo[]> => {
     if (categories.length === 0) return [];
     const where = listedPoWhere(filter, categories);
-    const records = await db.purchaseOrder.findMany({ where, select: poSelect });
+    const found = await db.purchaseOrder.findMany({ where, select: withTerms ? poWithTermsSelect : poBaseSelect });
+    const records: PoRecord[] = found.map((record) => ({ payment_terms: [], ...record }));
     const sums = await db.purchaseOrderPayment.groupBy({ by: ["po_id"], where: { status: "ACTIVE", po: where }, _sum: { amount: true, amount_idr: true } });
     const paidByPo = new Map(sums.map((row) => [row.po_id, { amount: row._sum.amount ?? ZERO, amount_idr: row._sum.amount_idr ?? ZERO }]));
     const listed = records.map((record): ListedPo => {
@@ -228,48 +238,69 @@ const compare = (a: string | number, b: string | number): number => (a < b ? -1 
 const compareNullable = (a: string | number | null, b: string | number | null): number =>
     a === b ? 0 : a === null ? 1 : b === null ? -1 : compare(a, b);
 
+/** Due date ascending (no term last), PO number, term number, PO slug (api.md → GET /terms). */
+const sortTermRows = <T extends { fact: TermFact }>(rows: readonly T[]): T[] => [...rows].sort((a, b) =>
+    compareNullable(a.fact.due_date, b.fact.due_date)
+    || compare(a.fact.po.po_number_sort ?? a.fact.po.po_number ?? "", b.fact.po.po_number_sort ?? b.fact.po.po_number ?? "")
+    || compareNullable(a.fact.term_number, b.fact.term_number)
+    || compare(a.fact.po.slug, b.fact.po.slug));
+
+type InvoiceRecord = { po_id: string; term_slug: string; slug: string; invoice_number: string | null; invoice_date: Date | null; title: string };
+type InvoiceMap = Map<string, InvoiceRecord[]>;
+
+/** Active SUPPLIER_INVOICE documents of the matching rows, grouped by `po_id:term_slug` (BR9, A4). */
+const loadInvoices = async (db: Db, where: Prisma.PurchaseOrderPaymentTermDocumentWhereInput): Promise<InvoiceMap> => {
+    const documents = await db.purchaseOrderPaymentTermDocument.findMany({
+        where: { ...where, document_type: "SUPPLIER_INVOICE", deleted_at: null },
+        orderBy: [{ created_at: "asc" }, { slug: "asc" }],
+        select: { po_id: true, term_slug: true, slug: true, invoice_number: true, invoice_date: true, title: true },
+    });
+    const grouped: InvoiceMap = new Map();
+    documents.forEach((document) => {
+        const key = `${document.po_id}:${document.term_slug}`;
+        grouped.set(key, [...(grouped.get(key) ?? []), document]);
+    });
+    return grouped;
+};
+
 /** BR1, BR3, BR9, BR22, BR23: the term rows of the filtered PO, one page, with the total of every filtered row. */
 export const listTerms = async (query: TermQuery, actor: Actor, now: Date = new Date()): Promise<ResponsePurchasePaymentTermListDTO> => {
     const categories = scopedCategories(actor, query.category);
     const { skip, take } = GetPagination(query.page, query.take);
     const today = dayText(jakartaDay(now));
-    const { pos, invoices } = await readSnapshot(async (db) => {
+    const { sorted, total } = await readSnapshot(async (db) => {
         const listed = await loadListedPo(db, query, categories, query.set);
-        const documents = listed.length === 0 ? [] : await db.purchaseOrderPaymentTermDocument.findMany({
-            where: { po_id: { in: listed.map((po) => po.id) }, document_type: "SUPPLIER_INVOICE", deleted_at: null },
-            orderBy: [{ created_at: "asc" }, { slug: "asc" }],
-            select: { po_id: true, term_slug: true, slug: true, invoice_number: true, invoice_date: true, title: true },
+        const facts = termFacts(listed, today).filter((fact) => {
+            if (query.status && fact.status !== query.status) return false;
+            if (query.invoice !== undefined && fact.due_date === null) return false;
+            if ((query.due_from || query.due_to) && fact.due_date === null) return false;
+            if (query.due_from && fact.due_date !== null && fact.due_date < query.due_from) return false;
+            if (query.due_to && fact.due_date !== null && fact.due_date > query.due_to) return false;
+            return true;
         });
-        return { pos: listed, invoices: documents };
-    });
-    const invoicesByTerm = new Map<string, typeof invoices>();
-    invoices.forEach((document) => {
-        const key = `${document.po_id}:${document.term_slug}`;
-        invoicesByTerm.set(key, [...(invoicesByTerm.get(key) ?? []), document]);
-    });
-    const rows = termFacts(pos, today).map((fact) => {
-        const termInvoices = fact.term_slug === null ? [] : invoicesByTerm.get(`${fact.po.id}:${fact.term_slug}`) ?? [];
-        const flags = paymentTermFlags({
-            amount: toNumber(fact.amount), paid_amount: toNumber(fact.paid_amount), status: fact.status, has_invoice: termInvoices.length > 0,
+        const attach = (invoices: InvoiceMap, source: readonly TermFact[]) => source.map((fact) => {
+            const termInvoices = fact.term_slug === null ? [] : invoices.get(`${fact.po.id}:${fact.term_slug}`) ?? [];
+            const flags = paymentTermFlags({
+                amount: toNumber(fact.amount), paid_amount: toNumber(fact.paid_amount), status: fact.status, has_invoice: termInvoices.length > 0,
+            });
+            return { fact, termInvoices, flags };
         });
-        return { fact, termInvoices, flags };
+        if (query.invoice !== undefined) {
+            // The invoice filter needs the flag of every term, so the documents of the filtered PO are read once, by relation.
+            const invoices = await loadInvoices(db, { po: { is: listedPoWhere(query, categories) } });
+            const rows = attach(invoices, facts).filter(({ termInvoices, flags }) =>
+                query.invoice === "all" || (query.invoice === "missing" ? flags.missing_invoice : termInvoices.length > 0));
+            return { sorted: sortTermRows(rows).slice(skip, skip + take), total: rows.length };
+        }
+        // Without an invoice filter only the page rows need their documents: at most `take` terms (D10).
+        const page = sortTermRows(facts.map((fact) => ({ fact }))).slice(skip, skip + take).map(({ fact }) => fact);
+        const invoices = page.length === 0 ? new Map() : await loadInvoices(db, {
+            po_id: { in: [...new Set(page.map((fact) => fact.po.id))] },
+            term_slug: { in: page.flatMap((fact) => (fact.term_slug === null ? [] : [fact.term_slug])) },
+        });
+        return { sorted: attach(invoices, page), total: facts.length };
     });
-    const filtered = rows.filter(({ fact, termInvoices, flags }) => {
-        if (query.status && fact.status !== query.status) return false;
-        if (query.invoice !== undefined && fact.due_date === null) return false;
-        if (query.invoice === "missing" && !flags.missing_invoice) return false;
-        if (query.invoice === "present" && termInvoices.length === 0) return false;
-        if ((query.due_from || query.due_to) && fact.due_date === null) return false;
-        if (query.due_from && fact.due_date !== null && fact.due_date < query.due_from) return false;
-        if (query.due_to && fact.due_date !== null && fact.due_date > query.due_to) return false;
-        return true;
-    });
-    const sorted = [...filtered].sort((a, b) =>
-        compareNullable(a.fact.due_date, b.fact.due_date)
-        || compare(a.fact.po.po_number_sort ?? a.fact.po.po_number ?? "", b.fact.po.po_number_sort ?? b.fact.po.po_number ?? "")
-        || compareNullable(a.fact.term_number, b.fact.term_number)
-        || compare(a.fact.po.slug, b.fact.po.slug));
-    const items = sorted.slice(skip, skip + take).map(({ fact, termInvoices, flags }): ResponsePurchasePaymentTermDTO => ({
+    const items = sorted.map(({ fact, termInvoices, flags }): ResponsePurchasePaymentTermDTO => ({
         po: { slug: fact.po.slug, po_number: fact.po.po_number },
         supplier: { slug: fact.po.supplier.slug, name: fact.po.supplier.name },
         category: fact.po.category,
@@ -293,25 +324,39 @@ export const listTerms = async (query: TermQuery, actor: Actor, now: Date = new 
             title: document.title,
         })),
     }));
-    return { items, total: filtered.length, page: query.page, take };
+    return { items, total, page: query.page, take };
 };
 
 // ─── Payment history ─────────────────────────────────────────────────────────
+
+interface PaymentRow {
+    slug: string;
+    paid_on: Date;
+    amount: Prisma.Decimal.Value;
+    amount_idr: Prisma.Decimal.Value;
+    status: "ACTIVE" | "CANCELLED";
+    note: string | null;
+    cancel_note: string | null;
+    created_at: Date;
+    po_id: string;
+}
 
 /** BR22, BR23: active and cancelled payments of the filtered PO, newest paid day first, one page. */
 export const listPayments = async (query: PaymentQuery, actor: Actor): Promise<ResponsePurchasePaymentPaymentListDTO> => {
     const categories = scopedCategories(actor, query.category);
     const { skip, take } = GetPagination(query.page, query.take);
     return readSnapshot(async (db) => {
-        const pos = await loadListedPo(db, query, categories, query.set);
-        const where: Prisma.PurchaseOrderPaymentWhereInput = { po_id: { in: pos.map((po) => po.id) } };
-        const rows = await db.purchaseOrderPayment.findMany({
-            where,
-            orderBy: [{ paid_on: "desc" }, { created_at: "desc" }, { slug: "asc" }],
-            skip, take,
-            select: { slug: true, paid_on: true, amount: true, amount_idr: true, status: true, note: true, cancel_note: true, created_at: true, po_id: true },
-        });
-        const total = await db.purchaseOrderPayment.count({ where });
+        // The listed PO bind as ONE array parameter, never one parameter per PO (bind limit, S22).
+        const pos = await loadListedPo(db, query, categories, query.set, false);
+        const poIds = pos.map((po) => po.id);
+        const rows = await db.$queryRaw<PaymentRow[]>`
+            SELECT slug, paid_on, amount, amount_idr, status::text AS status, note, cancel_note, created_at, po_id
+            FROM purchase_order_payments
+            WHERE po_id = ANY(${poIds}::text[])
+            ORDER BY paid_on DESC, created_at DESC, slug ASC
+            LIMIT ${take} OFFSET ${skip}`;
+        const [{ total }] = await db.$queryRaw<[{ total: number }]>`
+            SELECT COUNT(*)::int AS total FROM purchase_order_payments WHERE po_id = ANY(${poIds}::text[])`;
         const poById = new Map(pos.map((po) => [po.id, po]));
         return {
             items: rows.map((row) => {
@@ -323,8 +368,8 @@ export const listPayments = async (query: PaymentQuery, actor: Actor): Promise<R
                     supplier: { slug: po.supplier.slug, name: po.supplier.name },
                     category: po.category,
                     currency: po.currency,
-                    amount: toNumber(row.amount),
-                    amount_idr: toNumber(row.amount_idr),
+                    amount: toNumber(new Prisma.Decimal(row.amount)),
+                    amount_idr: toNumber(new Prisma.Decimal(row.amount_idr)),
                     status: row.status,
                     note: row.note,
                     cancel_note: row.cancel_note,

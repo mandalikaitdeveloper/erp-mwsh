@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import pg from "pg";
 import { Project, SyntaxKind } from "ts-morph";
 import { derivePaymentTermStatus } from "@erp/shared/purchase/payment/payment-term-status";
 import {
@@ -480,6 +481,57 @@ describe("payment reads — category scope (S05, BR17, AB1)", () => {
         await expect(getSummary(summaryQuery(), noCategory, JAN_15)).rejects.toMatchObject({ statusCode: 403 });
         await expect(listTerms(termQuery(), noCategory, JAN_15)).rejects.toMatchObject({ statusCode: 403 });
         expect((await getSummary(summaryQuery(), SYSTEM_ACTOR, JAN_15)).total_value.amount_idr).toBe(300);
+    });
+});
+
+describe("payment reads — constant statement count and page-only documents (D09, D10, S22)", () => {
+    const seedMany = async (from: number, to: number): Promise<void> => {
+        const keys = Array.from({ length: to - from }, (_, index) => `N${from + index}`);
+        await Promise.all(keys.map((key) => seedPo({
+            key, payable: 100, terms: [{ due: "2027-01-20", amount: 60 }, { due: "2027-02-20", amount: 40 }],
+            payments: [{ amount: 10, paid_on: "2027-01-02" }],
+        })));
+    };
+    const statements = async (read: () => Promise<unknown>): Promise<number> => {
+        const spy = spyOn(pg.Client.prototype, "query");
+        spy.mockClear();
+        await read();
+        const calls = spy.mock.calls.length;
+        spy.mockRestore();
+        return calls;
+    };
+    const reads: Array<[string, () => Promise<unknown>]> = [
+        ["summary", () => getSummary(summaryQuery(), ALL_READER, JAN_15)],
+        ["terms", () => listTerms(termQuery({ take: 5 }), ALL_READER, JAN_15)],
+        ["terms with the invoice filter", () => listTerms(termQuery({ invoice: "missing", take: 5 }), ALL_READER, JAN_15)],
+        ["payments", () => listPayments(paymentQuery({ take: 5 }), ALL_READER)],
+        ["forecast", () => getForecast(forecastQuery({ month: "2027-01" }), ALL_READER, JAN_15)],
+    ];
+
+    test("every read sends as many statements for 40 PO as for 3 PO", async () => {
+        // One after the other: the spy counts every statement of the process.
+        const measure = (): Promise<number[]> => reads.reduce<Promise<number[]>>(
+            async (previous, [, read]) => [...(await previous), await statements(read)], Promise.resolve([]));
+        await seedMany(0, 3);
+        const small = await measure();
+        await seedMany(3, 40);
+        const large = await measure();
+
+        expect(large).toEqual(small);
+    });
+
+    test("the term page loads the documents of its own rows: the invoice of a row on page 2 is right and the other rows are not read", async () => {
+        const first = await seedPo({ key: "G1", payable: 100, terms: [{ due: "2027-01-20", amount: 50 }, { due: "2027-01-21", amount: 50 }] });
+        await seedPo({ key: "G2", payable: 100, terms: [{ due: "2027-01-22", amount: 100 }] });
+        await seedTermDocument(first, 2, { invoice: { number: "INV-G", date: "2027-01-10" } });
+
+        const page2 = await listTerms(termQuery({ take: 1, page: 2 }), ALL_READER, JAN_15);
+        const page1 = await listTerms(termQuery({ take: 1, page: 1 }), ALL_READER, JAN_15);
+
+        expect(page1.items[0]!.invoices).toEqual([]);
+        expect(page2.items[0]).toMatchObject({ po: { po_number: "PU5R-G1" }, term_number: 2 });
+        expect(page2.items[0]!.invoices.map((row) => row.invoice_number)).toEqual(["INV-G"]);
+        expect(page2.total).toBe(3);
     });
 });
 
