@@ -26,14 +26,15 @@ Modules: `-`
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-28 (Plan stop, AskUserQuestion "Ya, setujui")
 - Execution mode: 1 (after the Plan stop; flow §5)
 - Transport: inline. When the Main executor is not this session, hand the plan mini to that
   executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
-- Main executor: PENDING
-- Code reviewer: PENDING
+- Main executor: claude:opus-5-5 (this session)
+- Code reviewer: codex:gpt-6-luna high (CLI, `CODEX_HOME=~/.codex`, parallel slices)
 - Review cap: 2
 - Finish: stop before push
+- GitHub tracking: tidak
 - Team mode: team (one holder for every position)
 - Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
 
