@@ -419,6 +419,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });

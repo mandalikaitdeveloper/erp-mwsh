@@ -45,6 +45,8 @@ const cleanupFixtures = async (): Promise<void> => {
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
+        // PU4 T12: the PO ETA row restricts its PO.
+        await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
@@ -206,6 +208,42 @@ describe("Purchase Order approval numbering", () => {
         const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } });
         expect(po.status).toBe("DRAFT");
         expect(po.po_number).toBeNull();
+    });
+
+    // PU4 T12, BR19 (data.md → Writers of the ETA row): the ORDERED transition writes the first and latest PO ETA.
+    test("writes the PO ETA row with the PO ETA as first and latest ETA when the PO has an ETA", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        await prisma.purchaseOrder.update({ where: { slug }, data: { expected_delivery_date: new Date("2027-01-10T00:00:00.000Z") } });
+
+        await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, approveActor, approverEmail);
+
+        const row = await prisma.purchaseTrackingPoEta.findFirstOrThrow({ where: { po: { slug } } });
+        expect([row.initial_eta_date.toISOString().slice(0, 10), row.eta_date.toISOString().slice(0, 10), row.version, row.updated_by])
+            .toEqual(["2027-01-10", "2027-01-10", 1, approverEmail]);
+    });
+
+    test("writes no PO ETA row when the PO has no ETA", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        // The gate fills an ETA before submit; a direct write clears it to reach the null branch of the writer.
+        await prisma.purchaseOrder.update({ where: { slug }, data: { expected_delivery_date: null } });
+
+        await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, approveActor, approverEmail);
+
+        expect(await prisma.purchaseTrackingPoEta.count({ where: { po: { slug } } })).toBe(0);
+    });
+
+    test("keeps a PO ETA row that exists already (ON CONFLICT DO NOTHING)", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const po = await prisma.purchaseOrder.update({ where: { slug }, data: { expected_delivery_date: new Date("2027-01-10T00:00:00.000Z") } });
+        await prisma.purchaseTrackingPoEta.create({ data: {
+            po_id: po.id, initial_eta_date: new Date("2027-01-05T00:00:00.000Z"), eta_date: new Date("2027-01-07T00:00:00.000Z"), version: 3, updated_by: "seed@test.local",
+        } });
+
+        await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, approveActor, approverEmail);
+
+        const row = await prisma.purchaseTrackingPoEta.findFirstOrThrow({ where: { po_id: po.id } });
+        expect([row.initial_eta_date.toISOString().slice(0, 10), row.eta_date.toISOString().slice(0, 10), row.version, row.updated_by])
+            .toEqual(["2027-01-05", "2027-01-07", 3, "seed@test.local"]);
     });
 
     // N3 (D13, D14): inside the service the sequence row serializes the writers, so only a direct SQL

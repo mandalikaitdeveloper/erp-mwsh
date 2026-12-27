@@ -13,12 +13,14 @@ import {
     ParamPurchaseTrackingShipmentSchema,
     QueryPurchaseTrackingChangeSchema,
     QueryPurchaseTrackingDeliverySchema,
+    QueryPurchaseTrackingEtaHistorySchema,
     QueryPurchaseTrackingProductionItemSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
     RequestPurchaseTrackingBatchCreateSchema,
     RequestPurchaseTrackingBatchDeleteSchema,
     RequestPurchaseTrackingBatchUpdateSchema,
+    RequestPurchaseTrackingPoEtaSchema,
     RequestPurchaseTrackingProductionSchema,
     RequestPurchaseTrackingRemarkSchema,
 } from "./tracking.schema.js";
@@ -28,12 +30,14 @@ import {
     deleteBatchHandler,
     detailHandler,
     listChangesHandler,
+    listEtaHistoryHandler,
     listHandler,
     listDeliveriesHandler,
     listDestinationWarehousesHandler,
     listProductionItemsHandler,
     listShipmentsHandler,
     setBatchHandler,
+    revisePoEtaHandler,
     setProductionHandler,
     setRemarkHandler,
     shipmentHandler,
@@ -106,6 +110,23 @@ const trackingRoute = new Hono<{ Variables: { user: RequestUser } }>()
         validate("param", ParamPurchaseTrackingPoSchema, 400),
         validate("query", QueryPurchaseTrackingChangeSchema, 400),
         listChangesHandler,
+    )
+    // PU4 T13: the ETA history (BR7, BR8, BR21) and the PO ETA revision (BR8, BR22).
+    .get(
+        "/:poSlug/eta-history",
+        requirePerm(PERMISSIONS.purchase.trackingRead),
+        validate("param", ParamPurchaseTrackingPoSchema, 400),
+        validate("query", QueryPurchaseTrackingEtaHistorySchema, 400),
+        listEtaHistoryHandler,
+    )
+    .put(
+        "/:poSlug/eta",
+        requirePerm(PERMISSIONS.purchase.trackingRead),
+        requirePerm(PERMISSIONS.purchase.trackingWrite),
+        limitBody(),
+        validate("param", ParamPurchaseTrackingPoSchema, 400),
+        validate("json", RequestPurchaseTrackingPoEtaSchema),
+        revisePoEtaHandler,
     )
     .put(
         "/:poSlug/items/:poItemSlug/production",
