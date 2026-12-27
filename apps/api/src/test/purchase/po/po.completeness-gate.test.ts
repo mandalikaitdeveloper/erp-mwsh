@@ -12,7 +12,7 @@ import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
 // T6: the completeness gate at submit and approve (BR5, BR6, BR10), its error order, and the
-// 409 status code (D12). AC6, AC7, AC12, AC19, AC27, AC35, AC39, AC40, AC42, AB3, AB4.
+// 409 status code (D12). Labels name the BR of draft-po-management that a test proves; AC11, AC27, AC28, AC37, and AB5 are its own rows.
 
 const RUN = Date.now().toString(36).slice(-6);
 const fixture = poItemFixture(`GT${RUN}-`);
@@ -81,14 +81,14 @@ const missingOf = async (call: Promise<unknown>): Promise<string[]> => {
 
 describe("completeness gate at submit", () => {
     // PU1 T10 (BR9) ends the hotfix of 2026-11-04 for the delivery date and the terms; charges and VAT stay optional.
-    test("AC6: no payment term and no delivery date are listed; the missing charge and VAT choice are not", async () => {
+    test("BR9: no payment term and no delivery date are listed; the missing charge and VAT choice are not", async () => {
         const draft = await draftOf([woLine(100)]);
 
         expect(await missingOf(submit(draft.slug))).toEqual(["expected_delivery_date", "payment_terms"]);
         expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).status).toBe("DRAFT");
     });
 
-    test("AC6: a term total that differs from the supplier payable is listed; nothing changes", async () => {
+    test("BR9: a term total that differs from the supplier payable is listed; nothing changes", async () => {
         const draft = await draftOf([woLine(100)]);
         await completeDraftForGate(draft.slug);
         await prisma.purchaseOrderPaymentTerm.updateMany({ where: { po: { slug: draft.slug } }, data: { amount: 1 } });
@@ -97,7 +97,7 @@ describe("completeness gate at submit", () => {
         expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).status).toBe("DRAFT");
     });
 
-    test("AC27: an inactive supplier is listed; a missing warehouse is not; no term is (BR9)", async () => {
+    test("BR9: an inactive supplier is listed; a missing warehouse is not; no term is (BR9)", async () => {
         const draft = await draftOf([woLine(100)], false);
         await completeDraftForGate(draft.slug);
         await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug: draft.slug } } });
@@ -109,7 +109,7 @@ describe("completeness gate at submit", () => {
     });
 
     // PU1 T10 (BR6): 120 against 100 (manual_qty 20) needs a note now; the PU1 gate block below proves that case.
-    test("AC7 / AB4: 80 against an open WO of 100 without manual_reason passes the gate", async () => {
+    test("BR6: 80 against an open WO of 100 without manual_reason passes the gate", async () => {
         for (const line of [() => woLine(80)]) {
             const draft = await draftOf([line()]);
             await completeDraftForGate(draft.slug);
@@ -130,7 +130,7 @@ describe("completeness gate at submit", () => {
         }
     });
 
-    test("AC7 / AC12: 100 of 100 passes; 70 with 30 held by another active PO passes", async () => {
+    test("BR6: 100 of 100 passes; 70 with 30 held by another active PO passes", async () => {
         const full = await draftOf([woLine(100)]);
         await completeDraftForGate(full.slug);
         expect((await submit(full.slug)).status).toBe("PENDING_APPROVAL");
@@ -148,7 +148,7 @@ describe("completeness gate at submit", () => {
         expect((await submit(rest.slug)).status).toBe("PENDING_APPROVAL");
     });
 
-    test("AC39: a deactivated item is listed as items[<slug>].item", async () => {
+    test("BR9: a deactivated item is listed as items[<slug>].item", async () => {
         const draft = await draftOf([{ item_id: RM_B.id, unit_id: RM_B.unitId, ordered_qty: 5, manual_qty: 5, manual_reason: "Stok", unit_price: 1000, allocations: [] }]);
         await completeDraftForGate(draft.slug);
         await prisma.item.update({ where: { id: RM_B.id }, data: { deleted_at: new Date() } });
@@ -157,7 +157,7 @@ describe("completeness gate at submit", () => {
         expect(await missingOf(submit(draft.slug))).toEqual([`items[${slug}].item`]);
     });
 
-    test("AC40 (BR7): a destination warehouse in trash on an old PO is not listed; the gate has no destination key", async () => {
+    test("BR9 (BR7): a destination warehouse in trash on an old PO is not listed; the gate has no destination key", async () => {
         const draft = await draftOf([woLine(100)]);
         const warehouse = await prisma.warehouse.update({ where: { slug: `gt-${RUN}` }, data: { deleted_at: new Date() }, select: { id: true } });
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
@@ -186,9 +186,9 @@ describe("completeness gate at submit", () => {
     });
 });
 
-describe("item keys and the route (AC35, AB3)", () => {
+describe("item keys and the route (BR9)", () => {
     // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
-    test("AC35: only the line with a zero price is named, by its slug", async () => {
+    test("BR9: only the line with a zero price is named, by its slug", async () => {
         const woB = await fixture.createWorkOrder(RM_B.id, BUSINESS_MONTH, BUSINESS_YEAR, 50);
         const draft = await draftOf([
             woLine(80),
@@ -203,7 +203,7 @@ describe("item keys and the route (AC35, AB3)", () => {
         expect(await missingOf(submit(draft.slug))).toEqual(["items"]);
     });
 
-    test("AB3: POST /submit on an incomplete draft returns 422 PO_INCOMPLETE through the route", async () => {
+    test("BR9: POST /submit on an incomplete draft returns 422 PO_INCOMPLETE through the route", async () => {
         const draft = await draftOf([woLine(100)], false);
         await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { unit_price: 0 } });
         const token = await encryptAccess({ sub: TEST_SUPERADMIN_ID, email: "admin@test.local", role: "admin", is_system: true, perms: [] });
@@ -315,7 +315,7 @@ describe("PU1 gate: required keys (BR6, BR9)", () => {
 });
 
 describe("completeness gate at approve", () => {
-    test("AC19: a pending PO that became incomplete stays pending with its approval row PENDING", async () => {
+    test("BR9: a pending PO that became incomplete stays pending with its approval row PENDING", async () => {
         const draft = await draftOf([woLine(100)]);
         await completeDraftForGate(draft.slug);
         const submitted = await submit(draft.slug);
