@@ -20,12 +20,14 @@ const service = vi.hoisted(() => ({
     approvePurchaseOrder: vi.fn(),
     amendPurchaseOrder: vi.fn(),
     detail: vi.fn(),
+    bulkSubmit: vi.fn(),
 }));
 // Hook test: only the service below the hooks is mocked (FQ03).
 vi.mock("@/features/purchase/po/po.service", () => service);
 
 import { useActionPurchaseOrder, useFormPurchaseOrder } from "@/features/purchase/po/use.po";
 import { useActionPoDeleteDraft } from "@/features/purchase/po/use.po-delete-draft";
+import { useActionBulkSubmitPurchaseOrders } from "@/features/purchase/po/use.po-bulk-submit";
 
 // T18: submit, approve, and amend carry a decision key (BR13); this suite is not about the key itself.
 const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
@@ -35,6 +37,7 @@ type Writers = {
     form: ReturnType<typeof useFormPurchaseOrder>;
     action: ReturnType<typeof useActionPurchaseOrder>;
     deleteDraft: ReturnType<typeof useActionPoDeleteDraft>;
+    bulk: ReturnType<typeof useActionBulkSubmitPurchaseOrders>;
 };
 
 // The old list of `invalidatePurchaseAndForecast` with its options (S2-R1-F6), plus the Recommendation reads only: the
@@ -67,6 +70,14 @@ const writers: Writer[] = [
         answer: { slug: "po-a", version: 2 },
         run: ({ form }) => form.replace.mutateAsync({ slug: "po-a", body: { ...draft, expected_version: 1 } }),
         saved: [DETAIL_A, ...PURCHASE_AND_FORECAST],
+        refused: [],
+    },
+    {
+        name: "bulk submit (BR12)",
+        send: service.bulkSubmit,
+        answer: { results: [], submitted_count: 0, published_count: 0, failed_count: 0, replayed: false },
+        run: ({ bulk }) => bulk.mutateAsync({ items: [{ slug: "po-a", expected_version: 1 }], expected_policy_revision: "persisted:1" }),
+        saved: PURCHASE_AND_FORECAST,
         refused: [],
     },
     {
@@ -114,6 +125,7 @@ function mount() {
         form: useFormPurchaseOrder(),
         action: useActionPurchaseOrder(),
         deleteDraft: useActionPoDeleteDraft("po-a", () => null),
+        bulk: useActionBulkSubmitPurchaseOrders(true),
     }), { wrapper });
     return { client, result };
 }
