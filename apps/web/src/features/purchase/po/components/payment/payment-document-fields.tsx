@@ -4,9 +4,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { PurchaseOrderTermDocumentTypeDTO } from "@erp/shared/enums";
 import type { PermissionKey } from "@/shared/permissions";
-import { defaultTermDocumentTitle } from "@/features/purchase/po/term-document-files";
+import { TERM_DOCUMENT_TYPE_OPTIONS, defaultTermDocumentTitle } from "@/features/purchase/po/term-document-files";
 import { TermDocumentDropzone } from "../term-documents/term-document-dropzone";
-import { TERM_DOCUMENT_TYPE_OPTIONS } from "../term-documents/term-document-upload-dialog";
 
 export type PaymentDocumentDraft = { file: File | null; documentType: PurchaseOrderTermDocumentTypeDTO; title: string };
 export const EMPTY_PAYMENT_DOCUMENT: PaymentDocumentDraft = { file: null, documentType: "PAYMENT_PROOF", title: "" };
