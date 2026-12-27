@@ -132,8 +132,9 @@ export function parseHistoryChanges(type: PurchaseOrderChangeType, before: unkno
         changes.push({ field: key, line_slug: null, before: wireValue(beforeSide.header[key]), after: wireValue(afterSide.header[key]) });
     }
     for (const slug of new Set([...Object.keys(beforeSide.lines), ...Object.keys(afterSide.lines)])) {
-        const was = beforeSide.lines[slug] ?? {};
-        const now = afterSide.lines[slug] ?? {};
+        // Own keys only: a slug such as `constructor` on one side never reads an inherited value from the other (F1).
+        const was = (Object.hasOwn(beforeSide.lines, slug) ? beforeSide.lines[slug] : null) ?? {};
+        const now = (Object.hasOwn(afterSide.lines, slug) ? afterSide.lines[slug] : null) ?? {};
         for (const key of HISTORY_LINE_KEYS) {
             if (!(key in was) && !(key in now)) continue;
             changes.push({ field: key, line_slug: slug, before: wireValue(was[key]), after: wireValue(now[key]) });

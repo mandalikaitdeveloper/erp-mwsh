@@ -105,6 +105,16 @@ describe("parseHistoryChanges", () => {
         expect(changes).toEqual([{ field: "ordered_qty", line_slug: "poi-b", before: null, after: "5.00" }]);
     });
 
+    test("F1: a line slug constructor on the after side only gives before null for each key, never an inherited value", () => {
+        // JSON.parse makes `constructor` an own key, as a stored row does.
+        const after = JSON.parse('{"version":3,"lines":{"constructor":{"ordered_qty":"5.00","unit_price":"1000.0000"}}}') as unknown;
+
+        expect(parseHistoryChanges("DRAFT_UPDATED", { version: 2 }, after)).toEqual([
+            { field: "ordered_qty", line_slug: "constructor", before: null, after: "5.00" },
+            { field: "unit_price", line_slug: "constructor", before: null, after: "1000.0000" },
+        ]);
+    });
+
     test("DRAFT_CREATED reads before { version: 0 } and every value of after", () => {
         expect(parseHistoryChanges("DRAFT_CREATED", { version: 0 }, { version: 1, header: { notes: "x" } }))
             .toEqual([{ field: "notes", line_slug: null, before: null, after: "x" }]);
