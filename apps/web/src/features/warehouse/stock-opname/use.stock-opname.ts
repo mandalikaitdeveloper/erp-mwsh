@@ -7,7 +7,7 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
+import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import type { StockDomainDTO, StockOpnameStatusDTO } from "@erp/shared";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import {
@@ -326,6 +326,10 @@ export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen
             setNotif({ title: "Stock Opname", message: "Stock opname disetujui dan diposting" });
             approveKey.resetKey();
             void invalidateAfterPost();
+        },
+        // The server count of extreme items differs from the confirmed one: reload the summary, the items, and the list (AC49).
+        onError: (error) => {
+            if (apiErrorCode(error) === "STOCK_OPNAME_EXTREME_UNCONFIRMED") void invalidateOpname();
         },
     });
 

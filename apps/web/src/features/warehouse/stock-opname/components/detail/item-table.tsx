@@ -44,6 +44,8 @@ interface Props {
     onOutsideOnlyChange: (value: boolean) => void;
     uncountedOnly: boolean;
     onUncountedOnlyChange: (value: boolean) => void;
+    extremeOnly: boolean;
+    onExtremeOnlyChange: (value: boolean) => void;
     sortBy: QueryStockOpnameItemDTO["sortBy"];
     sortOrder: QueryStockOpnameItemDTO["sortOrder"];
     onSort: (key: QueryStockOpnameItemDTO["sortBy"]) => void;
@@ -84,6 +86,8 @@ export function StockOpnameItemTable({
     onOutsideOnlyChange,
     uncountedOnly,
     onUncountedOnlyChange,
+    extremeOnly,
+    onExtremeOnlyChange,
     sortBy,
     sortOrder,
     onSort,
@@ -157,6 +161,19 @@ export function StockOpnameItemTable({
                                 />
                                 <Label htmlFor="opname-outside-only" className="cursor-pointer text-xs font-semibold">
                                     Hanya di luar toleransi
+                                </Label>
+                            </div>
+                        )}
+
+                        {showResults && (
+                            <div className="flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1.5">
+                                <Switch
+                                    id="opname-extreme-only"
+                                    checked={extremeOnly}
+                                    onCheckedChange={onExtremeOnlyChange}
+                                />
+                                <Label htmlFor="opname-extreme-only" className="cursor-pointer text-xs font-semibold">
+                                    Hanya selisih ekstrem
                                 </Label>
                             </div>
                         )}
@@ -249,7 +266,7 @@ export function StockOpnameItemTable({
                     <TableSkeleton />
                 ) : items.length === 0 ? (
                     <p className="py-10 text-center text-sm font-medium text-muted-foreground">
-                        {search || outsideOnly || uncountedOnly
+                        {search || outsideOnly || uncountedOnly || extremeOnly
                             ? "Tidak ada item yang cocok dengan filter."
                             : isItem ? "Belum ada barang di opname ini." : "Belum ada item pada stock opname ini."}
                     </p>

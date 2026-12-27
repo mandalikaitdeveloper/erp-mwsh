@@ -7,6 +7,7 @@ import type {
 import type { StockOpnameReturnedSaveSlot } from "@/features/warehouse/stock-opname/use.stock-opname";
 import { StockOpnamePlanDialog } from "../plan-dialog";
 import { StockOpnameUploadDialog } from "./upload-dialog";
+import { StockOpnameApproveDialog } from "./approve-dialog";
 import { StockOpnameCancelDialog, StockOpnameReturnDialog } from "./note-dialog";
 
 export type StockOpnameDetailModal =
@@ -39,7 +40,7 @@ interface Props {
     onStart: () => Promise<void>;
     onFinish: () => Promise<void>;
     onPost: () => Promise<void>;
-    onApprove: () => Promise<void>;
+    onApprove: (extremeConfirmedCount: number) => Promise<void>;
     onReturn: (body: RequestReturnStockOpnameDTO) => Promise<void>;
     onCancel: (body: RequestCancelStockOpnameDTO) => Promise<void>;
     onUploadApplied: () => void;
@@ -108,14 +109,14 @@ export function StockOpnameDetailDialogs({
                 onConfirm={onPost}
             />
 
-            <ConfirmDialog
+            <StockOpnameApproveDialog
                 open={activeModal === "approve"}
                 onOpenChange={toggle("approve")}
-                title={`Approve dan posting ${opname.document_number}?`}
-                description={opname.stock_domain === "ITEM" ? `Selisih ${diffItemCount} item masuk ke stok GOOD sekarang. ${opname.summary.outside_count ?? 0} item di luar toleransi.` : `${opname.summary.outside_count ?? 0} item di luar toleransi.`}
-                confirmLabel="Approve"
+                slug={slug}
+                opname={opname}
+                diffItemCount={diffItemCount}
                 isPending={isApprovePending}
-                onConfirm={onApprove}
+                onApprove={onApprove}
             />
 
             <StockOpnameReturnDialog

@@ -553,6 +553,22 @@ describe("useActionStockOpname FS10 post/approve lifecycle and invalidation", ()
         expect(approve.mock.calls[2]?.[1].idempotency_key).not.toBe(approve.mock.calls[0]?.[1].idempotency_key);
     });
 
+    it("AC49 reloads the opname, the item table, and the extreme list after a 422 STOCK_OPNAME_EXTREME_UNCONFIRMED", async () => {
+        const { wrapper, invalidateSpy } = setup();
+        vi.mocked(stockOpnameService.approve).mockRejectedValueOnce(new ApiClientError(422, "Jumlah item ekstrem berubah", { code: "STOCK_OPNAME_EXTREME_UNCONFIRMED" }));
+        const { result } = renderHook(() => useActionStockOpname({ approveOpen: true }), { wrapper });
+        await act(async () => { await result.current.approve.mutateAsync({ slug: "so-1", extreme_confirmed_count: 1 }).catch(() => undefined); });
+        expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: [STOCK_OPNAME_KEY], type: "all" });
+    });
+
+    it("does not reload on another approve error", async () => {
+        const { wrapper, invalidateSpy } = setup();
+        vi.mocked(stockOpnameService.approve).mockRejectedValueOnce(new ApiClientError(500, "Gagal"));
+        const { result } = renderHook(() => useActionStockOpname({ approveOpen: true }), { wrapper });
+        await act(async () => { await result.current.approve.mutateAsync({ slug: "so-1", extreme_confirmed_count: 1 }).catch(() => undefined); });
+        expect(invalidateSpy).not.toHaveBeenCalled();
+    });
+
     it("AC47 omits extreme_confirmed_count when the caller gives none", async () => {
         const { wrapper } = setup();
         const approve = vi.mocked(stockOpnameService.approve);
