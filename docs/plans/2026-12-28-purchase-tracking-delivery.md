@@ -252,8 +252,8 @@ The ownership rows were grepped against each other (L228): `tracking.service.ts`
 - Team mode: `team`
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael` (one holder, mikaeladityan.99@gmail.com)
 - QA report: `docs/qa/<YYYY-MM-DD>-purchase-tracking-delivery.md` (date at QA start)
-- Contract SHA: `PENDING`
-- Fork SHA (be tracks start here = Contract SHA; fe tracks start at the fe-basis SHA of T10): `PENDING`
+- Contract SHA: `2c9e8040fb` (T4, 2026-12-28)
+- Fork SHA (be tracks start here = Contract SHA; fe tracks start at the fe-basis SHA of T10): be = the records commit on top of `2c9e8040fb` (docs only; see the `fan-out` ledger row); fe = `PENDING` (T10)
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; start bundle 2026-12-28)
 - Environment per track (orchestrator O3, 2026-12-28; local Postgres on localhost:5432; one Redis server per slot,
   `--save '' --appendonly no`; dev `REDIS_DB` 15, test 14; the full parallel suite uses the shared test Redis 6380 with its lock):
@@ -293,7 +293,10 @@ the track rows into the main table at T23.
 | review-PLAN | – | codex:gpt-6-luna high | `e883dbf7ae` → `65697069bc` | `codex exec -s read-only` r1 (2 slices) + r2 delta | 0 | r1 REVISE (S2-F1 backfill per status, fixed `65697069bc`); APPROVED r2; records `5747c576c6`, `6502fa6329` |
 | approval | T6 | claude:opus (orchestrator) | `9c105931be` → this commit | start bundle (user 2026-12-28); `bun scripts/base-branch.ts --fetch --require`; `bun run check:workflow` | 0 | Design and plan approved, mode 1, N6 accepted, N3 decided (second merger maps); Base commit `6649d73614` |
 | readiness | – | claude:sonnet (Orca probe, dispatch ctx_ff107b97238e) | `6649d73614` → `697e2c0e2a` (throwaway branch, removed) | file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits | 0 | O3 smoke pass 2026-12-28 (Orca 1.4.322, sonnet effort medium); slots created: 8 databases, Redis 6420–6426 |
-| launch | T4 phase A | claude:sonnet (Orca dispatch ctx_cb68ad461bea) | `9f088bde68` → – | schema.prisma only | – | contract lock phase A (O4) |
+| launch | T4 phase A | claude:sonnet (Orca dispatch ctx_cb68ad461bea) | `9f088bde68` → – | schema.prisma only | 0 | contract lock phase A (O4); checkpoint |
+| migrate diff | T4 | claude:opus (orchestrator) | – | `prisma migrate diff --from-config-datasource --to-schema` on `flamboyan_pu4trk` → `20261231040000_tracking_po_eta` | 0 | generated SQL held 5 drift `DROP INDEX` (hand-written partial indexes); phase B removed them |
+| contract | T4 | claude:sonnet (Orca dispatches ctx_c88fe3dd5a1a, ctx_c8aaeae430e5) | `91deec01b1` → `2c9e8040fb` | migrate deploy/status (dev, test), generate, `test:migration`, shared tests and gate, `check:parity`, two-app typecheck | 0 (after one fix) | test:migration 1536 pass; shared 152 pass; API green; web error only `tracking-change.ts:12` (T9). First function branch failed 42703; SQL fixed; the two disposable slot DBs were dropped and recreated by the orchestrator. Deviation (orchestrator decision): one line `PO_ETA: ["SET", "UPDATE"]` in `tracking.shared.ts` `OPERATIONS_OF_TARGET` (exhaustive map; data.md → Records) so the be tracks start green. Orchestrator check: `_prisma_migrations.checksum` = `shasum -a 256` (`8830683b…`) on both DBs; only DROP is the target CHECK drop-and-add; backfill matches data.md step 2 |
+| hand-off | T8 | claude:opus (orchestrator, ARC) | `2c9e8040fb` | contract SHA to BE (be-eta, be-monitor, be-shipment) and FE (fe-basis); listed web caller `tracking-change.ts:12` (T9) | – | T7 (production dump rehearsal) runs later, before T29 |
 
 ### be-eta
 
