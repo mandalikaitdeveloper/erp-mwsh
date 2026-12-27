@@ -1,6 +1,6 @@
 # Purchase — Draft PO management (slice PU1)
 
-Status: Designed (DESIGN review pending). Ready 2026-12-27 (user). Design 2026-12-27: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md); design choices D1–D5 answered option 1 and Reopen R1 accepted (BR7 changed), user 2026-12-27. No plan yet.
+Status: Planned. Ready 2026-12-27 (user). Design 2026-12-27: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md); design choices D1–D5 answered option 1 and Reopen R1 accepted (BR7 changed), user 2026-12-27. DESIGN review APPROVED r2, PLAN review APPROVED r3; design, plan, and ASSUMPTION-1..5 approved in the start bundle 2026-12-28 (user, mode 1). Plan: [2026-12-28-purchase-draft-po-core](../../../plans/2026-12-28-purchase-draft-po-core.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Source: user request 2026-12-27 "Purchase — Scope Revisi dan Pengembangan" (cited as request §n). Slice split approved by the user on 2026-12-27.

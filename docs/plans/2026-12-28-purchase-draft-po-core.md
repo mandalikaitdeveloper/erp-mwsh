@@ -357,7 +357,7 @@ fe-legacy, T47). `app.routes.ts` and `permission-scopes.ts` are not touched (no 
 ## Execution Context
 
 - Tier: Full
-- Execution mode: `PENDING` (start bundle)
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-28). Start bundle also accepted ASSUMPTION-1 to ASSUMPTION-5 as written (N7 keeps `PATCH /:slug/financials`)
 - Transport: orca (Orca 1.4.322, Orca chat session)
 - Orchestrator: claude:opus (the user's session)
 - Doc author: claude:opus
@@ -375,7 +375,7 @@ fe-legacy, T47). `app.routes.ts` and `permission-scopes.ts` are not touched (no 
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael` (one holder, mikaeladityan.99@gmail.com)
 - Roster source: user 2026-12-27 (wave 1 roster) and user 2026-12-27 reviewer effort change medium → high
 - QA report: `docs/qa/<YYYY-MM-DD>-purchase-draft-po-core.md` (black box: AC1–AC37 and AB1–AB11; white box: BR1–BR21)
-- Base commit: `PENDING`
+- Base commit: `6649d73614` (`origin/staging`, merge base of the branch; no new migration on `staging` after `20261230000100`; start bundle 2026-12-28)
 - Fork SHA (the seven track worktrees start here): `PENDING`
 - Contract SHA: `PENDING`
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`. The
@@ -408,3 +408,5 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | launch | fix r1 | claude:opus (Orca worker, task_0cc3548b815d) | `90619044dc` → `466756d7fd` | fix of the accepted findings | 0 | ui.md:176, :213; flow-simplify ui.md:33-37, :65-69, :82-88 |
 | review-DESIGN | r2 | codex:gpt-6-luna high (cli) | `466756d7fd` | delta review | APPROVED | `docs/reviews/2026-12-28-purchase-draft-po-core-design-r2.md` (`702ab59768`) |
 | self-review ARC | – | claude:opus (Orca worker, task_ddca235e6e32) | `702ab59768` → plan commit | `feature-plan` checklist and `references/plan-checks.md` | 0 | every task has Owner, Layer, Files, REQUIRED SKILL, Rules, Verification, Depends; groups in hand-off order, each with self-review and hand-off rows; QA group with black box, white box, self-review, sign-off; Coverage matrix maps AC1–AC37, AB1–AB11, BR1–BR21; contract lock first, no `apps/api/src/` path, additive for `apps/api`, typecheck Verification (L247), no permission key; lock callers from a grep (N3; T6 records the real list, L566); gate fixtures (N5, L121); named constraints checked against exact-list tests (`po.database.test.ts`, L148); one owner per §6.3 file; shared files with function owners and merge order (N4); list loading modes in T14 (L396); last fe task per track checks `Elements` and the Permission matrix (L230); held-lock tests in T19 and T28 (L381); removed tests rule (N10, L234); no pipe in a task cell |
+| review-PLAN | r1–r3 | codex:gpt-6-luna high (cli) | `39c1eeb20d` → `55a521aef8` | r1 (3 slices) + r2, r3 delta | APPROVED r3 | r1 REVISE: S1-F1 rejected with evidence, S2-F1 (bulk key claimed before any draft effect, design change) and S3-F1 (approve-only tab) fixed `0ec1fd112f`; r2 REVISE: R2-F1 diagram fixed `55a521aef8`; records `d43aa15aa1`, `ad5e418145`, `38d29f1c27` |
+| approval | T5 | claude:opus (orchestrator) | `0feec2f6a4` → this commit | start bundle (user 2026-12-28); `bun scripts/base-branch.ts --fetch --require`; `bun run check:workflow` | 0 | Design and plan approved, mode 1, ASSUMPTION-1..5 accepted; Base commit `6649d73614` |
