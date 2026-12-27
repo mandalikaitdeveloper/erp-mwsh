@@ -13,6 +13,11 @@ const PERSONAL_KEYS: readonly (readonly unknown[])[] = [
   ["warehouse.my-tasks", "count"],
   ["warehouse.transfer", "list", { page: 1 }],
   ["warehouse.stock-opname", "list", { page: 1 }],
+  ["purchase-payment", "summary", { set: "open" }],
+  ["purchase-payment", "terms", { set: "open" }],
+  ["purchase-payment", "payments", {}],
+  ["purchase-payment", "forecast", { month: "2026-12" }],
+  ["purchase-payment", "suppliers", { search: "" }],
 ];
 
 const SHARED_KEYS: readonly (readonly unknown[])[] = [["warehouses", { take: 25 }], ["auth.me"]];
