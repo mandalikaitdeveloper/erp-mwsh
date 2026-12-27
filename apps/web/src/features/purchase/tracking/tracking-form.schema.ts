@@ -13,7 +13,7 @@ import {
     type ResponsePurchaseTrackingShipmentDTO,
 } from "@erp/shared/purchase/tracking/tracking.schema";
 import { QC_ARRIVAL_MAX_FILES } from "@erp/shared/qc/incoming/incoming.schema";
-import { ARRIVAL_DOCUMENT_KINDS, MAX_FILES_MESSAGE, type ArrivalDocument } from "@/features/qc/incoming/incoming-forms";
+import { MAX_FILES_MESSAGE } from "@/features/qc/incoming/incoming-forms";
 import type { QCFileSelection } from "@/features/qc/qc-file-selection";
 import { todayInJakarta } from "@/features/purchase/po/payment-form.schema";
 import { TRACKING_TRANSPORT_OPTIONS } from "./tracking.labels";
@@ -50,7 +50,6 @@ const TRANSPORT_CHOICES = TRACKING_TRANSPORT_OPTIONS.map(({ value }) => value) a
 ];
 
 export const dateInputValue = (date: Date | null): string => (date === null ? "" : date.toISOString().slice(0, 10));
-const orNull = (value: string): string | null => (value === "" ? null : value);
 const trimmed = (value: string): string | null => value.trim() || null;
 
 // Explicit decimals only: digits with an optional point or comma and one or two fractional digits. `Number()` would
@@ -153,10 +152,12 @@ const selection = z.custom<QCFileSelection>(
     (value) => typeof value === "object" && value !== null && "id" in value && typeof value.id === "string" && "file" in value && value.file instanceof File,
     "File tidak valid",
 );
-const documentSchema = z.object({ selection, kind: z.enum(ARRIVAL_DOCUMENT_KINDS) });
+// PU4 BR10: every new file of the sheet is a Packing List. A Surat Jalan file is legacy data, read only (D4).
+const documentSchema = z.object({ selection, kind: z.literal("PACKING_LIST") });
+export type ShipmentDocument = z.infer<typeof documentSchema>;
 export const SHIPMENT_NOTE_REQUIRED_MESSAGE = "Catatan wajib diisi jika ETA diubah";
-/** BR36: every shipment save leaves at least one active document, so the shipment reaches QC Incoming. */
-export const SHIPMENT_DOCUMENT_REQUIRED_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
+/** PU4 BR10: every shipment save before `Terima Fisik` leaves at least one active Packing List file. */
+export const SHIPMENT_DOCUMENT_REQUIRED_MESSAGE = "Unggah minimal 1 file Packing List.";
 export const SHIPMENT_DESTINATION_REQUIRED_MESSAGE = "Gudang tujuan wajib dipilih";
 
 /** BR37: a shipment carries only items whose supplier production is finished. */
@@ -247,7 +248,7 @@ type ShipmentSchemaOptions = {
     requireNote: boolean;
     /** The saved shipment: a changed existing ship date or ETA needs a note (BR12). */
     saved?: ResponsePurchaseTrackingShipmentDTO | null;
-    /** Active documents already stored: they count for the 5-document limit and for the BR3 rule. */
+    /** Active Packing List files already stored: they count for the 5-file limit and for the minimum of 1 (BR10). A legacy Surat Jalan file counts for neither. */
     storedDocumentCount?: number;
     /** After Terima Fisik the documents and the destination lock (shipment-arrival BR6): BR36 no longer applies. */
     received?: boolean;
@@ -255,7 +256,8 @@ type ShipmentSchemaOptions = {
 
 export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCount = 0, received = false }: ShipmentSchemaOptions) =>
     // The ETA is not a form field: the server computes it from the ship date and the transit days (BR26).
-    RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true })
+    // D4: the web no longer holds or sends the Surat Jalan fields; the API still accepts them from old clients.
+    RequestPurchaseTrackingShipmentCreateBaseSchema.omit({ idempotency_key: true, delivery_note_number: true, delivery_note_date: true })
         .extend({
             transport_choice: z.enum(TRANSPORT_CHOICES),
             other_transport_method: z.string().trim().max(30, "Maksimal 30 karakter"),
@@ -264,8 +266,6 @@ export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCo
             shipped_on: FormDateSchema,
             transit_days: z.string().trim(),
             items: z.array(z.object({ po_item_slug: z.string(), quantity: z.string() })),
-            delivery_note_number: optionalTextFrom(shipment.delivery_note_number),
-            delivery_note_date: FormDateSchema,
             destination_warehouse_slug: z.string().trim(),
             // The destination of a Kertas Tester item, keyed by PO item slug. "" keeps the shipment destination.
             item_destinations: z.record(z.string(), z.string()),
@@ -319,7 +319,7 @@ export const shipmentFormSchema = ({ requireNote, saved = null, storedDocumentCo
             // BR3: a shipment that holds a document (stored or new) needs a destination. The ship date is always set (BR35).
             const documentCount = value.documents.length + storedDocumentCount;
             if (documentCount > QC_ARRIVAL_MAX_FILES) ctx.addIssue({ code: "custom", path: ["documents"], message: MAX_FILES_MESSAGE });
-            // BR36: every save leaves at least one document and a destination warehouse.
+            // BR10, BR36: every save leaves at least one Packing List file and a destination warehouse.
             if (!received && documentCount === 0) ctx.addIssue({ code: "custom", path: ["documents"], message: SHIPMENT_DOCUMENT_REQUIRED_MESSAGE });
             if (!received && value.destination_warehouse_slug === "") {
                 ctx.addIssue({ code: "custom", path: ["destination_warehouse_slug"], message: SHIPMENT_DESTINATION_REQUIRED_MESSAGE });
@@ -361,8 +361,6 @@ export function shipmentFormDefaults(
             }
             return { po_item_slug: item.slug, quantity: allocated === undefined ? "" : String(allocated.quantity) };
         }),
-        delivery_note_number: saved?.delivery_note_number ?? "",
-        delivery_note_date: dateInputValue(saved?.delivery_note_date ?? null),
         destination_warehouse_slug: saved?.destination?.slug ?? "",
         item_destinations: Object.fromEntries(
             (saved?.items ?? []).flatMap((entry) => (entry.destination ? [[entry.po_item_slug, entry.destination.slug] as const] : [])),
@@ -375,15 +373,14 @@ export function shipmentFormDefaults(
 
 /** The wire body of a save that was sent, and the chosen files of that send. */
 type AttemptBody = WithoutKey<RequestPurchaseTrackingShipmentCreateDTO> | WithoutKey<RequestPurchaseTrackingShipmentUpdateDTO>;
-type AttemptFiles = { sj_files?: readonly QCFileSelection[]; packing_list_files?: readonly QCFileSelection[] };
+type AttemptFiles = { packing_list_files?: readonly QCFileSelection[] };
 
 /**
- * The form of a restored pending attempt: the defaults with the fields the attempt sent put on top, and the files it
- * sent in their areas. A restored sheet shows what a resend will send, and a form that unlocks after a rejected resend
- * keeps the user's edits. `receivedSj`: the shipment of the defaults is received, so its SJ number and date are locked and
- * stay those of that snapshot, beside its mark (final-decision BR67, AC95). The body still goes unchanged with a resend.
+ * The form of a restored pending attempt: the defaults with the fields the attempt sent put on top, and the Packing List
+ * files it sent. A restored sheet shows what a resend will send, and a form that unlocks after a rejected resend keeps
+ * the user's edits. The body still goes unchanged with a resend.
  */
-export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: AttemptBody, files: AttemptFiles = {}, receivedSj = false): ShipmentFormValues {
+export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: AttemptBody, files: AttemptFiles = {}): ShipmentFormValues {
     const values: ShipmentFormValues = { ...defaults };
     if (body.transport_method !== undefined) {
         const option = matchingTransportOption(body.transport_method);
@@ -394,8 +391,6 @@ export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: Atte
     if (body.reference !== undefined) values.reference = body.reference ?? "";
     if (body.shipped_on !== undefined) values.shipped_on = body.shipped_on;
     if (body.transit_days !== undefined) values.transit_days = body.transit_days === null ? "" : String(body.transit_days);
-    if (!receivedSj && body.delivery_note_number !== undefined) values.delivery_note_number = body.delivery_note_number ?? "";
-    if (!receivedSj && body.delivery_note_date !== undefined) values.delivery_note_date = body.delivery_note_date ?? "";
     if (body.destination_warehouse_slug !== undefined) values.destination_warehouse_slug = body.destination_warehouse_slug;
     if (body.note !== undefined) values.note = body.note;
     const allocations = body.items;
@@ -408,19 +403,13 @@ export function shipmentFormWithAttempt(defaults: ShipmentFormValues, body: Atte
             allocations.flatMap((allocation) => (allocation.destination_warehouse_slug ? [[allocation.po_item_slug, allocation.destination_warehouse_slug] as const] : [])),
         );
     }
-    values.documents = [
-        ...(files.sj_files ?? []).map((entry) => ({ selection: entry, kind: "DELIVERY_NOTE" as const })),
-        ...(files.packing_list_files ?? []).map((entry) => ({ selection: entry, kind: "PACKING_LIST" as const })),
-    ];
+    values.documents = (files.packing_list_files ?? []).map((entry) => ({ selection: entry, kind: "PACKING_LIST" as const }));
     return values;
 }
 
-/** The two multipart parts of a save: Surat Jalan files and Packing List files, each in the order of the area. */
-export function splitShipmentDocuments(documents: readonly ArrivalDocument[]): { sj_files: QCFileSelection[]; packing_list_files: QCFileSelection[] } {
-    return {
-        sj_files: documents.filter((document) => document.kind === "DELIVERY_NOTE").map((document) => document.selection),
-        packing_list_files: documents.filter((document) => document.kind === "PACKING_LIST").map((document) => document.selection),
-    };
+/** The multipart part of a save: the Packing List files in the order of the area. The web sends no `sj_files` (D4). */
+export function splitShipmentDocuments(documents: readonly ShipmentDocument[]): { packing_list_files: QCFileSelection[] } {
+    return { packing_list_files: documents.map((document) => document.selection) };
 }
 
 type ItemAllocation = Allocation & { destination_warehouse_slug?: string };
@@ -444,15 +433,12 @@ export function shipmentFormToCreateRequest(values: ShipmentFormValues): Without
     const reference = trimmed(values.reference);
     const transitDays = parseTransitDays(values.transit_days);
     const note = trimmed(values.note);
-    const sjNumber = trimmed(values.delivery_note_number);
     const destination = trimmed(values.destination_warehouse_slug);
     return {
         transport_method: transportMethodValue(values),
         ...(reference === null ? {} : { reference }),
         ...(values.shipped_on === "" ? {} : { shipped_on: values.shipped_on }),
         ...(transitDays === null ? {} : { transit_days: transitDays }),
-        ...(sjNumber === null ? {} : { delivery_note_number: sjNumber }),
-        ...(values.delivery_note_date === "" ? {} : { delivery_note_date: values.delivery_note_date }),
         ...(destination === null ? {} : { destination_warehouse_slug: destination }),
         ...(note === null ? {} : { note }),
         items: filledAllocations(values),
@@ -491,8 +477,6 @@ export function shipmentFormToUpdateRequest(
     if (transport !== saved.transport_method) changes.transport_method = transport;
     const reference = trimmed(values.reference);
     if (reference !== saved.reference) changes.reference = reference;
-    const sjDate = orNull(values.delivery_note_date);
-    if (sjDate !== orNull(dateInputValue(saved.delivery_note_date ?? null))) changes.delivery_note_date = sjDate;
     // BR39: a changed ship date is sent (never cleared: a saved shipment without a ship date keeps none). BR26: the server
     // computes the ETA from the ship date and the days. A saved shipment without days (old data) that the user leaves alone
     // sends nothing.
@@ -500,8 +484,6 @@ export function shipmentFormToUpdateRequest(
     const transitDays = parseTransitDays(values.transit_days);
     const savedDays = saved.transit_days ?? null;
     if (shipmentTransitDaysAvailable(saved) && transitDays !== savedDays && (transitDays !== null || savedDays !== null)) changes.transit_days = transitDays;
-    const sjNumber = trimmed(values.delivery_note_number);
-    if (sjNumber !== (saved.delivery_note_number ?? null)) changes.delivery_note_number = sjNumber;
     const destination = values.destination_warehouse_slug.trim();
     if (destination !== "" && destination !== (saved.destination?.slug ?? "")) changes.destination_warehouse_slug = destination;
     const allocations = filledAllocations(values);
@@ -534,7 +516,7 @@ function pathParts(path: ApiPath): Array<string | number> {
 }
 
 const SHIPMENT_FIELDS: readonly string[] = [
-    "transport_method", "reference", "shipped_on", "transit_days", "note", "delivery_note_number", "delivery_note_date", "destination_warehouse_slug", "documents",
+    "transport_method", "reference", "shipped_on", "transit_days", "note", "destination_warehouse_slug", "documents",
 ];
 
 /**

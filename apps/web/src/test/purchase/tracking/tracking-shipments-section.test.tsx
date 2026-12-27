@@ -239,3 +239,20 @@ describe("shipment item table: received and counted (lot-inspection BR32, BR33)"
         expect(valuesOf("Udara")).toMatchObject({ Selisih: "0 Pcs", Catatan: "LOT-00121 box kurang 5LOT-0013Alasan box dibuka kurang dari minimal: Gudang penuh" });
     });
 });
+
+describe("PU4 T22: Packing List files and PL Belum Ada on the cards (AC18, AC33)", () => {
+    const PL = { slug: "att-1", file_name: "packing-list.pdf", document_type: "PACKING_LIST", size: 2048, url: "https://files.test/packing-list.pdf" };
+    const WITH_PL = parse({ slug: "ship-pl", reference: "BL-PL", documents: [PL], missing_packing_list: false });
+    const LEGACY = parse({ slug: "ship-legacy", reference: "BL-OLD", missing_packing_list: true });
+
+    test("AC33: a card lists its Packing List with Lihat and Unduh, and a legacy shipment shows PL Belum Ada", () => {
+        shipmentsData = { items: [WITH_PL, LEGACY], total: 2, page: 1, take: 10 };
+        view(READER_PERMISSIONS, false);
+        const withPl = screen.getByRole("article", { name: "Pengiriman BL-PL" });
+        expect(within(withPl).getByRole("link", { name: "Lihat packing-list.pdf" }).getAttribute("href")).toBe(PL.url);
+        expect(within(withPl).getByRole("link", { name: "Unduh packing-list.pdf" })).toBeTruthy();
+        expect(within(withPl).queryByText("PL Belum Ada")).toBeNull();
+        const legacy = screen.getByRole("article", { name: "Pengiriman BL-OLD" });
+        expect(within(legacy).getByText("PL Belum Ada")).toBeTruthy();
+    });
+});

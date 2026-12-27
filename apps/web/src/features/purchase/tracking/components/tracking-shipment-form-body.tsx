@@ -98,7 +98,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
     const isNew = base.shipment === null;
     // A new shipment is added to an active PO only. A completed PO allows corrections of an existing shipment.
     const readOnly = !writable || (isNew && mode !== "EDIT") || otherAttemptPending;
-    // After `Terima Fisik` the items, dates, destination, SJ data, and documents lock; only the method, the reference, and
+    // After `Terima Fisik` the items, dates, destination, and documents lock; only the method, the reference, and
     // the note stay editable (shipment-arrival BR6).
     const liveShipment = shipment ?? base.shipment;
     const received = liveShipment !== null && (liveShipment.is_received ?? liveShipment.arrived_on !== null);
@@ -127,7 +127,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
         if (restoredKey !== null && committedKey === restoredKey && !closing.current) onOpenChange(false);
     }, [restoredKey, committedKey, onOpenChange]);
 
-    const storedDocumentCount = base.shipment?.documents?.length ?? 0;
+    // BR10: only an active Packing List file counts. A legacy Surat Jalan file never satisfies the minimum.
+    const storedDocumentCount = (base.shipment?.documents ?? []).filter((entry) => entry.document_type === "PACKING_LIST").length;
     const resolver: Resolver<ShipmentFormValues> = async (values, context, options) => {
         const result = await zodResolver(shipmentFormSchema({ requireNote: correction, saved: base.shipment, storedDocumentCount, received }))(values, context, options);
         const transportError = result.errors.transport_method;
@@ -141,12 +142,12 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
     // A restored sheet shows the pending payload. The saved shipment stays the base of the dirty check, so a form that
     // unlocks after a rejected resend still asks before it drops what the user entered.
     const baseValues = shipmentFormDefaults(base.shipment, base.detail.items, prefillItemSlug);
-    // The restored form holds the body and files of the pending attempt; a received snapshot keeps its locked SJ data (AC95).
+    // The restored form holds the body and the Packing List files of the pending attempt.
     const [restoredValues] = useState(() => {
         const command = restoredAttempt?.payload;
         if (command === undefined) return undefined;
-        const { body, sj_files, packing_list_files } = command.variables;
-        return shipmentFormWithAttempt(baseValues, body, { sj_files, packing_list_files }, received);
+        const { body, packing_list_files } = command.variables;
+        return shipmentFormWithAttempt(baseValues, body, { packing_list_files });
     });
     const form = useForm<ShipmentFormValues>({
         resolver,
@@ -211,10 +212,8 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
         try {
         // A refused send (`sent: false`) shows no success: the outcome notice or the failure message tells why.
         const files = splitShipmentDocuments(values.documents);
-        const withFiles = {
-            ...(files.sj_files.length > 0 ? { sj_files: files.sj_files } : {}),
-            ...(files.packing_list_files.length > 0 ? { packing_list_files: files.packing_list_files } : {}),
-        };
+        // D4: the web sends no `sj_files`.
+        const withFiles = files.packing_list_files.length > 0 ? { packing_list_files: files.packing_list_files } : {};
         if (base.shipment === null) {
             const body = shipmentFormToCreateRequest(values);
             const sent = await create.submit({ poSlug, body, ...withFiles });
@@ -390,17 +389,20 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                             {itemsError && <p role="alert" className="text-sm text-destructive">{itemsError}</p>}
                         </section>
 
-                        <TrackingShipmentDocuments form={form} category={detail.category} saved={liveShipment} warehouses={warehouses} locked={received} disabled={locked} sjNumberInternal={base.shipment?.delivery_note_number_internal === true} />
+                        <TrackingShipmentDocuments form={form} category={detail.category} saved={liveShipment} warehouses={warehouses} locked={received} disabled={locked} />
 
-                        <TextareaForm
-                            control={form.control}
-                            name="note"
-                            label="Catatan"
-                            required={noteRequired}
-                            maxLength={500}
-                            placeholder="Wajib diisi jika ETA diubah"
-                            error={form.formState.errors.note}
-                        />
+                        <div className="flex flex-col gap-1">
+                            <TextareaForm
+                                control={form.control}
+                                name="note"
+                                label="Catatan"
+                                required={noteRequired}
+                                maxLength={500}
+                                placeholder="Wajib diisi jika ETA diubah"
+                                error={form.formState.errors.note}
+                            />
+                            <p className="text-xs text-muted-foreground">Wajib jika Tanggal Kirim atau Lama Pengiriman diubah. Catatan menjadi alasan revisi ETA.</p>
+                        </div>
                     </fieldset>
 
                     {form.formState.errors.root && <p role="alert" className="text-sm text-destructive">{form.formState.errors.root.message}</p>}

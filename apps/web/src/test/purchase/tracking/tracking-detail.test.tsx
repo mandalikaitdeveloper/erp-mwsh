@@ -30,6 +30,7 @@ let detailState: Query;
 let shipmentsState: Query;
 let changesState: Query;
 let shipmentState: Query;
+let etaHistoryState: { data?: { pages: unknown[] }; isPending: boolean; isError: boolean; hasNextPage?: boolean; refetch: (options?: unknown) => void; fetchNextPage: () => void };
 const resendMock = vi.fn<(attempt?: TrackingShipmentCommandAttempt) => Promise<unknown>>();
 const submitMock = vi.fn<(variables: unknown) => Promise<unknown>>();
 // What the mocked outcome hook reports to the page after a commit: `true` = the follow-up refresh was fresh.
@@ -47,6 +48,12 @@ vi.mock("@/features/purchase/tracking/use.tracking", () => ({
     useTrackingShipments: () => shipmentsState,
     useTrackingShipment: () => shipmentState,
     useTrackingChanges: () => changesState,
+    // PU4 T20 (L509): the ETA section reads its history and the panel saves through the outcome hook.
+    useTrackingEtaHistory: () => etaHistoryState,
+    useFormTrackingPoEta: () => ({
+        status: "idle" as const, isSaving: false, resending: false, canResend: false, attempt: null, postReplayRejection: null, firstSendFailure: null,
+        error: null, reloadError: null, submit: vi.fn(), resend: vi.fn(), acknowledge: () => false, checkData: vi.fn(), discard: () => true,
+    }),
     useFormTrackingShipment: (options: {
         slot: TrackingShipmentAttemptSlot;
         onRefreshResult?: (fresh: boolean) => void;
@@ -220,6 +227,7 @@ beforeEach(() => {
     shipmentsState = shipments([shipment()]);
     changesState = ok({ items: [], total: 0, page: 1, take: 10 });
     shipmentState = { data: undefined, isPending: false, isError: false, refetch };
+    etaHistoryState = { data: { pages: [{ items: [], total: 0, page: 1, take: 50 }] }, isPending: false, isError: false, hasNextPage: false, refetch, fetchNextPage: vi.fn() };
     resendMock.mockReset();
     submitMock.mockReset();
     checkDataMock.mockReset();
@@ -1291,5 +1299,74 @@ describe("TrackingDetail Keterangan section (AC28, AC31, AC32)", () => {
         detailState = ok(parseDetail({ status: "RECEIVED", capabilities: { mode: "CORRECTION", can_write: true } }));
         render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(screen.getByRole("button", { name: "Ubah Keterangan" })).toBeTruthy();
+    });
+});
+
+describe("TrackingDetail PU4 header and ETA section (AC4-AC7, AC11, AC27)", () => {
+    const ETA = { initial_eta_date: "2027-01-10T00:00:00.000Z", po_eta_date: "2027-01-18T00:00:00.000Z", latest_eta_date: "2027-01-18T00:00:00.000Z", initial_delay_days: 8, version: 2, can_revise: true };
+
+    test("the header shows the tracking status pill and the indicators with the overdue days", () => {
+        detailState = ok(parseDetail({ tracking_status: "IN_TRANSIT", indicators: ["OVERDUE"], overdue_days: 2 }));
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const header = screen.getByRole("heading", { level: 1 }).closest("header") as HTMLElement;
+        expect(within(header).getByText("Dalam Perjalanan")).toBeTruthy();
+        expect(within(header).getByText("Terlambat 2 hari")).toBeTruthy();
+    });
+
+    test("the section ETA sits after Item PO in the navigation and shows the key facts", () => {
+        detailState = ok(parseDetail({ eta: ETA }));
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const links = within(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).getAllByRole("link");
+        expect(links.map((link) => link.textContent)).toEqual(["Item PO", "ETA", "Keterangan", "Riwayat Perubahan"]);
+        const section = document.getElementById("tracking-eta") as HTMLElement;
+        expect(within(section).getByText("Selisih dari ETA Awal").nextSibling?.textContent).toBe("8 hari lebih lambat");
+    });
+
+    test("Ubah ETA shows for a writer when can_revise is true", () => {
+        detailState = ok(parseDetail({ eta: ETA }));
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByRole("button", { name: "Ubah ETA" })).toBeTruthy();
+    });
+
+    test("AC27: Ubah ETA is hidden when can_revise is false", () => {
+        detailState = ok(parseDetail({ eta: { ...ETA, can_revise: false } }));
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: "Ubah ETA" })).toBeNull();
+    });
+
+    test("Ubah ETA is hidden without the tracking write key", () => {
+        writeGrant = false;
+        detailState = ok(parseDetail({ eta: ETA }));
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.queryByRole("button", { name: "Ubah ETA" })).toBeNull();
+        expect(document.getElementById("tracking-eta")).toBeTruthy();
+    });
+
+    test("PO Delivery has no ETA section", () => {
+        detailState = ok(parseDetail({ eta: ETA }));
+        render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(document.getElementById("tracking-eta")).toBeNull();
+    });
+
+    test("a server without the ETA block shows no ETA section", () => {
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(document.getElementById("tracking-eta")).toBeNull();
+    });
+
+    test("T21: Pengiriman dan QC mounts after ETA with the REJECT follow-up Alert, and only on PO Tracking", () => {
+        detailState = ok(parseDetail({ eta: ETA, pending_reject_followup_count: 1 }));
+        const { unmount } = render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const links = within(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).getAllByRole("link");
+        expect(links.map((link) => link.textContent)).toEqual(["Item PO", "ETA", "Pengiriman dan QC", "Keterangan", "Riwayat Perubahan"]);
+        const section = document.getElementById("tracking-delivery-qc") as HTMLElement;
+        expect(within(section).getByText("1 tindak lanjut REJECT menunggu keputusan Purchasing.")).toBeTruthy();
+        unmount();
+        render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(document.getElementById("tracking-delivery-qc")).toBeNull();
+    });
+
+    test("T21: a server without QC data and follow-up count shows no Pengiriman dan QC section", () => {
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(document.getElementById("tracking-delivery-qc")).toBeNull();
     });
 });
