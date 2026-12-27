@@ -1318,14 +1318,15 @@ const assertShipDateRange = (shippedOn: Date, range: { today: Date; poDate: Date
 };
 
 /**
- * BR36 (S3-C): every shipment save leaves at least one active document and a destination warehouse, so every shipment
- * reaches QC Incoming. `documents` is the count of active documents the save leaves (kept + added). The ship date is no
- * longer asked: the system sets it (BR35), and a legacy shipment without one keeps it empty.
+ * PU4 BR10, BR11 (over BR36 of S3-C): every shipment save before `Terima Fisik` leaves at least one active Packing List file
+ * and a destination warehouse, so every shipment reaches QC Incoming. `packingLists` is the count of active Packing List
+ * files the save leaves (kept + added); a Surat Jalan file never counts (D4: the SJ fields stay accepted). The rule holds for
+ * every PO category and runs before any file is stored. The ship date is no longer asked: the system sets it (BR35).
  */
-const NO_DOCUMENT_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
-const assertDocumentFields = (input: { documents: number; destination: string | undefined }): void => {
+const NO_DOCUMENT_MESSAGE = "Unggah minimal 1 file Packing List.";
+const assertDocumentFields = (input: { packingLists: number; destination: string | undefined }): void => {
     const fields = [
-        ...(input.documents < 1 ? [{ path: ["documents"], message: NO_DOCUMENT_MESSAGE }] : []),
+        ...(input.packingLists < 1 ? [{ path: ["documents"], message: NO_DOCUMENT_MESSAGE }] : []),
         ...(input.destination === undefined ? [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib diisi" }] : []),
     ];
     if (fields.length > 0) throw fieldRefused(fields);
@@ -1449,6 +1450,9 @@ const itemDestinationsOf = (items: ReadonlyArray<{ po_item_slug: string; destina
 
 const trimmedOrNull = (value: string | null | undefined): string | null | undefined => (value === undefined ? undefined : value?.trim() || null);
 
+/** The Packing List files of a save (read or stored); a Surat Jalan file is not counted (BR10, D4). */
+const packingListsOf = (files: ReadonlyArray<{ kind: "DELIVERY_NOTE" | "PACKING_LIST" }>): number => files.filter((file) => file.kind === "PACKING_LIST").length;
+
 /** The incoming of a shipment as the edit reads it under the PO and shipment locks (the sync locks the row itself). */
 const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, shipmentId: string) => {
     const row = await tx.qCIncoming.findUnique({
@@ -1466,7 +1470,8 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
                     destination_warehouse: { select: { slug: true } },
                 },
             },
-            _count: { select: { attachments: { where: { deleted_at: null } } } },
+            // BR10, BR11: only the active Packing List files count toward the save rule (a Surat Jalan file never does).
+            attachments: { where: { deleted_at: null, document_type: "PACKING_LIST" }, select: { id: true } },
         },
     });
     if (!row) return null;
@@ -1478,7 +1483,7 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         status: row.status,
         delivery_note_number: row.delivery_note_number,
         delivery_note_date: row.delivery_note_date,
-        documents: row._count.attachments,
+        packingLists: row.attachments.length,
         // The shipment default: the warehouse of the RM-kind items. An FG item with the FG option keeps its own FG warehouse (BR13).
         defaultDestination: items.find((item) => item.destination_kind === "RM")?.destination_warehouse?.slug,
         warehouseOf,
@@ -1518,7 +1523,7 @@ const runCreateShipment = async (
             assertEditable(po, { allowCompleted: false, reason: note });
             assertShipDateRange(shippedDay, { today, poDate: po.po_date });
             resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedDay), transit_days: body.transit_days });
-            assertDocumentFields({ documents: read.length, destination: body.destination_warehouse_slug });
+            assertDocumentFields({ packingLists: packingListsOf(read), destination: body.destination_warehouse_slug });
             // BR37 runs before any file is stored: a refused save uploads nothing. The transaction repeats it under the lock.
             await assertProductionFinished(prisma, { items: await resolveItems(prisma, known.id, body.items.map((row) => row.po_item_slug)), requested: body.items });
             // BR13, BR34, BR35: Q and the main destinations, before the first object is stored. The destination is set (BR36 check above).
@@ -1538,7 +1543,7 @@ const runCreateShipment = async (
                 assertShipDateRange(shippedDay, { today, poDate: po.po_date });
                 const transit = resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedDay), transit_days: body.transit_days });
                 // BR36: every shipment leaves with a document and a destination. BR37: only finished items ship.
-                assertDocumentFields({ documents: stored.length, destination: body.destination_warehouse_slug });
+                assertDocumentFields({ packingLists: packingListsOf(stored), destination: body.destination_warehouse_slug });
                 const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
                 const requested = allocationMap(items, body.items);
                 await assertProductionFinished(tx, { items, requested: body.items });
@@ -1661,7 +1666,7 @@ const runUpdateShipment = async (
                 etaChanged: !sameDay(etaDate, existing.eta_date), etaBefore: existing.eta_date,
             });
             // The files exist here: the save leaves the kept documents plus these (BR36).
-            assertDocumentFields({ documents: (incoming?.documents ?? 0) + read.length, destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
+            assertDocumentFields({ packingLists: (incoming?.packingLists ?? 0) + packingListsOf(read), destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
             const storedItems = await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: existing.id }, select: { quantity: true, po_item: { select: { slug: true } } } });
             // BR37 before any file is stored: only an item that is new or raised needs a finished batch.
             if (body.items) {
@@ -1751,9 +1756,9 @@ const runUpdateShipment = async (
                 assertDateChangeNote(note, { shippedChanged, shippedBefore: existing.shipped_on, etaChanged, etaBefore: existing.eta_date });
                 // BR36: a save leaves at least one active document and a destination. A received shipment is locked (BR6): its
                 // documents stay, and nothing more is asked of it.
-                const documentsAfter = (incoming?.documents ?? 0) + stored.length;
+                const documentsAfter = (incoming?.packingLists ?? 0) + packingListsOf(stored);
                 const destination = body.destination_warehouse_slug ?? incoming?.defaultDestination;
-                if (!received) assertDocumentFields({ documents: documentsAfter, destination });
+                if (!received) assertDocumentFields({ packingLists: documentsAfter, destination });
 
                 // BR31: only a raised quantity is checked; dates and a kept or lowered quantity always pass. The own incoming
                 // quantity is added back, because the coverage already counts it as active (T7 open point, AC8).

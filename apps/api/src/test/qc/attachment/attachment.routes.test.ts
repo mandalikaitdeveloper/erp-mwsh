@@ -11,6 +11,8 @@ import { TEST_STAFF_ID } from "../../setup.js";
 import { issueInput, LOCAL_PURCHASE_KEYS, SYSTEM_ACTOR, type IssueLot } from "../issue/issue.item.fixture.js";
 import { cleanupPenyerahan } from "../penyerahan/penyerahan.fixture.js";
 import { incomingVersion as versionOf, seedAwaiting, seedLot } from "./attachment.fixture.js";
+import { cleanupTracking } from "../../purchase/tracking/tracking.fixture.js";
+import { cleanupShipping, createShipmentDoc, SHIPPER, seedFinishedPo } from "../../purchase/tracking/tracking.shipping.fixture.js";
 
 // Q12: every attachment route has a validator and a permission; the owner permission is checked in the service (item flow, back-merge T7b).
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -234,6 +236,32 @@ describe("QC attachment download route: disposition query (BR11, AC20-AC23, AB5,
         const issueReader = await token([PERMISSIONS.qc.issueRead, ...LOCAL_PURCHASE_KEYS]);
         expect((await get(issueReader, `${url}?disposition=download`)).status).toBe(403);
         expect(presignSpy).not.toHaveBeenCalled();
+    });
+
+    test("PU4 BR11: DELETE of the last Packing List of a shipment incoming answers 422 at documents and keeps the file", async () => {
+        // The lot of beforeEach holds a shipment too. Its cleanup runs first, so the PO item cleanups of the two fixtures never meet a restricted row.
+        await cleanupPenyerahan();
+        const po = await seedFinishedPo({ quantities: [100], category: "LOCAL" });
+        try {
+            const { shipment } = await createShipmentDoc(po.po_slug, {
+                idempotency_key: crypto.randomUUID(), transport_method: "SEA", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 60 }],
+            } as Parameters<typeof createShipmentDoc>[1], SHIPPER);
+            const slug = shipment.qc_incoming!.slug;
+            const packingList = shipment.documents!.find((file) => file.document_type === "PACKING_LIST")!;
+
+            const refused = await removeRequest(tokens.writer, `${BASE}/INCOMING/${slug}/${packingList.slug}`, {
+                expected_version: await versionOf(slug), idempotency_key: crypto.randomUUID(), reason: "Salah unggah",
+            });
+
+            expect(refused.status).toBe(422);
+            const body = await refused.json() as ErrorBody & { details: Array<{ path: string[] }> };
+            expect(body.code).toBe("QC_ARRIVAL_DOCUMENT_REQUIRED");
+            expect(body.details[0]!.path).toEqual(["documents"]);
+            expect((await prisma.qCAttachment.findUniqueOrThrow({ where: { slug: packingList.slug }, select: { deleted_at: true } })).deleted_at).toBeNull();
+        } finally {
+            await cleanupTracking();
+            await cleanupShipping();
+        }
     });
 
     test("AC23, AB6: an ISSUE download without the owner read key is 403, also with a bad disposition", async () => {

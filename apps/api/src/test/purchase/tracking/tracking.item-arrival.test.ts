@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
+import { PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -56,7 +56,8 @@ afterEach(async () => {
 const multipart = (payload: Record<string, unknown>, withFile: boolean): FormData => {
     const form = new FormData();
     form.set(PURCHASE_TRACKING_ARRIVAL_PAYLOAD_FIELD, JSON.stringify(payload));
-    if (withFile) form.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, pdfFile("sj.pdf", String(payload.idempotency_key)));
+    // PU4 BR10 (plan N5): every shipment save carries a Packing List file.
+    if (withFile) form.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, pdfFile("pl.pdf", String(payload.idempotency_key)));
     return form;
 };
 const send = async (method: "POST" | "PATCH", path: string, payload: Record<string, unknown>, withFile = true): Promise<Response> =>
@@ -76,7 +77,7 @@ const expectNothingStored = async (poId: string) => {
 };
 
 describe("AC33: the save of an item PO creates the incoming at Q (BR27)", () => {
-    test("a new shipment with a Surat Jalan file: QC incoming AWAITING_RECEIPT at Q holds SHR-10 3 ROLL for W1, no QC_ITEM_FLOW_PENDING", async () => {
+    test("a new shipment with a Packing List file: QC incoming AWAITING_RECEIPT at Q holds SHR-10 3 ROLL for W1, no QC_ITEM_FLOW_PENDING", async () => {
         const po = await seedItemTrackingPo({ quantities: [3], lines: [ROLL_LINE] });
         await finishProduction(po.po_slug);
 
