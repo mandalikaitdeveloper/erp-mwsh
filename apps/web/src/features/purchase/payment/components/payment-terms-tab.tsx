@@ -1,0 +1,261 @@
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useSetAtom } from "jotai";
+import type { ColumnDef } from "@tanstack/react-table";
+import { CircleAlert, RefreshCw, RotateCcw } from "lucide-react";
+import type { ResponsePurchasePaymentTermDTO } from "@erp/shared/purchase/payment/payment.schema";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { StatusPill } from "@/components/ui/status-pill";
+import { DataTable } from "@/components/ui/table/data";
+import type { LoadMoreState } from "@/components/ui/table/load-more-status";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { PURCHASE_ORDER_CATEGORY_LABELS } from "@/features/purchase/po/po.labels";
+import { RecordPaymentDialog } from "@/features/purchase/po/components/payment/record-payment-dialog";
+import { poPermission } from "@/features/purchase/po/po-permissions";
+import { usePurchaseOrderDetail } from "@/features/purchase/po/use.po";
+import { formatCurrencyAmount, formatIdr } from "@/lib/utils/currency";
+import { errorAtom } from "@/shared/store";
+import { invalidatePurchasePayment, type PaymentTermsFeedQuery } from "../payment.queries";
+import {
+    PAYMENT_FLAG_MISSING_INVOICE,
+    PAYMENT_FLAG_PARTIALLY_PAID,
+    PAYMENT_STATUS_LABELS,
+    PAYMENT_STATUS_TONE,
+    PAYMENT_TONE_CLASSES,
+    paymentDueHint,
+} from "../payment.labels";
+import { usePaymentTermsFeed } from "../use.payment";
+
+const EMPTY_CELL = "–";
+
+/** The state of an infinite query that feeds a list. */
+export type PaymentFeedStatus = { isLoading: boolean; isError: boolean; isFetching: boolean; refetch: () => Promise<unknown> };
+
+/**
+ * The shared states of the infinite lists of the page (DS-G06, FU04): a skeleton while the first page loads, an Alert with
+ * `Muat Ulang` when it fails, an own text per empty case (with `Reset` under a filter), and a retry notice above the rows
+ * when a later page fails.
+ */
+export function PaymentFeedState({ feed, rowCount, loadingLabel, failedText, emptyText, emptyFilteredText, filtered, onReset, children }: {
+    feed: PaymentFeedStatus;
+    rowCount: number;
+    loadingLabel: string;
+    failedText: string;
+    emptyText: string;
+    emptyFilteredText: string;
+    filtered: boolean;
+    onReset: () => void;
+    children: ReactNode;
+}) {
+    const retry = () => { void feed.refetch(); };
+    const retryButton = (
+        <Button variant="outline" size="sm" disabled={feed.isFetching} onClick={retry}>
+            <RefreshCw className={`size-4 ${feed.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />Muat Ulang
+        </Button>
+    );
+    if (feed.isError && rowCount === 0) {
+        return (
+            <div role="alert" className="flex items-start gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-4 text-destructive">
+                <CircleAlert className="size-5 shrink-0" aria-hidden="true" />
+                <div className="flex flex-col items-start gap-2">
+                    <p className="text-sm font-bold">{failedText}</p>
+                    {retryButton}
+                </div>
+            </div>
+        );
+    }
+    if (feed.isLoading && rowCount === 0) {
+        return (
+            <div role="status" aria-label={loadingLabel} className="flex flex-col gap-2">
+                {Array.from({ length: 6 }, (_, index) => <Skeleton key={index} className="h-10 w-full" />)}
+            </div>
+        );
+    }
+    if (rowCount === 0) {
+        return (
+            <div className="flex flex-col items-start gap-3 rounded-md border border-border bg-muted/50 p-4">
+                <p className="text-sm text-muted-foreground">{filtered ? emptyFilteredText : emptyText}</p>
+                {filtered && <Button variant="outline" size="sm" onClick={onReset}><RotateCcw className="size-4" aria-hidden="true" />Reset</Button>}
+            </div>
+        );
+    }
+    return (
+        <div className="flex flex-col gap-3">
+            {feed.isError && (
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-md border border-destructive/25 bg-destructive/10 p-3 text-sm text-destructive">
+                    <span>{failedText}</span>
+                    {retryButton}
+                </div>
+            )}
+            {children}
+        </div>
+    );
+}
+
+const noop = () => undefined;
+
+/** The shared DataTable of the page lists: infinite (`loadMore`), no pager, no column toolbar, no saved layout. */
+export function PaymentDataTable<TData>({ tableId, columns, data, getRowId, loadMore }: {
+    tableId: string;
+    columns: ColumnDef<TData>[];
+    data: TData[];
+    getRowId: (row: TData) => string;
+    loadMore: LoadMoreState;
+}) {
+    return (
+        <DataTable
+            tableId={tableId}
+            columns={columns}
+            data={data}
+            page={1}
+            pageSize={Math.max(data.length, 1)}
+            total={data.length}
+            onPageChange={noop}
+            onPageSizeChange={noop}
+            getRowId={(row) => getRowId(row)}
+            persistState={false}
+            enableReorder={false}
+            virtualize={false}
+            showPagination={false}
+            fitContent
+            loadMore={loadMore}
+            renderToolbar={() => null}
+        />
+    );
+}
+
+/** `DD/MM/YYYY` from a calendar day `YYYY-MM-DD`. No Date object: a day has no time zone. */
+export const formatPaymentDay = (day: string): string => day.split("-").reverse().join("/");
+
+const RIGHT = { getCellClassName: () => "text-right tabular-nums", headerClassName: "text-right" } as const;
+
+function StatusCell({ row }: { row: ResponsePurchasePaymentTermDTO }) {
+    return (
+        <div className="flex flex-wrap items-center gap-1">
+            <StatusPill className={PAYMENT_TONE_CLASSES[PAYMENT_STATUS_TONE[row.status]]}>{PAYMENT_STATUS_LABELS[row.status]}</StatusPill>
+            {row.flags.partially_paid && <StatusPill className={PAYMENT_TONE_CLASSES.info}>{PAYMENT_FLAG_PARTIALLY_PAID}</StatusPill>}
+            {row.flags.missing_invoice && <StatusPill className={PAYMENT_TONE_CLASSES.warning}>{PAYMENT_FLAG_MISSING_INVOICE}</StatusPill>}
+        </div>
+    );
+}
+
+/** The row action (DS-G04, BR19): shown only with the pay key of the row category and a PO remainder above 0. */
+function PayAction({ row, loadingSlug, onPay }: { row: ResponsePurchasePaymentTermDTO; loadingSlug: string | null; onPay: (poSlug: string) => void }) {
+    const { has } = usePermissions();
+    if (!has(poPermission(row.category, "pay")) || row.po_remaining_amount <= 0) return null;
+    const busy = loadingSlug === row.po.slug;
+    return (
+        <Button variant="outline" size="sm" disabled={busy} onClick={() => onPay(row.po.slug)}>
+            {busy ? "Memuat..." : "Catat Pembayaran"}
+        </Button>
+    );
+}
+
+function columnsFor(loadingSlug: string | null, onPay: (poSlug: string) => void): ColumnDef<ResponsePurchasePaymentTermDTO>[] {
+    const money = (row: ResponsePurchasePaymentTermDTO, value: number) => formatCurrencyAmount(value, row.currency);
+    return [
+        {
+            id: "po_number",
+            header: "No. PO",
+            cell: ({ row }) => (
+                <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/po/$slug" params={{ slug: row.original.po.slug }}>
+                    {row.original.po.po_number ?? row.original.po.slug}
+                </Link>
+            ),
+        },
+        { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="text-sm font-medium">{row.original.supplier.name}</span> },
+        { id: "category", header: "Kategori", cell: ({ row }) => <span className="text-sm">{PURCHASE_ORDER_CATEGORY_LABELS[row.original.category]}</span> },
+        {
+            id: "term",
+            header: "Termin",
+            cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.term_number === null ? EMPTY_CELL : `${row.original.term_number} / ${row.original.term_count}`}</span>,
+        },
+        {
+            id: "due_date",
+            header: "Jatuh Tempo",
+            cell: ({ row }) => {
+                const { due_date: day, days_to_due: days } = row.original;
+                if (day === null) return <span className="text-sm">{EMPTY_CELL}</span>;
+                return (
+                    <div className="flex flex-col">
+                        <span className="text-sm tabular-nums">{formatPaymentDay(day)}</span>
+                        <span className="text-xs text-muted-foreground">{paymentDueHint(days)}</span>
+                    </div>
+                );
+            },
+        },
+        { id: "amount", header: "Nominal", meta: RIGHT, cell: ({ row }) => <span className="text-sm">{money(row.original, row.original.amount)}</span> },
+        { id: "paid", header: "Dibayar", meta: RIGHT, cell: ({ row }) => <span className="text-sm">{money(row.original, row.original.paid_amount)}</span> },
+        {
+            id: "remaining",
+            header: "Sisa",
+            meta: RIGHT,
+            cell: ({ row }) => (
+                <div className="flex flex-col items-end">
+                    <span className="text-sm">{money(row.original, row.original.remaining_amount)}</span>
+                    {row.original.currency !== "IDR" && <span className="text-xs text-muted-foreground">({formatIdr(row.original.remaining_amount_idr)})</span>}
+                </div>
+            ),
+        },
+        { id: "status", header: "Status", cell: ({ row }) => <StatusCell row={row.original} /> },
+        { id: "actions", header: "Aksi", cell: ({ row }) => <PayAction row={row.original} loadingSlug={loadingSlug} onPay={onPay} /> },
+    ];
+}
+
+/** A row without a term is the PO itself (`Not Scheduled`), so its identity is the PO slug. */
+const rowId = (row: ResponsePurchasePaymentTermDTO): string => row.term_slug ?? `po:${row.po.slug}`;
+
+/**
+ * Tab `Termin` (BR22, BR23): one row per term, loaded page by page. `Catat Pembayaran` loads the PO detail through the PO
+ * query hook and opens the existing dialog (BR18); a saved payment refreshes the four page reads.
+ */
+export function PaymentTermsTab({ query, filtered, onReset }: { query: PaymentTermsFeedQuery; filtered: boolean; onReset: () => void }) {
+    const feed = usePaymentTermsFeed(query);
+    const queryClient = useQueryClient();
+    const setError = useSetAtom(errorAtom);
+    const [payTarget, setPayTarget] = useState<string | null>(null);
+    const detail = usePurchaseOrderDetail(payTarget);
+    const rows = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data]);
+    const total = feed.data?.pages.at(-1)?.total ?? 0;
+    const columns = useMemo(() => columnsFor(detail.data === undefined ? payTarget : null, setPayTarget), [payTarget, detail.data]);
+
+    const detailFailed = payTarget !== null && detail.isError;
+    useEffect(() => {
+        if (!detailFailed) return;
+        setError({ message: "PO gagal dimuat. Coba lagi." });
+        setPayTarget(null);
+    }, [detailFailed, setError]);
+
+    return (
+        <>
+            <PaymentFeedState
+                feed={feed}
+                rowCount={rows.length}
+                loadingLabel="Memuat daftar termin"
+                failedText="Daftar termin gagal dimuat."
+                emptyText="Belum ada termin pembayaran untuk PO yang sedang berjalan."
+                emptyFilteredText="Tidak ada termin yang cocok dengan filter."
+                filtered={filtered}
+                onReset={onReset}
+            >
+                <PaymentDataTable
+                    tableId="purchase-payment-terms"
+                    columns={columns}
+                    data={rows}
+                    getRowId={rowId}
+                    loadMore={{ total, hasNextPage: Boolean(feed.hasNextPage), isFetchingNextPage: feed.isFetchingNextPage, onLoadMore: () => { void feed.fetchNextPage(); } }}
+                />
+            </PaymentFeedState>
+            {payTarget !== null && detail.data !== undefined && (
+                <RecordPaymentDialog
+                    open
+                    onOpenChange={(open) => { if (!open) setPayTarget(null); }}
+                    po={detail.data}
+                    onRecorded={() => { void invalidatePurchasePayment(queryClient); }}
+                />
+            )}
+        </>
+    );
+}
