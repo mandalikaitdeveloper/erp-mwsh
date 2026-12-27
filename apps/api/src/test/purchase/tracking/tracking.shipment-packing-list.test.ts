@@ -6,6 +6,7 @@ import {
     PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
     ResponsePurchaseTrackingShipmentSchema,
 } from "@erp/shared/purchase/tracking/tracking.schema";
+import { QC_INCOMING_RECEIVE_PAYLOAD_FIELD, QC_INCOMING_RECEIVE_SJ_FILES_FIELD } from "@erp/shared/qc/incoming/incoming.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
@@ -183,6 +184,38 @@ describe("Terima Fisik still asks for the SJ (AC17)", () => {
 
         const after = await prisma.purchaseTrackingShipment.findUniqueOrThrow({ where: { slug: shipment.slug }, select: { arrived_on: true } });
         expect(after.arrived_on).toBeNull();
+    });
+
+    test("AC17 through the route: a Packing List only delivery needs the SJ number and the SJ date at Terima Fisik, even with an SJ file", async () => {
+        const { po, destination } = await setup();
+        const { shipment } = await create(po, destination, packingList("ac17-route"));
+        const incoming = await incomingService.detail(shipment.qc_incoming!.slug, SYSTEM_ACTOR);
+        const poRow = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
+        const send = (fields: Record<string, unknown>) => {
+            const data = new FormData();
+            data.append(QC_INCOMING_RECEIVE_PAYLOAD_FIELD, JSON.stringify({
+                expected_version: incoming.version, expected_po_version: poRow.version, idempotency_key: key(), received_on: jakartaDate(),
+                items: [{ po_item_slug: po.po_item_slugs[0]!, received_qty: 60 }], ...fields,
+            }));
+            data.append(QC_INCOMING_RECEIVE_SJ_FILES_FIELD, pdfFile("sj.pdf", "ac17-route-sj"));
+            return app.request(`/api/app/qc/incoming/${incoming.slug}/receive`, { method: "POST", headers: { Authorization: `Bearer ${tokens.reader}` }, body: data });
+        };
+
+        const refused = await send({});
+
+        expect(refused.status).toBe(400);
+        const error = (await refused.json()) as { code: string; details: Array<{ path: string[]; message: string }> };
+        expect(error.code).toBe("QC_SJ_REQUIRED");
+        expect(error.details).toEqual(expect.arrayContaining([
+            { path: ["delivery_note_number"], message: "Nomor SJ wajib diisi" },
+            { path: ["delivery_note_date"], message: "Tanggal SJ wajib diisi" },
+        ]));
+        expect(error.details).toHaveLength(2);
+        expect((await prisma.qCIncoming.findUniqueOrThrow({ where: { slug: incoming.slug }, select: { status: true } })).status).toBe("AWAITING_RECEIPT");
+
+        const received = await send({ delivery_note_number: "SJ-AC17-2", delivery_note_date: "2026-12-10" });
+
+        expect(received.status).toBe(201);
     });
 });
 
