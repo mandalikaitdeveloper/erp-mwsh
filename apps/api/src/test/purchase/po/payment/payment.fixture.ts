@@ -90,6 +90,7 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
         await prisma.purchaseTrackingProduction.deleteMany({ where });
         await prisma.purchaseOrderPayment.deleteMany({ where });
         await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
+        await prisma.purchaseTrackingPoEta.deleteMany({ where });
         await prisma.purchaseOrderChange.deleteMany({ where });
         await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: (await prisma.purchaseOrder.findMany({ where: { supplier_id: supplier.id }, select: { id: true } })).map((row) => row.id) } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplier.id } } } });

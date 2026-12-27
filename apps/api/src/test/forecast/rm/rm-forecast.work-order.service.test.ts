@@ -213,6 +213,7 @@ describe("Work Order Purchase coverage and reset guard", () => {
     async function seedPurchaseFixtures() {
         await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: WO_PREFIX } } } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { slug: { startsWith: WO_PREFIX } } } });
+        await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: { slug: { startsWith: WO_PREFIX } } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: WO_PREFIX } } } });
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: { startsWith: WO_PREFIX } } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: WO_PREFIX } } } });
