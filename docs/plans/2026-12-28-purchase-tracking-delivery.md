@@ -262,9 +262,12 @@ The ownership rows were grepped against each other (L228): `tracking.service.ts`
 
 Only when `GitHub tracking: yes`. Filled by `github-tracking` after the approval (T6).
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting in `POLICY.md`; `github-tracking` → Branch cleanup)
+- Milestone: #94
+- Phase issues: SA #1111 (closed at the SA hand-off), ARC #1112, BE #1113, FE #1114, QA #1115
+- Issues: contract #1116, fe-basis #1117, be-eta #1118, be-monitor #1119, be-shipment #1120, fe-list #1121, fe-detail #1122,
+  docs #1123 (T1–T3, T6, T23–T30), qa #1124 (T31–T34)
+- Branch cleanup: ask after merge (`POLICY.md`, auto-delete off); the question lists the track branches
+  (`<branch>-be-eta`, `-be-monitor`, `-be-shipment`, `-fe-list`, `-fe-detail`) and, on its own line, `<branch>`
 
 ## Ledger
 
