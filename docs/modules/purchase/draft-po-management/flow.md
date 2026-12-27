@@ -90,28 +90,29 @@ sequenceDiagram
     U->>W: Ajukan (n drafts)
     W->>A: POST /bulk-submit (items, expected_policy_revision, idempotency_key)
     A->>D: claim: insert purchase_order_bulk_requests (scope po-bulk-submit:<actor id>, key, request_hash, response null), own short transaction
-    alt P2002 (the key is already claimed)
+    opt P2002 (the key is already claimed)
         A->>D: read the stored row
         A->>A: assertSameRequest(stored hash, request hash) (apps/api/src/lib/idempotency.ts)
-        alt other hash
-            A-->>W: 409 IDEMPOTENCY_CONFLICT, no draft effect
-        else same hash, response stored
-            A-->>W: 200 stored result, replayed true
-        else same hash, response null (parallel identical request, or a crash after the claim)
-            Note over A,D: run the loop and the response write below
+    end
+    alt new claim, or P2002 with the same hash and response null (parallel identical request, or a crash after the claim)
+        loop each draft, in request order, one at a time
+            A->>D: $transaction: the single submit path (lock, :order, gate, policy, decision row with the bulk key)
+            A->>A: collect SUBMITTED, PUBLISHED, or FAILED with code
         end
-    end
-    loop each draft, in request order, one at a time
-        A->>D: $transaction: the single submit path (lock, :order, gate, policy, decision row with the bulk key)
-        A->>A: collect SUBMITTED, PUBLISHED, or FAILED with code
-    end
-    A->>D: update purchase_order_bulk_requests set response where id and response IS NULL
-    alt 1 row updated (first writer)
-        A-->>W: 200 result, replayed false
-        A->>A: logActivity once for the bulk, with each slug and outcome (S02)
-    else 0 rows updated (another run wrote first)
-        A->>D: read the stored response
+        A->>D: update purchase_order_bulk_requests set response where id and response IS NULL
+        alt 1 row updated (first writer)
+            A-->>W: 200 result, replayed false
+            A->>A: logActivity once for the bulk, with each slug and outcome (S02)
+        else 0 rows updated (another run wrote first)
+            A->>D: read the stored response
+            A-->>W: 200 stored result, replayed true
+        end
+    else P2002 with another hash
+        A-->>W: 409 IDEMPOTENCY_CONFLICT, no draft effect
+        Note over A,D: the request ends here: no loop, no response write
+    else P2002 with the same hash and response stored
         A-->>W: 200 stored result, replayed true
+        Note over A,D: the request ends here: no loop, no response write
     end
 ```
 
