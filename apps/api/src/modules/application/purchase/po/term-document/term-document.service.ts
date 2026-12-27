@@ -45,7 +45,12 @@ function resolveInvoiceFields(input: RequestPurchaseOrderTermDocumentDTO): { inv
     const invoiceNumber = input.invoice_number?.trim() ?? "";
     if (invoiceNumber === "") throw fieldError("invoice_number", "Nomor invoice wajib diisi");
     if (input.invoice_date === undefined || input.invoice_date === "") throw fieldError("invoice_date", "Tanggal invoice wajib diisi");
-    if (new Date(`${input.invoice_date}T00:00:00.000Z`).getTime() > jakartaDay(new Date()).getTime()) {
+    // Defense in depth: the shared schema checks the same format; a direct caller must not reach the database with a bad day.
+    const invoiceDate = new Date(`${input.invoice_date}T00:00:00.000Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.invoice_date) || Number.isNaN(invoiceDate.getTime()) || invoiceDate.toISOString().slice(0, 10) !== input.invoice_date) {
+        throw fieldError("invoice_date", "Tanggal invoice harus berformat YYYY-MM-DD");
+    }
+    if (invoiceDate.getTime() > jakartaDay(new Date()).getTime()) {
         throw fieldError("invoice_date", "Tanggal invoice tidak boleh setelah hari ini");
     }
     return { invoiceNumber, invoiceDay: input.invoice_date };

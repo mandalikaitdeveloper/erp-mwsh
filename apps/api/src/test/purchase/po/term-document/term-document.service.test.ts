@@ -322,6 +322,31 @@ describe("uploadTermDocument idempotency and BR11 (purchase-payment T14)", () =>
         }
     });
 
+    test("F1: an invoice date that is not a real calendar day answers 422 at invoice_date before S3", async () => {
+        const po = await orderedWithTerms();
+        for (const invoice_date of ["2026-02-30", "garbage", "2026-13-01", "20261201"]) {
+            await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, invoice(randomUUID(), { invoice_date }), pdf(), system, ACTOR))
+                .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["invoice_date"] }] });
+        }
+        expect(putSpy).not.toHaveBeenCalled();
+        expect(await prisma.purchaseOrderPaymentTermDocument.count({ where: { po_id: po.id } })).toBe(0);
+    });
+
+    test("F2: a replay after the first row was deleted answers that first row and stores nothing", async () => {
+        const po = await orderedWithTerms();
+        const term = po.terms[0]!.slug;
+        const key = randomUUID();
+        const first = await uploadTermDocument(po.slug, term, invoice(key), pdf(), system, ACTOR);
+        await removeTermDocument(po.slug, term, first.document.slug, { reason: "Salah unggah" }, system, ACTOR);
+        const again = await uploadTermDocument(po.slug, term, invoice(key), pdf(), system, ACTOR);
+        expect(again).toMatchObject({ replayed: true, document: { slug: first.document.slug } });
+        const rows = await prisma.purchaseOrderPaymentTermDocument.findMany({ where: { po_id: po.id } });
+        expect(rows).toHaveLength(1);
+        expect(rows[0]!.deleted_at).not.toBeNull();
+        expect(putSpy).toHaveBeenCalledTimes(1);
+        expect(await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: "PAYMENT_TERM_DOCUMENT_ADDED" } })).toBe(1);
+    });
+
     test("the S3 object is deleted when the PO is locked out after the upload (term removed)", async () => {
         const po = await orderedWithTerms();
         const term = po.terms[0]!.slug;
