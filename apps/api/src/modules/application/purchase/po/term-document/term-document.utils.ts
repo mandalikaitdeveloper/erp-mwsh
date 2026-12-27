@@ -16,6 +16,9 @@ export type TermDocumentRow = {
     title: string; original_name: string; mime_type: string; size_bytes: number; uploaded_by: string; created_at: Date;
 };
 
+/** S11: `replayed` is true when the key already stored a row; the controller then writes no activity log. */
+export type UploadTermDocumentResult = { document: ResponsePurchaseOrderTermDocumentDTO; replayed: boolean };
+
 export const toTermDocumentDTO = (row: TermDocumentRow): ResponsePurchaseOrderTermDocumentDTO =>
     ResponsePurchaseOrderTermDocumentSchema.parse({
         slug: row.slug, term_slug: row.term_slug, document_type: row.document_type, title: row.title,
