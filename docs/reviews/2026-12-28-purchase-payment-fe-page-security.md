@@ -102,5 +102,5 @@ Findings: none that block. One open item to state, with a proposed fix:
 - `bun run check:parity` (without `--strict`): 0 error, 2 warn (expected orphans until the BE track merges).
 
 Remediation: none needed for a blocker; the open item above is a proposal for the fix round (this launch ends at checkpoint).
-Re-review: self-review of range `207bbd2262..HEAD`; scan output is added after the commit.
+Re-review: self-review of range `207bbd2262..HEAD`. Scan of the committed range, `bun run check:security -- --base 6649d73614 --head HEAD` (exit 0): `security-quality: PASS (72 changed files, 1 security scope(s))`
 Status: PASS
