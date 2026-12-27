@@ -190,11 +190,14 @@ async function actorSnapshot(tx: OpnameClient, actor: OpnameActor): Promise<{ id
     return { id: actor.id, email: account?.email ?? actor.email, name: account ? accountName(account) : actor.email };
 }
 
-/** BR17, BR59: after a count changed in COUNTED or WAITING_APPROVAL, the tolerance decides the status again. Other statuses keep theirs. */
+// BR30: one item outside the tolerance, or one extreme item, sends the opname to the approver.
+const needsApproval = (summary: { outside_count: number; extreme_count: number }): boolean => summary.outside_count > 0 || summary.extreme_count > 0;
+
+/** BR17, BR30, BR59: after a count changed in COUNTED or WAITING_APPROVAL, the tolerance decides the status again. Other statuses keep theirs. */
 async function settleItemStatus(tx: OpnameClient, opname: { id: string; status: StockOpnameStatus; tolerance_pct: Prisma.Decimal }): Promise<StockOpnameStatus> {
     if (opname.status !== "COUNTED" && opname.status !== "WAITING_APPROVAL") return opname.status;
     const lines = await tx.stockOpnameItem.findMany({ where: { stock_opname_id: opname.id }, select: { system_qty: true, counted_qty: true } });
-    const next = summarizeItems(lines, opname.tolerance_pct).outside_count > 0 ? "WAITING_APPROVAL" : "COUNTED";
+    const next = needsApproval(summarizeItems(lines, opname.tolerance_pct)) ? "WAITING_APPROVAL" : "COUNTED";
     if (next !== opname.status) await tx.stockOpname.update({ where: { id: opname.id }, data: { status: next } });
     return next;
 }
@@ -359,7 +362,7 @@ async function finishItemLines(tx: OpnameClient, opname: LockedOpname, now: Date
         WHERE stock_opname_id = ${opname.id}::uuid AND initial_counted_qty IS NULL
     `;
     const summary = summarizeItems(lines, opname.tolerance_pct);
-    await tx.stockOpname.update({ where: { id: opname.id }, data: { status: summary.outside_count > 0 ? "WAITING_APPROVAL" : "COUNTED", finished_at: now } });
+    await tx.stockOpname.update({ where: { id: opname.id }, data: { status: needsApproval(summary) ? "WAITING_APPROVAL" : "COUNTED", finished_at: now } });
 }
 
 // "Selesai hitung" (BR13-BR17): every item counted; the result decides COUNTED or WAITING_APPROVAL.
