@@ -2,6 +2,7 @@
 
 Scope: apps/web/src/features/purchase/tracking/components and its tests (apps/web/src/test/purchase/tracking), fe-list diff 4e5fca2f52..HEAD
 Skill: frontend-security-review
+Findings: 1 (FS01, low) — fixed in 41b43dfb94 after the CODE review r1; 0 open.
 
 Entry points reviewed: 3 (list routes only; the track adds no mutation).
 
