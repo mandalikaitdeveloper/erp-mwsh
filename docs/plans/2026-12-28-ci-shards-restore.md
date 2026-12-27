@@ -1,0 +1,52 @@
+# Plan: CI shards restore (undo the single jobs of PR #1157)
+
+Date: 2026-12-28 · Branch: `chore/ci-shards-restore` (flow §2.0) · Tier: Fast · Job: chore
+Modules: `-`
+
+## Brief
+
+- Goal: PR #1157 made `sop-gate`, `backend-integration`, and `frontend-ui` single jobs. A full CI run now takes about 45–51 minutes instead of about 18–22. The user wants CI to finish faster.
+- Expected result: `SOP Gate` again runs `sop-gate` per package (3 legs), `backend-integration` in 4 shards, and `frontend-ui` in 2 shards, as on 6649d73614. All jobs stay on GitHub-hosted `ubuntu-24.04`.
+- Non-goals: no self-hosted runner (user decision 2026-12-23). No time-based shard split (PR #1082, recorded in `docs/testing/ci.md`). No change to the trigger events, the `changes` filter, `ci-ok`, or the test content. The plan and review records of PR #1157 stay (history).
+
+## Design
+
+1. Restore `.github/workflows/sop-gate.yml` and `docs/testing/ci.md` to their content at 6649d73614 (the first parent of merge dd81b1b4e2). No commit after dd81b1b4e2 touches them.
+2. Measured cost of the two modes (GitHub Actions): shards about 106–108 billed minutes per full run, wall about 18–22 minutes (run 51910130893). Single jobs about 93 billed minutes, wall 45–51 minutes (runs 52158661539, 52164441896). `frontend-ui` as one job was slower and billed more (28 vs 23 minutes).
+3. Add one Rules line to `docs/testing/ci.md`: keep the shards; PR #1157 removed them for about 13% fewer billed minutes, and the user restored them on 2026-12-28 for a faster CI. This stops a third reversal without new evidence.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T1 | be | ARC | ci | `.github/workflows/sop-gate.yml`, `docs/testing/ci.md` | none (workflow edit) | `bun run check:workflow`; `bun run test:scripts`; `git diff 6649d73614 -- .github/workflows/sop-gate.yml` is empty; `git grep -n -e "shard: \[1, 2, 3, 4\]" -e "shard: \[1, 2\]" -e "package: \[" -- .github/workflows/sop-gate.yml` shows 3 matrices | – |
+| T2 | be | ARC | review | – | none (DESIGN review by another model family, `.agents/prompt-review.md`) | the approving round record in `docs/reviews/2026-12-28-ci-shards-restore-design-r<N>.md` (verdict APPROVED); hand-off: the user at the end stop | T1 |
+
+## Execution Context
+
+- Plan approved: PENDING
+- Execution mode: 1 (after the Plan stop; flow §5)
+- Transport: inline. When the Main executor is not this session, hand the plan mini to that
+  executor's session; it runs inline there. A plan mini never goes to the `orchestrator`
+- Main executor: PENDING
+- Code reviewer: PENDING (proposal: codex:gpt-6-luna high, CLI, `CODEX_HOME=~/.codex`)
+- Review cap: 2
+- Finish: stop before push
+- Team mode: team (one holder for every position)
+- Positions: SA=n/a; ARC=Mikael; BE=n/a; FE=n/a; QA=n/a
+
+## Ledger
+
+Format: `docs/ai-development-flow.md` §7. Each position adds a `self-review <code>` row before
+its hand-off.
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+
+## Record
+
+Fast: the verify output goes here. The real CI duration shows on the first ready PR run.
+
+QA report: n/a — CI configuration only, no product behavior
+
+Lessons: <L0NN | none — reason>
