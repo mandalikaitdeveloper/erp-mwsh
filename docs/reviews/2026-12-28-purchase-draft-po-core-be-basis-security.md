@@ -2,9 +2,9 @@
 
 Scope: apps/api/src/modules/application/purchase/internal/purchase-order.mapper.shared.ts (history types out of the timeline, T8), apps/api/src/test/migration/po-draft-core.migration.test.ts (migration constraint tests, T9), apps/api/src/modules/application/purchase/po/approval/completeness.utils.ts and apps/api/src/modules/application/purchase/po/po.service.ts (submit gate BR6/BR9, T10), apps/api/src/modules/application/purchase/po/approval/blockers.utils.ts, apps/api/src/modules/application/purchase/internal/purchase-order-priority.shared.ts, apps/api/src/modules/application/purchase/internal/purchase-order-history.shared.ts (blocker, Priority, and history helpers, T11)
 Skill: backend-security-review
-Findings: 2 low, 0 must fix (F1 and F2 below, each with a proposed fix; the helper of both has no caller yet)
-Remediation: proposed only, not applied in this launch. F1 and F2 go to the track that first calls `purchase-order-history.shared.ts` (be-draft, T19/T20). Nothing blocks the fork.
-Re-review: bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD
+Findings: 2 low, 0 must fix (F1 and F2 below); both fixed
+Remediation: F1 and F2 fixed in commit fbc238794c, with one RED-first test each in `po.history-snapshot.test.ts`.
+Re-review: bun run check:security -- --base "$(git merge-base origin/staging HEAD)" --head HEAD → security-quality: PASS (45 changed files, 1 security scope(s)), run on fbc238794c
 Status: PASS
 
 ## Backend Security Review — be-basis (apps/api)
@@ -15,10 +15,10 @@ Routes reviewed: 0 changed. The track adds no route, no permission key, no reque
 None.
 
 ### 🟡 Should fix
-1. **purchase-order-history.shared.ts `diffDraftSnapshots` — line lookup by slug uses plain objects (S10, D07)**
+1. **FIXED in fbc238794c** — **purchase-order-history.shared.ts `diffDraftSnapshots` — line lookup by slug uses plain objects (S10, D07)**
    Risk: `before.lines[slug]` for a slug named `constructor` or `__proto__` returns an inherited value, not `undefined`, so a line would be read as an existing line with garbage values. Today the slugs are server-generated (`poi-…`), so no caller can reach this: Low.
    Fix: read lines with `Object.hasOwn(lines, slug)`, or build the snapshot with `Map`/`Object.create(null)`. Add one test with a slug `constructor`.
-2. **purchase-order-history.shared.ts `sameValue` — equality is `JSON.stringify` (S17)**
+2. **FIXED in fbc238794c** — **purchase-order-history.shared.ts `sameValue` — equality is `JSON.stringify` (S17)**
    Risk: two arrays (`charges`, `payment_terms`) with the same content and another key order compare as changed, so a save with no real change writes a `DRAFT_UPDATED` row. The history gets one extra row; no value is lost and no value leaks: Low.
    Fix: compare with a stable stringify that sorts object keys, or build the arrays with a fixed key order in one writer function. Add a test with the same array and swapped key order.
 
