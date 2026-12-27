@@ -1,0 +1,125 @@
+# Plan: count upload review and extreme differences
+
+Date: 2026-12-28 · Branch: `feature/so-upload-review` (flow §2.0) · Tier: Standard
+Modules: [warehouse/stock-opname](../modules/warehouse/stock-opname/README.md)
+
+## Change brief
+
+The GRM Manukan opname `SO-202612-00001` posted a count CSV whose quantity column was shifted 127
+rows. The backend stored and posted the file exactly; the gaps are review gaps. This change:
+(1) shows every valid preview row (SKU, name, counted quantity; system and difference from round 2)
+before "Terapkan"; (2) defines an extreme difference (system 0 → counted > 0, or |difference %| ≥ 100);
+(3) makes an extreme item always need approval and blocks the PJ post; (4) shows the extreme items to
+the approver, who must confirm their number, enforced by the server.
+
+Module docs delta: README "Revision 2026-12-28" (Problem, Codebase findings, BR28–BR32, AC41–AC49,
+AB10–AB12, Session 2026-12-28), [ui.md revision](../modules/warehouse/stock-opname/ui.md#revision-2026-12-28-count-upload-review-and-extreme-differences-planned),
+[api.md revision](../modules/warehouse/stock-opname/api.md#revision-2026-12-28-count-upload-review-and-extreme-differences-planned),
+[flow.md revision](../modules/warehouse/stock-opname/flow.md#revision-2026-12-28-extreme-differences-in-the-status-rule-planned).
+
+Codebase findings: preview service `count/count.service.ts:282` already returns valid rows; the
+dialog shows counts only (`upload-dialog.tsx:185`). Status rule at `count/count.service.ts:197` and
+`:351`. Approve body `stock-opname.schema.ts:139`. `isResultHidden` `stock-opname.shared.ts:175`.
+Schema check: `StockOpname` and `StockOpnameItem` already hold `system_qty`, `counted_qty`, and
+`tolerance_pct`; the rule is computed, so no Prisma change and no migration (flow §6.2 step 1).
+
+Non-goals: CSV `code` vs `item_id` cross-check (legacy format removed on staging, S12b); a check
+against an external sheet; a threshold setting; any change to BR10.
+
+## Per position
+
+Hand-off order: SA → ARC → BE / FE → ARC (records) → QA. One holder holds every position.
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | mikaeladityan.99 | T1–T3 | Ready 2026-12-28; SA self-review in the ledger | ARC (mikaeladityan.99) |
+| ARC | mikaeladityan.99 | T4–T6, T18–T19 | Start bundle approved; contract lock commit with `packages/shared gate` green; records commit | BE, FE; after T18: QA |
+| BE | mikaeladityan.99 | T7–T12 | be tasks in the ledger, affected tests and API typecheck green, security evidence, track merged | ARC for records |
+| FE | mikaeladityan.99 | T13–T17 | fe tasks in the ledger, affected tests and web typecheck green, security evidence, track merged | ARC for records |
+| QA | mikaeladityan.99 | T20–T23 | CODE branch review APPROVED, QA report PASS, sign-off | User (end stop) |
+
+The full gate (`backend-verify`, `frontend-verify`) runs once on the final commit in `branch-finish` §2.
+
+## Tasks
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `docs/modules/warehouse/stock-opname/README.md` | `feature-discovery`, `module-documentation` | – | Ready stop recorded (commit ff40846b52) | – |
+| T2 | docs | SA | self-review | – | `feature-discovery` | – | Ledger row `self-review SA`: every BR28–BR32 has an AC; AC43 boundary (99.95 %), AC47 negative, AB10–AB12 | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | – | Hand-off note in the README Ready section; next ARC. SA stops | T2 |
+| T4 | contract | ARC | shared contract | `packages/shared/src/warehouse/stock-opname/stock-opname.schema.ts`, `packages/shared/src/warehouse/stock-opname/stock-opname.schema.test.ts` | `backend-endpoint`, `backend-testing` | H01, H06, H07, S10 | One contract-lock commit, all additions optional (L212), see N1. `cd packages/shared && bun test src/warehouse/stock-opname` (new cases fail first); `bun run --cwd packages/shared gate`; `bun run check:parity`; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` green | T5 |
+| T5 | contract | ARC | self-review | – | `feature-plan` | – | Ledger row `self-review ARC`: plan checklist, every new field has a consumer in ui.md | T3 |
+| T6 | contract | ARC | hand-off | – | none (hand-off) | – | Contract SHA in Execution Context; next BE and FE. ARC stops | T4, T5 |
+| T7 | be | BE | service | `apps/api/src/modules/application/warehouse/stock-opname/stock-opname.shared.ts`, `apps/api/src/modules/application/warehouse/stock-opname/plan/plan.service.ts`, `apps/api/src/test/warehouse/stock-opname/` | `backend-database`, `backend-endpoint`, `backend-testing` | A04, D03, D05, Q01 | Extreme helper (TS + SQL, same rounding, N2); `summary.extreme_count`; item row `is_extreme`; `extreme_only` filter; sort `abs_difference`; all null or ignored while hidden (AB6). Tests fail first: AC43 all five cases on the TS helper and on the SQL filter; hidden round 1 gives null and ignores `extreme_only`. `bun run --cwd apps/api test src/test/warehouse/stock-opname/`; `bun run --cwd apps/api typecheck` | T6 |
+| T8 | be | BE | service | `apps/api/src/modules/application/warehouse/stock-opname/count/count.service.ts` (preview only), `apps/api/src/test/warehouse/stock-opname/` | `backend-endpoint`, `backend-testing` | A04, D03, S10 | Preview valid rows add `name`; when not hidden add `system_qty`, `difference`, `is_extreme`; one query, no N+1. Tests fail first: AC41 (round 1, no system fields in the JSON), AC46 (round 2 fields), AB10 route test. Same commands as T7 | T7 |
+| T9 | be | BE | service | `apps/api/src/modules/application/warehouse/stock-opname/count/count.service.ts` (status rule), `apps/api/src/test/warehouse/stock-opname/` | `backend-database`, `backend-testing` | D12, D03 | Finish and count-change status use `outside_count > 0 OR extreme_count > 0` (flow.md revision). Tests fail first: AC44 (tolerance 100 %, −100 % → WAITING_APPROVAL), AC45 (correction in COUNTED → WAITING_APPROVAL). Fix existing tests whose fixtures now change status (list each file in the report). Same commands as T7 | T8 |
+| T10 | be | BE | endpoint | `apps/api/src/modules/application/warehouse/stock-opname/decision/decision.{service,controller,route}.ts`, `apps/api/src/test/warehouse/stock-opname/`, `apps/api/src/test/warehouse/my-tasks/` (only if fixtures need the field) | `backend-endpoint`, `backend-security-review`, `backend-testing` | S10, S11, D12, A01 | Post: extreme > 0 → 409 after the lock. Approve: count after the lock and the replay check; mismatch → 422 `STOCK_OPNAME_EXTREME_UNCONFIRMED`, nothing posts; S11 hash covers `extreme_confirmed_count` (N3). Tests fail first: AC47 (2 → posts; 0, 1, absent → 422, balances unchanged), AC48, AB11, AB12, replay with another count → 409 `IDEMPOTENCY_CONFLICT`, held-lock test: a correction that makes an item extreme waits on the opname lock and the approve then answers 422 (rule 11, L381). Existing approve tests send the right count. Same commands as T7 | T9 |
+| T11 | be | BE | self-review | – | `backend-security-review` | – | Affected tests and `bun run --cwd apps/api typecheck` green; security evidence file `docs/reviews/2026-12-28-so-upload-review-be-security.md`; ledger row `self-review BE` | T10 |
+| T12 | be | BE | hand-off | – | none (hand-off) | – | Track `feature/so-upload-review-be` merged into the branch with `git merge --no-ff` (orchestrator O7); next ARC. BE stops | T11 |
+| T13 | fe | FE | api-client | `apps/web/src/features/warehouse/stock-opname/stock-opname.{service,queries}.ts`, `apps/web/src/features/warehouse/stock-opname/use.stock-opname.ts`, `apps/web/src/test/warehouse/stock-opname/` | `frontend-api-client`, `frontend-testing` | FA02, FT02 | Item query passes `extreme_only` and `abs_difference`; an extreme-list query for the approve dialog (100 per page, `useInfiniteQuery`, invalidated with the detail); approve sends `extreme_confirmed_count`. Tests fail first: service call list, hook. `bun run --cwd apps/web test:logic src/test/warehouse/stock-opname`; `bun run --cwd apps/web typecheck` | T6 |
+| T14 | fe | FE | ui | `apps/web/src/features/warehouse/stock-opname/components/detail/upload-dialog.tsx` (split a child component if it passes 400 lines), `apps/web/src/test/warehouse/stock-opname/` | `frontend-design`, `frontend-ui`, `frontend-testing` | DS-M, DS-T02, DS-N01 | Valid rows table with search (AC41, AC42); round 2 columns and badge "Ekstrem" (AC46); no system column in round 1. UI tests assert headers and values. `bun run --cwd apps/web test:ui src/test/warehouse/stock-opname`; visual: Upload CSV dialog round 1 and round 2 | T13 |
+| T15 | fe | FE | ui | `apps/web/src/features/warehouse/stock-opname/components/detail/{dialogs,item-table,item-columns,summary-cards}.tsx`, new `extreme-list.tsx` if needed, `apps/web/src/test/warehouse/stock-opname/` | `frontend-design`, `frontend-ui`, `frontend-forms`, `frontend-testing` | DS-M, DS-B01, FS10, DS-O | Summary card "Selisih ekstrem"; badge; filter "Hanya selisih ekstrem" (after first finish only); approve dialog alert, list with "Muat lagi", checkbox enabled after all pages, Approve disabled until ticked, 422 → toast and reload (AC49). Zero extreme → dialog unchanged. Checks each ui.md revision `Elements` row against the component (rule 9). `bun run --cwd apps/web test:ui src/test/warehouse/stock-opname`; `bun run --cwd apps/web test:logic src/test/warehouse/stock-opname`; `bun run check:parity`; visual: detail and approve dialog | T13, T14 |
+| T16 | fe | FE | self-review | – | `frontend-security-review` | – | Affected tests and web typecheck green; evidence `docs/reviews/2026-12-28-so-upload-review-fe-security.md`; ledger row `self-review FE` | T15 |
+| T17 | fe | FE | hand-off | – | none (hand-off) | – | Track `feature/so-upload-review-fe` merged with `git merge --no-ff`; next ARC. FE stops | T16 |
+| T18 | docs | ARC | docs | `docs/modules/warehouse/stock-opname/`, `docs/prd/README.md`, `apps/api/docs/postman/erp-flamboyan.postman_collection.json` | `module-documentation` | – | BR28–BR32 and AB10–AB12 `implemented`; revision sections `implemented`; Postman approve body adds `extreme_confirmed_count`; `bun run --cwd apps/api postman:validate`; committed before the CODE branch review | T12, T17 |
+| T19 | docs | ARC | hand-off | – | none (hand-off) | – | Records commit; next QA. ARC stops | T18 |
+| T20 | qa | QA | black box | `docs/qa/2026-12-28-so-upload-review.md` → Black box | `frontend-testing`, `backend-testing` | – | One BB case per AC41–AC49 with negative and permission cases; PASS | T19 |
+| T21 | qa | QA | white box | `docs/qa/2026-12-28-so-upload-review.md` → White box, Security review | `backend-security-review`, `frontend-security-review`, `backend-code-review`, `frontend-code-review` | – | One WB row per BR28–BR32 with `path:line` and its test; evidence files PASS; CODE branch review APPROVED | T19 |
+| T22 | qa | QA | self-review | – | none (QA checklist: docs/qa/README.md) | – | Ledger row `self-review QA`; QA final review round APPROVED | T20, T21 |
+| T23 | qa | QA | hand-off | `docs/qa/2026-12-28-so-upload-review.md` → Sign-off | none (hand-off) | – | Sign-off, then `branch-finish` (push + draft PR + CI), end stop to the user | T22 |
+
+Notes:
+- N1 (T4): `stock-opname.schema.ts:271` `StockOpnameSummarySchema` adds `extreme_count` (int ≥ 0, nullable, optional);
+  `ResponseStockOpnameItemSchema` adds `is_extreme` (boolean, nullable, optional); `QueryStockOpnameItemSchema`
+  adds `extreme_only` (`zQueryBool.default(false)`) and `abs_difference` to `STOCK_OPNAME_ITEM_SORT_KEYS`;
+  both preview valid row shapes add optional `name`, `system_qty`, `difference`, `is_extreme`;
+  `RequestApproveStockOpnameSchema` adds `extreme_confirmed_count` (int ≥ 0, optional). T7–T10 fill them.
+- N2 (T7): `stock-opname.shared.ts:115` `itemResult` rounds the % to two decimals; the extreme helper uses
+  that rounded value. The SQL fragment sits next to `itemResultJoinSql` (`:132`) with the same rounding.
+- N3 (T10): the approve flow at `decision/decision.service.ts:73-111` locks the opname, checks the replay,
+  then checks the status. The extreme count goes after the status check and before `postDifferences`.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| contract | claude:sonnet (ARC holder) | `feature/so-upload-review` | `packages/shared/src/warehouse/stock-opname/` | `apps/web/`, `apps/api/src/` |
+| be | claude:sonnet (BE holder) | `feature/so-upload-review-be` | `apps/api/src/modules/application/warehouse/stock-opname/`, `apps/api/src/test/warehouse/stock-opname/`, `apps/api/src/test/warehouse/my-tasks/`, `docs/reviews/2026-12-28-so-upload-review-be-security.md` | `apps/web/`, `packages/` |
+| fe | claude:sonnet (FE holder) | `feature/so-upload-review-fe` | `apps/web/src/features/warehouse/stock-opname/`, `apps/web/src/test/warehouse/stock-opname/`, `docs/reviews/2026-12-28-so-upload-review-fe-security.md` | `apps/api/`, `packages/` |
+| docs | orchestrator (ARC) | `feature/so-upload-review`, after the merges | `docs/modules/warehouse/stock-opname/`, `docs/prd/README.md`, Postman collection, the plan ledger | `apps/*/src/`, `packages/` |
+| qa | orchestrator (QA) with codex reviewer | `feature/so-upload-review`, after records | `docs/qa/2026-12-28-so-upload-review.md`, `docs/reviews/`, the plan ledger | `apps/`, `packages/`, `docs/modules/` |
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `orca`
+- Orchestrator: `claude:claude-opus-5-5` (this session)
+- Doc author: `claude:claude-opus-5-5`
+- Doc reviewer: `codex:gpt-6-luna` effort medium (CODEX_HOME=~/.codex)
+- Main executor (contract): `PENDING`
+- Parallel executors: `be = claude:sonnet; fe = claude:sonnet`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = PENDING; be run shape = orca worker; fe run shape = orca worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Code reviewer: `codex:gpt-6-luna` effort medium
+- Review cap: DESIGN+PLAN 2, CODE branch 2 (Standard, flow §7)
+- Finish: push + draft PR + CI check
+- GitHub tracking: yes
+- Team mode: team
+- Positions: `SA=mikaeladityan.99; ARC=mikaeladityan.99; BE=mikaeladityan.99; FE=mikaeladityan.99; QA=mikaeladityan.99`
+- QA report: `docs/qa/2026-12-28-so-upload-review.md`
+- Contract SHA: `PENDING`
+- Fork SHA: `PENDING`
+- Base commit: `PENDING`
+- Environment per track: `PENDING`
+
+## GitHub
+
+- Milestone: `PENDING`
+- Issues: `PENDING`
+- Branch cleanup: `PENDING`
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | claude:claude-opus-5-5 | ff40846b52 | README check | 0 | every BR28–BR32 has an AC; AC43 holds a boundary; AC47 and AB10–AB12 are negative cases |
+| self-review ARC | – | claude:claude-opus-5-5 | 961316f9df | plan checklist + plan-checks greps | 0 | owners and skills set; no shared path between tracks; approve callers grepped (stock-opname, my-tasks tests); no migration (computed rule); contract additive |
