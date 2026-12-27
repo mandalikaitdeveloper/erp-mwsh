@@ -52,8 +52,6 @@ const shipmentValues = (overrides: Partial<ShipmentFormValues> = {}): ShipmentFo
     shipped_on: "2027-03-01",
     transit_days: "",
     items: [{ po_item_slug: "item-a", quantity: "" }],
-    delivery_note_number: "",
-    delivery_note_date: "",
     // BR36: every save holds a document and a destination warehouse.
     destination_warehouse_slug: "gudang-rm",
     item_destinations: {},
@@ -70,7 +68,8 @@ const holdsDocument = <T extends { destination_warehouse_slug: string }>(values:
 });
 
 const pdf = (name = "pl.pdf") => new File(["x"], name, { type: "application/pdf" });
-const document = (id: string, kind: "DELIVERY_NOTE" | "PACKING_LIST" = "PACKING_LIST") => ({ selection: { id, file: pdf(`${id}.pdf`) }, kind });
+// PU4 BR10: every new file of the form is a Packing List.
+const document = (id: string) => ({ selection: { id, file: pdf(`${id}.pdf`) }, kind: "PACKING_LIST" as const });
 
 describe("shipment form defaults", () => {
     it("lists every PO item with an empty quantity for a new shipment", () => {
@@ -90,7 +89,7 @@ describe("shipment form defaults", () => {
         expect(shipmentFormDefaults(null, [item()]).shipped_on).toBe(todayInJakarta());
         expect(values).not.toHaveProperty("eta_date");
         expect(values).not.toHaveProperty("arrived_on");
-        expect(values).toMatchObject({ note: "", delivery_note_number: "", delivery_note_date: "", destination_warehouse_slug: "", item_destinations: {}, documents: [] });
+        expect(values).toMatchObject({ note: "", destination_warehouse_slug: "", item_destinations: {}, documents: [] });
         expect(values.items).toEqual([
             { po_item_slug: "item-a", quantity: "40" },
             { po_item_slug: "item-b", quantity: "" },
@@ -205,9 +204,9 @@ describe("shipment form documents rule (BR1, BR3)", () => {
     const schema = shipmentFormSchema({ requireNote: false });
     const base = shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "5" }], documents: [], destination_warehouse_slug: "" });
 
-    it("AC54, BR36: a save without a document is refused at documents, with the message of ui.md", () => {
+    it("AC54, BR36: a save without a document is refused at documents, with the message of ui.md (PU4 BR10 wording)", () => {
         const result = schema.safeParse({ ...base, destination_warehouse_slug: "gudang-rm" });
-        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["documents"], message: "Lampirkan minimal 1 dokumen untuk dikirim ke QC." })]);
+        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["documents"], message: "Unggah minimal 1 file Packing List." })]);
     });
 
     it("BR36: the destination warehouse is required with or without a document", () => {
@@ -286,17 +285,16 @@ describe("shipment form documents rule (BR1, BR3)", () => {
         expect(withStored.safeParse({ ...values, documents: five.slice(0, 4) }).error?.issues[0]).toMatchObject({ path: ["documents"] });
     });
 
-    it("checks the SJ number and the SJ date against the shared fields", () => {
+    it("ignores Surat Jalan keys: the form holds no SJ field any more (D4)", () => {
         const result = schema.safeParse({ ...holdsDocument(base), delivery_note_number: "x".repeat(101), delivery_note_date: "2026-02-31" });
-        expect(result.error?.issues.map((issue) => issue.path[0])).toEqual(["delivery_note_number", "delivery_note_date"]);
-        expect(schema.safeParse({ ...holdsDocument(base), delivery_note_number: " SJ-01 ", delivery_note_date: "2026-12-12" }).success).toBe(true);
+        expect(result.success).toBe(true);
+        expect(result.data).not.toHaveProperty("delivery_note_number");
+        expect(result.data).not.toHaveProperty("delivery_note_date");
     });
 
-    it("splits the documents into the two multipart parts by kind, in order", () => {
-        const documents = [document("a", "DELIVERY_NOTE"), document("b"), document("c", "DELIVERY_NOTE")];
-        const { sj_files, packing_list_files } = splitShipmentDocuments(documents);
-        expect(sj_files.map((entry) => entry.id)).toEqual(["a", "c"]);
-        expect(packing_list_files.map((entry) => entry.id)).toEqual(["b"]);
+    it("puts the Packing List files in the multipart part, in order", () => {
+        const { packing_list_files } = splitShipmentDocuments([document("a"), document("b"), document("c")]);
+        expect(packing_list_files.map((entry) => entry.id)).toEqual(["a", "b", "c"]);
     });
 });
 
@@ -437,12 +435,10 @@ describe("shipment create request", () => {
         expect(body).not.toHaveProperty("destination_warehouse_slug");
     });
 
-    it("sends the note, the SJ data, the destination, and a different item destination (AC2)", () => {
+    it("sends the note, the destination, and a different item destination (AC2)", () => {
         const body = shipmentFormToCreateRequest(
             shipmentValues({
                 note: " Kapal ditunda ",
-                delivery_note_number: " SJ-01 ",
-                delivery_note_date: "2026-12-12",
                 destination_warehouse_slug: "gudang-rm",
                 item_destinations: { "item-a": "gudang-fg", "item-b": "gudang-rm" },
                 items: [{ po_item_slug: "item-a", quantity: "60" }, { po_item_slug: "item-b", quantity: "5" }],
@@ -452,8 +448,6 @@ describe("shipment create request", () => {
             transport_method: "Laut (SEA)",
             shipped_on: "2027-03-01",
             note: "Kapal ditunda",
-            delivery_note_number: "SJ-01",
-            delivery_note_date: "2026-12-12",
             destination_warehouse_slug: "gudang-rm",
             items: [
                 { po_item_slug: "item-a", quantity: 60, destination_warehouse_slug: "gudang-fg" },
@@ -548,15 +542,13 @@ describe("shipment update request", () => {
         expect(shipmentFormToUpdateRequest({ ...same, note: "Barang sudah di gudang" }, original)).toEqual({ expected_revision: 1, note: "Barang sudah di gudang" });
     });
 
-    it("sends the changed SJ data and destination, and a null to clear the SJ data", () => {
+    it("sends the changed destination, and never touches the stored Surat Jalan data (D4)", () => {
         const saved = savedShipment({ delivery_note_number: "SJ-01", delivery_note_date: "2026-12-12T00:00:00.000Z", destination: { slug: "gudang-rm", name: "Gudang RM" } });
         const values = shipmentFormDefaults(saved, [item()]);
-        expect(values).toMatchObject({ delivery_note_number: "SJ-01", delivery_note_date: "2026-12-12", destination_warehouse_slug: "gudang-rm" });
+        expect(values).toMatchObject({ destination_warehouse_slug: "gudang-rm" });
         expect(shipmentFormToUpdateRequest(values, saved)).toBeNull();
-        expect(shipmentFormToUpdateRequest({ ...values, delivery_note_number: "", delivery_note_date: "" }, saved)).toEqual({ expected_revision: 1, delivery_note_number: null, delivery_note_date: null });
-        expect(shipmentFormToUpdateRequest({ ...values, delivery_note_number: "SJ-02", destination_warehouse_slug: "gudang-rm-2" }, saved)).toEqual({
+        expect(shipmentFormToUpdateRequest({ ...values, destination_warehouse_slug: "gudang-rm-2" }, saved)).toEqual({
             expected_revision: 1,
-            delivery_note_number: "SJ-02",
             destination_warehouse_slug: "gudang-rm-2",
         });
     });
@@ -617,22 +609,20 @@ describe("shipment form restored from a pending attempt", () => {
         expect(values.items).toEqual(shipmentFormDefaults(saved, items).items);
     });
 
-    it("restores the SJ data, the destinations, and the chosen files of the pending attempt", () => {
-        const files = { sj_files: [{ id: "f1", file: pdf("sj.pdf") }], packing_list_files: [{ id: "f2", file: pdf("pl.pdf") }] };
+    it("restores the destinations and the chosen Packing List files of the pending attempt", () => {
+        const files = { packing_list_files: [{ id: "f2", file: pdf("pl.pdf") }] };
         const values = shipmentFormWithAttempt(
             shipmentFormDefaults(null, items),
             {
                 transport_method: "Laut (SEA)",
-                delivery_note_number: "SJ-01",
-                delivery_note_date: "2026-12-12",
                 destination_warehouse_slug: "gudang-rm",
                 note: "Catatan",
                 items: [{ po_item_slug: "item-a", quantity: 10, destination_warehouse_slug: "gudang-fg" }],
             },
             files,
         );
-        expect(values).toMatchObject({ delivery_note_number: "SJ-01", delivery_note_date: "2026-12-12", destination_warehouse_slug: "gudang-rm", note: "Catatan", item_destinations: { "item-a": "gudang-fg" } });
-        expect(values.documents.map((entry) => [entry.selection.id, entry.kind])).toEqual([["f1", "DELIVERY_NOTE"], ["f2", "PACKING_LIST"]]);
+        expect(values).toMatchObject({ destination_warehouse_slug: "gudang-rm", note: "Catatan", item_destinations: { "item-a": "gudang-fg" } });
+        expect(values.documents.map((entry) => [entry.selection.id, entry.kind])).toEqual([["f2", "PACKING_LIST"]]);
     });
 
     it("shows a transport method outside the options as Lainnya", () => {
@@ -660,9 +650,12 @@ describe("API error path mapping", () => {
 
     it("maps a whole-list error and known fields to visible controls", () => {
         expect(shipmentFieldForApiPath(["items"], submitted, rows)).toBe("items");
-        for (const field of ["reference", "transit_days", "note", "delivery_note_number", "delivery_note_date", "destination_warehouse_slug"] as const) {
+        for (const field of ["reference", "transit_days", "note", "destination_warehouse_slug"] as const) {
             expect(shipmentFieldForApiPath([field], submitted, rows)).toBe(field);
         }
+        // D4: the form has no Surat Jalan control, so a detail at those paths shows as a form message.
+        expect(shipmentFieldForApiPath(["delivery_note_number"], submitted, rows)).toBeNull();
+        expect(shipmentFieldForApiPath(["delivery_note_date"], submitted, rows)).toBeNull();
         expect(shipmentFieldForApiPath(["transport_method"], submitted, rows, "SEA")).toBe("transport_choice");
         expect(shipmentFieldForApiPath(["transport_method"], submitted, rows, "OTHER")).toBe("other_transport_method");
         expect(shipmentFieldForApiPath(["arrived_on"], submitted, rows)).toBeNull();
@@ -812,5 +805,39 @@ describe("shipment eligibility follows the shippable quantity (PB-BR3, PB-AC17)"
 
     it("no shippable quantity means no shipment, even for a finished item", () => {
         expect(canShipItem(item({ shippable_qty: 0, production: production({ actual_finish_date: "2026-11-10T00:00:00.000Z" }) }))).toBe(false);
+    });
+});
+
+describe("PU4 T22: the shipment form holds Packing List files only (AC16, D4)", () => {
+    const schema = shipmentFormSchema({ requireNote: false });
+    const noFile = shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "5" }], documents: [] });
+
+    it("AC16: a save without a Packing List file is refused at documents with the message of ui.md", () => {
+        const result = schema.safeParse(noFile);
+        expect(result.error?.issues).toEqual([expect.objectContaining({ path: ["documents"], message: "Unggah minimal 1 file Packing List." })]);
+    });
+
+    it("an active stored Packing List satisfies the minimum, and a received shipment needs none", () => {
+        expect(shipmentFormSchema({ requireNote: false, storedDocumentCount: 1 }).safeParse(noFile).success).toBe(true);
+        expect(shipmentFormSchema({ requireNote: false, received: true }).safeParse(noFile).success).toBe(true);
+    });
+
+    it("the form has no Surat Jalan field: not in the defaults of a saved shipment with SJ data (D4)", () => {
+        const saved = savedShipment({ delivery_note_number: "SJ-01", delivery_note_date: "2026-12-12T00:00:00.000Z" });
+        const keys = Object.keys(shipmentFormDefaults(saved, [item()]));
+        expect(keys).not.toContain("delivery_note_number");
+        expect(keys).not.toContain("delivery_note_date");
+    });
+
+    it("the multipart parts carry Packing List files only, never sj_files (D4)", () => {
+        const parts = splitShipmentDocuments([document("a"), document("b")]);
+        expect(Object.keys(parts)).toEqual(["packing_list_files"]);
+        expect(parts.packing_list_files.map((entry) => entry.id)).toEqual(["a", "b"]);
+    });
+
+    it("a request never carries delivery_note_number or delivery_note_date (D4)", () => {
+        const body = shipmentFormToCreateRequest(shipmentValues({ items: [{ po_item_slug: "item-a", quantity: "5" }] }));
+        expect(Object.keys(body)).not.toContain("delivery_note_number");
+        expect(Object.keys(body)).not.toContain("delivery_note_date");
     });
 });

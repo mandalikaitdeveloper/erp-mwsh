@@ -1322,7 +1322,7 @@ describe("legacy PO without shipment data", () => {
 });
 
 describe("shipment of finished items with a document and a destination (BR36, BR37, BR38)", () => {
-    const DOCUMENT_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
+    const DOCUMENT_MESSAGE = "Unggah minimal 1 file Packing List.";
     // The server holds back the quantity whose batches are not finished (PB-BR3): its shippable_qty is 0 for an unfinished item.
     const unfinishedB = () => itemB({ production: production({ po_item_slug: "item-b", actual_finish_date: null }), shippable_qty: 0 });
 
@@ -1652,7 +1652,7 @@ describe("uncertain shipment outcome presentation", () => {
 const pdf = (name: string) => new File(["x"], name, { type: "application/pdf" });
 const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]') as HTMLInputElement;
 const choose = (...files: File[]) => fireEvent.change(fileInput(), { target: { files } });
-const STORED = { slug: "att-1", file_name: "sj-0123.pdf", document_type: "DELIVERY_NOTE", size: 2048, url: "https://files.test/sj-0123.pdf" };
+const STORED = { slug: "att-1", file_name: "pl-0123.pdf", document_type: "PACKING_LIST", size: 2048, url: "https://files.test/pl-0123.pdf" };
 const INCOMING = { slug: "qci-1", code: "QCI-0001", incoming_number: "QCI-0001", status: "AWAITING_RECEIPT" };
 
 describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
@@ -1748,11 +1748,11 @@ describe("documents in the shipment sheet (BR1, BR3, BR4)", () => {
         expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 1, items: [{ po_item_slug: "item-a", quantity: 50 }] } });
     });
 
-    test("AC19: a saved SJ number and SJ date show in the sheet", () => {
+    test("AC15: a saved SJ number and SJ date show no field in the sheet (D4)", () => {
         setShipment({ qc_incoming: INCOMING, documents: [STORED], delivery_note_number: "SJ-01", delivery_note_date: "2026-12-12T00:00:00.000Z", destination: { slug: "gudang-rm-a", name: "Gudang RM A" } });
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        expect(input("Nomor SJ").value).toBe("SJ-01");
-        expect(input("Tanggal SJ").value).toBe("2026-12-12");
+        expect(screen.queryByLabelText("Nomor SJ")).toBeNull();
+        expect(screen.queryByLabelText("Tanggal SJ")).toBeNull();
     });
 
     test("a saved shipment without a ship date and with a stored document still saves: the date is not a form field (BR35)", async () => {
@@ -1788,7 +1788,6 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         expect(screen.queryByLabelText("Tanggal Kirim")).toBeNull();
         expect(screen.getByTestId("shipment-ship-date").textContent).toBe("12/11/2026");
         expect(input(DAYS).disabled).toBe(true);
-        expect(input("Nomor SJ").disabled).toBe(true);
         expect(screen.getByRole<HTMLButtonElement>("button", { name: /Pilih file/ }).disabled).toBe(true);
         expect(screen.queryByRole("button", { name: /Hapus dokumen/ })).toBeNull();
         expect(input("Referensi").disabled).toBe(false);
@@ -1820,54 +1819,24 @@ describe("locked state after Terima Fisik (BR6, AC9)", () => {
         expect(updateMutate.mock.calls[0]?.[0]).toMatchObject({ body: { expected_revision: 1, note: "Barang sudah di gudang" } });
     });
 
-    // final-decision BR67, AC95: the SJ fields and the mark come from one shipment snapshot.
-    test("AC95 the internal SJ number shows with Nomor internal, and a refresh with the same revision keeps the fields and the mark together", () => {
-        const view = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        expect(screen.queryByText("Nomor internal")).toBeNull();
-        view.unmount();
-
+    // PU4 D4: the SJ fields and the mark of an internal number leave the sheet with the Surat Jalan form fields.
+    test("AC95: an internal SJ number shows neither a field nor the mark Nomor internal", () => {
         setShipment({ ...receivedFields(), delivery_note_number: "SJ-2612-IMP-005", delivery_note_date: "2026-12-22", delivery_note_number_internal: true });
-        const marked = render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        expect(input("Nomor SJ").value).toBe("SJ-2612-IMP-005");
-        expect(screen.getByText("Nomor internal")).toBeTruthy();
-
-        // The replacement raises no revision: the open form keeps its snapshot, so the number and its mark stay together.
-        setShipment({ ...receivedFields(), delivery_note_number: "SJ/XII/778", delivery_note_date: "2026-12-21", delivery_note_number_internal: false });
-        marked.rerender(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        expect(input("Nomor SJ").value).toBe("SJ-2612-IMP-005");
-        expect(screen.getByText("Nomor internal")).toBeTruthy();
-        marked.unmount();
-
         render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
-        expect(input("Nomor SJ").value).toBe("SJ/XII/778");
+        expect(screen.queryByLabelText("Nomor SJ")).toBeNull();
         expect(screen.queryByText("Nomor internal")).toBeNull();
     });
 
-    // C3: a pre-receipt update sent SJ-A of 20/12/2026 and lost its answer; QC then received with an internal number.
-    // The locked number, date, and mark come from the received shipment; the pending body stays only for the resend.
-    test("AC95 a restored attempt sent before the receipt does not show its SJ number and date in the locked fields beside Nomor internal", () => {
+    test("a restored attempt shows the resend button and no SJ field after the receipt (DS-M07)", () => {
         const pending: HeldAttempt = {
             ...makePendingShipmentAttempt(),
-            payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, delivery_note_number: "SJ-A", delivery_note_date: "2026-12-20" } } },
+            payload: { kind: "update", variables: { poSlug: "po-a", shipmentSlug: "ship-a", body: { expected_revision: 1, reference: "BL-2" } } },
         };
-        setShipment({ ...receivedFields(), delivery_note_number: "SJ-2612-IMP-005", delivery_note_date: "2026-12-22", delivery_note_number_internal: true });
         updateStatus = "uncertain";
         updateError = new ApiOutcomeUnknownError("network", new TypeError("offline"));
-        const view = render(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={pending} />);
-
-        expect(input("Nomor SJ").value).toBe("SJ-2612-IMP-005");
-        expect(input("Nomor SJ").disabled).toBe(true);
-        expect(input("Tanggal SJ").value).toBe("2026-12-22");
-        expect(screen.getByText("Nomor internal")).toBeTruthy();
-        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
-        view.unmount();
-
-        // Before the receipt the same attempt shows what it sent, so a reopen never edits the payload of its key (DS-M07).
-        setShipment({ delivery_note_number: null, delivery_note_date: null });
         render(<SheetWithAttempt open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" attempt={pending} />);
-        expect(input("Nomor SJ").value).toBe("SJ-A");
-        expect(input("Tanggal SJ").value).toBe("2026-12-20");
-        expect(screen.queryByText("Nomor internal")).toBeNull();
+        expect(screen.queryByLabelText("Nomor SJ")).toBeNull();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeTruthy();
     });
 
     test("AC9: a 409 SHIPMENT_ALREADY_RECEIVED from the server shows its message on the form", async () => {
@@ -2038,5 +2007,55 @@ describe("count surplus and the shippable quantity (lot-inspection BR27, AC30)",
         counted(overrides);
         open();
         expect(screen.queryByText(/Kelebihan hitung/)).toBeNull();
+    });
+});
+
+describe("PU4 T22: Packing List only in the shipment sheet (AC15, AC16, AC18, D4)", () => {
+    const PL_MESSAGE = "Unggah minimal 1 file Packing List.";
+    beforeEach(() => { qcGrant = true; });
+
+    test("AC16: a save without a Packing List file is refused at documents before any request", async () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill("Kuantitas Bahan A", "5");
+        submit();
+        expect(await screen.findByText(PL_MESSAGE)).toBeTruthy();
+        expect(createMutate).not.toHaveBeenCalled();
+    });
+
+    test("AC18: a stored legacy Surat Jalan file does not satisfy the minimum: the save is refused at documents", async () => {
+        setShipment({ documents: [{ ...STORED, file_name: "sj-0123.pdf", document_type: "DELIVERY_NOTE" }], destination: { slug: "gudang-rm-a", name: "Gudang RM A" } });
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" shipmentSlug="ship-a" />);
+        fill("Referensi", "BL-PL-1");
+        save();
+        expect(await screen.findByText(PL_MESSAGE)).toBeTruthy();
+        expect(updateMutate).not.toHaveBeenCalled();
+    });
+
+    test("D4: a new shipment sends its files as packing_list_files only, with no Surat Jalan field in the body", async () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        fill("Kuantitas Bahan A", "5");
+        choose(pdf("packing-list.pdf"));
+        await screen.findByText("packing-list.pdf");
+        submit();
+        await waitFor(() => expect(createMutate).toHaveBeenCalledTimes(1));
+        const variables = createMutate.mock.calls[0]?.[0] as { body: Record<string, unknown>; packing_list_files: Array<{ file: File }>; sj_files?: unknown };
+        expect(variables.packing_list_files.map((entry) => entry.file.name)).toEqual(["packing-list.pdf"]);
+        expect(variables.sj_files).toBeUndefined();
+        expect(Object.keys(variables.body)).not.toContain("delivery_note_number");
+        expect(Object.keys(variables.body)).not.toContain("delivery_note_date");
+    });
+
+    test("AC15: the sheet has no Nomor SJ, Tanggal SJ, or Jenis control", async () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        choose(pdf("packing-list.pdf"));
+        await screen.findByText("packing-list.pdf");
+        expect(screen.queryByLabelText("Nomor SJ")).toBeNull();
+        expect(screen.queryByLabelText("Tanggal SJ")).toBeNull();
+        expect(screen.queryByRole("combobox", { name: /Jenis/ })).toBeNull();
+    });
+
+    test("AC24: Catatan says when it is required and that it becomes the reason of the ETA revision", () => {
+        render(<TrackingShipmentSheet open onOpenChange={onOpenChangeMock} poSlug="po-a" />);
+        expect(screen.getByText("Wajib jika Tanggal Kirim atau Lama Pengiriman diubah. Catatan menjadi alasan revisi ETA.")).toBeTruthy();
     });
 });
