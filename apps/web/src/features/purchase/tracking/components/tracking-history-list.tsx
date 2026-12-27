@@ -21,7 +21,7 @@ import { TrackingQuantityFlags } from "./tracking-quantity-flag";
 const EMPTY_CELL = "-";
 
 /** One line of the remark; a click opens the full text in a popover (BR23, DS-N04: no `title` tooltip). */
-function RemarkCell({ row }: { row: ResponsePurchaseTrackingRowDTO }) {
+export function RemarkCell({ row }: { row: ResponsePurchaseTrackingRowDTO }) {
     const text = row.remark?.text ?? "";
     if (text === "") return <span className="text-sm text-muted-foreground">{EMPTY_CELL}</span>;
     return (

@@ -227,8 +227,7 @@ export function useTrackingTableState() {
         go((previous) => ({ ...(previous.tab === undefined ? {} : { tab: previous.tab }), ...(previous.category === undefined ? {} : { category: previous.category }) }));
     }, [input, go]);
     // The list route always sets the tab (`parseTrackingListSearch`), so this default never applies on the route.
-    // T18 (fe-list) changes it to "open" with its own test `use.tracking-table-state.test.tsx` (T10 may not write that file).
-    const tab: TrackingListTab = query.tab ?? "production";
+    const tab: TrackingListTab = query.tab ?? "open";
     return { query, tab, patch, setTab, reset, search: input.value, setSearch: input.setValue };
 }
 
