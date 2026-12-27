@@ -95,14 +95,14 @@ Notes:
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution; user 2026-12-28, start bundle)
 - Transport: `orca`
 - Orchestrator: `claude:claude-opus-5-5` (this session)
 - Doc author: `claude:claude-opus-5-5`
 - Doc reviewer: `codex:gpt-6-luna` effort medium (CODEX_HOME=~/.codex)
-- Main executor (contract): `PENDING`
+- Main executor (contract): `claude:sonnet`
 - Parallel executors: `be = claude:sonnet; fe = claude:sonnet`
-- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = PENDING; be run shape = orca worker; fe run shape = orca worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
+- Per-position fields: `SA executor = claude:claude-opus-5-5; Contract executor = claude:sonnet; be run shape = orca worker; fe run shape = orca worker; Code reviewer (branch) = codex:gpt-6-luna medium; QA final reviewer = codex:gpt-6-luna medium`
 - Code reviewer: `codex:gpt-6-luna` effort medium
 - Review cap: DESIGN+PLAN 2, CODE branch 2 (Standard, flow §7)
 - Finish: push + draft PR + CI check
@@ -112,14 +112,15 @@ Notes:
 - QA report: `docs/qa/2026-12-28-so-upload-review.md`
 - Contract SHA: `PENDING`
 - Fork SHA: `PENDING`
-- Base commit: `PENDING`
+- Base commit: `dd81b1b4e2` (origin/staging)
 - Environment per track: `PENDING`
 
 ## GitHub
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING`
+- Milestone: #97
+- Phase issues: SA #1158 (closed), ARC #1159, BE #1160, FE #1161, QA #1162
+- Issues: contract #1163, be #1164, fe #1165, docs #1166
+- Branch cleanup: ask after merge (repo setting off, `POLICY.md`)
 
 ## Ledger
 
@@ -129,3 +130,4 @@ Notes:
 | self-review ARC | – | claude:claude-opus-5-5 | 961316f9df | plan checklist + plan-checks greps | 0 | owners and skills set; no shared path between tracks; approve callers grepped (stock-opname, my-tasks tests); no migration (computed rule); contract additive |
 | review-DESIGN+PLAN | r1 | codex:gpt-6-luna medium | 9305f049de | 3 cli slices | REVISE, 1 high 3 medium | docs/reviews/2026-12-28-so-upload-review-plan-r1.md; fixed in c00dba11a0 |
 | review-DESIGN+PLAN | r2 | codex:gpt-6-luna medium | 245812c5e0 | 3 cli slices, delta | s2, s3 APPROVED; s1 F1 rejected (pre-build, specified in T10) | docs/reviews/2026-12-28-so-upload-review-plan-r2.md |
+| approval | – | user | a1e56d2bfd | start bundle | approved | design delta + plan approved, mode 1, contract executor claude:sonnet; GitHub milestone #97, issues #1158–#1166 |
