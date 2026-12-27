@@ -142,7 +142,8 @@ L034). The Purchase Payment reads return the invoice fields.
 Replay (S11): scope `(po_id, uploaded_by, idempotency_key)`. `request_hash` = SHA-256 of the JSON tuple
 `[term_slug, document_type, title, invoice_number, invoice_date, file_sha256]` (L267). Same key and same hash → 201 with
 the first row, no new S3 object kept. Same key and another hash → 409 `IDEMPOTENCY_CONFLICT`, nothing stored. The replay
-check runs before the limit check, so a replay at 30 active documents still answers the first row. Flow:
+check runs before the limit check, so a replay at 30 active documents still answers the first row. A replay after the
+first row was deleted also answers that first row (with its `deleted_at`) and stores nothing: the key names one result. Flow:
 [flow.md](flow.md) → Invoice upload.
 
 ## Error cases
