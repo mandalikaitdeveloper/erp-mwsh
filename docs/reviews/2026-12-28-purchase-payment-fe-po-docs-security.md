@@ -80,6 +80,13 @@ Severity follows real impact. Both findings need a server answer to decide wheth
    rejected request.
    Proposed fix: rotate the key when the attempt payload differs from the last sent attempt (compare file, `body`),
    keep it for `Kirim Ulang`. Add a test next to the key test of `term-document-panel.test.tsx`.
+   **Disposition (F1, F2): accepted and fixed in `28ee92e257`.** A new hook `use-payload-idempotency-key.ts`
+   (`usePayloadIdempotencyKey`, `termDocumentPayloadId`) gives one key per mounted component and renews it when the payload
+   (term, file name, size, type, `lastModified`, request body) changes. The panel and the payment dialog call it at send time.
+   A resend of the same payload keeps the key (`Kirim Ulang`, `Coba unggah lagi`, a retry after a confirmed failure).
+   Tests: `term-document-panel.test.tsx` "F2: after a confirmed failure a changed payload gets a new key; an unchanged retry
+   keeps the key" and `record-payment-dialog.test.tsx` "F1: an edited draft sends a new key; an unchanged retry keeps the
+   key" (both failed first: `expected … not to be …`, then passed). The existing key tests stay green.
 3. **F3 — `term-document-panel.tsx` close of an uncertain panel. Nit, no fix needed.** The text "Periksa daftar dokumen termin
    sebelum mengunggah lagi agar tidak ganda." is not in `ui.md`; the spec only names DS-M07. The wording does not affect
    security.
@@ -91,8 +98,8 @@ Severity follows real impact. Both findings need a server answer to decide wheth
 - Integrity: invoice fields only for `SUPPLIER_INVOICE`; no authority field; key lifecycle per open; lost-answer resend.
 - Rendering: no HTML sink; no redirect; no personal data in a URL.
 
-Section result: two Should-fix findings open (F1, F2); no Must-fix finding.
-Remediation: F1 and F2 above; the orchestrator assigns the fix and sets the final status after it.
-Findings: F1 (FS10, record-payment-dialog.tsx), F2 (FS10, term-document-panel.tsx), F3 (nit).
-Re-review: pending. No fix was made in this launch; the scan runs after the fixes.
-Status: OPEN
+Section result: F1 and F2 fixed in `28ee92e257`; F3 accepted (wording of a DS-M07 close question that `ui.md` leaves open; no code change); no Must-fix finding.
+Remediation: F1 and F2 use `usePayloadIdempotencyKey` (above); F3 none needed.
+Findings: F1 (FS10, record-payment-dialog.tsx), F2 (FS10, term-document-panel.tsx), F3 (nit, accepted).
+Re-review: after `28ee92e257`: web gate exit 0 (631 files, 7810 tests), `test:ui src/test/purchase/po/components` exit 0 (62 files, 858 tests), `verify-greps --include-ui` no hit, and the scan below.
+Status: PASS
