@@ -313,7 +313,7 @@ describe("plan items (blind count, BR10)", () => {
         });
         return row.slug;
     }
-    const itemQuery = { page: 1, take: 100, sortBy: "code", sortOrder: "asc", uncounted_only: false, outside_only: false } as const;
+    const itemQuery = { page: 1, take: 100, sortBy: "code", sortOrder: "asc", uncounted_only: false, outside_only: false, extreme_only: false } as const;
 
     test("hides system quantity, difference, percent, and the result summary while the first count runs", async () => {
         const slug = await seedItems("COUNTING");
@@ -325,7 +325,7 @@ describe("plan items (blind count, BR10)", () => {
             { sku: "SOPL-A", name: "Alpha", counted_qty: 196, system_qty: null, difference: null, difference_pct: null, within_tolerance: null },
             { sku: "SOPL-B", counted_qty: 5, system_qty: null, difference: null, difference_pct: null, within_tolerance: null },
         ]);
-        expect(detail.summary).toEqual({ item_count: 2, counted_count: 2, outside_count: null, accuracy_pct: null });
+        expect(detail.summary).toEqual({ item_count: 2, counted_count: 2, outside_count: null, extreme_count: null, accuracy_pct: null });
     });
 
     test("shows the result after a return (round 2) and when counted, with difference and tolerance", async () => {
@@ -338,7 +338,7 @@ describe("plan items (blind count, BR10)", () => {
             { sku: "SOPL-A", system_qty: 200, difference: -4, difference_pct: -2, within_tolerance: true },
             { sku: "SOPL-B", system_qty: 0, difference: 5, difference_pct: null, within_tolerance: false },
         ]);
-        expect(detail.summary).toEqual({ item_count: 2, counted_count: 2, outside_count: 1, accuracy_pct: 0 });
+        expect(detail.summary).toEqual({ item_count: 2, counted_count: 2, outside_count: 1, extreme_count: 1, accuracy_pct: 0 });
         await prisma.stockOpname.update({ where: { slug }, data: { status: "CANCELLED" } });
         const second = await seedItems("COUNTING", 2);
         expect((await planService.listItems(second, itemQuery, all)).items[0]?.system_qty).toBe(200);
@@ -381,7 +381,7 @@ describe("plan items (blind count, BR10)", () => {
     const hiddenDetail = await planService.detail(slug, all);
 
     expect(hiddenItems.items.every((item) => item.system_qty === null && item.difference === null && item.difference_pct === null && item.within_tolerance === null)).toBe(true);
-    expect(hiddenDetail.summary).toMatchObject({ outside_count: null, accuracy_pct: null });
+    expect(hiddenDetail.summary).toMatchObject({ outside_count: null, extreme_count: null, accuracy_pct: null });
     await prisma.stockOpname.update({ where: { slug }, data: { finished_at: new Date() } });
     expect((await planService.listItems(slug, itemQuery, all)).items[0]?.system_qty).toBe(200);
     expect((await planService.detail(slug, all)).summary.outside_count).toBe(1);
@@ -440,7 +440,7 @@ describe("plan items: outside_only and difference_pct in SQL (B4-F1)", () => {
         ["SOPL-E13", 0, null],
     ];
     const query = (over: Partial<Parameters<typeof planService.listItems>[1]> = {}) =>
-        ({ page: 1, take: 100, sortBy: "code", sortOrder: "asc", uncounted_only: false, outside_only: false, ...over }) as Parameters<typeof planService.listItems>[1];
+        ({ page: 1, take: 100, sortBy: "code", sortOrder: "asc", uncounted_only: false, outside_only: false, extreme_only: false, ...over }) as Parameters<typeof planService.listItems>[1];
     const codes = (page: { items: Array<{ sku?: string }> }) => page.items.map((item) => item.sku);
 
     afterEach(async () => {

@@ -54,7 +54,7 @@ const lines = async (opnameId: string) => {
     return Object.fromEntries(rows.map((row) => [row.item?.sku ?? "?", Number(row.system_qty)]));
 };
 const itemQuery = (over: Partial<QueryStockOpnameItemDTO> = {}): QueryStockOpnameItemDTO =>
-    ({ page: 1, take: 100, sortOrder: "asc", uncounted_only: false, outside_only: false, ...over });
+    ({ page: 1, take: 100, sortOrder: "asc", uncounted_only: false, outside_only: false, extreme_only: false, ...over });
 
 describe("ITEM start snapshot (BR13, BR58)", () => {
     test("lists the Warehouse type, a nonzero balance of another type or condition, and not an empty or trashed item (AC15)", async () => {
