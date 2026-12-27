@@ -127,3 +127,5 @@ Notes:
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:claude-opus-5-5 | ff40846b52 | README check | 0 | every BR28–BR32 has an AC; AC43 holds a boundary; AC47 and AB10–AB12 are negative cases |
 | self-review ARC | – | claude:claude-opus-5-5 | 961316f9df | plan checklist + plan-checks greps | 0 | owners and skills set; no shared path between tracks; approve callers grepped (stock-opname, my-tasks tests); no migration (computed rule); contract additive |
+| review-DESIGN+PLAN | r1 | codex:gpt-6-luna medium | 9305f049de | 3 cli slices | REVISE, 1 high 3 medium | docs/reviews/2026-12-28-so-upload-review-plan-r1.md; fixed in c00dba11a0 |
+| review-DESIGN+PLAN | r2 | codex:gpt-6-luna medium | 245812c5e0 | 3 cli slices, delta | s2, s3 APPROVED; s1 F1 rejected (pre-build, specified in T10) | docs/reviews/2026-12-28-so-upload-review-plan-r2.md |
