@@ -296,9 +296,12 @@ models of N1), `worker.ts` and `config/queue.ts` (be-reminder: one queue). A tex
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
-- Branch cleanup: `PENDING` (repo setting in `POLICY.md`; `github-tracking` → Branch cleanup)
+- Milestone: #95
+- Phase issues: SA #1125 (closed at the SA hand-off), ARC #1126, BE #1127, FE #1128, QA #1129
+- Issues: contract #1130, basis #1131, be-reads #1132, be-upload #1133, be-reminder #1134, be-notify #1135, fe-page #1136,
+  fe-po-docs #1137, docs #1138 (T1–T3, T39–T46), qa #1139 (T47–T50)
+- Branch cleanup: ask after merge (`POLICY.md`, auto-delete off); the question lists the track branches
+  (`<branch>-be-reads`, `-be-upload`, `-be-reminder`, `-be-notify`, `-fe-page`, `-fe-po-docs`) and, on its own line, `<branch>`
 
 ## Ledger
 
