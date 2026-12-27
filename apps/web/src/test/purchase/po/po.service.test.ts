@@ -482,7 +482,7 @@ describe("term document service", () => {
     test("uploadTermDocument posts multipart with file, type and title", async () => {
         apiFetchMock.mockResolvedValue(doc as never);
         const file = new File(["%PDF-"], "inv.pdf", { type: "application/pdf" });
-        await poService.uploadTermDocument("po/a", "pot-1", { file, document_type: "SUPPLIER_INVOICE", title: "INV" });
+        await poService.uploadTermDocument("po/a", "pot-1", { file, document_type: "SUPPLIER_INVOICE", title: "INV", idempotency_key: crypto.randomUUID() });
         // The shared mock is not reset between tests; inspect this test's own (latest) call.
         const [url, options] = apiFetchMock.mock.calls.at(-1)!;
         expect(url).toBe("/purchase/po/po%2Fa/payment-terms/pot-1/documents");
@@ -496,7 +496,7 @@ describe("term document service", () => {
     test("uploadTermDocument turns a 413 from the proxy into a readable size message", async () => {
         apiFetchMock.mockRejectedValue(new ApiClientError(413, "Request gagal (413)"));
         const file = new File(["%PDF-"], "inv.pdf", { type: "application/pdf" });
-        await expect(poService.uploadTermDocument("po/a", "pot-1", { file, document_type: "OTHER", title: "x" })).rejects.toMatchObject({
+        await expect(poService.uploadTermDocument("po/a", "pot-1", { file, document_type: "OTHER", title: "x", idempotency_key: crypto.randomUUID() })).rejects.toMatchObject({
             status: 413,
             message: "File terlalu besar untuk diunggah ke server. Coba file yang lebih kecil.",
         });

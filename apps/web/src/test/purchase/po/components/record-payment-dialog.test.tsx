@@ -310,6 +310,27 @@ describe("RecordPaymentDialog document section (moved from pay-term-dialog, N7)"
         expect(container).toBeDefined();
     });
 
+    test("the upload sends one idempotency_key and Coba unggah lagi sends the same key", async () => {
+        grants.add(DOC);
+        const saved = buildLedgerPurchaseOrder({
+            terms: [{ amount: 600, planned_amount: 1000, paid_amount: 600 }, { amount: 1400, planned_amount: 1000, paid_amount: 1400 }, { amount: 1000, paid_amount: 600 }],
+            payments: [{ amount: 600, paid_on: "2027-03-01" }, { amount: 2000, paid_on: "2027-03-05" }],
+        });
+        submit.mockResolvedValue({ sent: true, response: { ...saved, recorded_payment: { slug: "pay-2", first_term_slug: "pot-2" } } });
+        uploadMutate.mockImplementation((_input: unknown, options: { onError: (error: Error) => void }) => options.onError(new Error("Gagal")));
+        render(<Provider store={store}><RecordPaymentDialog open onOpenChange={vi.fn()} po={po()} /></Provider>);
+        type("2.000");
+        chooseFile(document.body);
+        fireEvent.click(screen.getByRole("button", { name: "Catat Pembayaran" }));
+        await screen.findByRole("button", { name: "Coba unggah lagi" });
+        fireEvent.click(screen.getByRole("button", { name: "Coba unggah lagi" }));
+        await waitFor(() => expect(uploadMutate).toHaveBeenCalledTimes(2));
+        const first = uploadMutate.mock.calls[0]?.[0] as { idempotency_key?: string };
+        const second = uploadMutate.mock.calls[1]?.[0] as { idempotency_key?: string };
+        expect(first.idempotency_key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+        expect(second.idempotency_key).toBe(first.idempotency_key);
+    });
+
     test("F3: uploads to recorded_payment.first_term_slug, not to a term found by diffing", async () => {
         grants.add(DOC);
         const saved = buildLedgerPurchaseOrder({

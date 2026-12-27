@@ -57,6 +57,8 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     const [message, setMessage] = useState<string | null>(null);
     const [savedTerm, setSavedTerm] = useState<string | null | undefined>(undefined);
     const [closeConfirm, setCloseConfirm] = useState(false);
+    // One key per dialog open (FS10): "Coba unggah lagi" replays the same upload.
+    const [uploadKey] = useState(() => crypto.randomUUID());
 
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const saved = savedTerm !== undefined;
@@ -86,7 +88,7 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     const uploadDocument = (termSlug: string | null) => {
         if (draft.file === null) return finish();
         if (termSlug === null) return setMessage("Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: termin tujuan tidak ditemukan");
-        upload.mutate({ slug: po.slug, termSlug, file: draft.file, document_type: draft.documentType, title: draft.title.trim() || defaultTermDocumentTitle(draft.file.name) }, {
+        upload.mutate({ slug: po.slug, termSlug, file: draft.file, document_type: draft.documentType, title: draft.title.trim() || defaultTermDocumentTitle(draft.file.name), idempotency_key: uploadKey }, {
             onSuccess: finish,
             onError: (error) => setMessage(`Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: ${error.message}`),
         });
