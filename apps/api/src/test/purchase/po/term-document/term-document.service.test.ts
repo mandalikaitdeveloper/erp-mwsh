@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
 import { detail } from "../../../../modules/application/purchase/po/po.service.js";
@@ -52,7 +53,7 @@ const staff = (perms: string[]): RequestUser => ({ id: "staff-td", role: "staff"
 describe("uploadTermDocument", () => {
     test("stores S3 first, then the row and an ADDED timeline entry without bumping the PO version", async () => {
         const po = await orderedWithTerms();
-        const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "SUPPLIER_INVOICE", title: " INV-1 " }, pdf(), system, ACTOR);
+        const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "SUPPLIER_INVOICE", title: " INV-1 ", idempotency_key: randomUUID() }, pdf(), system, ACTOR);
         expect(doc).toMatchObject({ term_slug: po.terms[0]!.slug, document_type: "SUPPLIER_INVOICE", title: "INV-1", original_name: "inv.pdf", mime_type: "application/pdf" });
         expect(putSpy).toHaveBeenCalledTimes(1);
         const [key] = putSpy.mock.calls[0]!;
@@ -66,25 +67,25 @@ describe("uploadTermDocument", () => {
 
     test("rejects without S3 writes: missing term, wrong status, missing permission, limit", async () => {
         const po = await orderedWithTerms();
-        await expect(uploadTermDocument(po.slug, "pot-missing", { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
-        await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), staff(["purchase:po:local:pay"]), ACTOR)).rejects.toMatchObject({ statusCode: 403 });
+        await expect(uploadTermDocument(po.slug, "pot-missing", { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf(), staff(["purchase:po:local:pay"]), ACTOR)).rejects.toMatchObject({ statusCode: 403 });
         await prisma.purchaseOrderPaymentTermDocument.createMany({ data: Array.from({ length: 30 }, (_, i) => ({
             slug: `potd-fill-${i}`, po_id: po.id, term_slug: po.terms[0]!.slug, document_type: "OTHER" as const, title: `F${i}`,
             file_key: `k/${i}.pdf`, original_name: `${i}.pdf`, mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR,
         })) });
-        await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PAYMENT_TERM_DOCUMENT_LIMIT" });
+        await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 400, code: "PAYMENT_TERM_DOCUMENT_LIMIT" });
         await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
-        await expect(uploadTermDocument(po.slug, po.terms[1]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(uploadTermDocument(po.slug, po.terms[1]!.slug, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
         expect(putSpy).not.toHaveBeenCalled();
     });
 
     test("rejects empty, oversize and disguised files before S3", async () => {
         const po = await orderedWithTerms();
         const term = po.terms[0]!.slug;
-        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, new File([], "e.pdf", { type: "application/pdf" }), system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
-        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, pdf("big.pdf", 50 * 1024 * 1024 + 1), system, ACTOR)).rejects.toMatchObject({ statusCode: 413, code: "FILE_TOO_LARGE" });
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, new File([], "e.pdf", { type: "application/pdf" }), system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf("big.pdf", 50 * 1024 * 1024 + 1), system, ACTOR)).rejects.toMatchObject({ statusCode: 413, code: "FILE_TOO_LARGE" });
         const disguised = new File([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0])], "fake.pdf", { type: "application/pdf" });
-        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, disguised, system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, disguised, system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
         expect(putSpy).not.toHaveBeenCalled();
     });
 
@@ -92,7 +93,7 @@ describe("uploadTermDocument", () => {
         const po = await orderedWithTerms();
         const term = po.terms[0]!.slug;
         putSpy.mockImplementationOnce(async () => { await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { slug: term } }); });
-        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
         expect(deleteSpy).toHaveBeenCalledWith(putSpy.mock.calls[0]![0]);
     });
 
@@ -101,7 +102,7 @@ describe("uploadTermDocument", () => {
         const term = po.terms[0]!.slug;
         putSpy.mockImplementationOnce(async () => { await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { slug: term } }); });
         deleteSpy.mockImplementationOnce(async () => { throw new Error("s3 unavailable"); });
-        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
+        await expect(uploadTermDocument(po.slug, term, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
         expect(deleteSpy).toHaveBeenCalledTimes(1);
     });
 
@@ -111,7 +112,7 @@ describe("uploadTermDocument", () => {
             slug: `potd-r-${i}`, po_id: po.id, term_slug: po.terms[0]!.slug, document_type: "OTHER" as const, title: `R${i}`,
             file_key: `k/r${i}.pdf`, original_name: `${i}.pdf`, mime_type: "application/pdf", size_bytes: 10, uploaded_by: ACTOR,
         })) });
-        const results = await Promise.allSettled([1, 2].map((n) => uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: `N${n}` }, pdf(), system, ACTOR)));
+        const results = await Promise.allSettled([1, 2].map((n) => uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: `N${n}`, idempotency_key: randomUUID() }, pdf(), system, ACTOR)));
         expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
         const rejected = results.filter((r): r is PromiseRejectedResult => r.status === "rejected");
         expect(rejected).toHaveLength(1);
@@ -123,7 +124,7 @@ describe("removeTermDocument and download", () => {
     test("soft-deletes with a reason, records the timeline, keeps the S3 object and blocks download", async () => {
         const po = await orderedWithTerms();
         const term = po.terms[1]!.slug;
-        const doc = await uploadTermDocument(po.slug, term, { document_type: "PAYMENT_PROOF", title: "Bukti" }, pdf(), system, ACTOR);
+        const doc = await uploadTermDocument(po.slug, term, { document_type: "PAYMENT_PROOF", title: "Bukti", idempotency_key: randomUUID() }, pdf(), system, ACTOR);
         const url = await getTermDocumentDownload(po.slug, term, doc.slug, system);
         expect(url.url).toContain("purchase-term-documents/");
         expect(url.expires_at.getTime()).toBeGreaterThan(Date.now());
@@ -138,7 +139,7 @@ describe("removeTermDocument and download", () => {
 
     test("download requires the category read permission", async () => {
         const po = await orderedWithTerms();
-        const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR);
+        const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf(), system, ACTOR);
         await expect(getTermDocumentDownload(po.slug, po.terms[0]!.slug, doc.slug, staff(["purchase:po:import:read"]))).rejects.toMatchObject({ statusCode: 403 });
         expect((await getTermDocumentDownload(po.slug, po.terms[0]!.slug, doc.slug, staff(["purchase:po:local:read"]))).url).toContain(".pdf");
         expect(presignSpy.mock.calls.at(-1)?.[2]).toEqual({ contentDisposition: "inline; filename*=UTF-8''inv.pdf" });
@@ -147,7 +148,7 @@ describe("removeTermDocument and download", () => {
     test("download and delete reject a document slug used under another term or another PO", async () => {
         const po = await orderedWithTerms();
         const other = await orderedWithTerms();
-        const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR);
+        const doc = await uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf(), system, ACTOR);
         await expect(getTermDocumentDownload(po.slug, po.terms[1]!.slug, doc.slug, system)).rejects.toMatchObject({ statusCode: 404 });
         await expect(getTermDocumentDownload(other.slug, other.terms[0]!.slug, doc.slug, system)).rejects.toMatchObject({ statusCode: 404 });
         await expect(removeTermDocument(po.slug, po.terms[1]!.slug, doc.slug, { reason: "Salah" }, system, ACTOR)).rejects.toMatchObject({ statusCode: 404 });
@@ -160,7 +161,7 @@ describe("removeTermDocument and download", () => {
         putSpy.mockImplementationOnce(async () => {
             await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "CANCELLED" } });
         });
-        await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x" }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        await expect(uploadTermDocument(po.slug, po.terms[0]!.slug, { document_type: "OTHER", title: "x", idempotency_key: randomUUID() }, pdf(), system, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
         expect(putSpy).toHaveBeenCalledTimes(1);
         expect(deleteSpy).toHaveBeenCalledTimes(1);
         expect(await prisma.purchaseOrderPaymentTermDocument.count({ where: { po_id: po.id } })).toBe(0);
@@ -169,7 +170,7 @@ describe("removeTermDocument and download", () => {
     test("a payment and its cancel leave documents untouched", async () => {
         const po = await orderedWithTerms();
         const term = po.terms[0]!.slug;
-        await uploadTermDocument(po.slug, term, { document_type: "PAYMENT_PROOF", title: "Bukti" }, pdf(), system, ACTOR);
+        await uploadTermDocument(po.slug, term, { document_type: "PAYMENT_PROOF", title: "Bukti", idempotency_key: randomUUID() }, pdf(), system, ACTOR);
         const amount = (await prisma.purchaseOrderPaymentTerm.findFirstOrThrow({ where: { po_id: po.id, slug: term } })).amount.toFixed(2);
         const paid = await recordPurchaseOrderPayment(po.slug, { amount, paid_on: todayFixture(), expected_version: po.version, idempotency_key: crypto.randomUUID() }, system, ACTOR);
         const payment = await prisma.purchaseOrderPayment.findFirstOrThrow({ where: { po_id: po.id } });
