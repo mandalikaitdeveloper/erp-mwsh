@@ -27,6 +27,11 @@ Paths below omit the `/api/app` prefix. Read category permissions before showing
 
 ### Pesanan Pembelian
 
+**Change by PU1** (planned (plan pending), [draft-po-management ui.md](../draft-po-management/ui.md)): the tabs become
+"Draft", "Waiting Approval", "Revision", "Ordered", "Cancelled" (default "Draft"). The tab "Kebutuhan WO", the menu "Buat PO
+dari WO", and the tabs "Terbuka", "Selesai", and "Semua" are removed. "Buat PO" opens the manual PO only. The list gains the
+source and Priority badges and the bulk "Ajukan Persetujuan". The text below describes the implemented state until PU1 ships.
+
 List report at `/purchase/po`. One Purchasing menu opens “Kebutuhan WO” by default. Legacy category links carry category, status, and applicable filters into the main list. User decision 2026-12-02: the list shows one category at a time, and the tabs follow the purchase flow. Each tab shows one list with one period ([bug plan](../../../plans/2026-12-02-purchase-po-list-layout.md)).
 
 ```wireframe
@@ -53,6 +58,10 @@ The document list keeps infinite loading. Keep the per-item view for supported l
 
 ### Kebutuhan dari WO
 
+**Change by PU1** (planned (plan pending), [draft-po-management BR1, BR17](../draft-po-management/README.md)): this card
+leaves `/purchase/po`. It moves to the page "Kandidat WO Lama" (`/purchase/candidates`) for unfinished legacy units only.
+Old `/purchase/candidates/*` links open that page.
+
 One card for the active category on the “Kebutuhan WO” tab. The title names the category. The card uses one WO period: `wo_month` and `wo_year`, or the current business month. The empty card says "Tidak ada bahan baku yang perlu dipesan pada periode ini." There is no separate “WO Siap Dibeli” list. Old `/purchase/candidates/*` links open this tab. Old links with `wo_search` or `wo_page` open the page and the route drops both keys. User decision 2026-11-20: Purchasing sees the WOs that are not yet fully in a draft, and approves or corrects them here ([bug plan](../../../plans/2026-11-20-purchase-wo-candidate-card.md)). User decision 2026-11-20, second correction: the flow is the original one, WO candidate (correction, approve, Tambah ke draf), then Draf PO, then approval or PO open: "WO di isi, lalu keluar WO Candidate purchase -> bisa di correction, if approve masuk PO Draft baru Purchase proses semuanya mulai dari input biaya hingga pajak lalu termin juga - setelah itu bisa ajukan approval / if disabled langsung PO open" ([bug plan](../../../plans/2026-11-20-purchase-wo-ready-duplicate.md)).
 
 | Element | Data and action | Endpoint | Permission | AC |
@@ -64,6 +73,10 @@ One card for the active category on the “Kebutuhan WO” tab. The title names 
 | Tambah ke draf | Add an APPROVED WO to a draft. Review the quantity and target draft first. The page stays and shows a notice with the link to the draft. | POST /purchase/po/candidates/{bucket}/{rm_slug}/add-to-draft | Category draft capability | AC1, AC3 |
 
 ### Formulir Draf PO
+
+**Change by PU1** (planned (plan pending), [draft-po-management BR7](../draft-po-management/README.md)): the wizard and the
+financials side panel are replaced by one object page with five sections and the actions "Simpan Draf", "Pratinjau PO",
+and "Ajukan Persetujuan". This replaces Q15 (request §6.3 is newer).
 
 Wizard for both entries and draft edits. Use one form state and four steps. Persist draft changes from the read-only summary. Back and forward inside the wizard retain input.
 

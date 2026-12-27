@@ -44,6 +44,10 @@ Floorplan: list report (unchanged). The approval is a toolbar action of the sele
 
 ## Purchase Draft candidate panel ("Kebutuhan dari WO")
 
+**Change by PU1** (planned (plan pending), [draft-po-management BR17](../draft-po-management/README.md)): this panel moves
+to the page "Kandidat WO Lama" (`/purchase/candidates`) with its selection and bulk WO approval unchanged, for unfinished
+legacy units only (recommendation BR27). It is no longer on `/purchase/po` or `/purchase/draft/<category>`.
+
 Floorplan: list report (`/purchase/draft/<category>`, unchanged). The panel is a section of it with its own
 filter row and table. The selection toolbar sits between the filter row and the table.
 

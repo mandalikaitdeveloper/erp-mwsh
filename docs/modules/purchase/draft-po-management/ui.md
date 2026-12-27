@@ -1,0 +1,321 @@
+# Purchase — Draft PO management — UI
+
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po/` (list, form, detail, legacy page) and
+`apps/web/src/features/forecast/recommendation/` (unit panel tab). Routes: `apps/web/src/app/(application)/purchase/po/`,
+`apps/web/src/app/(application)/purchase/candidates/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-purchase-draft-po-core.md`.
+
+Status of every item in this file: `planned (plan pending)`, unless a row says `implemented`. Rules and examples: [README](README.md).
+Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow.md](flow.md).
+
+## Screen design decisions
+
+| Decision | Choice | Rule or source |
+|---|---|---|
+| PO list floorplan | List report (unchanged): filter row, tab row, one table toolbar, table or card view | `frontend-design` → floorplans; DS-G01–G06 |
+| PO list tabs | Five text tabs "Draft", "Waiting Approval", "Revision", "Ordered", "Cancelled". Default "Draft". The tab is derived from the URL. The tab "Kebutuhan WO" is removed | README BR1, BR2, BR21; labels of request §20.2 (README Clarifications) |
+| Tab counts | No count in the tab label, as today. The table toolbar shows the result count of the active tab ("PO (12)") | DS-B04; `list-and-table.md` → Table toolbar; no new count read |
+| Source badge | One neutral badge per PO: "Work Order" or "Manual", derived on the screen from the existing `source` field | README BR3; Consumer rule; DS-A05 (text, not color only) |
+| Priority badge | One badge per PO: "Priority" (`warning` pair), "Non-Priority" (muted), "Mixed Priority" (`warning` outline). No badge for 0 lines | README BR4; DS-C08 (semantic color for meaning only); the Priority color of the Recommendation screens |
+| Row state | One state below the PO identifier: "Revisi diminta" (Revision rows) or "<n> persyaratan belum terpenuhi" (Draft rows with blockers) | `list-and-table.md` → Columns ("one row state below the identifier"); README BR10 |
+| Bulk submit | Row selection only on the tabs "Draft" and "Revision". One selection action "Ajukan Persetujuan (<n>)" in the table toolbar. A confirm dialog, then a toast (all passed) or a "Hasil" dialog (any failed) | README BR12; `list-and-table.md` → Selection and bulk actions; SAP Fiori Processing Multiple Items (README Practice) |
+| Bulk bound | The action is disabled above 100 selected PO with the reason "Pilih maksimal 100 PO". A row checkbox is never disabled | README BR10, BR12; `list-and-table.md` ("never disable a row checkbox") |
+| Manual PO floorplan | Object page, one page, five sections in order, no step control and no nested dialog for a section. It replaces the wizard of flow-simplify Q15 and the financials side panel | README BR7; DS-F03 (one layout for display, edit, create); DS-F04 (line items → page, not a panel); DS-F05 (wizard optional) |
+| Create and edit | One component, two routes: `/purchase/po/new` (create) and `/purchase/po/$slug/edit` (edit). After the first "Simpan Draf" the page replaces the URL with the edit route (`replace: true`, no new history entry) | `object-and-form.md` → Display, edit, create; DS-F03 |
+| Footer actions of the form | Left to right: "Batal" (ghost), "Pratinjau PO" (outline), "Simpan Draf" (outline), "Ajukan Persetujuan" (primary). One primary: the forward path. "Ajukan Persetujuan" saves first, then submits | DS-B01 (one primary); `actions-and-messages.md` → Action placement; README BR7 |
+| Blockers | One `Alert` strip per screen region: detail (top of the draft content) and form (above the footer). Each row: cause, owner, action. A disabled action shows the count and opens the strip on focus or click | README BR10, BR11; DS-M01; recommendation BR24 pattern (`RecommendationBlockerStrip`) |
+| Shared strip component | The presentational strip moves to `apps/web/src/components/ui/` with text props; Purchase and Recommendation keep their own cause texts | README Reuse; Coding guideline 3 (second use moves to the shared place) |
+| Warning "Qty melebihi kebutuhan WO" | A field-level warning at the quantity cell of a WO line, not an error and not a blocker. The note field of the line shows beside it | README BR6; DS-M06 (one validation state per field); `object-and-form.md` → Validation ("a warning does not block") |
+| Pratinjau PO | Opens the existing print host with the values on the page. No request. The print shows "Draf", an empty PO number, and the label "Belum disimpan" when the page has unsaved changes | README BR15; `po-print.ts` (existing print host) |
+| History | The detail section "Riwayat" reads the new paged history endpoint, newest first, 20 rows per page with "Muat lebih banyak" | README BR13, BR20; DS-B; [api.md](api.md#history-read) |
+| Legacy page | A separate worklist page "Kandidat WO Lama" at `/purchase/candidates`. It reuses the existing Kandidat WO card and its actions, for unfinished legacy units only | README BR17; Strangler Fig (README Practice) |
+| Purchase totals for PPIC and Manager SC | A third tab "Total Pembelian" in the Recommendation unit panel, beside "Draft PO per WO" and "Riwayat". The link "Total Pembelian" to `/purchase/po` is removed | README BR18; recommendation ui.md → Unit panel (Q22, Q30: no new page) |
+| UI text | Indonesian, DS-W01–W05. Tab and badge labels keep the request labels (README Clarifications) | `AGENTS.md` → Language; DS-W |
+| Uncertain outcome | The new bulk submit dialog adopts DS-M07: one `idempotency_key` per dialog open, "Kirim Ulang" on a lost answer | DS-M07; DESIGN.md Known Deviations row DS-M07 ("adopt when touched") |
+
+### Known deviations kept
+
+| Rule | Deviation | Reason |
+|---|---|---|
+| DS-W01 (a create form finishes with "Buat") | The create page finishes with "Simpan Draf", not "Buat". See README → Reopen R1 | BR7 fixes the label (request §6.3 "Save Draft"). The same page saves the same draft again after the first save (one layout, DS-F03). The plan adds the row to `docs/DESIGN.md` → Known Deviations if the user keeps BR7 |
+
+## Screen flow
+
+Purchase staff (`purchase:po:<category>:read`, `:write`, `:order`, `:delete`). Entry point: `/purchase/po`, tab "Draft".
+
+```mermaid
+flowchart LR
+  list["/purchase/po (tab Draft)"] -->|"Buat PO"| form["/purchase/po/new"]
+  list -->|"row"| detail["/purchase/po/$slug"]
+  list -->|"Ajukan Persetujuan (n)"| bulk{{"Ajukan dialog"}}
+  bulk -->|"any draft failed"| result{{"Hasil dialog"}}
+  bulk -->|"all passed"| list
+  form -->|"Simpan Draf (first save)"| edit["/purchase/po/$slug/edit"]
+  form -->|"Pratinjau PO"| print[["Print host"]]
+  edit -->|"Ajukan Persetujuan"| detail
+  detail -->|"Ubah"| edit
+  detail -->|"Sumber (WO link)"| rec["Recommendation screen of the unit"]
+```
+
+Purchase with old candidate keys (legacy, while BR17 holds). Entry point: the sidebar item "Kandidat WO Lama".
+
+```mermaid
+flowchart LR
+  legacy["/purchase/candidates (Kandidat WO Lama)"] -->|"Tambah ke PO (existing)"| add{{"Tambah ke PO dialog (existing)"}}
+  add -->|"Simpan"| legacy
+  legacy -->|"Setujui WO, Koreksi (existing)"| legacy
+  add -->|"PO link in toast"| detail["/purchase/po/$slug"]
+```
+
+PPIC (`forecast:rm:submit`) and Manager SC (`forecast:rm:approve`). Entry point: the Recommendation screen of a unit.
+
+```mermaid
+flowchart LR
+  rm["Recommendation screen (unit panel)"] -->|"tab Total Pembelian"| totals[/"Total Pembelian tab"/]
+  rm -->|"tab Draft PO per WO, PO number"| detail["/purchase/po/$slug"]
+```
+
+## Screens
+
+| Route | Purpose | Read permission | Actions (permission) | Status |
+|---|---|---|---|---|
+| `/purchase/po` (`app/(application)/purchase/po/index.tsx`) | PO list by stage, source and Priority badges, bulk submit | `purchase:po:<category>:read` | Buat PO (`:write`), Ajukan Persetujuan (n) (`:order`, not under act-as) | implemented; tabs, badges, row state, bulk planned |
+| `/purchase/po/new` (`app/(application)/purchase/po/new/index.tsx`) | Manual PO, create mode | `purchase:po:<category>:write` | Simpan Draf (`:write`), Pratinjau PO (`:write`), Ajukan Persetujuan (`:order`) | implemented as a wizard; single page planned |
+| `/purchase/po/$slug/edit` (`app/(application)/purchase/po/$slug/edit.tsx`) | Draft PO, edit mode (manual and Recommendation drafts) | `purchase:po:<category>:read`; the page checks `:write` on the real category | same as create | implemented as a wizard; single page planned |
+| `/purchase/po/$slug` (`app/(application)/purchase/po/$slug/index.tsx`) | PO detail: badges, blockers, View Source, Riwayat, Cetak PDF | `purchase:po:<category>:read` | Ajukan Persetujuan (`:order`), Ubah (`:write`), Hapus Draft (`:delete`), Cetak PDF (read) | implemented; badges, blockers, history read planned |
+| `/purchase/candidates` (`app/(application)/purchase/candidates/index.tsx`, new) | Kandidat WO Lama: unfinished legacy units | a candidate key of a category plus `purchase:po:<category>:read` | Setujui WO (`:candidate-approve`), Koreksi (`:candidate-correction`), Tambah ke PO (`:read` and `:write`) | planned (moves the existing tab) |
+| `/purchase/candidates/fragrance`, `/general-local`, `/general-import` (existing) | Old links | – | redirect to `/purchase/candidates?category=<FRAGRANCE\|LOCAL\|IMPORT>` (was: `/purchase/po` tab "Kebutuhan WO") | implemented; new target planned |
+| Recommendation unit panel (recommendation ui.md) | Tab "Total Pembelian" | `forecast:rm:submit` or `forecast:rm:approve` | none | planned (neighbor delta) |
+
+## Elements
+
+### PO list `/purchase/po`
+
+Floorplan: list report. List loading mode: infinite (kept, see [List loading mode](#list-loading-mode-user-decision-fd04)).
+
+```wireframe
+Purchase Order @primary | Buat PO @primary
+Cari PO atau supplier | Kategori | Filter (2) | Reset @muted
+Draft | Waiting Approval | Revision | Ordered | Cancelled
+PO (12) | 3 terpilih [x] | Ajukan Persetujuan (3) | CSV | Print PDF | Tampilan
+Table @table
+Muat lebih banyak (25 dari 112) @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Tab row | – | switch tab → `GET /api/app/purchase/po?tab=<draft\|waiting_approval\|revision\|ordered\|cancelled>&…` | `purchase:po:<category>:read` | AC2, AC20, AC36 |
+| Old link mapping | URL `status` and `scope` of an old link | navigate, no request: `scope=open`, `scope=all`, `scope=lifecycle`, and a status after order open "Ordered"; `status=DRAFT` and `scope=draft` open "Draft"; no key opens "Draft" | – | AC21 |
+| Status filter (tab "Ordered" only) | – | filter → `GET /api/app/purchase/po?tab=ordered&status=<ORDERED\|PARTIALLY_RECEIVED\|RECEIVED>` | read key | AC20 |
+| Search, Kategori, Filter dialog, Reset | – | filter → same endpoint (`search`, `category`, `supplier_slug`, `item_id`, `po_month`, `po_year`, `payment_status`; existing) | read key | – |
+| Column "No. PO" (identifier) | `po_number` or "Draf (belum bernomor)"; below it one row state: "Revisi diminta" when `correction_requested`, else "<blocker_count> persyaratan belum terpenuhi" when `blocker_count` > 0 | open → `/purchase/po/$slug` | read key | AC2, AC12 |
+| Column "Sumber" | `source` → "Manual" (`MANUAL`) or "Work Order" (`FORECAST_WORK_ORDER`, `MIXED`) | read → same endpoint | read key | AC3, AC4, AC22 |
+| Column "Priority" | `priority_summary` → "Priority", "Non-Priority", "Mixed Priority"; "—" when null | read → same endpoint | read key | AC5, AC23 |
+| Other columns (existing) | `supplier.name`, `category`, `po_date`, `status`, `total_amount`, `item_count` | read → same endpoint | read key | – |
+| Selection column (tabs "Draft" and "Revision" only) | checkbox per row and in each card | select, no request | `:order` of any category | AC14 |
+| Selected count, clear | "<n> terpilih", clear icon "Hapus pilihan" | – | – | AC14 |
+| Ajukan Persetujuan (<n>) (toolbar, `outline`) | shown when `n` ≥ 1; disabled above 100 with "Pilih maksimal 100 PO"; hidden under act-as | → Ajukan dialog | `purchase:po:<category>:order` (any category; the server checks each draft) | AC14, AC29, AC30 |
+| Buat PO (header, primary) | – | → `/purchase/po/new?category=…`; with write keys in two or more categories, the existing category dialog asks first (`po-manual-category-dialog.tsx`) | `purchase:po:<category>:write` | AC1 |
+| CSV, Print PDF (existing) | all rows of the tab, or "CSV (<n>)" and "Print PDF (<n>)" for the selection | existing report endpoints | read key | – |
+
+The table has no tab "Kebutuhan WO", no menu "Buat PO dari WO", and no "Tambah ke PO" (BR1, AC1).
+
+### Ajukan dialog (bulk submit)
+
+Floorplan: confirm dialog (`ConfirmDialog` with DS-M07).
+
+```wireframe
+Ajukan 5 PO untuk persetujuan? @primary
+Setiap PO dicek sendiri. PO yang belum lengkap tidak diajukan dan tampil di hasil.
+Alert: Jawaban server tidak diterima. Kirim ulang untuk memastikan. @warning
+Batal | Ajukan @primary
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Title and text | count of selected PO | – | – | AC14 |
+| Ajukan (primary) | – | `POST /api/app/purchase/po/bulk-submit` with `items[]` (`slug`, `expected_version`), `expected_policy_revision`, `idempotency_key` (one per dialog open) | `purchase:po:<category>:order`; not under act-as | AC14, AC15, AC29, AC30 |
+| Lost-answer strip and "Kirim Ulang" | – | the same request with the same key; a replay answers the stored first result | same | AC15 |
+| Result: all passed | toast "<n> PO diajukan" (or "<n> PO terbit" when the approval setting is off); the dialog closes; the rows that still exist stay selected | – | – | AC14 |
+| Result: any failed | → Hasil dialog | – | – | AC14 |
+
+### Hasil dialog (bulk result)
+
+Floorplan: message dialog with a table.
+
+```wireframe
+Hasil Ajukan Persetujuan @primary
+3 PO diajukan. 2 PO tidak diajukan.
+Table @table
+Tutup
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Summary | `submitted_count`, `published_count`, `failed_count` | – | – | AC14 |
+| Table of failed drafts | per result with `outcome = FAILED`: PO (`po_number` or slug), cause text of `code`, and the missing keys of `missing[]` as cause texts (the blocker texts of the detail) | PO link → `/purchase/po/$slug` | read key | AC14 |
+| Tutup | – | close; the list refetches | – | – |
+
+### Manual PO page `/purchase/po/new` and `/purchase/po/$slug/edit`
+
+Floorplan: object page in create or edit mode. One layout for both modes and for the detail of a draft (DS-F03).
+
+```wireframe
+PO Baru | Draf @muted | Work Order @muted | Mixed Priority @warning
+Informasi Supplier: Supplier* | Tanggal PO* | Mata Uang | Kurs | Catatan
+Item Bahan Baku: Tambah Baris @muted
+Table @table
+Harga dan Pajak: Biaya Tambahan | Tanpa biaya tambahan | PPN | Non-PPN
+Pembayaran dan Pengiriman: ETA | Termin Pembayaran (persen, jatuh tempo)
+Ringkasan: Subtotal | Biaya | PPN | Total | Alasan Perubahan (opsional, edit saja)
+Alert: 3 persyaratan belum terpenuhi. Pemilik: Staff Purchase. @warning
+Batal | Pratinjau PO | Simpan Draf | Ajukan Persetujuan @primary
+```
+
+| Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header | title "PO Baru" (create) or "Draft PO <po_number or slug>" (edit); `status` pill; source badge (`source`); Priority badge (`priority_summary`) | read (edit) → `GET /api/app/purchase/po/:slug` | read key | AC8 |
+| Section "Informasi Supplier" | `supplier_slug` (required, combobox with server search, existing lookup), `po_date`, `currency`, `exchange_rate`, `exchange_rate_date`, `notes`. On edit the supplier is plain text (it cannot change on a replace, `po.service.ts:2306-2310`) | – | `:write` | AC9, AC10 |
+| Section "Item Bahan Baku" (line table) | per line: item (`item_id`, existing item options lookup), unit (`unit_id`), `ordered_qty` (may be empty), `unit_price` (may be empty), line total (preview), `priority` (select "Priority" / "Non-Priority" on a manual line; plain text of the snapshot on a WO line), line marker "Manual <manual_qty>" on a WO line with manual quantity, `manual_reason` (shown on a WO line), `override_reason`, `notes`, `expected_delivery_date`, `sync_master_price` (hidden while the price is empty) | "Tambah Baris", "Keluarkan" (unsaved line, no confirm) | `:write` | AC6, AC23, AC25, AC26, AC28, AC34 |
+| Warning "Qty melebihi kebutuhan WO" | at the quantity cell when `ordered_qty` > the active allocated quantity of the line (`line_details.allocated_qty`) | – | – | AC28 |
+| Section "Harga dan Pajak" | `charges[]`, `no_additional_charges`, VAT choice (`vat_exempt` or a charge with treatment `INPUT_VAT`) | – | `:write` | AC27 |
+| Section "Pembayaran dan Pengiriman" | `expected_delivery_date`, `payment_terms[]` (percent and due date; the sum against `supplier_payable_amount`) | – | `:write` | AC11, AC27 |
+| Section "Ringkasan" | subtotal, charges, VAT, total, supplier payable (preview from `po-charge-scope.ts`; the server answer replaces it after save); `change_reason` (optional, edit mode only, max 500) | – | `:write` | AC18, AC31 |
+| Blocker strip | `blockers[]` of the last read: cause, owners, action | read → `GET /api/app/purchase/po/:slug` (after each save) | read key | AC11, AC12 |
+| Batal (ghost) | – | → previous page; a changed form asks "Buang perubahan?" `[Batal] [Buang]` (existing guard `use.po-unsaved-guard.ts`) | – | – |
+| Pratinjau PO (outline) | the values on the page | opens the print host, no request | `:write` | AC18 |
+| Simpan Draf (outline) | the whole form | create → `POST /api/app/purchase/po` (`idempotency_key` per page open); edit → `PUT /api/app/purchase/po/:slug` (`expected_version`, `change_reason`) | `purchase:po:<category>:write` | AC6, AC9, AC10, AC16, AC25, AC26, AC31 |
+| Ajukan Persetujuan (primary) | – | the save of "Simpan Draf", then `POST /api/app/purchase/po/:slug/submit` (`expected_version` of the save answer, `idempotency_key`); 422 shows the blockers and keeps the page in edit mode; success → `/purchase/po/$slug` with the toast "PO diajukan" | `purchase:po:<category>:order`; hidden under act-as | AC11, AC27, AC28, AC37 |
+
+Messages. A refused save keeps every typed value (BR8). 400 maps to the field (`supplier_slug`, `items.<n>.item_id`). 409
+`PO_LINE_PRIORITY_LOCKED` maps to the Priority cell of its line with "Priority baris Work Order tidak dapat diubah". 409
+`STALE_PURCHASE_ORDER_VERSION` shows the page `Alert` "Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru." with "Muat Ulang".
+
+### PO detail `/purchase/po/$slug`
+
+Floorplan: object page in display mode (existing). For a `DRAFT` the five form sections show in the same order as the
+form page. The existing sections (receiving, charges, approval) stay for later statuses.
+
+```wireframe
+Kembali | PO-260001 | Draf @muted | Work Order @muted | Priority @warning | Ajukan Persetujuan @primary | Ubah | Hapus Draft | Cetak PDF
+Alert: 3 persyaratan belum terpenuhi. Pemilik: Staff Purchase. Aksi: Lengkapi termin pembayaran. @warning
+Informasi Supplier | Item Bahan Baku | Harga dan Pajak | Pembayaran dan Pengiriman | Ringkasan | Persetujuan | Riwayat
+Table @table
+Riwayat: Dibuat otomatis dari Rekomendasi | Draft diubah (Harga: Rp1.500 → Rp1.450) @muted
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header badges | `status`, source badge (`source`), Priority badge (`priority_summary`) | read → `GET /api/app/purchase/po/:slug` | read key | AC3, AC5, AC23, AC24 |
+| Blocker strip | `blockers[]`: `cause`, `owners[]`, `action`, `item_slugs[]` (lines of a line cause). `PENDING_APPROVAL` shows the cause "PO sedang dalam proses Approval", owner "Approver PO", action "Lihat persetujuan" (scrolls to "Persetujuan") | read → same endpoint | read key | AC12, AC13 |
+| Ajukan Persetujuan (primary, `DRAFT`) | disabled while `blockers` holds a submit cause; the reason "<n> persyaratan belum terpenuhi" shows beside it | → existing submit dialog → `POST /api/app/purchase/po/:slug/submit` | `:order`; hidden under act-as | AC12 |
+| Ubah (outline, `DRAFT`) | disabled on `PENDING_APPROVAL` with the strip cause (BR11); hidden for other statuses | → `/purchase/po/$slug/edit` (`replace: true`) | `:write` | AC13 |
+| Hapus Draft (existing) | – | existing dialog → `DELETE /api/app/purchase/po/:slug` | `:delete` | AC36 |
+| Cetak PDF (existing) | saved values | print host, no request | read key | – |
+| Line table | existing line fields; per line `line_details.priority` and its origin ("Work Order" or "Manual"), the marker "Manual <manual_qty>" on a WO line with manual quantity, and the warning "Qty melebihi kebutuhan WO" when `line_details.above_allocation` | read → same endpoint | read key | AC5, AC22, AC24, AC28 |
+| Column "Sumber" (View Source, implemented) | `recommendation_lines[slug].source_units[]` (unit label and WO ids) or "Manual" for a line without allocation | read → same endpoint; the WO link opens the Recommendation screen of the unit | read key | AC17 |
+| Section "Riwayat" | per row: `created_at`, `actor`, `type` text, `reason`, and the changed fields as "<label>: <before> → <after>" | read → `GET /api/app/purchase/po/:slug/history?page&take` (20 per page, "Muat lebih banyak") | read key | AC16, AC31, AC35 |
+
+History type texts: `DRAFT_GENERATED` "Dibuat otomatis dari Rekomendasi" (with the Manager SC and the unit label), `DRAFT_CREATED`
+"Draft dibuat", `DRAFT_UPDATED` "Draft diubah", `SUBMITTED` "Diajukan", `APPROVED` "Disetujui", `CORRECTION_REQUESTED` "Koreksi
+diminta", and the existing texts of the later types (`po-timeline.tsx`).
+
+### Print host (Pratinjau PO)
+
+Floorplan: print document (existing `po-print.ts`).
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Header | "Draf"; PO number empty; label "Belum disimpan" when the page has unsaved changes | – | – | AC18 |
+| Lines and totals | the page values; totals from `previewChargeAmounts` and `summarizeChargeScopes` (`po-charge-scope.ts:39`) | none (no write) | – | AC18 |
+
+### Kandidat WO Lama `/purchase/candidates`
+
+Floorplan: worklist (the existing Kandidat WO card, moved). List loading mode: the mode of the existing card (kept).
+
+```wireframe
+Kandidat WO Lama @primary
+Alert: Halaman ini hanya untuk unit lama yang belum selesai. Unit baru diproses di Rekomendasi. @info
+Kategori | Periode
+Table @table
+```
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Category picker | the categories where the user holds a candidate key and the read key (`candidates.access.ts:24-27`) | – | candidate key + `purchase:po:<category>:read` | AC32 |
+| Rows (existing) | the existing candidate fields of unfinished legacy units | read → `GET /api/app/purchase/po/candidates/<fragrance\|general/local\|general/import>` (existing) | candidate key of the category | AC32 |
+| Setujui WO, Koreksi, Tambah ke PO (existing) | – | existing endpoints (`.../work-order/approve`, `.../correction`, `.../add-to-draft`) | existing keys | AC32 |
+| Empty state | headline "Tidak ada unit lama yang belum selesai", text "Semua unit lama sudah teralokasi penuh." | – | – | AC32 |
+| 403 of a category (no legacy unit left) | the empty state above, not the access error | – | – | AC32 |
+
+A user without a candidate key does not see the sidebar item (UX only; the route guard and the API decide).
+
+### Recommendation unit panel, tab "Total Pembelian" (neighbor delta)
+
+Floorplan: a tab of the unit panel region (recommendation ui.md). Paged, 20 rows, "Muat lebih banyak", as the tab "Draft PO per WO".
+
+| Element | Data shown (names) | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| Summary line | `wo_count`, `fully_allocated_count`, `open_count` | read → `GET /api/app/forecast/recommendation/unit/purchase-totals?kind&key&month&year&page&take` | `forecast:rm:submit` or `forecast:rm:approve` | AC33 |
+| Table | per WO: item (`sku`, `name`), WO `status`, `quantity`, `allocated_qty` (Σ allocated − cancelled), `remaining_qty`, unit | same | same | AC33 |
+| Empty state | "Belum ada WO yang disetujui atau dialokasikan" | – | – | – |
+
+## Permission matrix
+
+Roles come from README → Actors and permissions. Each role lists the keys it usually holds; an account with several roles
+gets the union. A system position passes every check.
+
+| Action (permission) | Staff Purchase (`<category>:read`, `:write`, `:order`, `:delete`) | Approver PO (`<category>:read`, `:approve`) | PPIC (`forecast:rm:read`, `:submit`) | Manager SC (`forecast:rm:read`, `:approve`) | Purchase legacy (`<category>:candidate-approve` or `:candidate-correction`, `:read`, `:write`) |
+|---|---|---|---|---|---|
+| read PO list, detail, history (`purchase:po:<category>:read`) | allow | allow | deny | deny | allow |
+| create and edit a draft, save incomplete, set a manual line Priority (`purchase:po:<category>:write`) | allow | deny | deny | deny | allow |
+| Pratinjau PO from the form (`purchase:po:<category>:write`) | allow | deny | deny | deny | allow |
+| submit one draft (`purchase:po:<category>:order`, not under act-as) | allow | deny | deny | deny | deny |
+| bulk submit (`purchase:po:<category>:order` per draft, not under act-as) | allow | deny | deny | deny | deny |
+| delete a draft (`purchase:po:<category>:delete`) | allow | deny | deny | deny | deny |
+| approve or request correction (`purchase:po:<category>:approve`, existing) | deny | allow | deny | deny | deny |
+| open Kandidat WO Lama (candidate key + `:read`) | deny | deny | deny | deny | allow |
+| Setujui WO, Koreksi on Kandidat WO Lama (candidate keys, existing) | deny | deny | deny | deny | allow |
+| Tambah ke PO on Kandidat WO Lama (`:read` and `:write`, existing) | deny | deny | deny | deny | allow |
+| see the tab "Total Pembelian" (`forecast:rm:submit` or `forecast:rm:approve`) | deny | deny | allow | allow | deny |
+| see the tab "Kebutuhan WO" on `/purchase/po` (removed) | deny | deny | deny | deny | deny |
+
+## List loading mode (user decision, FD04)
+
+| Screen | Mode | Page size | `maxPages` (modes 2, 3) | `staleTime` | Decided |
+|---|---|---|---|---|---|
+| PO list `/purchase/po` | infinite (kept) | 25 | existing | existing | existing screen decision (`index.tsx:123`, README C7) |
+| Riwayat section of the detail | infinite ("Muat lebih banyak") | 20 | – | 30 s | default of the Recommendation history tab (recommendation ui.md); a section, not a list screen |
+| Kandidat WO Lama | the mode of the existing card (kept) | existing | existing | existing | README C7 (the page moves the existing list with its mode) |
+| Tab "Total Pembelian" | infinite ("Muat lebih banyak"), as the tab "Draft PO per WO" | 20 | – | 30 s | recommendation ui.md pattern; a panel tab, not a list screen |
+
+## List state in the URL (FD04)
+
+| URL param | Control | Default |
+|---|---|---|
+| `tab` | tab row | `draft` |
+| `status` | status filter (tab "Ordered" only); an old link maps to its tab | none |
+| `scope` | none (old links only; mapped to `tab`, then dropped) | none |
+| `category`, `search`, `supplier_slug`, `item_id`, `po_month`, `po_year`, `payment_status`, `sort_by`, `sort_order` | existing controls | existing |
+
+The selection is not in the URL. A change of tab, search, filter, or sort clears it (`list-and-table.md` → Filter row).
+
+## Forms
+
+| Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
+|---|---|---|---|
+| Manual PO create | `supplier_slug`, `po_date`, `currency`, `exchange_rate`, `exchange_rate_date`, `notes`, `expected_delivery_date`, `items[]` (`item_id`, `unit_id`, `ordered_qty` nullable, `manual_qty`, `unit_price` nullable, `priority`, `manual_reason`, `override_reason`, `notes`, `expected_delivery_date`, `sync_master_price`), `charges[]`, `payment_terms[]`, `no_additional_charges`, `vat_exempt`, `idempotency_key` | 400 → field (`supplier_slug`, `items.<n>.*`); 409 `IDEMPOTENCY_CONFLICT` → page `Alert` | planned |
+| Draft edit | the create fields without `idempotency_key`, plus `expected_version`, `change_reason`; `allocations` of a WO line are sent unchanged | 400 → field; 409 `RECOMMENDATION_ALLOCATION_LOCKED`, `PO_LINE_PRIORITY_LOCKED` → line cell; 409 `STALE_PURCHASE_ORDER_VERSION` → page `Alert`; 422 "Hanya draft yang dapat diubah" → page `Alert` | planned |
+| Submit (form and detail) | `expected_version`, `expected_policy_revision`, `idempotency_key` | 422 `PO_INCOMPLETE` → blocker strip; 409 → page `Alert` (existing) | implemented; blocker strip planned |
+| Bulk submit | `items[]` (`slug`, `expected_version`), `expected_policy_revision`, `idempotency_key` | 400 (more than 100, empty) → dialog `Alert`; 403 act-as → dialog `Alert`; per-draft causes → Hasil dialog | planned |
+
+## States
+
+| Screen | Loading | Empty | Error | No permission |
+|---|---|---|---|---|
+| PO list | `TableSkeleton` in the table region | per tab: "Belum ada draft PO" + "Buat PO" (tab Draft, with `:write`); "Tidak ada PO menunggu persetujuan"; "Tidak ada PO yang perlu direvisi"; "Belum ada PO yang dipesan"; "Tidak ada PO yang dibatalkan"; search or filter with no hit: "Tidak ada PO yang cocok" + "Reset filter" | existing list error with "Coba Lagi" | existing route guard (`requirePurchaseOrderListCategory`) |
+| Form page | `Skeleton` per section (edit) | create opens empty with one empty line row | load error: `RouteError`; save error: field or page `Alert`, values kept | create: `requireManualDraftCategory` (existing); edit: the page checks `:write` on the real category and shows display mode without it |
+| Detail | existing | – | existing `PurchaseOrderRouteError` | existing |
+| Riwayat section | `Skeleton` rows | "Belum ada riwayat" | section `Alert` with "Coba Lagi" | read key (same as detail) |
+| Ajukan dialog | button "Mengajukan..." | – | DS-M07 strip and "Kirim Ulang" on a lost answer; dialog `Alert` for 400 and 403 | hidden action |
+| Kandidat WO Lama | existing skeleton | "Tidak ada unit lama yang belum selesai" | existing error | route guard: a candidate key and the read key of any category |
+| Tab "Total Pembelian" | `Skeleton` rows | "Belum ada WO yang disetujui atau dialokasikan" | tab `Alert` with "Coba Lagi" | tab hidden |
