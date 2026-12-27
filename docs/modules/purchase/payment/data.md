@@ -149,9 +149,23 @@ Term documents:
 - `purchase_order_payment_term_documents_invoice_date_check`: `"invoice_date" IS NULL OR "invoice_date" >= DATE '2000-01-01'`.
   "Not after today" is a service check under `jakartaDay` (a CHECK cannot use a moving day).
 - `purchase_order_payment_term_documents_idempotency_pair_check`: `("idempotency_key" IS NULL) = ("request_hash" IS NULL)`.
-- `purchase_order_payment_term_documents_invoice_required_check`: `"document_type" <> 'SUPPLIER_INVOICE' OR "idempotency_key" IS NULL OR "invoice_number" IS NOT NULL`.
-  The new contract requires `idempotency_key`, so a non-null key marks a row saved after the release. Old rows have a
-  null key and stay valid without invoice fields (A4, L223: the flag column scopes the rule for old rows).
+  Independent of the document type: every new upload of any type has both (S11); old rows have neither.
+- `purchase_order_payment_term_documents_invoice_required_check` (keyed on the type):
+  `NOT ("document_type" = 'SUPPLIER_INVOICE' AND "idempotency_key" IS NOT NULL) OR ("invoice_number" IS NOT NULL AND "invoice_date" IS NOT NULL)`.
+  The requirement applies only to `SUPPLIER_INVOICE` rows (BR11). A `PAYMENT_PROOF` or `OTHER` row with a key passes,
+  and `invoice_type_check` keeps its invoice fields null. Inside `SUPPLIER_INVOICE`, the key tells a new row from an old
+  one: an old row (null key) stays valid without invoice fields (A4, L223: the flag column scopes the rule for old
+  rows). A CHECK on the type alone would fail the migration on old invoice rows. `NOT VALID` would not help: the soft
+  delete of an old invoice (an `UPDATE` of `deleted_at`, AC10) re-checks the row and fails.
+
+| Row | `document_type` | key | invoice fields | Result |
+|---|---|---|---|---|
+| new invoice | `SUPPLIER_INVOICE` | set | set | valid |
+| new invoice without fields | `SUPPLIER_INVOICE` | set | null | rejected (`invoice_required_check`) |
+| new proof or other | `PAYMENT_PROOF`, `OTHER` | set | null | valid |
+| new proof with fields | `PAYMENT_PROOF`, `OTHER` | set | set | rejected (`invoice_type_check`) |
+| old invoice (A4) | `SUPPLIER_INVOICE` | null | null | valid |
+| key without hash | any | set | – | rejected (`idempotency_pair_check`) |
 - `@@unique([po_id, uploaded_by, idempotency_key])`: one row per actor and key on a PO; NULL keys of old rows do not
   collide (S11). `uploaded_by` holds the actor email, as `purchase_order_payments.created_by` in its unique key
   (`schema.prisma:2443`).

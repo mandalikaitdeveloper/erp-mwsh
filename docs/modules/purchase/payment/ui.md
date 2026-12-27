@@ -114,7 +114,7 @@ No. PO | Supplier | Kategori | Termin | Jatuh Tempo | Nominal | Dibayar | Sisa |
 PO-0001 | PT Aroma | LOCAL | 2 / 3 | 15/01/2027 · Hari ini | Rp40.000.000 | Rp0 | Rp40.000.000 | Jatuh Tempo Hari Ini · Invoice Belum Ada | [Catat Pembayaran] @row
 PO-0004 | Givaudan | IMPORT | 1 / 2 | 10/01/2027 · Lewat 5 hari | USD 1,000.00 | USD 0.00 | USD 1,000.00 (Rp16.000.000) | Lewat Jatuh Tempo | [Catat Pembayaran] @row
 PO-0007 | PT Kemas | LOCAL | – | – | Rp20.000.000 | Rp0 | Rp20.000.000 | Belum Dijadwalkan | [Catat Pembayaran] @row
-Memuat... (sentinel) @muted
+Menampilkan 50 dari 132 @muted | [Muat lagi] @outline
 ```
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
@@ -126,7 +126,7 @@ Memuat... (sentinel) @muted
 | `Nominal`, `Dibayar`, `Sisa` | term `amount`, `paid_amount`, `remaining_amount`; for `NOT_SCHEDULED`: PO `supplier_payable_amount`, Σ active payments, and their difference (BR22) | – | read | AC1, AC26, AC33 |
 | `Status` | status pill with the label of BR24; flag pills "Dibayar Sebagian" (`flags.partially_paid`) and "Invoice Belum Ada" (`flags.missing_invoice`); never "Terlambat" | – | read | AC2–AC4, AC9, AC26, AC36 |
 | `Catat Pembayaran` (row button, `outline`) | shown when the token holds `purchase:po:<row category>:pay` and `po_remaining_amount` > 0; hidden otherwise (DS-G04) | loads `GET /api/app/purchase/po/:slug`, then opens Dialog `Catat Pembayaran` | `purchase:po:<category>:pay` | AC11, AC19, AC25 |
-| Infinite sentinel | `page`, `take` = 50; `has_next` | next page on scroll (`use-load-more-sentinel.ts:35-47`) | read | AC35 |
+| Load more row (`LoadMoreStatus`, `components/ui/table/load-more-status.tsx`) | counter "Menampilkan <loaded> dari <total>" (`total` of the paged response); sentinel for auto-load on scroll; visible button `Muat lagi` (`outline`, FU04) while a next page exists; while the next page loads the button is disabled and reads "Memuat..."; at the last page the button is hidden and the counter shows loaded = total | next page on scroll (`use-load-more-sentinel.ts:35-47`) or on `Muat lagi` → same read with `page` + 1, `take` = 50 | read | AC35 |
 
 ### Dialog `Catat Pembayaran` (existing, opened from the page)
 
@@ -149,13 +149,14 @@ descending, then `slug`. A cancel stays in the PO detail (termin-tracking ui.md 
 No. PO | Tanggal Bayar | Supplier | Kategori | Nominal | Ekuivalen IDR | Status | Catatan @header
 PO-0001 | 04/01/2027 | PT Aroma | LOCAL | Rp30.000.000 | – | Aktif | DP 30% @row
 PO-0004 | 02/01/2027 | Givaudan | IMPORT | USD 500.00 | Rp8.000.000 | Dibatalkan | salah nominal @row
+Menampilkan 50 dari 87 @muted | [Muat lagi] @outline
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Table rows | `slug`, `paid_on`, `po.slug`, `po.po_number`, `supplier.name`, `category`, `currency`, `amount`, `amount_idr` (non-IDR rows), `status` (`Aktif` / `Dibatalkan`), `note`, `cancel_note` (muted second line on `Dibatalkan`) | `GET /api/app/purchase/payment/payments?search&category&supplier_slug&currency&set&page&take` | `purchase:payment:read` | AC18, AC31, AC32 |
 | `No. PO` (first column, bold link, DS-G02; a payment has no own number) | `po.po_number` | link → `/purchase/po/$slug` | `purchase:po:<category>:read` | – |
-| Infinite sentinel | `page`, `take` = 50 | next page on scroll | read | AC35 |
+| Load more row | as tab `Termin`: counter, sentinel, visible `Muat lagi` with its loading ("Memuat...", disabled) and last-page (hidden button) states (FU04) | next page on scroll or on `Muat lagi` | read | AC35 |
 
 ### Tab `Monitoring Invoice`
 
@@ -167,6 +168,7 @@ No. PO | Supplier | Termin | Jatuh Tempo | Sisa | Status | Invoice | Aksi @heade
 PO-0001 | PT Aroma | 2 / 3 | 15/01/2027 | Rp40.000.000 | Jatuh Tempo Hari Ini · Invoice Belum Ada | – | [Unggah Invoice] @row
 PO-0001 | PT Aroma | 1 / 3 | 05/01/2027 | Rp0 | Lunas | INV-2027-001 · 03/01/2027 | [Unggah Invoice] @row
 PO-0002 | PT Botol | 1 / 1 | 20/01/2027 | Rp5.000.000 | Segera Jatuh Tempo | Invoice lama (tanpa nomor) | [Unggah Invoice] @row
+Menampilkan 3 dari 3 (semua dimuat, tanpa tombol) @muted
 ```
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
@@ -174,7 +176,7 @@ PO-0002 | PT Botol | 1 / 1 | 20/01/2027 | Rp5.000.000 | Segera Jatuh Tempo | Inv
 | Table rows | the term row fields of tab `Termin`, plus `invoices[] { slug, invoice_number, invoice_date, title }` (active `SUPPLIER_INVOICE` documents of the term) | `GET /api/app/purchase/payment/terms?invoice=all\|missing\|present&search&category&supplier_slug&currency&set&page&take` | `purchase:payment:read` | AC9, AC10, AC27 |
 | `Invoice` cell | per invoice: `invoice_number` · `invoice_date`; a document without invoice fields (saved before the release, A4) shows "Invoice lama (tanpa nomor)" and its `title`; none → "–" | – | read | AC9, AC10 |
 | `Unggah Invoice` (row button, `outline`) | shown when the token holds `purchase:po:<row category>:document`; hidden otherwise | opens Side panel `Tambah Dokumen` with type `Invoice Supplier` preselected | `purchase:po:<category>:document` | AC27 |
-| Infinite sentinel | `page`, `take` = 50 | next page on scroll | read | AC35 |
+| Load more row | as tab `Termin`: counter, sentinel, visible `Muat lagi` with its loading ("Memuat...", disabled) and last-page (hidden button) states (FU04) | next page on scroll or on `Muat lagi` | read | AC35 |
 
 ### Side panel `Tambah Dokumen` (changed from dialog; PO detail and tab `Monitoring Invoice`)
 
@@ -250,13 +252,25 @@ RBAC editor (BR19).
 
 | Screen | Mode | Page size | `maxPages` (modes 2, 3) | `staleTime` | Decided |
 |---|---|---|---|---|---|
-| Tab `Termin` | infinite (load on scroll) | 50 | – (list window 10,000 rows, `withListWindow`) | 30 s | 2026-12-27, user Q10 |
-| Tab `Riwayat Pembayaran` | infinite (load on scroll) | 50 | – | 30 s | 2026-12-27, user Q10 |
-| Tab `Monitoring Invoice` | infinite (load on scroll) | 50 | – | 30 s | 2026-12-27, user Q10 |
+| Tab `Termin` | infinite (load on scroll, plus a visible `Muat lagi` button) | 50 | – (list window 10,000 rows, `withListWindow`) | 30 s | 2026-12-27, user Q10 |
+| Tab `Riwayat Pembayaran` | infinite (load on scroll, plus a visible `Muat lagi` button) | 50 | – | 30 s | 2026-12-27, user Q10 |
+| Tab `Monitoring Invoice` | infinite (load on scroll, plus a visible `Muat lagi` button) | 50 | – | 30 s | 2026-12-27, user Q10 |
 | Tab `Forecast` | not a list (at most 6 rows) | – | – | 30 s | – |
 
 Page size 50 as PO Tracking (termin-tracking ui.md → List loading mode). The cards and the forecast have their own reads
 and do not depend on the loaded pages (BR23).
+
+Load more row of each infinite list (FU04, `.agents/skills/frontend-dev-flow/references/rules.md:110`): reuse
+`LoadMoreStatus` (`apps/web/src/components/ui/table/load-more-status.tsx:16-44`). Auto-load on scroll stays the main way
+(BR23: no click needed); the button is the visible fallback for keyboard and screen reader users.
+
+| State | Counter | Button |
+|---|---|---|
+| Next page exists, idle | "Menampilkan <loaded> dari <total>" | `Muat lagi` (`outline`, enabled) |
+| Next page loading (scroll or click) | same counter | disabled, text "Memuat..." |
+| Last page loaded (exhausted) | "Menampilkan <total> dari <total>" | hidden |
+| List window reached (10,000 rows) | same counter, plus the info text of `isListWindowCapped` (`data-table-pagination.tsx:36`): use search or a filter | hidden |
+| Next page failed | counter of the loaded rows | `Muat lagi` enabled again; the page error `Alert` of the tab shows (States) |
 
 ## List state in the URL (FD04)
 
@@ -287,7 +301,7 @@ A bell reminder opens `/purchase/payment?tab=terms&set=open&search=<po_number>` 
 | Screen or region | Loading | Empty | Error | No permission |
 |---|---|---|---|---|
 | Cards | skeleton per card (DS-M04) | every card shows `Rp0` and count 0 | `Alert` "Ringkasan pembayaran gagal dimuat." with `Muat Ulang` in the card region | page guard |
-| Tab `Termin` | table skeleton; sentinel "Memuat..." | no PO yet: "Belum ada termin pembayaran untuk PO yang sedang berjalan."; with a filter or search: "Tidak ada termin yang cocok dengan filter." with `Reset` (DS-G06) | `Alert` "Daftar termin gagal dimuat." with `Muat Ulang` | page guard |
+| Tab `Termin` | table skeleton on the first page; next page: `Muat lagi` disabled with "Memuat..." (List loading mode) | no PO yet: "Belum ada termin pembayaran untuk PO yang sedang berjalan."; with a filter or search: "Tidak ada termin yang cocok dengan filter." with `Reset` (DS-G06) | `Alert` "Daftar termin gagal dimuat." with `Muat Ulang` | page guard |
 | Tab `Riwayat Pembayaran` | as above | none: "Belum ada pembayaran."; with a filter: "Tidak ada pembayaran yang cocok dengan filter." | `Alert` "Riwayat pembayaran gagal dimuat." with `Muat Ulang` | page guard |
 | Tab `Monitoring Invoice` | as above | none: "Belum ada termin pembayaran untuk PO yang sedang berjalan."; with a filter: "Tidak ada termin yang cocok dengan filter." | `Alert` "Monitoring invoice gagal dimuat." with `Muat Ulang` | page guard |
 | Tab `Forecast` | table skeleton | every row shows `Rp0`; muted text "Tidak ada termin belum lunas di bulan ini." | `Alert` "Forecast pembayaran gagal dimuat." with `Muat Ulang` | page guard |

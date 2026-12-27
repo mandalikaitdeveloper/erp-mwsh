@@ -137,9 +137,13 @@ Run (`runPaymentReminders(now)`):
 
 1. `today = jakartaDay(now)`.
 2. Select candidate terms in pages of 500 by `(po_id, term id)` keyset: PO in `MUTABLE_ORDERED_PO_STATUSES`,
-   `deleted_at` null (A3); `amount > paid_amount`; `due_date - today >= -7` written as `today - due_date >= -7`. Each row
-   carries `term_number` (row number by `sort_order` over all terms of the PO), the supplier fields for the category,
-   the currency, and `missing_invoice` (BR9 at run time, BR21).
+   `deleted_at` null (A3); `amount > paid_amount`; `due_date <= today + 7` (SQL: `"due_date" <= ${today}::date + 7`).
+   The predicate has no lower bound on `due_date`: it keeps every overdue unpaid term of any age (d ≥ 1, so H+8, H+15,
+   … stay reachable, BR12) and every future term due in 7 days or less (d ≥ −7). A term due later than 7 days (d < −7)
+   has no stage yet and is not read. Each row carries `term_number` (row number by `sort_order` over all terms of the
+   PO), the supplier fields for the category, the currency, and `missing_invoice` (BR9 at run time, BR21). An old
+   overdue term is read every day, but the reminder unique key writes its stage once (step 4), so paging and stage
+   deduplication do not change.
 3. For each row compute `d = today - due_date` and the latest reached stage (BR12, BR14):
 
    | `d` | `offset_days` |
