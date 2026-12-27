@@ -94,19 +94,20 @@ run the job, so they create no reminder. The contract task greps again at lock t
 ## Migration shape
 
 Production data is never reset; every step is data-preserving (`migrate deploy` only). Timestamps must sort after the
-newest migration on the base branch (now `20261230000100_recommendation_approval`).
+newest migration on the base branch (now `20261230000100_recommendation_approval`) and after the slots of the parallel
+slices (PU1 `20261230000200`, `20261230000300`; PU4 `20261231040000`). Folder names from the plan:
 
-1. `<ts>_purchase_payment_reminder_type`: `ALTER TYPE "NotificationType" ADD VALUE 'PO_PAYMENT_TERM_REMINDER';` alone.
+1. `20261231050000_purchase_payment_reminder_type`: `ALTER TYPE "NotificationType" ADD VALUE 'PO_PAYMENT_TERM_REMINDER';` alone.
    PostgreSQL cannot use a new enum value in the transaction that adds it, so the CHECK that names it comes next
    (pattern: `20261222090000_qc_receive_notification_type` then `20261222090100_qc_receive_notification`).
-2. `<ts>_purchase_payment_reminder`:
+2. `20261231050100_purchase_payment_reminder`:
    - `CREATE TABLE "purchase_order_payment_reminders"` with the FK, the unique keys, and the CHECKs below.
    - `ALTER TABLE "notifications" ADD COLUMN "reminder_id" TEXT` (nullable; old rows stay null), the index, the unique
      key, and the composite FK.
    - Drop and add `notifications_source_check` with the same name (widened CHECK below).
    - `ALTER TABLE "purchase_order_payment_term_documents"` adds the four nullable columns, the unique key, and the CHECKs
      below. Old rows keep null in every new column (A4).
-3. `<ts>_purchase_payment_read_key` (data only, D4): add `purchase:payment:read` to each role that holds
+3. `20261231050200_purchase_payment_read_key` (data only, D4): add `purchase:payment:read` to each role that holds
    `purchase:po:fragrance:pay`, `purchase:po:import:pay`, or `purchase:po:local:pay` and lacks the key. Safe to run twice;
    it removes no key (pattern: `20261222130100_qc_category_scope_keys`).
 

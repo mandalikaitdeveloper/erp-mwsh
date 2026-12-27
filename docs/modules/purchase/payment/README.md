@@ -499,9 +499,11 @@ an invoice for BR9; BR11 applies to new uploads only (production data rule: old 
   terms (`po.service.ts:1897-1899`), so most merges carry none.
 - PU3: PO revision after Ordered changes terms and due dates (request P07). Reminders follow the current due date (BR13).
   A PO cancel after a payment follows PU3 rules; PU5 lists no cancelled PO (A3).
-- PU4: a new `Completed` status (RECEIVED vs Completed, item 23) must join the payable statuses of BR1 and
-  `MUTABLE_ORDERED_PO_STATUSES`. The ETA indicator `Overdue` of PU4 and `Overdue Payment` of PU5 are different terms; the UI
-  keeps both names apart (request §21.1).
+- PU4: adds no PO status. PU4 BR3 (`docs/modules/purchase/tracking-simplify/README.md:252` on
+  `feature/purchase-tracking-delivery`) derives the tracking status `Selesai` on read and keeps the PO status `RECEIVED`. The
+  payable statuses of BR1 and `MUTABLE_ORDERED_PO_STATUSES` stay unchanged; a `Selesai` PO stays `RECEIVED` and stays on this
+  page. PU5 has no `Selesai` term. The ETA indicator `Overdue` / "Terlambat" of PU4 and the term status `Overdue` / "Lewat
+  Jatuh Tempo" of PU5 are different terms; the UI keeps both names apart (request §21.1, BR24).
 - PU6: a PO from a Purchase Request reaches this page like any ordered PO. No other link.
 
 Added by the design (2026-12-27):
@@ -529,8 +531,8 @@ Added by the design (2026-12-27):
   - PU1: "Missing Terms" submit blocker and PO blockers (item 29); the PO detail tab `Payment`.
   - PU3: PO revision after Ordered changes terms and due dates (P07); reminders follow the current due date (BR13); cancel
     after a payment (A3).
-  - PU4: a new `Completed` status must join the payable statuses (BR1); "Lewat Jatuh Tempo" stays apart from the ETA label
-    "Terlambat" (BR24).
+  - PU4: adds no PO status (PU4 BR3 derives `Selesai` on read and keeps `RECEIVED`), so the payable statuses of BR1 stay
+    unchanged; "Lewat Jatuh Tempo" stays apart from the ETA label "Terlambat" (BR24).
   - PU2 and PU6: no blocking link (Dependencies on other slices).
 - Design inputs still to read: development data (holder count of `purchase:payment:read` recipients, L552; row volume).
 
