@@ -263,9 +263,9 @@ lets the administrator untick one key of a level (AC33).
   the server in the error channel of that screen. The adjust and reject dialogs show it in their
   error Alert (DS-M01): "<nama Gudang> sedang stock opname <nomor>. …" (BR9).
 
-## Revision 2026-12-28: count upload review and extreme differences (planned)
+## Revision 2026-12-28: count upload review and extreme differences (implemented)
 
-Sources: README BR28–BR32, AC41–AC49, AB10–AB12, Clarifications Session 2026-12-28. Status: planned
+Sources: README BR28–BR32, AC41–AC49, AB10–AB12, Clarifications Session 2026-12-28. Status: implemented
 ([plan](../../../plans/2026-12-28-so-upload-review.md)). Both domains (ITEM and LEGACY) follow it.
 
 ### Screen design decisions

@@ -255,11 +255,11 @@ Out of scope:
 | BR25 | The FG and RM stock CSV import of Inventory is removed. The count CSV of an opname replaces it. The manual adjust stays. | User Q4, Q5 | route removal + FE | implemented |
 | BR26 | The four opname keys live in the RBAC registry with their levels in `permission-levels.ts` (read Lihat, write Kelola, approve and tolerance Penuh) and their prerequisites in `permission-dependencies.ts` (each needs `warehouse:read`, met by a `warehouse:read:<slug>` key; write, approve, and tolerance also need `warehouse:opname:read`). No new level ladder: the Warehouse Cakupan + Level editor is unchanged. Like the transfer keys (`docs/modules/warehouse/transfer/README.md` BR32, BR33), the opname keys are in `WAREHOUSE_ACCESS_REQUIRED_KEYS`: the Role editor never adds `warehouse:read` for them, and without Warehouse access no opname key can be newly selected. | User Q8, Q17, Q22 (revised 2026-11-22), user 2026-11-22 (transfer merge); `docs/modules/rbac/README.md` BR1, BR3, BR7 | shared registry + RBAC editor | implemented |
 | BR27 | Every plan create, edit, cancel, start, count upload, finish, return, approve, post, and tolerance change writes the activity log. | AGENTS.md backend rules | controller | implemented |
-| BR28 | The count CSV preview lists every valid row with its line, SKU, item name, and counted quantity, searchable by SKU or name, before "Terapkan". In COUNTING round 1 it shows no system quantity, difference, or extreme mark (BR10). | User Q-R1, Q-R4 (2026-12-28) | service + FE | planned |
-| BR29 | An item has an extreme difference when it is counted and either its system quantity is 0 and its counted quantity is above 0, or the absolute difference % (BR14) is 100 or more. A counted 0 against a system quantity above 0 (−100 %) is extreme. | User Q-R2, Q-R6 (2026-12-28) | service | planned |
-| BR30 | "Selesai hitung" and a count change in COUNTED or WAITING_APPROVAL move the opname to WAITING_APPROVAL when one item is outside the tolerance or has an extreme difference. The PJ posts at once only when every item is within the tolerance and none is extreme. A post of an opname with an extreme item is refused with 409. Refines BR17. | User Q-R7 (2026-12-28) | service | planned |
-| BR31 | When the result is visible (round 2 and later), the count CSV preview also shows per valid row the system quantity, the difference, and the extreme mark. | User Q-R1 (2026-12-28) | service + FE | planned |
-| BR32 | The detail summary and the approve dialog show the number and the list of extreme items. The approve request carries the number of extreme items the approver confirmed. The server refuses the approve with 422 when the opname has extreme items and the confirmed number differs from its own count. The approve dialog enables "Approve" only after the approver ticks the confirmation. | User Q-R3, Q-R5 (2026-12-28) | service + shared + FE | planned |
+| BR28 | The count CSV preview lists every valid row with its line, SKU, item name, and counted quantity, searchable by SKU or name, before "Terapkan". In COUNTING round 1 it shows no system quantity, difference, or extreme mark (BR10). | User Q-R1, Q-R4 (2026-12-28) | service + FE | implemented |
+| BR29 | An item has an extreme difference when it is counted and either its system quantity is 0 and its counted quantity is above 0, or the absolute difference % (BR14) is 100 or more. A counted 0 against a system quantity above 0 (−100 %) is extreme. | User Q-R2, Q-R6 (2026-12-28) | service | implemented |
+| BR30 | "Selesai hitung" and a count change in COUNTED or WAITING_APPROVAL move the opname to WAITING_APPROVAL when one item is outside the tolerance or has an extreme difference. The PJ posts at once only when every item is within the tolerance and none is extreme. A post of an opname with an extreme item is refused with 409. Refines BR17. | User Q-R7 (2026-12-28) | service | implemented |
+| BR31 | When the result is visible (round 2 and later), the count CSV preview also shows per valid row the system quantity, the difference, and the extreme mark. | User Q-R1 (2026-12-28) | service + FE | implemented |
+| BR32 | The detail summary and the approve dialog show the number and the list of extreme items. The approve request carries the number of extreme items the approver confirmed. The server refuses the approve with 422 when the opname has extreme items and the confirmed number differs from its own count. The approve dialog enables "Approve" only after the approver ticks the confirmation. | User Q-R3, Q-R5 (2026-12-28) | service + shared + FE | implemented |
 ## Acceptance criteria
 
 | ID | Rule | Given / when / then | Screen | Covered by |
@@ -329,9 +329,9 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27. Revision 20
 | AB7 | Non-PJ count | Another Account with `warehouse:opname:write` uploads counts | 403 | BR7 | route test | implemented |
 | AB8 | CSV formula injection | A code or name that starts with `=`, `+`, `-`, or `@` in the template or upload | Written with a leading `'`; the upload strips it | S18 | service test | implemented |
 | AB9 | Tolerance loosening | A planner changes the tolerance in a plan body, or an approver without the tolerance key changes the setting | 422 for the body field; 403 for the setting | BR4, BR24 | route test | implemented |
-| AB10 | Blind count leak through the preview | The PJ previews a CSV in COUNTING round 1 to read the extreme mark or the system quantity | No system quantity, difference, or extreme mark in the preview response | BR10, BR28 | route test | planned |
-| AB11 | Approve without the check | A client calls approve directly without the confirmed number, or with a guessed number, on an opname with extreme items | 422; nothing posts; the confirmed number must equal the server count | BR32 | route test | planned |
-| AB12 | Extreme bypass through the PJ post | The PJ posts an opname that holds an extreme item (a stale COUNTED status or a race with a correction) | 409; nothing posts | BR30 | service test | planned |
+| AB10 | Blind count leak through the preview | The PJ previews a CSV in COUNTING round 1 to read the extreme mark or the system quantity | No system quantity, difference, or extreme mark in the preview response | BR10, BR28 | route test | implemented |
+| AB11 | Approve without the check | A client calls approve directly without the confirmed number, or with a guessed number, on an opname with extreme items | 422; nothing posts; the confirmed number must equal the server count | BR32 | route test | implemented |
+| AB12 | Extreme bypass through the PJ post | The PJ posts an opname that holds an extreme item (a stale COUNTED status or a race with a correction) | 409; nothing posts | BR30 | service test | implemented |
 ## SOP decisions
 
 | Choice | Decision | Rule ID |
@@ -534,7 +534,7 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27. Revision 20
 
 Ready: 2026-11-22, user
 
-Ready (revision 2026-12-28, count upload review and extreme differences): 2026-12-28, user. Next: SA (`ui.md` requirements), then ARC.
+Ready (revision 2026-12-28, count upload review and extreme differences): 2026-12-28, user. Implemented on `feature/so-upload-review` ([plan](../../../plans/2026-12-28-so-upload-review.md)); QA next.
 
 Design 2026-11-22: [ui.md](ui.md) first, then [api.md](api.md), [data.md](data.md), and [flow.md](flow.md). The design
 answers refine BR3 and BR8 and add AC38 and AC39; the start bundle repeats them for the user.

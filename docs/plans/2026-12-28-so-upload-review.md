@@ -13,9 +13,9 @@ before "Terapkan"; (2) defines an extreme difference (system 0 → counted > 0, 
 the approver, who must confirm their number, enforced by the server.
 
 Module docs delta: README "Revision 2026-12-28" (Problem, Codebase findings, BR28–BR32, AC41–AC49,
-AB10–AB12, Session 2026-12-28), [ui.md revision](../modules/warehouse/stock-opname/ui.md#revision-2026-12-28-count-upload-review-and-extreme-differences-planned),
-[api.md revision](../modules/warehouse/stock-opname/api.md#revision-2026-12-28-count-upload-review-and-extreme-differences-planned),
-[flow.md revision](../modules/warehouse/stock-opname/flow.md#revision-2026-12-28-extreme-differences-in-the-status-rule-planned).
+AB10–AB12, Session 2026-12-28), [ui.md revision](../modules/warehouse/stock-opname/ui.md#revision-2026-12-28-count-upload-review-and-extreme-differences-implemented),
+[api.md revision](../modules/warehouse/stock-opname/api.md#revision-2026-12-28-count-upload-review-and-extreme-differences-implemented),
+[flow.md revision](../modules/warehouse/stock-opname/flow.md#revision-2026-12-28-extreme-differences-in-the-status-rule-implemented).
 
 Codebase findings: preview service `count/count.service.ts:282` already returns valid rows; the
 dialog shows counts only (`upload-dialog.tsx:185`). Status rule at `count/count.service.ts:197` and

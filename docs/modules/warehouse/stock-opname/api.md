@@ -315,10 +315,10 @@ Names only. The contract lock writes the schemas.
 - A replay of add item, corrections, or a returned-round count save writes no second activity log.
 - `outside_only` and `sortBy=difference_pct` filter and sort in SQL before LIMIT and OFFSET, for ITEM and LEGACY, with the rules of `itemResult` (plan decision u, `4f2d44408`). A page reads at most `take` rows.
 
-## Revision 2026-12-28: count upload review and extreme differences (planned)
+## Revision 2026-12-28: count upload review and extreme differences (implemented)
 
-Sources: README BR28–BR32, AB10–AB12; [ui.md](ui.md#revision-2026-12-28-count-upload-review-and-extreme-differences-planned).
-Status: planned ([plan](../../../plans/2026-12-28-so-upload-review.md)). Additive contract (H06): no field is removed or renamed.
+Sources: README BR28–BR32, AB10–AB12; [ui.md](ui.md#revision-2026-12-28-count-upload-review-and-extreme-differences-implemented).
+Status: implemented ([plan](../../../plans/2026-12-28-so-upload-review.md)). Additive contract (H06): no field is removed or renamed.
 
 ### Extreme rule (BR29)
 
@@ -340,7 +340,7 @@ The finish, count save, and corrections responses keep their shape; their status
 
 ### Masking update
 
-The line "The count template and the count preview never return a system quantity" (Masking, above) changes to:
+Masking rule (replaces the older line "The count template and the count preview never return a system quantity" above):
 the count template never returns a system quantity; the count preview returns it only when the result is visible.
 
 ### Error cases (new)

@@ -291,9 +291,9 @@ The item trash and item cleanup guards are in the item docs.
 2. A Warehouse type change answers 409 `WAREHOUSE_STOCK_OPNAME_ACTIVE` while ANY opname is active at the Warehouse, in either domain. This matches the role branch (`warehouse.service.ts:107-115`) and the Warehouse-wide freeze.
 3. The plan names the ledger entry point that writes `stock_opname_id` on a movement.
 
-## Revision 2026-12-28: extreme differences in the status rule (planned)
+## Revision 2026-12-28: extreme differences in the status rule (implemented)
 
-Sources: README BR29, BR30, BR32. Status: planned ([plan](../../../plans/2026-12-28-so-upload-review.md)). Both domains.
+Sources: README BR29, BR30, BR32. Status: implemented ([plan](../../../plans/2026-12-28-so-upload-review.md)). Both domains.
 
 | Point | Today | After |
 |---|---|---|
