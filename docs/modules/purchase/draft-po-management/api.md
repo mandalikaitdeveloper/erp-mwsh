@@ -113,13 +113,17 @@ the PO change (S02, [flow.md](flow.md#history-rows)).
 | `POST /` | `purchase_candidate_draft_requests` (scope `po-draft:<actor id>`, key, `request_hash`), existing (po-draft-idempotency) | same key and body → the first draft; other body → 409 `IDEMPOTENCY_CONFLICT` |
 | `PUT /:slug`, `PATCH /:slug/financials` | `purchase_orders.version` (`expected_version`, D12) | a resend after a lost answer gets 409 `STALE_PURCHASE_ORDER_VERSION`; the page reloads and shows the saved values. No duplicate effect: the history row is in the same transaction as the version bump |
 | `POST /:slug/submit`, `POST /:slug/approve` | `purchase_order_decision_requests` (scope `po:<po id>:<action>:<actor id>`), existing | replay → stored detail; other body → 409 `IDEMPOTENCY_CONFLICT` |
-| `POST /bulk-submit` | `purchase_order_bulk_requests` (new, [data.md](data.md#models)) for the whole result, plus one `purchase_order_decision_requests` row per submitted draft | replay → stored result with `replayed: true`; other body with the same key → 409 `IDEMPOTENCY_CONFLICT` |
+| `POST /bulk-submit` | `purchase_order_bulk_requests` (new, [data.md](data.md#models)): the claim of the key (`request_hash`, `response` null) before any draft effect, then the whole result; plus one `purchase_order_decision_requests` row per submitted draft | other body with the same key → 409 `IDEMPOTENCY_CONFLICT` and no draft effect, also while the first request still runs; same body with a stored result → that result with `replayed: true`; same body while `response` is null (a parallel identical request, or a crash after the claim) → the loop runs again with one effect per draft, then the first stored result returns ([flow.md](flow.md#bulk-submit)) |
 
 ### Bulk submit
 
 Request (strict): `items` (1–100 of `{ slug, expected_version }`, unique `slug`), `expected_policy_revision`,
 `idempotency_key` (UUID). 0 or more than 100 items, or a repeated slug, answers 400 and changes nothing (BR12, AC29, AB7).
 Under act-as: 403 (AC30).
+
+The request first claims its key: it inserts the bulk row with `request_hash` and `response` null in its own short
+transaction. On P2002 it reads the stored row and calls `assertSameRequest` (`apps/api/src/lib/idempotency.ts:11`); another
+hash answers 409 `IDEMPOTENCY_CONFLICT` before any draft changes.
 
 Each draft runs the single submit path on its own (its own transaction, row lock, category key `:order`, the gate, the global
 approval setting, `po:<po id>:submit:<actor id>` decision row with the bulk `idempotency_key`). A failed draft does not stop

@@ -89,29 +89,46 @@ sequenceDiagram
     participant D as Postgres
     U->>W: Ajukan (n drafts)
     W->>A: POST /bulk-submit (items, expected_policy_revision, idempotency_key)
-    A->>D: read purchase_order_bulk_requests by (po-bulk-submit:<actor id>, key)
-    alt row found
-        A-->>W: same hash → stored result, replayed true; other hash → 409 IDEMPOTENCY_CONFLICT
-    else no row
-        loop each draft, in request order, one at a time
-            A->>D: $transaction: the single submit path (lock, :order, gate, policy, decision row with the bulk key)
-            A->>A: collect SUBMITTED, PUBLISHED, or FAILED with code
+    A->>D: claim: insert purchase_order_bulk_requests (scope po-bulk-submit:<actor id>, key, request_hash, response null), own short transaction
+    alt P2002 (the key is already claimed)
+        A->>D: read the stored row
+        A->>A: assertSameRequest(stored hash, request hash) (apps/api/src/lib/idempotency.ts)
+        alt other hash
+            A-->>W: 409 IDEMPOTENCY_CONFLICT, no draft effect
+        else same hash, response stored
+            A-->>W: 200 stored result, replayed true
+        else same hash, response null (parallel identical request, or a crash after the claim)
+            Note over A,D: run the loop and the response write below
         end
-        A->>D: insert purchase_order_bulk_requests (result)
-        A-->>W: 200 result, replayed false
     end
-    A->>A: logActivity once for the bulk, with each slug and outcome (S02)
+    loop each draft, in request order, one at a time
+        A->>D: $transaction: the single submit path (lock, :order, gate, policy, decision row with the bulk key)
+        A->>A: collect SUBMITTED, PUBLISHED, or FAILED with code
+    end
+    A->>D: update purchase_order_bulk_requests set response where id and response IS NULL
+    alt 1 row updated (first writer)
+        A-->>W: 200 result, replayed false
+        A->>A: logActivity once for the bulk, with each slug and outcome (S02)
+    else 0 rows updated (another run wrote first)
+        A->>D: read the stored response
+        A-->>W: 200 stored result, replayed true
+    end
 ```
 
+- The key is claimed before any draft effect. The claim is its own short transaction, so its row is visible to a parallel
+  request at once and holds no lock during the loop (D14). A request that loses the claim with another body gets 409
+  `IDEMPOTENCY_CONFLICT` and changes no draft (S11).
 - One draft = one transaction (BR12: a failed draft does not stop the others). The drafts run one at a time, never in
   `Promise.all`, so the lock order and the pool use stay bounded (C05, D14). A request holds at most 100 drafts (S22).
 - A per-draft replay: the draft's decision row (scope `po:<po id>:submit:<actor id>`, the bulk key) returns the stored
   detail, so a draft is never submitted twice for one key (AB2).
-- Two identical bulk requests in parallel: both may run the loop; the per-draft decision rows allow one effect per draft.
-  The second insert of the bulk row gets P2002, reads the first row, and returns it with `replayed: true` (E03).
-- A crash after some drafts and before the bulk row: a resend with the same key runs the loop again. Submitted drafts
-  replay through their decision rows; failed drafts run the gate again. The stored result exists only after the first
-  complete run (README D4 records this limit).
+- Two identical bulk requests in parallel: one wins the claim; the other meets P2002, finds the same hash and
+  `response` null, and runs the loop too. The per-draft decision rows allow one effect per draft. The conditional update
+  (`response IS NULL`) lets the first writer store its result; the other request reads and returns the stored result with
+  `replayed: true` (E03).
+- A crash after the claim and before the response write: the row keeps `response` null. A resend with the same key and body
+  meets P2002, finds the same hash, and runs the loop again. Submitted drafts replay through their decision rows; failed
+  drafts run the gate again. The run then writes the response. A resend with another body gets 409 `IDEMPOTENCY_CONFLICT`.
 - Request time: one submit costs one transaction. README D4 sets a synchronous request with the 100-draft bound and a plan
   task that measures a 100-draft bulk on a production clone against the 60 s Hono timeout (L380).
 

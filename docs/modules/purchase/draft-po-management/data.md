@@ -40,7 +40,7 @@ erDiagram
         string idempotency_scope
         uuid idempotency_key
         string request_hash
-        json response
+        json response "null until the first complete run"
     }
 ```
 
@@ -50,15 +50,22 @@ erDiagram
 |---|---|---|---|---|
 | `PurchaseOrderItem` (`purchase_order_items`) | A PO line. New nullable column `manual_priority` (`RMWorkOrderPriority`) | `purchase_order_items_quantity_check` widened: `ordered_qty >= 0` (was `> 0`); every other clause unchanged | existing | implemented; column and CHECK change planned |
 | `PurchaseOrderChange` (`purchase_order_changes`) | Domain history of a PO (S17: append-only). New types `DRAFT_CREATED`, `DRAFT_GENERATED`, `DRAFT_UPDATED` | new CHECK `purchase_order_changes_draft_row_check`: `type NOT IN ('DRAFT_CREATED','DRAFT_GENERATED','DRAFT_UPDATED') OR po_item_id IS NULL` | existing `@@index([po_id, created_at])` serves the history read | implemented; types and CHECK planned |
-| `PurchaseOrderBulkRequest` (`purchase_order_bulk_requests`, new) | Idempotency of a bulk submit: the whole result of the first request | `@@unique([idempotency_scope, idempotency_key])`; CHECK `purchase_order_bulk_requests_hash_check`: `char_length(request_hash) = 64` | the unique index | planned |
+| `PurchaseOrderBulkRequest` (`purchase_order_bulk_requests`, new) | Idempotency of a bulk submit: the claim of the key before any draft effect, then the whole result of the first complete run | `@@unique([idempotency_scope, idempotency_key])`; CHECK `purchase_order_bulk_requests_hash_check`: `char_length(request_hash) = 64` | the unique index | planned |
 | `PurchaseOrderDecisionRequest` (`purchase_order_decision_requests`) | Existing submit and approve idempotency. A bulk submit writes one row per submitted draft (scope `po:<po id>:submit:<actor id>`, the bulk key) | existing `@@unique([idempotency_scope, idempotency_key])` (`schema.prisma:2239`) | existing | implemented |
 | `POWorkOrderAllocation` (`po_work_order_allocations`) | WO part of a line; the Priority snapshot | existing (`po_work_order_allocations_recommendation_pair_check`) | existing | implemented, unchanged |
 | `PurchaseApproval` (`purchase_approvals`) | Submissions and decisions; the latest decision gives the tab "Revision" | existing `@@unique([purchase_order_id, submission_no])` serves the latest-decision lookup | existing | implemented, unchanged |
 | `RecommendationLegacyUnit` (`recommendation_legacy_units`) | The legacy set; read by the Kandidat WO Lama page | existing | existing | implemented, unchanged |
 
 `purchase_order_bulk_requests` columns: `id` (uuid), `idempotency_scope` (varchar 100: `po-bulk-submit:<actor id>`),
-`idempotency_key` (uuid), `request_hash` (varchar 64), `response` (JSON: the bulk response without `replayed`),
+`idempotency_key` (uuid), `request_hash` (varchar 64), `response` (JSON, nullable: the bulk response without `replayed`),
 `created_at`. No foreign key: one row names up to 100 PO, and a later draft delete must not touch it.
+
+Row lifecycle ([flow.md](flow.md#bulk-submit)): the request inserts the row with `response` null in its own short
+transaction before any draft effect (the claim of the key). After the draft loop, one conditional update
+`SET response = <result> WHERE id = <row id> AND response IS NULL` stores the result; the first writer wins, and a second run
+reads the stored value. `response` changes only from null to a value, never again. A row with `response` null means a run
+is in progress or stopped after the claim; a resend with the same hash runs the loop again. No extra CHECK is needed: the
+null state is a valid state, and the conditional update is the only writer of `response`.
 
 ## Enums
 
@@ -158,7 +165,9 @@ Rehearsal: run both migrations on a clone of a fresh production dump before rele
 - `purchase_order_items_owner_check` (existing): a line holds exactly one of `rm_id`, `item_id` (BR8: no line without item).
 - `purchase_order_changes_draft_row_check` (new): a `DRAFT_*` row has no `po_item_id`, so the replace, which deletes and
   recreates the lines, never meets a Restrict FK from a draft history row.
-- `purchase_order_bulk_requests` unique (`idempotency_scope`, `idempotency_key`): one stored result per actor and key (S11).
+- `purchase_order_bulk_requests` unique (`idempotency_scope`, `idempotency_key`): one claim and one stored result per actor
+  and key (S11). The claim insert comes before any draft effect, so a parallel request with the same key meets P2002 first
+  and compares its `request_hash` before it changes a draft.
 - `purchase_order_decision_requests` unique (`idempotency_scope`, `idempotency_key`): one submit per draft, actor, and key,
   also inside a bulk request (S11).
 - `manual_priority` (new): no DB constraint; see [Line Priority](#line-priority).
