@@ -601,6 +601,10 @@ const SUPPORTED_TIMELINE_TYPES = new Set([
     // Ledger rows (termin tracking S1): the payment history of the detail shows them, not the timeline.
     "PAYMENT_RECORDED",
     "PAYMENT_CANCELLED",
+    // Draft history rows (BR13): View History reads them, the timeline does not (H06). They are not legacy rows.
+    "DRAFT_CREATED",
+    "DRAFT_GENERATED",
+    "DRAFT_UPDATED",
 ]);
 
 export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean =>
@@ -630,6 +634,9 @@ export function mapPurchaseOrderTimeline(
             }
             case "PAYMENT_RECORDED":
             case "PAYMENT_CANCELLED":
+            case "DRAFT_CREATED":
+            case "DRAFT_GENERATED":
+            case "DRAFT_UPDATED":
                 return null;
             case "ORDERED":
                 logger.warn("Skipping unsupported historical PurchaseOrderChange timeline type", { type: row.type, created_by: row.created_by, created_at: row.created_at });
