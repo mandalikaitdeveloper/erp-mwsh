@@ -67,3 +67,14 @@ One migration, `migrate deploy` only (never a reset). Steps: create the table, i
 - `finished_qty` of an item = the sum of `quantity` of batches with an actual finish. `shippable_qty` (BR31) becomes the BR31 room minus the quantity not finished yet, `max(0, net - finished_qty)`, never below 0 (PB-BR3). A QC shortage follow-up keeps working: with every batch finished nothing is held back. The web eligibility of `Kirim` reads `shippable_qty` above 0.
 - Item status (PB-BR5): `Selesai` when `finished_qty` = net quantity; an open batch drives late or nearest; all batches finished with `unallocated_qty` above 0 leaves the item without an ATA, so BR21 (date based, on the latest ETA) decides the status; the card shows the unallocated quantity. The item ETA is the latest batch ETA; the item ATA is the latest batch ATA, set only when `finished_qty` = net quantity.
 - `unallocated_qty` = net ordered quantity minus the sum of batch quantities.
+
+## Change 2026-12-27 (PU4 tracking-simplify; planned (plan pending))
+
+Design: [tracking-simplify data.md](../tracking-simplify/data.md). Changed items of this file:
+
+| Item | Change | Status |
+|---|---|---|
+| New record `PurchaseTrackingPoEta` (`purchase_tracking_po_etas`) | One row per PO: first ETA (frozen) and latest PO ETA, with a version. Backfilled from `AMENDED` rows. | planned (plan pending) |
+| `PurchaseTrackingChange` | Target CHECK adds `PO_ETA`. | planned (plan pending) |
+| `PurchaseTrackingShipment.reference` | Trigram index for the PO list search. | planned (plan pending) |
+| Read calculations | Tracking status, indicators, latest ETA (earliest of the open shipment ETAs and the latest PO ETA while Belum dikirim > 0), and QC quantities, all derived on read. The follow-up flag `OVERDUE_ARRIVAL` keeps its meaning; the new `OVERDUE` indicator uses the latest ETA. | planned (plan pending) |

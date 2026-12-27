@@ -176,3 +176,17 @@ Plan: [2026-12-14-purchase-shipment-packing-list](../../../plans/2026-12-14-purc
 - A line above `Nomor SJ` and `Tanggal SJ` says `Surat Jalan opsional. Gudang dapat mengunggah SJ saat Terima Fisik.`
 - The hint before the first document reads `Simpan dengan minimal 1 dokumen (Packing List) untuk mengirim pengiriman ini ke QC.`
 - A save still needs one active document of any kind (termin-tracking BR36). `Terima Fisik` still needs the SJ number, date, and file (arrival-document BR3, BR14).
+
+## Change 2026-12-27 (PU4 tracking-simplify; planned (plan pending))
+
+Design: [tracking-simplify ui.md](../tracking-simplify/ui.md) → Shipment sheet, PO Delivery detail. Changed items of this file:
+
+| Item | Change | Status |
+|---|---|---|
+| Document area | Title `Packing List * (min. 1 file)`. No `Jenis` select: every new file is a Packing List. A save before `Terima Fisik` needs at least one active Packing List; error at `documents`: `Unggah minimal 1 file Packing List.` | planned (plan pending) |
+| `Nomor SJ`, `Tanggal SJ` | Leave the form, and the line `Surat Jalan opsional...` goes with them. `Terima Fisik` is unchanged. | planned (plan pending) |
+| Stored legacy SJ files | Read-only line `Surat Jalan (data lama)`; delete hidden. | planned (plan pending) |
+| `Referensi` | Label `No. Referensi / BL` on the form and the shipment card. | planned (plan pending) |
+| `Catatan` | Hint: the note of a ship date or transit days change is the ETA revision reason. | planned (plan pending) |
+| Shipment card | Packing List files with `Lihat` and `Unduh`; pill `PL Belum Ada` on a legacy shipment before `Terima Fisik`. | planned (plan pending) |
+| PO Tracking list (this file's section) | The PU4 tab `PO Terbuka` keeps the `Keterangan` column (BR23) and shows `ETA Terbaru` (PU4 BR23) in place of `ETA`; tab `Riwayat` keeps `ETA`, `ATA`, and `Keterangan`. | planned (plan pending) |

@@ -243,3 +243,16 @@ Ready: 2026-11-18, user. Next: SA.
 production days and transit days replace the finish date and ETA inputs (BR17, BR26); the first payment starts production
 (BR15). The termin-tracking `ui.md`, `api.md`, `data.md`, and `flow.md` (sections S2 and S3) are the design. This module's
 rules BR22 (manual ETA) and BR29 (production dates) apply with days as the input.
+
+## Change 2026-12-27 (PU4 tracking-simplify; planned (plan pending))
+
+[tracking-simplify](../tracking-simplify/README.md) (slice PU4) changes this module. Its README, `ui.md`, `api.md`,
+`data.md`, and `flow.md` are the design; this section names only the changed rules.
+
+| Item | Change | PU4 rule | Status |
+|---|---|---|---|
+| BR18 | The active list (new first tab `PO Terbuka`) holds tracking status `Ordered` to `Diterima Seluruhnya`. A `RECEIVED` PO that is not `Selesai` stays active. | BR1, BR2, BR3 | planned (plan pending) |
+| BR19 | History (`Riwayat`) holds `Selesai` and `Dibatalkan` POs only. | BR1, BR3 | planned (plan pending) |
+| Change journal | New target `PO_ETA` for a PO ETA revision (`PUT /:poSlug/eta`); target CHECK widened. | BR8, BR18 | planned (plan pending) |
+| ETA | A PO ETA revision with a reason, a frozen first ETA, and an ETA history (`GET /:poSlug/eta-history`). `expected_delivery_date` stays amend-only. | BR7, BR8, BR19–BR23 | planned (plan pending) |
+| Shipment reference | Labeled `No. Referensi / BL`; searchable on the PO Tracking list. | BR13 | planned (plan pending) |
