@@ -1,8 +1,20 @@
 import { useCallback, useRef } from "react";
 
-/** Identifies one term document upload: the term, the file, and the request fields (without the key). */
+// Each selected File object gets its own number. Metadata (name, size, type, lastModified) can match for two different
+// files, and hashing the bytes would block the main thread, so the identity of the object is the file part of the id.
+const fileNumbers = new WeakMap<File, number>();
+let lastFileNumber = 0;
+const fileNumber = (file: File): number => {
+    const known = fileNumbers.get(file);
+    if (known !== undefined) return known;
+    lastFileNumber += 1;
+    fileNumbers.set(file, lastFileNumber);
+    return lastFileNumber;
+};
+
+/** Identifies one term document upload: the term, the selected File object, and the request fields (without the key). */
 export const termDocumentPayloadId = (termSlug: string, file: File, body: object): string =>
-    JSON.stringify([termSlug, file.name, file.size, file.type, file.lastModified, body]);
+    JSON.stringify([termSlug, fileNumber(file), body]);
 
 /**
  * One idempotency key per mounted component (a new open mounts it again), renewed when the payload changes (FS10).
