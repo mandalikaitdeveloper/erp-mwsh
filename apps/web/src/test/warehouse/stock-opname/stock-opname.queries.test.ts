@@ -46,6 +46,26 @@ it("keeps item pages at 100 and uses the requested freshness", async () => {
     expect(service.items).toHaveBeenCalledWith("so-1", { sortBy: "group", page: 1, take: 100 });
 });
 
+describe("stockOpnameQueries.extremeItems (BR32, N4)", () => {
+    it("keeps every loaded page: no maxPages, unlike the item table query", () => {
+        const opts = stockOpnameQueries.extremeItems("so-1");
+        expect(opts.maxPages).toBeUndefined();
+        expect(stockOpnameQueries.items("so-1").maxPages).toBe(10);
+        expect(opts.queryKey).toEqual([STOCK_OPNAME_KEY, "extreme-items", "so-1"]);
+        expect(opts.initialPageParam).toBe(1);
+    });
+
+    it("asks for the extreme items only, largest absolute difference first, 100 per page", async () => {
+        const service = await import("@/features/warehouse/stock-opname/stock-opname.service");
+        const opts = stockOpnameQueries.extremeItems("so-1");
+        if (!opts.queryFn) throw new Error("Missing query function");
+        await opts.queryFn({ pageParam: 2, queryKey: opts.queryKey, direction: "forward", signal: new AbortController().signal, meta: undefined, client: undefined as never });
+        expect(service.items).toHaveBeenCalledWith("so-1", { extreme_only: true, sortBy: "abs_difference", sortOrder: "desc", page: 2, take: 100 });
+        expect(opts.getNextPageParam(last(1, 100, 250), [] as never, 1, [])).toBe(2);
+        expect(opts.getNextPageParam(last(3, 100, 250), [] as never, 3, [])).toBeUndefined();
+    });
+});
+
 it("sets explicit freshness for corrections and item options", () => {
     expect(stockOpnameQueries.corrections("so-1").staleTime).toBe(30_000);
     expect(stockOpnameQueries.itemOptions("so-1").staleTime).toBe(10_000);

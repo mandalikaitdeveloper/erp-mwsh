@@ -162,13 +162,13 @@ describe("stock-opname query factory", () => {
         expect(itemsOpts.initialPageParam).toBe(1);
 
         const next1 = itemsOpts.getNextPageParam?.(
-            { items: [], total: 250, page: 1, take: 100, query: { page: 1, take: 100, uncounted_only: false, outside_only: false, sortBy: "code", sortOrder: "asc" } },
+            { items: [], total: 250, page: 1, take: 100, query: { page: 1, take: 100, uncounted_only: false, outside_only: false, extreme_only: false, sortBy: "code", sortOrder: "asc" } },
             [],
             1,
             [],
         );
         const nextEnd = itemsOpts.getNextPageParam?.(
-            { items: [], total: 200, page: 2, take: 100, query: { page: 2, take: 100, uncounted_only: false, outside_only: false, sortBy: "code", sortOrder: "asc" } },
+            { items: [], total: 200, page: 2, take: 100, query: { page: 2, take: 100, uncounted_only: false, outside_only: false, extreme_only: false, sortBy: "code", sortOrder: "asc" } },
             [],
             2,
             [],

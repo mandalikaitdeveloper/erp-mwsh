@@ -54,6 +54,7 @@ import {
     type StockOpnamePlanCreateSlot,
     useFormStockOpnameTolerance,
     useStockOpname,
+    useStockOpnameExtremeItems,
     useStockOpnameItems,
     useStockOpnamePicOptions,
 } from "@/features/warehouse/stock-opname/use.stock-opname";
@@ -162,7 +163,7 @@ describe("useStockOpname READ hook (FD10 skipToken)", () => {
                 total: 101,
                 page: 1,
                 take: 100,
-                query: { page: 1, take: 100, uncounted_only: false, outside_only: false, sortBy: "code", sortOrder: "asc" },
+                query: { page: 1, take: 100, uncounted_only: false, outside_only: false, extreme_only: false, sortBy: "code", sortOrder: "asc" },
             })
             .mockResolvedValueOnce({
                 items: [
@@ -182,7 +183,7 @@ describe("useStockOpname READ hook (FD10 skipToken)", () => {
                 total: 101,
                 page: 2,
                 take: 100,
-                query: { page: 2, take: 100, uncounted_only: false, outside_only: false, sortBy: "code", sortOrder: "asc" },
+                query: { page: 2, take: 100, uncounted_only: false, outside_only: false, extreme_only: false, sortBy: "code", sortOrder: "asc" },
             });
 
         const { result } = renderHook(
@@ -197,6 +198,35 @@ describe("useStockOpname READ hook (FD10 skipToken)", () => {
         });
         await waitFor(() => expect(result.current.items).toHaveLength(2));
         expect(result.current.hasNextPage).toBe(false);
+    });
+
+    it("AC49 loads every extreme page and keeps all of them past ten pages (N4)", async () => {
+        const { wrapper, qc } = setup();
+        const items = vi.mocked(stockOpnameService.items);
+        items.mockImplementation(async (_slug, params) => ({
+            items: [{ id: `00000000-0000-4000-8000-${String(params?.page).padStart(12, "0")}`, item_id: "22222222-2222-4222-8222-222222222222", item_type: "FG", sku: `S${params?.page}`, name: "N", counted_qty: 1, counted_at: new Date("2026-11-22T10:00:00Z"), system_qty: 0, difference: 1, difference_pct: null, within_tolerance: false, is_extreme: true }],
+            total: 1300,
+            page: params?.page ?? 1,
+            take: 100,
+            query: { page: params?.page ?? 1, take: 100, uncounted_only: false, outside_only: false, extreme_only: true, sortBy: "abs_difference", sortOrder: "desc" },
+        }) as never);
+        const { result } = renderHook(() => useStockOpnameExtremeItems("so-1"), { wrapper });
+        await waitFor(() => expect(result.current.items).toHaveLength(1));
+        for (let page = 2; page <= 12; page += 1) {
+            await act(async () => { await result.current.fetchNextPage(); });
+            await waitFor(() => expect(result.current.items).toHaveLength(page));
+        }
+        expect(items.mock.calls[0]).toEqual(["so-1", { extreme_only: true, sortBy: "abs_difference", sortOrder: "desc", page: 1, take: 100 }]);
+        expect(result.current.hasNextPage).toBe(true);
+        expect(result.current.total).toBe(1300);
+        await act(async () => { await qc.invalidateQueries({ queryKey: [STOCK_OPNAME_KEY], type: "all" }); });
+        expect(items.mock.calls.length).toBeGreaterThan(12);
+    });
+
+    it("AC49 does not fetch the extreme list while disabled", () => {
+        const { wrapper } = setup();
+        renderHook(() => useStockOpnameExtremeItems("so-1", { enabled: false }), { wrapper });
+        expect(stockOpnameService.items).not.toHaveBeenCalled();
     });
 
     it("gates picOptions with skipToken when warehouse slug is empty", async () => {
@@ -508,6 +538,30 @@ describe("useActionStockOpname FS10 post/approve lifecycle and invalidation", ()
         expect(result.current.approveIdempotencyKey).not.toBe(approveCall2);
     });
 
+    it("AC47 sends extreme_confirmed_count with approve and rotates the key when the count changes", async () => {
+        const { wrapper } = setup();
+        const approve = vi.mocked(stockOpnameService.approve);
+        approve.mockRejectedValueOnce(new Error("422")).mockRejectedValueOnce(new Error("422"));
+        const { result } = renderHook(() => useActionStockOpname({ approveOpen: true }), { wrapper });
+        await act(async () => { await result.current.approve.mutateAsync({ slug: "so-1", extreme_confirmed_count: 2 }).catch(() => undefined); });
+        await act(async () => { await result.current.approve.mutateAsync({ slug: "so-1", extreme_confirmed_count: 2 }).catch(() => undefined); });
+        expect(approve.mock.calls[0]?.[1]).toEqual({ idempotency_key: expect.stringMatching(UUID_REGEX), extreme_confirmed_count: 2 });
+        expect(approve.mock.calls[1]?.[1].idempotency_key).toBe(approve.mock.calls[0]?.[1].idempotency_key);
+        approve.mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "POSTED", replayed: false });
+        await act(async () => { await result.current.approve.mutateAsync({ slug: "so-1", extreme_confirmed_count: 0 }); });
+        expect(approve.mock.calls[2]?.[1].extreme_confirmed_count).toBe(0);
+        expect(approve.mock.calls[2]?.[1].idempotency_key).not.toBe(approve.mock.calls[0]?.[1].idempotency_key);
+    });
+
+    it("AC47 omits extreme_confirmed_count when the caller gives none", async () => {
+        const { wrapper } = setup();
+        const approve = vi.mocked(stockOpnameService.approve);
+        approve.mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "POSTED", replayed: false });
+        const { result } = renderHook(() => useActionStockOpname({ approveOpen: true }), { wrapper });
+        await act(async () => { await result.current.approve.mutateAsync({ slug: "so-1" }); });
+        expect(approve.mock.calls[0]?.[1]).toEqual({ idempotency_key: expect.stringMatching(UUID_REGEX) });
+    });
+
     it("invalidates stock-opname cache after start, saveCounts, finish, return, and cancel", async () => {
         const { wrapper, invalidateSpy } = setup();
         vi.mocked(stockOpnameService.start).mockResolvedValueOnce({ ...SAMPLE_DETAIL, status: "COUNTING" });
@@ -585,6 +639,21 @@ describe("item opname command outcomes", () => {
         act(() => result.current.resetFilters());
         const navigation = routerMocks.navigate.mock.calls.at(-1)?.[0];
         expect(navigation.search({})).toEqual(expect.objectContaining({ sortBy: "code", sortOrder: "asc" }));
+    });
+    it("passes extreme_only into the item query params and the URL patch (AC43)", () => {
+        routerMocks.search = { extreme_only: true } as never;
+        const { wrapper } = setup();
+        const { result } = renderHook(() => useStockOpnameItemTableState("so-1", "ITEM"), { wrapper });
+        expect(result.current.queryParams.extreme_only).toBe(true);
+        expect(result.current.extremeOnly).toBe(true);
+        expect(result.current.hasActiveFilters).toBe(true);
+        act(() => result.current.setExtremeOnly(false));
+        const patch = routerMocks.navigate.mock.calls.at(-1)?.[0];
+        expect(patch.search({ page: 3 })).toEqual(expect.objectContaining({ extreme_only: false, page: 1 }));
+        act(() => result.current.resetFilters());
+        const reset = routerMocks.navigate.mock.calls.at(-1)?.[0];
+        expect(reset.search({})).toEqual(expect.objectContaining({ extreme_only: false }));
+        routerMocks.search = { view: undefined };
     });
     it("defaults ITEM table sorting to group", () => {
         const { wrapper } = setup();
