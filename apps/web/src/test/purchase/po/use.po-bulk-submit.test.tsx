@@ -7,10 +7,11 @@ import { createStore, Provider } from "jotai";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { actAsGenerationAtom, currentUserAtom } from "@/features/auth/auth.store";
 
-const service = vi.hoisted(() => ({ bulkSubmit: vi.fn() }));
+const service = vi.hoisted(() => ({ bulkSubmit: vi.fn(), list: vi.fn() }));
 // Hook test: only the service below the hook is mocked (FQ03).
 vi.mock("@/features/purchase/po/po.service", () => service);
 
+import { poQueries } from "@/features/purchase/po/po.queries";
 import { useActionBulkSubmitPurchaseOrders, useActionPoBulkSubmit } from "@/features/purchase/po/use.po-bulk-submit";
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -36,6 +37,7 @@ async function send(result: { current: ReturnType<typeof useActionBulkSubmitPurc
 beforeEach(() => {
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     service.bulkSubmit.mockReset();
+    service.list.mockReset();
 });
 
 describe("useActionBulkSubmitPurchaseOrders (BR12)", () => {
@@ -183,12 +185,93 @@ describe("useActionPoBulkSubmit (outcome layer, FS12)", () => {
         expect(result.current.status).not.toBe("success");
     });
 
-    test("a success invalidates the PO list keys", async () => {
+    test("a success marks the PO list keys stale", async () => {
         service.bulkSubmit.mockResolvedValueOnce(answer);
         const spy = vi.spyOn(client, "invalidateQueries");
         const { result } = renderHook(() => useActionPoBulkSubmit(), { wrapper: outcomeWrapper });
         await act(async () => { await result.current.submit(command); });
         const keys = spy.mock.calls.flatMap(([filters]) => (filters?.queryKey ? [filters.queryKey] : []));
         expect(keys).toContainEqual(["purchase-po"]);
+    });
+
+    test("a success marks the Recommendation purchase totals, the candidates, and Forecast RM stale without a second fetch", async () => {
+        service.bulkSubmit.mockResolvedValueOnce(answer);
+        const totalsKey = ["forecast.recommendation", "purchase-totals", { kind: "RM_GROUP", key: "FFO", month: 3, year: 2027 }];
+        client.setQueryData(totalsKey, { pages: [], pageParams: [] });
+        client.setQueryData(["purchase-po-candidates", "x"], 1);
+        client.setQueryData(["forecast-rm", "x"], 1);
+        const { result } = renderHook(() => useActionPoBulkSubmit(), { wrapper: outcomeWrapper });
+        await act(async () => { await result.current.submit(command); });
+        expect(client.getQueryState(totalsKey)?.isInvalidated).toBe(true);
+        expect(client.getQueryState(["purchase-po-candidates", "x"])?.isInvalidated).toBe(true);
+        expect(client.getQueryState(["forecast-rm", "x"])?.isInvalidated).toBe(true);
+    });
+
+    // CODE r1 (FS12, DS-M07, FQ08): the outcome layer observes the refresh of the reads that the submit changed.
+    const cachedFeed = async () => {
+        service.list.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25, query: {} });
+        await client.infiniteQuery(poQueries.feed({ tab: "draft" }));
+        service.list.mockClear();
+    };
+
+    test("a confirmed submit whose refresh fails shows the saved-but-stale state", async () => {
+        service.bulkSubmit.mockResolvedValueOnce(answer);
+        await cachedFeed();
+        service.list.mockRejectedValue(new ApiClientError(500, "Server error"));
+        const { result } = renderHook(() => useActionPoBulkSubmit(), { wrapper: outcomeWrapper });
+        await act(async () => { await result.current.submit(command); });
+        await waitFor(() => expect(result.current.status).toBe("refresh-failed"));
+        expect(service.list).toHaveBeenCalledTimes(1);
+        expect(result.current.response).toEqual(answer);
+    });
+
+    test("a confirmed submit whose refresh succeeds reads the cached feed again and stays a success", async () => {
+        service.bulkSubmit.mockResolvedValueOnce(answer);
+        await cachedFeed();
+        service.list.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => useActionPoBulkSubmit(), { wrapper: outcomeWrapper });
+        await act(async () => { await result.current.submit(command); });
+        await waitFor(() => expect(service.list).toHaveBeenCalledTimes(1));
+        expect(result.current.status).toBe("success");
+    });
+
+    test("a rejected Kirim Ulang keeps the attempt uncertain with the same key and payload", async () => {
+        service.bulkSubmit.mockRejectedValueOnce(lostAnswer()).mockRejectedValueOnce(new ApiClientError(503, "Service unavailable"));
+        const { result } = renderHook(() => useActionPoBulkSubmit(), { wrapper: outcomeWrapper });
+        await act(async () => { await result.current.submit(command).catch(() => undefined); });
+        await waitFor(() => expect(result.current.status).toBe("uncertain"));
+        await act(async () => { await result.current.resend().catch(() => undefined); });
+        expect(service.bulkSubmit).toHaveBeenCalledTimes(2);
+        const [first, second] = service.bulkSubmit.mock.calls.map(([sent]) => sent);
+        expect(second).toEqual(first);
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.response).toBeNull();
+        expect(result.current.canResend).toBe(true);
+    });
+
+    test("an identity change before Kirim Ulang sends no request", async () => {
+        service.bulkSubmit.mockRejectedValueOnce(lostAnswer());
+        const { result } = renderHook(() => useActionPoBulkSubmit(), { wrapper: outcomeWrapper });
+        await act(async () => { await result.current.submit(command).catch(() => undefined); });
+        await waitFor(() => expect(result.current.status).toBe("uncertain"));
+        act(() => { store.set(actAsGenerationAtom, 1); });
+        let sent: unknown;
+        await act(async () => { sent = await result.current.resend().catch(() => "threw"); });
+        expect(service.bulkSubmit).toHaveBeenCalledTimes(1);
+        expect(sent).toMatchObject({ sent: false });
+    });
+
+    test("two parallel submits send one request", async () => {
+        let release: (value: unknown) => void = () => undefined;
+        service.bulkSubmit.mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+        const { result } = renderHook(() => useActionPoBulkSubmit(), { wrapper: outcomeWrapper });
+        let results: Array<{ sent: boolean }> = [];
+        await act(async () => {
+            const pending = Promise.all([result.current.submit(command), result.current.submit(command)]);
+            release(answer);
+            results = await pending;
+        });
+        expect(service.bulkSubmit).toHaveBeenCalledTimes(1);
+        expect(results.filter((entry) => entry.sent)).toHaveLength(1);
     });
 });

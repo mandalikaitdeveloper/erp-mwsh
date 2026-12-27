@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderBulkSubmitDTO, ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
@@ -7,12 +7,38 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useCommandOutcome, type CommandOutcomeResult } from "@/hooks/use-command-outcome";
 import { ApiClientError, apiErrorCode, type ApiOutcomeUnknownError } from "@/lib/api";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
+import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { recommendationKeys } from "@/features/forecast/recommendation/recommendation.queries";
+import { candidatesKeys } from "./candidates/candidates.queries";
+import { purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 import { invalidatePurchaseAndForecast, useDecisionIdempotencyKey } from "./use.po";
 
 /** The whole attempt: the selection and the policy revision are captured once at the confirmation. A resend sends exactly this. */
 export type PoBulkSubmitCommand = { body: Omit<RequestPurchaseOrderBulkSubmitDTO, "idempotency_key"> };
 type PoBulkSubmitTarget = Record<string, never>;
+
+// The reads that a bulk submit changes and the outcome layer refreshes: the PO list and tab feeds, the PO history, and the
+// Recommendation purchase totals (BR2, BR13, BR18).
+const BULK_SUBMIT_READ_PREFIXES: readonly QueryKey[] = [
+    [...purchasePoKeys.all, "list"],
+    [...purchasePoKeys.all, "feed"],
+    [...purchasePoKeys.all, "history"],
+    [...recommendationKeys.all, "purchase-totals"],
+];
+
+const cachedBulkSubmitReads = (queryClient: QueryClient): readonly QueryKey[] =>
+    BULK_SUBMIT_READ_PREFIXES.flatMap((queryKey) => queryClient.getQueryCache().findAll({ queryKey }).map((query) => query.queryKey));
+
+/**
+ * Every read that a bulk submit can change is stale at once and read again when a screen asks. No call refetches here, so the
+ * observed refresh of `cachedBulkSubmitReads` is the only fetch of those keys and decides the state.
+ */
+function markOtherReadsStale(queryClient: QueryClient): void {
+    for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all, recommendationKeys.all]) {
+        void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
+    }
+}
 
 /**
  * "Ajukan Persetujuan" for the selected drafts through the outcome layer (BR12, FS12, DS-M07), owned by the dialog: the
@@ -35,8 +61,10 @@ export function useActionPoBulkSubmit() {
         // A resend of the same body never meets IDEMPOTENCY_CONFLICT, and no other request-level code proves that the first send
         // did not commit: every refusal of a resend keeps the attempt uncertain.
         postReplayCodes: [],
-        refreshQueryKeys: [],
-        onCommit: () => { void invalidatePurchaseAndForecast(queryClient); },
+        // The outcome layer awaits these reads and shows "saved but stale" when one fails (DS-M07). A getter: the exact keys of the
+        // cached list, feed, history, and purchase totals queries are known only at the commit.
+        refreshQueryKeys: () => cachedBulkSubmitReads(queryClient),
+        onCommit: () => markOtherReadsStale(queryClient),
     });
     const { submit: submitOutcome, resend: resendOutcome } = outcome;
     const remember = useCallback((result: CommandOutcomeResult<ResponsePurchaseOrderBulkSubmitDTO>) => {

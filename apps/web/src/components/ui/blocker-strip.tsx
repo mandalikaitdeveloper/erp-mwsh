@@ -12,12 +12,16 @@ export interface BlockerStripItem {
     action: string;
 }
 
+interface BlockerStripProps {
+    items: readonly BlockerStripItem[];
+}
+
 /**
  * The one Alert of a screen for its blocking state: every cause with its owners and its action (DS-M01). The cause is text,
  * so color is never the only signal (DS-A05). The caller maps its codes to Indonesian text; this strip knows no domain.
  * No item shows nothing.
  */
-export function BlockerStrip({ items }: { items: readonly BlockerStripItem[] }) {
+export function BlockerStrip({ items }: BlockerStripProps) {
     if (items.length === 0) return null;
     return (
         <Alert>
