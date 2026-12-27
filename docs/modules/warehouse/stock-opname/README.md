@@ -525,6 +525,10 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27. Revision 20
 - Q-R6: Is a counted 0 against system above 0 (−100 %) extreme? → A: yes. (user, recommended)
 - Q-R7: Does an extreme item always force WAITING_APPROVAL, also with tolerance 100 %? → A: yes;
   refines BR17. (user, recommended)
+- Q-D1 (design): How does the approve dialog list the extreme items? → A: every extreme item, 100 per
+  page, largest absolute difference first; the checkbox enables after all pages are loaded. (user, recommended)
+- Q-D2 (design): Item table filter and badge? → A: badge "Ekstrem", filter "Hanya selisih ekstrem", and the
+  summary card "Selisih ekstrem", shown after the first finish. (user, recommended)
 
 ## Ready
 
