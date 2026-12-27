@@ -90,8 +90,10 @@ Exists:
   `schema.prisma:2635`).
 - `Terima Fisik` requires an active Packing List file AND an SJ file, SJ number, and SJ date
   (`apps/api/src/modules/application/qc/incoming/incoming.receive.service.ts:290-297`; a DB
-  trigger `qc_arrival_sj_document_check` in
-  `apps/api/prisma/migrations/20261221090800_qc_receive_packing_list/migration.sql:7-70`). The
+  function written in
+  `apps/api/prisma/migrations/20261221090800_qc_receive_packing_list/migration.sql:7-70` and renamed
+  `qc_arrival_delivery_note_document_check` in
+  `apps/api/prisma/migrations/20261221100200_qc_delivery_note_names/migration.sql:48`). The
   user decided this on 2026-12-17 and confirmed the SJ file on 2026-12-23 (final-decision BR24,
   BR66).
 - PO status comes from supplier coverage: every line open = 0 → `RECEIVED`; some receipt and
@@ -266,7 +268,7 @@ Rows follow the answers of round 1 (Q1–Q8) and round 2 (R1, R2), all option 1,
 | BR19 | A PO ordered after the release stores its first ETA at `ORDERED`. For a PO ordered before the release, the first ETA is the `before` ETA of its first `AMENDED` row that changed the ETA, else the current PO ETA. A PO without an ETA at `ORDERED` takes the first ETA that Purchasing sets; that set needs no reason (BR8). | user 2026-12-27 (Q4 "frozen"); finding `approval.service.ts:94`, `amend.service.ts:634`; production DB rule (no data rewrite) | service, migration | agreed (default) |
 | BR20 | A PO ETA revision in PO Tracking never changes `expected_delivery_date` or the printed PO ("Expected Shipping Date"). The PO amend stays the only writer of that column. | S13 (issued document); L216 (one writer per field); finding `po-print.ts:190`, `amend.service.ts:474-476`; user 2026-12-27 (Q4: the first ETA is frozen) | service | agreed (default) |
 | BR21 | A PO amend that changes `expected_delivery_date` shows in the ETA history as a revision with the amend reason, and becomes the latest PO ETA. It does not change the first ETA. | user 2026-12-27 (Q4: "history shows all"); request §11.3 (PU3 revision keeps versions) | service (read) | agreed (default) |
-| BR22 | Purchasing with `purchase:tracking:write` revises the PO ETA, with a reason (BR8), only on a PO with status `ORDERED` or `PARTIALLY_RECEIVED` while its "Belum dikirim" quantity (BR14) is above 0. A revision on a cancelled PO is refused with 409 (tracking BR23). A revision on a PO with "Belum dikirim" = 0 is refused with 409. | user 2026-12-27 (Q4, R1); tracking BR11, BR23 | service | agreed |
+| BR22 | Purchasing with `purchase:tracking:write` revises the PO ETA, with a reason (BR8), only on a PO with status `ORDERED` or `PARTIALLY_RECEIVED` while its "Belum dikirim" quantity (BR14) is above 0. A revision on a cancelled PO is refused with 409 (tracking BR23). A revision on a PO with "Belum dikirim" = 0 is refused with 409. | user 2026-12-27 (Q4, R1; R1 supersedes the "before a shipment exists" limit of Q4: the PO ETA stays revisable while "Belum dikirim" > 0, also after a partial shipment); tracking BR11, BR23 | service | agreed |
 | BR23 | The latest ETA of a PO is the earliest of: the ETAs of its open shipments (shipment-arrival BR18), and the latest PO ETA (first ETA or its last revision) while "Belum dikirim" is above 0. Before the first shipment it is the latest PO ETA. When every quantity is shipped, the PO ETA no longer counts. | user 2026-12-27 (Q4, R1); shipment-arrival BR18; request §15.4 | service | agreed |
 | BR24 | PO Tracking (`/purchase/tracking`) has three tabs in this order: the per-PO list with the cards (BR1, BR4), `Produksi` (termin-tracking BR23), and `Riwayat`. The menu PO Delivery stays. The per-PO list uses infinite loading on scroll, as `Produksi` and PO Delivery (termin-tracking BR28). It shows one PO category at a time, as the present tabs (`index.tsx:14-17`). | user 2026-12-27 (Q3, Q8); termin-tracking BR28; `apps/web/src/app/(application)/purchase/tracking/index.tsx:14-17` | UI, route | agreed |
 
@@ -389,7 +391,7 @@ QA scope: report needed — black box AC1–AC35, white box BR1–BR24 and the a
 - **PO approval and amend (same module, design delta).** Approval (`approval.service.ts:84`) and
   amend (`amend.service.ts:474-476`) each add one helper call. Their behavior and contract do not change.
 - **QC module.** Data read only (user Q1, Q5). Code touch (design delta): the QC attachment delete
-  (`qc/attachment/attachment.service.ts:339-342`) and the trigger `qc_arrival_sj_document_check` add
+  (`qc/attachment/attachment.service.ts:339-342`) and the DB function `qc_arrival_delivery_note_document_check` (body replaced, triggers kept) add
   the Packing List removal rule of BR11 for shipment incomings before `Terima Fisik`. QC docs stay
   unchanged; this README owns the rule.
 - **Forecast.** None (user Q1: the PO status rule stays).
@@ -539,6 +541,7 @@ Kenapa penting: setiap layar daftar baru wajib punya mode yang dipilih user.
 ### Session 2026-12-27 (round 2 answers, user via the orchestrator)
 
 - R1: ETA PO untuk sisa yang belum dikirim? → A: option 1. The PO ETA stays valid and stays revisable with a reason while "Belum dikirim" > 0; the latest PO ETA = the earliest of the open shipment ETAs and the PO ETA; "Terlambat" also shows when the PO ETA has passed while unshipped quantity remains (user 2026-12-27). Applied: BR6, BR22, BR23; AC10, AC12, AC27.
+- Note (DESIGN review r1, S1-F1): R1 supersedes the "before a shipment exists" limit of Q4. After a partial shipment, the PO ETA stays revisable with a reason while "Belum dikirim" > 0 (BR22); each shipment ETA change is still a shipment revision (BR8). The Q4 entry above stays as answered; R1 is the later answer.
 - R2: Periode card "Selesai"? → A: option 1. Every `Selesai` PO, no period, the same set as `Riwayat` (user 2026-12-27). Applied: BR4; AC8.
 
 ### Session 2026-12-27 (round 2, questions as asked)
@@ -617,7 +620,7 @@ Part B — technical files and the whole folder (ARC):
 - [x] Content fingerprint (L267): N/A. No screen compares stored content or detects a stale list by a fingerprint; stale writes use `expected_version`.
 - [x] Each cited rule row read (A01, A02, D09–D11, D13, D14, H06, S01, S02, S05, S10, S11, S13, S17, S22, L546); the docs cover their clauses. S22 led to the trigram index on `reference`.
 - [x] The lock of each check before a side effect is stated: ETA revision under the PO row lock; the Packing List recount under the PO row lock after the unlocked pre-check, with the existing S3 cleanup on rollback (flow.md, L233).
-- [x] Restated rules quoted by path:line: the target CHECK (`20261214130000_tracking_production_batches/migration.sql:76`), the operation CHECK (`:78`), the document trigger (`20261221100200_qc_delivery_note_names/migration.sql:14`, `:147-150`), the delete count (`attachment.service.ts:339-342`). Polarity checked: the new branch refuses only when no other active Packing List remains.
+- [x] Restated rules quoted by path:line: the target CHECK (`20261214130000_tracking_production_batches/migration.sql:76`), the operation CHECK (`:78`), the document function `qc_arrival_delivery_note_document_check` and its attachment trigger (`20261221100200_qc_delivery_note_names/migration.sql:48`, `:50`, `:146-152`), the delete count (`attachment.service.ts:339-342`). Polarity checked: the new branch refuses only when no other active Packing List remains.
 - [x] No "previous run" is read from a result table (L368 N/A).
 - [x] The design part of the `module-documentation` checklist passes. "Every `BRn` has at least one `ACn`" holds after RO1 (AC33–AC35). The rest holds: README, ui, api, data (with Normalization), flow exist; every touched AC names its screen or `-`; the QA scope is recorded; neighbor deltas are marked `planned (plan pending)`.
 

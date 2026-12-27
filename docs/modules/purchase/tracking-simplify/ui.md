@@ -184,6 +184,10 @@ PO amend shows the source `Amend PO`. Only revisions get a number (`Revisi n`); 
 `PARTIALLY_RECEIVED`, Belum dikirim > 0). Otherwise the button is hidden (DS-O03); the section shows
 `ETA PO tidak dapat diubah: semua kuantitas sudah dikirim.` when Belum dikirim = 0 on an open PO.
 
+Permissions are split. Every ETA value (key facts, `Riwayat ETA`, `ETA saat ini` in the panel) is a
+read: `purchase:tracking:read` + the PO category read. Only the revision action (`Ubah ETA`, `Simpan`,
+`PUT /:poSlug/eta`) needs `purchase:tracking:write` as well.
+
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Header status and indicators | `tracking_status`, `indicators[]`, `overdue_days` | `GET /api/app/purchase/tracking/:poSlug` | tracking read + category read | AC4–AC7 |
@@ -214,7 +218,7 @@ Batal | Simpan @primary
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| `ETA saat ini` | `eta.po_eta_date`; "Belum ada" when null | - | tracking write | AC11 |
+| `ETA saat ini` | `eta.po_eta_date` from the detail read; "Belum ada" when null | `GET /api/app/purchase/tracking/:poSlug` (read only) | `purchase:tracking:read` + category read (the panel itself opens only with `purchase:tracking:write`) | AC11 |
 | `ETA PO baru` | sends `eta_date` (business date, `DatePickerForm`) | `PUT /api/app/purchase/tracking/:poSlug/eta` | `purchase:tracking:write` + tracking read + category read | AC11, AC27 |
 | `Alasan` | sends `reason` (1–500); required unless `eta.po_eta_date` is null (first set, BR8, BR19) | same | same | AC13 |
 | Hidden | sends `idempotency_key` (new per panel open, kept for `Kirim Ulang`), `expected_version` (`eta.version`, 0 when no ETA row) | same | same | AB2 |

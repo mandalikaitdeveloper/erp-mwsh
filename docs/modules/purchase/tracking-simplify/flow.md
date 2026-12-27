@@ -88,8 +88,8 @@ The existing flow of shipment-arrival (`flow.md`) stays. One check is added befo
 The QC attachment delete (`qc/attachment/attachment.service.ts:339-342`) counts the last document
 under the incoming lock. For an incoming linked to a tracking shipment and in `AWAITING_RECEIPT`, it
 counts active `PACKING_LIST` files only; a delete that leaves 0 is refused with 422. Other incomings
-keep the present rule. The DB trigger `qc_arrival_sj_document_check` gets the same rule in its
-attachment path as the last guard (data.md → Migration shape, step 5).
+keep the present rule. The DB function `qc_arrival_delivery_note_document_check` (trigger
+`qc_arrival_delivery_note_document_attachment`) gets the same rule in its attachment path as the last guard (data.md → Migration shape, step 5).
 
 ## Approval and amend (ETA row)
 

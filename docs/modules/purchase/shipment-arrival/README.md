@@ -324,7 +324,7 @@ user request of the same session (Q12, Q13). Next: SA writes the `ui.md` require
 |---|---|---|---|
 | BR1 | The shipment form holds 1–5 Packing List files. The Surat Jalan type, `Nomor SJ`, and `Tanggal SJ` leave the form. The API keeps accepting the SJ fields for old clients (PU4 design choice D4). | BR10 | planned (plan pending) |
 | Save rule (termin-tracking BR36) | Every save before `Terima Fisik` needs at least one active Packing List, for every PO category; else 422 at `documents`. | BR10, BR11 | planned (plan pending) |
-| BR7 | Before `Terima Fisik`, a delete that leaves the shipment without an active Packing List is refused (service and the trigger `qc_arrival_sj_document_check`). | BR11 | planned (plan pending) |
+| BR7 | Before `Terima Fisik`, a delete that leaves the shipment without an active Packing List is refused (service and the DB function `qc_arrival_delivery_note_document_check`, body replaced; its three constraint triggers stay). | BR11 | planned (plan pending) |
 | BR12 | The note of a ship date or transit days change is also the reason of the shipment ETA revision; the PU4 ETA history shows it. | BR8 | planned (plan pending) |
 | BR14 | Unchanged: `Terima Fisik` prefills a stored SJ number and date and still requires the SJ data (final-decision BR24, BR66). | BR10 | unchanged |
 | Reference | Labeled `No. Referensi / BL` on the form, the shipment card, and PO Delivery. | BR13 | planned (plan pending) |

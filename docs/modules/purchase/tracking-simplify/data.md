@@ -126,10 +126,14 @@ reset; the migration adds and fills, it never rewrites an existing row.
    varchar(20).
 4. The operation CHECK does not widen: `SET` and `UPDATE` exist
    (`20261214130000_tracking_production_batches/migration.sql:78`).
-5. Replace the function `qc_arrival_sj_document_check` (`CREATE OR REPLACE`). The last version is in
-   `20261221100200_qc_delivery_note_names/migration.sql` (Surat Jalan type renamed `DELIVERY_NOTE`,
-   `:14`; trigger on `qc_attachments` at `:147-150`); grep again for a newer one before writing
-   (L261). One branch is added, in the `qc_attachments` path only: when the incoming
+5. Replace the body of the function `qc_arrival_delivery_note_document_check` with
+   `CREATE OR REPLACE FUNCTION`. Migration `20261221100200_qc_delivery_note_names/migration.sql`
+   renamed it from `qc_arrival_sj_document_check` (`:48`), wrote its current body (`:50`), and renamed
+   the Surat Jalan type to `DELIVERY_NOTE` (`:14`). Grep again for a newer version before writing
+   (L261). Keep its three constraint triggers as they are: `qc_arrival_delivery_note_document_incoming_insert`,
+   `qc_arrival_delivery_note_document_incoming_update`, and `qc_arrival_delivery_note_document_attachment`
+   (`:128-152`). `CREATE OR REPLACE` keeps the function oid, so the triggers need no drop or create.
+   One branch is added, in the `qc_attachments` path only: when the incoming
    has `tracking_shipment_id` set, its status is `AWAITING_RECEIPT`, and the removed or changed row
    (`OLD`) is a `PACKING_LIST`, another active `PACKING_LIST` must remain (BR11, D13). Every other path
    keeps the present rule. The branch fires only on a Packing List removal, so no existing row is
