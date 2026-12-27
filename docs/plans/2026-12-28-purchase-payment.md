@@ -287,7 +287,7 @@ models of N1), `worker.ts` and `config/queue.ts` (be-reminder: one queue). A tex
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael` (one holder, mikaeladityan.99@gmail.com)
 - QA report: `docs/qa/<QA date>-purchase-payment.md`
 - Contract SHA: `c087ecc6bd` (T5, 2026-12-28)
-- Fork SHA (track worktrees start here): `PENDING`
+- Fork SHA (track worktrees start here): `4aedab842e` (T9, 2026-12-28: two-app typecheck green); the six track worktrees branch from the T9 records commit on top of it (docs only)
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; start bundle 2026-12-28)
 - Environment per track (orchestrator O3, 2026-12-28; local Postgres on localhost:5432; one Redis server per slot,
   `--save '' --appendonly no`; dev `REDIS_DB` 15, test 14; the full parallel suite uses the shared test Redis 6380 with its lock):
@@ -330,3 +330,6 @@ table under this heading (L479).
 | migrate diff | T5 | claude:opus (orchestrator) | – | `prisma migrate diff --from-config-datasource --to-schema` on `flamboyan_pu5pay`; split: `ALTER TYPE ... ADD VALUE` → `20261231050000`, the rest → `20261231050100` | 0 | generated SQL held 5 drift `DROP INDEX`; phase B removed them |
 | contract | T5 | claude:sonnet (Orca dispatch ctx_ebbd25fd45a3) | `981ba7399f` → `c087ecc6bd` | migrate deploy/status (dev, test), generate, `test:migration`, shared tests and gate, `check:parity`, two-app typecheck | 0 | test:migration 1536 pass; shared gate 3483 pass; type errors only in the N3 callers. No request_hash length CHECK (data.md:152 names only the pair CHECK; the column is VarChar(64)). Rule break: one heredoc append in `permissions.test.ts` (content checked by the orchestrator: one test of the key group, prerequisites, level). Orchestrator check: checksums of the three migrations = `shasum -a 256` on both DBs; only DROP is `notifications_source_check` drop-and-add |
 | hand-off | T6 | claude:opus (orchestrator, ARC) | `c087ecc6bd` | contract SHA to BE (T7) then FE (T8); N3 callers | – | T40 (production dump rehearsal) runs later, before T45 |
+| launch | T7, T8 | claude:sonnet (Orca dispatch ctx_f805882b0ec0) | `b5e1a8dcdc` → `2963c619a6` | basis checks (two-app typecheck, term-document scope, web gate, test:ui po, verify-greps) | 0 | T7 `f8d22799f2` (service tests send `idempotency_key`), T8 `2963c619a6` (one key per payment dialog open). Open: `term-document.routes.test.ts` 2 tests 422 → be-upload T15 owns the fix |
+| deviation | basis | claude:sonnet (Orca dispatch ctx_f805882b0ec0) | `2963c619a6` → `4aedab842e` | `bun run --cwd apps/web gate`; `bunx turbo run typecheck` | 0 | The `purchase:payment:read` key made the web gate red (`permission-scopes.test.ts`). The one scope row of `permission-scopes.ts` moves from fe-page T27 to basis (orchestrator decision); 47/47 scope tests, web gate 7795 pass. Orchestrator rerun: `test:logic src/test/rbac` 242 pass |
+| fork | T9 | claude:opus (orchestrator, ARC) | `4aedab842e` | `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | Fork SHA `4aedab842e`; hand-off to be-reads, be-upload, be-reminder, be-notify, fe-page, fe-po-docs |
