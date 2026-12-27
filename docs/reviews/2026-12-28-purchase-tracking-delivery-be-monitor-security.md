@@ -1,8 +1,8 @@
 # Security Review — PU4 PO Tracking per-PO list and detail (track be-monitor, T14 and T15)
 
-Scope: apps/api/src/modules/application/purchase/tracking/tracking-monitor.shared.ts, apps/api/src/modules/application/purchase/tracking/tracking.service.ts
+Scope: be-monitor track: apps/api/src/modules/application/purchase/tracking/tracking-monitor.shared.ts, apps/api/src/modules/application/purchase/tracking/tracking.service.ts (list and detail reads, T14-T15)
 Skill: backend-security-review
-Findings: none
+Findings: none (one accepted observation below, no fix needed)
 Remediation: none needed
 Re-review: bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD
 Status: PASS
@@ -64,3 +64,24 @@ The tasks change two reads: `GET /api/app/purchase/tracking` (`list`, T14) and `
 - API3 Object properties: not found — the new response fields are optional and read only; no request field added.
 - API4 Resource consumption: not found — bounded window, no unbounded loop.
 - Other lines: n/a — no config, auth flow, upload, or third-party call changed.
+
+### Self-review BE (T25, be-monitor)
+
+Section result: PASS. The review re-read the committed source of T14 and T15 (HEAD b9dfe4f302).
+
+- Routes reviewed: 2 (`GET /` and `GET /:poSlug` of purchase tracking). Both keep `requirePerm` and the category read keys; no
+  route, key, or sibling route changed in this track.
+- Empty scope: `list` returns the empty page before the statement when no category is readable, so `Prisma.join([])` never runs.
+  `detail` runs `findScopedPo` first, which answers the fixed 404.
+- Accepted observation (S22, API4): the cards count every scoped PO, so each list read walks the scoped set once. This is a
+  design choice of BR4 and D1 (a card must agree with its list), it is one statement, and the page itself is capped by `take` 1
+  to 100. No fix in this track; a future index or cache is a separate decision.
+- Abuse-case walk (reads only):
+
+| Endpoint | 1 tamper | 2 repeat | 3 low-priv | 4 other scope | 5 amount | 6 posted | 7 file/CSV |
+|---|---|---|---|---|---|---|---|
+| GET /api/app/purchase/tracking | ok (strict query, no status key) | ok (no write) | ok (401, 403 tests) | ok (Local-only reader, AC9) | n/a | n/a | n/a |
+| GET /api/app/purchase/tracking/:poSlug | ok (slug only) | ok (no write, AC21) | ok (401, 403 tests) | ok (404, AC9) | n/a | n/a | n/a |
+
+- Business rules with tests: BR2, BR4, BR6, BR13, BR15, BR16, BR17, BR23 map to `tracking-monitor.shared.test.ts`,
+  `tracking.open-list.test.ts`, and `tracking.detail-qc.test.ts`.
