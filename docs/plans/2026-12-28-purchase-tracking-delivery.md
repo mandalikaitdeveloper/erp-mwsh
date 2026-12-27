@@ -132,7 +132,8 @@ Notes (only decisions a skill template cannot show):
   `tracking.route.ts`.
 - N3 Source and Priority (BR5): until PU1 merges, `source` = `PurchaseOrderSource` and `priority` = null; the web shows
   `-`. After PU1 merges into `staging`, a follow-up task on this branch (or the next merge of `origin/staging`) maps the
-  PU1 field. Ask the user before splitting it to its own branch (user rule: no deferred follow-ups).
+  PU1 field. Decided (user, start bundle 2026-12-28): the slice that merges into `staging` second rebases and adds the
+  mapping on its own branch before its PR is ready. No separate follow-up branch.
 - N4 Cross-slice merge order: the slice that merges into `staging` second merges `origin/staging` into its branch first.
   `approval.service.ts`: keep the PU1 gate change and the PU4 helper call, both. `amend.service.ts`: same. `schema.prisma`:
   keep both models. A conflict outside these hunks stops the merge.
@@ -140,7 +141,7 @@ Notes (only decisions a skill template cannot show):
 - N6 PO detail link (`apps/web/src/features/purchase/po/components/po-tracking-link.tsx`, test
   `apps/web/src/test/purchase/po/components/po-detail.test.tsx:320-336`): it sends `tab: "history"` for a `RECEIVED` or
   `CANCELLED` PO as the back target of the tracking detail. The detail opens by slug, so it keeps working. Assumption:
-  no change in PU4 (ui.md does not change the PO detail). QA T31 checks the link. Open item for the start bundle.
+  no change in PU4 (ui.md does not change the PO detail). QA T31 checks the link. Accepted (user, start bundle 2026-12-28).
 - N7 Reviews: each track's CODE review runs on its branch before T23 (codex gpt-6-luna effort high, `codex exec -s
   read-only`, `CODEX_HOME=~/.codex`, parallel slices, cap 5). The security review runs in the building session.
 
@@ -234,7 +235,7 @@ The ownership rows were grepped against each other (L228): `tracking.service.ts`
 ## Execution Context
 
 - Tier: `Full`
-- Execution mode: `PENDING` (start bundle)
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-28)
 - Transport: `orca` (Orca 1.4.322, Orca chat session)
 - Orchestrator: `claude:opus` (the user's session)
 - Doc author: `claude:opus`
@@ -253,7 +254,7 @@ The ownership rows were grepped against each other (L228): `tracking.service.ts`
 - QA report: `docs/qa/<YYYY-MM-DD>-purchase-tracking-delivery.md` (date at QA start)
 - Contract SHA: `PENDING`
 - Fork SHA (be tracks start here = Contract SHA; fe tracks start at the fe-basis SHA of T10): `PENDING`
-- Base commit: `PENDING`
+- Base commit: `6649d73614` (`origin/staging`, merge base of the branch; start bundle 2026-12-28)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
 - Roster source: user 2026-12-27 (wave 1 roster); user 2026-12-27 reviewer effort change medium → high
 
@@ -276,6 +277,9 @@ the track rows into the main table at T23.
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus | `f54a3ea0a9` → `0cc16dbd5e` | README → Self-review Part A (design, 2026-12-27) | – | Every user answer in the docs (Q1–Q8, R1, R2, D1–D5, RO1); no invented rule or term; each AC testable; every BR has an AC (BR5 → AC35, BR12 → AC33, BR17 → AC34); every screen has Screen flow and Elements with data sources; Screen design decisions before Elements (L326); BR5 and BR13 UI columns tested by AC35 (L525) |
 | self-review ARC | T5 | claude:opus | `0cc16dbd5e` → this plan commit | `plan-checks.md` greps (L148, L115, L174, L121, L509, L167, L228, L568) | – | Contract lock first with the two-app typecheck; no `apps/api/src/` path in the lock; no new permission key; migration two phases, timestamp rule, data-preserving, widened CHECK and deploy checks named (N1, T7); every task has Owner, Layer, Files, REQUIRED SKILL, Rules, Verification, Depends; ownership per track with function-level rules (N2); every AC mapped to a test or a QA BB case and every BR to a WB row (AC and BR coverage); grep hits with owner rows: `tracking.schema.test.ts:730` (T4), `tracking-change.ts:12` (T9), `purchase-tracking.test.ts:210` (T11), the tab callers (T14), the SJ-only shipment callers (T16), the `use.tracking` mocks (T18, T20), `po-detail.test.tsx:320-336` (N6, assumption); `expected_delivery_date` writers after `ORDERED`: only amend (T12) |
+| review-DESIGN | – | codex:gpt-6-luna high | `373f930217` → `58d9598c3e` | `codex exec -s read-only` r1 (3 slices) + r2 delta | 0 | APPROVED r2; records `45db658768`, `0cc16dbd5e` |
+| review-PLAN | – | codex:gpt-6-luna high | `e883dbf7ae` → `65697069bc` | `codex exec -s read-only` r1 (2 slices) + r2 delta | 0 | r1 REVISE (S2-F1 backfill per status, fixed `65697069bc`); APPROVED r2; records `5747c576c6`, `6502fa6329` |
+| approval | T6 | claude:opus (orchestrator) | `9c105931be` → this commit | start bundle (user 2026-12-28); `bun scripts/base-branch.ts --fetch --require`; `bun run check:workflow` | 0 | Design and plan approved, mode 1, N6 accepted, N3 decided (second merger maps); Base commit `6649d73614` |
 
 ### be-eta
 

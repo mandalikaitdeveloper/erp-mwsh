@@ -1,6 +1,6 @@
 # Purchase — PO Tracking simplify (slice PU4)
 
-Status: Designed (DESIGN review pending). Ready 2026-12-27 (user). Design docs: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). Branch `feature/purchase-tracking-delivery`. No plan yet.
+Status: Planned. Ready 2026-12-27 (user). DESIGN review APPROVED r2, PLAN review APPROVED r2; design and plan approved in the start bundle 2026-12-28 (user, mode 1). Design docs: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). Branch `feature/purchase-tracking-delivery`. Plan: [2026-12-28-purchase-tracking-delivery](../../../plans/2026-12-28-purchase-tracking-delivery.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, read only `apps/api/src/modules/application/qc/incoming/` and `apps/api/src/lib/purchase-coverage/`; contract `packages/shared/src/purchase/tracking/`; frontend `apps/web/src/features/purchase/tracking/`
 Base path: `/api/app/purchase/tracking`
 Source: user request of 2026-12-27 ("Purchase — Scope Revisi dan Pengembangan", dated 2026-12-26), items 18–23. Cited as "request §n".
