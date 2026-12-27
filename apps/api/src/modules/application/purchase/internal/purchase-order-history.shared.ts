@@ -25,7 +25,22 @@ export type DraftSnapshotDiff = { before: DraftHistorySide; after: DraftHistoryS
 /** A decimal as a string with the column scale, so the row keeps the exact stored value (D07). */
 export const decimalString = (value: Prisma.Decimal | number | string, scale: number): string => new Prisma.Decimal(value).toFixed(scale);
 
-const sameValue = (left: unknown, right: unknown): boolean => JSON.stringify(left ?? null) === JSON.stringify(right ?? null);
+/** JSON text with object keys sorted, so two values with the same content and another key order give the same text (F2). */
+const stableText = (value: unknown): string => {
+    if (Array.isArray(value)) return `[${value.map(stableText).join(",")}]`;
+    if (typeof value === "object" && value !== null) {
+        return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${stableText((value as Values)[key])}`).join(",")}}`;
+    }
+    return JSON.stringify(value ?? null);
+};
+const sameValue = (left: unknown, right: unknown): boolean => stableText(left) === stableText(right);
+
+/** A line value by its own key only: a slug such as `constructor` never reads an inherited value (F1). */
+const ownLine = (lines: Record<string, Values>, slug: string): Values | undefined => (Object.hasOwn(lines, slug) ? lines[slug] : undefined);
+/** Sets an own property, also for a key such as `__proto__` that an assignment would treat as the prototype (F1). */
+const setOwn = <T>(target: Record<string, T>, key: string, value: T): void => {
+    Object.defineProperty(target, key, { value, enumerable: true, configurable: true, writable: true });
+};
 
 /** The closed-list keys of `before` and `after` whose values differ, split into the two sides. */
 function changedValues(before: Values, after: Values, keys: readonly string[]): { before: Values; after: Values } | null {
@@ -57,19 +72,19 @@ export function diffDraftSnapshots(before: DraftSnapshot, after: DraftSnapshot):
     const beforeLines: Record<string, Values | null> = {};
     const afterLines: Record<string, Values | null> = {};
     for (const slug of new Set([...Object.keys(before.lines), ...Object.keys(after.lines)])) {
-        const was = before.lines[slug];
-        const now = after.lines[slug];
+        const was = ownLine(before.lines, slug);
+        const now = ownLine(after.lines, slug);
         if (was === undefined && now !== undefined) {
-            beforeLines[slug] = null;
-            afterLines[slug] = onlyClosed(now, HISTORY_LINE_KEYS);
+            setOwn(beforeLines, slug, null);
+            setOwn(afterLines, slug, onlyClosed(now, HISTORY_LINE_KEYS));
         } else if (was !== undefined && now === undefined) {
-            beforeLines[slug] = onlyClosed(was, HISTORY_LINE_KEYS);
-            afterLines[slug] = null;
+            setOwn(beforeLines, slug, onlyClosed(was, HISTORY_LINE_KEYS));
+            setOwn(afterLines, slug, null);
         } else if (was !== undefined && now !== undefined) {
             const line = changedValues(was, now, HISTORY_LINE_KEYS);
             if (line) {
-                beforeLines[slug] = line.before;
-                afterLines[slug] = line.after;
+                setOwn(beforeLines, slug, line.before);
+                setOwn(afterLines, slug, line.after);
             }
         }
     }

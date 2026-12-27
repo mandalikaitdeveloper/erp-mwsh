@@ -52,6 +52,39 @@ describe("diffDraftSnapshots", () => {
     });
 });
 
+// PU1 T12 F1, F2 (security review of the be-basis track).
+describe("diffDraftSnapshots own keys and stable values", () => {
+    test.each(["constructor", "__proto__", "toString"])("F1: a line slug %s is an added line, never an existing one", (slug) => {
+        const after = snapshot();
+        Object.defineProperty(after.lines, slug, { value: line({ ordered_qty: "5.00" }), enumerable: true, configurable: true, writable: true });
+
+        const diff = diffDraftSnapshots(snapshot(), after);
+
+        expect(diff?.before.lines && Object.getOwnPropertyDescriptor(diff.before.lines, slug)?.value).toBeNull();
+        expect(diff?.after.lines && Object.getOwnPropertyDescriptor(diff.after.lines, slug)?.value).toEqual(line({ ordered_qty: "5.00" }));
+    });
+
+    test("F1: a snapshot without that slug does not read an inherited value as a line", () => {
+        expect(diffDraftSnapshots(snapshot(), snapshot())).toBeNull();
+        const removed = snapshot();
+        Object.defineProperty(removed.lines, "constructor", { value: line(), enumerable: true, configurable: true, writable: true });
+        const diff = diffDraftSnapshots(removed, snapshot());
+        expect(diff?.before.lines && Object.getOwnPropertyDescriptor(diff.before.lines, "constructor")?.value).toEqual(line());
+        expect(diff?.after.lines && Object.getOwnPropertyDescriptor(diff.after.lines, "constructor")?.value).toBeNull();
+    });
+
+    test("F2: the same array with swapped key order compares as equal; a real change is listed", () => {
+        const terms = [{ percent_of_total: "100.00", due_date: "2027-01-10" }];
+        const swapped = [{ due_date: "2027-01-10", percent_of_total: "100.00" }];
+        expect(diffDraftSnapshots(snapshot({ header: { payment_terms: terms } }), snapshot({ header: { payment_terms: swapped } }))).toBeNull();
+
+        const charges = [{ label: "Freight", charge_type: "FIXED", percent_value: null, amount: "10.00" }];
+        const swappedCharges = [{ amount: "10.00", percent_value: null, charge_type: "FIXED", label: "Freight" }];
+        expect(diffDraftSnapshots(snapshot({ header: { charges } }), snapshot({ header: { charges: swappedCharges } }))).toBeNull();
+        expect(diffDraftSnapshots(snapshot({ header: { charges } }), snapshot({ header: { charges: [{ ...swappedCharges[0], amount: "11.00" }] } }))).not.toBeNull();
+    });
+});
+
 describe("parseHistoryChanges", () => {
     test("a DRAFT_UPDATED row gives one change per changed field, with the line slug or null", () => {
         const changes = parseHistoryChanges(
