@@ -17,8 +17,9 @@ export const TRACKING_TAB_LABELS: Record<QueryPurchaseTrackingDTO["tab"], string
     history: "Riwayat",
 };
 
-/** Tabs of the PO Tracking list since S3: the per-item production list and the per-PO history. */
+/** Tabs of the PO Tracking list: the open POs (PU4, first), the per-item production list, and the per-PO history. */
 export const TRACKING_LIST_TAB_LABELS = {
+    open: "PO Terbuka",
     production: "Produksi",
     history: "Riwayat",
 } as const;

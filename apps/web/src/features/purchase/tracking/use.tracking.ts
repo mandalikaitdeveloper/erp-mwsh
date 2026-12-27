@@ -49,7 +49,7 @@ import {
 } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
-import { parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDeliveryDetailSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
+import { trackingListSearchForTab, trackingListSearchOfDetail, withRawSearch, type TrackingDeliveryDetailSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -183,7 +183,8 @@ export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingC
  */
 export function useTrackingListSearch(parsed: TrackingDetailSearch): TrackingListSearch {
     const searchStr = useRouterState({ select: (state) => state.location.searchStr });
-    return useMemo(() => withRawSearch(parseTrackingListSearch(parsed), searchStr), [parsed, searchStr]);
+    // A detail link may carry no tab: it stays absent, and the back link decides it by the PO status.
+    return useMemo(() => withRawSearch(trackingListSearchOfDetail(parsed), searchStr), [parsed, searchStr]);
 }
 
 /** The PO Delivery list search of the visit (the back link) and the item of the `PO Delivery` button, with the raw search text as above. */
@@ -225,7 +226,8 @@ export function useTrackingTableState() {
         // The category is a view, not a filter: Reset keeps it.
         go((previous) => ({ ...(previous.tab === undefined ? {} : { tab: previous.tab }), ...(previous.category === undefined ? {} : { category: previous.category }) }));
     }, [input, go]);
-    // An absent tab is the tab `Produksi`.
+    // The list route always sets the tab (`parseTrackingListSearch`), so this default never applies on the route.
+    // T18 (fe-list) changes it to "open" with its own test `use.tracking-table-state.test.tsx` (T10 may not write that file).
     const tab: TrackingListTab = query.tab ?? "production";
     return { query, tab, patch, setTab, reset, search: input.value, setSearch: input.setValue };
 }

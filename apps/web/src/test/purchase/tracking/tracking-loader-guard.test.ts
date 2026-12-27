@@ -46,9 +46,27 @@ async function runLoader(search: unknown) {
 // L502, FD05: a list that follows the URL search starts its first page and never waits for it, so a search, a filter
 // or a tab change keeps the page and only the table area shows its own skeleton and error.
 describe("PO Tracking loader never awaits its list (L502, FD05)", () => {
-    it("starts the production feed on the tab Produksi and returns at once, while the request never resolves", async () => {
+    it("starts the open feed without a tab and returns at once, while the request never resolves (AC30)", async () => {
         const { outcome } = await runLoader({});
-        expect(productionItemsMock).toHaveBeenCalledTimes(1);
+        expect(listMock).toHaveBeenCalledTimes(1);
+        expect(listMock.mock.calls[0]).toEqual([{ tab: "active", page: 1, take: 50 }, expect.any(Function)]);
+        expect(productionItemsMock).not.toHaveBeenCalled();
+        expect(outcome).toBe("resolved");
+    });
+
+    it("starts the open feed with the card filter of the URL, and for the old tab active", async () => {
+        listMock.mockClear();
+        await runLoader({ tab: "open", category: "LOCAL", indicator: "OVERDUE", search: "BL" });
+        expect(listMock.mock.calls[0]).toEqual([{ tab: "active", category: "LOCAL", indicator: "OVERDUE", search: "BL", page: 1, take: 50 }, expect.any(Function)]);
+        listMock.mockClear();
+        await runLoader({ tab: "active" });
+        expect(listMock.mock.calls[0]).toEqual([{ tab: "active", page: 1, take: 50 }, expect.any(Function)]);
+    });
+
+    it("starts the production feed on the tab Produksi", async () => {
+        listMock.mockClear();
+        productionItemsMock.mockClear();
+        const { outcome } = await runLoader({ tab: "production" });
         expect(productionItemsMock.mock.calls[0]).toEqual([{ page: 1, take: 50 }, expect.any(Function)]);
         expect(listMock).not.toHaveBeenCalled();
         expect(outcome).toBe("resolved");
@@ -56,6 +74,7 @@ describe("PO Tracking loader never awaits its list (L502, FD05)", () => {
 
     it("starts the history feed on the tab Riwayat with its filters", async () => {
         productionItemsMock.mockClear();
+        listMock.mockClear();
         const { outcome } = await runLoader({ tab: "history", status: "CANCELLED", category: "LOCAL" });
         expect(listMock.mock.calls[0]).toEqual([{ tab: "history", category: "LOCAL", status: "CANCELLED", page: 1, take: 50 }, expect.any(Function)]);
         expect(productionItemsMock).not.toHaveBeenCalled();
