@@ -53,10 +53,10 @@ category, and search of the visit (termin-tracking S3 rule).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/tracking` | Tabs `PO Terbuka` (new, first), `Produksi` (unchanged), `Riwayat` (new membership) | `purchase:tracking:read` + any PO category read | none on the list | planned (plan pending) |
-| `/purchase/tracking/$poSlug` | Tracking detail: new header status and indicators, sections `ETA` and `Pengiriman dan QC` | `purchase:tracking:read` + the PO category read | `Ubah ETA` (`purchase:tracking:write`) | planned (plan pending) |
-| `/purchase/delivery/$poSlug` | PO Delivery detail: BL number and Packing List files on each shipment card | same | `Kirim`, `Ubah` (existing keys) | planned (plan pending) |
-| `/purchase/delivery` | PO Delivery list: column and search label `No. Referensi / BL` | same | none | planned (plan pending) |
+| `/purchase/tracking` | Tabs `PO Terbuka` (new, first), `Produksi` (unchanged), `Riwayat` (new membership) | `purchase:tracking:read` + any PO category read | none on the list | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
+| `/purchase/tracking/$poSlug` | Tracking detail: new header status and indicators, sections `ETA` and `Pengiriman dan QC` | `purchase:tracking:read` + the PO category read | `Ubah ETA` (`purchase:tracking:write`) | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
+| `/purchase/delivery/$poSlug` | PO Delivery detail: BL number and Packing List files on each shipment card | same | `Kirim`, `Ubah` (existing keys) | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
+| `/purchase/delivery` | PO Delivery list: column and search label `No. Referensi / BL` | same | none | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
 
 ## PO Tracking → tab `PO Terbuka`
 
