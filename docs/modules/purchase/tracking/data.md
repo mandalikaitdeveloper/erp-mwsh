@@ -68,13 +68,13 @@ One migration, `migrate deploy` only (never a reset). Steps: create the table, i
 - Item status (PB-BR5): `Selesai` when `finished_qty` = net quantity; an open batch drives late or nearest; all batches finished with `unallocated_qty` above 0 leaves the item without an ATA, so BR21 (date based, on the latest ETA) decides the status; the card shows the unallocated quantity. The item ETA is the latest batch ETA; the item ATA is the latest batch ATA, set only when `finished_qty` = net quantity.
 - `unallocated_qty` = net ordered quantity minus the sum of batch quantities.
 
-## Change 2026-12-27 (PU4 tracking-simplify; planned (docs/plans/2026-12-28-purchase-tracking-delivery.md))
+## Change 2026-12-27 (PU4 tracking-simplify; implemented)
 
 Design: [tracking-simplify data.md](../tracking-simplify/data.md). Changed items of this file:
 
 | Item | Change | Status |
 |---|---|---|
-| New record `PurchaseTrackingPoEta` (`purchase_tracking_po_etas`) | One row per PO: first ETA (frozen) and latest PO ETA, with a version. Backfilled from `AMENDED` rows. | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| `PurchaseTrackingChange` | Target CHECK adds `PO_ETA`. | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| `PurchaseTrackingShipment.reference` | Trigram index for the PO list search. | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| Read calculations | Tracking status, indicators, latest ETA (earliest of the open shipment ETAs and the latest PO ETA while Belum dikirim > 0), and QC quantities, all derived on read. The follow-up flag `OVERDUE_ARRIVAL` keeps its meaning; the new `OVERDUE` indicator uses the latest ETA. | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
+| New record `PurchaseTrackingPoEta` (`purchase_tracking_po_etas`) | One row per PO: first ETA (frozen) and latest PO ETA, with a version. Backfilled from `AMENDED` rows. | implemented |
+| `PurchaseTrackingChange` | Target CHECK adds `PO_ETA`. | implemented |
+| `PurchaseTrackingShipment.reference` | Trigram index for the PO list search. | implemented |
+| Read calculations | Tracking status, indicators, latest ETA (earliest of the open shipment ETAs and the latest PO ETA while Belum dikirim > 0), and QC quantities, all derived on read. The follow-up flag `OVERDUE_ARRIVAL` keeps its meaning; the new `OVERDUE` indicator uses the latest ETA. | implemented |

@@ -1,6 +1,6 @@
 # Purchase — PO Tracking simplify (PU4) — UI
 
-Status: designed (DESIGN review pending). Rules: [README](README.md) BR1–BR24, AC1–AC35.
+Status: implemented. Rules: [README](README.md) BR1–BR24, AC1–AC35.
 Changed screens only. The frame of each screen stays as in [tracking ui](../tracking/ui.md),
 [termin-tracking ui](../termin-tracking/ui.md) (Slice S3), and [shipment-arrival ui](../shipment-arrival/ui.md).
 UI text is Indonesian (DS-W). Docs text is English.
@@ -53,10 +53,10 @@ category, and search of the visit (termin-tracking S3 rule).
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/tracking` | Tabs `PO Terbuka` (new, first), `Produksi` (unchanged), `Riwayat` (new membership) | `purchase:tracking:read` + any PO category read | none on the list | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| `/purchase/tracking/$poSlug` | Tracking detail: new header status and indicators, sections `ETA` and `Pengiriman dan QC` | `purchase:tracking:read` + the PO category read | `Ubah ETA` (`purchase:tracking:write`) | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| `/purchase/delivery/$poSlug` | PO Delivery detail: BL number and Packing List files on each shipment card | same | `Kirim`, `Ubah` (existing keys) | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| `/purchase/delivery` | PO Delivery list: column and search label `No. Referensi / BL` | same | none | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
+| `/purchase/tracking` | Tabs `PO Terbuka` (new, first), `Produksi` (unchanged), `Riwayat` (new membership) | `purchase:tracking:read` + any PO category read | none on the list | implemented |
+| `/purchase/tracking/$poSlug` | Tracking detail: new header status and indicators, sections `ETA` and `Pengiriman dan QC` | `purchase:tracking:read` + the PO category read | `Ubah ETA` (`purchase:tracking:write`) | implemented |
+| `/purchase/delivery/$poSlug` | PO Delivery detail: BL number and Packing List files on each shipment card | same | `Kirim`, `Ubah` (existing keys) | implemented |
+| `/purchase/delivery` | PO Delivery list: column and search label `No. Referensi / BL` | same | none | implemented |
 
 ## PO Tracking → tab `PO Terbuka`
 

@@ -316,15 +316,15 @@ white box BR1–BR23 (`docs/qa/README.md`: team mode).
 Ready: 2026-12-11, user (Mikael Aditya N, SA). BR21–BR23 were added after the Ready answer, from the
 user request of the same session (Q12, Q13). Next: SA writes the `ui.md` requirements (`feature-design` step 6 part A).
 
-## Change 2026-12-27 (PU4 tracking-simplify; planned (docs/plans/2026-12-28-purchase-tracking-delivery.md))
+## Change 2026-12-27 (PU4 tracking-simplify; implemented)
 
 [tracking-simplify](../tracking-simplify/README.md) (slice PU4) changes these rules. Its docs are the design.
 
 | Item | Change | PU4 rule | Status |
 |---|---|---|---|
-| BR1 | The shipment form holds 1–5 Packing List files. The Surat Jalan type, `Nomor SJ`, and `Tanggal SJ` leave the form. The API keeps accepting the SJ fields for old clients (PU4 design choice D4). | BR10 | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| Save rule (termin-tracking BR36) | Every save before `Terima Fisik` needs at least one active Packing List, for every PO category; else 422 at `documents`. | BR10, BR11 | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| BR7 | Before `Terima Fisik`, a delete that leaves the shipment without an active Packing List is refused (service and the DB function `qc_arrival_delivery_note_document_check`, body replaced; its three constraint triggers stay). | BR11 | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| BR12 | The note of a ship date or transit days change is also the reason of the shipment ETA revision; the PU4 ETA history shows it. | BR8 | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
+| BR1 | The shipment form holds 1–5 Packing List files. The Surat Jalan type, `Nomor SJ`, and `Tanggal SJ` leave the form. The API keeps accepting the SJ fields for old clients (PU4 design choice D4). | BR10 | implemented |
+| Save rule (termin-tracking BR36) | Every save before `Terima Fisik` needs at least one active Packing List, for every PO category; else 422 at `documents`. | BR10, BR11 | implemented |
+| BR7 | Before `Terima Fisik`, a delete that leaves the shipment without an active Packing List is refused (service and the DB function `qc_arrival_delivery_note_document_check`, body replaced; its three constraint triggers stay). | BR11 | implemented |
+| BR12 | The note of a ship date or transit days change is also the reason of the shipment ETA revision; the PU4 ETA history shows it. | BR8 | implemented |
 | BR14 | Unchanged: `Terima Fisik` prefills a stored SJ number and date and still requires the SJ data (final-decision BR24, BR66). | BR10 | unchanged |
-| Reference | Labeled `No. Referensi / BL` on the form, the shipment card, and PO Delivery. | BR13 | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
+| Reference | Labeled `No. Referensi / BL` on the form, the shipment card, and PO Delivery. | BR13 | implemented |

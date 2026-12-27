@@ -1,6 +1,6 @@
 # Purchase — PO Tracking simplify (PU4) — Data
 
-Status: designed (DESIGN review pending). Rules: [README](README.md). Existing records:
+Status: implemented. Rules: [README](README.md). Existing records:
 [tracking data](../tracking/data.md), [shipment-arrival data](../shipment-arrival/data.md).
 
 ## Relations

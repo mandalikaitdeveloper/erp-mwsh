@@ -414,15 +414,15 @@ Permission matrix: as the item card change; `Tambah Batch`, the batch buttons, a
 - PO Delivery item card: `Siap kirim <n>, sisanya menunggu produksi selesai` under `Sisa Kirim` when the shippable quantity is below the remaining quantity; `Belum ada yang siap kirim: menunggu produksi selesai` when it is 0. A shipment without a reference reads `Tanpa referensi`.
 - History titles: `Batch ditandai selesai` and `Selesai batch dibatalkan` for a batch save that sets or clears the actual finish; `check_required` reads `Perlu cek produksi: Ya → Tidak`.
 
-## Change 2026-12-27 (PU4 tracking-simplify; planned (docs/plans/2026-12-28-purchase-tracking-delivery.md))
+## Change 2026-12-27 (PU4 tracking-simplify; implemented)
 
 Design: [tracking-simplify ui.md](../tracking-simplify/ui.md). Changed items of this file:
 
 | Item | Change | Status |
 |---|---|---|
-| `/purchase/tracking` tabs | New first tab `PO Terbuka` (per PO, seven cards as filters, infinite), then `Produksi`, then `Riwayat`. A URL without `tab` opens `PO Terbuka`; an old `tab=active` link opens it too. | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| Tab `Riwayat` | `Selesai` and `Dibatalkan` only; column `Status Tracking`; status filter `Selesai` / `Dibatalkan`. | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| PO tracking detail | Header status and indicators; new sections `ETA` (with `Ubah ETA` side panel and `Riwayat ETA`) and `Pengiriman dan QC`. | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| `Riwayat Perubahan` | Shows PO ETA revisions (target `PO_ETA`) with the old and new ETA and the reason. | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
-| Shipment sheet and cards (PO Delivery detail) | Packing List only (no `Jenis`, no `Nomor SJ`, no `Tanggal SJ`); `No. Referensi / BL`; Packing List `Lihat` and `Unduh`; `PL Belum Ada` on a legacy shipment. | planned (docs/plans/2026-12-28-purchase-tracking-delivery.md) |
+| `/purchase/tracking` tabs | New first tab `PO Terbuka` (per PO, seven cards as filters, infinite), then `Produksi`, then `Riwayat`. A URL without `tab` opens `PO Terbuka`; an old `tab=active` link opens it too. | implemented |
+| Tab `Riwayat` | `Selesai` and `Dibatalkan` only; column `Status Tracking`; status filter `Selesai` / `Dibatalkan`. | implemented |
+| PO tracking detail | Header status and indicators; new sections `ETA` (with `Ubah ETA` side panel and `Riwayat ETA`) and `Pengiriman dan QC`. | implemented |
+| `Riwayat Perubahan` | Shows PO ETA revisions (target `PO_ETA`) with the old and new ETA and the reason. | implemented |
+| Shipment sheet and cards (PO Delivery detail) | Packing List only (no `Jenis`, no `Nomor SJ`, no `Tanggal SJ`); `No. Referensi / BL`; Packing List `Lihat` and `Unduh`; `PL Belum Ada` on a legacy shipment. | implemented |
 

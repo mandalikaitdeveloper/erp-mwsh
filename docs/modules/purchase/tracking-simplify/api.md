@@ -1,6 +1,6 @@
 # Purchase — PO Tracking simplify (PU4) — API
 
-Status: designed (DESIGN review pending). Rules: [README](README.md). Screens: [ui.md](ui.md).
+Status: implemented. Rules: [README](README.md). Screens: [ui.md](ui.md).
 Base path `/api/app/purchase/tracking` (existing router). Shared contract
 `packages/shared/src/purchase/tracking/tracking.schema.ts`. No new permission key.
 

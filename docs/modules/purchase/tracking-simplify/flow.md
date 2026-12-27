@@ -1,6 +1,6 @@
 # Purchase — PO Tracking simplify (PU4) — Flow
 
-Status: designed (DESIGN review pending). Rules: [README](README.md). Endpoints: [api.md](api.md).
+Status: implemented. Rules: [README](README.md). Endpoints: [api.md](api.md).
 
 ## Tracking status (derived, BR2)
 

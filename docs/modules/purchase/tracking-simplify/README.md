@@ -1,11 +1,11 @@
 # Purchase — PO Tracking simplify (slice PU4)
 
-Status: Planned. Ready 2026-12-27 (user). DESIGN review APPROVED r2, PLAN review APPROVED r2; design and plan approved in the start bundle 2026-12-28 (user, mode 1). Design docs: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). Branch `feature/purchase-tracking-delivery`. Plan: [2026-12-28-purchase-tracking-delivery](../../../plans/2026-12-28-purchase-tracking-delivery.md).
+Status: implemented. Ready 2026-12-27 (user). DESIGN review APPROVED r2, PLAN review APPROVED r2; design and plan approved in the start bundle 2026-12-28 (user, mode 1). Design docs: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md). Branch `feature/purchase-tracking-delivery`. Plan: [2026-12-28-purchase-tracking-delivery](../../../plans/2026-12-28-purchase-tracking-delivery.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, read only `apps/api/src/modules/application/qc/incoming/` and `apps/api/src/lib/purchase-coverage/`; contract `packages/shared/src/purchase/tracking/`; frontend `apps/web/src/features/purchase/tracking/`
 Base path: `/api/app/purchase/tracking`
 Source: user request of 2026-12-27 ("Purchase — Scope Revisi dan Pengembangan", dated 2026-12-26), items 18–23. Cited as "request §n".
 Slice split: approved by the user on 2026-12-27 (PU1–PU6). This slice owns request items 18 Simplify PO Tracking, 19 ETA Revision and History, 20 Packing List replaces SJ, 21 BL Reference Number, 22 Partial Delivery, and 23 QC Incoming Integration (the Purchase monitoring side only).
-Changes (after Ready): [tracking](../tracking/README.md) BR18, BR19 (a `RECEIVED` PO that is not `Selesai` stays active; history holds `Selesai` and `Dibatalkan`); [termin-tracking](../termin-tracking/README.md) BR28 (a third list tab, same infinite mode); [shipment-arrival](../shipment-arrival/README.md) BR1 (Packing List only on the shipment form), BR7 (a Packing List must stay before `Terima Fisik`), BR12 (an ETA change is also an ETA revision); [termin-tracking](../termin-tracking/README.md) BR36 (the required document is a Packing List). Design deltas: [tracking ui](../tracking/ui.md), [tracking api](../tracking/api.md), [tracking data](../tracking/data.md), [shipment-arrival ui](../shipment-arrival/ui.md), [shipment-arrival README](../shipment-arrival/README.md) (each marked `planned (docs/plans/2026-12-28-purchase-tracking-delivery.md)`). Kept: termin-tracking BR23, BR26 (user Q3, Q4). Read only: [arrival-document](../../qc/arrival-document/README.md) BR16, [final-decision](../../qc/final-decision/README.md) BR24, BR66, [lot-release](../../qc/lot-release/README.md) BR1, BR6.
+Changes (after Ready): [tracking](../tracking/README.md) BR18, BR19 (a `RECEIVED` PO that is not `Selesai` stays active; history holds `Selesai` and `Dibatalkan`); [termin-tracking](../termin-tracking/README.md) BR28 (a third list tab, same infinite mode); [shipment-arrival](../shipment-arrival/README.md) BR1 (Packing List only on the shipment form), BR7 (a Packing List must stay before `Terima Fisik`), BR12 (an ETA change is also an ETA revision); [termin-tracking](../termin-tracking/README.md) BR36 (the required document is a Packing List). Design deltas: [tracking ui](../tracking/ui.md), [tracking api](../tracking/api.md), [tracking data](../tracking/data.md), [shipment-arrival ui](../shipment-arrival/ui.md), [shipment-arrival README](../shipment-arrival/README.md) (each marked `implemented`). Kept: termin-tracking BR23, BR26 (user Q3, Q4). Read only: [arrival-document](../../qc/arrival-document/README.md) BR16, [final-decision](../../qc/final-decision/README.md) BR24, BR66, [lot-release](../../qc/lot-release/README.md) BR1, BR6.
 
 ## Purpose
 
@@ -323,13 +323,13 @@ QA scope: report needed — black box AC1–AC35, white box BR1–BR24 and the a
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Hide a supplier delay | Revise the ETA forward and back to clear the delay | The first ETA never changes; every revision stays in the history; the delay against the first ETA stays visible | BR7, BR8, S02 | route test | planned |
-| AB2 | Double submit | The same ETA revision or delivery save sent twice or in parallel | One effect; the replay returns the first result (tracking change idempotency key) | S11, D14 | route test | planned |
-| AB3 | Tampered status or counts | The client sends a tracking status, a card count, or a QC quantity | The contract has no such input field; the server derives every value | BR2, BR4, S10 | contract test | planned |
-| AB4 | Cross-scope read | A Local-only reader requests an Import PO, a card count, or a search hit | 404 for the record; the rows and counts exclude it | BR1, BR4, S09 | route test | planned |
-| AB5 | Edit after receipt | Change the ETA or documents of a shipment after `Terima Fisik` | 409; nothing changes | BR9, S13 | route test | planned |
-| AB6 | Spoofed upload | A Packing List file with a wrong type or size | Refused by the arrival file checks before storage | BR10, S06, S22 | route test | planned |
-| AB7 | Rewrite an issued PO through tracking | Send a PO ETA revision to change the printed "Expected Shipping Date" without an amend | `expected_delivery_date` and the print stay unchanged; only the tracking journal gets the revision | BR20, S13 | route test | planned |
+| AB1 | Hide a supplier delay | Revise the ETA forward and back to clear the delay | The first ETA never changes; every revision stays in the history; the delay against the first ETA stays visible | BR7, BR8, S02 | route test | implemented |
+| AB2 | Double submit | The same ETA revision or delivery save sent twice or in parallel | One effect; the replay returns the first result (tracking change idempotency key) | S11, D14 | route test | implemented |
+| AB3 | Tampered status or counts | The client sends a tracking status, a card count, or a QC quantity | The contract has no such input field; the server derives every value | BR2, BR4, S10 | contract test | implemented |
+| AB4 | Cross-scope read | A Local-only reader requests an Import PO, a card count, or a search hit | 404 for the record; the rows and counts exclude it | BR1, BR4, S09 | route test | implemented |
+| AB5 | Edit after receipt | Change the ETA or documents of a shipment after `Terima Fisik` | 409; nothing changes | BR9, S13 | route test | implemented |
+| AB6 | Spoofed upload | A Packing List file with a wrong type or size | Refused by the arrival file checks before storage | BR10, S06, S22 | route test | implemented |
+| AB7 | Rewrite an issued PO through tracking | Send a PO ETA revision to change the printed "Expected Shipping Date" without an amend | `expected_delivery_date` and the print stay unchanged; only the tracking journal gets the revision | BR20, S13 | route test | implemented |
 
 ## SOP decisions
 
@@ -622,7 +622,7 @@ Part B — technical files and the whole folder (ARC):
 - [x] The lock of each check before a side effect is stated: ETA revision under the PO row lock; the Packing List recount under the PO row lock after the unlocked pre-check, with the existing S3 cleanup on rollback (flow.md, L233).
 - [x] Restated rules quoted by path:line: the target CHECK (`20261214130000_tracking_production_batches/migration.sql:76`), the operation CHECK (`:78`), the document function `qc_arrival_delivery_note_document_check` and its attachment trigger (`20261221100200_qc_delivery_note_names/migration.sql:48`, `:50`, `:146-152`), the delete count (`attachment.service.ts:339-342`). Polarity checked: the new branch refuses only when no other active Packing List remains.
 - [x] No "previous run" is read from a result table (L368 N/A).
-- [x] The design part of the `module-documentation` checklist passes. "Every `BRn` has at least one `ACn`" holds after RO1 (AC33–AC35). The rest holds: README, ui, api, data (with Normalization), flow exist; every touched AC names its screen or `-`; the QA scope is recorded; neighbor deltas are marked `planned (docs/plans/2026-12-28-purchase-tracking-delivery.md)`.
+- [x] The design part of the `module-documentation` checklist passes. "Every `BRn` has at least one `ACn`" holds after RO1 (AC33–AC35). The rest holds: README, ui, api, data (with Normalization), flow exist; every touched AC names its screen or `-`; the QA scope is recorded; neighbor deltas are marked `implemented`.
 
 ## Open questions
 

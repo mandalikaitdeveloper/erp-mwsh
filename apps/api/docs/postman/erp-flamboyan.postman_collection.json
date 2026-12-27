@@ -22881,6 +22881,99 @@
               "response": []
             },
             {
+              "name": "Revise PO ETA",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/eta",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "eta"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ]
+                },
+                "description": "PU4 tracking-simplify BR8, BR19, BR22. Requires purchase:tracking:write, purchase:tracking:read, and the PO category read grant. Strict body: idempotency_key (UUID), expected_version (integer >= 0, 0 when no ETA row exists), eta_date (business date, not before the PO date), reason (1-500 characters after trim, required when the PO already has a PO ETA). The first ETA is frozen. It never writes expected_delivery_date (BR20). The change journal keeps the revision (target PO_ETA). 200 with { eta, replayed? }; the same key and body replay the first response; 400; 401; 403; 404 (PO outside scope, draft, or pending approval); 409 STALE_VERSION, IDEMPOTENCY_CONFLICT, ETA_NOT_REVISABLE (cancelled PO, or Belum dikirim is 0); 413; 422 VALIDATION_ERROR (missing reason, same date as the latest PO ETA, date before the PO date).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_version\": 0,\n  \"eta_date\": \"2026-12-31\",\n  \"reason\": \"Supplier memundurkan jadwal kirim\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "List PO ETA history",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/eta-history?page=1&take=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "eta-history"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ]
+                },
+                "description": "PU4 tracking-simplify BR7, BR8, BR21. Requires purchase:tracking:read and the PO category read grant. Paged, oldest first (page >= 1, take 1-100, default 50). Entries have kind INITIAL, PO_REVISION, SHIPMENT_SET, or SHIPMENT_REVISION, with eta_date, previous_eta_date, source (PO, TRACKING, PO_AMEND, SHIPMENT), reason, and actor_email. 200; 400; 401; 403; 404."
+              },
+              "response": []
+            },
+            {
               "name": "Destination warehouses for the shipment documents",
               "request": {
                 "method": "GET",
