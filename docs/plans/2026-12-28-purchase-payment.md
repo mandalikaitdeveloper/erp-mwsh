@@ -268,7 +268,7 @@ models of N1), `worker.ts` and `config/queue.ts` (be-reminder: one queue). A tex
 
 ## Execution Context
 
-- Execution mode: `PENDING` (start bundle: 1 = Full execution, 2 = Step-by-step)
+- Execution mode: `1` (Full execution; user, start bundle 2026-12-28). Start bundle also accepted: H06 upload break (required `idempotency_key`, web in the same release) and the basis tasks T7, T8 before the fork
 - Tier: `Full`
 - Transport: `orca` (Orca 1.4.322, Orca chat session)
 - Orchestrator: `claude:opus` (the user's session)
@@ -288,7 +288,7 @@ models of N1), `worker.ts` and `config/queue.ts` (be-reminder: one queue). A tex
 - QA report: `docs/qa/<QA date>-purchase-payment.md`
 - Contract SHA: `PENDING`
 - Fork SHA (track worktrees start here): `PENDING`
-- Base commit: `PENDING`
+- Base commit: `6649d73614` (`origin/staging`, merge base of the branch; start bundle 2026-12-28)
 - Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
 - Roster source: user 2026-12-27 (wave 1 roster); user 2026-12-27 reviewer effort change medium → high
 
@@ -309,3 +309,6 @@ table under this heading (L479).
 |---|---|---|---|---|---|---|
 | self-review SA | – | claude:opus (SA holder Mikael) | `1c60ac8470` → `f03d9dd81d` | README → Self-review Part A | – | Every user answer appears in the docs (Q1–Q11 map to BR and AC rows; A1–A4 accepted at Ready; D1–D5 change no BR or AC). No business rule or term invented; design-level choices are D1–D5; new UI terms come from request §17, §20.1, and BR24. Each AC can be tested or checked as a QA black-box case. Every screen has its Screen flow entry and Elements table, and no Permission matrix cell is empty. ui.md has the Screen design decisions table before the first Elements table (L326). BR5 and BR6 reach the cards through AC5 and AC6, BR24 reaches tab `Termin` through AC36 |
 | self-review ARC | – | claude:opus (ARC holder Mikael) | `153aefd7b9` → plan commit | `feature-plan` checklist; `references/plan-checks.md` greps | – | Contract lock first, no `apps/api/src/` path in it, Verification includes the app type checks. Every task has Owner, Layer, Files, REQUIRED SKILL, Rules, Verification, Depends. Ownership rows are disjoint; shared files have function-level rows and the N10 merge order. Greps: upload callers (L568, L121) → T7, T8; NotificationType narrowings (L115) → none break; constraint-name lists (L148) → unchanged name; `_count` on `PurchaseOrder` (L501) → none; mocks of `use.po` (L509) → no new export; exact menu list → T27. Every AC, AB, and BR maps to a task (N11). Every endpoint has a consumer: the five reads → T28; the upload → T34, T35, T36; the job → `notifyAccountsBatch` → T24 |
+| review-DESIGN | – | codex:gpt-6-luna high | `57675223ed` → `f03d9dd81d` | `codex exec -s read-only` r1 (4 slices) + r2 delta | 0 | APPROVED r2; records `f57c020c82`, `153aefd7b9` |
+| review-PLAN | – | codex:gpt-6-luna high | `36be24134a` → `17f30e541b` | `codex exec -s read-only` r1 (4 slices) + r2 delta | 0 | r1 REVISE (S1-F1 stale PU4 note, S2-F1 T15 401/403, S3-F1 T24 mark-read; migrations moved to 20261231050000+), fixed `17f30e541b`; APPROVED r2; records `9604c7690d`, `d45984e89b` |
+| approval | – | claude:opus (orchestrator) | `575b732aee` → this commit | start bundle (user 2026-12-28); `bun scripts/base-branch.ts --fetch --require`; `bun run check:workflow` | 0 | Design and plan approved, mode 1, H06 accepted, basis before fork accepted; Base commit `6649d73614` |

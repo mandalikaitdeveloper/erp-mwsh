@@ -1,6 +1,6 @@
 # Purchase — Purchase Payment (slice PU5)
 
-Status: Designed (DESIGN review pending). Ready 2026-12-27 (user); design written 2026-12-27. Not planned.
+Status: Planned. Ready 2026-12-27 (user); DESIGN review APPROVED r2, PLAN review APPROVED r2; design and plan approved in the start bundle 2026-12-28 (user, mode 1). Plan: [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/payment/` (new: reads, and `reminder/` for the daily
 job), the existing `purchase/po/term-document/` (invoice fields, replay), `apps/api/src/lib/notification.ts`
 (`notifyAccountsBatch`), `apps/api/src/modules/application/me/notification/` (reminder rows), `apps/api/src/worker.ts`;
