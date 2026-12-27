@@ -21,7 +21,7 @@ Modules: `-`
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | ARC | ci | `.github/workflows/sop-gate.yml`, `docs/testing/ci.md` | none (workflow edit) | `bun run check:workflow`; `bun run test:scripts`; `git grep -n 'shard\|matrix' -- .github/workflows docs/testing/ci.md` shows no live matrix | – |
+| T1 | be | ARC | ci | `.github/workflows/sop-gate.yml`, `docs/testing/ci.md` | none (workflow edit) | `bun run check:workflow`; `bun run test:scripts`; `git grep -n -e shard -e matrix -- .github/workflows docs/testing/ci.md` shows no live matrix | – |
 | T2 | be | ARC | review | – | none (CODE review by another model family) | the approving round record in `docs/reviews/2026-12-28-ci-single-jobs-code-r<N>.md` (verdict APPROVED) | T1 |
 
 ## Execution Context
