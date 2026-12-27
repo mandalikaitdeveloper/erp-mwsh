@@ -45,7 +45,10 @@ import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCovera
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { distinctFlags, loadShortItemIds, quantityFlagOf, shipmentLotSelect, type QuantityFlag } from "./tracking-quantity-flag.shared.js";
 import { parseStoredShipment } from "./tracking-stored-result.shared.js";
-import { emptyCards, loadInTransitByItem, readTrackingMonitor, toMonitorRow, type MonitorFilter } from "./tracking-monitor.shared.js";
+import {
+    buildEtaBlock, emptyCards, loadInTransitByItem, loadQcByItem, readTrackingMonitor, toMonitorRow, withDetailQuantities, type MonitorFilter,
+} from "./tracking-monitor.shared.js";
+import { isPoEtaRevisable } from "@erp/shared/purchase/tracking/tracking-eta";
 import { purchaseTrackingArrival } from "@erp/shared/purchase/tracking/tracking-arrival";
 import { purchaseTrackingTimeline } from "@erp/shared/purchase/tracking/tracking-timeline";
 import {
@@ -85,6 +88,7 @@ import {
 import {
     shipmentRoomBySlug,
     buildDetail,
+    canWriteTracking,
     buildRow,
     dayOrNull,
     emptyFacts,
@@ -598,7 +602,35 @@ export const detail = async (poSlug: string, actor: Actor, now: Date = new Date(
     return readSnapshot(async (db) => {
         const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const facts = await loadFacts(db, [po.id]);
-        return buildDetail(toPoRow(po), facts.get(po.id) ?? emptyFacts(), actor, now);
+        const poRow = toPoRow(po);
+        const base = buildDetail(poRow, facts.get(po.id) ?? emptyFacts(), actor, now);
+        // PU4 T15: the same monitor statement as the list gives the status, the indicators, and the latest ETA of this PO (BR2, BR6, BR23).
+        const monitor = (await readTrackingMonitor(db, {
+            categories: readableCategories(actor), tab: "any", po_id: po.id, today: dayTextOf(jakartaDay(now))!,
+        }, { skip: 0, take: 1 })).rows[0];
+        if (!monitor) throw poNotFound();
+        const itemIds = po.items.map((item) => item.id);
+        const inTransit = await loadInTransitByItem(db, [po.id]);
+        const qc = await loadQcByItem(db, itemIds);
+        const extra = await db.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { source: true } });
+        const etaRow = await db.purchaseTrackingPoEta.findUnique({ where: { po_id: po.id }, select: { initial_eta_date: true, eta_date: true, version: true } });
+        const pendingFollowups = await db.purchaseRejectFollowup.count({ where: { po_id: po.id, status: "PENDING" } });
+        const unshipped = base.items.reduce((sum, item) => sum + (item.remaining_to_ship_qty ?? 0), 0);
+        const row = toMonitorRow(base, monitor, { source: extra.source, items: po.items }, inTransit);
+        const quantities = withDetailQuantities({ items: base.items, totals: row.totals }, itemIds, qc, inTransit);
+        return {
+            ...base,
+            ...row,
+            ...quantities,
+            eta: buildEtaBlock({
+                row: etaRow,
+                expected_delivery_date: po.expected_delivery_date,
+                latest_eta_date: monitor.latest_eta_date,
+                // BR22: a revisable status, Belum dikirim above 0, and the write key.
+                canRevise: isPoEtaRevisable(poRow.status, unshipped) && canWriteTracking(actor),
+            }),
+            pending_reject_followup_count: pendingFollowups,
+        };
     });
 };
 

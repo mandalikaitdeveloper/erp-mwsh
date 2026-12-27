@@ -1,4 +1,4 @@
-# Security Review — PU4 PO Tracking per-PO list (track be-monitor, T14)
+# Security Review — PU4 PO Tracking per-PO list and detail (track be-monitor, T14 and T15)
 
 Scope: apps/api/src/modules/application/purchase/tracking/tracking-monitor.shared.ts, apps/api/src/modules/application/purchase/tracking/tracking.service.ts
 Skill: backend-security-review
@@ -9,8 +9,26 @@ Status: PASS
 
 ## Backend Security Review — list read (apps/api)
 
-The task changes one read: `GET /api/app/purchase/tracking` (`list`). It adds no route, no permission key, no migration, no
-`@erp/shared` field, no queue, and no write. T15 (the detail read) is not part of this review.
+The tasks change two reads: `GET /api/app/purchase/tracking` (`list`, T14) and `GET /api/app/purchase/tracking/:poSlug`
+(`detail`, T15). They add no route, no permission key, no migration, no `@erp/shared` field, no queue, and no write.
+
+### Detail read (T15)
+
+- Access control (S01, S05, AB4): `detail` still starts with `findScopedPo`, which applies the actor category scope and the
+  item-lines-only rule, so a PO outside the scope answers the fixed 404 before any other read (AC9; test
+  `tracking.detail-qc.test.ts`). The monitor statement of the detail then runs with the same readable categories and one PO id,
+  inside the same RepeatableRead snapshot; a PO that left the scope between the two reads would answer 404, not leak.
+- Injection (S10): the new `po_id` filter is a bound parameter; the `any` tab is a constant fragment. The QC quantities come
+  from Prisma `groupBy` (no raw SQL), the ETA row from `findUnique`, the follow-up count from `count`.
+- Client trust (AB3): the detail has no request input beyond the slug. `eta.can_revise` is computed by the server from the PO
+  status, the Belum dikirim quantity (`isPoEtaRevisable`), and the write key (`canWriteTracking`). It is a UX hint; the
+  `PUT /:poSlug/eta` route (T13) keeps `requirePerm` and decides.
+- Integrity (BR16, AC21): all new reads are `groupBy`, `findUnique`, `count`, and one SELECT statement. A test compares the
+  lots (with `version` and `updated_at`), decisions, follow-ups, receipt items, quantity corrections, the PO row, and the change
+  journal before and after a list read and a detail read: equal.
+- Resource consumption (D09): a fixed number of queries per detail (no loop over items); QC quantities for all items come from
+  one grouped query.
+- Data exposure: only quantities and dates of the scoped PO; no actor email or internal id is added.
 
 - Access control (A01, API1, API5, S01, S05): the route gates stay (`purchase:tracking:read` and the category read keys). `list`
   still calls `readableCategories(actor)` first and passes the scoped categories to the statement. The scope is the first

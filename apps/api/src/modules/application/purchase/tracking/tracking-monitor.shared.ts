@@ -7,6 +7,9 @@ import {
     PURCHASE_TRACKING_PO_HISTORY_STATUS,
     PURCHASE_TRACKING_STATUS,
     type ResponsePurchaseTrackingCardsDTO,
+    type ResponsePurchaseTrackingDetailDTO,
+    type ResponsePurchaseTrackingEtaDTO,
+    type ResponsePurchaseTrackingQcDTO,
     type ResponsePurchaseTrackingRowDTO,
 } from "./tracking.schema.js";
 
@@ -23,7 +26,10 @@ export type MonitorTab = "active" | "history";
 
 export type MonitorFilter = {
     categories: readonly PurchaseOrderCategoryDTO[];
-    tab: MonitorTab;
+    /** `any` (the detail read of one PO) applies no tab membership. */
+    tab: MonitorTab | "any";
+    /** The detail read: only this PO is scoped, so its row and cards come from the same statement. */
+    po_id?: string | undefined;
     /** Old client filter: the stored PO status (`active` also accepts RECEIVED, PU4 api.md → Query). */
     status?: (typeof PURCHASE_TRACKING_STATUS)[number] | undefined;
     tracking_status?: (typeof PURCHASE_TRACKING_PO_ACTIVE_STATUS)[number] | (typeof PURCHASE_TRACKING_PO_HISTORY_STATUS)[number] | undefined;
@@ -71,6 +77,7 @@ const monitorCtes = (filter: MonitorFilter): Prisma.Sql => {
         : Prisma.sql`AND (po.po_number ILIKE ${pattern} OR EXISTS (
               SELECT 1 FROM purchase_tracking_shipments sr WHERE sr.po_id = po.id AND sr.reference ILIKE ${pattern}))`;
     const today = Prisma.sql`${filter.today}::date`;
+    const onePo = filter.po_id ? Prisma.sql`AND po.id = ${filter.po_id}` : Prisma.empty;
     return Prisma.sql`
         scoped AS (
             -- BR1, S05: the category scope comes before rows, counts, and search.
@@ -84,6 +91,7 @@ const monitorCtes = (filter: MonitorFilter): Prisma.Sql => {
               -- BR3 of tracking: a PO with one old line (no item) never shows.
               AND NOT EXISTS (SELECT 1 FROM purchase_order_items old_line WHERE old_line.po_id = po.id AND old_line.item_id IS NULL)
               ${search}
+              ${onePo}
         ),
         item_facts AS (
             SELECT it.po_id,
@@ -215,7 +223,9 @@ const monitorCtes = (filter: MonitorFilter): Prisma.Sql => {
 
 /** The tab, the old status filter, the card filters: the closed enums pick fixed fragments, the values are bound. */
 const filterSql = (filter: MonitorFilter): Prisma.Sql => {
-    const tab = Prisma.sql`m.tracking_status = ANY(${filter.tab === "active" ? activeStatuses : historyStatuses})`;
+    const tab = filter.tab === "any"
+        ? Prisma.sql`TRUE`
+        : Prisma.sql`m.tracking_status = ANY(${filter.tab === "active" ? activeStatuses : historyStatuses})`;
     const status = filter.status ? Prisma.sql`AND m.po_status = ${filter.status}` : Prisma.empty;
     const trackingStatus = filter.tracking_status ? Prisma.sql`AND m.tracking_status = ${filter.tracking_status}` : Prisma.empty;
     const indicator = filter.indicator === "OVERDUE" ? Prisma.sql`AND m.overdue`
@@ -226,7 +236,7 @@ const filterSql = (filter: MonitorFilter): Prisma.Sql => {
 
 // BR1: tab `active` lists by the latest ETA (overdue first, no ETA last); `history` keeps the PO date.
 // `alias` is a constant of this file ("m" for the monitor CTE, "p" for its page), never request input.
-const orderSql = (tab: MonitorTab, alias: "m" | "p"): Prisma.Sql => {
+const orderSql = (tab: MonitorTab | "any", alias: "m" | "p"): Prisma.Sql => {
     const a = Prisma.raw(alias);
     return tab === "active"
         ? Prisma.sql`${a}.latest_eta ASC NULLS LAST, ${a}.po_date DESC, ${a}.po_id DESC`
@@ -345,6 +355,97 @@ export const loadInTransitByItem = async (db: Prisma.TransactionClient, poIds: r
         _sum: { quantity: true },
     });
     return new Map(rows.flatMap((row) => (row._sum.quantity ? [[row.po_item_id, row._sum.quantity] as const] : [])));
+};
+
+// ─── Detail (PU4 T15: BR14, BR15, BR17, BR7, BR22, BR23) ──────────────────────
+type QcQuantities = { undecided: Prisma.Decimal; hold: Prisma.Decimal; good: Prisma.Decimal; reject: Prisma.Decimal };
+
+/**
+ * BR15: QC quantities per PO Item from its lots, in one grouped query for the PO (D09). Belum diputuskan = `hold_qty` of lots
+ * without a quality status; HOLD = `hold_qty` of lots decided HOLD; GOOD = `good_qty`; REJECT = `reject_qty`. Read only (BR16).
+ */
+export const loadQcByItem = async (db: Prisma.TransactionClient, poItemIds: readonly string[]): Promise<Map<string, QcQuantities>> => {
+    const result = new Map<string, QcQuantities>();
+    if (poItemIds.length === 0) return result;
+    const rows = await db.qCLot.groupBy({
+        by: ["po_item_id", "quality_status"],
+        where: { po_item_id: { in: [...poItemIds] } },
+        _sum: { hold_qty: true, good_qty: true, reject_qty: true },
+    });
+    const zero = new Prisma.Decimal(0);
+    for (const row of rows) {
+        const entry = result.get(row.po_item_id) ?? { undecided: zero, hold: zero, good: zero, reject: zero };
+        result.set(row.po_item_id, {
+            undecided: row.quality_status === null ? entry.undecided.plus(row._sum.hold_qty ?? 0) : entry.undecided,
+            hold: row.quality_status === "HOLD" ? entry.hold.plus(row._sum.hold_qty ?? 0) : entry.hold,
+            good: entry.good.plus(row._sum.good_qty ?? 0),
+            reject: entry.reject.plus(row._sum.reject_qty ?? 0),
+        });
+    }
+    return result;
+};
+
+const qcOf = (net: number, qc: QcQuantities | undefined): ResponsePurchaseTrackingQcDTO => {
+    const good = qc?.good ?? new Prisma.Decimal(0);
+    return {
+        undecided_qty: qc ? toWireQty(qc.undecided) : 0,
+        hold_qty: qc ? toWireQty(qc.hold) : 0,
+        good_qty: toWireQty(good),
+        reject_qty: qc ? toWireQty(qc.reject) : 0,
+        // BR15: Belum terpenuhi baik = max(net ordered - GOOD, 0), in Decimal.
+        good_shortfall_qty: toWireQty(Prisma.Decimal.max(new Prisma.Decimal(net).minus(good), 0)),
+    };
+};
+
+/** BR14, BR15: the in-transit and QC quantities per item, and the QC quantities per unit (the sum of its items). */
+export const withDetailQuantities = <D extends Pick<ResponsePurchaseTrackingDetailDTO, "items" | "totals">>(
+    detail: D,
+    poItemIds: readonly string[],
+    qcByItem: ReadonlyMap<string, QcQuantities>,
+    inTransit: ReadonlyMap<string, Prisma.Decimal>,
+): Pick<ResponsePurchaseTrackingDetailDTO, "items" | "totals"> => {
+    const items = detail.items.map((item, index) => {
+        const id = poItemIds[index]!;
+        return {
+            ...item,
+            in_transit_qty: toWireQty(inTransit.get(id) ?? new Prisma.Decimal(0)),
+            qc: qcOf(item.net_ordered_qty, qcByItem.get(id)),
+        };
+    });
+    const totals = detail.totals.map((total) => {
+        const members = detail.items.flatMap((item, index) => (item.unit === total.unit ? [poItemIds[index]!] : []));
+        const sum = (pick: (qc: QcQuantities) => Prisma.Decimal): Prisma.Decimal =>
+            members.reduce((acc, id) => acc.plus(qcByItem.get(id) ? pick(qcByItem.get(id)!) : 0), new Prisma.Decimal(0));
+        return {
+            ...total,
+            qc: qcOf(total.ordered_qty, { undecided: sum((qc) => qc.undecided), hold: sum((qc) => qc.hold), good: sum((qc) => qc.good), reject: sum((qc) => qc.reject) }),
+        };
+    });
+    return { items, totals };
+};
+
+const MS_PER_DAY = 86_400_000;
+
+/** api.md → Response (GET /:poSlug): the `eta` block. Without an ETA row the PO ETA is both the first and the latest PO ETA. */
+export const buildEtaBlock = (input: {
+    row: { initial_eta_date: Date; eta_date: Date; version: number } | null;
+    expected_delivery_date: Date | null;
+    latest_eta_date: Date | null;
+    canRevise: boolean;
+}): ResponsePurchaseTrackingEtaDTO => {
+    const initial = input.row?.initial_eta_date ?? input.expected_delivery_date;
+    const poEta = input.row?.eta_date ?? input.expected_delivery_date;
+    return {
+        initial_eta_date: initial,
+        po_eta_date: poEta,
+        latest_eta_date: input.latest_eta_date,
+        // Latest minus first ETA, in whole days; null without both (api.md).
+        initial_delay_days: initial && input.latest_eta_date
+            ? new Prisma.Decimal(input.latest_eta_date.getTime() - initial.getTime()).div(MS_PER_DAY).toNumber()
+            : null,
+        version: input.row?.version ?? 0,
+        can_revise: input.canRevise,
+    };
 };
 
 type MonitorPo = {
