@@ -215,13 +215,13 @@ No new write endpoint. The auto-start writes inside the payment request; its rec
 - `POST …/shipments` and `PATCH …/shipments/:shipmentSlug`: no field change. New 422 details: `documents` ("Lampirkan minimal 1 dokumen
   untuk dikirim ke QC."), `destination_warehouse_slug` (required, the existing field of `assertDocumentFields`), and `items.<i>.quantity` ("Produksi item ini belum selesai.").
 
-## Amendment PU5 (planned (plan pending))
+## Amendment PU5 (planned (`docs/plans/2026-12-28-purchase-payment.md`))
 
 Owner of the design: [purchase/payment api.md](../payment/api.md) → Changed: term document upload.
 
 | Endpoint | Change | Breaking (H06) | Status |
 |---|---|---|---|
-| `POST /api/app/purchase/po/:slug/payment-terms/:term_slug/documents` | request adds required `idempotency_key` (UUID; S11); `invoice_number` (1–100) and `invoice_date` (YYYY-MM-DD, not after today in Asia/Jakarta) required for `SUPPLIER_INVOICE`, absent for the other types (payment BR11); replay → 201 with the first row; other payload → 409 `IDEMPOTENCY_CONFLICT`; response unchanged (strict, L034) | yes for the request; `apps/web` changes in the same release (both callers) | planned (plan pending) |
+| `POST /api/app/purchase/po/:slug/payment-terms/:term_slug/documents` | request adds required `idempotency_key` (UUID; S11); `invoice_number` (1–100) and `invoice_date` (YYYY-MM-DD, not after today in Asia/Jakarta) required for `SUPPLIER_INVOICE`, absent for the other types (payment BR11); replay → 201 with the first row; other payload → 409 `IDEMPOTENCY_CONFLICT`; response unchanged (strict, L034) | yes for the request; `apps/web` changes in the same release (both callers) | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
 | `POST /api/app/purchase/po/:slug/payments` | none; also opened from the Purchase Payment page (payment BR18) | no | implemented |
 
 The upload controller writes `logActivity` only for a new row, not for a replay.

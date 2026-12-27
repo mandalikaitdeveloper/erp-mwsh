@@ -7,7 +7,7 @@ Plans: [2026-12-11-termin-tracking-s4](../../plans/2026-12-11-termin-tracking-s4
 
 Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md).
 
-Change planned (plan pending): payment term reminders of [purchase/payment](../purchase/payment/README.md) (slice PU5).
+Change planned (`docs/plans/2026-12-28-purchase-payment.md`): payment term reminders of [purchase/payment](../purchase/payment/README.md) (slice PU5).
 New type `PO_PAYMENT_TERM_REMINDER` with source `reminder_id`; recipients hold `purchase:payment:read` and the PO
 category read key (payment BR15); the bell also shows for `purchase:payment:read`. Each file has a section "Delta —
 payment term reminders (PU5)".

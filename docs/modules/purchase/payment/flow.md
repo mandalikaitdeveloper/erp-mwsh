@@ -1,6 +1,6 @@
 # Purchase — Purchase Payment (slice PU5) — Flows
 
-Status of every item: planned (plan pending). Rules: [README.md](README.md). Endpoints: [api.md](api.md). Tables:
+Status of every item: planned (`docs/plans/2026-12-28-purchase-payment.md`). Rules: [README.md](README.md). Endpoints: [api.md](api.md). Tables:
 [data.md](data.md).
 
 ## Status lifecycle

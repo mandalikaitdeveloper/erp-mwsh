@@ -183,7 +183,7 @@ Rollout check before deploy, on a production clone (L322): count production rows
 
 Unchanged: tracking rows are never deleted (tracking `data.md`). The auto-start writes no delete.
 
-## Amendment PU5 (planned (plan pending))
+## Amendment PU5 (planned (`docs/plans/2026-12-28-purchase-payment.md`))
 
 Owner of the design: [purchase/payment data.md](../payment/data.md). Table `purchase_order_payment_term_documents`
 gets four nullable columns: `invoice_number` VarChar(100), `invoice_date` Date, `idempotency_key` Uuid, `request_hash`

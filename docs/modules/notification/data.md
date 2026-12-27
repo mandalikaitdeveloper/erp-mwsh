@@ -80,13 +80,13 @@ that delete PO rows reach a notification only when they record a payment through
 
 ## Delta — payment term reminders (PU5)
 
-Status: planned (plan pending). Full design: [purchase/payment data.md](../purchase/payment/data.md).
+Status: planned (`docs/plans/2026-12-28-purchase-payment.md`). Full design: [purchase/payment data.md](../purchase/payment/data.md).
 
 | Item | Change | Status |
 |---|---|---|
-| Enum `NotificationType` | + `PO_PAYMENT_TERM_REMINDER`, in its own migration before the CHECK that names it | planned (plan pending) |
-| Column `reminder_id` | nullable TEXT; composite FK `(reminder_id, po_id)` → `purchase_order_payment_reminders(id, po_id)` `Restrict`; `@@unique([account_id, reminder_id])`; `@@index([reminder_id, po_id])` | planned (plan pending) |
-| CHECK `notifications_source_check` | widened, same name: every existing branch adds `"reminder_id" IS NULL`; new branch for `PO_PAYMENT_TERM_REMINDER` with `reminder_id` set and the other three sources null | planned (plan pending) |
-| Model diagram | `PURCHASE_ORDER_PAYMENT_REMINDER \|o--o{ NOTIFICATION : "is caused by (PO_PAYMENT_TERM_REMINDER)"` | planned (plan pending) |
-| Test cleanup (L290) | `apps/api/src/test/setup.ts` deletes reminder notifications, then `purchaseOrderPaymentReminder`, before `purchaseOrder.deleteMany` | planned (plan pending) |
-| Old rows | keep `reminder_id` null; no backfill of reminders for past due dates | planned (plan pending) |
+| Enum `NotificationType` | + `PO_PAYMENT_TERM_REMINDER`, in its own migration before the CHECK that names it | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| Column `reminder_id` | nullable TEXT; composite FK `(reminder_id, po_id)` → `purchase_order_payment_reminders(id, po_id)` `Restrict`; `@@unique([account_id, reminder_id])`; `@@index([reminder_id, po_id])` | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| CHECK `notifications_source_check` | widened, same name: every existing branch adds `"reminder_id" IS NULL`; new branch for `PO_PAYMENT_TERM_REMINDER` with `reminder_id` set and the other three sources null | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| Model diagram | `PURCHASE_ORDER_PAYMENT_REMINDER \|o--o{ NOTIFICATION : "is caused by (PO_PAYMENT_TERM_REMINDER)"` | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| Test cleanup (L290) | `apps/api/src/test/setup.ts` deletes reminder notifications, then `purchaseOrderPaymentReminder`, before `purchaseOrder.deleteMany` | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| Old rows | keep `reminder_id` null; no backfill of reminders for past due dates | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
