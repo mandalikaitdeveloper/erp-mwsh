@@ -140,3 +140,4 @@ Notes:
 | T9 | T9 | claude:sonnet (orca ctx_d5464b04ebd0) | 3f9eeacc42 → 9f61f1ddaa | test:serial stock-opname/ | 0 | finish and count change move extreme to WAITING_APPROVAL (AC44, AC45) |
 | T10 | T10 | claude:sonnet (orca ctx_d5464b04ebd0) | 9f61f1ddaa → 88c29a40da | api gate; test:serial stock-opname/ (269); test:serial my-tasks/ (13); check:parity | 0 / 0 / 0 / 0 | post 409, approve 422, hash adds the confirmed count (only when > 0), held-lock test in extreme-approve.routes.test.ts; no existing test changed |
 | self-review BE | T11 | claude:sonnet (orca ctx_d5464b04ebd0) | 88c29a40da → fa98c0a4cd | backend-security-review | PASS | no open finding; N-2 (missing space in plan.service.ts:194) left for the code review; track settled |
+| review-CODE-branch | r1 | codex:gpt-6-luna medium (c3 high) | 324e634033 | 6 cli slices | APPROVED (c4 F1 rejected with evidence), 0 open high/medium | docs/reviews/2026-12-28-so-upload-review-code-branch-r1.md |
