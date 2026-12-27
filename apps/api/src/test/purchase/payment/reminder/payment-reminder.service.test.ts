@@ -250,4 +250,16 @@ describe("runPaymentReminders", () => {
         expect(result).toMatchObject({ events: 3, notifications: 3 });
         expect((await reminders()).map((r) => r.term_number).sort()).toEqual([1, 2, 3]);
     });
+
+    test("keyset pages: term_number counts the paid first term, also when the candidates are split over pages", async () => {
+        await freshPo({ dueDates: [TERM_2_DUE, TERM_2_DUE, TERM_2_DUE] });
+        await payInFull(po.terms[0]!.id);
+
+        const result = await runPaymentReminders(at("2027-01-12"), { pageSize: 1 });
+
+        expect(result).toMatchObject({ events: 2, notifications: 2 });
+        const rows = await reminders();
+        expect(rows.map((r) => r.term_number).sort()).toEqual([2, 3]);
+        expect(rows.map((r) => r.term_slug).sort()).toEqual([po.terms[1]!.slug, po.terms[2]!.slug].sort());
+    });
 });
