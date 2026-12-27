@@ -387,10 +387,12 @@ fe-legacy, T47). `app.routes.ts` and `permission-scopes.ts` are not touched (no 
 
 Filled by `github-tracking` after the approval (T5).
 
-- Milestone: `PENDING`
-- Issues: `PENDING` (one per position phase, one per track: contract, be-basis, fe-basis, be-draft, be-read, be-submit,
-  be-totals, fe-list, fe-object, fe-legacy, integration; checklist issues for docs and qa)
-- Branch cleanup: `PENDING` (`POLICY.md`, auto-delete off: ask after merge, list each track branch)
+- Milestone: #96
+- Phase issues: SA #1140 (closed at the SA hand-off), ARC #1141, BE #1142, FE #1143, QA #1144
+- Issues: contract #1145, be-basis #1146, fe-basis #1147, be-draft #1148, be-read #1149, be-submit #1150, be-totals #1151,
+  fe-list #1152, fe-object #1153, fe-legacy #1154, docs #1155 (T1–T3, T5, T18, T51–T64 incl. integration), qa #1156 (T65–T68)
+- Branch cleanup: ask after merge (`POLICY.md`, auto-delete off); the question lists each track branch and, on its own
+  line, `<branch>`
 
 ## Ledger
 
