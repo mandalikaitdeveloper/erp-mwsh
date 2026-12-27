@@ -296,6 +296,108 @@ describe("NotificationBell row of a count difference (lot-inspection BR34)", () 
     });
 });
 
+describe("NotificationBell payment term reminders (purchase-payment BR15, BR21)", () => {
+    const REMINDER_MESSAGE = "Pengingat jatuh tempo pembayaran";
+    const reminderRow = (slug: string, reminder: Partial<NonNullable<ResponseNotificationDTO["payment_term_reminder"]>> = {}, po_number: string | null = `PO-${slug}`): ResponseNotificationDTO => ({
+        slug,
+        type: "PO_PAYMENT_TERM_REMINDER",
+        message: REMINDER_MESSAGE,
+        po: { slug: `po-${slug}`, po_number },
+        payment: null,
+        count_difference: null,
+        payment_term_reminder: {
+            term_slug: "term-2",
+            term_number: 2,
+            due_date: "2027-01-15",
+            offset_days: -3,
+            remaining_amount: 40_000_000,
+            currency: "IDR",
+            missing_invoice: false,
+            ...reminder,
+        },
+        created_at: new Date("2027-01-12T01:00:00.000Z"),
+        read_at: null,
+    });
+    const openBell = () => {
+        renderBell();
+        fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
+    };
+
+    it("AC17: the bell shows for purchase:payment:read without purchase:tracking:read", () => {
+        state.keys = new Set(["purchase:payment:read", "purchase:po:local:read"]);
+        renderBell();
+        expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+    });
+
+    it("AC17: the bell stays hidden with only a PO category read", () => {
+        state.keys = new Set(["purchase:po:local:read"]);
+        const { container } = renderBell();
+        expect(container.textContent).toBe("");
+    });
+
+    it("AC17: the list shows the reminder with its stage, PO, term, due date, and remaining amount", () => {
+        state.keys = new Set(["purchase:payment:read", "purchase:po:local:read"]);
+        state.list = listOf([reminderRow("r")]);
+        openBell();
+        const button = screen.getByRole("button", { name: new RegExp(REMINDER_MESSAGE) });
+        expect(button.textContent).toContain("H-3 · PO-r · Termin 2 · 15/01/2027 · Rp40.000.000");
+    });
+
+    it.each([
+        [-7, "H-7"],
+        [-3, "H-3"],
+        [-1, "H-1"],
+        [0, "Jatuh tempo hari ini"],
+        [1, "Lewat jatuh tempo 1 hari"],
+        [15, "Lewat jatuh tempo 15 hari"],
+    ])("the offset %s reads '%s'", (offset_days, label) => {
+        state.list = listOf([reminderRow("r", { offset_days })]);
+        openBell();
+        expect(screen.getByRole("button", { name: new RegExp(REMINDER_MESSAGE) }).textContent).toContain(`${label} · PO-r`);
+    });
+
+    it("AC29, BR21: a reminder whose term had no invoice shows 'Invoice Belum Ada'", () => {
+        state.list = listOf([reminderRow("r", { missing_invoice: true })]);
+        openBell();
+        expect(screen.getByText("Invoice Belum Ada")).toBeTruthy();
+    });
+
+    it("a reminder whose term had an invoice shows no flag", () => {
+        state.list = listOf([reminderRow("r", { missing_invoice: false })]);
+        openBell();
+        expect(screen.queryByText("Invoice Belum Ada")).toBeNull();
+    });
+
+    it("a foreign currency reminder shows its own currency", () => {
+        state.list = listOf([reminderRow("r", { currency: "USD", remaining_amount: 1000 })]);
+        openBell();
+        expect(screen.getByRole("button", { name: new RegExp(REMINDER_MESSAGE) }).textContent).toContain("$1.000,00");
+    });
+
+    it("AC17: a click marks the row read and opens the payment page with the PO number as search", () => {
+        state.list = listOf([reminderRow("r")]);
+        openBell();
+        fireEvent.click(screen.getByText(REMINDER_MESSAGE));
+        expect(state.markRead).toHaveBeenCalledWith("r");
+        expect(state.navigate).toHaveBeenCalledTimes(1);
+        expect(state.navigate.mock.calls[0]?.[0]).toEqual({ to: "/purchase/payment", search: { tab: "terms", set: "open", search: "PO-r" } });
+    });
+
+    it("a click on a reminder of a PO without a number opens the payment page without a search text", () => {
+        state.list = listOf([reminderRow("r", {}, null)]);
+        openBell();
+        fireEvent.click(screen.getByText(REMINDER_MESSAGE));
+        expect(state.navigate.mock.calls[0]?.[0]).toEqual({ to: "/purchase/payment", search: { tab: "terms", set: "open" } });
+    });
+
+    it("the other types keep their targets", () => {
+        state.list = listOf([row("p", null)]);
+        openBell();
+        fireEvent.click(screen.getByText(MESSAGE));
+        expect(state.navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/purchase/tracking/$poSlug", params: { poSlug: "po-p" } });
+    });
+});
+
 describe("NotificationBell row of a receive difference (receive-quantity-difference BR4, BR8)", () => {
     const openBell = () => {
         renderBell();
