@@ -101,5 +101,5 @@ Severity follows real impact. Both findings need a server answer to decide wheth
 Section result: F1 and F2 fixed in `28ee92e257`; F3 accepted (wording of a DS-M07 close question that `ui.md` leaves open; no code change); no Must-fix finding.
 Remediation: F1 and F2 use `usePayloadIdempotencyKey` (above); F3 none needed.
 Findings: F1 (FS10, record-payment-dialog.tsx), F2 (FS10, term-document-panel.tsx), F3 (nit, accepted).
-Re-review: after `28ee92e257`: web gate exit 0 (631 files, 7810 tests), `test:ui src/test/purchase/po/components` exit 0 (62 files, 858 tests), `verify-greps --include-ui` no hit, and the scan below.
+Re-review: after `28ee92e257`: web gate exit 0 (631 files, 7810 tests), `test:ui src/test/purchase/po/components` exit 0 (62 files, 858 tests), `verify-greps --include-ui` no hit, and `bun run check:security -- --base 6649d73614 --head HEAD`: `security-quality: PASS (53 changed files, 1 security scope(s))`.
 Status: PASS
