@@ -286,7 +286,7 @@ models of N1), `worker.ts` and `config/queue.ts` (be-reminder: one queue). A tex
 - Team mode: `team`
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael` (one holder, mikaeladityan.99@gmail.com)
 - QA report: `docs/qa/<QA date>-purchase-payment.md`
-- Contract SHA: `PENDING`
+- Contract SHA: `c087ecc6bd` (T5, 2026-12-28)
 - Fork SHA (track worktrees start here): `PENDING`
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; start bundle 2026-12-28)
 - Environment per track (orchestrator O3, 2026-12-28; local Postgres on localhost:5432; one Redis server per slot,
@@ -326,4 +326,7 @@ table under this heading (L479).
 | review-PLAN | – | codex:gpt-6-luna high | `36be24134a` → `17f30e541b` | `codex exec -s read-only` r1 (4 slices) + r2 delta | 0 | r1 REVISE (S1-F1 stale PU4 note, S2-F1 T15 401/403, S3-F1 T24 mark-read; migrations moved to 20261231050000+), fixed `17f30e541b`; APPROVED r2; records `9604c7690d`, `d45984e89b` |
 | approval | – | claude:opus (orchestrator) | `575b732aee` → this commit | start bundle (user 2026-12-28); `bun scripts/base-branch.ts --fetch --require`; `bun run check:workflow` | 0 | Design and plan approved, mode 1, H06 accepted, basis before fork accepted; Base commit `6649d73614` |
 | readiness | – | claude:sonnet (Orca probe, dispatch ctx_ff107b97238e) | `6649d73614` → `697e2c0e2a` (throwaway branch, removed) | file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits | 0 | O3 smoke pass 2026-12-28 (shared with PU4); slots created: 10 databases, Redis 6430–6438 |
-| launch | T5 phase A | claude:sonnet (Orca dispatch ctx_d4f52a3a1efe) | `93e16b5721` → – | schema.prisma only | – | contract lock phase A (O4) |
+| launch | T5 phase A | claude:sonnet (Orca dispatch ctx_d4f52a3a1efe) | `93e16b5721` → – | schema.prisma only | 0 | contract lock phase A (O4); checkpoint |
+| migrate diff | T5 | claude:opus (orchestrator) | – | `prisma migrate diff --from-config-datasource --to-schema` on `flamboyan_pu5pay`; split: `ALTER TYPE ... ADD VALUE` → `20261231050000`, the rest → `20261231050100` | 0 | generated SQL held 5 drift `DROP INDEX`; phase B removed them |
+| contract | T5 | claude:sonnet (Orca dispatch ctx_ebbd25fd45a3) | `981ba7399f` → `c087ecc6bd` | migrate deploy/status (dev, test), generate, `test:migration`, shared tests and gate, `check:parity`, two-app typecheck | 0 | test:migration 1536 pass; shared gate 3483 pass; type errors only in the N3 callers. No request_hash length CHECK (data.md:152 names only the pair CHECK; the column is VarChar(64)). Rule break: one heredoc append in `permissions.test.ts` (content checked by the orchestrator: one test of the key group, prerequisites, level). Orchestrator check: checksums of the three migrations = `shasum -a 256` on both DBs; only DROP is `notifications_source_check` drop-and-add |
+| hand-off | T6 | claude:opus (orchestrator, ARC) | `c087ecc6bd` | contract SHA to BE (T7) then FE (T8); N3 callers | – | T40 (production dump rehearsal) runs later, before T45 |
