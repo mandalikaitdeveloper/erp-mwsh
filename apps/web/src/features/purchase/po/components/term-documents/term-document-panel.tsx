@@ -22,6 +22,7 @@ import type { PurchaseOrderPaymentTermResponseDTO } from "@erp/shared/purchase/p
 import { todayInJakarta } from "@/features/purchase/po/payment-form.schema";
 import { TERM_DOCUMENT_TYPE_OPTIONS, defaultTermDocumentTitle, defaultTermDocumentType } from "@/features/purchase/po/term-document-files";
 import { TermDocumentFormSchema, toTermDocumentRequest, type TermDocumentFormValues } from "@/features/purchase/po/term-document-form.schema";
+import { usePayloadIdempotencyKey, termDocumentPayloadId } from "@/features/purchase/po/use-payload-idempotency-key";
 import { useActionPurchaseOrderTermDocument } from "@/features/purchase/po/use.po";
 import { TermDocumentDropzone } from "./term-document-dropzone";
 
@@ -51,7 +52,7 @@ function TermDocumentPanelBody({ onOpenChange, poSlug, term, index, defaultType,
     const { upload } = useActionPurchaseOrderTermDocument();
     const notify = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
-    const [uploadKey] = useState(() => crypto.randomUUID());
+    const keyFor = usePayloadIdempotencyKey();
     const [file, setFile] = useState<File | null>(null);
     const [fileError, setFileError] = useState<string | undefined>();
     const [message, setMessage] = useState<string | null>(null);
@@ -84,7 +85,7 @@ function TermDocumentPanelBody({ onOpenChange, poSlug, term, index, defaultType,
     };
     const send = (next: Attempt) => {
         setMessage(null);
-        upload.mutate({ slug: poSlug, termSlug: term.slug, file: next.file, ...next.body, idempotency_key: uploadKey }, {
+        upload.mutate({ slug: poSlug, termSlug: term.slug, file: next.file, ...next.body, idempotency_key: keyFor(termDocumentPayloadId(term.slug, next.file, next.body)) }, {
             onSuccess: () => {
                 notify({ title: "Dokumen", message: "Dokumen diunggah" });
                 onUploaded?.();

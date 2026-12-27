@@ -138,6 +138,22 @@ describe("TermDocumentPanel idempotency key (FS10) and lost answer (DS-M07)", ()
         expect(keyOf(2)).not.toBe(keyOf(0));
     });
 
+    test("F2: after a confirmed failure a changed payload gets a new key; an unchanged retry keeps the key", async () => {
+        upload.mockRejectedValue(new ApiClientError(422, "Validasi gagal", { details: [{ path: ["title"], message: "Judul ditolak" }] }));
+        mount({ defaultType: "OTHER" });
+        fireEvent.change(screen.getByLabelText("Judul"), { target: { value: "Lain" } });
+        pickFile();
+        fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+        await screen.findByText("Judul ditolak");
+        fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+        await waitFor(() => expect(upload).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).toBe(keyOf(0));
+        fireEvent.change(screen.getByLabelText("Judul"), { target: { value: "Lain dua" } });
+        fireEvent.click(screen.getByRole("button", { name: "Unggah" }));
+        await waitFor(() => expect(upload).toHaveBeenCalledTimes(3));
+        expect(keyOf(2)).not.toBe(keyOf(1));
+    });
+
     test("409 IDEMPOTENCY_CONFLICT shows the toast message", async () => {
         upload.mockRejectedValue(new ApiClientError(409, "conflict", { success: false, code: "IDEMPOTENCY_CONFLICT", message: "conflict" }));
         mount({ defaultType: "OTHER" });

@@ -473,6 +473,24 @@ describe("RecordPaymentDialog invoice fields of the document step (BR10, BR11, T
         expect(uploadMutate.mock.calls[1]?.[0]).toEqual(first);
     });
 
+    test("F1: an edited draft sends a new key; an unchanged retry keeps the key", async () => {
+        grants.add(DOC);
+        submit.mockResolvedValue({ sent: true, response: { ...saved(), recorded_payment: { slug: "pay-2", first_term_slug: "pot-2" } } });
+        uploadMutate.mockImplementation((_input: unknown, options: { onError: (error: Error) => void }) => options.onError(new Error("Gagal")));
+        renderDialog();
+        chooseFile();
+        pay();
+        await screen.findByRole("button", { name: "Coba unggah lagi" });
+        fireEvent.click(screen.getByRole("button", { name: "Coba unggah lagi" }));
+        await waitFor(() => expect(uploadMutate).toHaveBeenCalledTimes(2));
+        fireEvent.change(screen.getByLabelText("Judul"), { target: { value: "Judul baru" } });
+        fireEvent.click(screen.getByRole("button", { name: "Coba unggah lagi" }));
+        await waitFor(() => expect(uploadMutate).toHaveBeenCalledTimes(3));
+        const keys = uploadMutate.mock.calls.map((call) => (call[0] as { idempotency_key: string }).idempotency_key);
+        expect(keys[1]).toBe(keys[0]);
+        expect(keys[2]).not.toBe(keys[1]);
+    });
+
     test("a Bukti Pembayaran upload carries no invoice fields", async () => {
         grants.add(DOC);
         submit.mockResolvedValue({ sent: true, response: { ...saved(), recorded_payment: { slug: "pay-2", first_term_slug: "pot-2" } } });

@@ -23,6 +23,7 @@ import { createPaymentFormSchema, parsePaymentAmount, poCreatedDayInJakarta, toP
 import { buildPaymentPreview, paymentUnallocatedAmount } from "@/features/purchase/po/payment-preview";
 import { poPermission } from "@/features/purchase/po/po-permissions";
 import { defaultTermDocumentTitle } from "@/features/purchase/po/term-document-files";
+import { usePayloadIdempotencyKey, termDocumentPayloadId } from "@/features/purchase/po/use-payload-idempotency-key";
 import { useActionPurchaseOrderTermDocument, useFormPurchaseOrderPayment } from "@/features/purchase/po/use.po";
 import { TermDocumentFormSchema, toTermDocumentRequest, type TermDocumentFormValues } from "@/features/purchase/po/term-document-form.schema";
 import { EMPTY_PAYMENT_DOCUMENT, PaymentDocumentFields, type PaymentDocumentDraft, type PaymentDocumentErrors } from "./payment-document-fields";
@@ -68,8 +69,8 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     const [message, setMessage] = useState<string | null>(null);
     const [savedTerm, setSavedTerm] = useState<string | null | undefined>(undefined);
     const [closeConfirm, setCloseConfirm] = useState(false);
-    // One key per dialog open (FS10): "Coba unggah lagi" replays the same upload.
-    const [uploadKey] = useState(() => crypto.randomUUID());
+    // One key per dialog open (FS10): "Coba unggah lagi" replays the same upload; an edited draft gets a new key.
+    const keyFor = usePayloadIdempotencyKey();
 
     const uncertain = outcome.status === "uncertain" || outcome.resending;
     const saved = savedTerm !== undefined;
@@ -99,7 +100,8 @@ function RecordPaymentDialogBody({ onOpenChange, po, onRefreshResult, onRecorded
     const uploadDocument = (termSlug: string | null) => {
         if (draft.file === null) return finish();
         if (termSlug === null) return setMessage("Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: termin tujuan tidak ditemukan");
-        upload.mutate({ slug: po.slug, termSlug, file: draft.file, ...documentRequest(draft, draft.file), idempotency_key: uploadKey }, {
+        const body = documentRequest(draft, draft.file);
+        upload.mutate({ slug: po.slug, termSlug, file: draft.file, ...body, idempotency_key: keyFor(termDocumentPayloadId(termSlug, draft.file, body)) }, {
             onSuccess: finish,
             onError: (error) => setMessage(`Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: ${error.message}`),
         });
