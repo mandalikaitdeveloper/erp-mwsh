@@ -45,6 +45,8 @@ import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCovera
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { distinctFlags, loadShortItemIds, quantityFlagOf, shipmentLotSelect, type QuantityFlag } from "./tracking-quantity-flag.shared.js";
 import { parseStoredShipment } from "./tracking-stored-result.shared.js";
+import { isPoEtaRevisable } from "@erp/shared/purchase/tracking/tracking-eta";
+import { buildPoEtaBlock, loadUnshippedQty, readEtaHistoryPage } from "./tracking-eta-history.shared.js";
 import { purchaseTrackingArrival } from "@erp/shared/purchase/tracking/tracking-arrival";
 import { purchaseTrackingTimeline } from "@erp/shared/purchase/tracking/tracking-timeline";
 import {
@@ -54,11 +56,16 @@ import {
     PURCHASE_TRACKING_STATUS,
     ResponsePurchaseTrackingBatchDeleteSchema,
     ResponsePurchaseTrackingBatchSchema,
+    ResponsePurchaseTrackingPoEtaResultSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
+    type QueryPurchaseTrackingEtaHistoryDTO,
+    type RequestPurchaseTrackingPoEtaDTO,
+    type ResponsePurchaseTrackingEtaHistoryListDTO,
+    type ResponsePurchaseTrackingPoEtaResultDTO,
     type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingBatchCreateDTO,
@@ -678,7 +685,7 @@ const assertWriteAccess = (actor: Actor): void => {
 const toJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
 
 type ChangeDraft = {
-    target: "PRODUCTION" | "SHIPMENT" | "REMARK" | "PRODUCTION_BATCH";
+    target: "PRODUCTION" | "SHIPMENT" | "REMARK" | "PRODUCTION_BATCH" | "PO_ETA";
     target_id: string;
     operation: "SET" | "CREATE" | "UPDATE" | "DELETE";
     reason?: string | undefined;
@@ -1834,6 +1841,85 @@ const runSetRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkD
 
 export const setRemark = (poSlug: string, body: RequestPurchaseTrackingRemarkDTO, actor: Actor): Promise<RemarkResult> =>
     runSetRemark(poSlug, body, actor);
+
+// ─── PO ETA (PU4 BR7, BR8, BR19, BR20, BR22) ─────────────────────────────────
+// `Ubah ETA` writes the ETA row of the PO and one journal row. It never writes `expected_delivery_date` (BR20): the PO
+// amend stays the only writer of that column.
+export type PoEtaResult = { eta: ResponsePurchaseTrackingPoEtaResultDTO["eta"]; replayed: boolean };
+
+const etaNotRevisable = (message: string): ConflictError => new ConflictError(message, PURCHASE_TRACKING_ERROR_CODE.ETA_NOT_REVISABLE);
+const dayOfText = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
+
+const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, actor: Actor): Promise<PoEtaResult> => {
+    const reason = body.reason?.trim() || undefined;
+    const outcome = await executeCommand<ResponsePurchaseTrackingPoEtaResultDTO>({
+        poSlug,
+        itemLinesOnly: true,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({ action: "PO_ETA_SET", po_slug: poSlug, expected_version: body.expected_version, eta_date: body.eta_date, reason: reason ?? null }),
+        parse: (stored) => ResponsePurchaseTrackingPoEtaResultSchema.parse(stored),
+        run: async (tx, po, identity) => {
+            // A draft or a PO that waits for approval is not in PO Tracking (404); BR22 closes the rest.
+            if (!isTrackedStatus(po.status)) throw poNotFound();
+            const unshipped = await loadUnshippedQty(tx, po.id);
+            if (po.status === "CANCELLED") throw etaNotRevisable("ETA PO tidak dapat diubah: PO dibatalkan.");
+            if (!isPoEtaRevisable(po.status, Number(unshipped.toFixed(2)))) throw etaNotRevisable("ETA PO tidak dapat diubah: semua kuantitas sudah dikirim.");
+            const existing = await tx.purchaseTrackingPoEta.findUnique({ where: { po_id: po.id } });
+            if (body.expected_version !== (existing?.version ?? 0)) throw staleRevision();
+            const next = dayOfText(body.eta_date);
+            if (next.getTime() < po.po_date.getTime()) throw fieldRefused([{ path: ["eta_date"], message: "ETA tidak boleh sebelum tanggal PO" }]);
+            if (existing && sameDay(existing.eta_date, next)) throw fieldRefused([{ path: ["eta_date"], message: "ETA sama dengan ETA PO saat ini" }]);
+            if (existing && !reason) throw fieldRefused([{ path: ["reason"], message: "Alasan wajib diisi" }]);
+            // The PO lock above serializes writers; the version guard keeps the update atomic (D12, D14).
+            let row: { initial_eta_date: Date; eta_date: Date; version: number };
+            if (existing) {
+                const updated = await tx.purchaseTrackingPoEta.updateMany({
+                    where: { po_id: po.id, version: existing.version },
+                    data: { eta_date: next, version: existing.version + 1, updated_by: identity.email },
+                });
+                if (updated.count !== 1) throw staleRevision();
+                row = { initial_eta_date: existing.initial_eta_date, eta_date: next, version: existing.version + 1 };
+            } else {
+                row = await tx.purchaseTrackingPoEta.create({ data: { po_id: po.id, initial_eta_date: next, eta_date: next, version: 1, updated_by: identity.email } });
+            }
+            const openEta = await tx.purchaseTrackingShipment.aggregate({ where: { po_id: po.id, arrived_on: null }, _min: { eta_date: true } });
+            return {
+                result: {
+                    eta: buildPoEtaBlock({
+                        status: po.status, expectedDeliveryDate: po.expected_delivery_date, row, unshippedQty: unshipped,
+                        earliestOpenShipmentEta: openEta._min.eta_date, canWrite: true,
+                    }),
+                },
+                change: {
+                    target: "PO_ETA",
+                    target_id: po.id,
+                    operation: existing ? "UPDATE" : "SET",
+                    reason,
+                    before: existing ? { eta_date: dayText(existing.eta_date) } : null,
+                    after: { eta_date: body.eta_date },
+                },
+            };
+        },
+    });
+    return { eta: outcome.result.eta, replayed: outcome.replayed };
+};
+
+export const revisePoEta = (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, actor: Actor): Promise<PoEtaResult> =>
+    runRevisePoEta(poSlug, body, actor);
+
+export const listEtaHistory = async (
+    poSlug: string,
+    query: QueryPurchaseTrackingEtaHistoryDTO,
+    actor: Actor,
+): Promise<ResponsePurchaseTrackingEtaHistoryListDTO> => {
+    const { skip, take } = GetPagination(query.page, query.take);
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
+        const { items, total } = await readEtaHistoryPage(db, po.id, { skip, take });
+        return { items, total, page: query.page, take };
+    });
+};
 
 // ─── Incoming grants of the shipment save ────────────────────────────────────
 /** A save that creates or changes the incoming also needs the PO category receive key and qc:incoming:create (api.md); the route holds the tracking keys. */
