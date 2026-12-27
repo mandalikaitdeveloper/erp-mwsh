@@ -13,12 +13,12 @@ Findings:
    rows (`MAX_LIST_WINDOW`), so with more than 10,000 extreme items `hasNextPage` turns false while the list is
    incomplete. The approver could tick "Saya sudah memeriksa N item" without having seen every item. Severity: low
    (needs more than 10,000 extreme items; the server still compares the count, BR32).
-Remediation: proposed, not applied in this launch. Set `allLoaded` to `!isLoading && !isError && !hasNextPage && items.length >= total`.
-   When `total` is above the window, keep the checkbox disabled and show an Alert that names the limit. The reachable
-   items stay listed. Add one UI test for it in `extreme-review.test.tsx`.
-Re-review: not run yet; the finding is open.
+Remediation: applied in commit `883b3542f8`. `allLoaded` is now `!isLoading && !isError && !hasNextPage && items.length >= total`.
+   When `total` is above the window, the checkbox and Approve stay disabled and an Alert names the 10.000 item limit. The
+   reachable items stay listed. One UI test in `extreme-review.test.tsx` covers it (RED before the fix, GREEN after).
+Re-review: rerun on `approve-dialog.tsx` against FS09, FS10 and DS-O (Alert variant warning, message in the dialog). Finding 1 is closed; no new finding.
 
-Status: OPEN
+Status: PASS
 
 ## Entry points reviewed: 10 production files
 
