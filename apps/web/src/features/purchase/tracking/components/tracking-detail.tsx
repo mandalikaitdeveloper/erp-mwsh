@@ -38,6 +38,7 @@ import { TrackingRefreshNotice } from "./tracking-refresh-notice";
 import { TrackingShipmentsSection } from "./tracking-shipments-section";
 import { TrackingShipmentSheet } from "./tracking-shipment-sheet";
 import { TrackingEtaSection } from "./tracking-eta-section";
+import { TrackingDeliveryQcSection } from "./tracking-delivery-qc-section";
 import { TrackingIndicatorBadges, TrackingStatusPill } from "./tracking-status-pills";
 
 /** A send that is running or lost its answer is not certain; a confirmed first-send failure no sheet has shown yet is. */
@@ -106,6 +107,8 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
     // BR36: a shipment is saved with a document, so `Kirim` needs the document keys too. Without them the sheet could never save.
     const { canSend } = useTrackingDocumentAccess(detail.category);
     const mode = detail.capabilities.mode;
+    // PU4: a server that sends no QC quantity and no follow-up count (H06, an older deployment) has nothing to show here.
+    const showDeliveryQc = view === "production" && (detail.pending_reject_followup_count !== undefined || detail.items.some((item) => item.qc !== undefined));
     const openEditor = useCallback((item: ResponsePurchaseTrackingItemDTO, batch: ResponsePurchaseTrackingBatchDTO | null, opener: HTMLElement) => setEditing({ item, batch, opener }), []);
     // BR38: `Kirim` opens a new shipment sheet for one item. A stable callback keeps the table columns, and the button, in place.
     const openShipment = useCallback((item: ResponsePurchaseTrackingItemDTO) => onShipmentEditorChange({ itemSlug: item.slug }), [onShipmentEditorChange]);
@@ -153,7 +156,7 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
                 note={!writable ? <p className="text-xs text-muted-foreground">Hanya baca</p> : mode === "CORRECTION" ? <p className="text-xs text-muted-foreground">PO sudah selesai. Perubahan membutuhkan catatan koreksi.</p> : undefined}
                 sections={view === "delivery"
                     ? [{ id: "tracking-items", label: "Item PO" }, { id: "tracking-shipments", label: "Pengiriman" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]
-                    : [{ id: "tracking-items", label: "Item PO" }, ...(detail.eta === undefined ? [] : [{ id: "tracking-eta", label: "ETA" }]), { id: "tracking-remark", label: "Keterangan" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
+                    : [{ id: "tracking-items", label: "Item PO" }, ...(detail.eta === undefined ? [] : [{ id: "tracking-eta", label: "ETA" }]), ...(showDeliveryQc ? [{ id: "tracking-delivery-qc", label: "Pengiriman dan QC" }] : []), { id: "tracking-remark", label: "Keterangan" }, { id: "tracking-changes", label: "Riwayat Perubahan" }]}
                 navigationLabel={view === "delivery" ? "Bagian PO Delivery" : "Bagian PO Tracking"}
             />
 
@@ -193,6 +196,12 @@ function TrackingDetailBody({ view, poSlug, detail, listSearch, deliverySearch, 
             {view === "production" && detail.eta !== undefined && (
                 <ObjectPageSection id="tracking-eta" label="ETA">
                     <TrackingEtaSection poSlug={poSlug} poNumber={detail.po_number ?? detail.slug} status={detail.status} eta={detail.eta} onReload={async () => (await reload()).eta ?? null} />
+                </ObjectPageSection>
+            )}
+
+            {showDeliveryQc && (
+                <ObjectPageSection id="tracking-delivery-qc" label="Pengiriman dan QC">
+                    <TrackingDeliveryQcSection poSlug={poSlug} items={detail.items} totals={detail.totals} pendingRejectFollowupCount={detail.pending_reject_followup_count ?? 0} />
                 </ObjectPageSection>
             )}
 

@@ -1352,4 +1352,21 @@ describe("TrackingDetail PU4 header and ETA section (AC4-AC7, AC11, AC27)", () =
         render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
         expect(document.getElementById("tracking-eta")).toBeNull();
     });
+
+    test("T21: Pengiriman dan QC mounts after ETA with the REJECT follow-up Alert, and only on PO Tracking", () => {
+        detailState = ok(parseDetail({ eta: ETA, pending_reject_followup_count: 1 }));
+        const { unmount } = render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        const links = within(screen.getByRole("navigation", { name: "Bagian PO Tracking" })).getAllByRole("link");
+        expect(links.map((link) => link.textContent)).toEqual(["Item PO", "ETA", "Pengiriman dan QC", "Keterangan", "Riwayat Perubahan"]);
+        const section = document.getElementById("tracking-delivery-qc") as HTMLElement;
+        expect(within(section).getByText("1 tindak lanjut REJECT menunggu keputusan Purchasing.")).toBeTruthy();
+        unmount();
+        render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(document.getElementById("tracking-delivery-qc")).toBeNull();
+    });
+
+    test("T21: a server without QC data and follow-up count shows no Pengiriman dan QC section", () => {
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(document.getElementById("tracking-delivery-qc")).toBeNull();
+    });
 });
