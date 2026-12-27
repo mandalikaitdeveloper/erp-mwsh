@@ -3,7 +3,7 @@
 Source of truth after migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`. This file shows the
 model and the decisions, not every column type. Global ERD: `apps/api/docs/DATABASE.md`.
 
-Status of every new item: `planned (plan pending)`. The production database is never reset: every migration below is
+Status of every new item: `planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`)`. The production database is never reset: every migration below is
 data-preserving and runs with `prisma migrate deploy`.
 
 ## Model

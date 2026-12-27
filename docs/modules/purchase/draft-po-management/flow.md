@@ -1,6 +1,6 @@
 # Purchase — Draft PO management — Flows
 
-Status of every new item: `planned (plan pending)`. Rules: [README](README.md). Endpoints: [api.md](api.md). Fields:
+Status of every new item: `planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`)`. Rules: [README](README.md). Endpoints: [api.md](api.md). Fields:
 [data.md](data.md).
 
 ## Status lifecycle

@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po
 `apps/web/src/features/forecast/recommendation/` (unit panel tab). Routes: `apps/web/src/app/(application)/purchase/po/`,
 `apps/web/src/app/(application)/purchase/candidates/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-purchase-draft-po-core.md`.
 
-Status of every item in this file: `planned (plan pending)`, unless a row says `implemented`. Rules and examples: [README](README.md).
+Status of every item in this file: `planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`)`, unless a row says `implemented`. Rules and examples: [README](README.md).
 Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow.md](flow.md).
 
 ## Screen design decisions

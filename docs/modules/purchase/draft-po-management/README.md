@@ -288,7 +288,7 @@ QA scope: report needed — black box AC1–AC37, white box BR1–BR21 (UI and p
 
 ## SOP decisions
 
-Only rules where the design makes a choice. Status of each: planned (plan pending).
+Only rules where the design makes a choice. Status of each: planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`).
 
 | Rule | Decision | Reason |
 |---|---|---|

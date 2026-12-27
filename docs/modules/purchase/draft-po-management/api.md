@@ -5,7 +5,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 `apps/api/src/modules/application/forecast/recommendation/`. This file lists endpoints, permissions, and error cases. It does
 not copy Zod fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. Base path: `/api/app/purchase/po`.
 
-Status of every row: `planned (plan pending)`, unless the row says `implemented`. Screens: [ui.md](ui.md). Rules: [README](README.md).
+Status of every row: `planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`)`, unless the row says `implemented`. Screens: [ui.md](ui.md). Rules: [README](README.md).
 
 ## Endpoints
 
@@ -207,4 +207,4 @@ paged envelope. A legacy unit answers the same rows (the totals do not depend on
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-27 | Design of PU1: list `tab`, row and detail fields, history read, bulk submit, incomplete draft lines, manual line Priority, `change_reason`, gate keys, purchase totals read | yes in effect (line `ordered_qty` bound, gate keys): deploy API and web together | plan pending |
+| 2026-12-27 | Design of PU1: list `tab`, row and detail fields, history read, bulk submit, incomplete draft lines, manual line Priority, `change_reason`, gate keys, purchase totals read | yes in effect (line `ordered_qty` bound, gate keys): deploy API and web together | `docs/plans/2026-12-28-purchase-draft-po-core.md` |
