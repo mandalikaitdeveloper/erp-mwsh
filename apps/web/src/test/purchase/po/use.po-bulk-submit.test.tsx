@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { createStore, Provider } from "jotai";
@@ -259,6 +259,29 @@ describe("useActionPoBulkSubmit (outcome layer, FS12)", () => {
         await act(async () => { sent = await result.current.resend().catch(() => "threw"); });
         expect(service.bulkSubmit).toHaveBeenCalledTimes(1);
         expect(sent).toMatchObject({ sent: false });
+    });
+
+    // CODE r2 (FQ08, FS12): a send that still waits offline has not left, so any change of the identity ends it.
+    test("an identity change while the first send waits offline sends nothing and ends the attempt", async () => {
+        onlineManager.setOnline(false);
+        try {
+            const { result } = renderHook(() => useActionPoBulkSubmit(), { wrapper: outcomeWrapper });
+            let pending: Promise<unknown> | undefined;
+            await act(async () => { pending = result.current.submit(command); await Promise.resolve(); });
+            await waitFor(() => expect(client.getMutationCache().getAll().at(-1)?.state.isPaused).toBe(true));
+            act(() => { store.set(actAsGenerationAtom, 1); });
+            onlineManager.setOnline(true);
+            await act(async () => { await pending?.catch(() => undefined); });
+            expect(service.bulkSubmit).not.toHaveBeenCalled();
+            // The request never left, so the end is a clean failure of the first send (not an uncertain commit): no resend, no response.
+            await waitFor(() => expect(result.current.status).toBe("failure"));
+            expect(result.current.error).toBeInstanceOf(ApiOutcomeUnknownError);
+            expect((result.current.error as ApiOutcomeUnknownError).reason).toBe("identity");
+            expect(result.current.canResend).toBe(false);
+            expect(result.current.response).toBeNull();
+        } finally {
+            onlineManager.setOnline(true);
+        }
     });
 
     test("two parallel submits send one request", async () => {
