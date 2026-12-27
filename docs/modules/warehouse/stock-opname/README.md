@@ -39,6 +39,30 @@ replaces the monthly stock count ("SO") that now enters ERP only as a CSV import
   `rm_stocks`, `stock_movements`; readers of the exact-month rule (Forecast FG and RM,
   Recommendation, outlet stock, Integration API) read what the opname posts.
 
+### Revision 2026-12-28: count upload review and extreme differences
+
+- Problem: on 2026-12-02 the count CSV of the GRM Manukan opname `SO-202612-00001` came in with
+  the quantity column shifted 127 rows from the item rows. 168 of 169 compared rows match the
+  Google Sheet value of the item 127 rows lower. The opname was approved and posted. Example:
+  `HTMEX-IRR` posted 12,995; the count sheet says 2,100.
+- Why it passed: the upload preview shows only "n baris valid | n baris ditolak", so the PJ
+  cannot see the item and quantity pairs before "Terapkan". The approve dialog shows only
+  "n item di luar toleransi", so the approver sees no list of the large differences.
+- Who has it: the PJ who uploads the count, the approver, and every reader of the posted
+  balance (Forecast, Recommendation, PO).
+- Outcome: the PJ sees every valid row (SKU, item name, counted quantity) before "Terapkan". The
+  approver sees each item with an extreme difference and must confirm the check before the
+  posting. The server enforces the confirmation.
+- Success signal: an opname with an extreme difference cannot post without an approval that
+  confirmed the same number of extreme items.
+- Non-goals: a cross-check of a CSV `code` against `item_id` (the legacy format is gone on
+  `staging`, S12b); a check of the upload against an external sheet; a per-Warehouse or
+  per-class threshold setting; a change to BR10 (blind count).
+- Affected modules and data: `warehouse/stock-opname` (count preview, finish and correction
+  status, post and approve), `packages/shared/src/warehouse/stock-opname/` (preview response,
+  approve request, detail summary), the opname detail screen, the upload dialog, the approve
+  dialog. No table change is expected (design decides).
+
 ## Codebase findings
 
 - Exists: balances per item, location, condition, and month in `fg_stocks` (integer) and
@@ -110,6 +134,42 @@ replaces the monthly stock count ("SO") that now enters ERP only as a CSV import
 - Recommendation: one opname document per Warehouse and month that snapshots the system
   quantity, records the count, and posts the difference through `postStockEntries` after
   approval by another user. The questions below decide the details.
+
+### Codebase findings (revision 2026-12-28)
+
+- Preview: `count/count.service.ts:282` `previewItemCounts` already returns every valid row
+  (`line_id`, `sku`, `counted_qty`) and `valid_count`; the dialog renders only the counts and
+  the rejected rows (`apps/web/src/features/warehouse/stock-opname/components/detail/upload-dialog.tsx:185`).
+- Blind count: `stock-opname.shared.ts:175` `isResultHidden` is true for COUNTING round 1 and
+  for a cancel before the first finish. Round 2 and later (after "Kembalikan") show the result.
+- Status after finish and after a count change in COUNTED or WAITING_APPROVAL:
+  `count/count.service.ts:197` and `:351` choose WAITING_APPROVAL only when `outside_count > 0`.
+- Tolerance: `stock-opname.shared.ts:115` `itemResult`; a Warehouse tolerance is 0 to 100 %
+  (`warehouses_opname_tolerance_pct_check`), so with 100 % a −100 % difference is within.
+- Approve body: `RequestApproveStockOpnameSchema` holds only `idempotency_key`
+  (`packages/shared/src/warehouse/stock-opname/stock-opname.schema.ts:139`). The approve dialog
+  text: `components/detail/dialogs.tsx:115`.
+- BR60 (`docs/modules/warehouse/item-stock/README.md`): the PJ of an ITEM opname may approve it
+  with the approve key. The new confirmation applies to that approver too.
+- Incident evidence (read-only prod checks, 2026-12-28): nginx log 16:08:38 WIB preview, 16:08:41
+  "Terapkan"; posting and ledger match the saved counts exactly (no backend fault).
+- Practice: counts are blind for the counter; differences above a threshold get a recount or a
+  supervisor review before the adjustment, and the approver and the reason are recorded
+  (Cleverence, warehouse cycle count best practices,
+  <https://www.cleverence.com/amp/articles/for-business/warehouse-cycle-count-best-practices-4827/>;
+  Racklify, cycle count variance,
+  <https://racklify.com/encyclopedia/when-numbers-dont-match-understanding-cycle-count-variance/>;
+  GAO-02-447G above). Thresholds vary by item class and company risk; no single standard
+  sets the number.
+
+### Weak points of the revision (2026-12-28)
+
+1. A warning at the upload in round 1 shows the system quantity indirectly and breaks BR10.
+   The warning therefore lives at the approval and in the round 2+ preview (user, Q-R1).
+2. A preview list helps only when the PJ compares it with the count sheet. It does not prove
+   the file is right; the approval confirmation is the second control.
+3. The 100 % threshold is a fixed number without a source for this company ([Guessing], user
+   accepted, Q-R2).
 
 ### Weak points of the request
 
@@ -195,6 +255,11 @@ Out of scope:
 | BR25 | The FG and RM stock CSV import of Inventory is removed. The count CSV of an opname replaces it. The manual adjust stays. | User Q4, Q5 | route removal + FE | implemented |
 | BR26 | The four opname keys live in the RBAC registry with their levels in `permission-levels.ts` (read Lihat, write Kelola, approve and tolerance Penuh) and their prerequisites in `permission-dependencies.ts` (each needs `warehouse:read`, met by a `warehouse:read:<slug>` key; write, approve, and tolerance also need `warehouse:opname:read`). No new level ladder: the Warehouse Cakupan + Level editor is unchanged. Like the transfer keys (`docs/modules/warehouse/transfer/README.md` BR32, BR33), the opname keys are in `WAREHOUSE_ACCESS_REQUIRED_KEYS`: the Role editor never adds `warehouse:read` for them, and without Warehouse access no opname key can be newly selected. | User Q8, Q17, Q22 (revised 2026-11-22), user 2026-11-22 (transfer merge); `docs/modules/rbac/README.md` BR1, BR3, BR7 | shared registry + RBAC editor | implemented |
 | BR27 | Every plan create, edit, cancel, start, count upload, finish, return, approve, post, and tolerance change writes the activity log. | AGENTS.md backend rules | controller | implemented |
+| BR28 | The count CSV preview lists every valid row with its line, SKU, item name, and counted quantity, searchable by SKU or name, before "Terapkan". In COUNTING round 1 it shows no system quantity, difference, or extreme mark (BR10). | User Q-R1, Q-R4 (2026-12-28) | service + FE | planned |
+| BR29 | An item has an extreme difference when it is counted and either its system quantity is 0 and its counted quantity is above 0, or the absolute difference % (BR14) is 100 or more. A counted 0 against a system quantity above 0 (−100 %) is extreme. | User Q-R2, Q-R6 (2026-12-28) | service | planned |
+| BR30 | "Selesai hitung" and a count change in COUNTED or WAITING_APPROVAL move the opname to WAITING_APPROVAL when one item is outside the tolerance or has an extreme difference. The PJ posts at once only when every item is within the tolerance and none is extreme. A post of an opname with an extreme item is refused with 409. Refines BR17. | User Q-R7 (2026-12-28) | service | planned |
+| BR31 | When the result is visible (round 2 and later), the count CSV preview also shows per valid row the system quantity, the difference, and the extreme mark. | User Q-R1 (2026-12-28) | service + FE | planned |
+| BR32 | The detail summary and the approve dialog show the number and the list of extreme items. The approve request carries the number of extreme items the approver confirmed. The server refuses the approve with 422 when the opname has extreme items and the confirmed number differs from its own count. The approve dialog enables "Approve" only after the approver ticks the confirmation. | User Q-R3, Q-R5 (2026-12-28) | service + shared + FE | planned |
 ## Acceptance criteria
 
 | ID | Rule | Given / when / then | Screen | Covered by |
@@ -239,8 +304,17 @@ Out of scope:
 | AC38 | BR8 | Given RM `R1` at `grm-kdn` with GOOD October 100 and no November row, when the PJ starts in November, then `R1` has system quantity 100; counted 90 and posted → November 90, one movement −10 | count screen | service test |
 | AC40 | BR10 | Given an opname that the PJ started, counted, and cancelled before "Selesai hitung", when the PJ opens its detail or items, then no system quantity, difference, %, or accuracy is in the response | document detail | route test |
 | AC39 | BR3 | Given a plan scheduled 2026-11-28 with period November, when its PJ starts it on 2026-12-01, then 409 `STOCK_OPNAME_PERIOD_INVALID` and the plan stays planned | plan detail | service test |
+| AC41 | BR28 | Given an opname in COUNTING round 1 with items `HTMEX-IRR` and `PB2E-GOR`, when the PJ previews a CSV with `HTMEX-IRR,2100` and `PB2E-GOR,12995`, then the preview lists line 2 `HTMEX-IRR` with its name and 2100 and line 3 `PB2E-GOR` with 12995, and the response has no system quantity or difference | Upload CSV dialog | service test + UI test |
+| AC42 | BR28 | Given the preview of AC41, when the PJ searches "PB2E", then only the `PB2E-GOR` row shows; "Terapkan" still saves both valid rows | Upload CSV dialog | UI test |
+| AC43 | BR29 | Given system 0 and counted 12,995, then the item is extreme; given system 2,100 and counted 4,200 (+100 %), then extreme; given system 2,100 and counted 0 (−100 %), then extreme; given system 2,100 and counted 4,199 (+99.95 %), then not extreme; given system 0 and counted 0, then not extreme | - | service test |
+| AC44 | BR30 | Given a Warehouse with tolerance 100 % and an opname whose only difference is system 50, counted 0 (−100 %, within the tolerance), when the PJ runs "Selesai hitung", then the status is WAITING_APPROVAL | document detail | service test |
+| AC45 | BR30 | Given an opname in COUNTED with every item within the tolerance, when the PJ corrects one item to an extreme count, then the status is WAITING_APPROVAL, and a post with the old dialog key answers 409 | document detail | service test |
+| AC46 | BR31 | Given an opname returned to counting (round 2) with `HTMEX-IRR` system 0, when the PJ previews `HTMEX-IRR,12995`, then the row shows system 0, difference 12,995, and the extreme mark | Upload CSV dialog | service test |
+| AC47 | BR32 | Given an opname in WAITING_APPROVAL with 2 extreme items, when the approver approves with confirmed count 2, then it posts; with confirmed count 0 or 1, or without the field, then 422 and nothing posts | document detail | route test |
+| AC48 | BR32 | Given an opname in WAITING_APPROVAL with 0 extreme items, when the approver approves without the field or with 0, then it posts | document detail | route test |
+| AC49 | BR32 | Given an opname with 2 extreme items, when the approver opens "Approve", then the dialog lists both items (SKU, name, system, counted, difference) and "Approve" stays disabled until the confirmation is ticked | Approve dialog | UI test |
 
-QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
+QA scope: report needed: black box AC1–AC40, white box BR1–BR27. Revision 2026-12-28: black box AC41–AC49, white box BR28–BR32.
 
 ## Abuse cases
 
@@ -255,6 +329,9 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 | AB7 | Non-PJ count | Another Account with `warehouse:opname:write` uploads counts | 403 | BR7 | route test | implemented |
 | AB8 | CSV formula injection | A code or name that starts with `=`, `+`, `-`, or `@` in the template or upload | Written with a leading `'`; the upload strips it | S18 | service test | implemented |
 | AB9 | Tolerance loosening | A planner changes the tolerance in a plan body, or an approver without the tolerance key changes the setting | 422 for the body field; 403 for the setting | BR4, BR24 | route test | implemented |
+| AB10 | Blind count leak through the preview | The PJ previews a CSV in COUNTING round 1 to read the extreme mark or the system quantity | No system quantity, difference, or extreme mark in the preview response | BR10, BR28 | route test | planned |
+| AB11 | Approve without the check | A client calls approve directly without the confirmed number, or with a guessed number, on an opname with extreme items | 422; nothing posts; the confirmed number must equal the server count | BR32 | route test | planned |
+| AB12 | Extreme bypass through the PJ post | The PJ posts an opname that holds an extreme item (a stale COUNTED status or a race with a correction) | 409; nothing posts | BR30 | service test | planned |
 ## SOP decisions
 
 | Choice | Decision | Rule ID |
@@ -277,11 +354,11 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
 | C1 | Problem and outcome | Clear | user 2026-11-22, Q19 |
 | C2 | Actors, permissions, scope | Clear | user Q7, Q8, Q17, Q22, Q23; access-scope BR2, BR16 |
 | C3 | Scope and non-goals | Clear | user 2026-11-22, Q1, Q4, Q5, Q14, Q15, Q20 |
-| C4 | Rules and examples | Clear | BR1–BR27, AC1–AC40 |
+| C4 | Rules and examples | Clear | BR1–BR32, AC1–AC49 (BR28–BR32 and AC41–AC49: revision 2026-12-28, Q-R1–Q-R7) |
 | C5 | Data, lifecycle, delete strategy | Clear | Q15 (posted is final, S13), Q18 (edit or cancel before start); a plan is cancelled, never deleted (ASSUMPTION A6) |
 | C6 | States and transitions | Clear | Q9, Q18, Q21: planned → counting → (counted ready to post \| waiting approval → counting) → posted; planned or started → cancelled |
 | C7 | UX flow and list mode | Clear | Q16 (paged list, infinite virtual items); screens in `ui.md` (design) |
-| C8 | Edge, failure, and abuse cases | Clear | AB1–AB9, AC8, AC12, AC30 |
+| C8 | Edge, failure, and abuse cases | Clear | AB1–AB12, AC8, AC12, AC30, AC43–AC48 |
 | C9 | Integrations and background work | Clear | count CSV (Q5, Q12); integration API untouched (outlets only); queue need decided in design (ASSUMPTION A7) |
 | C10 | Non-functional, privacy, compliance | Clear | up to 451 items per opname (dev data); no personal data beyond Account names; activity log (BR27) |
 | C11 | Impact on modules and the contract | Clear | findings: `stock-ledger.ts` freeze guard, FG and RM stock import removal, QC handover/issue and FG reject callers, warehouse registry and editor |
@@ -431,9 +508,29 @@ QA scope: report needed: black box AC1–AC40, white box BR1–BR27.
   Stok, Stock Opname); the four opname keys join `WAREHOUSE_ACCESS_REQUIRED_KEYS`. Changes BR26 and AC36.
   (user, recommended defaults)
 
+### Session 2026-12-28 (revision: count upload review and extreme differences)
+
+- Q-R1: Where does the extreme-difference warning show, given BR10? → A: at the approval (detail
+  and approve dialog) and in the upload preview of round 2 and later; never in round 1. (user,
+  recommended)
+- Q-R2: When is a difference extreme? → A: system 0 and counted above 0, or |difference %| ≥ 100;
+  a fixed number in code. (user, recommended; [Guessing] for 100)
+- Q-R3: What must the approver do for extreme items? → A: tick a required confirmation in the
+  approve dialog. (user, recommended)
+- Q-R4: What does the upload preview show? → A: a searchable table of every valid row: line, SKU,
+  item name, counted quantity. (user, recommended)
+- Q-R5: Does the server enforce the confirmation? → A: yes: the approve body carries the confirmed
+  number of extreme items; the server compares it with its own count and answers 422 on a
+  mismatch. (user, recommended)
+- Q-R6: Is a counted 0 against system above 0 (−100 %) extreme? → A: yes. (user, recommended)
+- Q-R7: Does an extreme item always force WAITING_APPROVAL, also with tolerance 100 %? → A: yes;
+  refines BR17. (user, recommended)
+
 ## Ready
 
 Ready: 2026-11-22, user
+
+Ready (revision 2026-12-28, count upload review and extreme differences): 2026-12-28, user. Next: SA (`ui.md` requirements), then ARC.
 
 Design 2026-11-22: [ui.md](ui.md) first, then [api.md](api.md), [data.md](data.md), and [flow.md](flow.md). The design
 answers refine BR3 and BR8 and add AC38 and AC39; the start bundle repeats them for the user.
