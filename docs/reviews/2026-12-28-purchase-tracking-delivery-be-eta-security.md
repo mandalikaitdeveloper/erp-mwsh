@@ -10,7 +10,7 @@ Scope: be-eta track: PO ETA migration, approval/amend ETA write, PUT /:poSlug/et
 Skill: backend-security-review
 Findings: 1 found, Low (F1, no upper bound on the ETA date). Severity count: High 0, Medium 0, Low 1.
 Remediation: F1 rejected with evidence (see Findings). No code change in this launch.
-Re-review: pending (the scan runs on the committed evidence; the result is recorded in the next commit of this file).
+Re-review: `bun run check:security -- --base d293fa81dc --head HEAD` on commit 3620144192 printed `security-quality: PASS (53 changed files, 1 security scope(s))`, exit 0.
 Status: PASS
 
 ## Business rules without a test (checklist 0)
