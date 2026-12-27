@@ -208,7 +208,7 @@ Rules after rounds 1 and 2 (user 2026-12-27). BR, AC, and code use the English s
 | BR5 | The dashboard shows six cards over the PO set of BR22: Total Purchase Value (Σ `supplier_payable_amount`), Total Paid (Σ active payments), Outstanding (value − paid), Due Today, Upcoming, and Overdue (each Σ remaining of the terms in that status, with the term count). The total amount of a PO (with third-party charges) is not used. | request §17.3; user Q3 2026-12-27; `purchase-order.shared.ts:284` | service, UI | planned |
 | BR6 | Amounts in different currencies are never added. Each card shows one amount per currency and one line `Ekuivalen IDR`. The IDR line adds the stored IDR values at the locked rate of each PO: `supplier_payable_amount_idr`, payment `amount_idr`, and term `amount_idr − paid_amount_idr`. It never uses today's rate. | request §17.3; user Q4 2026-12-27; termin-tracking BR8 | service, UI | planned |
 | BR7 | The forecast splits one month into four periods: days 1–7, 8–14, 15–21, and 22 to the month end. Each period shows the Σ remaining of unpaid terms with a due date in it, per currency, with the `Ekuivalen IDR` line of BR6, and a total. The default month is the current month. | request §17.4; user Q4 2026-12-27 | service, UI | planned |
-| BR8 | In the forecast, a term that is overdue today is shown in one row `Terlambat` above the periods, not in its past period. | Practice (SAP payment run date) | service, UI | planned |
+| BR8 | In the forecast, a term that is overdue today is shown in one row `Lewat Jatuh Tempo` above the periods, not in its past period. | Practice (SAP payment run date) | service, UI | planned |
 | BR9 | A term has the flag `Missing Invoice` when it has no active `SUPPLIER_INVOICE` document and its status is `Upcoming`, `Due Today`, `Overdue`, or it has a paid amount above 0. The flag is separate from the status of BR3. An active `SUPPLIER_INVOICE` document saved before the release without invoice fields still counts as an invoice (A4). | request §17.5, §17.7; user Q5, Q6 2026-12-27; Practice (three-way match) | service | planned |
 | BR10 | A missing invoice does not block a payment. | user Q6 2026-12-27; `payment-document-fields.tsx:20` | service | planned |
 | BR11 | A new `SUPPLIER_INVOICE` document needs an invoice number (required text) and an invoice date (required, not after today in Asia/Jakarta). A save without one of them answers 422 at that field and stores nothing. `PAYMENT_PROOF` and `OTHER` documents get no invoice fields. | request §17.1 "Invoice Monitoring"; user Q7 2026-12-27 | contract, service | planned |
@@ -240,7 +240,7 @@ Base example (request §17.2): PO-A, currency IDR, supplier payable Rp100.000.00
 | AC5 | BR5 | Given PO-A only and today 15 Jan 2027, when the dashboard loads, then Total Purchase Value Rp100.000.000, Total Paid Rp30.000.000, Outstanding Rp70.000.000, Due Today Rp40.000.000 (1 term), Upcoming Rp0, Overdue Rp0 | `/purchase/payment` cards | service test |
 | AC6 | BR6 | Given PO-A (outstanding Rp70.000.000) and PO-D in USD with outstanding USD 5,000.00 at locked rate 16,000, when the dashboard loads, then Outstanding shows "Rp70.000.000" and "USD 5,000.00" as two lines and never one added amount, and `Ekuivalen IDR` shows Rp150.000.000 (70.000.000 + 5,000.00 × 16,000) | cards | service test |
 | AC7 | BR7 | Given unpaid IDR terms due 3 Jan (Rp150.000.000), 10 Jan (Rp250.000.000), 18 Jan (Rp125.000.000), 25 Jan (Rp200.000.000), 31 Jan (Rp100.000.000) and today 1 Jan 2027, when the forecast for January 2027 loads, then the periods show Rp150.000.000, Rp250.000.000, Rp125.000.000, Rp300.000.000, and total Rp825.000.000 | tab `Forecast` | service test |
-| AC8 | BR8 | Given the AC7 terms, the 3 Jan term still unpaid, and today 9 Jan 2027, when the January forecast loads, then row `Terlambat` shows Rp150.000.000 and period 1–7 shows Rp0 | tab `Forecast` | service test |
+| AC8 | BR8 | Given the AC7 terms, the 3 Jan term still unpaid, and today 9 Jan 2027, when the January forecast loads, then row `Lewat Jatuh Tempo` shows Rp150.000.000 and period 1–7 shows Rp0 | tab `Forecast` | service test |
 | AC9 | BR9 | Given PO-A term 2 without a `SUPPLIER_INVOICE` document and today 9 Jan 2027 (6 days left), when the page loads, then term 2 has `Missing Invoice`; term 3 (21 days left, no invoice) has no flag | tabs `Termin`, `Monitoring Invoice` | service test |
 | AC10 | BR9 | Given term 2 gets a `SUPPLIER_INVOICE` document and the document is then deleted with a reason, when the page loads, then term 2 has `Missing Invoice` again | tab `Monitoring Invoice` | service test |
 | AC11 | BR10 | Given term 2 without an invoice, when a payer records Rp40.000.000, then the API answers 201 and term 2 is `Paid` with `Missing Invoice` | dialog `Catat Pembayaran` (from tab `Termin` or PO detail) | route test |
@@ -331,10 +331,25 @@ Confirmed at design (2026-12-27). Rule rows: `.agents/skills/backend-dev-flow/re
 
 ## Clarifications
 
-### Design choices (round 1, 2026-12-27)
+### Design choices (round 1, answered 2026-12-27)
 
-The design uses the recommended option (option 1) of each choice; the user can change it in the start bundle. No choice
-changes a BR or an AC. Reopen items: none.
+- D1: Upload idempotency key? → A: option 1, required `idempotency_key`, replay → first row, other payload → 409. Decided
+  by the orchestrator from rule S11 (`.agents/skills/backend-dev-flow/references/rules.md:155`), not a user answer.
+- D2: Container of `Tambah Dokumen`? → A: option 1, side panel with DS-M07 `Kirim Ulang`. Decided by the orchestrator from
+  the deviation rows DS-F04 (`docs/DESIGN.md:943`) and DS-M07 (`docs/DESIGN.md:949`), not a user answer.
+- D3: Forecast overdue row, total, and months? → A: option 1 (user 2026-12-27). Row label is "Lewat Jatuh Tempo" (label
+  fix below).
+- D4: Who gets `purchase:payment:read` at release? → A: option 1, data migration to roles holding a category `pay` key
+  (user 2026-12-27).
+- D5: Target of a reminder click? → A: option 1, tab `Termin` filtered by the PO number, set `Terbuka` (user 2026-12-27).
+
+No answer changes the meaning of a BR or an AC. Reopen items: none.
+
+Label fix (orchestrator, 2026-12-27): the forecast overdue row was named "Terlambat". BR24 and AC36 keep "Terlambat" for
+the ETA label of PO Tracking (PU4) and use "Lewat Jatuh Tempo" for an overdue payment. The row is now "Lewat Jatuh Tempo"
+in BR8, AC8, D3, and `ui.md`. Only the label changed: the row still holds every term overdue today (BR8, D3 option 1).
+
+Question text (as asked):
 
 **D1 — Data dan alur: apakah unggah dokumen termin wajib membawa kunci idempotensi?**
 1. Wajib `idempotency_key` di setiap unggah; kirim ulang dengan kunci dan isi yang sama mengembalikan dokumen pertama; isi lain → 409 (rekomendasi) — S11 mewajibkan kunci untuk request yang memposting dokumen (`.agents/skills/backend-dev-flow/references/rules.md:155`); teks DS-M07 "Data tidak akan tersimpan dua kali" butuh kunci; breaking untuk klien lama, `apps/web` diubah di rilis yang sama (H06)
@@ -345,9 +360,9 @@ changes a BR or an AC. Reopen items: none.
 1. Panel samping (`Sheet`) dengan status DS-M07 `Kirim Ulang`, dipakai dari detail PO dan tab `Monitoring Invoice` (rekomendasi) — DS-F04 dan deviasi `docs/DESIGN.md:943` (dialog create dipindah ke panel samping saat filenya disentuh); `docs/DESIGN.md:949` (adopsi DS-M07 saat dialog tulis disentuh)
 2. Tetap dialog, dicatat sebagai deviasi yang dipertahankan — perubahan UI paling kecil, menambah deviasi baru di `docs/DESIGN.md`
 
-**D3 — Forecast: isi baris `Terlambat`, isi total, dan bulan yang bisa dipilih?**
-1. `Terlambat` = semua termin lewat jatuh tempo (bulan apa pun), tampil hanya di bulan berjalan; total = empat periode + `Terlambat`; bulan sebelum bulan berjalan tidak bisa dipilih (rekomendasi) — praktik SAP: item lewat jatuh tempo dibayar pada tanggal run, bukan di tanggal lamanya [SAP Help — Payment program due date]; total = kebutuhan kas bulan ini; AC7 dan AC8 tetap berlaku
-2. `Terlambat` hanya termin lewat jatuh tempo dengan jatuh tempo di bulan yang dipilih; total hanya empat periode — termin lewat jatuh tempo dari bulan lalu tidak terlihat di forecast
+**D3 — Forecast: isi baris `Lewat Jatuh Tempo`, isi total, dan bulan yang bisa dipilih?**
+1. `Lewat Jatuh Tempo` = semua termin lewat jatuh tempo (bulan apa pun), tampil hanya di bulan berjalan; total = empat periode + `Lewat Jatuh Tempo`; bulan sebelum bulan berjalan tidak bisa dipilih (rekomendasi) — praktik SAP: item lewat jatuh tempo dibayar pada tanggal run, bukan di tanggal lamanya [SAP Help — Payment program due date]; total = kebutuhan kas bulan ini; AC7 dan AC8 tetap berlaku
+2. `Lewat Jatuh Tempo` hanya termin lewat jatuh tempo dengan jatuh tempo di bulan yang dipilih; total hanya empat periode — termin lewat jatuh tempo dari bulan lalu tidak terlihat di forecast
 
 **D4 — Akses: role mana yang mendapat key baru `purchase:payment:read` saat rilis?**
 1. Migrasi data: role yang sudah punya `purchase:po:<kategori>:pay` mendapat `purchase:payment:read` (rekomendasi) — user Q1 "untuk sekarang purchase dulu saja": role Purchase yang membayar; tanpa grant, menu dan reminder kosong saat rilis (L552); pola `20261222130100_qc_category_scope_keys`

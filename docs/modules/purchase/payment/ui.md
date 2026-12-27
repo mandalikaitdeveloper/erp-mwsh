@@ -17,7 +17,7 @@ From `frontend-design` (`references/floorplans.md`, `references/dashboard.md`) a
 | Tab `Termin` (default) | List report body: infinite table (BR23) | – | – | – | Request §17.5: term schedule with status |
 | Tab `Riwayat Pembayaran` | List report body: infinite table, read-only | – | – | – | Request §17.1 "Payment History"; cancel stays in the PO detail (termin-tracking BR10) |
 | Tab `Monitoring Invoice` | List report body: infinite table | Side panel `Tambah Dokumen` (DS-F04: 5 fields, one group, no line items) | – | upload field errors at the field (DS-O04) | Request §17.1 "Invoice Monitoring" |
-| Tab `Forecast` | Report table (periods × currency), no infinite list | – | – | – | Request §17.4; 5 rows at most (Terlambat + 4 periods) plus the total |
+| Tab `Forecast` | Report table (periods × currency), no infinite list | – | – | – | Request §17.4; 5 rows at most (Lewat Jatuh Tempo + 4 periods) plus the total |
 | Dialog `Catat Pembayaran` (existing) | Dialog, unchanged container (termin-tracking ui.md → Dialog `Catat Pembayaran`) | Dialog (existing DS-F04 test there) | `Catat Pembayaran` | DS-M07 existing | BR18: same endpoint and rules; the page only opens it |
 | Side panel `Tambah Dokumen` (changed from dialog) | Side panel (`Sheet`, right) | Side panel | `Unggah` (`success`) | DS-M07 (adopted, D2); field errors 422 | `docs/DESIGN.md:943` (DS-F04 deviation: move a create dialog to a side panel when its file is touched) and `:949` (adopt DS-M07 when a write dialog is touched) |
 | Topbar bell (notification module) | Popover list (existing) | – | – | – | BR15, BR21; delta in [notification/ui.md](../../notification/ui.md) |
@@ -215,7 +215,7 @@ unpaid terms only (BR7, BR22). The other filters apply.
 ```wireframe
 Bulan [ Januari 2027 v ] @field
 Periode | Jumlah Termin | Nominal per Mata Uang | Ekuivalen IDR @header
-Terlambat | 1 | Rp150.000.000 | Rp150.000.000 @row
+Lewat Jatuh Tempo | 1 | Rp150.000.000 | Rp150.000.000 @row
 1–7 | 0 | Rp0 | Rp0 @row
 8–14 | 2 | Rp250.000.000 · USD 1,000.00 | Rp266.000.000 @row
 15–21 | 1 | Rp125.000.000 | Rp125.000.000 @row
@@ -226,9 +226,9 @@ Total | 6 | Rp825.000.000 · USD 1,000.00 | Rp841.000.000 @row
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | `Bulan` (month picker) | sends `month` (YYYY-MM); default the current month in Asia/Jakarta; months before the current month are not offered (D3) | `GET /api/app/purchase/payment/forecast?month&search&category&supplier_slug&currency` | `purchase:payment:read` | AC7 |
-| Row `Terlambat` (current month only, D3) | `overdue.term_count`, `overdue.lines[]`, `overdue.amount_idr`; every term overdue today, any due month (BR8) | click → tab `Termin`, `status=OVERDUE` | read | AC8 |
+| Row `Lewat Jatuh Tempo` (current month only, D3; never "Terlambat", BR24) | `overdue.term_count`, `overdue.lines[]`, `overdue.amount_idr`; every term overdue today, any due month (BR8) | click → tab `Termin`, `status=OVERDUE` | read | AC8 |
 | Period rows | `periods[] { start_day, end_day, from, to, term_count, lines[], amount_idr }`; label `<start_day>–<end_day>` | click → tab `Termin`, `due_from` = `from`, `due_to` = `to`, `status` cleared | read | AC7, AC8, AC30 |
-| Row `Total` | `total.term_count`, `total.lines[]`, `total.amount_idr` (periods plus `Terlambat`, D3) | – | read | AC7 |
+| Row `Total` | `total.term_count`, `total.lines[]`, `total.amount_idr` (periods plus `Lewat Jatuh Tempo`, D3) | – | read | AC7 |
 
 ## Permission matrix
 
