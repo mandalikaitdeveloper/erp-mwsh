@@ -255,7 +255,16 @@ The ownership rows were grepped against each other (L228): `tracking.service.ts`
 - Contract SHA: `PENDING`
 - Fork SHA (be tracks start here = Contract SHA; fe tracks start at the fe-basis SHA of T10): `PENDING`
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; start bundle 2026-12-28)
-- Environment per track (development database, test database, `REDIS_DB` index, API port, Vite port): `PENDING`
+- Environment per track (orchestrator O3, 2026-12-28; local Postgres on localhost:5432; one Redis server per slot,
+  `--save '' --appendonly no`; dev `REDIS_DB` 15, test 14; the full parallel suite uses the shared test Redis 6380 with its lock):
+
+| Track | Worktree | Development database | Test database | Redis port | API port | Vite port |
+|---|---|---|---|---|---|---|
+| contract, then integration and QA | `<branch>` (`../ERP-FLAMBOYAN-pu4-tracking`) | `flamboyan_pu4trk` | `flamboyan_pu4trk_test` | 6420 | 3140 | 3141 |
+| be-eta | `<branch>-be-eta` | `flamboyan_pu4trk_eta` | `flamboyan_pu4trk_eta_test` | 6422 | – | – |
+| be-monitor | `<branch>-be-monitor` | `flamboyan_pu4trk_mon` | `flamboyan_pu4trk_mon_test` | 6424 | – | – |
+| be-shipment | `<branch>-be-shipment` | `flamboyan_pu4trk_ship` | `flamboyan_pu4trk_ship_test` | 6426 | – | – |
+| fe-basis, fe-list, fe-detail | `<branch>` (fe-basis), `<branch>-fe-list`, `<branch>-fe-detail` | – (web logic and UI suites only) | – | – | – | – |
 - Roster source: user 2026-12-27 (wave 1 roster); user 2026-12-27 reviewer effort change medium → high
 
 ## GitHub
@@ -283,6 +292,8 @@ the track rows into the main table at T23.
 | review-DESIGN | – | codex:gpt-6-luna high | `373f930217` → `58d9598c3e` | `codex exec -s read-only` r1 (3 slices) + r2 delta | 0 | APPROVED r2; records `45db658768`, `0cc16dbd5e` |
 | review-PLAN | – | codex:gpt-6-luna high | `e883dbf7ae` → `65697069bc` | `codex exec -s read-only` r1 (2 slices) + r2 delta | 0 | r1 REVISE (S2-F1 backfill per status, fixed `65697069bc`); APPROVED r2; records `5747c576c6`, `6502fa6329` |
 | approval | T6 | claude:opus (orchestrator) | `9c105931be` → this commit | start bundle (user 2026-12-28); `bun scripts/base-branch.ts --fetch --require`; `bun run check:workflow` | 0 | Design and plan approved, mode 1, N6 accepted, N3 decided (second merger maps); Base commit `6649d73614` |
+| readiness | – | claude:sonnet (Orca probe, dispatch ctx_ff107b97238e) | `6649d73614` → `697e2c0e2a` (throwaway branch, removed) | file, `bun --version`, `git status`, `pg_isready`, `redis-cli ping`, two commits | 0 | O3 smoke pass 2026-12-28 (Orca 1.4.322, sonnet effort medium); slots created: 8 databases, Redis 6420–6426 |
+| launch | T4 phase A | claude:sonnet (Orca dispatch ctx_cb68ad461bea) | `9f088bde68` → – | schema.prisma only | – | contract lock phase A (O4) |
 
 ### be-eta
 
