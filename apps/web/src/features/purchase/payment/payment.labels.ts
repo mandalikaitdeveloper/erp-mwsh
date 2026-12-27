@@ -1,3 +1,4 @@
+import type { PurchaseOrderPaymentRecordStatusDTO } from "@erp/shared/enums";
 import type { PurchasePaymentTermStatusDTO } from "@erp/shared/purchase/payment/payment-term-status";
 import type { PaymentTab } from "./payment-search";
 
@@ -28,6 +29,17 @@ export const PAYMENT_TONE_CLASSES: Record<PaymentTone, string> = {
     danger: "border-destructive/25 bg-destructive/10 text-destructive",
     info: "border-info/25 bg-info/10 text-info",
     neutral: "border-border bg-muted text-muted-foreground",
+};
+
+/** Status of a payment row in the history (`Aktif` / `Dibatalkan`). */
+export const PAYMENT_RECORD_STATUS_LABELS: Record<PurchaseOrderPaymentRecordStatusDTO, string> = {
+    ACTIVE: "Aktif",
+    CANCELLED: "Dibatalkan",
+};
+
+export const PAYMENT_RECORD_STATUS_TONE: Record<PurchaseOrderPaymentRecordStatusDTO, PaymentTone> = {
+    ACTIVE: "success",
+    CANCELLED: "neutral",
 };
 
 export const PAYMENT_FLAG_PARTIALLY_PAID = "Dibayar Sebagian";

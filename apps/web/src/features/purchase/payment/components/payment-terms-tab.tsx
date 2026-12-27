@@ -131,7 +131,16 @@ export const formatPaymentDay = (day: string): string => day.split("-").reverse(
 
 const RIGHT = { getCellClassName: () => "text-right tabular-nums", headerClassName: "text-right" } as const;
 
-function StatusCell({ row }: { row: ResponsePurchasePaymentTermDTO }) {
+/** The first column of every list of the page (DS-G02): the PO number, a link to the PO detail. */
+export function PaymentPoLink({ po }: { po: { slug: string; po_number: string | null } }) {
+    return (
+        <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/po/$slug" params={{ slug: po.slug }}>
+            {po.po_number ?? po.slug}
+        </Link>
+    );
+}
+
+export function StatusCell({ row }: { row: ResponsePurchasePaymentTermDTO }) {
     return (
         <div className="flex flex-wrap items-center gap-1">
             <StatusPill className={PAYMENT_TONE_CLASSES[PAYMENT_STATUS_TONE[row.status]]}>{PAYMENT_STATUS_LABELS[row.status]}</StatusPill>
@@ -159,11 +168,7 @@ function columnsFor(loadingSlug: string | null, onPay: (poSlug: string) => void)
         {
             id: "po_number",
             header: "No. PO",
-            cell: ({ row }) => (
-                <Link className="font-mono text-sm font-bold tabular-nums text-info hover:underline" to="/purchase/po/$slug" params={{ slug: row.original.po.slug }}>
-                    {row.original.po.po_number ?? row.original.po.slug}
-                </Link>
-            ),
+            cell: ({ row }) => <PaymentPoLink po={row.original.po} />,
         },
         { id: "supplier", header: "Supplier", cell: ({ row }) => <span className="text-sm font-medium">{row.original.supplier.name}</span> },
         { id: "category", header: "Kategori", cell: ({ row }) => <span className="text-sm">{PURCHASE_ORDER_CATEGORY_LABELS[row.original.category]}</span> },

@@ -1,12 +1,14 @@
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { getRouteApi } from "@tanstack/react-router";
 import { Banknote } from "lucide-react";
 import type { PurchasePaymentTermStatusDTO } from "@erp/shared/purchase/payment/payment-term-status";
+import type { ResponsePurchasePaymentTermDTO } from "@erp/shared/purchase/payment/payment.schema";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PAYMENT_TAB_LABELS } from "../payment.labels";
 import {
     PAYMENT_TABS,
+    paymentForecastFilters,
     paymentListFilters,
     paymentSearchForTab,
     parsePaymentSearch,
@@ -16,6 +18,9 @@ import {
 import { usePaymentSummary } from "../use.payment";
 import { isPaymentFiltered, PaymentFilters } from "./payment-filters";
 import { PaymentCards } from "./payment-cards";
+import { PaymentForecastTab } from "./payment-forecast-tab";
+import { PaymentHistoryTab } from "./payment-history-tab";
+import { PaymentInvoicesTab } from "./payment-invoices-tab";
 import { PaymentTermsTab } from "./payment-terms-tab";
 
 const route = getRouteApi("/(application)/purchase/payment/");
@@ -34,7 +39,11 @@ function usePaymentSearchState() {
     const selectStatus = useCallback((status: PurchasePaymentTermStatusDTO | undefined) => {
         go((previous) => parsePaymentSearch({ ...paymentSearchForTab(previous, "terms"), ...(status === undefined ? {} : { status }) }));
     }, [go]);
-    return { search, patch, setTab, reset, selectStatus };
+    // A period click opens the tab `Termin` with that due range and no status (ui.md → Tab `Forecast`).
+    const selectPeriod = useCallback((from: string, to: string) => {
+        go((previous) => parsePaymentSearch({ ...paymentSearchForTab(previous, "terms"), due_from: from, due_to: to }));
+    }, [go]);
+    return { search, patch, setTab, reset, selectStatus, selectPeriod };
 }
 
 /**
@@ -43,9 +52,14 @@ function usePaymentSearchState() {
  */
 export function PaymentPage() {
     usePageTitle("Purchase Payment");
-    const { search: urlSearch, patch, setTab, reset, selectStatus } = usePaymentSearchState();
+    const { search: urlSearch, patch, setTab, reset, selectStatus, selectPeriod } = usePaymentSearchState();
     const search = useMemo(() => parsePaymentSearch(urlSearch), [urlSearch]);
     const filters = useMemo(() => paymentListFilters(search), [search]);
+    const forecastQuery = useMemo(() => paymentForecastFilters(search), [search]);
+    const invoicesQuery = useMemo(() => ({ ...filters, invoice: search.invoice ?? ("all" as const) }), [filters, search.invoice]);
+    // The side panel `Tambah Dokumen` mounts in T43 and reads this row; until then the row is only held.
+    const [, setInvoiceTarget] = useState<ResponsePurchasePaymentTermDTO | null>(null);
+    const filtered = isPaymentFiltered(search);
     const showCards = search.tab !== "forecast";
     const summary = usePaymentSummary(filters, showCards);
     const termsQuery = useMemo(
@@ -86,9 +100,12 @@ export function PaymentPage() {
                 />
             )}
 
-            {search.tab === "terms" && <PaymentTermsTab query={termsQuery} filtered={isPaymentFiltered(search)} onReset={reset} />}
-            {/* The tabs Riwayat Pembayaran, Monitoring Invoice, and Forecast mount here in T30. */}
-            {search.tab !== "terms" && <p className="rounded-md border border-border bg-muted/50 p-4 text-sm text-muted-foreground">Tab {PAYMENT_TAB_LABELS[search.tab]} belum tersedia.</p>}
+            {search.tab === "terms" && <PaymentTermsTab query={termsQuery} filtered={filtered} onReset={reset} />}
+            {search.tab === "payments" && <PaymentHistoryTab query={filters} filtered={filtered} onReset={reset} />}
+            {search.tab === "invoices" && <PaymentInvoicesTab query={invoicesQuery} filtered={filtered} onReset={reset} onUploadInvoice={setInvoiceTarget} />}
+            {search.tab === "forecast" && (
+                <PaymentForecastTab query={forecastQuery} onMonthChange={(month) => patch({ month })} onSelectOverdue={() => selectStatus("OVERDUE")} onSelectPeriod={selectPeriod} />
+            )}
         </div>
     );
 }
