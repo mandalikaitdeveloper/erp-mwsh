@@ -32,7 +32,7 @@ Grep of the added lines for `apiFetch|localStorage|sessionStorage|dangerouslySet
 
 Remediation: none needed for security. Optional UX fix, outside this unit: hide a button when `usePermissions().has(...)` of the target key is false.
 
-Disposition (flow §7): finding 1 accepted, no code change, no open finding.
+Disposition (flow §7): finding 1 first accepted as UX only. The CODE review r1 asked for the fix, and it is fixed in commit 41b43dfb94 (see Re-review). No open finding.
 
 ## Coverage (owasp.md)
 
@@ -42,5 +42,5 @@ Disposition (flow §7): finding 1 accepted, no code change, no open finding.
 - N+1: no API call per row or in a loop; one feed read per tab (FD06).
 - Sensitive data: no secrets, no personal data in the URL.
 
-Re-review: scan not run in the worker launch; the orchestrator runs `bun run check:security -- --base <merge-base> --head HEAD` (O7) and records the output here.
+Re-review: finding 1 (FS01) fixed in commit 41b43dfb94. `TrackingNextAction` now reads `usePermissions()` and renders nothing when the viewer lacks the destination read key: `poPermission(row.category, "read")` for `Putuskan REJECT` (PO screen), and `purchase:tracking:read` plus any PO category read for every tracking and PO Delivery destination (`TRACKING_READ`, `TRACKING_REQUIRED_ANY` of `tracking-access.ts`; no new key). The destination route guard and the API stay the authority. New test `tracking-next-action.test.tsx` (8 cases: hidden without the key, shown with it, row category key, system account): RED 7 failed before the fix, GREEN after. `test:ui src/test/purchase/tracking` 576 passed; `verify-greps --include-ui` no hit. The `check:security` scan is run by the orchestrator (O7) and its output is recorded in the ledger.
 Status: PASS
