@@ -7,7 +7,7 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { useCommandAttemptSlot, type CommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { useDebouncedUrlInput } from "@/shared/hooks";
 import { notificationAtom } from "@/shared/store";
-import type { ApiClientError } from "@/lib/api";
+import { apiErrorCode, type ApiClientError } from "@/lib/api";
 import type { StockDomainDTO, StockOpnameStatusDTO } from "@erp/shared";
 import type { ResponseWarehouseDTO } from "@erp/shared/warehouse/warehouse.schema";
 import {
@@ -165,6 +165,29 @@ export function useStockOpnameItems(
     };
 }
 
+// Approve dialog list: every extreme item, all pages kept (BR32, N4).
+export function useStockOpnameExtremeItems(slug: string, options?: { enabled?: boolean }) {
+    const active = Boolean(slug) && options?.enabled !== false;
+    const baseOpts = stockOpnameQueries.extremeItems(slug);
+    const query = useInfiniteQuery({
+        ...baseOpts,
+        queryFn: active ? baseOpts.queryFn : skipToken,
+    });
+
+    const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+
+    return {
+        items,
+        total: query.data?.pages[0]?.total ?? 0,
+        hasNextPage: query.hasNextPage,
+        isFetchingNextPage: query.isFetchingNextPage,
+        fetchNextPage: query.fetchNextPage,
+        isLoading: query.isLoading,
+        isError: query.isError,
+        error: query.error,
+    };
+}
+
 export function useStockOpnamePicOptions(warehouseSlug: string, search?: string) {
     const active = warehouseSlug.trim().length > 0;
     const opts = stockOpnameQueries.picOptions({ warehouse: warehouseSlug, search });
@@ -289,17 +312,24 @@ export function useActionStockOpname(options?: { postOpen?: boolean; approveOpen
     const approve = useMutation<
         ResponsePostStockOpnameDTO,
         ApiClientError,
-        { slug: string; idempotency_key?: string }
+        { slug: string; idempotency_key?: string; extreme_confirmed_count?: number }
     >({
         mutationKey: [STOCK_OPNAME_KEY, "approve"],
-        mutationFn: ({ slug, idempotency_key }) => {
-            const activeKey = approveKey.resolveKey({ slug }, idempotency_key);
-            return stockOpnameService.approve(slug, { idempotency_key: activeKey });
+        mutationFn: ({ slug, idempotency_key, extreme_confirmed_count }) => {
+            const activeKey = approveKey.resolveKey({ slug, extreme_confirmed_count }, idempotency_key);
+            return stockOpnameService.approve(slug, {
+                idempotency_key: activeKey,
+                ...(extreme_confirmed_count === undefined ? {} : { extreme_confirmed_count }),
+            });
         },
         onSuccess: () => {
             setNotif({ title: "Stock Opname", message: "Stock opname disetujui dan diposting" });
             approveKey.resetKey();
             void invalidateAfterPost();
+        },
+        // The server count of extreme items differs from the confirmed one: reload the summary, the items, and the list (AC49).
+        onError: (error) => {
+            if (apiErrorCode(error) === "STOCK_OPNAME_EXTREME_UNCONFIRMED") void invalidateOpname();
         },
     });
 
@@ -492,6 +522,7 @@ export function useStockOpnameItemTableState(slug: string, domain?: StockDomainD
             search: undefined,
             outside_only: false,
             uncounted_only: false,
+            extreme_only: false,
             sortBy: defaultSort,
             sortOrder: "asc",
         });
@@ -502,13 +533,14 @@ export function useStockOpnameItemTableState(slug: string, domain?: StockDomainD
             search: search.search ?? undefined,
             outside_only: search.outside_only ?? false,
             uncounted_only: search.uncounted_only ?? false,
+            extreme_only: search.extreme_only ?? false,
             sortBy,
             sortOrder,
         }),
-        [search.search, search.outside_only, search.uncounted_only, sortBy, sortOrder],
+        [search.search, search.outside_only, search.uncounted_only, search.extreme_only, sortBy, sortOrder],
     );
 
-    const hasActiveFilters = Boolean(searchInput.trim() || search.outside_only || search.uncounted_only);
+    const hasActiveFilters = Boolean(searchInput.trim() || search.outside_only || search.uncounted_only || search.extreme_only);
 
     return {
         search: searchInput,
@@ -517,6 +549,8 @@ export function useStockOpnameItemTableState(slug: string, domain?: StockDomainD
         setOutsideOnly: (outside_only: boolean) => void patch({ outside_only }),
         uncountedOnly: search.uncounted_only ?? false,
         setUncountedOnly: (uncounted_only: boolean) => void patch({ uncounted_only }),
+        extremeOnly: search.extreme_only ?? false,
+        setExtremeOnly: (extreme_only: boolean) => void patch({ extreme_only }),
         sortBy,
         sortOrder,
         onSort,

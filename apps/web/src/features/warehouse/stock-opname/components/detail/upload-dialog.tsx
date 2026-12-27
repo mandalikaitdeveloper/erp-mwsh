@@ -26,6 +26,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useActionSaveReturnedStockOpnameCounts, useActionStockOpname, useStockOpname, type StockOpnameReturnedSaveSlot } from "@/features/warehouse/stock-opname/use.stock-opname";
 
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
+import { StockOpnameUploadPreviewTable } from "./upload-preview-table";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 
 interface Props {
@@ -115,7 +116,7 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied, s
     return (
         <>
         <Dialog open={open} onOpenChange={close}>
-            <DialogContent className="sm:max-w-2xl">
+            <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-3xl">
                 <DialogHeader className="flex flex-row items-center gap-3">
                     <div className="rounded-md bg-primary/10 p-2.5">
                         <FileSpreadsheet className="size-5 text-primary" aria-hidden="true" />
@@ -130,7 +131,7 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied, s
                     </div>
                 </DialogHeader>
 
-                <div className="flex flex-col gap-4">
+                <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
                     {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description="Kirim ulang untuk memastikan status." actionLabel="Periksa Data" disabled={isBusy} onAction={() => void returnedSave.checkData()} />}
                     <Alert variant="warning">
                         <AlertTitle>Impor SKU lewat Excel</AlertTitle>
@@ -184,6 +185,8 @@ export function StockOpnameUploadDialog({ slug, open, onOpenChange, onApplied, s
                             <p className="text-xs font-semibold text-muted-foreground tabular-nums">
                                 Preview: {preview.valid_count} baris valid | {preview.rejected.length} baris ditolak
                             </p>
+
+                            {preview.valid.length > 0 && <StockOpnameUploadPreviewTable rows={preview.valid} />}
 
                             {preview.rejected.length > 0 && (
                                 <div className="max-h-60 overflow-auto rounded-md border border-border">
