@@ -1,6 +1,6 @@
 # Purchase — PO Tracking simplify (slice PU4)
 
-Status: Discovery (round 1 answered 2026-12-27; round 2 open, R1–R2). Branch `feature/purchase-tracking-delivery`. No plan yet.
+Status: Ready (waiting for the user Ready stop). Rounds 1 and 2 answered 2026-12-27. Branch `feature/purchase-tracking-delivery`. No plan yet.
 Owner modules: backend `apps/api/src/modules/application/purchase/tracking/`, read only `apps/api/src/modules/application/qc/incoming/` and `apps/api/src/lib/purchase-coverage/`; contract `packages/shared/src/purchase/tracking/`; frontend `apps/web/src/features/purchase/tracking/`
 Base path: `/api/app/purchase/tracking`
 Source: user request of 2026-12-27 ("Purchase — Scope Revisi dan Pengembangan", dated 2026-12-26), items 18–23. Cited as "request §n".
@@ -240,18 +240,17 @@ Out of scope:
 
 ## Business rules
 
-Rows follow the round 1 answers (user 2026-12-27, Q1–Q8 option 1). "Existing" marks a rule that
-already holds in the code and is restated for QA. "draft (R1)" or "draft (R2)" marks a row that
-waits for a round 2 question.
+Rows follow the answers of round 1 (Q1–Q8) and round 2 (R1, R2), all option 1, user 2026-12-27.
+"Existing" marks a rule that already holds in the code and is restated for QA.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | The first tab of PO Tracking lists one row per PO in the actor's PO category scope with tracking status `Ordered`, `Menunggu Pengiriman`, `Dalam Perjalanan`, `Diterima Sebagian`, or `Diterima Seluruhnya`. A `Diterima Seluruhnya` PO stays on this list. `Selesai` and `Dibatalkan` POs show in `Riwayat`. | user 2026-12-27 (Q1, Q2, Q3); request §13.1, §13.4; tracking BR6, BR18; Practice SAP delivery completed, Microsoft delivery schedule | service, contract | agreed |
 | BR2 | Each PO has exactly one tracking status, derived on read, first match wins: `Dibatalkan` (PO `CANCELLED`) → `Selesai` (BR3) → `Diterima Seluruhnya` (PO `RECEIVED`) → `Diterima Sebagian` (a receipt exists and Open > 0) → `Dalam Perjalanan` (a shipped shipment without `Terima Fisik`, no receipt yet) → `Menunggu Pengiriman` (a finished production quantity, `Siap kirim`, that is not shipped) → `Ordered` (no finished production and no shipment). A shipment on the way of a `Diterima Sebagian` PO shows in Delivery Progress. The server derives the status; no client value sets it. | user 2026-12-27 (Q2); request §13.4 ("Status transaksi dan indikator kendala ditampilkan secara terpisah"); termin-tracking BR37 (a shipment carries only finished production); Practice SAP delivery completed, SAP order confirmation | service | agreed |
 | BR3 | `Selesai` = PO `RECEIVED`, and no lot of the PO has a "Belum diputuskan" or HOLD quantity above 0, and no REJECT follow-up of the PO is `PENDING`. The PO status rule (`RECEIVED` when Open = 0) does not change. | user 2026-12-27 (Q1); request §16.3; arrival-document BR16; product-context "HOLD (lot)"; Practice SAP QM inspection stock, SAP usage decision | service (read) | agreed |
-| BR4 | The first tab shows seven cards: Total PO Terbuka (status `Ordered` to `Diterima Seluruhnya`), Menunggu Pengiriman, Dalam Perjalanan, ETA Mendekati, Terlambat, Diterima Sebagian, and Selesai. Status cards count by BR2; ETA Mendekati and Terlambat count by indicator (BR6), so a PO can count in one status card and one indicator card. A card click filters the list to its rows; the Selesai card opens `Riwayat` filtered to `Selesai`. Counts use the same scope and snapshot as the rows. The card wording is final in `ui.md` (DS-W). The period of the Selesai count waits for R2. | user 2026-12-27 (Q2, Q3); request §13.2; tracking BR6 (scope before counts); Practice SAP Fiori ALP, Stoneridge count tiles | service, UI | agreed; Selesai period draft (R2) |
+| BR4 | The first tab shows seven cards: Total PO Terbuka (status `Ordered` to `Diterima Seluruhnya`), Menunggu Pengiriman, Dalam Perjalanan, ETA Mendekati, Terlambat, Diterima Sebagian, and Selesai. Status cards count by BR2; ETA Mendekati and Terlambat count by indicator (BR6), so a PO can count in one status card and one indicator card. A card click filters the list to its rows; the Selesai card opens `Riwayat` filtered to `Selesai`. Counts use the same scope and snapshot as the rows. The Selesai card counts every `Selesai` PO in the scope, with no period, the same set as `Riwayat` filtered to `Selesai`. The card wording is final in `ui.md` (DS-W). | user 2026-12-27 (Q2, Q3, R2); request §13.2; tracking BR6 (scope before counts), BR19, BR25; Practice SAP Fiori ALP, Stoneridge count tiles | service, UI | agreed |
 | BR5 | The list row shows PO number, supplier, Source, Priority, Order Date (PO date), latest ETA, Total Item, and per unit: ordered, shipped, received, outstanding; Delivery Progress; tracking status; indicators; and the next action. Quantities of different units show per unit (tracking BR8). Source and Priority come from the PU1 derivation. | request §13.3; tracking BR8, termin-tracking BR23 (PO date); PU1 | service, UI | draft (PU1) |
-| BR6 | Indicators per PO, shown apart from the status: `Overdue` / "Terlambat" (a latest ETA of BR23 before today, Asia/Jakarta; shipment-arrival BR17); `Upcoming ETA` / "ETA Mendekati" (0 ≤ latest ETA − today ≤ 7 days; the 7-day window of termin-tracking BR21); `Missing PL` (a shipment before `Terima Fisik` without an active Packing List file); `Pending QC` ("Belum diputuskan" above 0); `Delivery Issue` (a PO Item with the count flag `SHORTAGE` or `SURPLUS_OVER_TOLERANCE`, or a `PENDING` REJECT follow-up); `On Schedule` (a latest ETA exists and neither Overdue nor Upcoming ETA holds). "Missing Document" of request §13.4 is `Missing PL`. The label wording is final in `ui.md` (DS-W). | user 2026-12-27 (Q7); request §13.4, §21.1 (Overdue, Missing PL, Pending QC); shipment-arrival BR17; termin-tracking BR21; lot-inspection BR31 (`quantity_flags`); receipt-flow BR6; Practice Altium OTD, Access Group ASN | service | agreed; Overdue source depends on BR23 (R1) |
+| BR6 | Indicators per PO, shown apart from the status: `Overdue` / "Terlambat" (the latest ETA of BR23 is before today, Asia/Jakarta; so it also shows when the PO ETA has passed while an unshipped quantity remains; shipment-arrival BR17); `Upcoming ETA` / "ETA Mendekati" (0 ≤ latest ETA − today ≤ 7 days; the 7-day window of termin-tracking BR21); `Missing PL` (a shipment before `Terima Fisik` without an active Packing List file); `Pending QC` ("Belum diputuskan" above 0); `Delivery Issue` (a PO Item with the count flag `SHORTAGE` or `SURPLUS_OVER_TOLERANCE`, or a `PENDING` REJECT follow-up); `On Schedule` (a latest ETA exists and neither Overdue nor Upcoming ETA holds). "Missing Document" of request §13.4 is `Missing PL`. The label wording is final in `ui.md` (DS-W). | user 2026-12-27 (Q7, R1); request §13.4, §21.1 (Overdue, Missing PL, Pending QC); shipment-arrival BR17; termin-tracking BR21; lot-inspection BR31 (`quantity_flags`); receipt-flow BR6; Practice Altium OTD, Access Group ASN | service | agreed |
 | BR7 | The first ETA of a PO is the PO ETA (`expected_delivery_date`) at `ORDERED`. It never changes after `ORDERED`. Each later change of the PO ETA or of a shipment ETA is a revision. The latest ETA (BR23) drives Overdue and Upcoming ETA. The detail also shows the delay against the first ETA. | user 2026-12-27 (Q4); request §14.3; Practice Microsoft change after confirmation, Altium OTD, Cardiff OTIF | service, DB | agreed |
 | BR8 | Each ETA revision needs a reason (1–500 characters) and records the old ETA, the new ETA, the reason, the actor, the time, and the shipment when it is a shipment ETA. A shipment ETA stays ship date + transit days (termin-tracking BR26); a change of either needs the shipment note (shipment-arrival BR12), and that note is the revision reason. The history lists the first ETA and each revision of the PO and its shipments in time order, as request §14.2. A first set of an empty ETA needs no reason (shipment-arrival A1). | user 2026-12-27 (Q4); request §14.1, §14.2, §22 ("ETA Revision"); shipment-arrival BR12; termin-tracking BR26; Practice Microsoft change after confirmation, SAP confirmation control | contract, service | agreed |
 | BR9 | After `Terima Fisik` the ETA of that shipment is locked (shipment-arrival BR6, A4). | shipment-arrival BR6; S13 | service | existing |
@@ -267,8 +266,8 @@ waits for a round 2 question.
 | BR19 | A PO ordered after the release stores its first ETA at `ORDERED`. For a PO ordered before the release, the first ETA is the `before` ETA of its first `AMENDED` row that changed the ETA, else the current PO ETA. A PO without an ETA at `ORDERED` takes the first ETA that Purchasing sets; that set needs no reason (BR8). | user 2026-12-27 (Q4 "frozen"); finding `approval.service.ts:94`, `amend.service.ts:634`; production DB rule (no data rewrite) | service, migration | agreed (default) |
 | BR20 | A PO ETA revision in PO Tracking never changes `expected_delivery_date` or the printed PO ("Expected Shipping Date"). The PO amend stays the only writer of that column. | S13 (issued document); L216 (one writer per field); finding `po-print.ts:190`, `amend.service.ts:474-476`; user 2026-12-27 (Q4: the first ETA is frozen) | service | agreed (default) |
 | BR21 | A PO amend that changes `expected_delivery_date` shows in the ETA history as a revision with the amend reason, and becomes the latest PO ETA. It does not change the first ETA. | user 2026-12-27 (Q4: "history shows all"); request §11.3 (PU3 revision keeps versions) | service (read) | agreed (default) |
-| BR22 | Purchasing with `purchase:tracking:write` revises the PO ETA only on a PO with status `ORDERED` or `PARTIALLY_RECEIVED` and before its first shipment (R1 may extend it to the unshipped remainder). A revision on a cancelled PO is refused with 409 (tracking BR23); on a PO with a shipment and no remainder it is refused with 409. | user 2026-12-27 (Q4); tracking BR11, BR23 | service | agreed; remainder draft (R1) |
-| BR23 | The latest ETA of a PO: before its first shipment, the latest PO ETA (first ETA or its last revision); after it, the earliest ETA of its open shipments (shipment-arrival BR18). Whether the PO ETA also counts while an unshipped remainder exists waits for R1. | user 2026-12-27 (Q4); shipment-arrival BR18 | service | draft (R1) |
+| BR22 | Purchasing with `purchase:tracking:write` revises the PO ETA, with a reason (BR8), only on a PO with status `ORDERED` or `PARTIALLY_RECEIVED` while its "Belum dikirim" quantity (BR14) is above 0. A revision on a cancelled PO is refused with 409 (tracking BR23). A revision on a PO with "Belum dikirim" = 0 is refused with 409. | user 2026-12-27 (Q4, R1); tracking BR11, BR23 | service | agreed |
+| BR23 | The latest ETA of a PO is the earliest of: the ETAs of its open shipments (shipment-arrival BR18), and the latest PO ETA (first ETA or its last revision) while "Belum dikirim" is above 0. Before the first shipment it is the latest PO ETA. When every quantity is shipped, the PO ETA no longer counts. | user 2026-12-27 (Q4, R1); shipment-arrival BR18; request §15.4 | service | agreed |
 | BR24 | PO Tracking (`/purchase/tracking`) has three tabs in this order: the per-PO list with the cards (BR1, BR4), `Produksi` (termin-tracking BR23), and `Riwayat`. The menu PO Delivery stays. The per-PO list uses infinite loading on scroll, as `Produksi` and PO Delivery (termin-tracking BR28). It shows one PO category at a time, as the present tabs (`index.tsx:14-17`). | user 2026-12-27 (Q3, Q8); termin-tracking BR28; `apps/web/src/app/(application)/purchase/tracking/index.tsx:14-17` | UI, route | agreed |
 
 ## Acceptance criteria
@@ -286,11 +285,11 @@ and the Import read and `receive` keys. Today is the date in each row (Asia/Jaka
 | AC5 | BR3 | Given AC4 after QC decides the 200 as GOOD and no REJECT follow-up is PENDING, when P opens PO Tracking, then PO-A shows `Selesai`, leaves the first tab, and is in `Riwayat` | same | route test |
 | AC6 | BR3 | Given PO-A fully received with REJECT 500 and a PENDING follow-up, when P opens the first tab, then PO-A shows `Diterima Seluruhnya` (not `Selesai`); after "minta pengganti" the PO status is `PARTIALLY_RECEIVED` and the row shows `Diterima Sebagian` with outstanding 500 | same | route test |
 | AC7 | BR2 | Given PO-A with S1 5,000 received and S2 3,000 open, when P opens the first tab, then the status is `Diterima Sebagian` (one status only) and Delivery Progress shows the 3,000 in transit | same | route test |
-| AC8 | BR4 | Given three POs in scope — X `Dalam Perjalanan` with ETA tomorrow, Y `Diterima Sebagian` overdue 2 days, Z `Ordered` without ETA — when P opens the first tab, then Total PO Terbuka 3, Dalam Perjalanan 1, Diterima Sebagian 1, ETA Mendekati 1, Terlambat 1, Menunggu Pengiriman 0, Selesai 0; a click on Terlambat lists only Y | same | route test + UI test |
+| AC8 | BR4 | Given four POs in scope — X `Dalam Perjalanan` with ETA tomorrow, Y `Diterima Sebagian` overdue 2 days, Z `Ordered` without ETA, and W `Selesai` since 2026-03-10 — when P opens the first tab, then Total PO Terbuka 3, Dalam Perjalanan 1, Diterima Sebagian 1, ETA Mendekati 1, Terlambat 1, Menunggu Pengiriman 0, Selesai 1 (no period); a click on Terlambat lists only Y; a click on Selesai opens `Riwayat` filtered to `Selesai` and lists only W | same | route test + UI test |
 | AC9 | BR4, BR1 | Given a user with tracking read and the Local read key only, and PO-A is Import, when the user opens the list, then PO-A is not in any row or card count; a direct request for PO-A answers 404 | same | route test |
-| AC10 | BR6 | Given latest ETA 2027-01-15 and no arrival, when the list opens on 2027-01-08, then `Upcoming ETA` shows; on 2027-01-07 `On Schedule` shows; on 2027-01-16 `Overdue` shows with 1 day | same | service test |
+| AC10 | BR6, BR23 | Given latest ETA 2027-01-15 and no arrival, when the list opens on 2027-01-08, then `Upcoming ETA` shows; on 2027-01-07 `On Schedule` shows; on 2027-01-16 `Overdue` shows with 1 day. Given PO-A with PO ETA 2027-01-15, shipment S1 9,000 open with ETA 2027-01-20, and "Belum dikirim" 1,000, when the list opens on 2027-01-16, then the latest ETA is 2027-01-15 and `Overdue` shows with 1 day | same | service test |
 | AC11 | BR7, BR8, BR22 | Given PO-A without a shipment and first ETA 2027-01-10 (PO ETA at `ORDERED`), when P revises the PO ETA to 2027-01-15 with reason "Kendala produksi" and then to 2027-01-18 with reason "Keterlambatan pengiriman", then the history shows Initial 2027-01-10, Revision 1 2027-01-15, Revision 2 2027-01-18 with the reasons, the actor, and the time | `/purchase/tracking/$poSlug` | route test + QA black box |
-| AC12 | BR7, BR23 | Given AC11, still without a shipment, when the list opens on 2027-01-20, then the row shows Overdue 2 days (against 2027-01-18) and the detail shows 10 days late against the first ETA | same | service test |
+| AC12 | BR7, BR23 | Given AC11, still without a shipment, when the list opens on 2027-01-20, then the row shows Overdue 2 days (against 2027-01-18) and the detail shows 10 days late against the first ETA. Given then S1 9,000 shipped with ETA 2027-01-25 ("Belum dikirim" 1,000), on 2027-01-20 the row still shows Overdue 2 days (latest ETA 2027-01-18). Given then S2 1,000 shipped with ETA 2027-01-27 ("Belum dikirim" 0), on 2027-01-20 the latest ETA is 2027-01-25, `Overdue` is gone, and `Upcoming ETA` shows | same | service test |
 | AC13 | BR8 | Given an ETA of 2027-01-10, when P changes it to 2027-01-15 without a reason, then the save is refused with 422 at the reason field and the ETA stays 2027-01-10 | same | route test |
 | AC14 | BR9 | Given a shipment received at `Terima Fisik`, when P changes its ETA, then the save is refused with 409 and the ETA stays | same | route test |
 | AC15 | BR10 | Given PO-A, when P saves a new delivery with one Packing List PDF, then it is saved and QC sees one incoming with that file | delivery form | route test + QA black box |
@@ -305,7 +304,7 @@ and the Import read and `receive` keys. Today is the date in each row (Asia/Jaka
 | AC24 | BR8 | Given shipment S2 with ship date 2027-01-05 and transit days 10 (ETA 2027-01-15), when P changes the transit days to 14 with note "Kapal transit ulang", then the ETA is 2027-01-19 and the ETA history shows a revision for S2: 2027-01-15 → 2027-01-19, "Kapal transit ulang", the actor, and the time | `/purchase/tracking/$poSlug` | route test + QA black box |
 | AC25 | BR20 | Given AC11 (PO ETA revised to 2027-01-18), when P opens the PO detail and prints the PO, then `expected_delivery_date` and "Expected Shipping Date" still show 2027-01-10 | `/purchase/po/$slug` | route test + QA black box |
 | AC26 | BR21 | Given first ETA 2027-01-10 and no tracking revision, when an amend changes the PO ETA to 2027-01-12 with reason "Supplier minta mundur", then the ETA history shows Initial 2027-01-10 and a revision 2027-01-12 with "Supplier minta mundur", and the latest ETA is 2027-01-12 | `/purchase/tracking/$poSlug` | route test |
-| AC27 | BR22 | Given PO-A cancelled, when P revises its PO ETA, then the request answers 409 and nothing is stored; given PO-A with one shipment of the full 10,000, the same request answers 409 | same | route test |
+| AC27 | BR22 | Given PO-A cancelled, when P revises its PO ETA, then the request answers 409 and nothing is stored; given PO-A with one shipment of the full 10,000 ("Belum dikirim" 0), the same request answers 409; given PO-A with one shipment of 9,000 ("Belum dikirim" 1,000), a revision to 2027-01-22 with reason "Sisa menunggu produksi" is saved and the history shows it | same | route test |
 | AC28 | BR19 | Given a PO ordered before the release with ETA 2027-01-08 and one `AMENDED` row that moved it to 2027-01-12, when P opens its ETA history, then the first ETA is 2027-01-08; given a PO without such a row and ETA 2027-01-20, the first ETA is 2027-01-20 | same | migration or service test |
 | AC29 | BR2 | Given PO-A without a shipment and a finished production batch of 4,000, when P opens the first tab, then the status is `Menunggu Pengiriman`; without a finished batch it is `Ordered` | `/purchase/tracking` | route test |
 | AC30 | BR24 | Given 60 active POs in the Import category, when P opens `/purchase/tracking`, then the tabs are, in order, the per-PO list, `Produksi`, and `Riwayat`; the list shows the first page and loads the next page on scroll without a click; the menu PO Delivery is still in the sidebar | same | UI test + QA black box |
@@ -313,7 +312,7 @@ and the Import read and `receive` keys. Today is the date in each row (Asia/Jaka
 | AC32 | BR10 | Given a Lokal PO, when P saves a delivery with a Surat Jalan file only, then the save is refused with 422 at `documents` (the rule holds for every category) | delivery form | route test |
 
 QA scope: report needed — black box AC1–AC32, white box BR1–BR24 and the abuse cases
-(`docs/qa/README.md`, Full tier). Rows marked R1 or R2 can change with round 2.
+(`docs/qa/README.md`, Full tier).
 
 ## Abuse cases
 
@@ -342,7 +341,7 @@ QA scope: report needed — black box AC1–AC32, white box BR1–BR24 and the a
 | C1 | Problem and outcome | Clear | request §13.1, §16; user 2026-12-27 |
 | C2 | Actors, permissions, scope | Clear | `permissions.ts:193-195`; tracking BR6, BR11; no new key |
 | C3 | Scope and non-goals | Clear | SCOPES.md (user 2026-12-27); Q3 (menu kept), Q5 (QC rule kept) |
-| C4 | Rules and examples | Partial | BR1–BR24, AC1–AC32; open: R1 (ETA of the unshipped remainder, BR22, BR23, BR6), R2 (period of the Selesai card, BR4) |
+| C4 | Rules and examples | Clear | BR1–BR24 with AC1–AC32, negative cases included (AC13, AC14, AC16, AC18, AC27, AC32); user R1 (BR6, BR22, BR23), R2 (BR4) |
 | C5 | Data, lifecycle, delete strategy | Clear | append-only journal (D11); first ETA BR19 (default, no data rewrite); BR20 keeps the issued PO |
 | C6 | States and transitions | Clear | user Q1 (PO status kept), Q2 (tracking status order); BR22 (who revises the ETA, when) |
 | C7 | UX flow and list mode | Clear | user Q3 (three tabs, PO Delivery kept), Q8 (infinite); BR24 |
@@ -351,7 +350,7 @@ QA scope: report needed — black box AC1–AC32, white box BR1–BR24 and the a
 | C10 | Non-functional, privacy, compliance | Clear | audit journal (S02); bounded lists (D10); no personal data added |
 | C11 | Impact on modules and the contract | Clear | QC and coverage read only (Q1, Q5); PO amend read only (BR20, BR21); PU1 dependency for Source and Priority; tracking contract additive (H06) |
 | C12 | Terminology | Clear | user Q2 (status names), Q6 ("No. Referensi / BL"); "Belum diputuskan" (product-context); card and indicator wording final in `ui.md` (DS-W, UI text Indonesian by `AGENTS.md`) |
-| C13 | Completion signal | Partial | AC1–AC32; AC4, AC8, AC10, AC12 can change with R1 or R2 |
+| C13 | Completion signal | Clear | AC1–AC32, each a route, service, UI, or migration test or a QA black-box case; AB1–AB7 |
 
 ## Dependencies on other slices
 
@@ -456,7 +455,12 @@ Kenapa penting: setiap layar daftar baru wajib punya mode yang dipilih user.
 1. Infinite, memuat halaman berikut saat scroll (rekomendasi) — sama dengan tab Produksi dan PO Delivery [termin-tracking BR28]
 2. Paged dengan nomor halaman — mudah kembali ke halaman tertentu, beda dengan tab lain di menu yang sama.
 
-### Session 2026-12-27 (round 2, open)
+### Session 2026-12-27 (round 2 answers, user via the orchestrator)
+
+- R1: ETA PO untuk sisa yang belum dikirim? → A: option 1. The PO ETA stays valid and stays revisable with a reason while "Belum dikirim" > 0; the latest PO ETA = the earliest of the open shipment ETAs and the PO ETA; "Terlambat" also shows when the PO ETA has passed while unshipped quantity remains (user 2026-12-27). Applied: BR6, BR22, BR23; AC10, AC12, AC27.
+- R2: Periode card "Selesai"? → A: option 1. Every `Selesai` PO, no period, the same set as `Riwayat` (user 2026-12-27). Applied: BR4; AC8.
+
+### Session 2026-12-27 (round 2, questions as asked)
 
 **R1 — C4: Setelah PO punya pengiriman sebagian, apakah ETA PO masih berlaku untuk sisa qty yang belum dikirim?**
 Kenapa penting: jawaban Q4 memakai ETA PO hanya sebelum ada pengiriman. Pada pengiriman sebagian (contoh request §15.4: 10.000 dipesan, 9.000 dikirim, 1.000 belum dikirim), sisa 1.000 tidak punya ETA, jadi keterlambatannya tidak muncul sebagai "Terlambat".
@@ -470,11 +474,41 @@ Kenapa penting: PO "Selesai" ada di Riwayat dan jumlahnya terus bertambah; perio
 2. Bulan berjalan (sejak tanggal 1, Asia/Jakarta) — angka lebih berguna untuk monitoring, tetapi butuh "tanggal selesai" turunan: tanggal terakhir dari penerimaan, keputusan QC, dan keputusan tindak lanjut REJECT.
 3. 30 hari terakhir — sama dengan opsi 2, dengan jendela bergulir.
 
+## Ready summary
+
+- **Problem.** Purchasing changes pages to see what is late, on the way, and accepted by QC. One
+  per-PO list in PO Tracking answers it.
+- **Scope in.** Per-PO first tab with 7 cards (infinite, one category at a time); derived tracking
+  status (7 values) and separate indicators (Terlambat, ETA Mendekati, PL belum ada, Menunggu QC,
+  Delivery Issue, Sesuai Jadwal); first ETA kept, PO ETA revision with reason while "Belum
+  dikirim" > 0, shipment ETA changes as revisions, one ETA history; Packing List required on every
+  delivery save (all categories), SJ fields leave the shipment form; "No. Referensi / BL" shown and
+  searchable in PO Tracking and PO Delivery; partial delivery and QC quantities (Belum dikirim,
+  Dalam perjalanan, Diterima, Outstanding, Belum diputuskan, HOLD, GOOD, REJECT, Belum terpenuhi
+  baik).
+- **Scope out.** QC inspection and `Terima Fisik` rules; the PO status rule; supplier claim and
+  the REJECT follow-up decision; payment (PU5); Source and Priority derivation (PU1); PO revision
+  and split after `ORDERED` (PU3); shipment cancel or delete; tracking export.
+- **Counts.** 24 rules (BR1–BR24; BR9 and BR18 restate existing behavior), 32 examples
+  (AC1–AC32), 7 abuse cases (AB1–AB7), 0 ASSUMPTION rows. Defaults from existing rules are listed
+  under Clarifications; BR19 reads the first ETA of old POs from `AMENDED` rows [Likely].
+- **Dependencies.** PU1: the Source and Priority columns read the PU1 contract field (plan them
+  after the PU1 contract lock). PU3: amend and PO revision stay the only writer of
+  `expected_delivery_date` (BR20); their ETA changes show as revisions (BR21); net ordered
+  quantities are read on each request. PU5: the "Payment" action links to PU5; PU4 adds no payment
+  logic.
+- **Cross-module touch.** QC Incoming, lots, decisions, reject follow-ups, and PO coverage are read
+  only (BR16). `Terima Fisik` keeps requiring SJ and PL (final-decision BR24, BR66). The tracking
+  change journal needs its target and operation SQL CHECKs widened for the new revision rows
+  (L546). Forecast: no change.
+- **Next.** On "ya": `feature-design` (SA writes `ui.md` first; screens exist).
+
 ## Ready
 
-Not ready. Round 1 is answered (user 2026-12-27). Round 2 waits for the user (R1, R2).
+Waiting for the user Ready stop. The Definition of Ready holds: every coverage category is Clear or
+N/A, every BR has an AC, every question is answered, the abuse cases exist, and no rule assumes an
+organization boundary (S09).
 
 ## Open questions
 
-- R1 — owner: user, blocks: BR6 (Overdue source), BR22, BR23; AC10, AC12, AC27 may change.
-- R2 — owner: user, blocks: BR4 (Selesai card period); AC8 may change.
+- None. The Ready stop answer is pending (owner: user).
