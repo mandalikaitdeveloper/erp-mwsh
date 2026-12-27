@@ -43,6 +43,7 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:sonnet-5-5 | b5c2fb7064 → ed7a6a169c | `check:workflow`; `test:scripts`; `git diff 6649d73614 -- sop-gate.yml`; `git grep` matrices; `check:bun` | 0 | workflow-check 0 error; test:scripts 370 pass, 0 fail; diff empty; 3 matrices (package, shard 1-4, shard 1-2); Bun 1.4.5 ok |
 
 ## Record
 
