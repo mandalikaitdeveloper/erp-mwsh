@@ -64,9 +64,9 @@ Skill: frontend-security-review
 
 ## Findings
 
-Findings: none that block. One open item to state, with a proposed fix:
+Findings: one low, found by self-review and by all three CODE r1 slices. Fixed in commit `55bfb20b38`.
 
-1. `apps/web/src/features/purchase/payment/payment.queries.ts` (FS02, L186), low: the query keys of
+1. FIXED. `apps/web/src/features/purchase/payment/payment.queries.ts` (FS02, L186), low: the query keys of
    `purchase-payment` carry no identity scope. After an act-as switch, a cached list of the previous identity can show
    until the 30 s stale time ends or until the invalidation runs. The backend still scopes every answer per actor, so
    no new data leaks across the API; only the cached display can lag.
@@ -101,6 +101,7 @@ Findings: none that block. One open item to state, with a proposed fix:
 - `bun .agents/skills/frontend-verify/scripts/verify-greps.ts --include-ui`: no hit.
 - `bun run check:parity` (without `--strict`): 0 error, 2 warn (expected orphans until the BE track merges).
 
-Remediation: none needed for a blocker; the open item above is a proposal for the fix round (this launch ends at checkpoint).
+Remediation: finding 1 fixed in `55bfb20b38`. `removePersonalCaches` (`auth.cross-tab.ts`) now removes `purchasePaymentKeys.all`, so login, logout, the cross-tab signal, and act-as start and end drop every cached payment row. The test `remove-personal-caches.test.ts` seeds the five payment keys; RED was 1 failed, GREEN 11 passed with `auth.cross-tab.test.ts`.
+Re-review: CODE r1 low fix (commit 55bfb20b38, range `207bbd2262..55bfb20b38`): the only change is one `removeQueries` call on the payment root and its import. No new storage, redirect, `VITE_*` value, HTML rendering, or dependency. Typecheck exit 0; arch tests `layers` and `feature-folders` 5 passed. Scan, `bun run check:security -- --base 207bbd2262 --head HEAD` (exit 0): see the scan line below.
 Re-review: self-review of range `207bbd2262..HEAD`. Scan of the committed range, `bun run check:security -- --base 6649d73614 --head HEAD` (exit 0): `security-quality: PASS (72 changed files, 1 security scope(s))`
 Status: PASS
