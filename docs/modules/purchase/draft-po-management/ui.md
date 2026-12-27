@@ -20,8 +20,8 @@ Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow
 | Bulk submit | Row selection only on the tabs "Draft" and "Revision". One selection action "Ajukan Persetujuan (<n>)" in the table toolbar. A confirm dialog, then a toast (all passed) or a "Hasil" dialog (any failed) | README BR12; `list-and-table.md` → Selection and bulk actions; SAP Fiori Processing Multiple Items (README Practice) |
 | Bulk bound | The action is disabled above 100 selected PO with the reason "Pilih maksimal 100 PO". A row checkbox is never disabled | README BR10, BR12; `list-and-table.md` ("never disable a row checkbox") |
 | Manual PO floorplan | Object page, one page, five sections in order, no step control and no nested dialog for a section. It replaces the wizard of flow-simplify Q15 and the financials side panel | README BR7; DS-F03 (one layout for display, edit, create); DS-F04 (line items → page, not a panel); DS-F05 (wizard optional) |
-| Create and edit | One component, two routes: `/purchase/po/new` (create) and `/purchase/po/$slug/edit` (edit). After the first "Simpan Draf" the page replaces the URL with the edit route (`replace: true`, no new history entry) | `object-and-form.md` → Display, edit, create; DS-F03 |
-| Footer actions of the form | Left to right: "Batal" (ghost), "Pratinjau PO" (outline), "Simpan Draf" (outline), "Ajukan Persetujuan" (primary). One primary: the forward path. "Ajukan Persetujuan" saves first, then submits | DS-B01 (one primary); `actions-and-messages.md` → Action placement; README BR7 |
+| Create and edit | One component, two routes: `/purchase/po/new` (create) and `/purchase/po/$slug/edit` (edit). After the first save ("Buat Draf") the page replaces the URL with the edit route (`replace: true`, no new history entry), and the save button reads "Simpan Draf" from then on | `object-and-form.md` → Display, edit, create; DS-F03; DS-W01 |
+| Footer actions of the form | Left to right: "Batal" (ghost), "Pratinjau PO" (outline), "Buat Draf" (create mode) or "Simpan Draf" (edit mode) (outline), "Ajukan Persetujuan" (primary). One primary: the forward path. "Ajukan Persetujuan" saves first, then submits | DS-B01 (one primary); `actions-and-messages.md` → Action placement; README BR7 |
 | Blockers | One `Alert` strip per screen region: detail (top of the draft content) and form (above the footer). Each row: cause, owner, action. A disabled action shows the count and opens the strip on focus or click | README BR10, BR11; DS-M01; recommendation BR24 pattern (`RecommendationBlockerStrip`) |
 | Shared strip component | The presentational strip moves to `apps/web/src/components/ui/` with text props; Purchase and Recommendation keep their own cause texts | README Reuse; Coding guideline 3 (second use moves to the shared place) |
 | Warning "Qty melebihi kebutuhan WO" | A field-level warning at the quantity cell of a WO line, not an error and not a blocker. The note field of the line shows beside it | README BR6; DS-M06 (one validation state per field); `object-and-form.md` → Validation ("a warning does not block") |
@@ -29,14 +29,12 @@ Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow
 | History | The detail section "Riwayat" reads the new paged history endpoint, newest first, 20 rows per page with "Muat lebih banyak" | README BR13, BR20; DS-B; [api.md](api.md#history-read) |
 | Legacy page | A separate worklist page "Kandidat WO Lama" at `/purchase/candidates`. It reuses the existing Kandidat WO card and its actions, for unfinished legacy units only | README BR17; Strangler Fig (README Practice) |
 | Purchase totals for PPIC and Manager SC | A third tab "Total Pembelian" in the Recommendation unit panel, beside "Draft PO per WO" and "Riwayat". The link "Total Pembelian" to `/purchase/po` is removed | README BR18; recommendation ui.md → Unit panel (Q22, Q30: no new page) |
-| UI text | Indonesian, DS-W01–W05. Tab and badge labels keep the request labels (README Clarifications) | `AGENTS.md` → Language; DS-W |
+| UI text | Indonesian, DS-W01–W05. Tab and badge labels keep the request labels (README Clarifications). The save label follows DS-W01: "Buat Draf" creates, "Simpan Draf" saves an existing draft (README BR7, R1, user 2026-12-27) | `AGENTS.md` → Language; DS-W |
 | Uncertain outcome | The new bulk submit dialog adopts DS-M07: one `idempotency_key` per dialog open, "Kirim Ulang" on a lost answer | DS-M07; DESIGN.md Known Deviations row DS-M07 ("adopt when touched") |
 
 ### Known deviations kept
 
-| Rule | Deviation | Reason |
-|---|---|---|
-| DS-W01 (a create form finishes with "Buat") | The create page finishes with "Simpan Draf", not "Buat". See README → Reopen R1 | BR7 fixes the label (request §6.3 "Save Draft"). The same page saves the same draft again after the first save (one layout, DS-F03). The plan adds the row to `docs/DESIGN.md` → Known Deviations if the user keeps BR7 |
+None. The DS-W01 deviation of the first design draft is gone: BR7 now uses "Buat Draf" before the first save (README → Reopen R1, user 2026-12-27).
 
 ## Screen flow
 
@@ -49,7 +47,7 @@ flowchart LR
   list -->|"Ajukan Persetujuan (n)"| bulk{{"Ajukan dialog"}}
   bulk -->|"any draft failed"| result{{"Hasil dialog"}}
   bulk -->|"all passed"| list
-  form -->|"Simpan Draf (first save)"| edit["/purchase/po/$slug/edit"]
+  form -->|"Buat Draf"| edit["/purchase/po/$slug/edit"]
   form -->|"Pratinjau PO"| print[["Print host"]]
   edit -->|"Ajukan Persetujuan"| detail
   detail -->|"Ubah"| edit
@@ -79,8 +77,8 @@ flowchart LR
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
 | `/purchase/po` (`app/(application)/purchase/po/index.tsx`) | PO list by stage, source and Priority badges, bulk submit | `purchase:po:<category>:read` | Buat PO (`:write`), Ajukan Persetujuan (n) (`:order`, not under act-as) | implemented; tabs, badges, row state, bulk planned |
-| `/purchase/po/new` (`app/(application)/purchase/po/new/index.tsx`) | Manual PO, create mode | `purchase:po:<category>:write` | Simpan Draf (`:write`), Pratinjau PO (`:write`), Ajukan Persetujuan (`:order`) | implemented as a wizard; single page planned |
-| `/purchase/po/$slug/edit` (`app/(application)/purchase/po/$slug/edit.tsx`) | Draft PO, edit mode (manual and Recommendation drafts) | `purchase:po:<category>:read`; the page checks `:write` on the real category | same as create | implemented as a wizard; single page planned |
+| `/purchase/po/new` (`app/(application)/purchase/po/new/index.tsx`) | Manual PO, create mode | `purchase:po:<category>:write` | Buat Draf (`:write`), Pratinjau PO (`:write`), Ajukan Persetujuan (`:order`) | implemented as a wizard; single page planned |
+| `/purchase/po/$slug/edit` (`app/(application)/purchase/po/$slug/edit.tsx`) | Draft PO, edit mode (manual and Recommendation drafts) | `purchase:po:<category>:read`; the page checks `:write` on the real category | Simpan Draf (`:write`), Pratinjau PO (`:write`), Ajukan Persetujuan (`:order`) | implemented as a wizard; single page planned |
 | `/purchase/po/$slug` (`app/(application)/purchase/po/$slug/index.tsx`) | PO detail: badges, blockers, View Source, Riwayat, Cetak PDF | `purchase:po:<category>:read` | Ajukan Persetujuan (`:order`), Ubah (`:write`), Hapus Draft (`:delete`), Cetak PDF (read) | implemented; badges, blockers, history read planned |
 | `/purchase/candidates` (`app/(application)/purchase/candidates/index.tsx`, new) | Kandidat WO Lama: unfinished legacy units | a candidate key of a category plus `purchase:po:<category>:read` | Setujui WO (`:candidate-approve`), Koreksi (`:candidate-correction`), Tambah ke PO (`:read` and `:write`) | planned (moves the existing tab) |
 | `/purchase/candidates/fragrance`, `/general-local`, `/general-import` (existing) | Old links | – | redirect to `/purchase/candidates?category=<FRAGRANCE\|LOCAL\|IMPORT>` (was: `/purchase/po` tab "Kebutuhan WO") | implemented; new target planned |
@@ -168,7 +166,7 @@ Harga dan Pajak: Biaya Tambahan | Tanpa biaya tambahan | PPN | Non-PPN
 Pembayaran dan Pengiriman: ETA | Termin Pembayaran (persen, jatuh tempo)
 Ringkasan: Subtotal | Biaya | PPN | Total | Alasan Perubahan (opsional, edit saja)
 Alert: 3 persyaratan belum terpenuhi. Pemilik: Staff Purchase. @warning
-Batal | Pratinjau PO | Simpan Draf | Ajukan Persetujuan @primary
+Batal | Pratinjau PO | Buat Draf (edit: Simpan Draf) | Ajukan Persetujuan @primary
 ```
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
@@ -183,8 +181,9 @@ Batal | Pratinjau PO | Simpan Draf | Ajukan Persetujuan @primary
 | Blocker strip | `blockers[]` of the last read: cause, owners, action | read → `GET /api/app/purchase/po/:slug` (after each save) | read key | AC11, AC12 |
 | Batal (ghost) | – | → previous page; a changed form asks "Buang perubahan?" `[Batal] [Buang]` (existing guard `use.po-unsaved-guard.ts`) | – | – |
 | Pratinjau PO (outline) | the values on the page | opens the print host, no request | `:write` | AC18 |
-| Simpan Draf (outline) | the whole form | create → `POST /api/app/purchase/po` (`idempotency_key` per page open); edit → `PUT /api/app/purchase/po/:slug` (`expected_version`, `change_reason`) | `purchase:po:<category>:write` | AC6, AC9, AC10, AC16, AC25, AC26, AC31 |
-| Ajukan Persetujuan (primary) | – | the save of "Simpan Draf", then `POST /api/app/purchase/po/:slug/submit` (`expected_version` of the save answer, `idempotency_key`); 422 shows the blockers and keeps the page in edit mode; success → `/purchase/po/$slug` with the toast "PO diajukan" | `purchase:po:<category>:order`; hidden under act-as | AC11, AC27, AC28, AC37 |
+| Buat Draf (outline, create mode) | the whole form | `POST /api/app/purchase/po` (`idempotency_key` per page open); on success the page moves to the edit route and the button reads "Simpan Draf" | `purchase:po:<category>:write` | AC9, AC10, AC25, AC26 |
+| Simpan Draf (outline, edit mode) | the whole form | `PUT /api/app/purchase/po/:slug` (`expected_version`, `change_reason`) | `purchase:po:<category>:write` | AC6, AC16, AC31 |
+| Ajukan Persetujuan (primary) | – | the save of "Buat Draf" or "Simpan Draf" (by mode), then `POST /api/app/purchase/po/:slug/submit` (`expected_version` of the save answer, `idempotency_key`); 422 shows the blockers and keeps the page in edit mode; success → `/purchase/po/$slug` with the toast "PO diajukan" | `purchase:po:<category>:order`; hidden under act-as | AC11, AC27, AC28, AC37 |
 
 Messages. A refused save keeps every typed value (BR8). 400 maps to the field (`supplier_slug`, `items.<n>.item_id`). 409
 `PO_LINE_PRIORITY_LOCKED` maps to the Priority cell of its line with "Priority baris Work Order tidak dapat diubah". 409

@@ -45,7 +45,7 @@ sequenceDiagram
     participant W as apps/web (form page)
     participant A as apps/api (po.service)
     participant D as Postgres
-    U->>W: Simpan Draf
+    U->>W: Buat Draf (create mode) or Simpan Draf (edit mode)
     W->>A: POST /api/app/purchase/po (idempotency_key) or PUT /:slug (expected_version, change_reason)
     A->>D: $transaction: lock supplier or PO row (existing lock order)
     A->>A: validate lines: item and unit per row; empty qty and price → 0; Priority rule per line

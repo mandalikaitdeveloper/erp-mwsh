@@ -1,6 +1,6 @@
 # Purchase — Draft PO management (slice PU1)
 
-Status: Designed (DESIGN review pending). Ready 2026-12-27 (user). Design 2026-12-27: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md); design choices D1–D5 took their defaults, one Reopen item (R1) waits for the user. No plan yet.
+Status: Designed (DESIGN review pending). Ready 2026-12-27 (user). Design 2026-12-27: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md); design choices D1–D5 answered option 1 and Reopen R1 accepted (BR7 changed), user 2026-12-27. No plan yet.
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Source: user request 2026-12-27 "Purchase — Scope Revisi dan Pengembangan" (cited as request §n). Slice split approved by the user on 2026-12-27.
@@ -181,7 +181,7 @@ In scope:
 - PO list tabs of request §20.2 (Q1).
 - Source and Priority badge on the list and the detail header (request §5.3, §5.4).
 - Draft edit rules per source that hold without PU2 (request §7.1: price, currency, tax and charges, terms, ETA, notes).
-- Single-page manual PO with "Simpan Draf", "Pratinjau PO", "Ajukan Persetujuan" (request §6.3 Save Draft, Preview PO, Submit Approval); incomplete save; validation at submit (request §6).
+- Single-page manual PO with "Buat Draf" / "Simpan Draf", "Pratinjau PO", "Ajukan Persetujuan" (request §6.3 Save Draft, Preview PO, Submit Approval; label split by DS-W01, user 2026-12-27 R1); incomplete save; validation at submit (request §6).
 - PO blockers on the list, detail, and form (request §21.1 rows of this slice, §21.2, §21.3, §21.5).
 - Bulk action frame with one result per draft (request §5.1, §21.5) (Q8).
 - View Source, View History, Preview PO on the detail (request §5.1, §20.3 parts Overview, Raw Material Items, Pricing & Tax, Activity History).
@@ -210,8 +210,8 @@ Rules after round 1 (user 2026-12-27). `planned` means this slice builds it; `im
 | BR4 | Every PO shows a Priority badge: "Priority" when every line is PRIORITY, "Non-Priority" when every line is NON_PRIORITY, "Mixed Priority" when both exist. A WO line keeps its snapshot Priority (recommendation BR11). A manual line uses its own Priority (BR19). A legacy WO line without a snapshot counts NON_PRIORITY at read; stored rows do not change. A PO with 0 lines shows no Priority badge (no line to count). | request §5.4; user 2026-12-27 (Q6) | API + UI | planned |
 | BR5 | On a line with a WO allocation, Purchase changes price, currency, charges and tax, terms, ETA, and notes. The allocation and its Priority do not change (recommendation BR11, BR28). A legacy WO line follows the same Priority rule (request §7.1: WO ❌). | request §7.1; `po.service.ts:1585-1600` | service | implemented (kept); legacy Priority planned |
 | BR6 | A WO line may carry quantity above its allocated quantity. The allocation stays the same. The line shows the warning "Qty melebihi kebutuhan WO", not a blocker. Submit needs a note (`manual_reason`) on such a line. A line below the open WO quantity (a legacy WO line only) needs no note (Q4). | request §7.1, §21.4, §21.5; user 2026-12-27 (Q4, Q7) | service + UI | planned |
-| BR7 | The manual PO is one page with the sections Supplier Information, Raw Material Items, Pricing & Tax, Payment & Delivery, Summary, and the actions "Simpan Draf", "Pratinjau PO", "Ajukan Persetujuan". It has no nested dialog for a section. | request §6.3; DS-F03, DS-F04; UI text in Indonesian (`AGENTS.md` → Language) | UI | planned |
-| BR8 | "Simpan Draf" needs a supplier; without one it answers 400 on `supplier_slug`. It accepts 0 lines, and a line without quantity or price. A line needs its item and unit to be stored (`purchase_order_items_owner_check`, `schema.prisma:2263-2267`); a row without an item answers 400 on that row. A refused save keeps every typed value on the page. A save never assigns a PO number (`approval.service.ts:79`). | request §6.2, §21.5; user 2026-12-27 (Q3) | contract + service + UI | planned |
+| BR7 | The manual PO is one page with the sections Supplier Information, Raw Material Items, Pricing & Tax, Payment & Delivery, Summary, and the actions "Buat Draf" (before the first save) or "Simpan Draf" (after it), "Pratinjau PO", "Ajukan Persetujuan". It has no nested dialog for a section. | request §6.3; DS-F03, DS-F04; DS-W01; UI text in Indonesian (`AGENTS.md` → Language); user 2026-12-27 (R1) | UI | planned |
+| BR8 | A draft save ("Buat Draf" or "Simpan Draf") needs a supplier; without one it answers 400 on `supplier_slug`. It accepts 0 lines, and a line without quantity or price. A line needs its item and unit to be stored (`purchase_order_items_owner_check`, `schema.prisma:2263-2267`); a row without an item answers 400 on that row. A refused save keeps every typed value on the page. A save never assigns a PO number (`approval.service.ts:79`). | request §6.2, §21.5; user 2026-12-27 (Q3) | contract + service + UI | planned |
 | BR9 | Submit checks every required key and returns all gaps in one answer. Required: an active supplier, at least one line, each line with quantity above 0 and price above 0, an active item per line, a valid exchange rate, Payment Terms that sum to the supplier payable, and the ETA (`expected_delivery_date`). Optional: additional charges, VAT choice, the price override note, and the WO quantity note below the open WO quantity. Required on a line above its allocation: the WO quantity note (BR6). | request §6.2, §21.1, §21.2, §21.5; user 2026-12-27 (Q4); `completeness.utils.ts:43-65` | service | planned |
 | BR10 | Each PO read returns its blockers. A blocker has a cause, at least one owner, and an action. All causes show at once. A warning is not a blocker. A disabled action always shows its cause. The submit blockers come from the BR9 keys; the BR6 warning is not a blocker. Cause, owner, and action texts are Indonesian. | request §21.5; recommendation BR24 | API + UI | planned |
 | BR11 | A PO in `PENDING_APPROVAL` shows the blocker "PO sedang dalam proses Approval" on edit, with the owner "Approver PO" and the action "Lihat persetujuan". | request §21.3; `po.service.ts:76`; owner = a holder of the approve key of the category (receipt-flow BR11) | API + UI | planned (PU3 may rename the owner per approval level, P01) |
@@ -238,8 +238,8 @@ Rules after round 1 (user 2026-12-27). `planned` means this slice builds it; `im
 | AC6 | BR5 | Given a Recommendation draft line with an allocation of 10,000 pcs at Rp1,500, when the buyer saves the price Rp1,450, then the save succeeds, the allocation stays 10,000, and the line total is Rp14,500,000. | `/purchase/po/$slug/edit` | service test |
 | AC7 | BR5 | Given the same line, when a replace sends the allocation 9,000, then 409 `RECOMMENDATION_ALLOCATION_LOCKED` and nothing changes. | - | service test (exists) |
 | AC8 | BR7 | Given a buyer on the new manual PO page, when the page loads, then the 5 sections and the 3 actions show on one page with no step control. | `/purchase/po/new` | visual |
-| AC9 | BR8 | Given supplier HELICONIA chosen and 0 lines, when the buyer clicks "Simpan Draf", then a `DRAFT` without a PO number exists and the page keeps the supplier. | `/purchase/po/new` | service test |
-| AC10 | BR8 | Given no supplier chosen and notes "Urgent", when the buyer clicks "Simpan Draf", then 400 on `supplier_slug` and the notes "Urgent" stay on the page. | `/purchase/po/new` | service test + UI test |
+| AC9 | BR8 | Given supplier HELICONIA chosen and 0 lines on the new PO page, when the buyer clicks "Buat Draf", then a `DRAFT` without a PO number exists and the page keeps the supplier. | `/purchase/po/new` | service test |
+| AC10 | BR8 | Given no supplier chosen and notes "Urgent" on the new PO page, when the buyer clicks "Buat Draf", then 400 on `supplier_slug` and the notes "Urgent" stay on the page. | `/purchase/po/new` | service test + UI test |
 | AC11 | BR9 | Given a manual draft with 3 lines at price 0, no terms, and no ETA, when the buyer submits, then 422 `PO_INCOMPLETE` lists `items`, `expected_delivery_date`, and `payment_terms` together, and the status stays `DRAFT`. | `/purchase/po/$slug/edit` | service test |
 | AC12 | BR10 | Given the draft of AC11, when the detail loads, then the strip shows 3 blockers, each with an owner "Staff Purchase" and an action, and "Ajukan Persetujuan" shows the reason "3 persyaratan belum terpenuhi". | `/purchase/po/$slug` | UI test |
 | AC13 | BR11 | Given a PO in `PENDING_APPROVAL`, when the buyer opens it, then the edit action is disabled with "PO sedang dalam proses Approval" and the action "Lihat persetujuan". | `/purchase/po/$slug` | UI test |
@@ -254,8 +254,8 @@ Rules after round 1 (user 2026-12-27). `planned` means this slice builds it; `im
 | AC22 | BR3 | Given a Recommendation draft line with allocation 10,000 pcs and quantity 12,000 pcs, when the list loads, then the PO badge is "Work Order" and the line shows the marker "Manual 2.000". | `/purchase/po` (badge), `/purchase/po/$slug` (line marker) | QA black box |
 | AC23 | BR4, BR19 | Given a manual draft with 2 lines and no Priority chosen, when the detail loads, then both lines are NON_PRIORITY and the badge is "Non-Priority"; after line 1 is set to PRIORITY, the badge is "Mixed Priority". | `/purchase/po/$slug` | service test |
 | AC24 | BR4 | Given a draft with a legacy WO line without a Priority snapshot and a manual line set to PRIORITY, when the detail loads, then the badge is "Mixed Priority" and the stored allocation still has no Priority. | `/purchase/po/$slug` | service test |
-| AC25 | BR8 | Given supplier HELICONIA and 1 line of item TS110E-HOL with no quantity and no price, when the buyer clicks "Simpan Draf", then the draft saves and `completeness_missing` holds `items`. | `/purchase/po/new` | service test |
-| AC26 | BR8 | Given a second row with no item, when the buyer clicks "Simpan Draf", then 400 on that row's item and both rows stay on the page. | `/purchase/po/new` | service test + UI test |
+| AC25 | BR8 | Given supplier HELICONIA and 1 line of item TS110E-HOL with no quantity and no price on the new PO page, when the buyer clicks "Buat Draf", then the draft saves, the button then reads "Simpan Draf", and `completeness_missing` holds `items`. | `/purchase/po/new` | service test |
+| AC26 | BR8 | Given a second row with no item on the new PO page, when the buyer clicks "Buat Draf", then 400 on that row's item and both rows stay on the page. | `/purchase/po/new` | service test + UI test |
 | AC27 | BR9 | Given a manual draft with 2 lines at Rp1,000 × 5 pcs, terms 30% and 70% (Rp3,000 and Rp7,000), an ETA, and no charge and no VAT choice, when the buyer submits, then it moves to `PENDING_APPROVAL`. | `/purchase/po/$slug/edit` | service test |
 | AC28 | BR6 | Given a Recommendation line with allocation 10,000 pcs, no other PO on the WO, quantity 12,000 pcs, and no note, when the buyer submits, then 422 `PO_INCOMPLETE` lists `items[<slug>].manual_reason`, and the detail shows the warning "Qty melebihi kebutuhan WO", not a blocker. With a note, that key is gone and the allocation stays 10,000. | `/purchase/po/$slug/edit`, `/purchase/po/$slug` (warning) | service test |
 | AC29 | BR12 | Given 101 selected drafts, when the bulk submit is sent, then 400 and no draft changes. | Ajukan dialog (action disabled above 100) | route test |
@@ -410,7 +410,7 @@ Each default below follows an existing rule; no question was needed.
 - Approver owner text → default: "Approver PO" = a holder of the approve key of the category (receipt-flow BR11). PU3 may change it with approval levels (P01). BR11.
 - Totals content on the unit panel → default: the content of the Kandidat WO read today (recommendation BR21). BR18, AC33.
 - Automatic generation in the PO history → default: the approve writes the first history row. Rule: request §22 lists "Automatic Draft PO Generation"; recommendation BR10 names the system actor and the Manager SC. BR20, AC35.
-- UI text → Indonesian (`AGENTS.md` → Language): "Simpan Draf", "Pratinjau PO", "Ajukan Persetujuan", "Belum disimpan", "Qty melebihi kebutuhan WO", "Tidak ada unit lama yang belum selesai". Tab names keep the request labels of §20.2.
+- UI text → Indonesian (`AGENTS.md` → Language): "Simpan Draf" (changed by R1, user 2026-12-27: "Buat Draf" before the first save, "Simpan Draf" after it), "Pratinjau PO", "Ajukan Persetujuan", "Belum disimpan", "Qty melebihi kebutuhan WO", "Tidak ada unit lama yang belum selesai". Tab names keep the request labels of §20.2.
 
 ### Session 2026-12-27 (Ready stop)
 
@@ -421,45 +421,45 @@ and deleted drafts stay in "Draft Logs" until PU3 (BR21).
 ### Design choices (round 1)
 
 Speed rule of the dispatch: each choice below took its recommended default (option 1), and the design files are written
-with it. The user may answer another option in the DESIGN review round; the orchestrator then folds it in.
+with it. Answers (user 2026-12-27, via the orchestrator): every choice is option 1, and R1 option 1 (below).
 
 **D1 — Ke mana total pembelian untuk PPIC dan Manager SC di panel unit Rekomendasi?**
 Kenapa penting: tab "Kebutuhan WO" hilang dari `/purchase/po` (BR1); total harus tetap terbaca (BR18). Endpoint lama per kategori tidak cocok untuk unit TESTER, Prodev, dan Discontinue yang tidak punya satu kategori (recommendation ui.md, baris "Link Total Pembelian").
 1. Tab ketiga "Total Pembelian" di panel unit, dengan endpoint baca baru per unit (rekomendasi) — panel unit sudah punya tab "Draft PO per WO" dan "Riwayat"; keputusan Q22/Q30 Rekomendasi: tanpa halaman baru.
 2. Perluas tab "Draft PO per WO" dengan WO tanpa alokasi dan kolom sisa — tanpa tab baru, tetapi baris per alokasi dan baris per WO bercampur.
 3. Hanya angka ringkas di panel (jumlah WO, teralokasi penuh, terbuka), tanpa tabel per WO.
-Applied: option 1 (default). ui.md → tab "Total Pembelian"; api.md → Purchase totals; recommendation BR21, BR22 deltas.
+Answer: option 1 (user 2026-12-27) — third tab "Total Pembelian" in the unit panel with a new read endpoint per unit. Applied: ui.md → tab "Total Pembelian"; api.md → Purchase totals; recommendation BR21, BR22 deltas.
 
 **D2 — Baris riwayat edit draft: satu baris per simpan, atau satu baris per baris PO?**
 Kenapa penting: replace menghapus lalu membuat ulang baris PO (`po.service.ts:2419`), dan `purchase_order_changes.po_item_id` memakai FK Restrict, jadi baris riwayat per `po_item_id` akan memblokir replace.
-1. Satu baris per "Simpan Draf" dengan daftar field yang berubah, sebelum dan sesudah, kunci baris = slug baris (rekomendasi) — pola change document SAP (satu header, banyak item); slug baris tetap untuk item dan satuan yang sama (`po.service.ts:2414-2418`).
+1. Satu baris per simpan draf ("Buat Draf" atau "Simpan Draf") dengan daftar field yang berubah, sebelum dan sesudah, kunci baris = slug baris (rekomendasi) — pola change document SAP (satu header, banyak item); slug baris tetap untuk item dan satuan yang sama (`po.service.ts:2414-2418`).
 2. Satu baris per baris PO yang berubah plus satu baris header — lebih rinci, tetapi butuh kunci baris selain `po_item_id` dan lebih banyak baris.
-Applied: option 1 (default). data.md → History row shape; CHECK `purchase_order_changes_draft_row_check`.
+Answer: option 1 (user 2026-12-27) — one history row per save with the list of changed fields, row key = line slug. Applied: data.md → History row shape; CHECK `purchase_order_changes_draft_row_check`.
 
 **D3 — Qty dan harga baris yang kosong disimpan sebagai apa?**
 Kenapa penting: CHECK `purchase_order_items_quantity_check` menolak `ordered_qty = 0` (`20260825090000_add_purchase_order_list_indexes/migration.sql:12-16`), dan kolom `ordered_qty` serta `unit_price` NOT NULL. BR8 mengizinkan qty dan harga kosong.
 1. Simpan 0; CHECK dilonggarkan menjadi `ordered_qty >= 0`; gate submit tetap menolak qty atau harga 0 (rekomendasi) — tanpa kolom nullable; penerimaan, QC, dan tracking hanya membaca PO setelah submit; harga 0 sudah boleh hari ini.
 2. Kolom `ordered_qty` dan `unit_price` menjadi nullable — "kosong" dan "0" bisa dibedakan, tetapi setiap pembaca PO harus menangani null.
-Applied: option 1 (default). data.md → Migrations; api.md → Write rules. Consequence: the strict line `ordered_qty` response bound becomes nonnegative (deploy API and web together).
+Answer: option 1 (user 2026-12-27) — empty quantity and price are stored as 0, the CHECK widens to `ordered_qty >= 0`, the submit gate refuses 0. Applied: data.md → Migrations; api.md → Write rules. Consequence: the strict line `ordered_qty` response bound becomes nonnegative (deploy API and web together).
 
 **D4 — Bagaimana submit massal sampai 100 draft dijalankan?**
 Kenapa penting: setiap draft butuh transaksi sendiri (BR12), dan request Hono punya timeout 60 detik (`src/app.ts`).
 1. Satu request sinkron; draft diproses satu per satu; hasil disimpan untuk replay (rekomendasi) — pola bulk approve Rekomendasi; batas 100; plan mengukur 100 draft di klon produksi terhadap timeout (L380).
 2. Job BullMQ dengan progres dan polling — aman untuk proses lama, tetapi menambah queue, worker, lock, dan layar progres untuk aksi yang biasanya beberapa draft.
-Applied: option 1 (default). flow.md → Bulk submit. Limit: a crash before the bulk row is written makes a resend run the loop again (submitted drafts replay, failed drafts run the gate again).
+Answer: option 1 (user 2026-12-27) — one synchronous request, drafts one by one, result stored for replay; the plan measures 100 drafts on a production clone against the 60 s timeout. Applied: flow.md → Bulk submit. Limit: a crash before the bulk row is written makes a resend run the loop again (submitted drafts replay, failed drafts run the gate again).
 
 **D5 — PO yang sudah PENDING_APPROVAL sebelum deploy dan belum punya termin, ETA, atau catatan qty di atas alokasi: bagaimana saat approve?**
 Kenapa penting: approve memakai gate yang sama dengan submit (`completeness.utils.ts:33`: "optional at submit and approve"). BR9 mewajibkan kembali termin dan ETA.
 1. Gate yang sama: approve ditolak 422 sampai approver meminta koreksi dan Purchase melengkapi (rekomendasi) — satu aturan; plan menghitung jumlah PO ini dari dump produksi sebelum rilis (flow.md → Deploy checks).
 2. Approve melewati key baru untuk PO yang diajukan sebelum waktu deploy — tidak ada PO tertahan, tetapi ada dua aturan dan PO bisa terbit tanpa termin.
-Applied: option 1 (default). api.md → Endpoints (approve); flow.md → Deploy checks 1 and 2.
+Answer: option 1 (user 2026-12-27) — same gate; approve answers 422 until the correction; the plan counts these PO from a production dump. Applied: api.md → Endpoints (approve); flow.md → Deploy checks 1 and 2.
 
 ### Reopen
 
 **R1 — BR7: label aksi simpan di halaman PO baru.** BR7 menetapkan "Simpan Draf". DS-W01 (`docs/DESIGN.md:720-728`) meminta form buat diselesaikan dengan kata kerja buat ("Buat"), dan "Simpan" untuk objek yang sudah ada. Layar lama memakai "Buat Draf / Simpan Draf" (`docs/modules/purchase/flow-simplify/ui.md:13`). DS-W01 tidak punya cek mesin: `"enforcement": "review"` (`docs/design.rules.json:551-556`).
 1. "Buat Draf" sebelum simpan pertama, "Simpan Draf" sesudahnya (rekomendasi) — sesuai DS-W01 dan layar lama; tanpa deviasi.
 2. Tetap "Simpan Draf" di kedua mode, seperti BR7 — sesuai label permintaan §6.3; plan menambah baris Known Deviations DS-W01 di `docs/DESIGN.md`.
-Not applied: BR7 and the docs keep "Simpan Draf" until the user answers (ui.md → Known deviations kept).
+Answer: option 1 (user 2026-12-27) — reopen accepted: a user-approved change of BR7. The create page shows "Buat Draf" before the first save and "Simpan Draf" after it (DS-W01). Applied: BR7, BR8, AC9, AC10, AC25, AC26, Scope, the UI text default; ui.md (Create and edit, Footer actions, Screen flow, Screens, wireframe, Elements); flow.md (Draft save). The ui.md row "Known deviations kept" for DS-W01 is removed: no deviation remains.
 
 ### Assumptions of the design
 
@@ -520,7 +520,6 @@ Unchecked or partial items: none. Two notes for the reviewer: (1) BR12 cites the
 
 ## Open questions
 
-- R1 (BR7 label) — owner: user, blocks: nothing in the design; the plan needs the answer before the frontend task.
-- Design choices D1–D5 — owner: user (optional; defaults applied), blocks: nothing.
+- ASSUMPTION-1 to ASSUMPTION-5 — owner: user, shown in the start bundle; blocks: nothing in the design.
 - Development data: count the unfinished legacy units and the accounts with the six candidate keys (L552), and run the deploy checks of [flow.md](flow.md#deploy-checks) on a fresh production dump — owner: the session that talks to the user (psql), blocks: the release, not the plan.
 - This folder has no `docs/prd/README.md` row and no `docs/modules/README.md` line yet, and `docs/product-context.md:42` needs the manual line Priority: the task allows writes in this folder only — owner: orchestrator (PRD row, module index) and a plan task (product context).
