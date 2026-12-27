@@ -1,7 +1,7 @@
 # Purchase — Purchase Payment (slice PU5) — Data
 
 Source of truth after migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`. This file shows the
-model and the decisions, not every column type. Status of every new item: planned (`docs/plans/2026-12-28-purchase-payment.md`).
+model and the decisions, not every column type. Status of every new item: implemented.
 
 The term status is not stored (README BR3, BR16). The page reads existing tables: `purchase_orders`,
 `purchase_order_payment_terms`, `purchase_order_payments`, `purchase_order_payment_term_documents`, `suppliers`. PU5
@@ -43,10 +43,10 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `PurchaseOrderPaymentReminder` (`purchase_order_payment_reminders`), new | One reminder event: one term, one due date, one stage (BR12, BR13). The job writes it once; the bell rows point at it | FK `po_id` → `purchase_orders` `Restrict`; `@@unique([po_id, term_slug, due_date, offset_days])` (BR13, AC14, AB3); `@@unique([id, po_id])` (target of the composite FK below); CHECKs in the migration SQL (Data rules) | the unique keys | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| `Notification` (`notifications`), changed | New source column `reminder_id` for type `PO_PAYMENT_TERM_REMINDER` | composite FK `(reminder_id, po_id)` → `purchase_order_payment_reminders(id, po_id)` `Restrict` (the reminder belongs to the PO of the row, as `notifications_receipt_po_id_fkey`); `@@unique([account_id, reminder_id])` (BR13); CHECK `notifications_source_check` widened | `@@index([reminder_id, po_id])` | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| `PurchaseOrderPaymentTermDocument` (`purchase_order_payment_term_documents`), changed | Invoice number and date on `SUPPLIER_INVOICE` (BR11); replay identity of the upload (S11, D1) | new columns `invoice_number` VarChar(100)?, `invoice_date` Date?, `idempotency_key` Uuid?, `request_hash` VarChar(64)?; `@@unique([po_id, uploaded_by, idempotency_key])`; CHECKs in the migration SQL (Data rules) | existing `(po_id, term_slug, deleted_at)` serves the invoice lookup | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| `Role` (`roles`), data only | Grant `purchase:payment:read` to the roles that pay now (D4) | – | – | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| `PurchaseOrderPaymentReminder` (`purchase_order_payment_reminders`), new | One reminder event: one term, one due date, one stage (BR12, BR13). The job writes it once; the bell rows point at it | FK `po_id` → `purchase_orders` `Restrict`; `@@unique([po_id, term_slug, due_date, offset_days])` (BR13, AC14, AB3); `@@unique([id, po_id])` (target of the composite FK below); CHECKs in the migration SQL (Data rules) | the unique keys | implemented |
+| `Notification` (`notifications`), changed | New source column `reminder_id` for type `PO_PAYMENT_TERM_REMINDER` | composite FK `(reminder_id, po_id)` → `purchase_order_payment_reminders(id, po_id)` `Restrict` (the reminder belongs to the PO of the row, as `notifications_receipt_po_id_fkey`); `@@unique([account_id, reminder_id])` (BR13); CHECK `notifications_source_check` widened | `@@index([reminder_id, po_id])` | implemented |
+| `PurchaseOrderPaymentTermDocument` (`purchase_order_payment_term_documents`), changed | Invoice number and date on `SUPPLIER_INVOICE` (BR11); replay identity of the upload (S11, D1) | new columns `invoice_number` VarChar(100)?, `invoice_date` Date?, `idempotency_key` Uuid?, `request_hash` VarChar(64)?; `@@unique([po_id, uploaded_by, idempotency_key])`; CHECKs in the migration SQL (Data rules) | existing `(po_id, term_slug, deleted_at)` serves the invoice lookup | implemented |
+| `Role` (`roles`), data only | Grant `purchase:payment:read` to the roles that pay now (D4) | – | – | implemented |
 
 Columns of `purchase_order_payment_reminders`: `id` (uuid), `po_id`, `term_slug` VarChar(255), `term_number` Int,
 `due_date` Date, `offset_days` Int, `remaining_amount` Decimal(18,2), `currency` `SupplierCurrency`, `missing_invoice`
@@ -60,8 +60,8 @@ its slug. The term documents use the same rule (`schema.prisma:2459`).
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `NotificationType` (changed) | `NotificationType` in `packages/shared/src/enums.ts` | + `PO_PAYMENT_TERM_REMINDER` | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| none (derived only) | `PurchasePaymentTermStatus` in `packages/shared/src/purchase/payment/` | `NOT_SCHEDULED`, `SCHEDULED`, `UPCOMING`, `DUE_TODAY`, `OVERDUE`, `PAID` | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| `NotificationType` (changed) | `NotificationType` in `packages/shared/src/enums.ts` | + `PO_PAYMENT_TERM_REMINDER` | implemented |
+| none (derived only) | `PurchasePaymentTermStatus` in `packages/shared/src/purchase/payment/` | `NOT_SCHEDULED`, `SCHEDULED`, `UPCOMING`, `DUE_TODAY`, `OVERDUE`, `PAID` | implemented |
 
 `bun run check:parity` fails when the two `NotificationType` lists differ. `PurchasePaymentTermStatus` is not a Prisma
 enum: no column stores it (BR3).

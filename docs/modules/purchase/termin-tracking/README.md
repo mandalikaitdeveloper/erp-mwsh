@@ -7,7 +7,7 @@ Owner modules: backend `apps/api/src/modules/application/purchase/po/payment-ter
 Base path: `/api/app/purchase/po`, `/api/app/purchase/tracking`
 Plans: [2026-12-11-termin-tracking-s1](../../../plans/2026-12-11-termin-tracking-s1.md) (S1), [2026-12-11-termin-tracking-s2-s3](../../../plans/2026-12-11-termin-tracking-s2-s3.md) (S2, S3), [2026-12-11-termin-tracking-s4](../../../plans/2026-12-11-termin-tracking-s4.md) (S4)
 Changes: [tracking](../tracking/README.md) BR14, BR22, BR28, BR29; [shipment-arrival](../shipment-arrival/README.md) BR18; payment rules of `payment-term.service.ts`.
-Changed by (planned (`docs/plans/2026-12-28-purchase-payment.md`)): [purchase/payment](../payment/README.md) (slice PU5). The term document upload adds
+Changed by (implemented, `docs/plans/2026-12-28-purchase-payment.md`): [purchase/payment](../payment/README.md) (slice PU5). The term document upload adds
 `invoice_number` and `invoice_date` on `SUPPLIER_INVOICE` (payment BR11) and a required `idempotency_key` (S11, payment
 D1). The upload dialog becomes the side panel `Tambah Dokumen` (DS-F04, DS-M07). The Purchase Payment page opens the
 dialog `Catat Pembayaran` of this module unchanged (payment BR18). Payment rules BR1–BR13 do not change. Each file has

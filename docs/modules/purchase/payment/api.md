@@ -6,7 +6,7 @@ route file `apps/api/src/modules/application/purchase/payment/payment.route.ts` 
 lists endpoints, permissions, and error cases. It does not copy Zod fields. Error envelope and codes:
 `apps/api/docs/ERROR_HANDLING.md`.
 
-Status of every item: planned (`docs/plans/2026-12-28-purchase-payment.md`). Each endpoint comes from an `Elements` row of [ui.md](ui.md) (Consumer
+Status of every item: implemented. Each endpoint comes from an `Elements` row of [ui.md](ui.md) (Consumer
 rule).
 
 ## Endpoints
@@ -18,11 +18,11 @@ limits every read to the categories whose read key the token holds; a system pos
 
 | Method | Path | Purpose (consumer) | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/summary` | Six cards over the filtered PO set (cards) | `purchase:payment:read` + any category read | 200 | 401, 403, 400 query | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| GET | `/terms` | Term rows, infinite (tabs `Termin` and `Monitoring Invoice`) | same | 200 | 401, 403, 400 query or list window | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| GET | `/payments` | Payment rows, infinite (tab `Riwayat Pembayaran`) | same | 200 | 401, 403, 400 query or list window | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| GET | `/forecast` | Forecast of one month (tab `Forecast`) | same | 200 | 401, 403, 400 query (month format, month before the current month) | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| GET | `/suppliers` | Supplier options of listed PO, server search (filter `Supplier`) | same | 200 | 401, 403, 400 query | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| GET | `/summary` | Six cards over the filtered PO set (cards) | `purchase:payment:read` + any category read | 200 | 401, 403, 400 query | implemented |
+| GET | `/terms` | Term rows, infinite (tabs `Termin` and `Monitoring Invoice`) | same | 200 | 401, 403, 400 query or list window | implemented |
+| GET | `/payments` | Payment rows, infinite (tab `Riwayat Pembayaran`) | same | 200 | 401, 403, 400 query or list window | implemented |
+| GET | `/forecast` | Forecast of one month (tab `Forecast`) | same | 200 | 401, 403, 400 query (month format, month before the current month) | implemented |
+| GET | `/suppliers` | Supplier options of listed PO, server search (filter `Supplier`) | same | 200 | 401, 403, 400 query | implemented |
 
 Writes stay on the resources that own the invariants (D12–D14, S10, S11):
 
@@ -30,8 +30,8 @@ Writes stay on the resources that own the invariants (D12–D14, S10, S11):
 |---|---|---|---|---|
 | POST | `/api/app/purchase/po/:slug/payments` | `purchase/po/payment-term/` (termin-tracking) | none; the page opens the existing dialog (BR18) | implemented |
 | GET | `/api/app/purchase/po/:slug` | `purchase/po/` | none; the page loads it before it opens `Catat Pembayaran` | implemented |
-| POST | `/api/app/purchase/po/:slug/payment-terms/:term_slug/documents` (multipart) | `purchase/po/term-document/` | request adds `idempotency_key` (required, D1), `invoice_number`, and `invoice_date` (BR11); replay rules below | changed, planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| GET | `/api/app/me/notifications` | `me/notification/` | response adds the optional field `payment_term_reminder`; reminder rows need `purchase:payment:read` (delta in [notification/api.md](../../notification/api.md)) | changed, planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| POST | `/api/app/purchase/po/:slug/payment-terms/:term_slug/documents` (multipart) | `purchase/po/term-document/` | request adds `idempotency_key` (required, D1), `invoice_number`, and `invoice_date` (BR11); replay rules below | changed, implemented |
+| GET | `/api/app/me/notifications` | `me/notification/` | response adds the optional field `payment_term_reminder`; reminder rows need `purchase:payment:read` (delta in [notification/api.md](../../notification/api.md)) | changed, implemented |
 
 The PO payment and document routes keep their permissions: `purchase:po:<category>:pay` (BR19) and
 `requireAnyPerm(<category>:document keys)` with the category check in the service (`term-document.route.ts:24-29`,
@@ -150,10 +150,10 @@ first row was deleted also answers that first row (with its `deleted_at`) and st
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `VALIDATION_ERROR` | bad query on a read: unknown param (strict), bad enum, `due_from` > `due_to`, `month` format or before the current month, list window above 10,000 rows | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| 403 | `FORBIDDEN` | read without `purchase:payment:read` or without any category read key (AC24) | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| 409 | `IDEMPOTENCY_CONFLICT` | upload: same key, other payload | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| 422 | `VALIDATION_ERROR` | upload: invoice fields of BR11, missing key | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| 400 | `VALIDATION_ERROR` | bad query on a read: unknown param (strict), bad enum, `due_from` > `due_to`, `month` format or before the current month, list window above 10,000 rows | implemented |
+| 403 | `FORBIDDEN` | read without `purchase:payment:read` or without any category read key (AC24) | implemented |
+| 409 | `IDEMPOTENCY_CONFLICT` | upload: same key, other payload | implemented |
+| 422 | `VALIDATION_ERROR` | upload: invoice fields of BR11, missing key | implemented |
 | 403, 404, 409, 422 | existing | `POST /:slug/payments` (termin-tracking api.md); 422 when the amount is above the remainder (AC19) | implemented |
 
 ## Activity log
@@ -167,11 +167,11 @@ notifications are the record, as the payment fan-out).
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-28 (planned) | New `packages/shared/src/purchase/payment/payment.schema.ts`: query and response schemas of the five reads; status enum `PurchasePaymentTermStatus` (`NOT_SCHEDULED`, `SCHEDULED`, `UPCOMING`, `DUE_TODAY`, `OVERDUE`, `PAID`; not a Prisma enum, derived only) | no (new endpoints) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
-| 2026-12-28 (planned) | Shared pure function `derivePaymentTermStatus({ due_date, amount, paid_amount }, today)` and `paymentTermFlags` in `packages/shared/src/purchase/payment/` (one rule for the API and the web tests, BR3, BR20) | no | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
-| 2026-12-28 (planned) | `RequestPurchaseOrderTermDocumentSchema` adds required `idempotency_key` and conditional `invoice_number`, `invoice_date` | **yes** for the upload request: a client without `idempotency_key` gets 422. The only client is `apps/web`; it changes in the same release (both upload callers: side panel `Tambah Dokumen` and the `Catat Pembayaran` document step). The user is told at the start bundle (H06) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
-| 2026-12-28 (planned) | Permission key `purchase:payment:read` (`PERMISSIONS.purchase.paymentRead`, group "Purchase Order — Purchase Payment") | no | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
-| 2026-12-28 (planned) | Notification response: optional `payment_term_reminder`; `NotificationType` + `PO_PAYMENT_TERM_REMINDER` | no (additive, optional) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
+| 2026-12-28 (implemented) | New `packages/shared/src/purchase/payment/payment.schema.ts`: query and response schemas of the five reads; status enum `PurchasePaymentTermStatus` (`NOT_SCHEDULED`, `SCHEDULED`, `UPCOMING`, `DUE_TODAY`, `OVERDUE`, `PAID`; not a Prisma enum, derived only) | no (new endpoints) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
+| 2026-12-28 (implemented) | Shared pure function `derivePaymentTermStatus({ due_date, amount, paid_amount }, today)` and `paymentTermFlags` in `packages/shared/src/purchase/payment/` (one rule for the API and the web tests, BR3, BR20) | no | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
+| 2026-12-28 (implemented) | `RequestPurchaseOrderTermDocumentSchema` adds required `idempotency_key` and conditional `invoice_number`, `invoice_date` | **yes** for the upload request: a client without `idempotency_key` gets 422. The only client is `apps/web`; it changes in the same release (both upload callers: side panel `Tambah Dokumen` and the `Catat Pembayaran` document step). The user is told at the start bundle (H06) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
+| 2026-12-28 (implemented) | Permission key `purchase:payment:read` (`PERMISSIONS.purchase.paymentRead`, group "Purchase Order — Purchase Payment") | no | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
+| 2026-12-28 (implemented) | Notification response: optional `payment_term_reminder`; `NotificationType` + `PO_PAYMENT_TERM_REMINDER` | no (additive, optional) | [2026-12-28-purchase-payment](../../../plans/2026-12-28-purchase-payment.md) |
 
 ## Postman
 

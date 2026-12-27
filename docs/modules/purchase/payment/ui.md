@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/pa
 `apps/web/src/app/(application)/purchase/payment/index.tsx` (new). QA report (black box per AC):
 `docs/qa/<YYYY-MM-DD>-purchase-payment.md`.
 
-Status of every item in this file: planned (`docs/plans/2026-12-28-purchase-payment.md`). Rules: [README.md](README.md) BR1–BR24. Endpoints:
+Status of every item in this file: implemented. Rules: [README.md](README.md) BR1–BR24. Endpoints:
 [api.md](api.md). Fields: [data.md](data.md).
 
 ## Screen design decisions
@@ -52,8 +52,8 @@ same side panel.
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/payment` (`app/(application)/purchase/payment/index.tsx`) | Purchase Payment page: cards, four tabs | `purchase:payment:read` and at least one `purchase:po:<category>:read` (route guard; BR17) | record payment (`purchase:po:<category>:pay`), upload invoice (`purchase:po:<category>:document`) | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| `/purchase/po/$slug` (existing) | PO detail; `Tambah dokumen` opens the side panel | `purchase:po:<category>:read` | upload document (`purchase:po:<category>:document`) | changed, planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| `/purchase/payment` (`app/(application)/purchase/payment/index.tsx`) | Purchase Payment page: cards, four tabs | `purchase:payment:read` and at least one `purchase:po:<category>:read` (route guard; BR17) | record payment (`purchase:po:<category>:pay`), upload invoice (`purchase:po:<category>:document`) | implemented |
+| `/purchase/po/$slug` (existing) | PO detail; `Tambah dokumen` opens the side panel | `purchase:po:<category>:read` | upload document (`purchase:po:<category>:document`) | changed, implemented |
 
 Menu (`apps/web/src/components/layout/sidebar.config.ts:379-386`, after `PO Delivery`): title `Purchase Payment`
 (request §20.1), `url: "/purchase/payment"`, `perm: PURCHASE_ORDER_READ_PERMISSIONS`,
@@ -293,8 +293,8 @@ A bell reminder opens `/purchase/payment?tab=terms&set=open&search=<po_number>` 
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Side panel `Tambah Dokumen` | `document_type`, `title`, `invoice_number`, `invoice_date`, `idempotency_key`, `file` | 422 → `document_type`, `title`, `invoice_number`, `invoice_date`, `file`; 413 → `file`; 409 `IDEMPOTENCY_CONFLICT` → toast | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
-| Dialog `Catat Pembayaran` → `Dokumen` | existing fields plus `invoice_number`, `invoice_date`, `idempotency_key` for the upload | upload errors keep the existing "Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: <pesan>" | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| Side panel `Tambah Dokumen` | `document_type`, `title`, `invoice_number`, `invoice_date`, `idempotency_key`, `file` | 422 → `document_type`, `title`, `invoice_number`, `invoice_date`, `file`; 413 → `file`; 409 `IDEMPOTENCY_CONFLICT` → toast | implemented |
+| Dialog `Catat Pembayaran` → `Dokumen` | existing fields plus `invoice_number`, `invoice_date`, `idempotency_key` for the upload | upload errors keep the existing "Pembayaran sudah dicatat, tetapi dokumen gagal diunggah: <pesan>" | implemented |
 
 ## States
 

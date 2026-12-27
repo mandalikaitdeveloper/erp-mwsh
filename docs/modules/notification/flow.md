@@ -77,9 +77,8 @@ shows the current state.
 | Name | Queue | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
 | `notifyAccounts` (lib helper, no job) | none | new payment in `recordPurchaseOrderPayment`; a QC count with a Selisih (`notifyCountDifference`, lot-inspection BR34); a QC `Terima Fisik` with a difference (`incoming.receive.service.ts`, [receive-quantity-difference](../qc/receive-quantity-difference/README.md) BR4) | row locks of the caller; `@@unique([account_id, payment_id, type])`, `@@unique([account_id, count_id])`, `@@unique([account_id, receipt_id])` | none: it commits or rolls back with the transaction of its caller (the payment, the count, or the receive) | implemented |
-| `notifyAccountsBatch` (lib helper, new, PU5) | `QUEUES.PURCHASE_PAYMENT_REMINDER` (caller's job) | daily reminder job at 08:00 Asia/Jakarta ([payment flow.md](../purchase/payment/flow.md) → Daily reminder job) | Redis `SET NX` lock of the job; `@@unique([po_id, term_slug, due_date, offset_days])` on reminders and `@@unique([account_id, reminder_id])` on notifications | BullMQ `attempts: 3`; one transaction per page of 500 events | planned (`docs/plans/2026-12-28-purchase-payment.md`) |
+| `notifyAccountsBatch` (lib helper, new, PU5) | `QUEUES.PURCHASE_PAYMENT_REMINDER` (caller's job) | daily reminder job at 08:00 Asia/Jakarta ([payment flow.md](../purchase/payment/flow.md) → Daily reminder job) | Redis `SET NX` lock of the job; `@@unique([po_id, term_slug, due_date, offset_days])` on reminders and `@@unique([account_id, reminder_id])` on notifications | BullMQ `attempts: 3`; one transaction per page of 500 events | implemented |
 
-`notifyAccountsBatch(tx, { type, events: { po_id, source, category }[], required_keys_by_category })` (planned (plan
-pending)): one recipient query per category in the batch, then `createMany({ skipDuplicates: true })` per 500 rows. It
+`notifyAccountsBatch(tx, { type, events: { po_id, source, category }[], required_keys_by_category })` (implemented): one recipient query per category in the batch, then `createMany({ skipDuplicates: true })` per 500 rows. It
 takes the keys from the caller and imports no module (A08). `NotificationSource` adds `{ reminder_id: string }`.
 `notifyAccounts` stays for the single-event writers.
