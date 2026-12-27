@@ -7,7 +7,7 @@ import { setMainWarehouse } from "../fixtures/main-warehouse.js";
 import { ensureQcWarehouse } from "../fixtures/qc-warehouse.js";
 import { poItemFixture } from "../purchase/po/po-item.fixture.js";
 import { seedItemTrackingPo, type ItemTrackingPoFixture } from "../purchase/tracking/tracking.fixture.js";
-import { SHIPPER, documentFor, finishProduction } from "../purchase/tracking/tracking.shipping.fixture.js";
+import { SHIPPER, finishProduction } from "../purchase/tracking/tracking.shipping.fixture.js";
 import { countBody, countItem, MATCHES_SJ, NO_WEIGHT } from "./incoming/incoming.count-body.fixture.js";
 import * as incomingService from "../../modules/application/qc/incoming/incoming.service.js";
 import { fakeS3Storage, jakartaDate, pdfFile, SYSTEM_ACTOR } from "./incoming/incoming.fixture.js";
@@ -99,7 +99,7 @@ export const shipItemPo = async (po: ItemTrackingPoFixture, input: ItemShipmentI
         idempotency_key: key, transport_method: "SEA", destination_warehouse_slug: input.destination, items: input.items,
         ...(input.delivery_note_number !== undefined && { delivery_note_number: input.delivery_note_number }),
         ...(input.delivery_note_date !== undefined && { delivery_note_date: input.delivery_note_date }),
-    }, SHIPPER, undefined, input.files === false ? undefined : (input.fileInput ?? { ...documentFor(key), packing_list_files: [pdfFile("pl.pdf", `${key}-pl`)] }));
+    }, SHIPPER, undefined, input.files === false ? undefined : (input.fileInput ?? { sj_files: [pdfFile("sj.pdf", key)], packing_list_files: [pdfFile("pl.pdf", `${key}-pl`)] }));
     const incoming = await prisma.qCIncoming.findFirstOrThrow({
         where: { tracking_shipment: { slug: outcome.shipment.slug } },
         include: { items: { include: { item: { select: { sku: true } } } } },
