@@ -9,12 +9,14 @@ import { useCommandKey } from "@/hooks/use-command-key";
 import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingShipmentDTO,
+    type RequestPurchaseTrackingPoEtaDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingBatchCreateDTO,
     type RequestPurchaseTrackingBatchDeleteDTO,
     type RequestPurchaseTrackingBatchUpdateDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingPoEtaResultDTO,
     type ResponsePurchaseTrackingRemarkResultDTO,
     type ResponsePurchaseTrackingBatchDTO,
     type ResponsePurchaseTrackingBatchDeleteDTO,
@@ -42,6 +44,7 @@ import {
     type ListRowOfPo,
     type TrackingDeliveryFeedQuery,
     type TrackingHistoryFeedQuery,
+    type TrackingOpenFeedQuery,
     type TrackingProductionFeedQuery,
 } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
@@ -139,6 +142,18 @@ export const useTrackingDeliveryFeed = (query: TrackingDeliveryFeedQuery) => {
 export const useTrackingHistoryFeed = (query: TrackingHistoryFeedQuery) => {
     const { scope, current } = useScope();
     return useHeldRowFilter(useInfiniteQuery(trackingQueries.historyFeed(scope, query, current)), scope);
+};
+
+/** Tab `PO Terbuka` of PO Tracking: the tab `active` of the PO list with the card filter, read page by page. */
+export const useTrackingOpenFeed = (query: TrackingOpenFeedQuery) => {
+    const { scope, current } = useScope();
+    return useHeldRowFilter(useInfiniteQuery(trackingQueries.openFeed(scope, query, current)), scope);
+};
+
+/** `Riwayat ETA` of one PO (PU4 BR7, BR8): the next page loads with `fetchNextPage` (`Muat lebih banyak`). */
+export const useTrackingEtaHistory = (poSlug: string) => {
+    const { scope, current } = useScope();
+    return useAccess(useInfiniteQuery(trackingQueries.etaHistory(scope, poSlug, current)), scope, trackingPoSubject(poSlug));
 };
 
 export const useTrackingDetail = (poSlug: string) => {
@@ -353,6 +368,39 @@ export function useFormTrackingRemark(options: { poSlug: string; slot: TrackingR
         postReplayCodes: TRACKING_REMARK_POST_REPLAY_CODES,
         refreshQueryKeys,
         checkQueryKeys,
+        onCommit: markOtherReadsStale,
+    });
+}
+
+export type TrackingPoEtaVariables = { poSlug: string; body: WithoutKey<RequestPurchaseTrackingPoEtaDTO> };
+export type TrackingPoEtaTarget = { poSlug: string };
+export type TrackingPoEtaAttemptSlot = CommandAttemptSlot<TrackingPoEtaVariables, string, TrackingPoEtaTarget>;
+export const TRACKING_PO_ETA_POST_REPLAY_CODES = ["STALE_VERSION", "ETA_NOT_REVISABLE"] as const;
+
+/**
+ * `Ubah ETA` save (PU4 BR8, BR22) with the shared outcome layer (FS12). The panel owns the attempt slot while it is
+ * mounted. A confirmed save refreshes the detail (the `eta` block), the ETA history and the change journal of the PO and
+ * marks every other tracking read stale (the lists show `ETA Terbaru`). A 409 or 422 stays an error for the panel.
+ */
+export function useFormTrackingPoEta(options: { poSlug: string; slot: TrackingPoEtaAttemptSlot }) {
+    const queryClient = useQueryClient();
+    const { current } = useScope();
+    const { poSlug } = options;
+    const readIdentity = useCallback(() => trackingShipmentIdentity(current(), poSlug), [current, poSlug]);
+    const { markOtherReadsStale } = useShipmentCommandReads(poSlug);
+    const refreshQueryKeys = useCallback(() => {
+        const scope = current();
+        return [purchaseTrackingKeys.detail(scope, poSlug), ...trackingPoReadKeys(queryClient, scope, poSlug, ["eta-history", "changes"])];
+    }, [current, poSlug, queryClient]);
+    return useCommandOutcome<TrackingPoEtaVariables, ResponsePurchaseTrackingPoEtaResultDTO, string, TrackingPoEtaTarget>({
+        execute: (variables, key, isCurrent) => trackingService.revisePoEta(variables.poSlug, { ...variables.body, idempotency_key: key }, isCurrent),
+        readIdentity,
+        slot: options.slot,
+        target: { poSlug },
+        ownsAttempt: (attempt) => attempt.target.poSlug === poSlug,
+        postReplayCodes: TRACKING_PO_ETA_POST_REPLAY_CODES,
+        refreshQueryKeys,
+        checkQueryKeys: refreshQueryKeys,
         onCommit: markOtherReadsStale,
     });
 }

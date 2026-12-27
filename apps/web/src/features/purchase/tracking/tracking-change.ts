@@ -15,7 +15,12 @@ const TITLES: Record<ResponsePurchaseTrackingChangeDTO["target"], Record<Respons
     REMARK: { SET: "Keterangan diubah", CREATE: "Keterangan dibuat", UPDATE: "Keterangan diubah", DELETE: "Keterangan dihapus", AUTO_START: AUTO_START_TITLE },
     // Production batches: one title per command, so the journal tells a new batch, a progress save, and a removal apart.
     PRODUCTION_BATCH: { SET: "Progres batch diatur", CREATE: "Batch produksi ditambahkan", UPDATE: "Progres batch diubah", DELETE: "Batch produksi dihapus", AUTO_START: AUTO_START_TITLE },
+    // PU4 BR8: the first PO ETA is a set (SET), every later one is a revision (UPDATE).
+    PO_ETA: { SET: "ETA PO diatur", CREATE: "ETA PO dibuat", UPDATE: "ETA PO diubah", DELETE: "ETA PO dihapus", AUTO_START: AUTO_START_TITLE },
 };
+
+// The ETA of a PO is not the ETA of a shipment: the journal row of target PO_ETA says which one changed.
+const PO_ETA_FIELD_LABELS: Record<string, string> = { eta_date: "ETA PO" };
 
 const FIELD_LABELS: Record<string, string> = {
     stage: "Tahap",
@@ -142,7 +147,7 @@ export function describeTrackingChange(change: ResponsePurchaseTrackingChangeDTO
             lines.push(...allocationLines(before?.items, next, before === null, labels));
             continue;
         }
-        const label = FIELD_LABELS[field] ?? field;
+        const label = (change.target === "PO_ETA" ? PO_ETA_FIELD_LABELS[field] : undefined) ?? FIELD_LABELS[field] ?? field;
         if (before === null) {
             if (next !== null && next !== undefined) lines.push(`${label}: ${formatValue(field, next, labels)}`);
             continue;
