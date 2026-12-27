@@ -7,7 +7,7 @@ import { GetPagination } from "../../../../../lib/utils/pagination.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
     ACTIVE_STATUSES, FG_WHOLE_MESSAGE, accountName, assertPic, idempotencyConflict, isActiveStatus,
-    isFractionalFgCount, isOpnameWarehouseRole, isResultHidden, itemLineRowOf, jakartaToday, likeEscape, loadDetail, lockOpname,
+    isFractionalFgCount, isOpnameWarehouseRole, isExtremeDifference, isResultHidden, itemLineRowOf, jakartaToday, likeEscape, loadDetail, lockOpname,
     opnameNotFound, quantityText, scopedOpnameWhere, statusConflict, summarizeItems, toCorrectionResponse,
     toItemLineResponse, warehouseInvalid, type ItemLineRow, type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
@@ -278,19 +278,23 @@ export const countTemplate = async (slug: string, scope: WarehouseScope): Promis
  * Preview of an ITEM opname (BR62): each row is keyed by SKU among the lines of this opname, so a SKU of another opname or of an
  * item that is no line is a row error (IDOR). An empty count cell is skipped. The last valid row of a SKU wins; the earlier one
  * is rejected as "duplikat". Writes nothing: "Terapkan" sends the valid rows to saveCounts, which owns the reason and the key.
+ * Each valid row carries its CSV `line` and the item `name` (BR28). Only when the result is visible does it add `system_qty`, `difference`,
+ * and `is_extreme` (BR31); while hidden the system fields are never selected into the response (BR10, AB10). One read serves every row (D09).
  */
-async function previewItemCounts(opnameId: string, parsed: ParsedCountRow[]): Promise<ResponseStockOpnameCountsPreviewDTO> {
+async function previewItemCounts(opnameId: string, parsed: ParsedCountRow[], hidden: boolean): Promise<ResponseStockOpnameCountsPreviewDTO> {
     const lines = await prisma.stockOpnameItem.findMany({
         where: { stock_opname_id: opnameId },
-        select: { id: true, item_type: true, item: { select: { sku: true } } },
+        select: { id: true, item_type: true, system_qty: true, item: { select: { sku: true, name: true } } },
     });
-    const bySku = new Map<string, { id: string; item_type: ItemType; sku: string }>();
+    const bySku = new Map<string, { id: string; item_type: ItemType; sku: string; name: string; system_qty: Prisma.Decimal }>();
     for (const line of lines) {
-        if (line.item_type !== null && line.item !== null) bySku.set(line.item.sku.trim(), { id: line.id, item_type: line.item_type, sku: line.item.sku });
+        if (line.item_type !== null && line.item !== null) {
+            bySku.set(line.item.sku.trim(), { id: line.id, item_type: line.item_type, sku: line.item.sku, name: line.item.name, system_qty: line.system_qty });
+        }
     }
 
     const rejected: Array<{ line: number; sku: string; reason: string }> = [];
-    const lastByLine = new Map<string, { line: number; line_id: string; sku: string; counted_qty: number }>();
+    const lastByLine = new Map<string, { line: number; line_id: string; sku: string; name: string; counted_qty: number; system_qty: Prisma.Decimal }>();
     for (const row of parsed) {
         if (row.counted_qty === "") continue;
         if (row.sku === "") {
@@ -309,9 +313,16 @@ async function previewItemCounts(opnameId: string, parsed: ParsedCountRow[]): Pr
         }
         const earlier = lastByLine.get(line.id);
         if (earlier) rejected.push({ line: earlier.line, sku: earlier.sku, reason: "duplikat" });
-        lastByLine.set(line.id, { line: row.line, line_id: line.id, sku: line.sku, counted_qty: qty.qty });
+        lastByLine.set(line.id, { line: row.line, line_id: line.id, sku: line.sku, name: line.name, counted_qty: qty.qty, system_qty: line.system_qty });
     }
-    const valid = [...lastByLine.values()].sort((left, right) => left.line - right.line).map(({ line_id, sku, counted_qty }) => ({ line_id, sku, counted_qty }));
+    const valid = [...lastByLine.values()].sort((left, right) => left.line - right.line).map(({ line, line_id, sku, name, counted_qty, system_qty }) => ({
+        line_id, sku, counted_qty, line, name,
+        ...(hidden ? {} : {
+            system_qty: system_qty.toNumber(),
+            difference: new Prisma.Decimal(counted_qty).minus(system_qty).toNumber(),
+            is_extreme: isExtremeDifference(system_qty, counted_qty),
+        }),
+    }));
     rejected.sort((left, right) => left.line - right.line);
     return { valid, valid_count: valid.length, rejected };
 }
@@ -319,11 +330,11 @@ async function previewItemCounts(opnameId: string, parsed: ParsedCountRow[]): Pr
 // CSV preview: parses in memory and writes nothing (AC16). "Terapkan" sends the valid rows to saveCounts.
 export const previewCounts = async (slug: string, file: Buffer, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameCountsPreviewDTO> => {
     if (file.length > COUNT_CSV_MAX_BYTES) throw new PayloadTooLargeError("Ukuran file melebihi 1 MB");
-    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, pic_account_id: true } });
+    const opname = await prisma.stockOpname.findFirst({ where: scopedOpnameWhere(slug, scope), select: { id: true, status: true, pic_account_id: true, count_round: true, finished_at: true } });
     if (!opname) throw opnameNotFound();
     assertPic(actor, opname);
     if (opname.status !== "COUNTING") throw statusConflict("Unggah hitungan hanya saat status Sedang dihitung");
-    return previewItemCounts(opname.id, parseCountCsv(file));
+    return previewItemCounts(opname.id, parseCountCsv(file), isResultHidden(opname));
 };
 
 // "Selesai hitung" of an ITEM opname (BR59): every line is counted, the initial count is fixed where it is still null, and the
