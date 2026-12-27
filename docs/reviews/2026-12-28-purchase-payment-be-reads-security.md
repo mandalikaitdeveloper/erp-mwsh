@@ -11,11 +11,12 @@ Commits: T10 `60568de76b`, T11 `e5a83e7e2e`.
 Scope: apps/api/src/modules/application/purchase/payment/payment.schema.ts, apps/api/src/modules/application/purchase/payment/payment.service.ts, apps/api/src/modules/application/purchase/payment/payment.controller.ts, apps/api/src/modules/application/purchase/payment/payment.route.ts, apps/api/src/modules/application/purchase/purchase.route.ts (the `/payment` mount), apps/api/src/test/purchase/payment/
 Skill: backend-security-review
 Findings: 3 (Low, 🟡 should fix), listed below with a proposed fix. No high and no medium finding. Severity count: High 0, Medium 0, Low 3.
-Remediation: none in this launch (the worker does not fix findings here). The orchestrator decides the disposition of each Low finding (accepted and fixed, or rejected with evidence, flow §7).
-Re-review: not yet run for fixes. Source at `e5a83e7e2e`: `bun run --cwd apps/api typecheck` exit 0; `payment.service.test.ts` 32 pass; `payment.routes.test.ts` 28 pass; `bun run check:parity` exit 0; the full `apps/api gate` ran green on the same code after T11 (conventions 0 error, arch 131 pass, tsc). The `check:security` scan is run by the orchestrator (O7) after this evidence commit.
+Remediation: all three Low findings fixed in `578696e00e` (CODE review r1 of the track, Codex, reviewed `abf997de4d`: no high, no medium, the same three lows). See the disposition under each finding.
+Re-review: fixes at `578696e00e` (range `207bbd2262..578696e00e`). `bun run check:security -- --base 207bbd2262 --head HEAD` exit 0: `security-quality: PASS (9 changed files, 1 security scope(s))`. `bun run --cwd apps/api test src/test/purchase/payment` 64 pass; `apps/api gate` exit 0 (conventions 0 error, arch 131 pass, tsc); `bun run check:parity` exit 0. The scan with the merge base of `origin/staging` (`6649d73614`) fails only on `EVIDENCE Evidence is missing frontend-security-review`: the base range holds the `apps/web` basis commits T7 and T8 (FE evidence belongs to the basis, not to be-reads). Changed since `abf997de4d`: no route, no permission key, no dependency change; one new tagged-template statement pair in `listPayments` (`= ANY(${poIds}::text[])`, `LIMIT`, `OFFSET`, `COUNT(*)`), all values bound.
+Earlier line, kept for history: the first scan state before the fixes (source `e5a83e7e2e`, `bun run --cwd apps/api typecheck` exit 0, service 32 pass, routes 28 pass). Source at `e5a83e7e2e`: `bun run --cwd apps/api typecheck` exit 0; `payment.service.test.ts` 32 pass; `payment.routes.test.ts` 28 pass; `bun run check:parity` exit 0; the full `apps/api gate` ran green on the same code after T11 (conventions 0 error, arch 131 pass, tsc). The `check:security` scan is run by the orchestrator (O7) after this evidence commit.
 Status: PASS
 
-Status rule: PASS means no high or medium finding is open. The three findings are Low and wait for the disposition of the orchestrator.
+Status rule: PASS means no high or medium finding is open. The three findings are Low and are fixed (accepted and fixed, flow §7).
 
 ## Routes reviewed
 
@@ -44,17 +45,29 @@ None.
    Proposed fix: (a) for `/summary` and `/forecast`, move the sums into one grouped SQL read (tagged template) that returns per-currency sums;
    or (b) record the bound as accepted with a count test (D09 holds: the statement count is constant, proven by the AST test of `payment.service.test.ts`)
    and add a guard that answers 400 above a stated number of listed PO. The orchestrator chooses (a), (b), or a rejection with evidence.
+   **Disposition: accepted and fixed in `578696e00e`, with the bound stated (option b, no cap that changes totals).** (1) `/terms` loads the invoice
+   documents of the page rows only (at most `take` ≤ 100 terms); with the `invoice` filter it reads the documents once by relation filter, never by an id list.
+   (2) `/payments` no longer loads any term (`loadListedPo(..., withTerms = false)`). (3) The PO read uses a minimal `select`. The remaining set read is the stated
+   bound: one row per listed PO of the token categories and filters (the open PO by default) with its terms. The cards and the forecast must sum every filtered row
+   (BR23), so no cap applies. Proof: `payment.service.test.ts` → "every read sends as many statements for 40 PO as for 3 PO" (all five reads, plus the invoice filter)
+   and "the term page loads the documents of its own rows".
 
 2. **`payment.service.ts` `listTerms` (invoice documents read) and `listPayments` (`po_id: { in: ids }`) — one bind parameter per listed PO (S22, E04)**
    [Likely]. With a set above the driver bind limit (65,535 parameters on PostgreSQL), the read fails with a database error and the client gets a 500.
    Risk: a large `Semua` set breaks `/terms` and `/payments` for every reader (availability, no data leak; the error handler hides the text).
    Proposed fix: filter by the relation (`po: <static PO where>`, as `loadListedPo` does for the payment sums) and apply the `open` rule on the
    result, or chunk the id list in batches of 1,000 inside the snapshot (no `await` in a loop: use one `$queryRaw` with `= ANY(${ids}::text[])`, which binds one array).
+   **Disposition: accepted and fixed in `578696e00e`.** The `/terms` documents use a relation filter (`po: { is: <listed PO where> }`) or the page rows (at most 100 PO ids
+   and 100 term slugs). `/payments` reads its page and its count with one tagged template each that binds the listed PO as ONE array parameter
+   (`po_id = ANY(${poIds}::text[])`), because the `open` rule (payable above the active payments) cannot be a relation filter. The bind count no longer grows with the set.
+   Proof: the statement-count test above runs `/payments` with 40 PO.
 
 3. **`payment.service.test.ts` / `payment.routes.test.ts` — no test sends `supplier_slug` of a supplier outside the token category scope (S05, T02, AB1)**
    [Certain for the gap, Not found for a defect]. `listedPoWhere` combines the category list and the supplier slug in one `supplier` filter, so the result is empty
    by construction, but no test proves it for the three reads that take `supplier_slug`.
    Proposed fix: add one route case: a LOCAL-only token with `supplier_slug=pu5r-sup-import` gets `items: []` and a card total of 0.
+   **Disposition: accepted and fixed in `578696e00e`.** `payment.routes.test.ts` → "supplier filter outside the token scope": a LOCAL-only token with the `supplier_slug` of an
+   IMPORT-only and of a FRAGRANCE-only supplier gets no term, no payment, zero total value and zero total paid in the cards, and an empty forecast; its own LOCAL total is intact.
 
 ## Business rules without a test
 
@@ -78,7 +91,7 @@ None for T10 and T11: BR1, BR2, BR3, BR5, BR6, BR7, BR8, BR9, BR16, BR22, BR23 (
 - A09 Logging and alerting: not found: no secret in a log; the reads add no log line. Alerting on 5xx and auth failures: no rule exists (gap from `owasp.md`).
 - A10 Exceptional conditions: not found: the month check throws `ValidationError` 400 with a path; the other errors are `AppError` subclasses. Finding 2 can end in a 500 on a very large set.
 - API3 Object properties: not found: the responses are mapped DTOs parsed with the strict shared schemas in the route test (L034); no credential, no internal column (`po_number_sort` is read for the order and never returned).
-- API4 Resource consumption: found: findings 1 and 2. Present caps: `take` 1–100 (suppliers 1–50), `search` 100 characters, `supplier_slug` 255 characters, list window 10,000 rows, the 60 s timeout.
+- API4 Resource consumption: found and fixed: findings 1 and 2 (dispositions above; the PO set bound is stated and the statement count is tested). Present caps: `take` 1–100 (suppliers 1–50), `search` 100 characters, `supplier_slug` 255 characters, list window 10,000 rows, the 60 s timeout.
 - API9 Inventory: not found: five new routes under the existing `/api/app` group; no public route; no integration route, so `docs/integration/openapi.v1.json` is unchanged. The Postman folder `Purchase / Payment` is a docs task of the plan (not in this diff).
 - API10 Third-party APIs: n/a: no outbound call.
 
