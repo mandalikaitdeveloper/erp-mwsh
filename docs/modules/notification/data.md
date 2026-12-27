@@ -77,3 +77,16 @@ that delete PO rows reach a notification only when they record a payment through
 - `read_at` moves only from null to a time. Mark read uses `updateMany` with `where: { id, read_at: null }`; a repeat
   changes nothing (no check-then-act race).
 - The migration adds no row for old payments: the bell starts empty (no backfill).
+
+## Delta — payment term reminders (PU5)
+
+Status: planned (plan pending). Full design: [purchase/payment data.md](../purchase/payment/data.md).
+
+| Item | Change | Status |
+|---|---|---|
+| Enum `NotificationType` | + `PO_PAYMENT_TERM_REMINDER`, in its own migration before the CHECK that names it | planned (plan pending) |
+| Column `reminder_id` | nullable TEXT; composite FK `(reminder_id, po_id)` → `purchase_order_payment_reminders(id, po_id)` `Restrict`; `@@unique([account_id, reminder_id])`; `@@index([reminder_id, po_id])` | planned (plan pending) |
+| CHECK `notifications_source_check` | widened, same name: every existing branch adds `"reminder_id" IS NULL`; new branch for `PO_PAYMENT_TERM_REMINDER` with `reminder_id` set and the other three sources null | planned (plan pending) |
+| Model diagram | `PURCHASE_ORDER_PAYMENT_REMINDER \|o--o{ NOTIFICATION : "is caused by (PO_PAYMENT_TERM_REMINDER)"` | planned (plan pending) |
+| Test cleanup (L290) | `apps/api/src/test/setup.ts` deletes reminder notifications, then `purchaseOrderPaymentReminder`, before `purchaseOrder.deleteMany` | planned (plan pending) |
+| Old rows | keep `reminder_id` null; no backfill of reminders for past due dates | planned (plan pending) |

@@ -182,3 +182,12 @@ Rollout check before deploy, on a production clone (L322): count production rows
 ### Delete strategy (S2, S3)
 
 Unchanged: tracking rows are never deleted (tracking `data.md`). The auto-start writes no delete.
+
+## Amendment PU5 (planned (plan pending))
+
+Owner of the design: [purchase/payment data.md](../payment/data.md). Table `purchase_order_payment_term_documents`
+gets four nullable columns: `invoice_number` VarChar(100), `invoice_date` Date, `idempotency_key` Uuid, `request_hash`
+VarChar(64). New `@@unique([po_id, uploaded_by, idempotency_key])` and six named CHECKs (invoice pair, invoice only on
+`SUPPLIER_INVOICE`, non-blank number, date from 2000-01-01, key and hash pair, invoice required when a key is set). Old
+rows keep null in every new column and still count as an invoice (payment A4). The term table and the payment table do
+not change.

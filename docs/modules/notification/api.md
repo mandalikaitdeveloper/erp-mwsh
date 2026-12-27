@@ -68,6 +68,18 @@ the row changed from unread to read; a repeat logs nothing.
 | 2026-12-11 | New query, param, and response schemas under `packages/shared/src/me/notification/`; enum `NotificationType` in `packages/shared/src/enums.ts` | no (new endpoints) | termin-tracking S4 plan |
 | 2026-12-16 | `NotificationType` + `QC_COUNT_DIFFERENCE`; response field `count_difference`; `payment` nullable | additive for the reader | lot-inspection plan |
 | 2026-12-21 | `NotificationType` + `QC_RECEIVE_DIFFERENCE`; optional response field `receive_difference` | no (additive, optional) | [2026-12-21-qc-receive-quantity-difference](../../plans/2026-12-21-qc-receive-quantity-difference.md) |
+| plan pending | `NotificationType` + `PO_PAYMENT_TERM_REMINDER`; optional response field `payment_term_reminder` (PU5) | no (additive, optional), as the 2026-12-21 change | plan pending |
+
+## Delta — payment term reminders (PU5)
+
+Status: planned (plan pending). Rules: [purchase/payment](../purchase/payment/README.md) BR12–BR15, BR21.
+
+| Item | Change | Status |
+|---|---|---|
+| Scope filter (BR32) | reminder rows also need `purchase:payment:read`: without the key (and not a system position), the `where` adds `type: { not: "PO_PAYMENT_TERM_REMINDER" }`. The list, the count, and mark read use the same filter, so mark read of such a row answers 404 (payment AB4) | planned (plan pending) |
+| `message` | `PO_PAYMENT_TERM_REMINDER` → "Pengingat jatuh tempo pembayaran" (`NOTIFICATION_MESSAGE`) | planned (plan pending) |
+| `payment_term_reminder` | `{ term_slug, term_number, due_date, offset_days, remaining_amount, currency, missing_invoice }` from `purchase_order_payment_reminders` through `reminder_id` (snapshot at job time, payment BR21). `null` for the other types; optional in the schema, so a response from an older API still parses. The `superRefine` adds: set ⇔ `type === "PO_PAYMENT_TERM_REMINDER"` | planned (plan pending) |
+| Write path | a fourth writer: the daily reminder job (`purchase/payment/reminder/payment-reminder.service.ts`) through the new batch helper `notifyAccountsBatch` in `src/lib/notification.ts` ([payment flow.md](../purchase/payment/flow.md) → Daily reminder job) | planned (plan pending) |
 
 ## Postman
 

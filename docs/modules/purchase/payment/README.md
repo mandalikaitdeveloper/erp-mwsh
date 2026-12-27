@@ -1,10 +1,16 @@
 # Purchase — Purchase Payment (slice PU5)
 
-Status: Ready (waiting for the user Ready stop). Discovery rounds 1 and 2 answered on 2026-12-27. Not designed, not planned.
-Owner modules: TBD in design. Expected: backend `apps/api/src/modules/application/purchase/payment/` (new), the existing
-`purchase/po/payment-term/` and `purchase/po/term-document/`, `apps/api/src/lib/notification.ts`, `apps/api/src/worker.ts`;
-contract `packages/shared/src/purchase/`; frontend `apps/web/src/features/purchase/payment/` (new).
-Base path: TBD in design.
+Status: Designed (DESIGN review pending). Ready 2026-12-27 (user); design written 2026-12-27. Not planned.
+Owner modules: backend `apps/api/src/modules/application/purchase/payment/` (new: reads, and `reminder/` for the daily
+job), the existing `purchase/po/term-document/` (invoice fields, replay), `apps/api/src/lib/notification.ts`
+(`notifyAccountsBatch`), `apps/api/src/modules/application/me/notification/` (reminder rows), `apps/api/src/worker.ts`;
+contract `packages/shared/src/purchase/payment/` (new), `packages/shared/src/purchase/po/term-document/`,
+`packages/shared/src/me/notification/`, `packages/shared/src/rbac/permissions.ts`; frontend
+`apps/web/src/features/purchase/payment/` (new), `apps/web/src/features/purchase/po/` (side panel `Tambah Dokumen`,
+`Catat Pembayaran` document step), `apps/web/src/features/me/notification/`.
+Base path: `/api/app/purchase/payment`. Route: `/purchase/payment`.
+Design: [UI](ui.md), [API](api.md), [data](data.md), [flow](flow.md). Neighbor deltas: [notification](../../notification/README.md)
+(sections "Delta — payment term reminders (PU5)"), [termin-tracking](../termin-tracking/README.md) (sections "Amendment PU5").
 Plans: none yet.
 Source: user request 2026-12-27 "Purchase — Scope Revisi dan Pengembangan" (cited as request §n). Slice split: PU5 owns
 request items 24 Purchase Payment, 25 Payment Reminder, 26 Invoice Monitoring, 27 Forecast Payment (user 2026-12-27).
@@ -227,42 +233,42 @@ Base example (request §17.2): PO-A, currency IDR, supplier payable Rp100.000.00
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given PO-B `ORDERED` without terms and PO-C `DRAFT` with terms, when the page loads, then PO-B shows one row `Not Scheduled` and PO-C is not listed | `Purchase Payment` | service test |
-| AC2 | BR3, BR4 | Given PO-A and today 15 Jan 2027, when the page loads, then term 1 is `Paid`, term 2 is `Due Today` with remaining Rp40.000.000, and term 3 (15 days left) is `Scheduled` | `Purchase Payment` | shared function test |
-| AC3 | BR3, BR4 | Given PO-A and today 23 Jan 2027, when the page loads, then term 2 is `Overdue` (8 days) and term 3 is `Upcoming` (7 days left) | `Purchase Payment` | shared function test |
-| AC4 | BR3 | Given PO-A and today 16 Jan 2027, when the page loads, then term 3 (14 days left) is `Scheduled`, not `Upcoming` | `Purchase Payment` | shared function test |
-| AC5 | BR5 | Given PO-A only and today 15 Jan 2027, when the dashboard loads, then Total Purchase Value Rp100.000.000, Total Paid Rp30.000.000, Outstanding Rp70.000.000, Due Today Rp40.000.000 (1 term), Upcoming Rp0, Overdue Rp0 | `Purchase Payment` | service test |
-| AC6 | BR6 | Given PO-A (outstanding Rp70.000.000) and PO-D in USD with outstanding USD 5,000.00 at locked rate 16,000, when the dashboard loads, then Outstanding shows "Rp70.000.000" and "USD 5,000.00" as two lines and never one added amount, and `Ekuivalen IDR` shows Rp150.000.000 (70.000.000 + 5,000.00 × 16,000) | `Purchase Payment` | service test |
-| AC7 | BR7 | Given unpaid IDR terms due 3 Jan (Rp150.000.000), 10 Jan (Rp250.000.000), 18 Jan (Rp125.000.000), 25 Jan (Rp200.000.000), 31 Jan (Rp100.000.000) and today 1 Jan 2027, when the forecast for January 2027 loads, then the periods show Rp150.000.000, Rp250.000.000, Rp125.000.000, Rp300.000.000, and total Rp825.000.000 | `Purchase Payment` | service test |
-| AC8 | BR8 | Given the AC7 terms, the 3 Jan term still unpaid, and today 9 Jan 2027, when the January forecast loads, then row `Terlambat` shows Rp150.000.000 and period 1–7 shows Rp0 | `Purchase Payment` | service test |
-| AC9 | BR9 | Given PO-A term 2 without a `SUPPLIER_INVOICE` document and today 9 Jan 2027 (6 days left), when the page loads, then term 2 has `Missing Invoice`; term 3 (21 days left, no invoice) has no flag | `Purchase Payment` | service test |
-| AC10 | BR9 | Given term 2 gets a `SUPPLIER_INVOICE` document and the document is then deleted with a reason, when the page loads, then term 2 has `Missing Invoice` again | `Purchase Payment` | service test |
-| AC11 | BR10 | Given term 2 without an invoice, when a payer records Rp40.000.000, then the API answers 201 and term 2 is `Paid` with `Missing Invoice` | PO detail, `Purchase Payment` | route test |
+| AC1 | BR1 | Given PO-B `ORDERED` without terms and PO-C `DRAFT` with terms, when the page loads, then PO-B shows one row `Not Scheduled` and PO-C is not listed | `/purchase/payment` tab `Termin` | service test |
+| AC2 | BR3, BR4 | Given PO-A and today 15 Jan 2027, when the page loads, then term 1 is `Paid`, term 2 is `Due Today` with remaining Rp40.000.000, and term 3 (15 days left) is `Scheduled` | tab `Termin` | shared function test |
+| AC3 | BR3, BR4 | Given PO-A and today 23 Jan 2027, when the page loads, then term 2 is `Overdue` (8 days) and term 3 is `Upcoming` (7 days left) | tab `Termin` | shared function test |
+| AC4 | BR3 | Given PO-A and today 16 Jan 2027, when the page loads, then term 3 (14 days left) is `Scheduled`, not `Upcoming` | tab `Termin` | shared function test |
+| AC5 | BR5 | Given PO-A only and today 15 Jan 2027, when the dashboard loads, then Total Purchase Value Rp100.000.000, Total Paid Rp30.000.000, Outstanding Rp70.000.000, Due Today Rp40.000.000 (1 term), Upcoming Rp0, Overdue Rp0 | `/purchase/payment` cards | service test |
+| AC6 | BR6 | Given PO-A (outstanding Rp70.000.000) and PO-D in USD with outstanding USD 5,000.00 at locked rate 16,000, when the dashboard loads, then Outstanding shows "Rp70.000.000" and "USD 5,000.00" as two lines and never one added amount, and `Ekuivalen IDR` shows Rp150.000.000 (70.000.000 + 5,000.00 × 16,000) | cards | service test |
+| AC7 | BR7 | Given unpaid IDR terms due 3 Jan (Rp150.000.000), 10 Jan (Rp250.000.000), 18 Jan (Rp125.000.000), 25 Jan (Rp200.000.000), 31 Jan (Rp100.000.000) and today 1 Jan 2027, when the forecast for January 2027 loads, then the periods show Rp150.000.000, Rp250.000.000, Rp125.000.000, Rp300.000.000, and total Rp825.000.000 | tab `Forecast` | service test |
+| AC8 | BR8 | Given the AC7 terms, the 3 Jan term still unpaid, and today 9 Jan 2027, when the January forecast loads, then row `Terlambat` shows Rp150.000.000 and period 1–7 shows Rp0 | tab `Forecast` | service test |
+| AC9 | BR9 | Given PO-A term 2 without a `SUPPLIER_INVOICE` document and today 9 Jan 2027 (6 days left), when the page loads, then term 2 has `Missing Invoice`; term 3 (21 days left, no invoice) has no flag | tabs `Termin`, `Monitoring Invoice` | service test |
+| AC10 | BR9 | Given term 2 gets a `SUPPLIER_INVOICE` document and the document is then deleted with a reason, when the page loads, then term 2 has `Missing Invoice` again | tab `Monitoring Invoice` | service test |
+| AC11 | BR10 | Given term 2 without an invoice, when a payer records Rp40.000.000, then the API answers 201 and term 2 is `Paid` with `Missing Invoice` | dialog `Catat Pembayaran` (from tab `Termin` or PO detail) | route test |
 | AC12 | BR12 | Given term 2 (due 15 Jan 2027) unpaid, when the job runs on 8, 12, 14, and 15 Jan 2027, then each run creates one stage (H-7, H-3, H-1, H) per recipient | - | job test |
 | AC13 | BR12 | Given term 2 paid in full on 13 Jan 2027, when the job runs on 14 Jan 2027, then no H-1 reminder is created | - | job test |
 | AC14 | BR13 | Given the job ran on 12 Jan 2027, when it runs again on the same day, or two runs start together, then the H-3 rows stay one per recipient | - | job test |
 | AC15 | BR13 | Given the H-3 reminder of due date 15 Jan 2027 was sent and the amend moves the due date to 25 Jan 2027, when the job runs on 18 Jan 2027, then one H-7 reminder for 25 Jan 2027 is created | - | job test |
 | AC16 | BR14 | Given the worker was down on 12 Jan 2027 and term 2 is due 15 Jan 2027, when the job runs on 13 Jan 2027, then it creates the H-3 reminder once; on 14 Jan 2027 it creates H-1 | - | job test |
 | AC17 | BR15 | Given an account whose role holds `purchase:payment:read` and `purchase:po:local:read` but not `purchase:tracking:read`, and a reminder for a LOCAL term exists for it, when it opens any page, then the bell shows and lists the reminder | topbar bell | UI test |
-| AC18 | BR17 | Given an account with `purchase:payment:read` that reads only LOCAL PO, when it opens the page, then no IMPORT or FRAGRANCE term is listed or counted in a card | `Purchase Payment` | route test |
-| AC19 | BR18 | Given PO-A with outstanding Rp70.000.000, when a payer records Rp70.000.001 from the page, then the API answers 422 and nothing is stored (termin-tracking BR3) | `Purchase Payment` | route test |
+| AC18 | BR17 | Given an account with `purchase:payment:read` that reads only LOCAL PO, when it opens the page, then no IMPORT or FRAGRANCE term is listed or counted in a card | cards, tab `Termin` | route test |
+| AC19 | BR18 | Given PO-A with outstanding Rp70.000.000, when a payer records Rp70.000.001 from the page, then the API answers 422 and nothing is stored (termin-tracking BR3) | dialog `Catat Pembayaran` from tab `Termin` | route test |
 | AC20 | BR16 | Given term 2 changes from `Upcoming` to `Due Today` at midnight, when the PO timeline loads, then no new change row exists | PO detail | service test |
 | AC21 | BR12 | Given term 2 (due 15 Jan 2027) stays unpaid, when the job runs every day from 16 Jan to 30 Jan 2027, then overdue reminders exist only for 16 Jan, 23 Jan, and 30 Jan 2027 (H+1, H+8, H+15) | - | job test |
 | AC22 | BR12 | Given term 2 overdue since 16 Jan 2027 and paid in full on 20 Jan 2027, when the job runs on 23 Jan 2027, then no overdue reminder is created | - | job test |
 | AC23 | BR15 | Given account P4 holds `purchase:payment:read` without `purchase:po:import:read`, and account P5 holds `purchase:po:import:read` without `purchase:payment:read`, when the H-7 reminder of an IMPORT term is created, then neither P4 nor P5 gets it | - | job test |
-| AC24 | BR17 | Given an account with `purchase:po:local:read` and without `purchase:payment:read`, when it requests the page reads, then the API answers 403 and the menu `Purchase Payment` is hidden | `Purchase Payment` | route test, UI test |
-| AC25 | BR19 | Given an account with `purchase:payment:read` and `purchase:po:local:read` and without `purchase:po:local:pay`, when it records Rp10.000.000 on a LOCAL PO, then the API answers 403 and nothing is stored | `Purchase Payment` | route test |
-| AC26 | BR20 | Given PO-A with payments Rp30.000.000 (4 Jan), Rp40.000.000 (15 Jan), and Rp10.000.000 (20 Jan 2027), and today 23 Jan 2027, when the page loads, then term 3 is `Upcoming` with the flag `Partially Paid` and remaining Rp20.000.000; terms 1 and 2 are `Paid` without the flag | `Purchase Payment` | shared function test |
-| AC27 | BR11 | Given a document holder uploads a `SUPPLIER_INVOICE` with number "INV-2027-001" and date 10 Jan 2027 on 12 Jan 2027, when the save runs, then the API answers 201 and the term loses `Missing Invoice` | PO detail | route test |
-| AC28 | BR11 | Given the same upload without a number, or with date 13 Jan 2027 on 12 Jan 2027, when the save runs, then the API answers 422 at that field and no file or row is stored | PO detail | route test |
+| AC24 | BR17 | Given an account with `purchase:po:local:read` and without `purchase:payment:read`, when it requests the page reads, then the API answers 403 and the menu `Purchase Payment` is hidden | sidebar menu, `/purchase/payment` page guard | route test, UI test |
+| AC25 | BR19 | Given an account with `purchase:payment:read` and `purchase:po:local:read` and without `purchase:po:local:pay`, when it records Rp10.000.000 on a LOCAL PO, then the API answers 403 and nothing is stored; the row button `Catat Pembayaran` is hidden | tab `Termin` | route test |
+| AC26 | BR20 | Given PO-A with payments Rp30.000.000 (4 Jan), Rp40.000.000 (15 Jan), and Rp10.000.000 (20 Jan 2027), and today 23 Jan 2027, when the page loads, then term 3 is `Upcoming` with the flag `Partially Paid` and remaining Rp20.000.000; terms 1 and 2 are `Paid` without the flag | tab `Termin` | shared function test |
+| AC27 | BR11 | Given a document holder uploads a `SUPPLIER_INVOICE` with number "INV-2027-001" and date 10 Jan 2027 on 12 Jan 2027, when the save runs, then the API answers 201 and the term loses `Missing Invoice` | side panel `Tambah Dokumen` (tab `Monitoring Invoice` or PO detail) | route test |
+| AC28 | BR11 | Given the same upload without a number, or with date 13 Jan 2027 on 12 Jan 2027, when the save runs, then the API answers 422 at that field and no file or row is stored | side panel `Tambah Dokumen` | route test |
 | AC29 | BR21 | Given term 2 without an invoice, when the H-3 reminder is created on 12 Jan 2027, then the reminder shows `Missing Invoice` | topbar bell | job test, UI test |
-| AC30 | BR6 | Given the AC7 terms and one unpaid USD term due 10 Jan 2027 of USD 1,000.00 at locked rate 16,000, when the January forecast loads, then period 8–14 shows Rp250.000.000 and USD 1,000.00 as two lines, and its `Ekuivalen IDR` is Rp266.000.000 | `Purchase Payment` | service test |
-| AC31 | BR22 | Given PO-A (supplier payable Rp100.000.000, paid Rp30.000.000) and PO-E in IDR fully paid (supplier payable Rp50.000.000, paid Rp50.000.000), and today 15 Jan 2027, when the page loads with `Terbuka`, then Total Purchase Value Rp100.000.000, Total Paid Rp30.000.000, Outstanding Rp70.000.000, and PO-E is not listed | `Purchase Payment` | service test |
-| AC32 | BR22 | Given the AC31 data, when the user chooses `Semua`, then Total Purchase Value Rp150.000.000, Total Paid Rp80.000.000, Outstanding Rp70.000.000, and the PO-E terms are listed as `Paid` | `Purchase Payment` | service test |
-| AC33 | BR22 | Given PO-B `ORDERED` without terms (supplier payable Rp20.000.000, no payment), when the page loads with `Terbuka`, then PO-B is listed as `Not Scheduled` and adds Rp20.000.000 to Total Purchase Value and Outstanding | `Purchase Payment` | service test |
-| AC34 | BR22 | Given PO-A (IDR, outstanding Rp70.000.000) and PO-D (USD, outstanding USD 5,000.00 at locked rate 16,000), when the user filters currency USD, then the cards show only USD 5,000.00 with `Ekuivalen IDR` Rp80.000.000, and no PO-A term is listed | `Purchase Payment` | service test |
-| AC35 | BR23 | Given more terms than one page, when the user scrolls to the end of the term list, then the next page loads without a click and the card values do not change | `Purchase Payment` | UI test |
-| AC36 | BR24 | Given term 2 of PO-A is `Overdue` with `Missing Invoice` and today 16 Jan 2027, when the page loads, then the row shows "Lewat Jatuh Tempo" and "Invoice Belum Ada", and never "Terlambat" | `Purchase Payment` | UI test |
+| AC30 | BR6 | Given the AC7 terms and one unpaid USD term due 10 Jan 2027 of USD 1,000.00 at locked rate 16,000, when the January forecast loads, then period 8–14 shows Rp250.000.000 and USD 1,000.00 as two lines, and its `Ekuivalen IDR` is Rp266.000.000 | tab `Forecast` | service test |
+| AC31 | BR22 | Given PO-A (supplier payable Rp100.000.000, paid Rp30.000.000) and PO-E in IDR fully paid (supplier payable Rp50.000.000, paid Rp50.000.000), and today 15 Jan 2027, when the page loads with `Terbuka`, then Total Purchase Value Rp100.000.000, Total Paid Rp30.000.000, Outstanding Rp70.000.000, and PO-E is not listed | cards, tab `Termin` | service test |
+| AC32 | BR22 | Given the AC31 data, when the user chooses `Semua`, then Total Purchase Value Rp150.000.000, Total Paid Rp80.000.000, Outstanding Rp70.000.000, and the PO-E terms are listed as `Paid` | cards, tab `Termin` | service test |
+| AC33 | BR22 | Given PO-B `ORDERED` without terms (supplier payable Rp20.000.000, no payment), when the page loads with `Terbuka`, then PO-B is listed as `Not Scheduled` and adds Rp20.000.000 to Total Purchase Value and Outstanding | cards, tab `Termin` | service test |
+| AC34 | BR22 | Given PO-A (IDR, outstanding Rp70.000.000) and PO-D (USD, outstanding USD 5,000.00 at locked rate 16,000), when the user filters currency USD, then the cards show only USD 5,000.00 with `Ekuivalen IDR` Rp80.000.000, and no PO-A term is listed | cards, tab `Termin` | service test |
+| AC35 | BR23 | Given more terms than one page, when the user scrolls to the end of the term list, then the next page loads without a click and the card values do not change | tab `Termin` (same for `Riwayat Pembayaran`, `Monitoring Invoice`) | UI test |
+| AC36 | BR24 | Given term 2 of PO-A is `Overdue` with `Missing Invoice` and today 16 Jan 2027, when the page loads, then the row shows "Lewat Jatuh Tempo" and "Invoice Belum Ada", and never "Terlambat" | tab `Termin` | UI test |
 
 QA scope: report needed: black box AC1–AC36, white box BR1–BR24 (confirmed at design).
 
@@ -279,14 +285,31 @@ QA scope: report needed: black box AC1–AC36, white box BR1–BR24 (confirmed a
 
 ## SOP decisions
 
-Draft; design confirms them.
+Confirmed at design (2026-12-27). Rule rows: `.agents/skills/backend-dev-flow/references/rules.md`,
+`.agents/skills/frontend-dev-flow/references/rules.md`, `docs/DESIGN.md`.
 
 | Rule | Decision | Reason |
 |---|---|---|
-| D11 | Reminders are never deleted (as notification D11) | One inbox rule for every type |
-| J01 | The daily reminder fan-out runs in a BullMQ repeatable job with a Redis `SET NX` lock | Many terms per run; outside a request |
-| S11 | No idempotency key on reads; the reminder unique key makes the job idempotent | BR13 |
-| H06 | New endpoints only; existing PO and payment responses do not change | Additive |
+| S01 | Every new read route has `requirePerm(purchase:payment:read)` and `requireAnyPerm(<3 category read keys>)` before `validate` | BR17; PO Tracking pattern (`tracking.route.ts:63`) |
+| S05 | The service limits every read to the readable categories; a filter for another category gives an empty result. Reminder rows in the bell also need `purchase:payment:read` | BR17, AB1, AB4 |
+| S09 | No organization isolation is claimed; scope is by PO category only | `AGENTS.md` → Open decisions |
+| S10 | Status, remaining, flags, card sums, and forecast sums are computed on the server; the upload request carries ids and user text only | BR3, BR5–BR8 |
+| S11 | The term document upload requires `idempotency_key`; scope `(po_id, uploaded_by, idempotency_key)`, `request_hash`, replay → first row, other payload → 409 (D1). Reads have no key. The job is idempotent through the unique keys of reminders and notifications | S11 names "a document"; BR13 |
+| S13 | No payment row changes; reminder rows are immutable | termin-tracking BR10 |
+| D03 | The job writes events and notifications of one page in one transaction | a failed page leaves nothing half-sent |
+| D04 | The reads and the event insert use tagged `Prisma.sql` templates only | column comparison and `unnest` |
+| D09 | No query in a loop over rows; the fan-out queries recipients once per category and inserts in chunks of 500 (`notifyAccountsBatch`) | many terms per run |
+| D10 | The three lists use `withListWindow`, `take` 1–100 (default 50), and a stable order with a unique tie-break | BR23 |
+| D11 | Reminders are never deleted; notifications unchanged (never deleted); term documents keep soft delete | BR13 identity; one inbox rule |
+| D13 | Unique keys and named CHECKs back every new invariant ([data.md](data.md) → Data rules) | BR11, BR12, BR13 |
+| D14 | The upload checks the key, the term, and the limit again under `lockPurchaseOrder`. The job takes no PO lock; a stale remaining in a reminder is accepted and named ([flow.md](flow.md) → Stale snapshot, L233) | payment writes keep their own lock |
+| J01, J03, J05, J06, J07, J09 | Daily repeatable job in the worker: `QUEUES.PURCHASE_PAYMENT_REMINDER`, pattern `0 8 * * *`, `tz: "Asia/Jakarta"`, fixed `jobId`, `attempts: 3` with backoff, strict empty payload, Redis `SET NX` lock released in `finally` | BR12; pattern of `item-retention.queue.ts` |
+| A08 | `notifyAccountsBatch` lives in `src/lib/notification.ts`; the caller passes the permission keys | the lib knows no purchase rule |
+| H06 | Breaking: the upload request needs `idempotency_key`; `apps/web` changes in the same release and the user is told at the start bundle. Additive: new endpoints, new notification type and optional field. Not changed: the strict term document response (L034) | [api.md](api.md) → Contract changes |
+| FD04 | Three infinite lists, page size 50 (user Q10) | BR23 |
+| DS-F04, DS-M07 | `Tambah Dokumen` moves from a dialog to a side panel with the uncertain-outcome state (D2) | `docs/DESIGN.md:943`, `:949` |
+| DS-G04 | One direct row button per list (`Catat Pembayaran`, `Unggah Invoice`), hidden without the key | one-click task |
+| DS-W01 | `Unggah` stays the finishing verb of `Tambah Dokumen`; status labels of BR24 | existing wording (`term-document-upload-dialog.tsx:72`) |
 
 ## Coverage
 
@@ -307,6 +330,41 @@ Draft; design confirms them.
 | C13 | Completion signal | Clear | AC1–AC30 (automated test or QA black box each) |
 
 ## Clarifications
+
+### Design choices (round 1, 2026-12-27)
+
+The design uses the recommended option (option 1) of each choice; the user can change it in the start bundle. No choice
+changes a BR or an AC. Reopen items: none.
+
+**D1 — Data dan alur: apakah unggah dokumen termin wajib membawa kunci idempotensi?**
+1. Wajib `idempotency_key` di setiap unggah; kirim ulang dengan kunci dan isi yang sama mengembalikan dokumen pertama; isi lain → 409 (rekomendasi) — S11 mewajibkan kunci untuk request yang memposting dokumen (`.agents/skills/backend-dev-flow/references/rules.md:155`); teks DS-M07 "Data tidak akan tersimpan dua kali" butuh kunci; breaking untuk klien lama, `apps/web` diubah di rilis yang sama (H06)
+2. Kunci opsional; tanpa kunci perilaku lama tetap — tidak breaking, tetapi unggah ganda tetap mungkin dan DS-M07 tidak bisa dijanjikan
+3. Tanpa kunci (seperti sekarang) — paling murah, tetap melanggar S11
+
+**D2 — Layar: wadah form `Tambah Dokumen` (sekarang dialog) setelah ditambah Nomor dan Tanggal Invoice?**
+1. Panel samping (`Sheet`) dengan status DS-M07 `Kirim Ulang`, dipakai dari detail PO dan tab `Monitoring Invoice` (rekomendasi) — DS-F04 dan deviasi `docs/DESIGN.md:943` (dialog create dipindah ke panel samping saat filenya disentuh); `docs/DESIGN.md:949` (adopsi DS-M07 saat dialog tulis disentuh)
+2. Tetap dialog, dicatat sebagai deviasi yang dipertahankan — perubahan UI paling kecil, menambah deviasi baru di `docs/DESIGN.md`
+
+**D3 — Forecast: isi baris `Terlambat`, isi total, dan bulan yang bisa dipilih?**
+1. `Terlambat` = semua termin lewat jatuh tempo (bulan apa pun), tampil hanya di bulan berjalan; total = empat periode + `Terlambat`; bulan sebelum bulan berjalan tidak bisa dipilih (rekomendasi) — praktik SAP: item lewat jatuh tempo dibayar pada tanggal run, bukan di tanggal lamanya [SAP Help — Payment program due date]; total = kebutuhan kas bulan ini; AC7 dan AC8 tetap berlaku
+2. `Terlambat` hanya termin lewat jatuh tempo dengan jatuh tempo di bulan yang dipilih; total hanya empat periode — termin lewat jatuh tempo dari bulan lalu tidak terlihat di forecast
+
+**D4 — Akses: role mana yang mendapat key baru `purchase:payment:read` saat rilis?**
+1. Migrasi data: role yang sudah punya `purchase:po:<kategori>:pay` mendapat `purchase:payment:read` (rekomendasi) — user Q1 "untuk sekarang purchase dulu saja": role Purchase yang membayar; tanpa grant, menu dan reminder kosong saat rilis (L552); pola `20261222130100_qc_category_scope_keys`
+2. Role yang punya `purchase:tracking:read` — lebih luas, termasuk pembaca tracking yang tidak membayar
+3. Tanpa migrasi; admin memberi key lewat editor RBAC — tanpa perubahan data, tetapi fitur tidak terlihat sampai admin bertindak
+
+**D5 — Alur layar: ke mana klik reminder di bell membawa user?**
+1. Halaman Purchase Payment tab `Termin`, terfilter nomor PO (`search=<po_number>`), set `Terbuka` (rekomendasi) — penerima reminder pasti punya `purchase:payment:read` (BR15); status, sisa, dan `Catat Pembayaran` ada di satu baris (BR18)
+2. Detail PO (`/purchase/po/$slug`) — kartu `Termin Pembayaran` lengkap, tetapi tanpa status jatuh tempo baru
+3. PO Tracking seperti notifikasi pembayaran — penerima tanpa `purchase:tracking:read` tidak bisa membukanya (L625)
+
+Design notes that need no choice (one clear approach, `feature-design` step 4):
+- The search box (PO number or supplier) is a list report element (DS-F02). It narrows the same set as the BR22 filters for
+  the cards, the lists, and the forecast. It changes no BR.
+- One event table for reminders, as the other notification sources (payment, count, receipt) are event rows; a
+  notification row alone would repeat the snapshot per recipient.
+- The term document response stays unchanged (strict, L034); the invoice fields reach the screen through the new reads.
 
 ### Session 2026-12-27 (round 2, answered)
 
@@ -431,6 +489,17 @@ an invoice for BR9; BR11 applies to new uploads only (production data rule: old 
   keeps both names apart (request §21.1).
 - PU6: a PO from a Purchase Request reaches this page like any ordered PO. No other link.
 
+Added by the design (2026-12-27):
+- Any slice that adds a `NotificationType` must re-add `notifications_source_check` with every branch, including
+  `PO_PAYMENT_TERM_REMINDER` and `reminder_id IS NULL`, when it merges after PU5 (and PU5 does the same when it merges
+  later). Migration timestamps sort after the newest migration on the base branch at merge time.
+- PU1 and PU3: the amend and the PO form keep term slugs for kept terms (`amend.service.ts:573`). Reminders and invoices
+  key on `term_slug`; a change that renames slugs of kept terms would restart the stages and detach invoices.
+- PU1 and PU3: a change to `term-document-upload-dialog.tsx` (replaced by the side panel, D2) or to the `Dokumen` step of
+  `record-payment-dialog.tsx` conflicts with PU5; merge order decides who rebases.
+- PU4: a change to the Purchase menu group in `sidebar.config.ts` conflicts with the new `Purchase Payment` entry
+  (text conflict only).
+
 ## Ready summary
 
 - Problem: Purchasing sees payment terms only inside each PO detail. Nobody sees due, overdue, or next-week obligations across
@@ -452,8 +521,58 @@ an invoice for BR9; BR11 applies to new uploads only (production data rule: old 
 
 ## Ready
 
-Ready: pending — the Definition of Ready holds; waiting for the user Ready stop (`feature-discovery` step 7).
+Ready: 2026-12-27, user. The user accepted ASSUMPTION A1–A4 at the Ready stop.
+
+## Self-review (feature-design step 6, 2026-12-27)
+
+Part A — requirement files:
+
+- [x] Every user answer appears in the docs: Q1–Q11 map to BR and AC rows (Clarifications); A1–A4 accepted at Ready. Each
+      Clarifications entry still holds; D1–D5 change no BR or AC.
+- [x] No business rule or term is invented. Design-level choices are D1–D5. New UI terms (`Purchase Payment`, tab names,
+      labels) come from request §17, §20.1, and BR24. The search box narrows the BR22 set and adds no rule.
+- [x] Each AC can be tested or checked as a QA black-box case (`Covered by` column; QA scope line).
+- [x] Every screen has its Screen flow entry and `Elements` table ([ui.md](ui.md)); every `Elements` row names its data;
+      no Permission matrix cell is empty.
+- [x] [ui.md](ui.md) has the Screen design decisions table before the first `Elements` table (L326).
+- [x] A BR that names a UI part lists its screens through its ACs: BR5 and BR6 → cards (AC5, AC6), BR24 → tab `Termin`
+      (AC36). UI tests AC35 and AC36 assert the labels and the list. The BR rows were not edited (closed at Ready).
+
+Part B — technical files and the whole folder:
+
+- [x] Permission keys decided: new `purchase:payment:read`; existing category `read`, `pay`, `document`. Delete strategy
+      decided per table ([data.md](data.md) → Delete strategy). Contract compatibility decided ([api.md](api.md) →
+      Contract changes). No endpoint is renamed (L516).
+- [x] [data.md](data.md) names the constraint of each new invariant. The flag column `idempotency_key` scopes the
+      invoice-required CHECK for old rows (L223). Snapshot inputs are bounded and each CHECK accepts every value the job
+      can write: offsets, remaining > 0, term number ≥ 1 without an upper bound (L458).
+- [x] PU5 designs no new cancel or reversal. The existing payment cancel keeps its key and hash (`schema.prisma:2436-2437`).
+      The new upload replay has scope, key, and `request_hash` (S11, L452).
+- [x] Resend safety names where the first attempt lives: upload → `purchase_order_payment_term_documents`
+      `(po_id, uploaded_by, idempotency_key, request_hash)`; payment → `purchase_order_payments` (existing); job →
+      reminder and notification unique keys (L455).
+- [x] Grep of `purchase:payment:read`, `PO_PAYMENT_TERM_REMINDER`, the status codes, and the BR24 labels over this folder,
+      `docs/modules/notification/`, and the termin-tracking files: every hit agrees (L224).
+- [x] Consumer rule: each of the five reads has an `Elements` row; each `Elements` data name has a source in
+      [api.md](api.md) or [data.md](data.md); the job is the consumer of `notifyAccountsBatch`.
+- [x] `SOP decisions` lists every choice with its rule ID.
+- [x] Content fingerprint (L267): no screen of PU5 compares a fingerprint (no stale notice). The one hash in the design,
+      the upload `request_hash`, is a JSON tuple.
+- [x] Rule rows read for every cited rule ID: S01, S05, S09, S10, S11, S13, D03, D04, D09, D10, D11, D13, D14, J01–J09, A08,
+      H06, FA03, FD04, DS-F04, DS-M07, DS-G02, DS-G04, DS-W01. Clauses covered; D11 soft-delete clauses do not apply (no new
+      soft-delete table); J02 does not apply (cron, no enqueue after a write) (L226).
+- [x] Lock before each side effect: upload → `lockPurchaseOrder` with the S3 object deleted on every failure path, tests
+      planned; job → no PO lock, stale snapshot accepted and named, test planned ([flow.md](flow.md), L233).
+- [x] Restated rules quoted by path:line with their machine check: DS-F04 deviation `docs/DESIGN.md:943` and DS-M07
+      `docs/DESIGN.md:949` (review only; palette is the only gated DS check); S11 `rules.md:155` (test T08 + review); FA03
+      `frontend-dev-flow/references/rules.md:48` (FS1). Polarity checked for the BR3 order, the offset CHECK, and the
+      invoice-required CHECK (L360, L505).
+- [x] "Previous run" reads (L368): the job reads only the reminder unique key; no code updates or deletes reminder rows.
+- [x] `module-documentation` design checklist: every item has a status; no Zod field copied; every key exists or is
+      planned; every BR has an AC; every AC names its screen or `-`; Abuse cases with AB4; QA scope recorded;
+      Normalization table present; links resolve. Exception: this README is above 200 lines (rule 9) because it keeps the
+      discovery record (Clarifications); task detail stays out of it.
 
 ## Open questions
 
-- None open. The four ASSUMPTION rows (A1–A4) go to the user at the Ready stop.
+- None open.
