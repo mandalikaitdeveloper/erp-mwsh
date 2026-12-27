@@ -12,12 +12,14 @@ Commits: T18 `b8f16a34f3`, T19 `288f8ac574`, T20 `a7bb4e90c3`, T21 `142669e228`.
 Scope: be-reminder track: queue, worker, job service, notifyAccountsBatch (T18-T21): apps/api/src/modules/application/purchase/payment/reminder/, apps/api/src/lib/notification.ts, apps/api/src/config/queue.ts, apps/api/src/worker.ts, apps/api/src/test/setup.ts
 Skill: backend-security-review
 Findings: 1 (Low, 🟡 should fix): `apps/api/src/modules/application/purchase/payment/reminder/payment-reminder.service.ts:55-84` (`readCandidatePage`). The CTE `numbered` computes `ROW_NUMBER()` over all terms of every listed PO. Each page of 500 runs the query again, so one daily run reads all listed terms once per page (S22, D09). Severity count: High 0, Medium 0, Low 1.
-Remediation: proposed, not applied (this launch writes findings only). Limit the `numbered` CTE to POs that hold at least one candidate term: `WHERE t."po_id" IN (SELECT t2."po_id" FROM "purchase_order_payment_terms" t2 WHERE t2."amount" > t2."paid_amount" AND t2."due_date" <= <today> + 7)`, or read the candidate PO ids once per run and pass each page's PO ids. The keyset order stays `(po_id, id)`. The service test (16 cases, paging with `pageSize: 1`) covers the change. Volume is not measured; the plan asks for `EXPLAIN ANALYZE` on a production-size clone (data.md → Reads), so the orchestrator may also reject the finding with that evidence.
+Disposition: accepted and fixed (orchestrator accepted the finding; fix in `94a4a00843`). The `numbered` CTE now holds `t."po_id" >= <after.po_id>` (the keyset prunes the POs of earlier pages; the outer `(po_id, id) >` filter stays) and `t."po_id" IN (<POs with a candidate term>)`. `term_number` still counts all terms of each kept PO by `sort_order`.
+Remediation: applied in `94a4a00843`. A new test case proves `term_number` for a PO whose first term is paid, split over pages (`pageSize: 1`); a mutation that filtered unpaid terms inside the CTE made it fail, and the restored code passed. Original proposal: limit the `numbered` CTE to POs that hold at least one candidate term: `WHERE t."po_id" IN (SELECT t2."po_id" FROM "purchase_order_payment_terms" t2 WHERE t2."amount" > t2."paid_amount" AND t2."due_date" <= <today> + 7)`, or read the candidate PO ids once per run and pass each page's PO ids. The keyset order stays `(po_id, id)`. The service test (16 cases, paging with `pageSize: 1`) covers the change. Volume is not measured; the plan asks for `EXPLAIN ANALYZE` on a production-size clone (data.md → Reads), so the orchestrator may also reject the finding with that evidence.
+Re-review: after the fix, code at `94a4a00843`. Service test 17 pass (16 old cases unchanged, 1 new), job test 10 pass, `check:conventions` 0 error, `typecheck` exit 0. The change adds two bound parameters (`after.po_id`, the day) to the tagged `Prisma.sql`; no new route, key, or dependency. The scan of this line is the last `Re-review:` line below.
 Re-review: the source is the source of `142669e228` (T21); no production change after it. `bun run check:security -- --base 207bbd2262 --head HEAD` (the track range `207bbd2262..3e8441ec85`): exit 0, `security-quality: PASS (13 changed files, 1 security scope(s))`. The range from the PR base `6649d73614` also holds the FE upload change of T8, which needs its own frontend evidence file; that scan says `Evidence is missing frontend-security-review` and belongs to the FE track.
 Status: PASS
 
-Status rule: PASS means no high or medium finding is open. The one finding is Low and has a proposed fix for the orchestrator
-to apply or reject with evidence.
+Status rule: PASS means no high or medium finding is open. The one finding was Low and is fixed in `94a4a00843`: no finding
+is open.
 
 ## Entry points reviewed
 
@@ -108,7 +110,8 @@ No mutating endpoint is in scope. The job takes no request.
 - A10 Mishandling of Exceptional Conditions: checked: a missing key list throws before any write; a failed page rolls back;
   the lock is freed in `finally`; the retry is bounded (3).
 - API1–API3, API5: n/a: no route.
-- API4 Unrestricted Resource Consumption: found, Low: the repeated window read per page (see Findings).
+- API4 Unrestricted Resource Consumption: found, Low, fixed in `94a4a00843`: the window read is pruned by the keyset and by
+  candidate POs (see Findings).
 - API6 Sensitive Business Flows: n/a.
 - API7 SSRF, API10 Unsafe Consumption: n/a: no outbound call.
 - API8 Misconfiguration: n/a.
