@@ -1,6 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseTrackingRowDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
+import { usePermissions } from "@/features/auth/use.permissions";
+import { poPermission } from "@/features/purchase/po/po-permissions";
+import { TRACKING_READ, TRACKING_REQUIRED_ANY } from "../tracking-access";
 import { deliveryDetailSearchForItem, type TrackingListSearch } from "../tracking-search";
 import { TRACKING_NEXT_ACTION_LABELS } from "../tracking.labels";
 
@@ -11,7 +14,13 @@ export type TrackingNextActionProps = { row: ResponsePurchaseTrackingRowDTO; sea
  * navigates, and the target page checks its own permission key. A row from a server without `next_action` shows `Lihat`.
  */
 export function TrackingNextAction({ row, search }: TrackingNextActionProps) {
+    const { has, hasAny } = usePermissions();
     const action = row.next_action ?? "MONITOR";
+    // UX only (FS01): hide a button whose destination the viewer may not read. The destination route guard and the API stay the authority.
+    const reachable = action === "DECIDE_REJECT_FOLLOWUP"
+        ? has(poPermission(row.category, "read"))
+        : has(TRACKING_READ) && hasAny(TRACKING_REQUIRED_ANY);
+    if (!reachable) return null;
     const label = TRACKING_NEXT_ACTION_LABELS[action];
     return (
         <Button asChild variant="outline" size="sm" className="whitespace-nowrap">
