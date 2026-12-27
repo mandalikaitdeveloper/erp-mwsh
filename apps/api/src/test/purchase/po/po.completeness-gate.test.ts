@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, setSystemTime } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import { env } from "../../../config/env.js";
 import { createDraft, detail, resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
@@ -79,13 +80,12 @@ const missingOf = async (call: Promise<unknown>): Promise<string[]> => {
 };
 
 describe("completeness gate at submit", () => {
-    // Hotfix 2026-11-04: delivery date, terms, charges, and VAT are temporarily optional (completeness.utils.ts).
-    test("AC6: no payment term, no delivery date, and no charge or VAT choice pass the gate", async () => {
+    // PU1 T10 (BR9) ends the hotfix of 2026-11-04 for the delivery date and the terms; charges and VAT stay optional.
+    test("AC6: no payment term and no delivery date are listed; the missing charge and VAT choice are not", async () => {
         const draft = await draftOf([woLine(100)]);
 
-        const submitted = await submit(draft.slug);
-
-        expect(submitted.status).not.toBe("DRAFT");
+        expect(await missingOf(submit(draft.slug))).toEqual(["expected_delivery_date", "payment_terms"]);
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).status).toBe("DRAFT");
     });
 
     test("AC6: a term total that differs from the supplier payable is listed; nothing changes", async () => {
@@ -97,7 +97,7 @@ describe("completeness gate at submit", () => {
         expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).status).toBe("DRAFT");
     });
 
-    test("AC27: an inactive supplier is listed; a missing warehouse and no term are not", async () => {
+    test("AC27: an inactive supplier is listed; a missing warehouse is not; no term is (BR9)", async () => {
         const draft = await draftOf([woLine(100)], false);
         await completeDraftForGate(draft.slug);
         await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug: draft.slug } } });
@@ -105,12 +105,12 @@ describe("completeness gate at submit", () => {
 
         const missing = await missingOf(submit(draft.slug));
 
-        expect(missing).toEqual(["supplier"]);
+        expect(missing).toEqual(["supplier", "payment_terms"]);
     });
 
-    // Hotfix 2026-11-04 (user decision): manual_reason, override_reason, an unset warehouse, and the closed month are temporarily optional.
-    test("AC7 / AB4: 120 or 80 against an open WO of 100 without manual_reason passes the gate", async () => {
-        for (const line of [() => woLine(100, 20), () => woLine(80)]) {
+    // PU1 T10 (BR6): 120 against 100 (manual_qty 20) needs a note now; the PU1 gate block below proves that case.
+    test("AC7 / AB4: 80 against an open WO of 100 without manual_reason passes the gate", async () => {
+        for (const line of [() => woLine(80)]) {
             const draft = await draftOf([line()]);
             await completeDraftForGate(draft.slug);
             // The fixture fills WO-line reasons for other suites; this test needs the line without one.
@@ -228,6 +228,89 @@ describe("resolveDetail with a transaction client", () => {
         });
 
         expect(inside.notes).toBe("uncommitted");
+    });
+});
+
+// PU1 T10 (BR6, BR9): the delivery date and the payment terms are required; the note is required above an allocation.
+describe("PU1 gate: required keys (BR6, BR9)", () => {
+    const manualLine = (item: PoItemRef, qty = 5) => ({ item_id: item.id, unit_id: item.unitId, ordered_qty: qty, manual_qty: qty, unit_price: 1000, allocations: [] });
+    const statusOf = async (slug: string) => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug } })).status;
+
+    test("AC11: 3 lines at price 0, no terms, and no ETA list items, expected_delivery_date, and payment_terms; the status stays DRAFT", async () => {
+        const rmC = await fixture.createItem(`GT${RUN}-C`);
+        await fixture.linkSupplier(rmC.id, supplierId, 1000);
+        const draft = await draftOf([manualLine(RM_A), manualLine(RM_B), manualLine(rmC)]);
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { unit_price: 0 } });
+
+        expect(await missingOf(submit(draft.slug))).toEqual(["items", "expected_delivery_date", "payment_terms"]);
+        expect(await statusOf(draft.slug)).toBe("DRAFT");
+    });
+
+    test("AC27: 2 lines at Rp1,000 x 5, terms 30% and 70%, an ETA, and no charge or VAT choice move to PENDING_APPROVAL", async () => {
+        const draft = await draftOf([manualLine(RM_A), manualLine(RM_B)]);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } });
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { expected_delivery_date: new Date(Date.now() + 14 * 86_400_000) } });
+        const payable = po.supplier_payable_amount;
+        const payableIdr = po.supplier_payable_amount_idr;
+        for (const [index, percent] of [30, 70].entries()) {
+            await prisma.purchaseOrderPaymentTerm.create({
+                data: {
+                    slug: `pot-ac27-${po.id}-${index}`, po_id: po.id, percent_of_total: percent, due_date: new Date(Date.now() + 30 * 86_400_000),
+                    amount: payable.mul(percent).div(100), amount_idr: payableIdr.mul(percent).div(100), sort_order: index + 1,
+                },
+            });
+        }
+
+        expect((await submit(draft.slug)).status).toBe("PENDING_APPROVAL");
+    });
+
+    test("AC28: an allocated line above its allocation without a note lists its manual_reason; a note removes the key and keeps the allocation", async () => {
+        const draft = await draftOf([woLine(100, 20)]);
+        await completeDraftForGate(draft.slug);
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { manual_reason: null } });
+        const slug = (await detail(draft.slug, system)).items?.[0]?.slug;
+
+        expect(await missingOf(submit(draft.slug))).toEqual([`items[${slug}].manual_reason`]);
+
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { manual_reason: "Stok" } });
+        expect((await submit(draft.slug)).status).toBe("PENDING_APPROVAL");
+        const allocation = await prisma.pOWorkOrderAllocation.findFirstOrThrow({ where: { po_item: { po: { slug: draft.slug } } } });
+        expect(allocation.allocated_qty.toNumber()).toBe(100);
+    });
+
+    test("AC37: a legacy WO line below the open WO quantity, no note, and every other key complete passes", async () => {
+        const draft = await draftOf([woLine(60)]);
+        await completeDraftForGate(draft.slug);
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: draft.slug } }, data: { manual_reason: null } });
+
+        expect((await submit(draft.slug)).status).toBe("PENDING_APPROVAL");
+    });
+
+    test("AB5: submit with the approval setting off runs the same gate: 422 PO_INCOMPLETE and no PO number", async () => {
+        const previous = env.PURCHASE_PO_APPROVAL_ENABLED;
+        (env as { PURCHASE_PO_APPROVAL_ENABLED: boolean }).PURCHASE_PO_APPROVAL_ENABLED = false;
+        try {
+            const draft = await draftOf([manualLine(RM_A)]);
+
+            expect(await missingOf(submit(draft.slug))).toEqual(["expected_delivery_date", "payment_terms"]);
+            const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } });
+            expect(po.status).toBe("DRAFT");
+            expect(po.po_number).toBeNull();
+        } finally {
+            (env as { PURCHASE_PO_APPROVAL_ENABLED: boolean }).PURCHASE_PO_APPROVAL_ENABLED = previous;
+        }
+    });
+
+    test("D5: the approve gate refuses a PENDING_APPROVAL PO that has no terms and no ETA", async () => {
+        const draft = await draftOf([manualLine(RM_A)]);
+        await completeDraftForGate(draft.slug);
+        const submitted = await submit(draft.slug);
+        await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { slug: draft.slug } } });
+        await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { expected_delivery_date: null } });
+
+        expect(await missingOf(approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, "approver@test.local")))
+            .toEqual(["expected_delivery_date", "payment_terms"]);
+        expect(await statusOf(draft.slug)).toBe("PENDING_APPROVAL");
     });
 });
 
