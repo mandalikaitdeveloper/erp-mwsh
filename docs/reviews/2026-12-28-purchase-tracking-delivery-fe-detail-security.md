@@ -4,7 +4,7 @@ Scope: fe-detail diff 4e5fca2f52..HEAD in apps/web/src/features/purchase/trackin
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD
+Re-review: bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD. Re-reviewed after the DS-W03 fix in tracking-eta-section.tsx: the all-shipped message needs the tracking write key (UX only; the API stays the authority). No new finding.
 Status: PASS
 
 ## Frontend Security Review — tracking detail (apps/web)

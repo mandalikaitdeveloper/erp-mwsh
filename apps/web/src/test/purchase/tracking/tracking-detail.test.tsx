@@ -1342,6 +1342,20 @@ describe("TrackingDetail PU4 header and ETA section (AC4-AC7, AC11, AC27)", () =
         expect(document.getElementById("tracking-eta")).toBeTruthy();
     });
 
+    test("BR22: a writer on an open PO with can_revise false sees the all-shipped message", () => {
+        detailState = ok(parseDetail({ eta: { ...ETA, can_revise: false } }));
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(screen.getByText("ETA PO tidak dapat diubah: semua kuantitas sudah dikirim.")).toBeTruthy();
+    });
+
+    test("BR22: a read-only actor with can_revise false does not see the all-shipped message", () => {
+        writeGrant = false;
+        detailState = ok(parseDetail({ eta: { ...ETA, can_revise: false } }));
+        render(<TrackingDetail view="production" poSlug="po-a" listSearch={LIST_SEARCH} />);
+        expect(document.getElementById("tracking-eta")).toBeTruthy();
+        expect(screen.queryByText(/semua kuantitas sudah dikirim/)).toBeNull();
+    });
+
     test("PO Delivery has no ETA section", () => {
         detailState = ok(parseDetail({ eta: ETA }));
         render(<TrackingDetail view="delivery" poSlug="po-a" listSearch={LIST_SEARCH} />);

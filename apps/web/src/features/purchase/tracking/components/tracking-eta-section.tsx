@@ -3,6 +3,7 @@ import type { ResponsePurchaseTrackingDetailDTO, ResponsePurchaseTrackingEtaDTO 
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { TRACKING_WRITE } from "../tracking-access";
 import { formatTrackingNumericDate } from "../tracking-format";
 import { trackingInitialDelayLabel } from "../tracking.labels";
@@ -32,8 +33,10 @@ function Fact({ label, children }: { label: string; children: string }) {
 /** Section `ETA` of the PO Tracking object page (PU4 BR7, BR8, BR22): key facts, `Ubah ETA`, and `Riwayat ETA`. */
 export function TrackingEtaSection({ poSlug, poNumber, status, eta, onReload }: TrackingEtaSectionProps) {
     const [open, setOpen] = useState(false);
-    // BR22: on an open PO the only reason for `can_revise` false is "Belum dikirim" 0. A cancelled or received PO says nothing.
-    const allShipped = !eta.can_revise && OPEN_STATUSES.includes(status);
+    const { has } = usePermissions();
+    // BR22: for a writer on an open PO the only reason for `can_revise` false is "Belum dikirim" 0. A cancelled or
+    // received PO says nothing. The API also reports false to a read-only actor, so that actor sees no message.
+    const allShipped = !eta.can_revise && OPEN_STATUSES.includes(status) && has(TRACKING_WRITE);
     return (
         <Card className="rounded-md border-border shadow-none">
             <CardHeader className="flex flex-row items-center justify-between gap-3">
