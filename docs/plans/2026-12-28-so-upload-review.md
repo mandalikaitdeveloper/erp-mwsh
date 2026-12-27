@@ -149,3 +149,5 @@ Notes:
 | review-CODE-branch | r2 | codex:gpt-6-luna medium | 155174e44a | cli, delta slice | APPROVED, 0 findings | docs/reviews/2026-12-28-so-upload-review-code-branch-r2.md |
 | O7 baseline | – | claude:opus (orchestrator) | 155174e44a | test:serial (full API suite) | 14664 pass / 2 fail | 2 timing fails in production/recipe/recipe.report.test.ts (AB7, host load ~7); file alone 23 pass 0 fail; branch touches no production file → environment flake (QA Q5) |
 | review-QA-final | r2 | codex:gpt-6-luna medium | cfed6f92ff | cli, 1 slice | REVISE, 1 medium (BB PASS without saved assertions) | accepted; harness .design-board/qa/so-upload-review/bb-assert.ts, 30 assertions ALL PASS; docs/reviews/2026-12-28-so-upload-review-qa-final-r2.md |
+| review-QA-final | r3 | codex:gpt-6-luna medium | 07d3703da8 | cli, 1 slice | APPROVED, 0 findings | docs/reviews/2026-12-28-so-upload-review-qa-final-r3.md |
+| hand-off QA | T23 | claude:opus (orchestrator, QA position) | 07d3703da8 | QA sign-off | PASS | sign-off in docs/qa/2026-12-28-so-upload-review.md; branch-finish next |
