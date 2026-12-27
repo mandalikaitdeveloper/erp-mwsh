@@ -24,11 +24,20 @@ No findings.
 - Errors (FS06): no `console.*`, no `error.stack` in the changed components.
 
 ### Coverage (owasp.md)
-- Idempotency: not found — the ETA command keeps the key through the outcome layer; the shipment form uses the existing attempt slot.
-- Race conditions: not found — a disabled button is not the guard; the backend version check is.
-- N+1: not found — no API call per row or in a loop.
-- A01 Access control / API1 / API5: not found — no guard or permission key changed.
-- A03 Supply chain: n/a — no dependency change.
-- A05 Injection / XSS: not found — see Rendering and Links.
-- API3 Object properties: not found — the shipment request lost three fields and gained none.
-- Other lines: n/a — no config, auth flow, or third-party call changed.
+- Idempotency: not found — the ETA command keeps the key through `useCommandAttemptSlot` (the form schema omits `idempotency_key`; the hook adds it). The shipment form uses the existing attempt slot with the DS-M07 resend.
+- Race conditions: not found — a disabled button is not the guard. The ETA request sends `expected_version`; the backend version check decides. No client-side check-then-act was added.
+- N+1: not found — the changed components make no API call per row or in a loop. The ETA history uses one paged query.
+- A01 Access control / API1 / API5 / API7: not found — no route, guard, or permission key changed. `Ubah ETA` stays in `<Can perm={TRACKING_WRITE}>` (UX only). Document links come from the API response and carry no user-supplied fetch (API7: n/a, no fetch of a user URL). Tenant isolation: n/a (S09).
+- A02 Misconfiguration / API8: not found — no `VITE_*`, CORS, or header change. Known gap (FS08): `apps/web` sets no CSP; this change does not alter it.
+- A03 Supply chain: n/a — no dependency or lockfile change.
+- A04 Cryptography: n/a — no secret, token, or credential handling in the diff. No Web Storage use.
+- A05 Injection: not found — no `dangerouslySetInnerHTML`, no `eval`. File names and notes render as React text. `trackingDocumentAddress` returns null for any scheme except https (or http on an http page).
+- A06 Insecure design / API6: not found — the web sends no status, owner, or total as authority. The three Surat Jalan fields leave the request (D4). No new flow that a script can abuse.
+- A07 Authentication / API2: n/a — no login, refresh, session, or redirect code in the diff.
+- A08 Data integrity: not found — the card reads legacy Surat Jalan files without a delete control; the last Packing List has no delete control. The backend owns the activity log and the immutable record. No job or callback in the diff.
+- A09 Logging and alerting: not found — no `console.*` and no token or body logging in the diff. Alerting has no frontend rule.
+- A10 Exceptional conditions: not found — no `error.stack` rendered. Errors map to field messages or the DS-M07 notice through the existing handlers.
+- API3 Object properties: not found — the shipment request lost three fields and gained none. No owner, role, or price field is sent.
+- API4 Resource consumption: not found — the form keeps the existing file count limit (`MAX_FILES_MESSAGE`). The ETA history pages with `take`. The backend owns size and type limits.
+- API9 Inventory: n/a — the diff adds no route and no service endpoint. The PO ETA client was added in an earlier task (T9).
+- API10 Third-party APIs: n/a — the diff adds no call to a third-party service.
