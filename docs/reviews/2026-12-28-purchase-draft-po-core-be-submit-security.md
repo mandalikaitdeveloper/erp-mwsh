@@ -4,7 +4,7 @@ Scope: apps/api/src/modules/application/purchase/po/approval/approval.service.ts
 Skill: backend-security-review
 Findings: 3 low, 0 must fix (F1, F2, F3 below); all fixed
 Remediation: F1 and F2 fixed in commit c2ae96f67b, F3 in commit f83cacb119, each with a test that failed first (the failing runs are in the ledger row of T30).
-Re-review: bun run check:security -- --base 1cec274f52 --head HEAD → security-quality: PASS (14 changed files, 1 security scope(s)), run after f83cacb119 and the first commit of this file
+Re-review: bun run check:security -- --base 1cec274f52 --head HEAD → security-quality: PASS (14 changed files, 1 security scope(s)), run on head e1855c6546 (after the CODE r1 fixes 6a694be8a2: each slug paired with its outcome in the log, and e1855c6546: the bulk result message refinement in the shared contract)
 Status: PASS
 
 ## Backend Security Review — be-submit (apps/api)
@@ -53,7 +53,7 @@ Residual, accepted: the 60 s Hono timeout can end a request of 100 drafts before
 - A06 Insecure design / API6: not found — the gate, the `:order` key, and the approval setting run per draft through `submitPurchaseOrder`; the bulk adds no shortcut. The request is bounded to 100 drafts.
 - A07 Authentication / API2: n/a — `authenticate` of the existing route group; no token or session change.
 - A08 Data integrity: not found — `response` changes only from null to a value; the activity log writes once for a new result and never for a replay; the stored response parses with the shared schema on read.
-- A09 Logging and alerting: not found — one log per effect (counts, at most 10 slugs, under 255 characters, no control characters); no secret or body field in it. Alerting: no rule exists (reported, as in the other reviews).
+- A09 Logging and alerting: not found — one log per effect (counts, then each slug with its outcome, failed drafts first, the omitted rest as "+N lainnya", under 255 characters, no control characters); no secret or body field in it. Alerting: no rule exists (reported, as in the other reviews).
 - A10 Exceptional conditions: found, fixed — F1 (5xx became a stored verdict) and F3 (NUL answered 500). Other `AppError` of the submit path become `SUBMIT_REJECTED` with their user message; a non-`AppError` stops the request through `errorHandler`.
 - API3 Object properties: not found — the response is the shared schema result; `message` carries only the `AppError` text of the draft (the same text the single submit shows); no internal field.
 - API4 Resource consumption: found, accepted — see the residual note on the 60 s timeout. The array bound (100) and the string bound (255) come from the shared schema; the list window does not apply.
@@ -69,4 +69,6 @@ $ bun run check:security -- --base 1cec274f52 --head HEAD
 security-quality: PASS (14 changed files, 1 security scope(s))
 ```
 
-Run on the commit that adds this file (exit 0). The next run holds one more changed file (this update) and prints the same PASS line.
+Run on head e1855c6546 (exit 0), before this update. The next run prints the same PASS line.
+
+CODE r1 dispositions (both accepted and fixed): pu1-besubmit-c1-s2-F1 (S02, medium) in 6a694be8a2, the log pairs each slug with its outcome; pu1-besubmit-c1-s1-F1 (low) in e1855c6546, the shared schema refuses a `message` outside a FAILED row with the code SUBMIT_REJECTED.
