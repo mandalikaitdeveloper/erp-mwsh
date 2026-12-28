@@ -216,3 +216,14 @@ describe("a lost answer (AC15, DS-M07)", () => {
         expect(service.bulkSubmit.mock.calls[1]?.[0].expected_policy_revision).toBe("persisted:3");
     });
 });
+
+describe("busy state of the Ajukan dialog (ui.md → States)", () => {
+    test("while the request runs the button reads 'Mengajukan...' and is disabled", async () => {
+        service.bulkSubmit.mockReturnValue(new Promise(() => undefined));
+        openDialog(2);
+        confirm();
+        const busy = await screen.findByRole("button", { name: "Mengajukan..." }) as HTMLButtonElement;
+        expect(busy.disabled).toBe(true);
+        expect(screen.queryByRole("button", { name: "Ajukan" })).toBeNull();
+    });
+});
