@@ -1383,7 +1383,7 @@ export function woOpenQtyByItem(
 export async function readCompletenessInput(
     tx: Prisma.TransactionClient,
     po: { id: string; supplier_id: number; currency: string; exchange_rate: Prisma.Decimal; expected_delivery_date: Date | null; supplier_payable_amount: Prisma.Decimal },
-    items: ReadonlyArray<{ id: string; slug: string; item_id: string | null; unit_id: number | null; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_reason: string | null }>,
+    items: ReadonlyArray<{ id: string; slug: string; item_id: string | null; unit_id: number | null; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_qty: Prisma.Decimal; manual_reason: string | null }>,
     // `activeRmIds` holds the ids of the active RM rows and of the active items of the lines.
     state: { activeRmIds: ReadonlySet<string>; woOpenQty: ReadonlyMap<string, Prisma.Decimal> },
 ): Promise<CompletenessInput> {
@@ -1413,7 +1413,7 @@ export async function readCompletenessInput(
         items: [...items].sort((a, b) => (a.id < b.id ? -1 : 1)).map((item) => ({
             slug: item.slug, rmActive: state.activeRmIds.has(item.item_id ?? ""), orderedQty: item.ordered_qty, unitPrice: item.unit_price,
             masterPrice: item.item_id !== null && item.unit_id === itemUnitById.get(item.item_id) ? priceByItem.get(item.item_id) : undefined,
-            overrideReason: overrideById.get(item.id) ?? null, manualReason: item.manual_reason,
+            overrideReason: overrideById.get(item.id) ?? null, manualReason: item.manual_reason, manualQty: item.manual_qty,
             woOpenQty: state.woOpenQty.get(item.id) ?? null,
         })),
     };
