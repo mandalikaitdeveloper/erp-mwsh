@@ -37,6 +37,9 @@ export const RESERVING_PO_STATUSES: readonly PurchaseOrderStatus[] = [
     "PARTIALLY_RECEIVED",
 ];
 
+/** po BR3: a PO with an old `rm_id` line (item_id null) never shows, counts, or changes on `staging` until S12. */
+export const ITEM_PO_ONLY_WHERE: Prisma.PurchaseOrderWhereInput = { items: { none: { item_id: null } } };
+
 export function stalePurchaseOrder(): never {
     throw new ConflictError(
         "Versi Purchase Order sudah berubah; muat ulang data",

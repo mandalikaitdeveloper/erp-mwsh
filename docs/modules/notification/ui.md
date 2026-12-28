@@ -92,3 +92,18 @@ None. Mark read sends no body.
 - Count error: the badge stays hidden; the next poll tries again. No toast.
 - Lost category read (AC39): the row is not in the list and not in the count.
 - The query for the count overrides the global `refetchOnWindowFocus: false` (`apps/web/src/lib/query.ts:7`) with `true`.
+
+## Delta — payment term reminders (PU5)
+
+Status: implemented. Rules: [purchase/payment](../purchase/payment/README.md) BR12–BR15, BR21, BR24. Each
+item below changes the implemented text above when the plan ships.
+
+| Item | Change | AC | Status |
+|---|---|---|---|
+| Bell button gate | shown with `purchase:tracking:read` **or** `purchase:payment:read` (`notification-bell.tsx:20-21`, `usePermissions().has`); UX only (payment BR15) | payment AC17 | implemented |
+| Screen flow | new edge: pop → "Click a payment reminder" → `/purchase/payment?tab=terms&set=open&search=<po.po_number>` (payment ui.md D5) | payment AC17 | implemented |
+| List row of type `PO_PAYMENT_TERM_REMINDER` | `message` "Pengingat jatuh tempo pembayaran"; second line: stage label from `payment_term_reminder.offset_days` (−7 → "H-7", −3 → "H-3", −1 → "H-1", 0 → "Jatuh tempo hari ini", n ≥ 1 → "Lewat jatuh tempo n hari"), `po.po_number`, "Termin <term_number>", `due_date` (DD/MM/YYYY), `remaining_amount` with `currency`; flag pill "Invoice Belum Ada" when `missing_invoice` is true; `created_at` | payment AC17, AC29 | implemented |
+| Row click | reminder → mark read as today, then navigate to the payment page above; the other types keep their targets | payment AC17 | implemented |
+| Permission matrix | new row "Receive a payment reminder (`purchase:payment:read`, PO category `read`)": Purchasing with tracking write → allow only when the role also holds `purchase:payment:read`; a role with `purchase:payment:read` and a category read → allow; account without both → deny. New row "See the bell with `purchase:payment:read` only" → allow | payment AC17, AC23 | implemented |
+| States | a reminder row of a token without `purchase:payment:read` is not in the list and not in the count (as "Lost category read") | payment AB4 | implemented |
+| UI test | the bell test of L625 adds a token with `purchase:payment:read` and a category read but no `purchase:tracking:read` | payment AC17 | implemented |

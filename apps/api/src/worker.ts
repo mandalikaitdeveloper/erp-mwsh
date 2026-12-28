@@ -14,6 +14,8 @@ import { createItemStockImportWorker } from './modules/application/warehouse/sto
 import { createItemStockSalesImportWorker } from './modules/application/warehouse/stock/outlet-sales/queue/outlet-sales.worker.js';
 import { createItemRetentionWorker } from './modules/application/item/retention/item-retention.worker.js';
 import { bootstrapItemRetention } from './modules/application/item/retention/item-retention.queue.js';
+import { createPurchasePaymentReminderWorker } from './modules/application/purchase/payment/reminder/payment-reminder.worker.js';
+import { bootstrapPurchasePaymentReminder } from './modules/application/purchase/payment/reminder/payment-reminder.queue.js';
 import { createSupplierImportWorker } from './modules/application/suppliers/import/queue/supplier-import.worker.js';
 import { createSupplierFragranceImportWorker } from './modules/application/suppliers/fragrance/import/queue/supplier-fragrance-import.worker.js';
 import { createSupplierSheetSyncWorker } from './modules/application/suppliers/sheet/sheet.worker.js';
@@ -82,6 +84,12 @@ attachWorkerLogging(QUEUES.ITEM_STOCK_SALES_IMPORT, createItemStockSalesImportWo
 attachWorkerLogging(QUEUES.ITEM_RETENTION, createItemRetentionWorker());
 bootstrapItemRetention().catch((error: unknown) =>
   logger.error('Item retention bootstrap failed', {
+    error: error instanceof Error ? error.message : String(error),
+  }),
+);
+attachWorkerLogging(QUEUES.PURCHASE_PAYMENT_REMINDER, createPurchasePaymentReminderWorker());
+bootstrapPurchasePaymentReminder().catch((error: unknown) =>
+  logger.error('Purchase payment reminder bootstrap failed', {
     error: error instanceof Error ? error.message : String(error),
   }),
 );

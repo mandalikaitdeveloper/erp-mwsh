@@ -25,7 +25,7 @@ import { AmendDrawer } from "./actions/amend-drawer";
 import { CancelDialog } from "./actions/cancel-dialog";
 import { RecordPaymentDialog } from "./payment/record-payment-dialog";
 import { CancelPaymentDialog } from "./payment/cancel-payment-dialog";
-import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-dialog";
+import { TermDocumentPanel } from "./term-documents/term-document-panel";
 import { PoDraftRequirements } from "./po-draft-requirements";
 import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
 import { PurchaseOrderCancelledSources } from "./po-cancelled-sources";
@@ -307,7 +307,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       {activeEditor === "cancel" && <CancelDialog open onOpenChange={(open) => open ? setEditor("cancel") : closeEditor("cancel")} po={po} slot={slot} onRefreshResult={onRefreshResult} readFailure={readFailure} />}
       <RecordPaymentDialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen} po={po} onRefreshResult={onRefreshResult} onRecorded={() => setPaymentSaved(true)} />
       {cancelPaymentTarget && <CancelPaymentDialog open onOpenChange={(open) => { if (!open) setCancelPaymentTarget(null); }} po={po} payment={cancelPaymentTarget} onRefreshResult={onRefreshResult} />}
-      {documentTarget && <TermDocumentUploadDialog open onOpenChange={(open) => { if (!open) setDocumentTarget(null); }} poSlug={po.slug} term={documentTarget} index={(po.payment_terms ?? []).findIndex((row) => row.slug === documentTarget.slug)} />}
+      {documentTarget && <TermDocumentPanel open onOpenChange={(open) => { if (!open) setDocumentTarget(null); }} poSlug={po.slug} term={documentTarget} index={(po.payment_terms ?? []).findIndex((row) => row.slug === documentTarget.slug)} />}
       {reversalTarget && (
         <ReversalDialog
           open

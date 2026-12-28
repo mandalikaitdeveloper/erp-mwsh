@@ -2,7 +2,7 @@ import {
     PURCHASE_TERM_DOCUMENT_MAX_BYTES,
     PURCHASE_TERM_DOCUMENT_MIME_TYPES,
 } from "@erp/shared/purchase/po/term-document/term-document.schema";
-import type { PurchaseOrderTermDocumentTypeDTO } from "@erp/shared/enums";
+import { PurchaseOrderTermDocumentType, type PurchaseOrderTermDocumentTypeDTO } from "@erp/shared/enums";
 
 export const TERM_DOCUMENT_ACCEPT = PURCHASE_TERM_DOCUMENT_MIME_TYPES.join(",");
 const SUPPORTED: readonly string[] = PURCHASE_TERM_DOCUMENT_MIME_TYPES;
@@ -37,3 +37,5 @@ export const TERM_DOCUMENT_TYPE_LABELS: Record<PurchaseOrderTermDocumentTypeDTO,
     PAYMENT_PROOF: "Bukti Pembayaran",
     OTHER: "Lainnya",
 };
+
+export const TERM_DOCUMENT_TYPE_OPTIONS = PurchaseOrderTermDocumentType.map((value) => ({ value, label: TERM_DOCUMENT_TYPE_LABELS[value] }));
