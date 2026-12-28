@@ -164,7 +164,7 @@ QA sign-off moves the queue to USER. The user controls delivery.
 - Doc reviewer: `claude:opus` effort high, combined DESIGN+PLAN
 - Main executor: `codex:gpt-6` (this session, FE)
 - Parallel executors: `none`
-- Per-position fields: `SA executor = codex:gpt-6; Contract executor = n/a; be run shape = n/a; fe run shape = inline; Code reviewer (branch) = claude:opus high; QA final reviewer = PENDING at QA phase`
+- Per-position fields: `SA executor = codex:gpt-6; Contract executor = n/a; be run shape = n/a; fe run shape = inline; Code reviewer (branch) = claude:opus high; QA final reviewer = claude:sonnet high (fresh session)`
 - Code reviewer: `claude:opus` effort high, whole branch
 - Review cap: `2` combined DESIGN+PLAN rounds, `2` whole-branch CODE rounds
 - Finish: `stop before push`

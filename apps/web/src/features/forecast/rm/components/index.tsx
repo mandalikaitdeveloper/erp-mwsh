@@ -34,7 +34,7 @@ import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanningVisibility, useFormRmPlanningOverride } from "../use.planning";
-import { planningSelectionKey, selectPlanningRows } from "../planning-state";
+import { isRecommendationGroup, planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { RmSignOff } from "./rm-sign-off";
 import { UnitLockHint } from "@/components/signature/unit-lock-hint";
@@ -121,7 +121,8 @@ export function ForecastRmList() {
     const [bulkRows, setBulkRows] = useState<ResponseForecastRmDTO[] | null>(null);
     const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
     const selectedIds = reportSelection.selectedIds;
-    const selectedRows = (forecasts ?? []).filter((r) => selectedIds.includes(r.item_id));
+    const selectedRows = (forecasts ?? []).filter((r) => rowSelection[r.item_id]);
+    const responsive = isRecommendationGroup(table.group);
 
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
     // The unit read serves both flows: the new stages and the legacy stages (ui.md:31).
@@ -223,7 +224,7 @@ export function ForecastRmList() {
         signOffUnit: table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null,
     };
     return (
-        <div className="flex min-w-0 w-full flex-col gap-5">
+        <div data-rm-group={responsive ? table.group : undefined} className="flex min-w-0 w-full flex-col gap-5">
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
