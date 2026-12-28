@@ -21,6 +21,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 
 import { ColumnSettings } from "./column-settings";
 import { DataTableGrid } from "./data-table-grid";
+import { useColumnMotion } from "./use-column-motion";
 import { fitColumnPins, type MoveColumn, normalizePinning, type PinPreference } from "./column-pinning";
 import { useCenterMeasurements, useColumnPinning, usePinnedColumnLayout } from "./use-column-pinning";
 import { DataTablePagination } from "./data-table-pagination";
@@ -319,6 +320,7 @@ function DataTableView<TData, TValue>({
             setWarning("Ruang tengah minimal 200 px. Lepas pin lain terlebih dahulu.");
             return;
         }
+        motion.capture();
         setWarning("");
         if (neighbor) updateColumnOrder(next);
         setPinning(proposed);
@@ -380,6 +382,7 @@ function DataTableView<TData, TValue>({
         onVisibleColumnIdsChange?.(visibleColumnIds);
     }, [visibleColumnSignature, onVisibleColumnIdsChange]);
     usePinnedColumnLayout(containerRef, pins, layoutRevision, data);
+    const motion = useColumnMotion(containerRef);
     useLoadMoreSentinel({
         sentinelRef,
         rootRef: containerRef,
@@ -476,7 +479,7 @@ function DataTableView<TData, TValue>({
                     // Short or landscape viewports: cap the box below the visible height so the footer and pagination stay reachable.
                     className={`overflow-auto max-h-[min(600px,calc(100dvh-14rem))] ${fitContent ? "" : "min-h-56"} ${centerPins ? "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "scrollbar-thin scrollbar-thumb-border"}`}
                 >
-                    <DataTableGrid move={move} table={table} columnOrder={columnOrder} enableReorder={enableReorder}
+                    <DataTableGrid move={move} preview={motion.preview} table={table} columnOrder={columnOrder} enableReorder={enableReorder}
                         setColumnOrder={updateColumnOrder} renderSubComponent={renderSubComponent}
                         showFooter={showFooter} stickyFirstColumn={stickyFirstColumn} virtualRows={virtualRows} />
                     {loadMore && (

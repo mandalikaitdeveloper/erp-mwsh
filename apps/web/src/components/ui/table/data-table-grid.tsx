@@ -123,8 +123,9 @@ function ColumnHeader({ nativeDrag, pinned, value, drag, children, ...props }: {
     return pinned ? <th {...props} {...nativeDrag}>{children}</th> : <Reorder.Item as="th" value={value} drag={drag} {...props}>{children}</Reorder.Item>;
 }
 
-export function DataTableGrid<TData>({ move, table, columnOrder, enableReorder, setColumnOrder, renderSubComponent, showFooter = false, stickyFirstColumn = false, virtualRows }: {
+export function DataTableGrid<TData>({ move, preview, table, columnOrder, enableReorder, setColumnOrder, renderSubComponent, showFooter = false, stickyFirstColumn = false, virtualRows }: {
     move?: MoveColumn;
+    preview?: (source?: string, target?: string) => void;
     table: Table<TData>;
     columnOrder: ColumnOrderState;
     enableReorder: boolean;
@@ -217,11 +218,16 @@ export function DataTableGrid<TData>({ move, table, columnOrder, enableReorder, 
                                         source.current = id;
                                         event.dataTransfer?.setData("text/plain", id);
                                     },
-                                    onDragOver: event => { if (source.current) event.preventDefault(); },
-                                    onDragEnd: () => { source.current = null; },
+                                    onDragOver: event => {
+                                        if (!source.current) return;
+                                        event.preventDefault();
+                                        preview?.(source.current, movable && id !== source.current ? id : undefined);
+                                    },
+                                    onDragEnd: () => { source.current = null; preview?.(); },
                                     onDrop: event => {
                                         event.preventDefault();
                                         if (source.current && source.current !== id) move(source.current, pin.side, movable ? id : undefined);
+                                        preview?.();
                                         source.current = null;
                                     },
                                 } : undefined}
