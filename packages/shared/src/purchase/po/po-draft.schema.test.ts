@@ -121,15 +121,24 @@ describe("bulk submit (api.md → Bulk submit)", () => {
   test("the response holds one result per draft with its outcome and code", () => {
     const response = {
       results: [
-        { slug: "po-a", po_number: null, outcome: "SUBMITTED", status: "PENDING_APPROVAL", code: null, missing: [] },
-        { slug: "po-b", po_number: null, outcome: "FAILED", status: "DRAFT", code: "PO_INCOMPLETE", missing: ["items", "payment_terms"] },
-        { slug: "po-c", po_number: null, outcome: "FAILED", status: null, code: "NOT_FOUND", missing: [] },
+        { slug: "po-a", po_number: null, outcome: "SUBMITTED", status: "PENDING_APPROVAL", code: null, missing: [], message: null },
+        { slug: "po-b", po_number: null, outcome: "FAILED", status: "DRAFT", code: "PO_INCOMPLETE", missing: ["items", "payment_terms"], message: null },
+        { slug: "po-c", po_number: null, outcome: "FAILED", status: null, code: "NOT_FOUND", missing: [], message: null },
       ],
       submitted_count: 1, published_count: 0, failed_count: 2, replayed: false,
     };
     expect(ok(ResponsePurchaseOrderBulkSubmitSchema, response)).toBe(true);
     expect(ok(ResponsePurchaseOrderBulkSubmitSchema, { ...response, results: [{ ...response.results[0], outcome: "DONE" }] })).toBe(false);
     expect(ok(ResponsePurchaseOrderBulkSubmitSchema, { ...response, results: [{ ...response.results[1], code: "OTHER" }] })).toBe(false);
+  });
+
+  test("a refusal outside the closed list is SUBMIT_REJECTED with its message (BR12)", () => {
+    const row = { slug: "po-d", po_number: null, outcome: "FAILED", status: "DRAFT", code: "SUBMIT_REJECTED", missing: [], message: "Alokasi WO melebihi batas" };
+    const wrap = (r: object) => ({ results: [r], submitted_count: 0, published_count: 0, failed_count: 1, replayed: false });
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap(row))).toBe(true);
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap({ ...row, code: "UNKNOWN_CODE" }))).toBe(false);
+    const { message: _message, ...withoutMessage } = row;
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap(withoutMessage))).toBe(false);
   });
 
   test("the draft write error code", () => {
@@ -140,6 +149,7 @@ describe("bulk submit (api.md → Bulk submit)", () => {
     expect([...PURCHASE_ORDER_BULK_CODE]).toEqual([
       "NOT_FOUND", "FORBIDDEN", "STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS",
       "PO_INCOMPLETE", "STALE_PURCHASE_APPROVAL_POLICY_REVISION", "IDEMPOTENCY_CONFLICT",
+      "SUBMIT_REJECTED",
     ]);
   });
 });

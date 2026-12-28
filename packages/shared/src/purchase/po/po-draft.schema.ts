@@ -103,6 +103,7 @@ export type RequestPurchaseOrderDraftReplaceDTO = z.input<typeof RequestPurchase
 export const PURCHASE_ORDER_BULK_CODE = [
   "NOT_FOUND", "FORBIDDEN", "STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS",
   "PO_INCOMPLETE", "STALE_PURCHASE_APPROVAL_POLICY_REVISION", "IDEMPOTENCY_CONFLICT",
+  "SUBMIT_REJECTED",
 ] as const;
 export type PurchaseOrderBulkCodeDTO = (typeof PURCHASE_ORDER_BULK_CODE)[number];
 
@@ -135,6 +136,8 @@ export const ResponsePurchaseOrderBulkSubmitSchema = z.object({
     code: z.enum(PURCHASE_ORDER_BULK_CODE).nullable(),
     // The gate keys for PO_INCOMPLETE, else [].
     missing: z.array(z.string()),
+    // The user-facing message of the refusal for SUBMIT_REJECTED, else null.
+    message: z.string().nullable(),
   })),
   submitted_count: z.number().int().nonnegative(),
   published_count: z.number().int().nonnegative(),
