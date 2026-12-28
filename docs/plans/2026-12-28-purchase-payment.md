@@ -285,7 +285,7 @@ models of N1), `worker.ts` and `config/queue.ts` (be-reminder: one queue). A tex
 - GitHub tracking: `yes`
 - Team mode: `team`
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael` (one holder, mikaeladityan.99@gmail.com)
-- QA report: `docs/qa/<QA date>-purchase-payment.md`
+- QA report: `docs/qa/2026-12-28-purchase-payment.md` (Result PASS; QA final review APPROVED r2)
 - Contract SHA: `c087ecc6bd` (T5, 2026-12-28)
 - Fork SHA (track worktrees start here): `4aedab842e` (T9, 2026-12-28: two-app typecheck green); the six track worktrees branch from the T9 records commit on top of it (docs only)
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; start bundle 2026-12-28)
@@ -394,3 +394,6 @@ table under this heading (L479).
 | qa | QA final r1 report fixes | claude:opus-5-5 (QA holder, orchestrator; citation refresh by a subagent) | `4ae7ec8bf4` | BB2, BB3, BB20, BB63 and every WB and BB citation refreshed to `556a4ec351`; script check: every `file:line` exists, every cited test title on its line | 0 | next: QA final r2 |
 | review-QA | r2 QA final (delta) | codex:gpt-6-luna high | `03bb5548f0` | delta `606ab87e0c..03bb5548f0` | APPROVED (0) | `docs/reviews/2026-12-28-purchase-payment-qa-final-r2.md` |
 | self-review QA | T49 (update) | claude:opus-5-5 (QA holder Mikael, orchestrator) | `03bb5548f0` | QA final review APPROVED in round 2; every finding has a status | 0 | T49 done |
+| verify | final (branch-finish §2) | claude:opus-5-5 (orchestrator, QA) | `c5f5d1166c` | after the O7 baseline only API files changed (Q2 filter, payment tests): check:bun 0, api gate 0, payment folder + transfer invariants tests 0, parity --strict 0, check:security PASS | 0 | web and shared scope keep the O7 baseline (no change since `009317d59e`) |
+| merge | base `origin/staging` (#1168) | claude:opus-5-5 (orchestrator, ARC) | `c5f5d1166c` → `bc54ac9e19` | `git merge --no-ff origin/staging`; overlap only the Postman collection and `docs/prd/README.md` (auto-merged); no new migration; postman:validate ok, API typecheck 0, web `typecheck:heap` 0, parity 0 error, check:security PASS (133 files), lessons check ok, check:workflow 0 error | 0 | final head for the PR |
+| lessons | close-out | claude:opus-5-5 (orchestrator) | `bc54ac9e19` | L669 (restore clones as the Prisma user: T40/T41 rehearsal retry), L670 (narrow Codex slices), L671 (new PO reads skip old `rm_id` lines: QA Q2); QA web env covered by L053/L453 (no new lesson); worker heredoc and sed breaks: no lesson (content checked) | 0 | `lessons.ts check` ok |
