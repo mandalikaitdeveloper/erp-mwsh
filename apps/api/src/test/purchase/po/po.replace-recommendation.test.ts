@@ -2,6 +2,8 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Prisma } from "@prisma/client";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
+import { replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
+import type { RequestUser } from "../../../types/index.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { discontinueUnit } from "../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { codeOf, postJson, tokenFor } from "../../forecast/sign-off/sign-off.route-helpers.js";
@@ -316,5 +318,35 @@ describe("BR26: a Recommendation line is outside the one active PO per item per 
         const refused = await postJson("/api/app/purchase/po", createBody(), writeToken);
         expect(refused.status).toBe(422);
         expect(((await refused.json()) as { message: string }).message).toContain("sudah masuk PO aktif");
+    });
+});
+
+describe("BR19, AC34, AB1: the Priority of a Recommendation line (T19)", () => {
+    useApprovalRelease();
+    const actor: RequestUser = { id: "system", role: "staff", perms: [], email: "rr-priority@wosg.test", is_system: true };
+    const serviceReplace = (slug: string, body: Awaited<ReturnType<typeof bodyOf>>, priority: "PRIORITY" | "NON_PRIORITY") =>
+        replaceDraft(slug, { ...body, items: body.items.map((line) => ({ ...line, priority })) } as never, actor, undefined, actor.email);
+
+    test("AC34: Given a line with the snapshot PRIORITY, when a replace sends NON_PRIORITY, then 409 PO_LINE_PRIORITY_LOCKED, the snapshot stays, and nothing changes", async () => {
+        const { po } = await recommendationDraft();
+        await prisma.pOWorkOrderAllocation.updateMany({ where: { po_item: { po_id: po.id } }, data: { work_order_priority: "PRIORITY" } });
+        const before = await poState(po.id);
+
+        const error = await serviceReplace(po.slug, await bodyOf(po.id), "NON_PRIORITY").then(() => null, (thrown: unknown) => thrown);
+
+        expect(error).toMatchObject({ statusCode: 409, code: "PO_LINE_PRIORITY_LOCKED" });
+        expect(await poState(po.id)).toEqual(before);
+        expect((await storedAllocations(po.id))[0]?.work_order_priority).toBe("PRIORITY");
+    });
+
+    test("BR5: Given the same line, when a replace sends PRIORITY, then it passes and stores no manual_priority", async () => {
+        const { po } = await recommendationDraft();
+        await prisma.pOWorkOrderAllocation.updateMany({ where: { po_item: { po_id: po.id } }, data: { work_order_priority: "PRIORITY" } });
+
+        await serviceReplace(po.slug, await bodyOf(po.id), "PRIORITY");
+
+        const [line] = await prisma.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { manual_priority: true } });
+        expect(line?.manual_priority).toBeNull();
+        expect((await storedAllocations(po.id))[0]?.work_order_priority).toBe("PRIORITY");
     });
 });

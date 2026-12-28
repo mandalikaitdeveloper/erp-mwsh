@@ -31,6 +31,8 @@ import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder,
 import { purchaseOrderNumberSeries } from "../internal/purchase-order-number.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
+import { linePriority } from "../internal/purchase-order-priority.shared.js";
+import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
@@ -1045,6 +1047,45 @@ const itemNotPurchasable = (index: number): ValidationError => {
     const message = "Item tidak ditemukan atau tidak dapat dibeli";
     return new ValidationError(message, [{ path: ["items", index, "item_id"], message }]);
 };
+/**
+ * BR8: a line needs its item and unit to be stored (`purchase_order_items_owner_check`). A row without them answers 400 on that
+ * row, before any lock or read. The route schema refuses it too; the service does not rely on the wire (S10).
+ */
+const assertDraftLineIdentity = (items: ReadonlyArray<{ item_id?: string | null; unit_id?: number | null }>): void => {
+    items.forEach((item, index) => {
+        const missing = typeof item.item_id !== "string" || item.item_id === "" ? "item_id" : typeof item.unit_id !== "number" ? "unit_id" : null;
+        if (missing === null) return;
+        const message = missing === "item_id" ? "Item wajib diisi" : "Satuan wajib diisi";
+        throw new ValidationError(message, [{ path: ["items", index, missing], message }], 400);
+    });
+};
+
+/**
+ * BR5, BR19, AC34, AB1: a line with an allocation never takes a manual Priority. A Priority on such a line passes only when it
+ * equals the read Priority (the allocation snapshot, or NON_PRIORITY without one); any other value answers 409 and the
+ * transaction writes nothing. A line without an allocation takes any value.
+ */
+const assertWorkOrderLinePriority = (lines: ReadonlyArray<Pick<ValidatedDraftItem, "requestedPriority" | "allocations">>): void => {
+    for (const line of lines) {
+        if (line.allocations.length === 0 || line.requestedPriority === null) continue;
+        const read = linePriority({ manual_priority: null, allocations: line.allocations.map((allocation) => ({ work_order_priority: allocation.work_order_priority ?? null })) });
+        if (read !== line.requestedPriority) {
+            throw new ConflictError("Prioritas baris Work Order tidak dapat diubah", PURCHASE_ORDER_DRAFT_ERROR_CODE.PO_LINE_PRIORITY_LOCKED);
+        }
+    }
+};
+
+/**
+ * BR19: writes `manual_priority` of the lines of one draft: one `updateMany` per value, keyed by the line identity (item and
+ * unit are unique in a PO, BR7). A line with an allocation has `manualPriority` null and is not touched.
+ */
+const writeManualPriorities = async (tx: Prisma.TransactionClient, poId: string, lines: readonly Pick<ValidatedDraftItem, "item" | "unit" | "manualPriority">[]): Promise<void> => {
+    for (const priority of ["PRIORITY", "NON_PRIORITY"] as const) {
+        const identities = lines.filter((line) => line.manualPriority === priority).map((line) => ({ item_id: line.item.id, unit_id: line.unit.id }));
+        if (identities.length === 0) continue;
+        await tx.purchaseOrderItem.updateMany({ where: { po_id: poId, OR: identities }, data: { manual_priority: priority } });
+    }
+};
 function validateDraftItems(
     body: Pick<DraftCoreBody, "items">,
     ctx: {
@@ -1071,6 +1112,10 @@ function validateDraftItems(
         notes: string | null;
         syncMasterPrice: boolean;
         itemSupplierId?: number;
+        // BR19: the Priority that the request names (null when it names none). The WO line check reads it.
+        requestedPriority: RMWorkOrderPriority | null;
+        // BR19: the stored `manual_priority`. NON_PRIORITY by default on a line without an allocation; null with an allocation.
+        manualPriority: RMWorkOrderPriority | null;
         allocations: ValidatedDraftAllocation[];
     }
 > {
@@ -1106,21 +1151,29 @@ function validateDraftItems(
             throw new ValidationError(message, [{ path: ["items", index, "unit_id"], message }]);
         }
 
-        const orderedQty = new Prisma.Decimal(item.ordered_qty);
+        // BR8: an empty quantity or price is stored as 0; the submit gate reports it (AC25).
+        const orderedInput = item.ordered_qty ?? 0;
+        const priceInput = item.unit_price ?? 0;
+        const orderedQty = new Prisma.Decimal(orderedInput);
         const manualQty = new Prisma.Decimal(item.manual_qty ?? 0);
         const allocatedQty = (item.allocations ?? []).reduce(
             (sum, allocation) => sum.plus(allocation.allocated_qty),
             new Prisma.Decimal(0),
         );
         // BR15: whole for FG, 2 decimals for RM, in the item unit; nothing is rounded.
-        const itemUnitQty = itemUnitQuantity(purchasable, item.ordered_qty, ratio, unitName, ["items", index, "ordered_qty"]);
+        const itemUnitQty = itemUnitQuantity(purchasable, orderedInput, ratio, unitName, ["items", index, "ordered_qty"]);
         // The manual quantity is in the line unit and the allocation in the item unit (BR6, BR8).
-        if (!orderedEqualsManualPlusAllocated(ratio, item.ordered_qty, item.manual_qty ?? 0, allocatedQty)) {
+        if (!orderedEqualsManualPlusAllocated(ratio, orderedInput, item.manual_qty ?? 0, allocatedQty)) {
             throw new ValidationError(
                 `Quantity item ${purchasable.sku} tidak sama dengan total alokasi + manual`,
             );
         }
 
+        // AB9, S10: an empty or 0 price never reaches the supplier master. The route schema refuses it too (the wire is not the authority).
+        if (item.sync_master_price === true && Number(priceInput) === 0) {
+            const message = "Harga wajib diisi untuk memperbarui harga master";
+            throw new ValidationError(message, [{ path: ["items", index, "unit_price"], message }], 400);
+        }
         const itemSupplier = ctx.itemSuppliersByItemId.get(item.item_id);
         // BR12: only a line in the item unit has a master price. A sync writes the PO currency with the price,
         // so a currency mismatch is no refusal.
@@ -1137,7 +1190,7 @@ function validateDraftItems(
                 }],
             );
         }
-        const unitPrice = new Prisma.Decimal(item.unit_price);
+        const unitPrice = new Prisma.Decimal(priceInput);
         // Hotfix 2026-11-04 (user decision): a price that differs from the master price no longer needs
         // `override_reason` at draft save. The submit gate keeps the check behind TEMPORARILY_OPTIONAL_KEYS.
 
@@ -1162,6 +1215,8 @@ function validateDraftItems(
             overrideReason: item.override_reason ?? null,
             syncMasterPrice: item.sync_master_price === true,
             itemSupplierId: itemSupplier?.id,
+            requestedPriority: item.priority ?? null,
+            manualPriority: (item.allocations ?? []).length > 0 ? null : (item.priority ?? "NON_PRIORITY"),
             expectedDeliveryDate: item.expected_delivery_date
                 ? new Date(item.expected_delivery_date)
                 : null,
@@ -1746,13 +1801,20 @@ type RequestLineInput = NonNullable<z.output<typeof RequestPurchaseOrderSchema>[
  * A line of the draft core. The quantities and the price are `number | string`: the approve passes the exact decimal text of its
  * plan, so a value above 2^53 / 100 keeps its last decimal (A1-R1-F5). The route schemas still produce numbers.
  */
-export type DraftCoreLine = Omit<RequestLineInput, "ordered_qty" | "unit_price" | "allocations"> & {
-    ordered_qty: number | string;
-    unit_price: number | string;
+export type DraftCoreLine = Omit<RequestLineInput, "ordered_qty" | "manual_qty" | "unit_price" | "allocations"> & {
+    // BR8: a draft line may have no quantity and no price; each is stored as 0 and the submit gate reports it.
+    ordered_qty?: number | string | null;
+    manual_qty?: number | string | null;
+    unit_price?: number | string | null;
+    // BR19: the Priority of a line without an allocation. A line with an allocation never takes it (BR5).
+    priority?: RMWorkOrderPriority | null;
     allocations?: ReadonlyArray<{ work_order_id: number; allocated_qty: number | string }>;
 };
-export type DraftCoreBody = Omit<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>, "items"> & { items: DraftCoreLine[] }
-    & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">;
+// BR8: `po_date` is optional; a create takes today and a replace keeps the stored date.
+export type DraftCoreBody = Omit<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "items">>, "items"> & { items: DraftCoreLine[] }
+    & Pick<z.output<typeof RequestPurchaseOrderSchema>, "po_date" | "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">;
+/** The business date of a create without `po_date`: today in UTC, the day of the clock (the date column has no time). */
+const todayUtc = (): Date => new Date(new Date().toISOString().slice(0, 10));
 
 /** One Draft PO for the prepare step: its body, its locked supplier, and the locked price rows of that supplier. */
 export type DraftPoRequest = {
@@ -1829,6 +1891,9 @@ export const prepareDraftPos = async (
             { itemsById: shared.itemsById, itemSuppliersByItemId, unitNamesById: shared.unitNamesById },
             workOrderInfos,
         );
+        // A create has no stored allocation, so a Priority on a line with an allocation is never the read Priority (BR5, AC34).
+        assertWorkOrderLinePriority(validated);
+        const poDate = body.po_date ?? todayUtc();
         const source = derivePurchaseOrderSource(
             validated.map((item) => ({
                 // The allocation is in the item unit, so the source compares in the item unit (BR8).
@@ -1844,13 +1909,13 @@ export const prepareDraftPos = async (
         // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
         assertPurchaseOrderDateAllowed(
             [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
-            body.po_date,
+            poDate,
         );
         if (options.checkActivePoLines && source !== "MANUAL") {
             await assertNoActivePoLineForItem(
                 tx,
                 validated.map((item) => item.item.id),
-                body.po_date,
+                poDate,
             );
         }
         for (const [workOrderId, info] of workOrderInfos) {
@@ -1885,7 +1950,7 @@ export const prepareDraftPos = async (
         const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
         prepared.push({
             id: randomUUID(), slug, supplierId: supplier.id, source, currency: poCurrency, exchangeRate, exchangeRateDate,
-            poDate: new Date(body.po_date),
+            poDate: new Date(poDate),
             expectedDeliveryDate: body.expected_delivery_date ? new Date(body.expected_delivery_date) : null,
             notes: body.notes ?? null, choices, totals, terms, lines: validated, createdBy,
         });
@@ -1937,6 +2002,7 @@ export const createDraft = async (
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
+    assertDraftLineIdentity(body.items);
     const poSlug = makeSlug("po");
     await prisma.$transaction(async (tx) => {
         // First statement (BR18): keeps the supplier category reads of lockDraftResources stable.
@@ -1967,6 +2033,7 @@ export const createDraft = async (
         ) as [PreparedDraftPo];
         await syncMasterPrices(tx, prepared.lines, prepared.currency);
         await writeDraftPos(tx, [prepared]);
+        await writeManualPriorities(tx, prepared.id, prepared.lines);
         await candidateHooks?.afterWrite(tx, prepared.id);
     });
 
@@ -2252,12 +2319,12 @@ export const cancelPurchaseOrder = async (
 };
 export const replaceDraft = async (
     slug: string,
-    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">,
+    body: DraftCoreBody & Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version">>,
     actor: RequestUser,
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
+    assertDraftLineIdentity(body.items);
     return prisma
         .$transaction(async (tx) => {
             // First statement (BR18), before the PO and Supplier row lock: the same order as the supplier writers.
@@ -2339,6 +2406,10 @@ export const replaceDraft = async (
                 ),
                 storedAllocations,
             );
+            // BR5, AC34: the read Priority of a kept allocation is its snapshot, so the check runs after the columns are copied.
+            assertWorkOrderLinePriority(validated);
+            // BR8: a replace without `po_date` keeps the stored date.
+            const poDate = body.po_date ?? po.po_date;
             const source = derivePurchaseOrderSource(
                 validated.map((item) => ({
                     ordered: item.itemUnitQty.toFixed(),
@@ -2353,14 +2424,14 @@ export const replaceDraft = async (
             // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
             assertPurchaseOrderDateAllowed(
                 [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
-                body.po_date,
+                poDate,
             );
             if (source !== "MANUAL") {
                 // BR26: the lines that hold a Recommendation allocation are outside the one-active-PO rule.
                 await assertNoActivePoLineForItem(
                     tx,
                     linesOutsideRecommendation(validated).map((item) => item.item.id),
-                    body.po_date,
+                    poDate,
                     po.id,
                 );
             }
@@ -2428,7 +2499,7 @@ export const replaceDraft = async (
                     currency: poCurrency,
                     exchange_rate: exchangeRate,
                     exchange_rate_date: exchangeRateDate,
-                    po_date: new Date(body.po_date),
+                    po_date: new Date(poDate),
                     // Header expected_delivery_date is optional on the wire and
                     // nullable in storage — `undefined` means "keep the existing
                     // value", explicit `null` means "clear it on purpose".
@@ -2464,6 +2535,7 @@ export const replaceDraft = async (
                 exchangeRate,
                 previousSlugs,
             );
+            await writeManualPriorities(tx, po.id, validated);
             await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
             await candidateHooks?.afterWrite(tx, po.id);
 
