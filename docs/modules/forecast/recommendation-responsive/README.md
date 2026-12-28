@@ -100,7 +100,7 @@ Every case uses `/forecast/rm?group=…` unless it checks an excluded host. All 
 | AC4 | BR3 | Given eight WOs with three Priority, when one Non-Priority WO becomes Priority, then show four of each from refreshed totals. | Row and card | Mutation fixture |
 | AC5 | BR3 | Given missing submit rights, no WO, a locked unit or legacy flow, when inspecting Priority, then offer no executable change. | All layouts | Gate matrix |
 | AC6 | BR4 | Given five selections with two elsewhere and one local without a WO, when setting Priority, then send only two eligible targets. | Aksi | Payload test |
-| AC7 | BR4 | Given no eligible targets, when opening Aksi, then show the reason. Reject over 500 targets without silently splitting the request. | Aksi | Boundary tests |
+| AC7 | BR4 | Given no eligible targets, when inspecting Aksi, then show the reason. Reject over 500 targets without silently splitting the request. | Aksi | Boundary tests |
 | AC8 | BR5 | Given a four-month horizon across December, when inspecting detail, then match monthly values, overrides including zero, notes and corrections to the same item. | Detail | Fixture comparison |
 | AC9 | BR5 | Given a conditional reservation or supplier warning, when switching layouts, then retain it. Never substitute sample data for unavailable planning. | List | UI test |
 | AC10 | BR6 | Given wide data, when scrolling horizontally, then only the center moves. After pinning, its single bottom scrollbar spans the remaining center. | Table | Visual and interaction |
@@ -188,6 +188,10 @@ Keep production paging unchanged. Preserve selected IDs through paging, sorting 
 ## Ready
 
 Ready: 2026-12-28, user. The user chose V2 option A and requested the implementation plan. Execution requires separate approval.
+
+SA hand-off to ARC (Kujangga, inline as requested). SA executor = Codex GPT-6.
+Self-review SA passed. Each BR maps to an AC. The UI and acceptance tables cover negative cases, boundaries and data sources.
+Open items for ARC: none. The approved reference governs visual checks. Stop before push.
 
 ## Open questions
 

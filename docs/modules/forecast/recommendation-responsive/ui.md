@@ -1,0 +1,142 @@
+# Responsive RM Recommendation — UI
+
+Planned · [V2 option A](README.md#selection-decision) · [Implementation plan](../../../plans/2026-12-28-recommendation-responsive.md)
+Use the V2 HTML identified in the README. Compare the same role, stage, data, scroll position and width.
+The example combines permissions to show interactions. Production uses each user's actual grants.
+
+## Screen flow
+
+```mermaid
+flowchart LR
+  users["Reader, planner, WO editor, PPIC"] --> list["Rekomendasi · group and period"]
+  list -->|Filter or gear| options["Filter / Pengaturan"]
+  options -->|Apply or cancel| list
+  list -->|Card or Detail| item["Rincian RM"]
+  item -->|Edit| dialog["Existing WO, override or note dialog"]
+  list -->|Count| picks["RM terpilih"]
+  picks -->|Buka halaman| list
+  list -->|Priority| priority["Choose value and save"]
+  list -->|Unit panel| unit["Total Pembelian / Draft PO / Riwayat"]
+  unit -->|Authorized action| sign["Existing signed dialog"]
+  manager["Manager SC"] -->|Persetujuan Bulan| sheet["Monthly worklist"]
+  sheet -->|Open unit| list
+  sheet -->|Decision| sign
+```
+
+## Screen design decisions
+
+| Screen | Floorplan and scope | Actions and messages |
+|---|---|---|
+| S1 · `/forecast/rm?group=…` | One list report for the [four groups](README.md#scope). Keep the existing shell, URL and redirects. | Search immediately. Group draft filters. Keep one toolbar and one primary finishing action. |
+| S2 · Rincian RM | Item detail within S1. No new route. | Show evidence and reuse existing edit dialogs. Return focus to the source item. |
+| S3 · RM terpilih | Selection review sheet within S1. | Remove one selection or jump to its last known page. Closing preserves selection. |
+| S4 · Unit and monthly workflow | Compact unit section in S1. Keep the existing approver sheet and signed dialogs. | One eligible finishing action per context. Retain stage errors, rejection notes, blockers and retry guidance. |
+
+Use ERP Poppins, semantic tokens, ERP controls and Indonesian labels. Apply SAP Fiori 4.2.0 grid comparison and compact object previews.
+Use one interactive representation at a time. Keep overlays and mutation ownership above layout switches.
+
+## Elements
+
+Paths use the existing `/api/app` prefix. Below, `R` means `/forecast/rm` and `A` means `/forecast/recommendation`.
+The [source map](api.md) names each existing client. Permissions use the matrix below.
+
+### S1 · List, filters and settings
+
+```wireframe
+Rekomendasi FP Local | November 2026 | Persetujuan Bulan
+Bahan Baku (9) | Cari SKU / nama | Filter | Unduh | Pengaturan
+SKU · Nama | Needs Buy · Net Stock · Total Need @table | Qty WO · Priority · Detail
+Kembali ke atas | 6–9 dari 9 | 2 / 2
+```
+
+| Element | Data and behavior | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| E1 · List | Group, period, SKU, name, type, unit, count and status. Use server paging, default 25, inherited staleTime 15 minutes. | Search, sort SKU, page → GET R | Read | 1–3, 20 |
+| E2 · Filter | Category slugs, visibility, forecast and WO statuses, Priority. Show active count. | Terapkan → GET R, page one. Batal discards drafts. Reset Semua clears criteria. | Read | 3, 20 |
+| E3 · Pengaturan | Column settings, density, reload, hidden materials, horizons and eligible management commands. Keep period selection visible. | GET R/settings, PUT R/settings/:group. Preserve period commands in the source map. | Read, settings or period grant per command | 3, 18 |
+| E4 · Desktop | Left selection, SKU and name. Right Qty WO, Priority and Detail. Center holds the remaining fields below. | Pin, unpin, reorder, reset and scroll locally | Read | 8–11, 13, 25 |
+| E5 · Cards | Checkbox, SKU, name, type, unit, status, Net Stock, recommendation, Qty WO and Priority. | Card body or Lihat Rincian → S2. Keep child controls independent. | Read, WO, submit | 2, 4–5, 8–9 |
+| E6 · Direct Priority | Display the current value. Open once, choose Priority or Non-Priority once. No nested menu. | PATCH A/work-orders/priority with unit, WO ID, expected version and value | Submit and eligible unit | 4–7, 17 |
+| E7 · Unduh | One dropdown. Keep original filters, visible report order, period, signatures and selected scope. | POST R/report/csv or POST R/report/print | Read and existing report guards | 12–13, 16, 23 |
+
+Desktop starts at 1024 px. Keep one short scrollbar below the center. No upper rail, section tabs or Semua kolom switch.
+Move Needs Buy, Sales History and Open PO as three independent series. Keep months chronological.
+Drop onto either pinned area to add the whole column. Offer corresponding keyboard and click commands, including reorder and reset.
+At 768–1023 px show two cards per row. Below 768 px show one.
+Keep compact search, Filter, Unduh and the rightmost gear sticky on small screens. Use accessible names for icons.
+Place the upward arrow near pagination. Reserve space for the full-width mobile submit button.
+
+### S2 · Rincian RM
+
+```wireframe
+Botol kaca 50 ml | RM-001 | Pending
+Net Stock | Rekomendasi | Qty WO
+Priority | Pengaturan
+Needs Buy · Total Need @table
+Stok · Sales History · Open PO · Catatan
+```
+
+| Element | Data and behavior | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| E8 · Evidence | Preserve all S1 values, MOQ, LT, Stok, Safety Stock, Stok + Open PO, conditional Cadangan Prodev, supplier warnings and formula hints. | GET R, GET R/:item/open-po and GET R/:item/model-history on demand | Read | 8–9 |
+| E9 · Planning | Monthly Needs Buy, Total Need, effective horizon, Sales History, Open PO, Total Open PO and recommendation. Mark overrides and cumulative shortages with text. | PUT R/planning/override, DELETE R/planning/override/:item, PATCH R/planning/horizon | Adjust | 8–9, 18 |
+| E10 · Work | Qty WO, Priority, notes, correction, WO status, history and eligible reset or review. Keep current values distinct from missing data. | Reuse E6, PUT R/workorder, DELETE R/workorder/:item, PUT R/notes/:item and existing review dialogs | Independent WO, submit, adjust and category grants | 4–5, 8–9, 17 |
+
+E8–E10 also define the desktop column inventory. Preserve embedded stock values and explanations.
+Staging labels the monthly requirement series Needs Buy. Do not invent a separate Needs Stock calculation.
+Keep editable quantity and reset in their existing guarded workflows. Detail must preserve row actions even when there is no WO.
+
+### S3 · Selection and review
+
+```wireframe
+× | 5 dipilih | Unduh | Aksi
+3 di sini · 2 di hlm. lain
+Halaman 1 · 2 RM | Buka halaman
+Halaman 2 · 3 RM | Aktif
+```
+
+| Element | Data and behavior | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| E11 · Selection bar | X, total and persistent split, Unduh, rightmost Aksi. Pilih halaman ini affects this page only. | Local selection by item ID. X clears all. E7 covers all selected pages. | Read | 2–3, 12, 23–24 |
+| E12 · RM terpilih | Group by known page. Show SKU, name and last known WO label. Mark stale or unknown positions. | Remove one locally. Buka halaman → GET R. No background traversal. | Read | 23–24 |
+| E13 · Aksi | Show skipped counts before Priority. Count eligible material targets separately. Disable unavailable commands with reasons. | E6, PATCH R/planning/horizon or PATCH R/planning/visibility. Retain guarded bulk reset and legacy approval. | Per command | 5–7, 17–18, 23 |
+
+### S4 · Unit panel and monthly sheet
+
+```wireframe
+FP Local · November 2026 | Draf
+8 WO | 3 Priority | 5 Non-Priority | Total Pembelian
+Dibuat | Diketahui | Disetujui
+Draft PO per WO | Riwayat
+Ajukan Rekomendasi @primary
+```
+
+| Element | Data and behavior | Action → endpoint | Permission | AC |
+|---|---|---|---|---|
+| E14 · Unit | Server stage, WO totals, signature roles and real signers. Selection never narrows submission. Preserve legacy rendering. | GET A/unit. Existing signed dialogs → POST A/submit or A/revise | Read, submit for changes | 4, 14–17 |
+| E15 · Disclosure | Expand Draft PO per WO, Riwayat or Total Pembelian inline. Keep separate pages and error states. | GET A/unit/draft-pos, GET A/unit/history, GET A/unit/purchase-totals | Existing section guards. Totals require submit or approve. | 19, 21–22 |
+| E16 · Persetujuan Bulan | Desktop header or mobile period menu. Preserve month selection, filters, multi-unit actions, navigation and blockers. | GET A/units. Retain signed commands and purchase preview in the source map. | Approve | 15, 17, 26 |
+
+## Permission matrix
+
+Each column represents read plus the indicated grant only. Combine actual grants independently. Eligibility and server checks still apply.
+
+| Action under `forecast:rm:` | Reader | PPIC | WO editor | Planner | Manager SC |
+|---|---|---|---|---|---|
+| List, detail, selection and reports (`read`) | allow | allow | allow | allow | allow |
+| Priority, submit and revise (`submit`) | deny | allow | deny | deny | deny |
+| Save and reset WO (`workorder-write`) | deny | deny | allow | deny | deny |
+| Item horizon, visibility, notes and overrides (`adjust`) | deny | deny | deny | allow | deny |
+| Shared settings (`horizon-settings`) | deny | deny | deny | deny | deny |
+| Monthly decisions (`approve`) | deny | deny | deny | deny | allow |
+| Purchase totals (`submit` or `approve`) | deny | allow | deny | deny | allow |
+
+Grant `forecast:rm:horizon-settings` independently to allow shared horizon writes. Preserve separate run, finalize, unfinalize, PO and category-specific legacy grants.
+Keep the existing authorization for hidden-material reads. Never infer permissions from a role name.
+
+## States and accessibility
+
+Keep skeleton, no data, no matches, missing planning, unauthorized, error and retry states distinct.
+Never show a failed read as zero. Keep prior input on validation failure and display existing recovery messages for conflicts.
+Disable pending commands across layouts. Announce count and outcome changes. Support Tab, Enter, Space and Escape with visible focus.
+Restore focus after each overlay closes. Keep 44 px touch targets on compact layouts and test 320 px and 200% zoom.
