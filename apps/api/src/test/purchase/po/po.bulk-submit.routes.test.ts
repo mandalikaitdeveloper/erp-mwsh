@@ -112,11 +112,12 @@ describe("POST /purchase/po/bulk-submit", () => {
         const logs = await prisma.loggingActivity.findMany({ where: { email: BULK_ACTOR_EMAIL } });
         expect(logs).toHaveLength(1);
         expect(logs[0]?.description).toContain("2 draf (diajukan 1, terbit 0, gagal 1)");
-        expect(logs[0]?.description).toContain(ok.slug);
-        expect(logs[0]?.description).toContain(incomplete.slug);
+        // S02: each slug is paired with its outcome, so the log shows which PO failed.
+        expect(logs[0]?.description).toContain(`${ok.slug}:SUBMITTED`);
+        expect(logs[0]?.description).toContain(`${incomplete.slug}:FAILED:PO_INCOMPLETE`);
     });
 
-    test("S02: 100 drafts write one activity log under 255 characters that names the counts, the first 10 slugs, and the rest as a number", async () => {
+    test("S02: 100 drafts write one activity log under 255 characters with slug-outcome pairs and the omitted rest as a number", async () => {
         // A real slug is `po-` plus 12 characters (`makeSlug`).
         const items = Array.from({ length: 100 }, (_, index) => ({ slug: `po-${String(index).padStart(12, "0")}`, expected_version: 1 }));
 
@@ -126,9 +127,9 @@ describe("POST /purchase/po/bulk-submit", () => {
         expect(description).not.toContain("...");
         expect(description).toContain("100 draf");
         expect(description).toContain("gagal 100");
-        expect(description).toContain(items[9]!.slug);
-        expect(description).not.toContain(items[10]!.slug);
-        expect(description).toContain("dan 90 lainnya");
+        const shown = description.match(/po-\d{12}:FAILED:NOT_FOUND/g) ?? [];
+        expect(shown.length).toBeGreaterThanOrEqual(3);
+        expect(description).toContain(`+${100 - shown.length} lainnya`);
     });
 
     test("S02: slugs longer than a real slug shorten the listed names and still keep the whole description under 255 characters", async () => {
@@ -139,7 +140,7 @@ describe("POST /purchase/po/bulk-submit", () => {
         expect(description.length).toBeLessThanOrEqual(255);
         expect(description).not.toContain("...");
         expect(description).toContain("100 draf");
-        expect(description).toMatch(/dan \d+ lainnya$/);
+        expect(description).toMatch(/\+\d+ lainnya$/);
     });
 
     test("S26: control characters of a requested slug never reach the activity log", async () => {

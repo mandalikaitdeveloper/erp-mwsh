@@ -23,22 +23,24 @@ export const submitHandler = async (c: PurchaseContext) => {
 };
 
 const LOG_DESCRIPTION_MAX = 255;
-const LOG_SLUGS_MAX = 10;
 
 /**
- * S02: the counts and the first slugs, never the whole list: the log column holds 255 characters and the logger cuts a longer text.
- * The slug list shrinks until the text fits; the rest is a number. The per-draft outcomes live in the stored bulk response.
+ * S02: the counts, then each slug with its outcome (`SUBMITTED`, `PUBLISHED`, or `FAILED:<code>`). The log column holds 255
+ * characters and the logger cuts a longer text, so the list shrinks until the text fits and the omitted entries become "+N lainnya".
+ * Failed drafts come first, so a cut never hides which PO failed. The full result lives in the stored bulk response.
  */
 const bulkSubmitDescription = (result: ResponsePurchaseOrderBulkSubmitDTO): string => {
     const head = `PO diajukan massal: ${result.results.length} draf (diajukan ${result.submitted_count}, terbit ${result.published_count}, gagal ${result.failed_count})`;
     // S26 (L139): a slug comes from the request body, also when no PO has it, so control characters leave first.
-    const slugs = result.results.map((row) => withoutControlChars(row.slug));
-    for (let shown = Math.min(LOG_SLUGS_MAX, slugs.length); shown > 0; shown -= 1) {
-        const rest = slugs.length - shown;
-        const text = `${head}: ${slugs.slice(0, shown).join(", ")}${rest > 0 ? ` dan ${rest} lainnya` : ""}`;
+    const entry = (row: ResponsePurchaseOrderBulkSubmitDTO["results"][number]): string =>
+        `${withoutControlChars(row.slug)}:${row.outcome}${row.code === null ? "" : `:${row.code}`}`;
+    const entries = [...result.results.filter((row) => row.outcome === "FAILED"), ...result.results.filter((row) => row.outcome !== "FAILED")].map(entry);
+    for (let shown = entries.length; shown > 0; shown -= 1) {
+        const rest = entries.length - shown;
+        const text = `${head}: ${entries.slice(0, shown).join(", ")}${rest > 0 ? `, +${rest} lainnya` : ""}`;
         if (text.length <= LOG_DESCRIPTION_MAX) return text;
     }
-    return head;
+    return `${head}: +${entries.length} lainnya`;
 };
 
 export const bulkSubmitHandler = async (c: PurchaseContext) => {
