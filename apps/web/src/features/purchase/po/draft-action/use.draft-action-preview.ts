@@ -38,7 +38,7 @@ export function useDraftActionPreview<TBody, TAnswer>({ input, queryKey, fetchPr
         queryFn: body === null ? skipToken : () => fetchPreview(body),
         staleTime: 0,
     });
-    const isCurrent = !waiting && body !== null;
+    const isCurrent = !waiting && input !== null && body !== null;
     return {
         data: isCurrent ? query.data : undefined,
         error: isCurrent ? query.error : null,

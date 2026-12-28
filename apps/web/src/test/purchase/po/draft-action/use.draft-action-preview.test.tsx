@@ -102,4 +102,26 @@ describe("useDraftActionPreview", () => {
         expect(result.current.isLoading).toBe(false);
         queryClient.clear();
     });
+
+    it("returns no data and no error in the same render when a settled input changes to null", async () => {
+        const { queryClient, wrapper } = setup();
+        const fetchPreview = vi.fn(async (body: Body): Promise<Answer> => ({ label: body.supplier }));
+        // Every render is recorded, because the effect that clears the settled input runs after the first render.
+        const renders: Array<{ input: Body | null; data: Answer | undefined; error: Error | null }> = [];
+        const { result, rerender } = renderHook(
+            ({ input }: { input: Body | null }) => {
+                const preview = useDraftActionPreview<Body, Answer>({ input, queryKey: (body) => ["t18", body], fetchPreview });
+                renders.push({ input, data: preview.data, error: preview.error });
+                return preview;
+            },
+            { wrapper, initialProps: { input: { supplier: "a" } as Body | null } },
+        );
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(result.current.data).toEqual({ label: "a" });
+        rerender({ input: null });
+        const nullRenders = renders.filter((entry) => entry.input === null);
+        expect(nullRenders.length).toBeGreaterThan(0);
+        expect(nullRenders.map(({ data, error }) => ({ data, error }))).toEqual(nullRenders.map(() => ({ data: undefined, error: null })));
+        queryClient.clear();
+    });
 });
