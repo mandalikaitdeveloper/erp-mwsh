@@ -1,7 +1,7 @@
 # Responsive RM Recommendation — UI
 
 Planned · [V2 option A](README.md#selection-decision) · [Implementation plan](../../../plans/2026-12-28-recommendation-responsive.md)
-Use the V2 Outline HTML identified in the README. Compare the same role, stage, data, scroll position and width.
+Use the original V2 HTML identified in the README. Compare the same role, stage, data, scroll position and width.
 The example combines permissions to show interactions. Production uses each user's actual grants.
 
 ## Screen flow
@@ -32,7 +32,7 @@ flowchart LR
 | S3 · RM terpilih | Selection review sheet within S1. | Remove one selection or jump to its last known page. Closing preserves selection. |
 | S4 · Unit and monthly workflow | Compact unit section in S1. Keep the existing approver sheet and signed dialogs. | One eligible finishing action per context. Retain stage errors, rejection notes, blockers and retry guidance. |
 
-Use an outlined Aksi at every width. Keep Ajukan Rekomendasi solid blue when eligible. Preserve both controls’ positions and behavior.
+In selection mode, keep Aksi and the eligible Ajukan Rekomendasi solid blue at every width. Preserve their positions, permissions and behavior. The user authorized this DS-B01 exception only for the four included groups.
 Use ERP Poppins, semantic tokens, ERP controls and Indonesian labels. Apply SAP Fiori 4.2.0 grid comparison and compact object previews.
 Use one interactive representation at a time. Keep overlays and mutation ownership above layout switches.
 
@@ -92,7 +92,7 @@ Keep editable quantity and reset in their existing guarded workflows. Retain the
 ### S3 · Selection and review
 
 ```wireframe
-× | 5 dipilih | Unduh | Aksi
+× | 5 dipilih | Unduh | Aksi @primary
 3 di sini · 2 di hlm. lain
 Halaman 1 · 2 RM | Buka halaman
 Halaman 2 · 3 RM | Aktif
@@ -100,7 +100,7 @@ Halaman 2 · 3 RM | Aktif
 
 | Element | Data and behavior | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| E11 · Selection bar | X, total and persistent split, Unduh, rightmost outlined Aksi. Pilih halaman ini affects this page only. | Local selection by item ID. X clears all. Single-item Priority edits preserve selection. E7 covers all selected pages. | Read | 2–3, 12, 23–24 |
+| E11 · Selection bar | X, total and persistent split, Unduh, rightmost solid blue Aksi. Pilih halaman ini affects this page only. | Local selection by item ID. X clears all. Single-item Priority edits preserve selection. E7 covers all selected pages. | Read | 2–3, 12, 23–24 |
 | E12 · RM terpilih | Group by known page. Show SKU, name and last known WO label. Mark stale or unknown positions. | Remove one locally. Buka halaman → GET R. No background traversal. | Read | 23–24 |
 | E13 · Aksi | Show skipped counts before Priority. Count eligible material targets separately. Disable unavailable commands with reasons. | Bulk Priority clears only the submitted selection on success. E6, PATCH R/planning/horizon or PATCH R/planning/visibility. Retain guarded bulk reset and legacy approval. | Per command | 5–7, 17–18, 23 |
 
