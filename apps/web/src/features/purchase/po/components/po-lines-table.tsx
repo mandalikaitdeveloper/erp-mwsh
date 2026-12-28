@@ -6,6 +6,7 @@ import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-i
 import { PoItemTypeChip } from "./po-item-type-chip";
 import { TableCell, TableHead } from "@/components/ui/table";
 import { RM_WORK_ORDER_PRIORITY_LABELS } from "../po.labels";
+import { sourceUnitText } from "../po-source-unit-text";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderChargeResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -153,7 +154,7 @@ export function PurchaseOrderLinesTable({
                                 <TableCell className="px-3 py-3 align-top text-xs whitespace-normal">
                                     {source === undefined ? <span className="text-muted-foreground">Manual</span> : (
                                         <>
-                                            {source.source_units.map((unit) => <span key={unit.label} className="block font-semibold text-foreground">{unit.label}</span>)}
+                                            {source.source_units.map((unit) => <span key={unit.label} className="block font-semibold text-foreground">{sourceUnitText(unit)}</span>)}
                                             <span className="block text-[10px] text-muted-foreground">{RM_WORK_ORDER_PRIORITY_LABELS[source.priority]}</span>
                                         </>
                                     )}
