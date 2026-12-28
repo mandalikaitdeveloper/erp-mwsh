@@ -757,7 +757,8 @@ describe("AC17 and AB5: standard Purchase responses carry no tracking data", () 
         for (const response of [detail, list]) {
             expect(response.status).toBe(200);
             const text = await response.text();
-            for (const needle of ["tracking", "shipment", "overdue_days", "missing_eta", "blocker", "Catatan kendala internal", "REF-INTERNAL-1", "follow_up", "READY_TO_SHIP"]) {
+            // `blockers` and `blocker_count` are the PU1 draft submit blockers (not tracking data), so the needle is `blocker_note`.
+            for (const needle of ["tracking", "shipment", "overdue_days", "missing_eta", "blocker_note", "Catatan kendala internal", "REF-INTERNAL-1", "follow_up", "READY_TO_SHIP"]) {
                 expect([needle, text.includes(needle)]).toEqual([needle, false]);
             }
         }
