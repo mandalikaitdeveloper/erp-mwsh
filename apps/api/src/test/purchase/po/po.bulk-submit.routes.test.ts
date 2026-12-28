@@ -33,6 +33,16 @@ const post = (body: unknown, token?: string) => app.request(URL, {
     headers: { "content-type": "application/json", ...(token === undefined ? {} : { Authorization: `Bearer ${token}` }) },
     body: JSON.stringify(body),
 });
+/** Sends one bulk request of missing slugs and returns the description of its single activity log row. */
+async function loggedDescriptionOf(items: ReadonlyArray<{ slug: string; expected_version: number }>): Promise<string> {
+    const key = randomUUID();
+    keys.push(key);
+    const res = await post({ items, expected_policy_revision: INHERITED_POLICY_REVISION, idempotency_key: key }, orderToken);
+    expect(res.status).toBe(200);
+    const logs = await prisma.loggingActivity.findMany({ where: { email: BULK_ACTOR_EMAIL } });
+    expect(logs).toHaveLength(1);
+    return logs[0]!.description;
+}
 const logCount = () => prisma.loggingActivity.count({ where: { email: BULK_ACTOR_EMAIL } });
 const bulkRows = () => prisma.purchaseOrderBulkRequest.count({ where: { idempotency_key: { in: keys } } });
 
@@ -101,8 +111,35 @@ describe("POST /purchase/po/bulk-submit", () => {
         expect(await prisma.purchaseOrder.count()).toBe(poCount);
         const logs = await prisma.loggingActivity.findMany({ where: { email: BULK_ACTOR_EMAIL } });
         expect(logs).toHaveLength(1);
-        expect(logs[0]?.description).toContain(`${ok.slug}:SUBMITTED`);
-        expect(logs[0]?.description).toContain(`${incomplete.slug}:FAILED:PO_INCOMPLETE`);
+        expect(logs[0]?.description).toContain("2 draf (diajukan 1, terbit 0, gagal 1)");
+        expect(logs[0]?.description).toContain(ok.slug);
+        expect(logs[0]?.description).toContain(incomplete.slug);
+    });
+
+    test("S02: 100 drafts write one activity log under 255 characters that names the counts, the first 10 slugs, and the rest as a number", async () => {
+        // A real slug is `po-` plus 12 characters (`makeSlug`).
+        const items = Array.from({ length: 100 }, (_, index) => ({ slug: `po-${String(index).padStart(12, "0")}`, expected_version: 1 }));
+
+        const description = await loggedDescriptionOf(items);
+
+        expect(description.length).toBeLessThanOrEqual(255);
+        expect(description).not.toContain("...");
+        expect(description).toContain("100 draf");
+        expect(description).toContain("gagal 100");
+        expect(description).toContain(items[9]!.slug);
+        expect(description).not.toContain(items[10]!.slug);
+        expect(description).toContain("dan 90 lainnya");
+    });
+
+    test("S02: slugs longer than a real slug shorten the listed names and still keep the whole description under 255 characters", async () => {
+        const items = Array.from({ length: 100 }, (_, index) => ({ slug: `po-missing-draft-with-a-very-long-slug-${String(index).padStart(3, "0")}`, expected_version: 1 }));
+
+        const description = await loggedDescriptionOf(items);
+
+        expect(description.length).toBeLessThanOrEqual(255);
+        expect(description).not.toContain("...");
+        expect(description).toContain("100 draf");
+        expect(description).toMatch(/dan \d+ lainnya$/);
     });
 
     test("S11: a replay returns the stored result with replayed true and writes no second activity log", async () => {
