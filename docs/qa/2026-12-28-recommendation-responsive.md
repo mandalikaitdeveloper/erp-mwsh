@@ -113,10 +113,16 @@ WB27–31 cover AB1–5. No server route, authentication rule, permission or DTO
 | QA-F2 | medium | BB13 | Saved hidden WO fields reappeared in reports. | FE | Excluded them from both formats while retaining the fixed screen controls. |
 | QA-F3–4 | low | BB24, BB13 | Selection focus and fitted pins changed after closing or resizing. | FE | Restored count focus. Report order uses saved pins. |
 | QA-F5 | low | WB27–31 | The module still listed the checks as pending. | ARC | Linked the QA evidence and reconciled abuse-case status. |
+| QA-R2-F1 | low | BB15 | The component suite does not exercise the period picker without approval. | QA | Covered separately in Chrome for three non-approver roles. |
+| QA-R2-F2 | low | BB13 | Fixed screen columns may have legacy hidden report preferences. | FE | Retained for compatibility. Reset ke Default restores both WO fields and resets pins and order. |
 
 [QA round 1](../reviews/2026-12-28-recommendation-responsive-qa-final-r1.md) corrections landed in `bba202a03` and `9a8c65b26`.
 The keyboard sequence passed at 390 px. Both reports excluded hidden WO columns through 1440, 1024, 390 and 1440 px.
 No report request reached a server.
+
+[QA round 2](../reviews/2026-12-28-recommendation-responsive-qa-final-r2.md) approved the CODE delta and QA evidence.
+The reader, adjust-only and planner cases retained period controls without monthly approval at 390 and 1440 px.
+The manager recovered desktop focus. The legacy export case recovered both hidden fields after reset. See `access.log`.
 
 ## Sign-off
 

@@ -216,3 +216,7 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | self-review FE | QA-F1–4 | codex:gpt-6 | bba202a03 | Web | PASS | Five failing cases now pass. 1577 affected UI, 8031 logic, 13 architecture and typecheck passed. No new transport. |
 | self-review ARC | QA-F5 | codex:gpt-6 | 9a8c65b26 | Module evidence | PASS | Synchronized AB1–5 and linked the QA report. |
 | self-review QA | T24 | codex:gpt-6 | bba202a03 | QA regression | PASS | Chrome keyboard and multi-width report checks passed. Verified 80 exact test references. Final QA CODE review covers this delta. |
+| review-QA | r2 | claude:sonnet high | f749e7864 | QA final CODE delta | APPROVED, 0 high, 0 medium, 2 low | [QA round 2](../reviews/2026-12-28-recommendation-responsive-qa-final-r2.md). No-approve roles and report reset verified separately in Chrome. |
+| QA trace | T1–T3 | codex:gpt-6 | 725b28495 → d670a7d86 | Discovery, SA review and hand-off | PASS | See the SA self-review and Ready record above. |
+| QA trace | T4–T6 | codex:gpt-6 | 8485c44cd → 586387524 | Design, plan and ARC review | PASS | See the ARC self-review and both DESIGN+PLAN rounds above. |
+| QA trace | T8 | codex:gpt-6 | 2a6039151 | ARC to FE | PASS | Approval preceded T9 on the refreshed staging baseline. |
