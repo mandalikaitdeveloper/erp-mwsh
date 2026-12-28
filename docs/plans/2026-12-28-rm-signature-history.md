@@ -28,13 +28,13 @@ Use affected tests only until push. Work inline on the existing local branch. No
 | T1 | docs | SA | discovery | D/README.md, D/ui.md | feature-discovery, frontend-design | BR1–2 | Ready confirmed. Check E1–4 and AC1–4. Hand off to ARC at 364508a95d. | – |
 | T2 | docs | ARC | design | D/api.md, D/flow.md, D/data.md, approval/api.md, this plan | feature-design, feature-plan | H06 | Review the API delta, F1–3 fixes and task graph. Obtain start approval. | T1 |
 | T3 | contract | ARC | shared | S/recommendation.schema.ts, S/recommendation.schema.test.ts | backend-dev-flow, backend-testing | H06, T03 | Fail the exact event list first. Add MAKER_REVOKED and APPROVER_REVOKED. Run the shared schema test. Inspect existing Prisma fields. | T2 |
-| T4 | contract | ARC | self-review | This plan | feature-execute | H06 | Record SHA and hand off to FE and BE. The exhaustive HISTORY_EVENT_LABELS requires T5. | T3 |
+| T4 | contract | ARC | self-review | This plan | feature-execute | H06 | Record SHA and hand off to FE and BE. Expect missing labels in recommendation-history-text.ts:6 until T5. Defer the shared gate, parity and full gates to push. Run app type checks after wiring. | T3 |
 | T5 | fe | FE | ui | W/recommendation-history-text.ts, W/recommendation-history-tab.tsx, U/recommendation-unit-tabs.test.tsx | frontend-ui, frontend-testing | FS01, FU04 | Fail both labels and recorded email assertions first. Test name precedence, WIB time, notes and paging in the tab suite. Run web typecheck. | T4 |
 | T6 | fe | FE | self-review | FE evidence | frontend-security-review | FS01, FS03 | Check text rendering and unchanged grants. Hand off locally to ARC. | T5 |
 | T7 | be | BE | service | A/recommendation.history.shared.ts, B/recommendation.history.routes.test.ts | backend-dev-flow, backend-testing | S05, D09, T03 | Fail the RM end-event expectation first. Retain the stale exclusion. Test both roles, scope, actor, count, time, pagination and non-RM exclusion. Run API typecheck. | T4 |
 | T8 | be | BE | self-review | BE evidence | backend-security-review | S01, S05 | Check read guards, tagged SQL and constant query count. Hand off locally to ARC. | T7 |
 | T9 | docs | ARC | records | D, PRD, this plan | module-documentation | H06 | Record the integrated diff, design and contract status. Hand off locally to QA. | T6, T8 |
-| T10 | qa | QA | review | docs/qa/, docs/reviews/ | frontend-verify, backend-verify | AC1–4 | Review security, targeted tests and the code diff. Check local history without business writes. Defer full gates until push. | T9 |
+| T10 | qa | QA | review | docs/qa/, docs/reviews/ | frontend-verify, backend-verify | AC1–4, BR1–2 | Record one white-box row per BR and one black-box case per AC. Review security, targeted tests and the code diff. Check local history without business writes. Defer full gates until push. | T9 |
 
 ## Ownership
 
@@ -66,3 +66,5 @@ Use affected tests only until push. Work inline on the existing local branch. No
 |---|---|---|---|---|---|---|
 | self-review SA | T1 | codex:gpt-6 | acbc9c5d15 → 364508a95d | BR and AC mapping | 0 | Ready passed. User authorized ARC. |
 | DESIGN | T2 | claude:sonnet-5-6 | abd5b7a5e9 | Read-only review | 0 | [Approved with three low findings](../reviews/2026-12-28-rm-revocation-design-r1.md). Addressed all three. |
+| PLAN | T2 | claude:sonnet-5-6 | 3524dda723 | Read-only review | 0 | [Approved](../reviews/2026-12-28-rm-revocation-plan-r1.md). Addressed F1 and F2. |
+| self-review ARC | T2 | codex:gpt-6 | 3524dda723 | Read mapping and ownership | 0 | Both role events map to a consumer. The existing endpoint and Prisma fields suffice. |
