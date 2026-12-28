@@ -276,6 +276,27 @@ describe("payment reads — status and Missing Invoice (BR3, BR9)", () => {
         expect(earlier.items.map((row) => row.status)).toEqual(["PAID", "OVERDUE", "SCHEDULED"]);
     });
 
+    test("AC2: PO-A at 15 Jan 2027 gives term 1 Paid, term 2 Due Today with Rp40.000.000 remaining, term 3 Scheduled with 15 days left", async () => {
+        await seedPoA();
+
+        const result = await listTerms(termQuery(), ALL_READER, JAN_15);
+
+        expect(result.items.map((row) => row.term_number)).toEqual([1, 2, 3]);
+        expect(result.items[0]).toMatchObject({ term_number: 1, status: "PAID" });
+        expect(result.items[1]).toMatchObject({ term_number: 2, status: "DUE_TODAY", due_date: "2027-01-15", days_to_due: 0, remaining_amount: 40_000_000 });
+        expect(result.items[2]).toMatchObject({ term_number: 3, status: "SCHEDULED", days_to_due: 15 });
+    });
+
+    test("AC3: PO-A at 23 Jan 2027 gives term 2 Overdue (8 days past due) and term 3 Upcoming with 7 days left", async () => {
+        await seedPoA();
+
+        const result = await listTerms(termQuery(), ALL_READER, jakartaNoon("2027-01-23"));
+
+        // days_to_due is signed: a past due date gives a negative count.
+        expect(result.items[1]).toMatchObject({ term_number: 2, status: "OVERDUE", days_to_due: -8 });
+        expect(result.items[2]).toMatchObject({ term_number: 3, status: "UPCOMING", days_to_due: 7 });
+    });
+
     test("AC26: term 3 is Upcoming, Partially Paid, with Rp20.000.000 remaining; terms 1 and 2 are Paid without the flag", async () => {
         await seedPoA("A", {
             terms: [
