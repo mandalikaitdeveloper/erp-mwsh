@@ -79,5 +79,5 @@ Affected tests: `bun run --cwd apps/api test ./src/test/purchase/po` → 2076 pa
 
 Findings: F-1 (medium) and F-2 (low) fixed. N-1 to N-4 closed with a reason.
 Remediation: F-1 and F-2 test first (RED, then GREEN) and fixed in `supplier-change.service.ts`; tests in `supplier-change.routes.test.ts`.
-Re-review: pending the scan output in the docs commit that follows commit `c92f06156f`.
+Re-review: `bun run check:security -- --base a26f39deb5 --head HEAD` on commit `4192ec1dfa`: `security-quality: PASS (126 changed files, 2 security scope(s))`.
 Status: PASS
