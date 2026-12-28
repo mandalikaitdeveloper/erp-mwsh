@@ -72,14 +72,12 @@ Notes weighed and closed:
 | POST /:slug/supplier-change/preview | ok (strict schema, AB2) | n/a | ok (403; F-1 fixed) | ok (404 for a target of an unwritable category; F-1 fixed) | n/a | ok (422 when not a draft) | n/a |
 | POST /:slug/supplier-change | ok (strict schema, AB2) | ok (S11 replay, 409 on another body) | ok (403, AB3, AC9) | ok (403 by design) | ok (the new total is bounded; 422 above the bound) | ok (422 when not a draft; 409 on a stale version) | n/a |
 
-## Remediation
-
-F-1 and F-2 are fixed in `supplier-change.service.ts` with the tests above in `supplier-change.routes.test.ts`.
-
-## Re-review
+## Result
 
 Affected tests: `bun run --cwd apps/api test ./src/test/purchase/po` → 2076 pass, 0 fail (150 files).
 `bun run --cwd apps/api check:arch` → 131 pass, 0 fail. `bun run --cwd apps/api typecheck:heap` → exit 0.
-The `check:security` output follows in the second docs commit.
 
+Findings: F-1 (medium) and F-2 (low) fixed. N-1 to N-4 closed with a reason.
+Remediation: F-1 and F-2 test first (RED, then GREEN) and fixed in `supplier-change.service.ts`; tests in `supplier-change.routes.test.ts`.
+Re-review: pending the scan output in the docs commit that follows commit `c92f06156f`.
 Status: PASS
