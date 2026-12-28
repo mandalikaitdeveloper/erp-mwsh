@@ -65,6 +65,7 @@ const clean = async () => {
   await cleanupUnitFixtures();
   await prisma.loggingActivity.deleteMany({ where: { email: actor } });
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: prefix } } } } } });
+  await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier: { slug: { startsWith: prefix } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: prefix } } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: prefix } } } });
   await prisma.rMWorkOrderChange.deleteMany({ where: { item_id: { in: Object.values(ITEM_ID) } } });

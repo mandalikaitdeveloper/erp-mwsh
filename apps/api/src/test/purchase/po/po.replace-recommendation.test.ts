@@ -312,6 +312,7 @@ describe("BR26: a Recommendation line is outside the one active PO per item per 
         // The created PO is a compare PO too: remove it, so only the kind of the Recommendation draft changes between the two saves.
         const createdSlug = ((await accepted.json()) as { data: { slug: string } }).data.slug;
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: createdSlug } } } });
+        await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: createdSlug } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: createdSlug } } });
         await prisma.purchaseOrder.deleteMany({ where: { slug: createdSlug } });
         await prisma.pOWorkOrderAllocation.updateMany({ where: { po_item: { po_id: po.id } }, data: { recommendation_sign_off_id: null, work_order_priority: null } });
