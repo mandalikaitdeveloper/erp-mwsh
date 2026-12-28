@@ -1,3 +1,5 @@
+import { useId } from "react";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
 import type { PurchaseOrderTableState } from "../use.po";
 import {
@@ -17,6 +19,9 @@ const OPTIONS = [
 
 export const lifecycleStatusLabel = (status: LifecycleStatus): string =>
     purchaseOrderStatusLabel(status);
+
+/** Radix needs a string value; this sentinel stands for `undefined` and never leaves the component. */
+const ALL_VALUE = "ALL";
 
 const ITEM_CLASS = "flex h-9 cursor-pointer items-center gap-2 rounded-md border border-border bg-card px-3 text-xs font-medium pointer-coarse:h-11 focus-within:ring-2 focus-within:ring-ring";
 
@@ -38,26 +43,27 @@ export function PurchaseOrderStatusRadio({
         ...(allLabel === undefined ? [] : [{ value: undefined, label: allLabel, tone: "border-primary/30 bg-primary/10 text-primary" }]),
         ...OPTIONS.filter((option) => statuses === undefined || statuses.includes(option.value)),
     ];
+    const idPrefix = useId();
     return (
-        <fieldset className="min-w-0">
-            <legend className="sr-only">Status Pesanan Pembelian</legend>
-            <div className="overflow-x-auto">
-                <div className="flex min-w-max gap-2">
-                    {items.map((option) => (
-                        <label key={option.value ?? "all"} className={cn(ITEM_CLASS, status === option.value && option.tone)}>
-                            <input
-                                type="radio"
-                                name="purchase-order-status"
-                                value={option.value ?? ""}
-                                checked={status === option.value}
-                                onChange={() => onStatusChange(option.value)}
-                                className="size-4 accent-primary"
-                            />
+        <div className="min-w-0 overflow-x-auto">
+            <RadioGroup
+                aria-label="Status Pesanan Pembelian"
+                orientation="horizontal"
+                value={status ?? ALL_VALUE}
+                onValueChange={(value) => onStatusChange(value === ALL_VALUE ? undefined : (value as LifecycleStatus))}
+                className="flex min-w-max gap-2"
+            >
+                {items.map((option) => {
+                    const value = option.value ?? ALL_VALUE;
+                    const id = `${idPrefix}-${value}`;
+                    return (
+                        <label key={value} htmlFor={id} className={cn(ITEM_CLASS, status === option.value && option.tone)}>
+                            <RadioGroupItem id={id} value={value} />
                             {option.label}
                         </label>
-                    ))}
-                </div>
-            </div>
-        </fieldset>
+                    );
+                })}
+            </RadioGroup>
+        </div>
     );
 }

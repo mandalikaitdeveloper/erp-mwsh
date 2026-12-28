@@ -215,20 +215,20 @@ describe("selection column only on Draft and Revision (BR12)", () => {
 describe("status filter only on Ordered (AC20)", () => {
     test("Ordered offers Semua, Dipesan, Sebagian Diterima, and Diterima, and no Dibatalkan", () => {
         renderList({ tab: "ordered" });
-        const group = screen.getByRole("group", { name: "Status Pesanan Pembelian" });
+        const group = screen.getByRole("radiogroup", { name: "Status Pesanan Pembelian" });
         expect(within(group).getAllByRole("radio").map((radio) => radio.parentElement?.textContent)).toEqual(["Semua", "Dipesan", "Sebagian Diterima", "Diterima"]);
-        expect((within(group).getByRole("radio", { name: "Semua" }) as HTMLInputElement).checked).toBe(true);
+        expect(within(group).getByRole("radio", { name: "Semua" }).getAttribute("aria-checked")).toBe("true");
     });
 
     test.each(["draft", "waiting_approval", "revision", "cancelled"])("the tab %s has no status filter", (tab) => {
         renderList({ tab });
-        expect(screen.queryByRole("group", { name: "Status Pesanan Pembelian" })).toBeNull();
+        expect(screen.queryByRole("radiogroup", { name: "Status Pesanan Pembelian" })).toBeNull();
     });
 
     test("AC20: the filter RECEIVED goes to the query", () => {
         renderList({ tab: "ordered", status: "RECEIVED" });
         expect(feedMock.mock.calls.at(-1)?.[0]).toMatchObject({ tab: "ordered", status: "RECEIVED" });
-        expect((screen.getByRole("radio", { name: "Diterima" }) as HTMLInputElement).checked).toBe(true);
+        expect(screen.getByRole("radio", { name: "Diterima" }).getAttribute("aria-checked")).toBe("true");
     });
 
     test("AC20: picking Diterima goes to the URL with the tab", () => {
