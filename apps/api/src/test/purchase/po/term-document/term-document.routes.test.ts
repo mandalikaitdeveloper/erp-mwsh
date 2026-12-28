@@ -1,11 +1,13 @@
+import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, test } from "bun:test";
 import app from "../../../../app.js";
+import { jakartaDay } from "../../../../lib/business-day.js";
 import prisma from "../../../../config/prisma.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../../setup.js";
 import { orderedWithTerms, useTermDocumentFixture } from "./term-document.fixture.js";
 
-useTermDocumentFixture();
+const { putSpy } = useTermDocumentFixture();
 
 let superToken = ""; let documentToken = ""; let readToken = ""; let payOnlyToken = "";
 beforeAll(async () => {
@@ -17,9 +19,12 @@ beforeAll(async () => {
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const base = (slug: string, term: string) => `/api/app/purchase/po/${slug}/payment-terms/${term}/documents`;
-const form = (file: File, type = "SUPPLIER_INVOICE", title = "INV-1") => {
+// The upload needs idempotency_key (S11) and, for SUPPLIER_INVOICE, the BR11 fields; `extra` overrides or adds fields.
+const form = (file: File, type = "SUPPLIER_INVOICE", title = "INV-1", extra: Record<string, string> = {}) => {
     const body = new FormData();
     body.append("file", file); body.append("document_type", type); body.append("title", title);
+    const fields: Record<string, string> = { idempotency_key: randomUUID(), ...(type === "SUPPLIER_INVOICE" ? { invoice_number: "INV-2027-001", invoice_date: "2026-12-01" } : {}), ...extra };
+    for (const [name, value] of Object.entries(fields)) body.append(name, value);
     return body;
 };
 const pdf = (size = 32) => new File([Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(size - 9)])], "inv.pdf", { type: "application/pdf" });
@@ -78,5 +83,92 @@ describe("term document routes", () => {
         const doc = (await upload.json()).data;
         const wrongTerm = await app.request(`${base(po.slug, po.terms[1]!.slug)}/${doc.slug}/download`, { headers: auth(readToken) });
         expect(wrongTerm.status).toBe(404);
+    });
+});
+
+describe("term document upload: permissions, BR11 and replay (purchase-payment T15)", () => {
+    const post = (slug: string, term: string, token: string | null, body: FormData) =>
+        app.request(base(slug, term), { method: "POST", headers: token === null ? {} : auth(token), body });
+    const rows = (poId: string) => prisma.purchaseOrderPaymentTermDocument.count({ where: { po_id: poId } });
+
+    test("refused callers (401, 403, local key on an IMPORT PO) store no row and put no S3 object", async () => {
+        const po = await orderedWithTerms();
+        const term = po.terms[0]!.slug;
+        expect((await post(po.slug, term, null, form(pdf()))).status).toBe(401);
+        expect((await post(po.slug, term, payOnlyToken, form(pdf()))).status).toBe(403);
+        await prisma.supplier.update({ where: { slug: "po-termdoc-supplier" }, data: { source: "IMPORT" } });
+        expect((await post(po.slug, term, documentToken, form(pdf()))).status).toBe(403);
+        expect(await rows(po.id)).toBe(0);
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("AC27: a SUPPLIER_INVOICE with number and date answers 201 with the unchanged strict body", async () => {
+        const po = await orderedWithTerms();
+        const res = await post(po.slug, po.terms[0]!.slug, documentToken, form(pdf(), "SUPPLIER_INVOICE", "INV-1", { invoice_number: "INV-2027-001", invoice_date: "2026-12-01" }));
+        expect(res.status).toBe(201);
+        const data = (await res.json()).data;
+        expect(Object.keys(data).sort()).toEqual(["created_at", "document_type", "mime_type", "original_name", "size_bytes", "slug", "term_slug", "title", "uploaded_by"]);
+        const row = await prisma.purchaseOrderPaymentTermDocument.findUniqueOrThrow({ where: { slug: data.slug } });
+        expect(row.invoice_number).toBe("INV-2027-001");
+        expect(row.invoice_date?.toISOString()).toBe("2026-12-01T00:00:00.000Z");
+    });
+
+    test("AC28 and AB5: a missing, empty or future invoice field answers 422 at that field and stores nothing", async () => {
+        const po = await orderedWithTerms();
+        const term = po.terms[0]!.slug;
+        const tomorrow = new Date(jakartaDay(new Date()).getTime() + 86_400_000).toISOString().slice(0, 10);
+        const cases: Array<[Record<string, string>, string]> = [
+            [{ invoice_number: "" }, "invoice_number"],
+            [{ invoice_date: tomorrow }, "invoice_date"],
+            [{ invoice_date: "" }, "invoice_date"],
+            [{ invoice_date: "1999-12-31" }, "invoice_date"],
+        ];
+        for (const [extra, field] of cases) {
+            const res = await post(po.slug, term, documentToken, form(pdf(), "SUPPLIER_INVOICE", "INV-1", extra));
+            expect(res.status).toBe(422);
+            expect(JSON.stringify(await res.json())).toContain(field);
+        }
+        const noNumber = new FormData();
+        noNumber.append("file", pdf()); noNumber.append("document_type", "SUPPLIER_INVOICE"); noNumber.append("title", "x");
+        noNumber.append("idempotency_key", randomUUID()); noNumber.append("invoice_date", "2026-12-01");
+        const missing = await post(po.slug, term, documentToken, noNumber);
+        expect(missing.status).toBe(422);
+        expect(JSON.stringify(await missing.json())).toContain("invoice_number");
+        expect(await rows(po.id)).toBe(0);
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("PAYMENT_PROOF and OTHER refuse invoice fields with 422", async () => {
+        const po = await orderedWithTerms();
+        const res = await post(po.slug, po.terms[0]!.slug, documentToken, form(pdf(), "PAYMENT_PROOF", "Bukti", { invoice_number: "INV-1" }));
+        expect(res.status).toBe(422);
+        expect(await rows(po.id)).toBe(0);
+    });
+
+    test("a request without idempotency_key is refused before any S3 write", async () => {
+        const po = await orderedWithTerms();
+        const body = new FormData();
+        body.append("file", pdf()); body.append("document_type", "OTHER"); body.append("title", "x");
+        const res = await post(po.slug, po.terms[0]!.slug, documentToken, body);
+        expect(res.status).toBe(422);
+        expect(JSON.stringify(await res.json())).toContain("idempotency_key");
+        expect(await rows(po.id)).toBe(0);
+        expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("a replay answers 201 with the first row and writes no second activity row", async () => {
+        const po = await orderedWithTerms();
+        const term = po.terms[0]!.slug;
+        const key = randomUUID();
+        const before = await prisma.loggingActivity.count();
+        const first = await post(po.slug, term, documentToken, form(pdf(), "OTHER", "Lain", { idempotency_key: key }));
+        const second = await post(po.slug, term, documentToken, form(pdf(), "OTHER", "Lain", { idempotency_key: key }));
+        expect([first.status, second.status]).toEqual([201, 201]);
+        expect((await second.json()).data.slug).toBe((await first.json()).data.slug);
+        expect(await rows(po.id)).toBe(1);
+        expect(await prisma.loggingActivity.count()).toBe(before + 1);
+        const conflict = await post(po.slug, term, documentToken, form(pdf(), "OTHER", "Beda", { idempotency_key: key }));
+        expect(conflict.status).toBe(409);
+        expect(await prisma.loggingActivity.count()).toBe(before + 1);
     });
 });

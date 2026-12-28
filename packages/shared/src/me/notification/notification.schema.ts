@@ -8,6 +8,7 @@ export const NOTIFICATION_MESSAGE: Record<NotificationTypeDTO, string> = {
   PO_PAYMENT_RECORDED: "Pembayaran tercatat, cek PO Tracking produksi",
   QC_COUNT_DIFFERENCE: "Selisih hitung QC",
   QC_RECEIVE_DIFFERENCE: "Selisih terima fisik QC",
+  PO_PAYMENT_TERM_REMINDER: "Pengingat jatuh tempo pembayaran",
 };
 
 export const NOTIFICATION_LIST_TAKE_DEFAULT = 50;
@@ -57,6 +58,18 @@ export const NotificationReceiveDifferenceSchema = z.object({
 });
 export type NotificationReceiveDifferenceDTO = z.infer<typeof NotificationReceiveDifferenceSchema>;
 
+/** Snapshot of one reminder event at job time (payment BR21). `offset_days`: -7, -3, -1, 0, then 1, 8, 15, ... */
+export const NotificationPaymentTermReminderSchema = z.object({
+  term_slug: z.string(),
+  term_number: z.number().int().min(1),
+  due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  offset_days: z.number().int(),
+  remaining_amount: z.number().finite(),
+  currency: SupplierCurrencyEnumSchema,
+  missing_invoice: z.boolean(),
+});
+export type NotificationPaymentTermReminderDTO = z.infer<typeof NotificationPaymentTermReminderSchema>;
+
 export const ResponseNotificationSchema = z.object({
   slug: z.string(),
   type: NotificationTypeEnumSchema,
@@ -67,9 +80,12 @@ export const ResponseNotificationSchema = z.object({
   payment: z.object({ amount: z.number(), currency: SupplierCurrencyEnumSchema }).nullable(),
   count_difference: NotificationCountDifferenceSchema.nullable(),
   receive_difference: NotificationReceiveDifferenceSchema.nullable().optional(),
+  // Optional, so a response from an API from before purchase-payment still parses.
+  payment_term_reminder: NotificationPaymentTermReminderSchema.nullable().optional(),
   created_at: zDate,
   read_at: zDate.nullable(),
-}).superRefine(({ type, payment, count_difference, receive_difference }, ctx) => {
+}).superRefine(({ type, payment, count_difference, receive_difference, payment_term_reminder }, ctx) => {
+  if ((payment_term_reminder != null) !== (type === "PO_PAYMENT_TERM_REMINDER")) ctx.addIssue({ code: "custom", path: ["payment_term_reminder"], message: "Pengingat jatuh tempo tidak sesuai tipe notifikasi" });
   if ((payment !== null) !== (type === "PO_PAYMENT_RECORDED")) ctx.addIssue({ code: "custom", path: ["payment"], message: "Pembayaran tidak sesuai tipe notifikasi" });
   if ((count_difference !== null) !== (type === "QC_COUNT_DIFFERENCE")) ctx.addIssue({ code: "custom", path: ["count_difference"], message: "Selisih hitung tidak sesuai tipe notifikasi" });
   if ((receive_difference != null) !== (type === "QC_RECEIVE_DIFFERENCE")) ctx.addIssue({ code: "custom", path: ["receive_difference"], message: "Selisih terima tidak sesuai tipe notifikasi" });

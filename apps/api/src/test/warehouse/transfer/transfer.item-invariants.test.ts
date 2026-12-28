@@ -52,6 +52,7 @@ const ITEM_STOCK_REPEATABLE: Record<string, RepeatableRun> = {
 const UNRELATED_REPEATABLE = [
     "bootstrapExchangeRate", "bootstrapActivityLogCleanup", "bootstrapSheetFailureCleanup",
     "bootstrapRefreshTokenCleanup", "bootstrapSsoSessionCleanup", "bootstrapSsoSessionReconcile",
+    "bootstrapPurchasePaymentReminder",
 ];
 const registeredRepeatable = async (): Promise<string[]> => {
     const source = await Bun.file(new URL("../../../worker.ts", import.meta.url)).text();

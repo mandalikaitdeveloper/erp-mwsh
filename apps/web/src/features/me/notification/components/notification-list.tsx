@@ -2,6 +2,8 @@ import { useMemo, useRef } from "react";
 import { AlertTriangle, BellOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StatusPill } from "@/components/ui/status-pill";
+import { PAYMENT_FLAG_MISSING_INVOICE, PAYMENT_TONE_CLASSES } from "@/features/purchase/payment/payment.labels";
 import { LoadMoreStatus } from "@/components/ui/table/load-more-status";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
 import { cn, formatQuantity, formatQuantityWithUnit, formatSignedQuantity, formatWib } from "@/lib/utils";
@@ -13,10 +15,20 @@ interface NotificationListProps {
     onSelect: (row: ResponseNotificationDTO) => void;
 }
 
+/** Stage of a reminder from its offset to the due date: H-7, H-3, H-1, the due day, then the days overdue (payment BR13). */
+function reminderStageOf(offsetDays: number): string {
+    if (offsetDays < 0) return `H-${-offsetDays}`;
+    return offsetDays === 0 ? "Jatuh tempo hari ini" : `Lewat jatuh tempo ${offsetDays} hari`;
+}
+
 /** The second line of a row. A payment shows its amount; a count difference shows its transport and item, and no amount (lot-inspection BR34). */
-function detailOf({ po, payment, count_difference: difference, receive_difference: received, created_at }: ResponseNotificationDTO): string {
+function detailOf({ po, payment, count_difference: difference, receive_difference: received, payment_term_reminder: reminder, created_at }: ResponseNotificationDTO): string {
     const parts = [
+        reminder && reminderStageOf(reminder.offset_days),
         po.po_number ?? "-",
+        reminder && `Termin ${reminder.term_number}`,
+        reminder && reminder.due_date.split("-").reverse().join("/"),
+        reminder && formatCurrencyAmount(reminder.remaining_amount, reminder.currency),
         payment && formatCurrencyAmount(payment.amount, payment.currency),
         difference?.transport_method,
         received?.transport_method,
@@ -115,6 +127,10 @@ export function NotificationList({ onSelect }: NotificationListProps) {
                                     <span className="text-xs font-normal text-muted-foreground">
                                         {detailOf(row)}
                                     </span>
+                                    {/* The flag of the term at the time of the job run (purchase-payment BR21); color is never the only signal. */}
+                                    {row.payment_term_reminder?.missing_invoice && (
+                                        <StatusPill className={cn("w-fit", PAYMENT_TONE_CLASSES.warning)}>{PAYMENT_FLAG_MISSING_INVOICE}</StatusPill>
+                                    )}
                                     {/* One text block, one line per item: the lines need no key of their own (FT08). */}
                                     {row.receive_difference && (
                                         <span data-receive-items className="whitespace-pre-line text-xs font-normal text-muted-foreground">

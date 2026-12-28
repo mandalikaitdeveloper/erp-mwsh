@@ -28467,6 +28467,143 @@
               ]
             }
           ]
+        },
+        {
+          "name": "Payment",
+          "description": "Purchase Payment page reads and the term document upload (PU5). Base path: /api/app/purchase/payment. Every read needs purchase:payment:read and at least one PO category read key; a PO of a category without the read key is absent. Docs: docs/modules/purchase/payment/api.md. Common query: search (max 100), category (FRAGRANCE, IMPORT, LOCAL), currency, supplier_slug, set (open default, all). Errors: 400 bad query, 401, 403.",
+          "item": [
+            {
+              "name": "Summary cards",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/summary?set=open",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "summary"],
+                  "query": [
+                    { "key": "set", "value": "open" }
+                  ]
+                },
+                "description": "Six cards over the filtered PO set: Total Purchase Value, Total Paid, Outstanding, Due Today, Upcoming, Overdue. One amount per currency plus the IDR equivalent line (BR5, BR6). 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Terms (tabs Termin and Monitoring Invoice)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/terms?set=open&page=1&take=50",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "terms"],
+                  "query": [
+                    { "key": "set", "value": "open" },
+                    { "key": "page", "value": "1" },
+                    { "key": "take", "value": "50" },
+                    { "key": "status", "value": "OVERDUE", "disabled": true },
+                    { "key": "invoice", "value": "missing", "disabled": true },
+                    { "key": "due_from", "value": "2026-12-01", "disabled": true },
+                    { "key": "due_to", "value": "2026-12-31", "disabled": true }
+                  ]
+                },
+                "description": "Payment term rows with the derived status (NOT_SCHEDULED, SCHEDULED, UPCOMING, DUE_TODAY, OVERDUE, PAID) and the flags partially_paid and missing_invoice. Optional filters: status, invoice (all, missing, present), due_from, due_to (YYYY-MM-DD, due_from not after due_to). Infinite list: page and take (max 100), the list window is at most 10,000 rows. 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Payments (tab Riwayat Pembayaran)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/payments?set=open&page=1&take=50",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "payments"],
+                  "query": [
+                    { "key": "set", "value": "open" },
+                    { "key": "page", "value": "1" },
+                    { "key": "take", "value": "50" }
+                  ]
+                },
+                "description": "Active payment rows of the filtered PO set. Infinite list: page and take (max 100). 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Forecast (tab Forecast)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/forecast?month=2026-12",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "forecast"],
+                  "query": [
+                    { "key": "month", "value": "2026-12" }
+                  ]
+                },
+                "description": "Forecast of one month in four periods (days 1-7, 8-14, 15-21, 22 to month end) plus the Lewat Jatuh Tempo row (BR7, BR8). month is YYYY-MM and not before the current month; absent means the current month. 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Supplier options",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/suppliers?take=20",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "suppliers"],
+                  "query": [
+                    { "key": "take", "value": "20" },
+                    { "key": "search", "value": "", "disabled": true }
+                  ]
+                },
+                "description": "Supplier options of the listed PO with a server search for the filter Supplier. take 1-50 (default 20). 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Upload term document (with invoice data)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/payment-terms/{{purchase_payment_term_slug}}/documents",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "{{purchase_po_slug}}", "payment-terms", "{{purchase_payment_term_slug}}", "documents"]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    { "key": "document_type", "value": "SUPPLIER_INVOICE", "type": "text", "description": "SUPPLIER_INVOICE, PAYMENT_PROOF, or OTHER" },
+                    { "key": "title", "value": "Invoice Supplier Desember", "type": "text" },
+                    { "key": "idempotency_key", "value": "{{$guid}}", "type": "text", "description": "Required UUID. A retry sends the same key." },
+                    { "key": "invoice_number", "value": "INV-2026-001", "type": "text", "description": "Required for SUPPLIER_INVOICE (1-100), refused for the other types" },
+                    { "key": "invoice_date", "value": "2026-12-20", "type": "text", "description": "YYYY-MM-DD, required for SUPPLIER_INVOICE, not after today (Asia/Jakarta)" },
+                    { "key": "file", "type": "file", "src": "", "description": "One file, at most 50 MB" }
+                  ]
+                },
+                "description": "Uploads one document of a payment term. Requires purchase:po:<category>:document. PU5 adds idempotency_key (required UUID), invoice_number, and invoice_date (BR11). Replay: same key and same payload returns 201 with the first row; same key with another payload answers 409 IDEMPOTENCY_CONFLICT. Errors: 400, 401, 403, 404, 409, 413, 422 (missing key, invoice fields)."
+              },
+              "response": []
+            }
+          ]
         }
       ]
     },

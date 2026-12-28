@@ -327,6 +327,30 @@ describe("resetDatabase", () => {
         expect(await prisma.purchaseOrder.count()).toBe(0);
     });
 
+    // purchase-payment T18 (N6, L144): a reminder restricts its PO, and a reminder notification restricts its reminder.
+    // The reset deletes the notifications, then the reminders, then the PO.
+    test("removes a payment reminder and its notification before the PO they restrict (purchase-payment T18)", async () => {
+        const po = await seedItemOrderedPo([10]);
+        const reminder = await prisma.purchaseOrderPaymentReminder.create({
+            data: {
+                po_id: po.po_id, term_slug: `reset-term-${crypto.randomUUID()}`, term_number: 1, due_date: new Date("2026-12-31"),
+                offset_days: -7, remaining_amount: 100, currency: "IDR", missing_invoice: true, category: "LOCAL",
+            },
+        });
+        await prisma.notification.create({
+            data: {
+                slug: `ntf-reminder-${crypto.randomUUID()}`, account_id: TEST_STAFF_ID, type: "PO_PAYMENT_TERM_REMINDER",
+                po_id: po.po_id, reminder_id: reminder.id, category: "LOCAL",
+            },
+        });
+
+        await expect(resetDatabase()).resolves.toBeUndefined();
+
+        expect(await prisma.notification.count()).toBe(0);
+        expect(await prisma.purchaseOrderPaymentReminder.count()).toBe(0);
+        expect(await prisma.purchaseOrder.count()).toBe(0);
+    });
+
     // Plan N14: the baris cacat and the photos refuse a row delete, and a later decision restricts the first one.
     test.each([["resetDatabase", resetDatabase], ["cleanupQcRows", cleanupQcRows]] as const)(
         "%s removes a HOLD with its baris cacat, its photo, its BA file, and a later decision",

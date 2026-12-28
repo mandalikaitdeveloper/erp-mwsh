@@ -164,6 +164,7 @@ export const PERMISSION_PREREQUISITES = {
   "purchase:po:local:candidate-correction": ["purchase:po:local:read"],
   "purchase:tracking:read": [],
   "purchase:tracking:write": ["purchase:tracking:read"],
+  "purchase:payment:read": [],
   "qc:incoming:read": [],
   "qc:incoming:create": ["qc:incoming:read"],
   "qc:incoming:receive": ["qc:incoming:read"],

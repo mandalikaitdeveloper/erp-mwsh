@@ -777,7 +777,7 @@ describe("approval preview hook", () => {
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
         const { result } = renderHook(() => useActionPurchaseOrderTermDocument(), { wrapper: qcWrapper });
         await act(async () => {
-            await result.current.upload.mutateAsync({ slug: "po-a", termSlug: "pot-1", file: new File(["%PDF-"], "a.pdf", { type: "application/pdf" }), document_type: "OTHER", title: "A" });
+            await result.current.upload.mutateAsync({ slug: "po-a", termSlug: "pot-1", file: new File(["%PDF-"], "a.pdf", { type: "application/pdf" }), document_type: "OTHER", title: "A", idempotency_key: crypto.randomUUID() });
         });
         expect(uploadTermDocumentMock).toHaveBeenCalledWith("po-a", "pot-1", expect.objectContaining({ title: "A" }));
         expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
