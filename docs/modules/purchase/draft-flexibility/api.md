@@ -110,26 +110,29 @@ detail with the read key (L648).
 
 ## Blockers
 
-New `cause` values of the PU1 enum (`packages/shared/src/purchase/po/`). New `owner` value: `PPIC`. Screen texts:
+New `cause` values of the PU1 enum (`packages/shared/src/purchase/po/`). New `owner` value: `PPIC`. New `action` values: every
+code in the `action` column that the PU1 enum does not hold. A cause of an action page carries the action code of this table;
+the PO detail keeps the PU1 action of `SUPPLIER_INACTIVE` (`CHANGE_SUPPLIER`, now the link "Ganti Supplier", ui.md). One
+action code has one screen text. Screen texts:
 
-| `cause` | Refuses the write | `owners` | Screen text (cause / action) | Rule |
-|---|---|---|---|---|
-| `SUPPLIER_INACTIVE` (existing) | yes | `PURCHASE_STAFF` | "Supplier tidak aktif" / "Pilih supplier aktif" | BR5, AC7 |
-| `SUPPLIER_NOT_LINKED` | yes | `PURCHASE_STAFF` | "Supplier tidak mendukung RM: <item>" / "Tambahkan supplier di master item" | BR3, BR5, AC2 |
-| `SUPPLIER_PRICE_MISSING` | no (warning) | `PURCHASE_STAFF` | "Harga supplier belum tersedia: <item>" / "Isi harga sebelum diajukan" | BR3, BR5 |
-| `CURRENCY_ADJUSTMENT_NEEDED` | no (warning) | `PURCHASE_STAFF` | "Currency membutuhkan penyesuaian: <item> (<link currency>)" / "Isi harga dalam <draft currency>" | BR3, AC3 |
-| `IN_APPROVAL` (existing) | yes | `PO_APPROVER` | "PO sedang dalam proses Approval" / "Lihat persetujuan" | PU1 BR11, AC8 |
-| `INCOMPATIBLE_SUPPLIER` | yes | `PURCHASE_STAFF` | "Incompatible Supplier" / "Pilih draft dari satu supplier" | BR7, AC12 |
-| `CURRENCY_MISMATCH` | yes | `PURCHASE_STAFF` | "Draft PO tidak dapat digabung" with "<draft> menggunakan currency <c>" per draft / "Pilih draft dengan currency sama" | BR7, AC11 |
-| `PAID_TERM` | yes | `PURCHASE_STAFF` | "Draft memiliki termin yang sudah dibayar: <draft>" / "Keluarkan draft ini" | BR7 (`po.service.ts:58-71`) |
-| `LEGACY_LINE` | yes | `PURCHASE_STAFF` | "Draft memiliki baris RM lama: <draft>" / "Keluarkan draft ini" | BR7 (po-qc-items BR3, L671) |
-| `RESULT_OVER_LIMIT` | yes | `PURCHASE_STAFF` | "Hasil lebih dari 100 baris (<n>)" / "Kurangi draft" | BR7, AC14 |
-| `SAME_ITEM_OTHER_MONTH_WO` | yes | `PURCHASE_STAFF`, `PPIC` | "RM sama dari WO bulan berbeda: <item> (<bulan>, <bulan>)" / "Penggabungan kebutuhan ke bulan berikutnya diputuskan PPIC melalui revisi Rekomendasi" | BR22, AC35, AC38 |
-| `SAME_ITEM_OTHER_WO` | yes | `PURCHASE_STAFF`, `PPIC` | "RM sama dari WO berbeda: <item>" / "Pisahkan draft per WO" | BR22, AC36 |
-| `UNALLOCATED_QUANTITY` | yes | `PURCHASE_STAFF` | "Unallocated Quantity: sisa <n> <unit> (<item>)" / "Bagi seluruh qty" | BR11, AC17 |
-| `QUANTITY_MISMATCH` | yes | `PURCHASE_STAFF` | "Quantity Mismatch: <n> dari <m> <unit> (<item>)" / "Samakan total dengan qty awal" | BR11, BR12, AC20 |
-| `NOT_MIXED_PRIORITY` | yes | `PURCHASE_STAFF` | "Draft bukan Mixed Priority" / "Gunakan Pisah Draft" | BR13 |
-| `ONE_ACTIVE_PO_PER_MONTH` | yes | `PURCHASE_STAFF` | the S4-1 BR11 message of `po.service.ts:1788-1820` / "Pindahkan seluruh baris manual" | BR19, AC29 |
+| `cause` | Refuses the write | `owners` | `action` | Screen text (cause / action) | Rule |
+|---|---|---|---|---|---|
+| `SUPPLIER_INACTIVE` (existing) | yes | `PURCHASE_STAFF` | `PICK_ACTIVE_SUPPLIER` | "Supplier tidak aktif" / "Pilih supplier aktif" | BR5, AC7 |
+| `SUPPLIER_NOT_LINKED` | yes | `PURCHASE_STAFF` | `ADD_SUPPLIER_LINK` | "Supplier tidak mendukung RM: <item>" / "Tambahkan supplier di master item" | BR3, BR5, AC2 |
+| `SUPPLIER_PRICE_MISSING` | no (warning) | `PURCHASE_STAFF` | `FILL_PRICE` | "Harga supplier belum tersedia: <item>" / "Isi harga sebelum diajukan" | BR3, BR5 |
+| `CURRENCY_ADJUSTMENT_NEEDED` | no (warning) | `PURCHASE_STAFF` | `FILL_PRICE_IN_DRAFT_CURRENCY` | "Currency membutuhkan penyesuaian: <item> (<link currency>)" / "Isi harga dalam <draft currency>" | BR3, AC3 |
+| `IN_APPROVAL` (existing) | yes | `PO_APPROVER` | `VIEW_APPROVAL` (existing) | "PO sedang dalam proses Approval" / "Lihat persetujuan" | PU1 BR11, AC8 |
+| `INCOMPATIBLE_SUPPLIER` | yes | `PURCHASE_STAFF` | `PICK_SAME_SUPPLIER` | "Incompatible Supplier" / "Pilih draft dari satu supplier" | BR7, AC12 |
+| `CURRENCY_MISMATCH` | yes | `PURCHASE_STAFF` | `PICK_SAME_CURRENCY` | "Draft PO tidak dapat digabung" with "<draft> menggunakan currency <c>" per draft / "Pilih draft dengan currency sama" | BR7, AC11 |
+| `PAID_TERM` | yes | `PURCHASE_STAFF` | `REMOVE_DRAFT_FROM_SELECTION` | "Draft memiliki termin yang sudah dibayar: <draft>" / "Keluarkan draft ini" | BR7 (`po.service.ts:58-71`) |
+| `LEGACY_LINE` | yes | `PURCHASE_STAFF` | `REMOVE_DRAFT_FROM_SELECTION` | "Draft memiliki baris RM lama: <draft>" / "Keluarkan draft ini" | BR7 (po-qc-items BR3, L671) |
+| `RESULT_OVER_LIMIT` | yes | `PURCHASE_STAFF` | `REDUCE_DRAFTS` | "Hasil lebih dari 100 baris (<n>)" / "Kurangi draft" | BR7, AC14 |
+| `SAME_ITEM_OTHER_MONTH_WO` | yes | `PURCHASE_STAFF`, `PPIC` | `PPIC_REVISION` | "RM sama dari WO bulan berbeda: <item> (<bulan>, <bulan>)" / "Penggabungan kebutuhan ke bulan berikutnya diputuskan PPIC melalui revisi Rekomendasi" | BR22, AC35, AC38 |
+| `SAME_ITEM_OTHER_WO` | yes | `PURCHASE_STAFF`, `PPIC` | `SPLIT_PER_WO` | "RM sama dari WO berbeda: <item>" / "Pisahkan draft per WO" | BR22, AC36 |
+| `UNALLOCATED_QUANTITY` | yes | `PURCHASE_STAFF` | `ALLOCATE_ALL_QUANTITY` | "Unallocated Quantity: sisa <n> <unit> (<item>)" / "Bagi seluruh qty" | BR11, AC17 |
+| `QUANTITY_MISMATCH` | yes | `PURCHASE_STAFF` | `MATCH_ORIGINAL_QUANTITY` | "Quantity Mismatch: <n> dari <m> <unit> (<item>)" / "Samakan total dengan qty awal" | BR11, BR12, AC20 |
+| `NOT_MIXED_PRIORITY` | yes | `PURCHASE_STAFF` | `USE_LINE_SPLIT` | "Draft bukan Mixed Priority" / "Gunakan Pisah Draft" | BR13 |
+| `ONE_ACTIVE_PO_PER_MONTH` | yes | `PURCHASE_STAFF` | `MOVE_MANUAL_LINES` | the S4-1 BR11 message of `po.service.ts:1788-1820` / "Pindahkan seluruh baris manual" | BR19, AC29 |
 
 A legacy WO allocation that would meet a Recommendation allocation is not a blocker row: it answers 409
 `RECOMMENDATION_ALLOCATION_LOCKED` (existing code, AB8, AC13).
@@ -226,6 +229,15 @@ checker exempts (`apps/api/scripts/conventions/r002-log-activity.ts:23-25`), as 
 | New `RecommendationUnitEventType` values | yes for a deployed web build that parses the unit history with a closed enum: deploy API and web together | `ResponseRecommendationHistoryRowSchema` (`recommendation.schema.ts:353`) |
 | New blocker `cause` and `owner` values | yes for a deployed web build that parses `blockers[]` with a closed enum: the detail never returns the PU2 causes (only the previews and `PO_ACTION_BLOCKED` do), so the detail stays safe | PU1 enums in `packages/shared/src/purchase/po/` |
 | Removal of `po_work_order_allocations_work_order_sign_off_key` | no on the wire | [data.md](data.md#migrations) |
+
+## Postman
+
+Add folder `Purchase / PO / Draft flexibility` with seven requests (`module-documentation` Postman rule, L655):
+`GET /:slug/supplier-options`, `POST /:slug/supplier-change/preview`, `POST /:slug/supplier-change`, `POST /merge/preview`,
+`POST /merge`, `POST /:slug/split/preview`, and `POST /:slug/split`. Each write request carries an `idempotency_key` variable
+and an `expected_version`. Add the optional response keys `supplier_changes` (detail) and `supplier_changed` (approvals) to the
+saved examples of `GET /:slug` and `GET /approvals` when the folder holds examples. The records task of the plan edits the
+collection and runs `postman:validate`.
 
 ## Contract changes
 
