@@ -47,9 +47,19 @@ Modules: [Forecast RM](../modules/forecast/recommendation-responsive/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | codex:gpt-6 | 65ad6cfdec → 5548341d1e | `bun run --cwd apps/web test:ui src/test/forecast/rm` | 0 | 380 tests passed. Four new cases failed before the change. Checked all four permission combinations and the Master RM regression. |
+| task | T2 | codex:gpt-6 | 5548341d1e → d5576ef1cf | `bun run --cwd apps/web test:ui src/test/components/table` | 0 | 72 tests passed. The preview test failed before implementation. Motion uses the Web Animations API and keeps native drop targets. |
+| self-review FE | T3 | codex:gpt-6 | d5576ef1cf → 6535f6309c | Check Chrome, grants, focus and responsive layout. | PASS, 0 high or medium | Fixed focus return after dialog dismissal. Extracted the period toolbar after the page exceeded 400 lines. |
+| security | T3 | codex:gpt-6 | 6535f6309c | frontend-security-review | PASS, 0 high or medium | [Security review](../reviews/2026-12-28-rm-period-actions-fe-security.md) |
 
 ## Record
 
 The same session verified the unchanged web source at fdcbcdb586. All 8,031 logic and 7,694 UI tests passed.
 The targeted baseline passed 445 tests. Only documentation changed between that verification and this approval.
 QA report: n/a — Fast frontend change.
+
+Chrome used an isolated local profile and a seeded API with business writes blocked. The FFO display used a simulated seven-month horizon.
+The header menu and Escape worked at 320, 390, 768, 1024 and 1536 px. Both dialogs returned focus during selection.
+Checked the trigger for FFO, FP Import, FP Local and Kertas Tester. Local evidence stays under `.design-board/qa/rm-motion/`.
+The default right order was Qty WO, Priority and Detail. Reordering Net Stock and Needs Buy animated both headers and body cells.
+Escape left the saved order intact. Pinning, release, reload, reset and reduced motion passed. No period write ran against business data.
