@@ -6,7 +6,7 @@ import type { ResponseRecommendationHistoryListDTO, ResponseRecommendationHistor
 import { changeRowUnitIdentityOf } from "../../../modules/application/forecast/internal/sign-off/recommendation-unit-identity.shared.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
-import { setRecommendationStage, unitShape } from "../../fixtures/recommendation-units.js";
+import { markLegacyUnits, setRecommendationStage, unitShape } from "../../fixtures/recommendation-units.js";
 import { traceStatements } from "../../fixtures/statements.js";
 import { UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { createRmItem } from "../../prodev/prodev.fixtures.js";
@@ -180,16 +180,17 @@ describe("GET unit/history: the sign-off events (BR22, AC17)", () => {
     expect(rowOf(data, "EMPTY_ENDED")).toMatchObject({ sign_off_id: approver!.id, actor_email: ACTOR, occurred_at: at(4) });
   });
 
-  test("Given rows that ended with REVOKED or REPLACED_STALE, then they add no event of their end", async () => {
+  test("RM history includes the revoked maker end but no REPLACED_STALE or active end", async () => {
     const unit = ffo(5);
     await itemWithOrder("T28D", "FFO", 5);
-    await setRecommendationStage(unit, "WAITING_APPROVAL", { makerRow: { signedAt: at(1) } });
+    const revoked = await insertSignOffRow(unit, { role: "MAKER", fingerprint: "b".repeat(64), signed_at: at(0), ended_at: at(1), ended_by: ACTOR, end_reason: "REVOKED" });
     await setRecommendationStage(unit, "WAITING_APPROVAL", { makerRow: { signedAt: at(2) } });
     const stale = await insertSignOffRow(unit, { role: "MAKER", fingerprint: "a".repeat(64), signed_at: at(3), ended_at: at(4), ended_by: ACTOR, end_reason: "REPLACED_STALE" });
 
     const data = await readHistory(unit);
 
-    expect(eventsOf(data)).toEqual(["SUBMITTED", "SUBMITTED", "SUBMITTED"]);
+    expect(eventsOf(data)).toEqual(["SUBMITTED", "SUBMITTED", "MAKER_REVOKED", "SUBMITTED"]);
+    expect(rowOf(data, "MAKER_REVOKED")).toMatchObject({ sign_off_id: revoked.id, actor_email: ACTOR, occurred_at: at(1) });
     expect(data.items.map((row) => row.sign_off_id)).toContain(stale.id);
   });
 
@@ -350,6 +351,31 @@ describe("GET unit/history: the merged order and the pages (BR22)", () => {
 });
 
 describe("GET unit/history: a legacy unit (PF3, BR20)", () => {
+  test("RM pages both revocations by end time, retains both signatures and excludes other groups and periods", async () => {
+    const unit = ffo(8);
+    await markLegacyUnits([unit]);
+    const ended = { fingerprint: "a".repeat(64), ended_by: ACTOR, end_reason: "REVOKED" as const };
+    const maker = await insertSignOffRow(unit, { ...ended, role: "MAKER", signed_at: at(1), ended_at: at(4) });
+    const approver = await insertSignOffRow(unit, { ...ended, role: "APPROVER", maker_sign_off_id: maker.id, signed_at: at(2), ended_at: at(3) });
+    await insertSignOffRow(local(8), { ...ended, role: "MAKER", signed_at: at(1), ended_at: at(5) });
+    await insertSignOffRow(ffo(9), { ...ended, role: "MAKER", signed_at: at(1), ended_at: at(6) });
+
+    const first = await readHistory(unit, { take: "2" });
+    const second = await readHistory(unit, { take: "2", page: "2" });
+    expect(first.total).toBe(4);
+    expect(eventsOf(first)).toEqual(["MAKER_REVOKED", "APPROVER_REVOKED"]);
+    expect(first.items[0]).toMatchObject({ sign_off_id: maker.id, actor_email: ACTOR, occurred_at: at(4) });
+    expect(first.items[1]).toMatchObject({ sign_off_id: approver.id, actor_email: ACTOR, occurred_at: at(3) });
+    expect(eventsOf(second)).toEqual(["APPROVED", "SUBMITTED"]);
+    expect(second.items.map((row) => row.sign_off_id)).toEqual([approver.id, maker.id]);
+  });
+
+  test("Discontinue keeps its original signature without an RM revocation event", async () => {
+    const unit: SignOffUnit = { scope: "DISCONTINUE", month: 8, year: YEAR };
+    await insertSignOffRow(unit, { role: "MAKER", fingerprint: "b".repeat(64), signed_at: at(1), ended_at: at(2), ended_by: ACTOR, end_reason: "REVOKED" });
+    expect(eventsOf(await readHistory(unit))).toEqual(["SUBMITTED"]);
+  });
+
   test("PF3 Given an unfinished legacy unit with a sign-off row and a WO change, then the read answers 200 with its rows", async () => {
     const unit = ffo(2);
     const { item, order } = await itemWithOrder("T28O", "FFO", 2, 30);
