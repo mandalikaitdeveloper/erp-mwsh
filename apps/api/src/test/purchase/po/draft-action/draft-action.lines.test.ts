@@ -216,6 +216,35 @@ describe("planJoin (BR24, D5)", () => {
         }
     });
 
+    test("a legacy WO that meets a Recommendation allocation refuses with 409 RECOMMENDATION_ALLOCATION_LOCKED", () => {
+        const recommendation = { work_order_id: 7, allocated_qty: D(5), recommendation_sign_off_id: "so-1", work_order_priority: "PRIORITY" as const };
+        const mixedResult = () => planJoin(
+            line({ slug: "a", allocations: [allocation(recommendation)] }),
+            line({ slug: "b", allocations: [allocation({ work_order_id: 8, allocated_qty: D(3) })] }),
+        );
+        const twinWithoutSignOff = () => planJoin(
+            line({ slug: "a", allocations: [allocation(recommendation)] }),
+            line({ slug: "b", allocations: [allocation({ work_order_id: 7, allocated_qty: D(3) })] }),
+        );
+        const twinWithoutSignOffReversed = () => planJoin(
+            line({ slug: "a", allocations: [allocation({ work_order_id: 7, allocated_qty: D(3) })] }),
+            line({ slug: "b", allocations: [allocation(recommendation)] }),
+        );
+
+        for (const refused of [mixedResult, twinWithoutSignOff, twinWithoutSignOffReversed]) {
+            expect(refused).toThrow(expect.objectContaining({ statusCode: 409, code: "RECOMMENDATION_ALLOCATION_LOCKED" }));
+        }
+    });
+
+    test("two Recommendation allocations of different WOs refuse with SAME_ITEM_OTHER_WO (D5)", () => {
+        const refused = () => planJoin(
+            line({ slug: "a", allocations: [allocation({ work_order_id: 7, allocated_qty: D(5), recommendation_sign_off_id: "so-1", work_order_priority: "PRIORITY" })] }),
+            line({ slug: "b", allocations: [allocation({ work_order_id: 8, allocated_qty: D(5), recommendation_sign_off_id: "so-2", work_order_priority: "PRIORITY" })] }),
+        );
+
+        expect(refused).toThrow(expect.objectContaining({ statusCode: 422, code: "PO_ACTION_BLOCKED" }));
+    });
+
     test("allocations of other WOs move to the winner line unchanged", () => {
         const first = allocation({ work_order_id: 7, allocated_qty: D(6) });
         const second = allocation({ work_order_id: 8, allocated_qty: D(4) });

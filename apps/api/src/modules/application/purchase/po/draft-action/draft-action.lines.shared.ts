@@ -1,7 +1,8 @@
 import { Prisma, type RMWorkOrderPriority } from "@prisma/client";
 import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
-import { NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import {
     assertPurchaseTotalsWithinBounds,
     calculatePurchaseOrderPaymentTerms,
@@ -57,6 +58,11 @@ const sameItemOtherWorkOrder = (lineSlug: string, workOrderId: number | null): V
     cause: "SAME_ITEM_OTHER_WO", owners: ["PURCHASE_STAFF", "PPIC"], action: "SPLIT_PER_WO", item_slugs: [lineSlug],
     details: workOrderId === null ? null : { work_order_id: workOrderId },
 }], "RM sama dari WO berbeda. Pisahkan draft per WO");
+
+/** Flow → Failure paths: a legacy WO meets a Recommendation allocation. */
+const recommendationAllocationLocked = (): ConflictError => new ConflictError(
+    "Alokasi Rekomendasi tidak dapat digabung dengan alokasi WO lama", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_ALLOCATION_LOCKED,
+);
 
 const quantityMismatch = (lineSlug: string, expected: Prisma.Decimal, actual: Prisma.Decimal): ValidationError => blocked([{
     cause: "QUANTITY_MISMATCH", owners: ["PURCHASE_STAFF"], action: "MATCH_ORIGINAL_QUANTITY", item_slugs: [lineSlug],
@@ -118,6 +124,7 @@ export const planJoin = (winner: PlanLine, other: PlanLine): JoinPlan => {
             resultAllocations.push(allocation);
             continue;
         }
+        if ((twin.recommendation_sign_off_id === null) !== (allocation.recommendation_sign_off_id === null)) throw recommendationAllocationLocked();
         if (twin.recommendation_sign_off_id !== allocation.recommendation_sign_off_id || twin.work_order_priority !== allocation.work_order_priority) {
             throw sameItemOtherWorkOrder(winner.slug, allocation.work_order_id);
         }
@@ -128,7 +135,7 @@ export const planJoin = (winner: PlanLine, other: PlanLine): JoinPlan => {
         deleteAllocationIds.push(allocation.id);
     }
     const recommendation = resultAllocations.filter((allocation) => allocation.recommendation_sign_off_id !== null);
-    if (recommendation.length > 0 && recommendation.length !== resultAllocations.length) throw sameItemOtherWorkOrder(winner.slug, null);
+    if (recommendation.length > 0 && recommendation.length !== resultAllocations.length) throw recommendationAllocationLocked();
     // Rows that joined count once: the twin stays, the other row is deleted.
     if (new Set(recommendation.map((allocation) => allocation.id)).size > 1) throw sameItemOtherWorkOrder(winner.slug, recommendation[1]?.work_order_id ?? null);
 
