@@ -2,7 +2,7 @@ import { useState, type Ref, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useApplyRmFilters } from "../use.rm";
-import { CalendarDays, ChevronDown, Download, ListFilter, Settings, FilterX, Search } from "lucide-react";
+import { CalendarDays, ChevronDown, Download, ListFilter, Settings, FilterX, RotateCcw, Search } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RmWorkOrderReviewDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { Button } from "@/components/ui/button";
@@ -166,7 +166,8 @@ export function RmSearch({table}: RmFilterRowProps) {
     </>;
 }
 
-export function RmSettings({table, compact, setCompact, commands, reload, columnSettings}: RmFilterRowProps & {
+export function RmSettings({table, compact, setCompact, commands, reload, columnSettings, resetColumns}: RmFilterRowProps & {
+    resetColumns: () => void;
     compact: boolean; setCompact: (compact:boolean) => void; commands: (close: () => void) => {materialActions:ReactNode; periodActions:ReactNode}; reload: () => void; columnSettings: ReactNode;
 }) {
     return <RmMenu name="Pengaturan">{close => {
@@ -182,7 +183,12 @@ export function RmSettings({table, compact, setCompact, commands, reload, column
             <Button size="sm" variant="outline" className="lg:hidden" onClick={() => { table.onSort("sku"); close(); }}>
                 Urutkan SKU {table.sortBy === "sku" && table.sortOrder === "asc" ? "Z–A" : "A–Z"}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => { reload(); close(); }}>Muat ulang</Button>
+            <div className="flex w-full flex-wrap items-center gap-1">
+                <Button size="sm" variant="ghost" onClick={() => { reload(); close(); }}>Muat ulang</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => { resetColumns(); close(); }}>
+                    <RotateCcw/>Reset tampilan tabel
+                </Button>
+            </div>
         </div>
         {table.group && <RecommendationHorizonFilters group={table.group} needHorizon={table.horizon} openPoMonths={table.po_months}/>}
         <div role="group" aria-label="Filter Forecast RM" className="grid gap-2 border-t pt-2">

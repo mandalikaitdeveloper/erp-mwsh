@@ -54,14 +54,15 @@ interface DataTableProps<TData, TValue> {
     /** Visible columns for reports after visibility, reordering and pinning. */
     onVisibleColumnIdsChange?: (ids: string[]) => void;
     /** Render the table toolbar with its existing column settings control. */
-    renderToolbar?: (columnSettings: React.ReactNode) => React.ReactNode;
+    renderToolbar?: (columnSettings: React.ReactNode, resetColumns: () => void) => React.ReactNode;
     enableReorder?: boolean;
     persistState?: boolean;
-    /** Pins of a browser without saved pins, and of "Reset ke Default". Pass a module constant. */
+    /** Fixed anchors around a scrollable center. */
     centerPins?: PinPreference;
     /** Display flat columns in this order until customized. Reports retain the declared order. */
     defaultDisplayOrder?: readonly string[];
     alternateBody?: React.ReactNode;
+    /** Removable pins for first use and reset. Pass a module constant. */
     defaultPinning?: PinPreference;
     selectedCount?: number;
     renderSelectedActions?: (selectedRows: TData[]) => React.ReactNode;
@@ -241,6 +242,9 @@ function DataTableView<TData, TValue>({
         if (enableReorder) setSavedOrder([...next, ...savedOrder.filter((id) => !next.includes(id))]);
     };
 
+    // A saved layout can predate required columns. Keep them available in the grid.
+    const requiredIds = centerPins && [...centerPins.left, ...centerPins.right,
+        ...columns.flatMap(column => column.id && column.enableHiding === false ? [column.id] : [])];
     const table = useReactTable({
         data,
         columns,
@@ -249,7 +253,7 @@ function DataTableView<TData, TValue>({
         pageCount: totalPages,
         state: {
             pagination: { pageIndex: page - 1, pageSize },
-            columnVisibility: centerPins ? {...columnVisibility, ...Object.fromEntries([...centerPins.left, ...centerPins.right].map(id => [id,true]))} : columnVisibility,
+            columnVisibility: requiredIds ? {...columnVisibility, ...Object.fromEntries(requiredIds.map(id => [id,true]))} : columnVisibility,
             columnOrder,
             columnPinning: pinning,
             rowSelection,
@@ -366,7 +370,7 @@ function DataTableView<TData, TValue>({
         const optional = (id: string) => !fixed.has(id) && visible(id);
         // Optional pins follow screen order. Without a saved order, keep the other fields in staging order.
         const left = [...centerPins.left.filter(visible), ...normalizedPinning.left.filter(optional)];
-        const right = normalizedPinning.right.filter(optional);
+        const right = normalizedPinning.right.filter(id => optional(id) && (savedOrder.length || !defaultPinning?.right.includes(id)));
         if (savedOrder.length) right.push(...centerPins.right.filter(visible));
         const moved = new Set([...left, ...right]);
         visibleColumnIds = [...left, ...base.filter(id => !moved.has(id)), ...right];
@@ -400,13 +404,22 @@ function DataTableView<TData, TValue>({
         setColumnOrder((prevOrder) => (prevOrder.join("\u0000") === next.join("\u0000") ? prevOrder : next));
     }, [columns, enableMultiSelect, enableReorder, savedOrder, defaultDisplayOrder]);
 
+    const resetColumns = () => {
+        if (centerPins) {
+            setColumnOrder([]);
+            setSavedOrder([]);
+            setWarning("");
+            if (containerRef.current) containerRef.current.scrollLeft = 0;
+        } else {
+            updateColumnOrder(table.getAllLeafColumns().map(column => column.id));
+        }
+        table.resetColumnVisibility();
+        resetPinning();
+    };
     const columnSettings = (
         <ColumnSettings table={table} columnOrder={columnOrder} enableReorder={enableReorder}
             compactTrigger={Boolean(renderToolbar)}
-            onOrderChange={updateColumnOrder} onResetPinning={() => {
-                if (centerPins) { setColumnOrder([]); setSavedOrder([]); setWarning(""); }
-                resetPinning();
-            }} />
+            onOrderChange={updateColumnOrder} onReset={resetColumns} />
     );
     const scrollHint = !centerPins && isOverflowing && (
         <div className="flex items-center gap-2 lg:hidden">
@@ -423,7 +436,7 @@ function DataTableView<TData, TValue>({
         <div className="flex flex-col gap-3 w-full">
             {renderToolbar ? (
                 <>
-                    {renderToolbar(columnSettings)}
+                    {renderToolbar(columnSettings, resetColumns)}
                     {scrollHint}
                 </>
             ) : (

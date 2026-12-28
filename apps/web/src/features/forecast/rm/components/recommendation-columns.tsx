@@ -136,11 +136,12 @@ function RowActionMenu({ subject, unit, workOrder, hasAllocation, onReset }: {
 export const hasProdevReservation = (rows: readonly ResponseForecastRmDTO[] | undefined): boolean =>
     rows?.some((row) => (row.prodev_reservation ?? 0) > 0) ?? false;
 
-export const RM_PINS = {left:["select","sku","name"],right:["workorder","work_order_priority","actions"]};
+export const RM_FIXED_PINS = {left:["select","sku","name"],right:["actions"]};
+export const RM_DEFAULT_PINNING = {left:[],right:["workorder","work_order_priority"]};
 
 export const RM_DISPLAY_ORDER = ["sku","name","net_stock","forecast-values","total_need","recommendation",
     "moq","recipe_safety_stock_avg","current_stock_open_po","prodev_reservation","sales-history","lead_time",
-    "open_po_monthly","total_po","note","recommendation_correction","work_order_review",...RM_PINS.right];
+    "open_po_monthly","total_po","note","recommendation_correction","work_order_review",...RM_DEFAULT_PINNING.right,...RM_FIXED_PINS.right];
 
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
     responsive?: boolean;
@@ -277,8 +278,9 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
                 onClick={() => options.onDetail?.(row.original.item_id)}><ChevronRight/></Button>,
         };
         return [...columns,...workOrderColumns,detail].map(column => {
-            const fixed = RM_PINS.left.includes(column.id!) || RM_PINS.right.includes(column.id!);
-            return {...withMeta(column), ...(fixed && {enableHiding:false, enablePinning:false})};
+            const fixed = RM_FIXED_PINS.left.includes(column.id!) || RM_FIXED_PINS.right.includes(column.id!);
+            const required = fixed || RM_DEFAULT_PINNING.right.includes(column.id!);
+            return {...withMeta(column), ...(required && {enableHiding:false}), ...(fixed && {enablePinning:false})};
         });
     }
     return [

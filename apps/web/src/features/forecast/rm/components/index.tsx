@@ -27,7 +27,7 @@ import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
 import { getForecastRmColumns } from "./columns";
-import { RM_DISPLAY_ORDER, RM_PINS, getRmRecommendationColumns, hasProdevReservation } from "./recommendation-columns";
+import { RM_DISPLAY_ORDER, RM_FIXED_PINS, RM_DEFAULT_PINNING, getRmRecommendationColumns, hasProdevReservation } from "./recommendation-columns";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -219,7 +219,7 @@ export function ForecastRmList() {
     const downloads = <RecommendationDownloads count={selectedIds.length} busy={report.isPending}
         csv={ready && (forecasts?.length || selectedIds.length) ? () => void report.exportCsv({...reportOptions,...scope}) : undefined}
         print={!isError && !isLoading && ((ready && selectedIds.length) || (printable && (!forecasts?.length || ready))) ? () => void report.printPdf({...printReportOptions,...scope}) : undefined}/>;
-    const toolbar = (columnSettings: ReactNode) => <div className={`sticky top-0 z-40 flex flex-wrap items-center gap-1 py-1 lg:gap-2 lg:px-3 lg:py-2 ${selectedIds.length ? "bg-muted" : "bg-card"}`}>
+    const toolbar = (columnSettings: ReactNode, resetColumns: () => void) => <div className={`sticky top-0 z-40 flex flex-wrap items-center gap-1 py-1 lg:gap-2 lg:px-3 lg:py-2 ${selectedIds.length ? "bg-muted" : "bg-card"}`}>
         <div className="mr-auto flex w-full flex-wrap items-center gap-2 text-xs max-lg:order-last max-lg:pt-2 lg:w-auto">
             <h2 className="text-sm font-bold">Bahan Baku <span className="font-medium text-muted-foreground">({meta?.total ?? "—"})</span></h2>
             {view && <div className="flex items-center gap-2 text-[11px]">
@@ -246,7 +246,7 @@ export function ForecastRmList() {
             <RmSearch table={table}/>
             {downloads}
             <RmSettings table={table} compact={compact} setCompact={setCompact} reload={() => void refetch()}
-                columnSettings={columnSettings} commands={commands}/>
+                columnSettings={columnSettings} resetColumns={resetColumns} commands={commands}/>
         </>}
     </div>;
     const listState = isLoading ? (
@@ -316,7 +316,8 @@ export function ForecastRmList() {
                                 showPagination={!listState}
                                 alternateBody={listState ?? (responsive && narrow ? <RmRecommendationCards rows={forecasts ?? []} failures={bulkApprove.failures} selection={reportSelection}
                                     compact={compact} onDetail={setDetailId} onWorkOrder={setWorkOrderRow}/> : undefined)}
-                                centerPins={responsive ? RM_PINS : undefined}
+                                centerPins={responsive ? RM_FIXED_PINS : undefined}
+                                defaultPinning={responsive ? RM_DEFAULT_PINNING : undefined}
                                 renderToolbar={responsive ? toolbar : undefined}
                                 defaultDisplayOrder={responsive ? RM_DISPLAY_ORDER : undefined}
                                 columns={columns}

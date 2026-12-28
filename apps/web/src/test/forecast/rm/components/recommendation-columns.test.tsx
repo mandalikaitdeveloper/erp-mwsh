@@ -255,7 +255,7 @@ describe("Kertas Tester tab columns (BR12, AC14, AC16)", () => {
         periods: [{ month: 1, year: 2026 }], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(),
         onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(),
     };
-    test("responsive grids keep chronological series as single leaves between fixed columns", () => {
+    test("responsive grids keep monthly series intact and allow releasing only the two WO controls among the default pins", () => {
         const columns = getRmRecommendationColumns({ ...options, responsive:true, group:"FFO" })
             .sort((a,b) => RM_DISPLAY_ORDER.indexOf(a.id!) - RM_DISPLAY_ORDER.indexOf(b.id!));
         const ids = columns.map(column => column.id);
@@ -265,7 +265,8 @@ describe("Kertas Tester tab columns (BR12, AC14, AC16)", () => {
             expect(ids.filter(value => value === id)).toHaveLength(1);
         }
         for (const column of [...columns.slice(0,2),...columns.slice(-3)]) {
-            expect(column.enablePinning).toBe(false);
+            const releasable = column.id === "workorder" || column.id === "work_order_priority";
+            expect(column.enablePinning !== false).toBe(releasable);
             expect(column.enableHiding).toBe(false);
         }
     });

@@ -368,6 +368,49 @@ describe("ForecastRmList", () => {
         expect(screen.getByText("4 Priority")).toBeTruthy();
         expect(screen.getByText("4 Non-Priority")).toBeTruthy();
     });
+    test.each(["Qty WO", "Priority"])("releases %s independently and resets the saved layout from Pengaturan", async first => {
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        const other = first === "Qty WO" ? "Priority" : "Qty WO";
+        const key = "rm-recommendation-table-v1";
+        localStorage.setItem(key + "-visibility", JSON.stringify({ moq: false }));
+        localStorage.setItem(key + "-order", JSON.stringify(["total_need", "net_stock"]));
+        const header = (name: string) => screen.getByRole("columnheader", { name });
+        const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+        const pin = (name: string, action: string) => {
+            click("Atur pin " + name);
+            click(action + " " + name);
+        };
+        const initial = renderList();
+        await screen.findByText("RM-001");
+        expect(header(first).dataset.pinSide).toBe("right");
+        pin(first, "Lepas pin");
+        expect(header(first).dataset.pinSide).toBeUndefined();
+        expect(header(other).dataset.pinSide).toBe("right");
+        pin(other, "Lepas pin");
+        initial.unmount();
+        renderList();
+        await screen.findByText("RM-001");
+        for (const name of [first, other]) expect(header(name).dataset.pinSide).toBeUndefined();
+        expect(header("Detail").dataset.pinSide).toBe("right");
+        expect(screen.queryByRole("button", { name: "Atur pin Detail" })).toBeNull();
+        pin(first, "Pin kanan");
+        expect(header(first).dataset.pinSide).toBe("right");
+        expect(screen.queryByRole("columnheader", { name: "MOQ" })).toBeNull();
+        click("Pengaturan");
+        click("Reset tampilan tabel");
+        await waitFor(() => expect(header(other).dataset.pinSide).toBe("right"));
+        for (const name of ["Qty WO", "Priority", "Detail"]) expect(header(name).dataset.pinSide).toBe("right");
+        for (const name of ["SKU", "Nama"]) expect(header(name).dataset.pinSide).toBe("left");
+        expect(header("MOQ")).toBeTruthy();
+        const restored = screen.getAllByRole("columnheader").map(column => column.dataset.columnId);
+        expect(restored.slice(0,6)).toEqual(["select","sku","name","net_stock","forecast-values","total_need"]);
+        expect(restored.slice(-3)).toEqual(["workorder","work_order_priority","actions"]);
+        expect(planningMocks.navigate).not.toHaveBeenCalled();
+        expect(localStorage.getItem(key + "-order")).toBe("[]");
+        expect(JSON.parse(localStorage.getItem(key + "-pinning")!)).toEqual({ left: [], right: ["workorder", "work_order_priority"] });
+    });
+
     test("opens Kolom by focus and pointer inside Pengaturan, hides MOQ and resets", async () => {
         planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
         renderList();
