@@ -45,3 +45,6 @@ Module: [Forecast RM](../modules/forecast/recommendation-responsive/ui.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | codex:gpt-6 | ecb50df4c4 → 921d6c6455 | Focused Vitest UI suites | 0 | Seven red cases first. 247 panel and sign-off tests plus 83 RM index tests passed. TypeScript reported no errors in all seven changed source and test files. |
+| browser | T2 | codex:gpt-6 | 921d6c6455 | Local Chrome, synthetic unit responses, seeded API, no business writes | 0 | Verified all four groups. Tested widths from 320 to 1536 px, long labels, draft and submitted states. Checked each disclosure. Desktop gap changed from −4 to 12 px. Card overflow fell from 16 to 0 px. |
+| self-review FE | T3 | codex:gpt-6 | 921d6c6455 | [Security evidence](../reviews/2026-12-28-rm-unit-card-fe-security.md), DS-L07 and L677 | 0 | Both flows retain server messages and their own actions. Scoped verification only. Stop before push. |
