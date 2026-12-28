@@ -191,7 +191,7 @@ export function SupplierChangeFormBody({ po, initialLines }: SupplierChangeFormB
                                 <div className="flex flex-col gap-3">
                                     <h2 className="text-sm font-semibold">Ringkasan</h2>
                                     <DraftActionPreviewRegion isLoading={preview.isLoading} label="Ringkasan">
-                                        {previewData && <SupplierChangeSummarySection drafts={previewData.drafts} />}
+                                        {previewData && <SupplierChangeSummarySection drafts={previewData.drafts} originSlug={po.slug} originCurrency={po.currency} />}
                                     </DraftActionPreviewRegion>
                                 </div>
                             </>

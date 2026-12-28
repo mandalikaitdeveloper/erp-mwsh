@@ -148,6 +148,21 @@ describe("Ganti Supplier page: whole draft", () => {
         expect(store.get(notificationAtom).message).toBe("Supplier diganti");
     });
 
+    test("a whole IDR draft moving to a USD supplier shows the before total in IDR and the change of category and currency (fe-supplier CODE r1, FD08)", async () => {
+        optionsMock.mockResolvedValue(options([OCEAN], 3));
+        previewMock.mockResolvedValue(preview({
+            drafts: [{ slug: "po-a", label: "DPO-001", version: 3, total_before: 35000000, total_after: 2500, category_before: "LOCAL", category_after: "IMPORT", currency_after: "USD" }],
+        }));
+        view();
+        await pickSupplier("OCEAN");
+        const summary = (await screen.findByText("DPO-001")).closest("li") as HTMLElement;
+        const row = (label: string) => (within(summary).getByText(label).nextElementSibling as HTMLElement).textContent;
+        expect(row("Total sebelum")).toBe("Rp35.000.000");
+        expect(row("Total sesudah")).toBe("$2.500,00");
+        expect(row("Kategori")).toBe("LOCAL → IMPORT");
+        expect(row("Currency")).toBe("IDR → USD");
+    });
+
     test("an option shows the name, category, currency, the support count, and the preferred RM (BR3)", async () => {
         view();
         await pickSupplierOpenOnly();
