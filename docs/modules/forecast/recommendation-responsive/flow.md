@@ -16,7 +16,8 @@ flowchart TD
   normal -->|Unduh| all["Snapshot filtered result"]
   selected -->|Clear or new dataset| normal
   write -->|Failure| reason
-  write -->|Priority success| normal
+  write -->|Bulk Priority success on same selection| normal
+  write -->|Single-item success| selected
 ```
 
 - Keep one `ForecastRmList` owner for the active query, selection, overlay, edit draft and in-flight commands.
@@ -27,9 +28,14 @@ flowchart TD
 - Resolve the current list again before dispatch. Require reconfirmation if eligibility or counts changed while the menu was open.
 - Example: IDs span two pages. Three local rows include two versioned WOs. Warn about one missing WO and two remote selections.
 - Show two WO targets, three local material targets when eligible, and five report IDs. Never silently batch over the contract limit.
-- On Priority success, clear all selections per `rm/components/index.tsx:290`. Preserve other commands' existing completion rules.
-- On conflict, show the existing error. Refresh affected data before another attempt. Never replay signed actions automatically.
+- Only bulk Priority success clears the submitted selection. Use `clearSelectionIfCurrent` to protect newer choices.
+  A direct row, detail or card edit preserves all selections. Preserve other commands' existing completion rules.
+- On stale WO conflict, block retry in the RM host. Show the existing error and refetch the current list and unit.
+  Require fresh versions before retry. Keep retry blocked on failed refresh. Never replay signed actions automatically.
 - Keep unit identity separate. Reading, printing or signing a unit never uses a partial list as the unit total.
+
+Keep one RM Priority mutation and one monthly sheet mounted above breakpoints. Move triggers only.
+Keep note edit and history dialogs at the same stable owner. Key them by material and period, never viewport.
 
 ## Table and layout
 
@@ -47,7 +53,7 @@ Never mount a hidden second table to supply report columns. Preserve focus, scro
 
 | Decision | Source and check |
 |---|---|
-| Use the V2 layout with one list toolbar. Aksi opens a menu. The eligible unit action remains the finishing action. | DS-B01, DS-G04–05. Treat Aksi as a contextual menu trigger. Review any visual conflict before implementation. |
+| Use the V2 layout with one list toolbar. Aksi opens a menu. The eligible unit action remains the finishing action. | DS-B01, DS-G04–05. Treat Aksi as a contextual menu trigger. Resolve DS-B01 in the start bundle before T7. Choose outlined Aksi or explicitly authorize both filled controls in selection mode. |
 | Group CSV and Print PDF under Unduh before settings at every width. Preserve output and guards. | User exception only for the four views. `docs/DESIGN.md:652–668`, `docs/design.rules.json:455–461`, DS-B02, review enforcement. |
 | Keep live search and staged filters. Never save shared horizons from the filter draft. | DS-G01, FD04. Apply one URL transition. Preserve explicit group-setting writes. |
 | Use real button names, tooltips, focus return and a non-drag equivalent. | DS-B05, FU05, WCAG 2.5.7. Test with keyboard and touch. |
