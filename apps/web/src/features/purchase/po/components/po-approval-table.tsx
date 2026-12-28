@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
 import { formatCurrencyAmount, formatIdr } from "@/lib/utils";
@@ -41,13 +42,17 @@ export function PurchaseOrderApprovalTable({
             id: "po_number",
             header: "Nomor / Draf",
             cell: ({ row }) => (
-                has(poPermission(row.original.category, "read")) ? <Link
-                    to="/purchase/po/$slug"
-                    params={{ slug: row.original.slug }}
-                    className="font-mono text-sm font-bold text-info hover:underline"
-                >
-                    {formatPoNumberLabel(row.original)}
-                </Link> : <span className="font-mono text-sm font-bold">{formatPoNumberLabel(row.original)}</span>
+                <div className="flex flex-col items-start gap-1">
+                    {has(poPermission(row.original.category, "read")) ? <Link
+                        to="/purchase/po/$slug"
+                        params={{ slug: row.original.slug }}
+                        className="font-mono text-sm font-bold text-info hover:underline"
+                    >
+                        {formatPoNumberLabel(row.original)}
+                    </Link> : <span className="font-mono text-sm font-bold">{formatPoNumberLabel(row.original)}</span>}
+                    {/* BR21: the approver sees at once that the supplier changed; the detail shows the change (AC31). */}
+                    {row.original.supplier_changed === true && <Badge variant="outline" className="border-warning/25 bg-warning/10 text-warning">Supplier diubah</Badge>}
+                </div>
             ),
         },
         {
