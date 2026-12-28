@@ -36,6 +36,23 @@ describe("supplier change service transport (api.md → Endpoints)", () => {
         expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/supplier-change/preview", { method: "POST", json: PREVIEW }]]);
     });
 
+    it("FS: the slug is one encoded path segment in all three calls", async () => {
+        apiFetchMock
+            .mockResolvedValueOnce({ line_count: 2, suppliers: [] })
+            .mockResolvedValueOnce({ drafts: [], lines: [], targets: [], blockers: [], warnings: [] })
+            .mockResolvedValueOnce(WRITE_RESPONSE);
+
+        await supplierChangeService.supplierOptions("a/../b?c");
+        await supplierChangeService.previewSupplierChange("a/../b?c", PREVIEW);
+        await supplierChangeService.changeSupplier("a/../b?c", WRITE);
+
+        expect(apiFetchMock.mock.calls.map((call) => call[0])).toEqual([
+            "/purchase/po/a%2F..%2Fb%3Fc/supplier-options",
+            "/purchase/po/a%2F..%2Fb%3Fc/supplier-change/preview",
+            "/purchase/po/a%2F..%2Fb%3Fc/supplier-change",
+        ]);
+    });
+
     it("BR18: the write is a POST with the key, the identity guard, and the lost-answer error (FS12)", async () => {
         apiFetchMock.mockResolvedValueOnce(WRITE_RESPONSE);
         const isCurrent = vi.fn(() => true);

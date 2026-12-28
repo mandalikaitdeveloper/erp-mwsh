@@ -12,9 +12,9 @@ const BASE = "/purchase/po";
 
 /** Read-only plan of a split. A POST because the body holds up to 10 parts; it writes nothing. */
 export const previewSplit = (slug: string, body: RequestSplitPreviewDTO): Promise<ResponseSplitPreviewDTO> =>
-    apiFetch<ResponseSplitPreviewDTO>(`${BASE}/${slug}/split/preview`, { method: "POST", json: body });
+    apiFetch<ResponseSplitPreviewDTO>(`${BASE}/${encodeURIComponent(slug)}/split/preview`, { method: "POST", json: body });
 
 // A signed action (S11): the identity guard and the lost-answer error (FS12); an unreadable answer stays uncertain.
 export const splitDraft = (slug: string, body: RequestSplitDTO, isCurrent?: () => boolean): Promise<ResponseSplitDTO> =>
-    apiFetch<unknown>(`${BASE}/${slug}/split`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
+    apiFetch<unknown>(`${BASE}/${encodeURIComponent(slug)}/split`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
         .then((response) => ResponseSplitSchema.parse(response));

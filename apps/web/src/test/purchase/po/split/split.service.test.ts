@@ -29,6 +29,15 @@ describe("split service transport (api.md → Endpoints)", () => {
         expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/split/preview", { method: "POST", json: PREVIEW }]]);
     });
 
+    it("FS: the slug is one encoded path segment in both calls", async () => {
+        apiFetchMock.mockResolvedValueOnce({ drafts: [], blockers: [] }).mockResolvedValueOnce(WRITE_RESPONSE);
+
+        await splitService.previewSplit("a/../b?c", PREVIEW);
+        await splitService.splitDraft("a/../b?c", WRITE);
+
+        expect(apiFetchMock.mock.calls.map((call) => call[0])).toEqual(["/purchase/po/a%2F..%2Fb%3Fc/split/preview", "/purchase/po/a%2F..%2Fb%3Fc/split"]);
+    });
+
     it("BR18: the write is a POST with the key, the identity guard, and the lost-answer error (FS12)", async () => {
         apiFetchMock.mockResolvedValueOnce(WRITE_RESPONSE);
         const isCurrent = vi.fn(() => true);
