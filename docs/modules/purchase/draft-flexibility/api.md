@@ -154,7 +154,7 @@ falls back to the base text when a key is missing. A cause that is not listed ha
 | `SAME_ITEM_OTHER_WO` | item | `item_name` (string), `work_order_ids` (array of numbers, ascending) |
 | `UNALLOCATED_QUANTITY` | item | `item_name` (string), `quantity` (number, the rest), `unit` (string) |
 | `QUANTITY_MISMATCH` | item | `item_name` (string), `quantity` (number), `original_quantity` (number), `unit` (string) |
-| `ONE_ACTIVE_PO_PER_MONTH` | item | `item_name` (string), `message` (string, the S4-1 BR11 text) |
+| `ONE_ACTIVE_PO_PER_MONTH` | – (one row) | `message` (string, the S4-1 BR11 text, which names the item and the PO); no `item_name`, because the S4-1 helper reports the first conflict only |
 
 ### Merge `differences[].field` keys
 
