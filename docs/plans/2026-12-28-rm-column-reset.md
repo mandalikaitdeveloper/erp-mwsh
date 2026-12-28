@@ -48,6 +48,7 @@ Modules: [Forecast RM](../modules/forecast/recommendation-responsive/README.md)
 | self-review FE | T1 | codex:gpt-6 | fdcbcdb586 | Inspect the grid, toolbar, saved layouts and reports. Run Chrome on the local seed. | PASS, 0 high or medium | The seven-month series fits after both releases. Keyboard reset restores the grid. |
 | security | T2 | codex:gpt-6 | fdcbcdb586 | frontend-security-review | PASS, 0 high or medium | [Review and coverage](../reviews/2026-12-28-rm-column-reset-fe-security.md) |
 | task | T2 | codex:gpt-6 | fdcbcdb586 → c88037a0a6 | `bun run check:security` from the staging merge base | 0 | 49 changed files, one security scope. No open findings. |
+| verify | T2 | codex:gpt-6 | fdcbcdb586 → 9d84d9b6c6 | `bun run --cwd apps/web gate` and `bun run --cwd apps/web test:ui --maxWorkers=2` | 0 | 13 architecture, 8,031 logic and 7,694 UI tests passed. Later commits contain evidence only. |
 
 ## Record
 
@@ -60,5 +61,13 @@ The page stayed within the viewport at 320, 390, 767, 768, 1023, 1024 and 1536 p
 Selection survived moving Qty WO and switching to cards. The selection toolbar replaces Settings until the planner clears the selection.
 After deselection, reset preserved compact mode and the URL. The restored right pins survived a reload.
 Local screenshots are in `.design-board/qa/rm-column-reset/`. No screenshot or seed credential enters Git.
+
+The frontend gate passed with the 8192 MB heap limit. The seven F003 warnings match the baseline. TypeScript passed.
+The UI suite passed in 849.42 seconds across 523 files. The starting one-minute host load was 13.54.
+The canonical greps included shared UI and found no hits. The tracked route tree stayed clean.
+Bun 1.4.5, strict parity, branch protection, position checks and the security scan passed.
+The position check used Apple Git 2.50.1 because Git 2.34.1 lacks the required merge-tree options.
+No route, configuration, dependency or API contract changed. The build and dependency audit did not apply.
+The local FE hand-off stops before push. No GitHub issue was created.
 
 QA report: n/a — Fast frontend change.
