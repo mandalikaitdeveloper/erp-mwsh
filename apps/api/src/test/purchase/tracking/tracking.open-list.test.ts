@@ -6,6 +6,8 @@ import {
 } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import * as trackingService from "../../../modules/application/purchase/tracking/tracking.service.js";
 import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
+import { decideRejectFollowup } from "../../../modules/application/purchase/po/reject-followup/reject-followup.service.js";
+import { BUYER_A, followupBody } from "../po/reject-followup.fixture.js";
 import { cleanupCoverage, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { arrivalFiles, saveShipmentDocuments } from "../../qc/incoming/incoming.fixture.js";
 import { seedItemCountCorrection, seedItemReceipt, ITEM_QC_ACTOR, type ItemQcPo, type ItemReceipt } from "../po/po-item-qc.fixture.js";
@@ -161,6 +163,21 @@ describe("AC3, AC4, AC5, AC6: QC state and the status of a received PO", () => {
         expect(found).toMatchObject({ tracking_status: "FULLY_RECEIVED", next_action: "DECIDE_REJECT_FOLLOWUP" });
         expect(found?.indicators).toContain("DELIVERY_ISSUE");
         expect((await listOf({ tab: "history" })).items).toEqual([]);
+    });
+
+    test("AC6: after the REPLACE decision (minta pengganti) of the PENDING follow-up, the PO is Diterima Sebagian with outstanding 500", async () => {
+        const { po, receipt, lot } = await seedReceivedPo({ qty: 500, reject: 500, status: "REJECT" });
+        const followup = await seedFollowup(po, receipt, lot, 500);
+        const { version } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
+
+        await decideRejectFollowup(po.po_slug, followup.slug, followupBody(version), BUYER_A);
+
+        const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { status: true } });
+        const found = await rowOf(po);
+        expect(stored.status).toBe("PARTIALLY_RECEIVED");
+        expect(found).toMatchObject({ status: "PARTIALLY_RECEIVED", tracking_status: "PARTIALLY_RECEIVED" });
+        expect(found?.totals[0]).toMatchObject({ supplier_open_qty: 500, received_qty: 9_500 });
+        expect(await prisma.purchaseReceiptQuantityCorrection.count({ where: { po_id: po.po_id, source_kind: "REJECT_REPLACE" } })).toBe(1);
     });
 
     test("AC6: after the replacement reopens 500, the PO is Diterima Sebagian with outstanding 500", async () => {
