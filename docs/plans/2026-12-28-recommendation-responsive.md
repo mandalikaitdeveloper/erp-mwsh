@@ -196,3 +196,5 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | FE | T13 | codex:gpt-6 | 5181bf4f6 → 064ca4083 | Web | PASS | RED ordering. GREEN 1113 logic, 1385 UI with Grid and Reports, typecheck. Inspected 1024 px. No lesson. |
 | FE | T14 | codex:gpt-6 | 064ca4083 → 09fbe35d2 | Web | PASS | RED card boundary. GREEN 1078 logic, 1308 UI, typecheck. Reused list fixtures for note integration. Old unit tabs overflow at 320 px, T15. No lesson. |
 | FE | T15 | codex:gpt-6 | 09fbe35d2 → 2db31d241 | Web | PASS | RED eager allocation. GREEN 1078 logic, 1465 UI including Prodev, typecheck. Verified 320 and 390 px without document overflow. No lesson. |
+| FE | T16 | codex:gpt-6 | 2db31d241 → 03d516a77 | Web | PASS | RED filter miss. GREEN 1113 logic, 1546 UI with Grid, Reports and Hosts, typecheck. Existing list harness covers resize and cold mobile. Fixed 320 px wrap and detail edit access. No lesson. |
+| self-review FE | T17 | codex:gpt-6 | 03d516a77 | frontend-security-review | PASS | FS01, FS03, FS09–12, behavior tests and responsive fixture checks. No open security findings. |
