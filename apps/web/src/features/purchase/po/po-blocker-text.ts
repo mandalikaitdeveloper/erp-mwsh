@@ -18,6 +18,28 @@ export const PO_BLOCKER_CAUSE_TEXT: Record<PurchaseOrderBlockerCauseDTO, string>
     IN_APPROVAL: "PO sedang dalam proses Approval",
 };
 
+const HEADER_KEY_CAUSE: Readonly<Record<string, PurchaseOrderBlockerCauseDTO>> = {
+    supplier: "SUPPLIER_INACTIVE",
+    items: "LINES_INCOMPLETE",
+    exchange_rate: "EXCHANGE_RATE_INVALID",
+    expected_delivery_date: "ETA_MISSING",
+    payment_terms: "PAYMENT_TERMS_INVALID",
+};
+const ITEM_KEY_CAUSE: Readonly<Record<string, PurchaseOrderBlockerCauseDTO>> = {
+    item: "ITEM_INACTIVE",
+    manual_reason: "WO_QTY_NOTE_MISSING",
+};
+const ITEM_KEY = /^items\[[^\]]+\]\.(\w+)$/;
+
+/**
+ * The blocker cause of a submit gate key (api.md → Blockers, column "Missing key of the gate").
+ * Optional keys (`charges`, `vat`, `override_reason`) and unknown keys are never a cause: null.
+ */
+export function blockerCauseOfMissingKey(key: string): PurchaseOrderBlockerCauseDTO | null {
+    const field = ITEM_KEY.exec(key)?.[1];
+    return (field === undefined ? HEADER_KEY_CAUSE[key] : ITEM_KEY_CAUSE[field]) ?? null;
+}
+
 /** "Approver PO" means a holder of the approve key of the category (receipt-flow BR11). */
 export const PO_BLOCKER_OWNER_LABELS: Record<PurchaseOrderBlockerOwnerDTO, string> = {
     PURCHASE_STAFF: "Staff Purchase",
