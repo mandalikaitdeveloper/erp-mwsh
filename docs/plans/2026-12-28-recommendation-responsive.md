@@ -191,3 +191,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | approval | T7 | codex:gpt-6 | 85a83e68b → approval | User approved V2, full execution | PASS | Inline FE, stop before push. Apply F11–13 from round 2. No contract changes. |
 | FE | T9 | codex:gpt-6 | 2a6039151 → aaf3cf93a | Web | PASS | RED missing helpers, then 1078 logic and 1300 UI tests, typecheck passed after separating the filter hook. No lesson. |
 | FE | T10 | codex:gpt-6 | aaf3cf93a → 7135d2bc0 | Web | PASS | RED host Priority. GREEN 1078 logic, 1461 UI with Prodev, typecheck. No lesson. |
+| FE | T11 | codex:gpt-6 | 7135d2bc0 → e2ba08450 | Web | PASS | RED width projection. GREEN 1113 logic, 1374 UI with Grid, typecheck. No lesson. |

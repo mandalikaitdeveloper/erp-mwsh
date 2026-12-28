@@ -165,6 +165,7 @@ describe("ForecastRmList", () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList(); await screen.findByText("RM-001");
         expect(screen.queryByText(/Daftar bahan baku/)).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
         const filters = screen.getByRole("group", { name: "Filter Forecast RM" });
         expect(within(filters).getByRole("button", { name: "Bulk horizon" })).toBeTruthy();
         expect(within(filters).getByRole("group", { name: "Aksi bulk RM" })).toBeTruthy();
@@ -178,15 +179,31 @@ describe("ForecastRmList", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut" }));
         expect(planningMocks.visibility).toHaveBeenCalledWith({ item_ids: [KAIN_ID], month: 1, year: 2026, hidden: true });
     });
+    test("switches display, then removes a selected material without changing the report scope", async () => {
+        planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
+        renderList();
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button",{name:"Pengaturan"}));
+        fireEvent.click(screen.getByRole("button",{name:"Ringkas"}));
+        expect(document.querySelector("[data-rm-group]")?.getAttribute("data-compact")).toBe("true");
+        fireEvent.click(screen.getByRole("checkbox",{name:"Select row"}));
+        expect(screen.getByText("1 di sini · 0 di hlm. lain")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button",{name:/1 dipilih/}));
+        fireEvent.click(screen.getByRole("button",{name:"Hapus RM-001 dari pilihan"}));
+        expect(screen.queryByText("1 dipilih")).toBeNull();
+    });
     test("retains selected Hide RM action alongside bulk picker", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList(); await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
-        const selectedTools = screen.getByLabelText("Aksi RM terpilih");
+        fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
+        const selectedTools = screen.getByRole("dialog",{name:"Unduh"});
         expect(within(selectedTools).getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
         expect(within(selectedTools).getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
         expect(screen.getAllByRole("button", { name: "Batal pilih" })).toHaveLength(1);
-        fireEvent.click(screen.getByRole("button", { name: "Hide RM (1)" }));
+        fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
+        fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
+        fireEvent.click(screen.getByRole("button", { name: "Sembunyikan RM (1)" }));
         expect(planningMocks.visibility.mock.calls[0]?.[0]).toEqual({ item_ids: [KAIN_ID], month: 1, year: 2026, hidden: true });
     });
     // wo-single-approval AC24, AC25 (2026-11-13): bulk approval returns to the toolbar; row review stays.
@@ -201,9 +218,13 @@ describe("ForecastRmList", () => {
         expect(within(table).getAllByRole("checkbox")).toHaveLength(2);
         expect(within(table).getByRole("columnheader", { name: "MOQ" }).nextElementSibling?.getAttribute("data-column-id")).toBe("recipe_safety_stock_avg");
         fireEvent.click(within(table).getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
+        expect(screen.getByRole("button",{name:"CSV Terpilih"})).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
+        fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         const toolbar = within(screen.getByLabelText("Aksi RM terpilih"));
-        expect(toolbar.getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
         expect(toolbar.getByRole("button", { name: "Setujui 1 WO" })).toBeTruthy();
+        fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         expect(within(table).getByRole("checkbox", { name: "Select row" }).getAttribute("aria-checked")).toBe("true");
         fireEvent.click(within(table).getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
         const dialog = screen.getByRole("dialog", { name: "Tinjau Work Order Kain Katun" });
@@ -222,6 +243,7 @@ describe("ForecastRmList", () => {
         const table = screen.getByRole("table");
         expect(within(table).queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
         fireEvent.click(within(table).getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         expect(within(screen.getByLabelText("Aksi RM terpilih")).queryByRole("button", { name: /^Setujui \d+ WO$/ })).toBeNull();
         expect(screen.queryByRole("dialog", { name: /Tinjau Work Order/ })).toBeNull();
     });
@@ -229,6 +251,8 @@ describe("ForecastRmList", () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList(); await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
+        fireEvent.click(screen.getByText("Pilih RM lain secara terpisah"));
         fireEvent.click(screen.getByRole("button", { name: "Bulk horizon" }));
         await within(screen.getByRole("dialog")).findByRole("button", { name: "Pilih semua" });
         await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(false));
@@ -248,6 +272,7 @@ describe("ForecastRmList", () => {
         vi.mocked(planningService.report).mockResolvedValue([row, { ...row, item_id: OTHER_ID, name: "Other Page", sku: "RM-002" }]);
         renderList(); await screen.findByText("RM-001");
         expect(screen.queryByText("RM-002")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
         fireEvent.click(screen.getByRole("button", { name: "Bulk horizon" }));
         const picker = screen.getByRole("dialog");
         await within(picker).findByText("RM-002");
@@ -334,6 +359,7 @@ describe("ForecastRmList", () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList();
         await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
         const csv = screen.getByRole("button", { name: "CSV" });
         await waitFor(() => expect(csv.hasAttribute("disabled")).toBe(false));
         fireEvent.click(csv);
@@ -353,6 +379,7 @@ describe("ForecastRmList", () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList();
         await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
         const print = screen.getByRole("button", { name: "Print PDF" });
         await waitFor(() => expect(print.hasAttribute("disabled")).toBe(false));
         fireEvent.click(print);
@@ -373,7 +400,8 @@ describe("ForecastRmList", () => {
         try {
             renderList();
             await screen.findByRole("region", { name: "Rekomendasi unit" });
-            const print = screen.getByRole("button", { name: "Print PDF" });
+            fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
+        const print = screen.getByRole("button", { name: "Print PDF" });
             await waitFor(() => expect(print.hasAttribute("disabled")).toBe(false));
             expect(screen.getByRole("button", { name: "CSV" }).hasAttribute("disabled")).toBe(true);
             fireEvent.click(print);
@@ -422,7 +450,8 @@ describe("ForecastRmList", () => {
         vi.mocked(rmService.list).mockResolvedValue({ ...page, items: [], total: 0 });
         try {
             renderList();
-            await waitFor(() => expect(screen.getByRole("button", { name: "Print PDF" })).toBeTruthy());
+            fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
+        await waitFor(() => expect(screen.getByRole("button", { name: "Print PDF" })).toBeTruthy());
             await waitFor(() => expect(rmService.list).toHaveBeenCalled());
             expect(screen.getByRole("button", { name: "Print PDF" }).hasAttribute("disabled")).toBe(true);
         } finally {
@@ -452,6 +481,7 @@ describe("ForecastRmList", () => {
         const view = render(<QueryClientProvider client={qc}><ForecastRmList /></QueryClientProvider>);
         await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         fireEvent.click(screen.getByRole("button", { name: "Atur horizon" }));
         expect(screen.getByRole("dialog")).toBeTruthy();
         planningMocks.search = { start_month: 2, start_year: 2026 };
@@ -466,8 +496,11 @@ describe("ForecastRmList", () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList();
         await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button", { name: "Filter" }));
         fireEvent.click(screen.getByRole("combobox", { name: "Filter Status WO" }));
         fireEvent.click(await screen.findByRole("option", { name: "Koreksi" }));
+        expect(planningMocks.navigate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
         expect(planningMocks.navigate).toHaveBeenCalledWith(expect.objectContaining({ search: expect.any(Function) }));
         const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
         expect(update({ group: "FFO", page: 3 })).toMatchObject({ work_order_review: "CORRECTION", page: 1 });
@@ -549,11 +582,13 @@ describe("ForecastRmList", () => {
         vi.mocked(getGlobalSettings).mockResolvedValue({ ...settings, fg_forecast_active: false });
         try {
             renderList(); await screen.findByText("RM-001");
-            const header = screen.getByRole("button", { name: "Bulk Reset" });
+            fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
+        const header = screen.getByRole("button", { name: "Bulk Reset" });
             expect((header as HTMLButtonElement).disabled).toBe(true);
             expect(screen.getByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeTruthy();
             fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
-            const toolbarReset = within(screen.getByLabelText("Aksi RM terpilih")).getByRole("button", { name: "Bulk Reset" });
+            fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
+        const toolbarReset = within(screen.getByLabelText("Aksi RM terpilih")).getByRole("button", { name: "Bulk Reset" });
             expect((toolbarReset as HTMLButtonElement).disabled).toBe(true);
         } finally {
             planningMocks.stage = undefined;
@@ -568,10 +603,12 @@ describe("ForecastRmList", () => {
         vi.mocked(getGlobalSettings).mockResolvedValue({ ...settings, fg_forecast_active: false });
         try {
             renderList(); await screen.findByText("RM-001");
-            expect((screen.getByRole("button", { name: "Bulk Reset" }) as HTMLButtonElement).disabled).toBe(false);
+            fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
+        expect((screen.getByRole("button", { name: "Bulk Reset" }) as HTMLButtonElement).disabled).toBe(false);
             expect(screen.queryByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeNull();
             fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
-            const toolbarReset = within(screen.getByLabelText("Aksi RM terpilih")).getByRole("button", { name: "Bulk Reset" });
+            fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
+        const toolbarReset = within(screen.getByLabelText("Aksi RM terpilih")).getByRole("button", { name: "Bulk Reset" });
             expect((toolbarReset as HTMLButtonElement).disabled).toBe(false);
         } finally {
             planningMocks.stage = undefined;
@@ -653,42 +690,47 @@ describe("ForecastRmList", () => {
     test("renders the Open PO horizon control", async () => {
         planningMocks.search = { group: "FFO" };
         renderList();
+        fireEvent.click(screen.getByRole("button",{name:"Pengaturan"}));
         expect(await screen.findByLabelText("Horizon Open PO")).toBeTruthy();
     });
 });
 
 // rm-category-filter AC4, BR5: the filter row writes the URL; the list reads the filter from it.
 describe("Forecast RM category filter", () => {
+    beforeEach(() => { planningMocks.navigate.mockClear(); });
     test("choosing a category writes category_slugs and page 1 to the URL", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026, page: 3 };
         // The command list measures itself; jsdom has no ResizeObserver or scrollIntoView.
         vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
         Element.prototype.scrollIntoView = vi.fn();
         renderList();
+        fireEvent.click(screen.getByRole("button",{name:"Filter"}));
         const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
         await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
         fireEvent.click(trigger);
         fireEvent.click(await screen.findByRole("option", { name: "Botol" }));
+        fireEvent.click(screen.getByRole("button",{name:"Terapkan"}));
         const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
         expect(update(planningMocks.search)).toMatchObject({ category_slugs: "botol", page: 1, group: "FFO" });
     });
 
     // UIT C-01 (2026-11-14): a second tick before the first navigation commits kept only the second category.
-    test("a second tick while the first navigation is pending keeps both categories", async () => {
+    test("two category ticks send both categories in a single navigation", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
         Element.prototype.scrollIntoView = vi.fn();
         renderList();
+        fireEvent.click(screen.getByRole("button",{name:"Filter"}));
         const trigger = await screen.findByRole("combobox", { name: "Filter kategori RM" });
         await waitFor(() => expect(trigger.hasAttribute("disabled")).toBe(false));
         fireEvent.click(trigger);
         // The URL mock does not change between the clicks, as during a pending navigation.
         fireEvent.click(await screen.findByRole("option", { name: "Botol" }));
         fireEvent.click(await screen.findByRole("option", { name: "Kemasan" }));
-        const updates = planningMocks.navigate.mock.calls.slice(-2).map((call) => call[0].search as (prev: Record<string, unknown>) => Record<string, unknown>);
-        // The router passes the pending location to the next updater.
-        const pending = updates[0]!(planningMocks.search);
-        expect(updates[1]!(pending)).toMatchObject({ category_slugs: "botol,kemasan", page: 1, group: "FFO" });
+        expect(planningMocks.navigate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button",{name:"Terapkan"}));
+        expect(planningMocks.navigate).toHaveBeenCalledTimes(1);
+        expect(planningMocks.navigate.mock.calls[0]?.[0].search(planningMocks.search)).toMatchObject({ category_slugs: "botol,kemasan", page: 1, group: "FFO" });
     });
 
     test("the list request and the Reset action follow the URL filter", async () => {
