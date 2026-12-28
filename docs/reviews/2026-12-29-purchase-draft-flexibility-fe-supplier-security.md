@@ -31,6 +31,6 @@ Coverage:
 - Stale data: `expected_version` of the loaded PO in every write and preview; a stale answer shows "Muat Ulang".
 - Injection and output: React text only.
 
-Re-review: after the fix, `bun run --cwd apps/web test:ui src/test/purchase/po` passed (105 files, 1366 tests). `bun run --cwd apps/web test:logic src/test/purchase/po` passed (106 files, 1315 tests). `bun run --cwd apps/web typecheck:heap` passed. `bun run --cwd apps/web check:conventions` passed (0 error, 7 warn, none in this track). The scan output is added in the second docs commit.
+Re-review: after the fix, `bun run --cwd apps/web test:ui src/test/purchase/po` passed (105 files, 1366 tests). `bun run --cwd apps/web test:logic src/test/purchase/po` passed (106 files, 1315 tests). `bun run --cwd apps/web typecheck:heap` passed. `bun run --cwd apps/web check:conventions` passed (0 error, 7 warn, none in this track). Scan with base a26f39deb5 (merge base of origin/staging, after `git fetch origin main staging`): `security-quality: PASS (126 changed files, 2 security scope(s))`.
 
 Status: PASS
