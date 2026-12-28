@@ -1358,10 +1358,12 @@ describe("PurchaseOrderEditor", () => {
         });
         createDraftMock.mockResolvedValue({ slug: "po-1" });
         // The save is held while the new supplier's RM query settles; it goes through once the removed blocked line no longer holds it.
-        await waitFor(() => {
-            fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
-            expect(createDraftMock).toHaveBeenCalledTimes(1);
-        });
+        // The hold is gone once the supplier B query has settled: the item combobox is disabled while that query loads.
+        // Click once after that. A click loop is wrong here: the first accepted save turns the label "Buat Draf" into "Simpan Draf" (savedPo),
+        // so a retry that looks the button up by its old name fails before it reaches the assertion.
+        await waitFor(() => expect((screen.getByRole("combobox", { name: /^item baris 1$/i }) as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
+        await waitFor(() => expect(createDraftMock).toHaveBeenCalledTimes(1));
         expect((createDraftMock.mock.calls[0]![0] as { items: Array<{ item_id: string }> }).items).toEqual([
             expect.objectContaining({ item_id: RM_IDS["rm-a"], unit_id: UNIT_KG }),
         ]);
