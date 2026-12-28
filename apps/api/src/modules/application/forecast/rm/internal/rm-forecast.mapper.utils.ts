@@ -64,7 +64,7 @@ export function buildForecastRmResponse(
     bufferContext: RmForecastBufferContext = NO_RM_FORECAST_BUFFER,
     workOrderPoGaps: NonNullable<ResponseForecastRmDTO["work_order_po_gaps"]> = [],
     workOrderUnbought: NonNullable<ResponseForecastRmDTO["work_order_unbought"]> = [],
-):ResponseForecastRmDTO {
+): ResponseForecastRmDTO {
     const effectiveHorizon = Math.min(
         item.forecast_param?.total_need_horizon ?? monthsWindow.length,
         Math.max(monthsWindow.length, 1),
