@@ -2,8 +2,8 @@
 
 Date: 2026-12-28 · Branch: `feature/purchase-tracking-delivery` · Plan: [2026-12-28-purchase-tracking-delivery](../plans/2026-12-28-purchase-tracking-delivery.md)
 Modules: [purchase/tracking-simplify](../modules/purchase/tracking-simplify/README.md) (deltas: [purchase/tracking](../modules/purchase/tracking/README.md), [purchase/shipment-arrival](../modules/purchase/shipment-arrival/README.md))
-Head commit: `aae070a26d` (docs only after `cbf85fbf62`, the last commit that changes `apps/` or `packages/`; `git diff --stat cbf85fbf62 HEAD -- apps packages` is empty) · Base: `48672f3d06` (`git merge-base origin/staging HEAD`) · Team mode: team · QA holder: Mikael
-Result: PENDING (browser run and QA final review) · Sign-off: pending
+Head commit: `ac438cc58c` (the merge of `origin/staging` at `6624961c43`; every later commit changes only `docs/`; `git diff --stat ac438cc58c HEAD -- apps packages` is empty) · Base: `6624961c43` (`git merge-base origin/staging HEAD`) · Team mode: team · QA holder: Mikael
+Result: PASS · Sign-off: Mikael (QA), 2026-12-28
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
@@ -11,7 +11,7 @@ Result: PENDING (browser run and QA final review) · Sign-off: pending
 
 - **Method (deviation, as in `docs/qa/2026-12-24-recommendation-approval.md`).** `docs/qa/README.md` asks QA to run each case by hand. This report uses automated tests as the evidence of every BB row: API route, API service, integration (T24), migration, contract, and component tests. A live browser run of the main flow by a separate Haiku QA agent follows (plan T31). Each UI row without that run says "component evidence".
 - **Browser run (claude:haiku subagent, Orca split pane, user confirmed the pane visible).** Web :3161 and API :3160 from this worktree at `4b506c7937` code, on a local clone of the 2026-12-28 production dump of mandalika (`flamboyan_rh_mandalika_pu4`, migrated to the branch head; never production). The `dev` QA account (every key) got a clone-only password; this report holds no password. Production has no items yet (item master not released), so the 141 ORDERED, PARTIALLY_RECEIVED, and RECEIVED POs, their QC incoming rows, and their lots were mapped to QA items on the clone only, as `item:migrate` does at release. No file was uploaded (the storage is real). Steps and results: (1) `/purchase/tracking`: tabs `PO Terbuka` (first, selected), `Produksi`, `Riwayat`; seven cards in the ui.md order; the 16 headers in order; (2) category Impor, Lokal, Fragrance change the cards and rows, the URL keeps `category`; (3) card `Terlambat` sets `indicator=OVERDUE`, `aria-pressed=true`, every row shows `Terlambat N hari`, a second click clears it, `Selesai` opens `Riwayat`; (4) search by PO number filters to one row and the cards follow; (5) one `Tindakan` button per row (`Follow-up Supplier`, `Lihat`, `Buat Pengiriman` seen; the other three need data the clone does not have); (6) the detail shows the header status, `ETA`, `Riwayat ETA`, `Pengiriman dan QC`; (7) `Ubah ETA`: empty Simpan shows the field errors (Q5), a save shows toast `ETA PO diubah.`, the panel closes, the history row `Revisi 1` appears; (8) back returns to the same tab, category, card, and search; (9) `/purchase/delivery` shows `No. Referensi / BL`; the card shows `PL Belum Ada`; (10) the shipment sheet has no `Jenis` select and closes with `Batal` (texts: Q4); (11) 390 px width: no horizontal overflow. No console error; no 4xx or 5xx seen. Screenshots: `.design-board/qa/purchase-tracking-delivery/` (01–11). Not defects: the category radio order and the default category come from the shared component, unchanged by PU4; `Catatan` is required on a RECEIVED PO (BR12); received 0 on one PO before the lots were mapped was a clone artifact.
-- **No test run by this QA draft.** The host Postgres runs a full suite, so this draft ran no test, build, gate, database, or Redis command. "As expected" means: the cited assertion exists at the head commit, and the ledger run in the table below reports its file green. QA read every cited line at `aae070a26d`. See Q3.
+- **Final verify on the head commit (orchestrator run, `o7-verify.sh`, all exit 0).** `check:bun`; API gate (131 pass); shared gate (3492 pass); API suite serial (14782 pass, 0 fail, 2031 s); `test:migration` (1559 pass); `check:parity --strict` (0 error); web gate (631 files, 7855 pass); `test:ui` (503 files, 7434 pass); web build; `check:security` from the merge base `6624961c43` (`security-quality: PASS (169 changed files, 2 security scope(s))`). This run closes Q3. "As expected" in each row also means: the cited assertion exists at the head commit, and this run reports its file green.
 - API: test suites (bun test) · Web: test suites (Vitest: logic and UI projects) · Database: per-track `_test` databases (`flamboyan_pu4trk_test`, `flamboyan_pu4trk_eta_test`, `flamboyan_pu4trk_mon_test`, `flamboyan_pu4trk_ship_test`) and the disposable database of the migration test, never production.
 - Accounts per role: each route test builds a PASETO token with an exact key set (writer: `purchase:tracking:read`, `purchase:tracking:write`, and the three PO category read keys; reader without the write key; writer without the read key; Import-only reader; Local-only reader; the shipper of `tracking.shipping.fixture.ts`). This report holds no password, token, or cookie.
 - Production rehearsal (plan ledger row "rehearsal | T7", read only, on `cbf85fbf62` code): fresh `pg_dump` of the three production databases (mandalika, flamboyan, performance) restored to local clones. `migrate deploy` exit 0 twice; the second deploy adds nothing; `migrate status` up to date. Backfill rows = expected rows: 20 = 20, 0 = 0, 13 = 13 (all `system:migration`). ETA-changing AMENDED POs 1/0/0; ordered POs with a null ETA 77/0/70; `Missing PL` at release 0/0/0; shipments with a reference 30/0/0, longest 15 characters. The CHECK holds `PO_ETA`; the function holds the shipment branch; the three constraint triggers exist. The first attempt failed only because of the OS restore user (sequence owner); no production risk.
@@ -29,6 +29,7 @@ Ledger runs that stand for the evidence (plan → Ledger; QA did not rerun them)
 | 7 | `1f658e56dd` | T23 merge of the five tracks: api and web typecheck | 0 | typecheck only (see Q3) |
 | 8 | `962b6a79c7` | T24 `tracking.pu4-integration` (4 production mutations RED, then restored), gate, parity | 0 | 9 pass |
 | 9 | `cbf85fbf62` | Branch review low fix: `tracking-detail` (2 new, RED first), web gate; `check:security` | 0 | 103 pass; `security-quality: PASS (158 changed files, 2 scopes)` |
+| 10 | `ac438cc58c` | Final verify of the whole branch (`backend-verify`, `frontend-verify`, parity, security), plan ledger row "verify \| final" | 0 | API 14782 pass; web UI 7434 pass; web logic 7855 pass; migration 1559 pass |
 
 Evidence paths (a prefix stands for the folder; `:` is followed by the line numbers of the assertions that QA opened at the head commit):
 
@@ -172,8 +173,8 @@ CODE review (another model family): `codex:gpt-6-luna` effort high, whole-branch
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS.
+- [x] Every BB and WB row is PASS (87 of 87).
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending (browser run, Q1–Q3, and the QA final review round). Black box sign-off (solo mode): not applicable (team mode).
+QA sign-off: Mikael (QA), 2026-12-28. The browser run is done, Q1–Q5 are fixed, and the final verify is green on `ac438cc58c`. The QA final review round runs on this report commit. Black box sign-off (solo mode): not applicable (team mode).
