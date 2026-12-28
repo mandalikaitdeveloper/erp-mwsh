@@ -622,7 +622,12 @@ describe("the document delete (AC11, BR7)", () => {
 
         await expect(removeAttachment("INCOMING", incoming!.slug, incoming!.attachments[0]!.slug,
             { expected_version: incoming!.version, idempotency_key: key(), reason: "Salah unggah" }, SYSTEM_ACTOR))
-            .rejects.toMatchObject({ statusCode: 400, message: "Minimal satu file Surat Jalan atau Packing List harus tetap ada" });
+            // PU4 BR11: a shipment incoming keeps one active Packing List; the refusal is a 422 at `documents`.
+            .rejects.toMatchObject({
+                statusCode: 422, code: "QC_ARRIVAL_DOCUMENT_REQUIRED",
+                message: "Minimal satu file Packing List harus tetap ada",
+                details: [{ path: ["documents"], message: "Minimal satu file Packing List harus tetap ada" }],
+            });
         expect((await incomingsOf(po))[0]!.attachments).toHaveLength(1);
     });
 });

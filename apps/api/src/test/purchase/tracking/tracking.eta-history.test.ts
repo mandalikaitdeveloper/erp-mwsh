@@ -5,7 +5,7 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { ResponsePurchaseTrackingEtaHistoryListSchema } from "../../../modules/application/purchase/tracking/tracking.schema.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
+import { PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 import { cleanupTracking, day, seedItemTrackingPo, seedShipment, type TrackingPoCommon } from "./tracking.fixture.js";
 import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
 
@@ -185,6 +185,8 @@ describe("AC24: a shipment save that changes the transit days", () => {
         const form = new FormData();
         form.set("payload", JSON.stringify(sent.payload));
         for (const file of sent.files?.sj_files ?? []) form.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+        // PU4 BR10: a shipment save needs one Packing List file (the helper adds it).
+        for (const file of sent.files?.packing_list_files ?? []) form.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
 
         const saved = await app.request(`${BASE}/${po.po_slug}/shipments/${shipment.slug}`, { method: "PATCH", headers: { Authorization: `Bearer ${tokens.shipper}` }, body: form });
 
