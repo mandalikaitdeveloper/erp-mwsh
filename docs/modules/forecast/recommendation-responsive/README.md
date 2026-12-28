@@ -27,7 +27,7 @@ Read these paths at the baseline revision. The baseline includes PRs #1173 and #
 
 | Area | Evidence at staging | Consequence |
 |---|---|---|
-| Entry | `W/app/(application)/forecast/rm.tsx`, `W/components/layout/sidebar.config.ts:245–294`, `R/index.tsx:181–204` | Master RM shares the component. Isolate changes by group. Temporary pages use another route. |
+| Entry | `W/app/(application)/forecast/rm.tsx`, `W/components/layout/sidebar.config.ts:245–294`, `R/index.tsx:181–204` | Master RM shares the component. Isolate changes by group. Sementara has a separate route but reuses columns, toolbar and filter controls. Require an explicit opt-in from the group list. |
 | Query | `F/rm/use.rm.ts:147–229`, `R/rm-filter-row.tsx:15–70` | Keep server paging, SKU sorting, category slugs, visibility, priority and both statuses. Preserve the month and group horizons. |
 | Report selection | `W/hooks/use-table-report-selection.ts:5–25`, `W/lib/table-report-selection.ts:8–28`, `R/index.tsx:118–146,287–291` | Selection survives paging and sort. The current page only supplies WO targets for mutations. Reports receive selected item IDs. |
 | Priority | `R/priority-controls.tsx:26–54,111–181`, `R/recommendation-columns.tsx:117–133,214–252` | Reuse eligibility, expected WO version, pending state, errors and mutation. Keep reset separate from Priority. |
@@ -95,13 +95,13 @@ Every case uses `/forecast/rm?group=…` unless it checks an excluded host. All 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
 | AC1 | BR1 | Given an included group, when opened, then show its name and data. All four excluded views remain unchanged. | List | Route regression |
-| AC2 | BR2 | Given a selected second result, when resizing through 1024, 1023, 768 and 767 px, then preserve its ID, filter, order and detail. | List | Browser |
+| AC2 | BR2 | Given a selected second result, when resizing through 1024, 1023, 768 and 767 px, then preserve its ID, filter, order, detail and unsaved note. Switching to Ringkas preserves selection and data. | List | Browser |
 | AC3 | BR2 | Given an unapplied filter, when cancelling, then keep the URL. Applying resets the page and invalid selections. | Filter | Router test |
 | AC4 | BR3 | Given eight WOs with three Priority, when one Non-Priority WO becomes Priority, then show four of each from refreshed totals. | Row and card | Mutation fixture |
 | AC5 | BR3 | Given missing submit rights, no WO, a locked unit or legacy flow, when inspecting Priority, then offer no executable change. | All layouts | Gate matrix |
 | AC6 | BR4 | Given five selections with two elsewhere and one local without a WO, when setting Priority, then send only two eligible targets. | Aksi | Payload test |
 | AC7 | BR4 | Given no eligible targets, when inspecting Aksi, then show the reason. Reject over 500 targets without silently splitting the request. | Aksi | Boundary tests |
-| AC8 | BR5 | Given a four-month horizon across December, when inspecting detail, then match monthly values, overrides including zero, notes and corrections to the same item. | Detail | Fixture comparison |
+| AC8 | BR5 | Given a four-month horizon across December, when inspecting detail, then match amounts, source, locks, two-month comparison, zero overrides, notes and corrections for that item. | Detail | Fixture comparison |
 | AC9 | BR5 | Given a conditional reservation or supplier warning, when switching layouts, then retain it. Never substitute sample data for unavailable planning. | List | UI test |
 | AC10 | BR6 | Given wide data, when scrolling horizontally, then only the center moves. After pinning, its single bottom scrollbar spans the remaining center. | Table | Visual and interaction |
 | AC11 | BR6 | Given a keyboard or single-pointer user, when moving a column, then match drag results. Reject an impossible pin without losing preferences. | Table | Browser |
@@ -170,6 +170,7 @@ QA scope: black-box AC1–AC26 and white-box BR1–BR11 after implementation.
 - Q3. The user chose option A on 2026-12-28. Retain staging selection semantics under both options.
 - Q4. The user authorized a local DS-B02 exception for the four views at all widths.
   Place Unduh before the rightmost settings gear in the normal toolbar. Keep CSV and Print PDF eligibility, fields, ordering and content.
+- Selection styling. Resolve DS-B01 in the start bundle before T7. Choose outlined Aksi or explicitly authorize both filled controls in selection mode.
 - Q5. Pin Needs Buy, Sales History and Open PO by series only. Keep each existing column ID and chronological order.
 
 ### Selection decision
@@ -195,4 +196,4 @@ Open items for ARC: none. The approved reference governs visual checks. Stop bef
 
 ## Open questions
 
-None. Stop for a user review if a production constraint requires a visible departure from V2.
+Selection styling awaits the start bundle. Stop for a user review if a production constraint requires a visible departure from V2.

@@ -160,3 +160,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 |---|---|---|---|---|---|---|
 | self-review SA | – | codex:gpt-6 | 725b28495 → d670a7d86 | feature-discovery and UI checklist | PASS | [SA hand-off](../modules/forecast/recommendation-responsive/README.md#ready). BR1–11, AC1–26, permissions and sources. |
 | self-review ARC | – | codex:gpt-6 | 8485c44cd → plan | feature-plan checklist | PASS | Ownership, dependencies, existing API consumers, layout inventory, permission guards, named checks and QA mapping. |
+| SA revision | r1 | codex:gpt-6 | 24aa48b1d → UI revision | feature-design | PASS | F3–F5, F7–F9. Scoped defaults, stable drafts, row selection, styling decision, display mode and touch details. |

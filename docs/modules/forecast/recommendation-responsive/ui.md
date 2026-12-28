@@ -32,6 +32,7 @@ flowchart LR
 | S3 · RM terpilih | Selection review sheet within S1. | Remove one selection or jump to its last known page. Closing preserves selection. |
 | S4 · Unit and monthly workflow | Compact unit section in S1. Keep the existing approver sheet and signed dialogs. | One eligible finishing action per context. Retain stage errors, rejection notes, blockers and retry guidance. |
 
+Resolve DS-B01 in the start bundle before T7. Choose outlined Aksi or explicitly authorize both filled controls in selection mode.
 Use ERP Poppins, semantic tokens, ERP controls and Indonesian labels. Apply SAP Fiori 4.2.0 grid comparison and compact object previews.
 Use one interactive representation at a time. Keep overlays and mutation ownership above layout switches.
 
@@ -53,7 +54,7 @@ Kembali ke atas | 6–9 dari 9 | 2 / 2
 |---|---|---|---|---|
 | E1 · List | Group, period, SKU, name, type, unit, count and status. Use server paging, default 25, inherited staleTime 15 minutes. | Search, sort SKU, page → GET R | Read | 1–3, 20 |
 | E2 · Filter | Category slugs, visibility, forecast and WO statuses, Priority. Show active count. | Terapkan → GET R, page one. Batal discards drafts. Reset Semua clears criteria. | Read | 3, 20 |
-| E3 · Pengaturan | Column settings, density, reload, hidden materials, horizons and eligible management commands. Keep period selection visible. | GET R/settings, PUT R/settings/:group. Preserve period commands in the source map. | Read, settings or period grant per command | 3, 18 |
+| E3 · Pengaturan | Column settings, V2 display mode, reload, hidden materials, horizons and eligible management commands. Keep period selection visible. | GET R/settings, PUT R/settings/:group. Preserve period commands in the source map. | Read, settings or period grant per command | 3, 18 |
 | E4 · Desktop | Left selection, SKU and name. Right Qty WO, Priority and Detail. Center holds the remaining fields below. | Pin, unpin, reorder, reset and scroll locally | Read | 8–11, 13, 25 |
 | E5 · Cards | Checkbox, SKU, name, type, unit, status, Net Stock, recommendation, Qty WO and Priority. | Card body or Lihat Rincian → S2. Keep child controls independent. | Read, WO, submit | 2, 4–5, 8–9 |
 | E6 · Direct Priority | Display the current value. Open once, choose Priority or Non-Priority once. No nested menu. | PATCH A/work-orders/priority with unit, WO ID, expected version and value | Submit and eligible unit | 4–7, 17 |
@@ -62,8 +63,10 @@ Kembali ke atas | 6–9 dari 9 | 2 / 2
 Desktop starts at 1024 px. Keep one short scrollbar below the center. No upper rail, section tabs or Semua kolom switch.
 Move Needs Buy, Sales History and Open PO as three independent series. Keep months chronological.
 Drop onto either pinned area to add the whole column. Offer corresponding keyboard and click commands, including reorder and reset.
-At 768–1023 px show two cards per row. Below 768 px show one.
-Keep compact search, Filter, Unduh and the rightmost gear sticky on small screens. Use accessible names for icons.
+Default to Standar on desktop and Kartu below 1024 px. At 768–1023 px show two cards per row. Below 768 px show one.
+Ringkas reduces desktop spacing and uses one compact card per row below 1024 px. Keep this mode in view state across resize. Reopen with the default.
+Switching modes never changes selection, filters, report output or access to full detail.
+Keep compact search, Filter, Unduh and the rightmost gear sticky on small screens. Give each icon button an accessible name and Tooltip.
 Place the upward arrow near pagination. Reserve space for the full-width mobile submit button.
 
 ### S2 · Rincian RM
@@ -79,12 +82,12 @@ Stok · Sales History · Open PO · Catatan
 | Element | Data and behavior | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | E8 · Evidence | Preserve all S1 values, MOQ, LT, Stok, Safety Stock, Stok + Open PO, conditional Cadangan Prodev, supplier warnings and formula hints. | GET R, GET R/:item/open-po and GET R/:item/model-history on demand | Read | 8–9 |
-| E9 · Planning | Monthly Needs Buy, Total Need, effective horizon, Sales History, Open PO, Total Open PO and recommendation. Mark overrides and cumulative shortages with text. | PUT R/planning/override, DELETE R/planning/override/:item, PATCH R/planning/horizon | Adjust | 8–9, 18 |
+| E9 · Planning | Monthly Needs Buy, Total Need, effective horizon, Sales History, Open PO, Total Open PO and recommendation. Show source need, override status, horizon inclusion, locked periods, shortages and the first two months’ comparison as text. | PUT R/planning/override, DELETE R/planning/override/:item, PATCH R/planning/horizon | Adjust | 8–9, 18 |
 | E10 · Work | Qty WO, Priority, notes, correction, WO status, history and eligible reset or review. Keep current values distinct from missing data. | Reuse E6, PUT R/workorder, DELETE R/workorder/:item, PUT R/notes/:item and existing review dialogs | Independent WO, submit, adjust and category grants | 4–5, 8–9, 17 |
 
 E8–E10 also define the desktop column inventory. Preserve embedded stock values and explanations.
 Staging labels the monthly requirement series Needs Buy. Do not invent a separate Needs Stock calculation.
-Keep editable quantity and reset in their existing guarded workflows. Detail must preserve row actions even when there is no WO.
+Keep editable quantity and reset in their existing guarded workflows. Retain the same note editor, history and unsaved text through each layout switch. Detail must preserve row actions even when there is no WO.
 
 ### S3 · Selection and review
 
@@ -97,9 +100,9 @@ Halaman 2 · 3 RM | Aktif
 
 | Element | Data and behavior | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| E11 · Selection bar | X, total and persistent split, Unduh, rightmost Aksi. Pilih halaman ini affects this page only. | Local selection by item ID. X clears all. E7 covers all selected pages. | Read | 2–3, 12, 23–24 |
+| E11 · Selection bar | X, total and persistent split, Unduh, rightmost Aksi. Pilih halaman ini affects this page only. | Local selection by item ID. X clears all. Single-item Priority edits preserve selection. E7 covers all selected pages. | Read | 2–3, 12, 23–24 |
 | E12 · RM terpilih | Group by known page. Show SKU, name and last known WO label. Mark stale or unknown positions. | Remove one locally. Buka halaman → GET R. No background traversal. | Read | 23–24 |
-| E13 · Aksi | Show skipped counts before Priority. Count eligible material targets separately. Disable unavailable commands with reasons. | E6, PATCH R/planning/horizon or PATCH R/planning/visibility. Retain guarded bulk reset and legacy approval. | Per command | 5–7, 17–18, 23 |
+| E13 · Aksi | Show skipped counts before Priority. Count eligible material targets separately. Disable unavailable commands with reasons. | Bulk Priority clears only the submitted selection on success. E6, PATCH R/planning/horizon or PATCH R/planning/visibility. Retain guarded bulk reset and legacy approval. | Per command | 5–7, 17–18, 23 |
 
 ### S4 · Unit panel and monthly sheet
 
