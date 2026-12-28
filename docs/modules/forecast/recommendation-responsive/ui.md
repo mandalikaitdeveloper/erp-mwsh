@@ -54,11 +54,11 @@ Kembali ke atas | 6–9 dari 9 | 2 / 2
 |---|---|---|---|---|
 | E1 · List | Group, period, SKU, name, type, unit, count and status. Use server paging, default 25, inherited staleTime 15 minutes. | Search, sort SKU, page → GET R | Read | 1–3, 20 |
 | E2 · Filter | Category slugs, visibility, forecast and WO statuses, Priority. Show active count. | Terapkan → GET R, page one. Batal discards drafts. Reset Semua clears criteria. | Read | 3, 20 |
-| E3 · Pengaturan | Column settings, V2 display mode, reload, hidden materials, horizons and eligible management commands. Keep period selection visible. | GET R/settings, PUT R/settings/:group. Preserve period commands in the source map. | Read, settings or period grant per command | 3, 18 |
+| E3 · Pengaturan | Column settings, card SKU sorting, V2 display mode, reload, hidden materials, horizons and eligible management commands. Keep period selection visible. | GET R/settings, PUT R/settings/:group. Preserve period commands in the source map. | Read, settings or period grant per command | 3, 18 |
 | E4 · Desktop | Left selection, SKU and name. Right Qty WO, Priority and Detail. Center holds the remaining fields below. | Pin, unpin, reorder, reset and scroll locally | Read | 8–11, 13, 25 |
 | E5 · Cards | Checkbox, SKU, name, type, unit, status, Net Stock, recommendation, Qty WO and Priority. | Card body or Lihat Rincian → S2. Keep child controls independent. | Read, WO, submit | 2, 4–5, 8–9 |
 | E6 · Direct Priority | Display the current value. Open once, choose Priority or Non-Priority once. No nested menu. | PATCH A/work-orders/priority with unit, WO ID, expected version and value | Submit and eligible unit | 4–7, 17 |
-| E7 · Unduh | One dropdown. Keep original filters, visible report order, period, signatures and selected scope. | POST R/report/csv or POST R/report/print | Read and existing report guards | 12–13, 16, 23 |
+| E7 · Unduh | One dropdown. Keep filters, period, signatures and selected scope. Use staging order until a custom reorder or pin. Respect hidden columns. | POST R/report/csv or POST R/report/print | Read and existing report guards | 12–13, 16, 23 |
 
 Desktop starts at 1024 px. Keep one short scrollbar below the center. No upper rail, section tabs or Semua kolom switch.
 Move Needs Buy, Sales History and Open PO as three independent series. Keep months chronological.

@@ -203,3 +203,5 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | self-review FE | F003 | codex:gpt-6 | 184fd7929 | frontend-verify | PASS | Extracted commands and dialog state after the gate warning. Conventions returned to seven unrelated warnings. Repeated security scan passed. |
 | self-review ARC | T20 | codex:gpt-6 | 184fd7929 | module-documentation | PASS | Integrated the frontend delta, design exceptions, approval pointer and PRD status. No API change. |
 | hand-off ARC | T21 | codex:gpt-6 | 882fb146a | ARC to QA | PASS | PRD qa. Scope and documentation links checked. Local QA starts. |
+| review-CODE | r1 | claude:opus high | b3ae5545b | whole branch | REVISE, 1 high, 4 medium, 4 low | [Round 1](../reviews/2026-12-28-recommendation-responsive-code-branch-r1.md). Reproduced settings failure in Chrome. |
+| self-review FE | CODE fixes | codex:gpt-6 | b3ae5545b → ccfd143e1 | Web | PASS | F1–F9 and monthly tab wrapping. RED settings, note retry, reset, report order and supplier warning. GREEN typecheck, 1113 logic and 1566 UI. Chrome settings checks passed at 390 and 1440 px. |

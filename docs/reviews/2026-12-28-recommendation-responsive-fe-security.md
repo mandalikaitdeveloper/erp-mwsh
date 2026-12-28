@@ -3,7 +3,7 @@
 Scope: apps/web/src/features/forecast, apps/web/src/components/ui/table, apps/web/src/test
 Skill: frontend-security-review
 Findings: None open.
-Remediation: No further fix required after the FE self-review.
+Remediation: Resolve the latest note version after a 409. Retain the draft and require explicit resubmission.
 Re-review: Rechecked stale-target guards, partial reports and permission checks. security-quality: PASS (39 changed files, 1 security scope(s))
 Status: PASS
 

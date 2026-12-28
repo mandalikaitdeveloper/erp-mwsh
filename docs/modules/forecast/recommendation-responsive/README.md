@@ -171,6 +171,7 @@ QA scope: black-box AC1–AC26 and white-box BR1–BR11 after implementation.
 - Q3. The user chose option A on 2026-12-28. Retain staging selection semantics under both options.
 - Q4. The user authorized a local DS-B02 exception for the four views at all widths.
   Place Unduh before the rightmost settings gear in the normal toolbar. Keep CSV and Print PDF eligibility, fields, ordering and content.
+  Default reports retain staging order. Apply explicit ordering, pins and visibility preferences to the eligible columns.
 - Selection styling. In selection mode, keep Aksi and the eligible Ajukan Rekomendasi solid blue at every width. Preserve their positions, permissions and behavior. The user authorized this DS-B01 exception only for the four included groups.
 - Q5. Pin Needs Buy, Sales History and Open PO by series only. Keep each existing column ID and chronological order.
 
