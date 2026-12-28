@@ -115,7 +115,7 @@ Batal @muted | Buat BA @primary
 | "Gudang" | Live STANDARD Warehouses of the user | pick; lookup (ARC) | `…:write` | AC1 |
 | "Jenis" | Selisih Vendor, Display Tester, Barang Tercampur, Pemisahan SKU, Sampel QC, Lain-lain | pick | `…:write` | AC2 |
 | "Stok" and "Asal" | Only for Barang Tercampur: "Stok Bagus" or "Gudang Return". The elements stand in `docs/modules/production/rework/ui.md` (branch `feature/production-rework`) | pick | `…:write` | Rework AC7, AC8 |
-| "Tanggal BA" | Document date. Default today (WIB). The calendar disables the days outside BR13 | pick | `…:write` | AC17 |
+| "Tanggal BA" | Document date. Default today (WIB). The calendar disables the days outside BR13. An `Alert` (warning) shows for a date on or before the posting day of the last opname | pick | `…:write` | AC17, Opname Return AC29 |
 | "Nomor BA Kertas" | Optional text | type | `…:write` | AC44 |
 | "Penerima Sampel" | Shows for type Sampel QC only. Required | type | `…:write` | AC14 |
 | "Catatan" | Required for type Lain-lain, optional for the other types | type | `…:write` | AC15 |
@@ -172,7 +172,7 @@ Floorplan: object page in edit mode. It has the elements of the new page, with t
 | Return note | Alert with the note, the name, and the time of the last return, while the status is "Perlu Perbaikan" | – | `…:write` | AC23, AC53 |
 | "Tersedia: n" | Tersedia plus the quantity that this BA reserves already | – | `…:write` | AC40 |
 | Lines of a BA pembalik | Plain text. "Tambah Baris" and "Keluarkan" are hidden. "Tanggal BA" and "Alasan" stay open | – | `…:write` | AC39 |
-| "Simpan" | All fields, the lines, and the version. It also works without a change | save → `PUT` (ARC), then open the document. The status becomes "Menunggu Persetujuan" | `…:write` | AC23, AC36, AC40, AC53 |
+| "Simpan" | All fields, the lines, and the version. It also works without a change | save → `PUT` (ARC), then open the document. The status becomes "Menunggu Persetujuan" | `…:write` | AC23, AC40, AC53 |
 
 An approved or cancelled BA has no edit page. The route shows "BA ini tidak bisa diubah" and a link to the document.
 
@@ -197,6 +197,7 @@ Kembalikan @muted | Setujui @primary
 | Link to the other BA | On a BA pembalik: "BA pembalik dari BA-…" and the reason. On the original: "Dibalik oleh BA-…" with its status | open → that BA | `…:read` | AC29, AC30 |
 | Return note | Alert with the note, the name, and the time, while the status is "Perlu Perbaikan". A maker also sees how to submit the BA again | – | `…:read` | AC23, AC53 |
 | Cancel reason | Reason, name, and time, while the status is "Dibatalkan" | – | `…:read` | AC24 |
+| Warning on an opname | `Alert` (warning) until the approval, for a late BA or a BA pembalik after an opname | – | `…:read` | Opname Return AC29, AC39 |
 | Lines | Selisih: SKU, name, direction, quantity, unit, PO number or "PO tidak diketahui" with its reason. Tukar: source SKU and name, target SKU and name, quantity, unit | – | `…:read` | AC5, AC8, AC11 |
 | "Catatan" | Note or "—" | – | `…:read` | AC15 |
 | "Bukti (n)" | Photos as thumbnails, PDFs by title, each with a download | open or download → link (ARC) | `…:read` | AC25 |
@@ -205,9 +206,9 @@ Kembalikan @muted | Setujui @primary
 | "Dibuat Oleh", "Disetujui Oleh" | Name and time of the maker and of the approver | – | `…:read` | AC5, AC16 |
 | "Cetak" | – | print, see "BA print" | `…:read` | AC47, AC49 |
 | "Ubah" | – | open → the edit page | `…:write` | AC23, AC40 |
-| "Batalkan BA" | Reason (required), version | `ConfirmDialog` → cancel (ARC) | `…:write` | AC24, AC36 |
+| "Batalkan BA" | Reason (required), version | `ConfirmDialog` → cancel (ARC) | `…:write` | AC24 |
 | "Kembalikan" | Note (required), version | `ConfirmDialog` → return (ARC) | `…:approve`, not the maker or an editor of the BA | AC23, AC40 |
-| "Setujui" | Version, idempotency key. The dialog names the BA and the number of lines | `ConfirmDialog` → approve (ARC) | `…:approve`, not the maker or an editor of the BA | AC5, AC8, AC25, AC26, AC36, AC38 |
+| "Setujui" | Version, idempotency key. The dialog names the BA and the number of lines | `ConfirmDialog` → approve (ARC) | `…:approve`, not the maker or an editor of the BA | AC5, AC8, AC25, AC26, AC38 |
 | Text in place of the pair | "BA ini harus disetujui orang lain." for an approver who created or changed the BA | – | `…:approve` | AC26, AC52 |
 | "Buat BA Pembalik" | – | open → the side panel | `…:write` | AC29, AC30, AC31, AC38 |
 
@@ -234,7 +235,7 @@ Batal @muted | Buat BA Pembalik @primary
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Original BA | Number, type, line count | – | `…:write` | AC29 |
+| Original BA | Number, type, line count. An `Alert` (warning) shows when it posted before the last opname | – | `…:write` | AC29, Opname Return AC39 |
 | "Tanggal BA" | Document date, default today (WIB) | pick | `…:write` | AC29 |
 | "Alasan" | Required text | type | `…:write` | AC29 |
 | "Buat BA Pembalik" | Original BA, date, reason, idempotency key | create → `POST` (ARC), then open the new BA | `…:write` | AC29, AC30, AC31, AC38, AC42 |
@@ -382,7 +383,8 @@ A long BA form shows an `Alert` summary after a refused save. Each message also 
 | Quantity | at the line | "Jumlah harus lebih dari 0.", "Jumlah harus bilangan bulat.", "Maksimal 2 angka desimal." |
 | No line | above the lines | "Tambah minimal satu baris." |
 | Date outside BR13 | at the field | "Pilih tanggal dari 1 Jun 2026 sampai 22 Des 2026." |
-| Warehouse under opname | `Alert` | "Gudang Produksi sedang opname (SO-202612-00001). Coba lagi setelah opname selesai." |
+| Warehouse under opname | `Alert` | "Gudang ini sedang stock opname SO-202612-00001. BA bisa disimpan setelah opname selesai." |
+| Late BA, BA pembalik after an opname | `Alert` (warning) | The two texts stand in `docs/modules/warehouse/stock-opname-return/ui.md` (branch `feature/stock-opname-return`) |
 | Old version | `Alert` | "BA berubah. Muat ulang, lalu periksa lagi." |
 | Second BA pembalik | `Alert` in the panel | "BA ini sudah punya BA pembalik: BA-PRD-DT-26-12-002." |
 | Photos not complete at the print | `errorAtom` toast | "Foto BA tidak lengkap. Muat ulang halaman, lalu cetak lagi." |

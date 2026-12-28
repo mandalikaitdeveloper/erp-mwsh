@@ -116,7 +116,7 @@ lines, reservation, proof, approval, final state. Add the second person, the typ
 2. **W2. A wrong item is easy to choose.** `BA-PRD-QC-26-12-07` shows it. BR6 refuses the same item on both sides. A wrong but different item still needs the eye of the approver.
 3. **W3. ERP refuses a BA that the sheet accepts.** `HTMPIN-GOR` went to −3 in the sheet. ERP refuses this line. The team must first find and record the missing 3 pieces.
 4. **W4. The PO is often unknown at the start.** At go-live, GP and GM hold old stock without a Label QC. Many first BAs will say "PO tidak diketahui". [Likely] Purchasing gets these lines too (BR26), but an approved BA cannot take the PO later.
-5. **W5. A late BA does not repair the past.** The stock changes at the approval, not at the document date. The Kartu Stok of the earlier days stays as it was.
+5. **W5. A late BA does not repair the past.** The stock changes at the approval, not at the document date. The Kartu Stok of the earlier days stays as it was. After an opname, a late BA can also change the stock a second time. So BR13 warns the maker and the approver.
 6. **W6. "Lain-lain" can become a habit.** In the log it hid four meanings. BR12 asks for a note, and the list shows the type, so the team can follow its share.
 7. **W7. Closing the manual adjust removes a repair tool.** After BR25, a small typing error at a Warehouse also needs a BA and a second person.
 8. **W8. Two numbers look almost the same.** In the parallel run, `BA-PRD-V-26-12-01` is a paper BA and `BA-PRD-V-26-12-001` is an ERP BA. The field "Nomor BA kertas" (BR31) links them.
@@ -145,6 +145,7 @@ lines, reservation, proof, approval, final state. Add the second person, the typ
 The code `GB` is reserved. P3 uses it for the BA Ganti Bahan of a production request, with the number format of BR14. That BA moves no stock, and it is not in the list of this feature.
 P3 is the production result, on the branch `feature/production-result`, in `docs/modules/production/result/README.md`.
 The rework of returned goods is on the branch `feature/production-rework`, in `docs/modules/production/rework/README.md`. "Rework BRn" points to it. RETURN is the stock of "Gudang Return".
+The opname of returned goods is on the branch `feature/stock-opname-return`, in `docs/modules/warehouse/stock-opname-return/README.md`. "Opname Return BRn" points to it.
 
 ## Actors and permissions
 
@@ -195,7 +196,7 @@ Out of scope:
 | BR10 | The user gives the PO by the lot code of the Label QC, or picks it from the POs of that item. ERP refuses a lot or a PO that does not hold the item | user 2026-12-22 (Q9); lot-release BR10 | service, form | planned |
 | BR11 | A BA of type SQ takes stock out only, and names the recipient of the sample. Only its BA pembalik puts stock in | user 2026-12-22 (Q4); final-decision BR16; BR23 | service, form | planned |
 | BR12 | A BA of type LL has a note. For the other types the note is optional | user 2026-12-22 (Q11: "catatan wajib") | service, form | planned |
-| BR13 | A BA has one document date: not after today (WIB), and not older than item-stock BR15 allows. The date never moves a stock movement | item-stock BR15; V-34 to V-36 | service, form | planned |
+| BR13 | A BA has one document date: not after today (WIB), and not older than item-stock BR15 allows. The date never moves a stock movement. A date on or before the posting day of the last opname of this Warehouse shows a warning (Opname Return BR20) | item-stock BR15; V-34 to V-36; user 2026-12-25 (Opname Return Q6) | service, form | planned |
 | BR14 | The server gives the number at the first save: `BA-<Kode gudang>-<type>-YY-MM-NNN`. YY-MM is the month of the save (WIB). NNN starts at 001 per Warehouse, type, and month. A cancelled BA keeps its number | user 2026-12-22 (Q5, Q11); S10; final-decision BR48 | service, DB constraint | planned |
 | BR15 | Each live STANDARD Warehouse has a Kode gudang: 2 to 5 capital letters, unique. A create or an edit of the Warehouse without it is refused. The code is locked after the first BA of the Warehouse. The first codes are: Produksi (GP) `PRD`, Manukan (GM) `GRM`, Pusat SBY `SBY`, Cibubur `CBB`, Bandung `BDG`, Bali `BALI` | user 2026-12-22 (Q11, Q20); the codes stand in the numbers of today; user 2026-12-22 (Q14) | service, form, DB constraint | planned |
 | BR16 | A save reserves each outgoing quantity (Dipesan). It is refused when a quantity is above Tersedia. The message names the item and Tersedia. For RETURN, the free quantity of the origin counts (Rework BR7) | item-stock BR51, BR70; `HTMPIN-GOR` | service | planned |
@@ -206,11 +207,11 @@ Out of scope:
 | BR21 | A user who created or changed a BA cannot approve or return it. An upload or a removal of proof is a change | user 2026-12-22 (Q2); S14; stock-opname `ui.md` ("Kembalikan": not the PJ); user 2026-12-22 (Q23) | service | planned |
 | BR22 | The approval posts all lines at the server time, or none | item-stock BR15; S11 | service | planned |
 | BR23 | An approved BA never changes. A correction is a BA pembalik: all lines of the original in the opposite direction, linked to it | user 2026-12-22 (Q7); S13 | service | planned |
-| BR24 | A BA pembalik needs a reason, proof, and the approval of BR21. Its lines are read-only: only the reason, the date, and the proof can change. One BA has at most one BA pembalik that is not cancelled. A BA pembalik cannot be reversed | user 2026-12-22 (Q7: "sekali dan seluruhnya") | service, form, DB constraint | planned |
+| BR24 | A BA pembalik needs a reason, proof, and the approval of BR21. Its lines are read-only: only the reason, the date, and the proof can change. One BA has at most one BA pembalik that is not cancelled. A BA pembalik cannot be reversed. After an opname, it shows a warning (Opname Return BR25) | user 2026-12-22 (Q7: "sekali dan seluruhnya"); user 2026-12-28 (Opname Return A15) | service, form, DB constraint | planned |
 | BR25 | The manual adjust ends at Warehouses, in the screens and in the API. It ends in the release in which each live STANDARD Warehouse has its Kode gudang. The outlet adjust (item-stock BR81) and the import "Saldo Awal" stay | user 2026-12-22 (Q3); BR15 | route, frontend, migration | planned |
 | BR26 | The approval of a V BA, also of its BA pembalik, sends one bell notification to each recipient of BR34, but not to the actor. It names the BA. Per line it shows the item, the difference, and the PO, or "PO tidak diketahui" with its reason | user 2026-12-22 (Q10, Q16); receive-quantity-difference BR4 | service, page | planned |
 | BR27 | A V BA changes no PO quantity, no supplier coverage, and no payment | user 2026-12-22 (Q10: "jumlah di PO tidak berubah otomatis") | service | planned |
-| BR28 | From "Mulai hitung" of a stock opname until its end, the Warehouse refuses a save that raises a reservation, and each approval | item-stock BR8 | service | planned |
+| BR28 | From "Mulai hitung" of a stock opname until its end, the Warehouse refuses each save of a BA. The opname cannot start while a BA of the Warehouse has "Menunggu Persetujuan" or "Perlu Perbaikan" (Opname Return BR16, BR19) | item-stock BR8; user 2026-12-28 (Opname Return Q2, A12) | service | planned |
 | BR29 | The Kartu Stok shows the BA number and the type on each movement of a BA | item-stock-live (column "Keterangan") | service, page | planned |
 | BR30 | A maker can change a BA in "Menunggu Persetujuan" or "Perlu Perbaikan", and can add or remove its proof. A save sets it to "Menunggu Persetujuan", also without a changed field. Its reservation follows the new lines | item-stock BR70; BR24; user 2026-12-22 (Q24) | service | planned |
 | BR31 | A BA has an optional "Nomor BA kertas". The search of the list finds it. Two BAs can have the same one | user 2026-12-22 (Q17) | service, form | planned |
@@ -271,7 +272,7 @@ All four can read GP and GM. The server date is 22 December 2026. Stock at GP: `
 | AC33 | BR26, BR35 | Given a V BA of S1 with `GB-2` Keluar 3 on `PO-1` and `PB2E-UNS` Masuk 7 with "PO tidak diketahui" ("stok lama tanpa label"), when A2 approves, then each recipient gets one notification. It shows `GB-2` −3 on `PO-1`, and `PB2E-UNS` +7 with "PO tidak diketahui" and the reason. A click on `PO-1` opens its PO Delivery detail | bell | service test + QA black box |
 | AC34 | BR26 | Given a DT BA, when A2 approves, then there is no notification | - | service test |
 | AC35 | BR27 | Given AC33, then the ordered, received, and open quantity of `PO-1` are the same as before | PO detail | service test |
-| AC36 | BR28 | Given a counting opname at GP, when S1 saves a DT BA, or A2 approves an older one, then it is refused, and the message names the opname. S1 can still cancel a BA | BA document | service test |
+| AC36 | BR28 | Given a counting opname at GP, when S1 saves a DT BA, then it is refused, and the message names the opname. The same holds for an LL BA with a line Masuk only. Given a BA of GP that waits for approval, then the opname at GP cannot start (Opname Return AC20, AC21) | BA form | service test |
 | AC37 | BR29 | Given AC5, when a user opens the Kartu Stok of `MBMFK-SP`, then the line Keluar 21 shows the BA number and "Display Tester" | Kartu Stok | UI test + QA black box |
 | AC38 | BR11, BR23 | Given an approved SQ BA of 5 pieces Keluar, when S1 creates its BA pembalik and A2 approves it, then the 5 pieces are back in GOOD | BA document | service test |
 | AC39 | BR24 | Given A2 returned a BA pembalik, when S1 opens it, then the lines are read-only, and a direct request that changes a line is refused. S1 can change the reason and save | BA form | route test |
@@ -375,6 +376,10 @@ Ready: 2026-12-22, Epheyy (SA) — the Definition of Ready holds (`feature-disco
 Change after the Ready (2026-12-24, approved by the user): this file follows the decisions of P3. Changed: one row of the Mapping, one line of the scope, and the reserved code `GB`. No rule or example changed.
 
 Change after the Ready (2026-12-25, approved by the user with the Ready of the rework): returned goods can change their SKU with a BA before a rework. Changed: BR3, BR7, and BR16. No example changed. The examples stand in the rework file: Rework AC7 and AC8.
+
+Change after the Ready (2026-12-28, approved by the user with the Ready of the opname of Gudang Return): a BA and an opname exclude each other.
+- Changed: BR13, BR24, BR28, AC36, and W5. No rule or example is new. The examples of the two warnings stand in the opname file: Opname Return AC29 and AC39.
+- In `ui.md`: the two warnings, and no BA action waits during an opname any more.
 
 SA hand-off (2026-12-22, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 37 rules, 56 examples, and 11 abuse cases. Each user answer (Q1–Q25) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
