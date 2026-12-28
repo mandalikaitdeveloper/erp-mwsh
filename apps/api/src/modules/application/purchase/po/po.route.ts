@@ -30,6 +30,7 @@ import prodevSourceRoute from "./prodev-source/prodev-source.route.js";
 import approvalRoute from "./approval/approval.route.js";
 import paymentTermRoute from "./payment-term/payment-term.route.js";
 import deletedDraftRoute from "./deleted-draft/deleted-draft.route.js";
+import mergeRoute from "./merge/merge.route.js";
 import settingsRoute from "./settings/settings.route.js";
 import itemOptionsRoute from "./item-options/item-options.route.js";
 import historyRoute from "./history/history.route.js";
@@ -79,6 +80,7 @@ poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query
 poRoute.route("/", settingsRoute);
 poRoute.route("/", itemOptionsRoute);
 poRoute.route("/", deletedDraftRoute);
+poRoute.route("/", mergeRoute);
 poRoute.route("/", receiptRoute);
 poRoute.route("/", amendRoute);
 poRoute.route("/", termDocumentRoute);
