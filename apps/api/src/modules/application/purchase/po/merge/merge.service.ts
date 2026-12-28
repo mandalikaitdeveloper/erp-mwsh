@@ -290,11 +290,8 @@ const assertOneActivePoPerItem = async (tx: Prisma.TransactionClient, main: Merg
         await assertNoActivePoLineForItem(tx, itemIds, main.row.po_date, main.row.id);
     } catch (error) {
         if (!(error instanceof ValidationError)) throw error;
-        // The S4-1 text names the item as "Item <name> sudah masuk PO aktif …". One row per item (ARC keys): the first item it names.
-        const named = lines.find((line) => error.message.startsWith(`Item ${line.itemName} sudah masuk`));
-        throw poActionBlocked([poActionBlocker("ONE_ACTIVE_PO_PER_MONTH", {
-            itemSlugs: named ? [named.slug] : [], details: { item_name: named?.itemName ?? "", message: error.message },
-        })], error.message);
+        // ARC keys: one row, no item; `details` carries the S4-1 text as it is (the helper reports the first conflict only).
+        throw poActionBlocked([poActionBlocker("ONE_ACTIVE_PO_PER_MONTH", { details: { message: error.message } })], error.message);
     }
 };
 

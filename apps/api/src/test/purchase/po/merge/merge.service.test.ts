@@ -373,7 +373,8 @@ describe("BR19: the result passes the S4-1 rule of one active PO per item and mo
         const blockers = await blockersOf(runMerge([main, other], main));
 
         expect(blockers.map((blocker) => [blocker.cause, blocker.action])).toEqual([["ONE_ACTIVE_PO_PER_MONTH", "MOVE_MANUAL_LINES"]]);
-        expect(blockers[0]).toMatchObject({ item_slugs: [main.lineSlugs[0]!], details: { item_name: "Item A" } });
+        expect(blockers[0]).toMatchObject({ item_slugs: [], details: { message: expect.stringContaining("Item A") } });
+        expect(Object.keys(blockers[0]!.details ?? {})).toEqual(["message"]);
         expect(await stateOf([main, other])).toEqual(before);
     });
 });
