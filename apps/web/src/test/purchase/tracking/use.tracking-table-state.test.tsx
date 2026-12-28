@@ -44,10 +44,10 @@ afterEach(() => {
 });
 
 describe("useTrackingTableState (S3: no page in the URL)", () => {
-    test("an absent tab is the tab Produksi", () => {
+    test("an absent tab is the tab PO Terbuka", () => {
         setUrl({});
         const { result } = renderHook(() => useTrackingTableState());
-        expect(result.current.tab).toBe("production");
+        expect(result.current.tab).toBe("open");
         setUrl({ tab: "history" });
         const history = renderHook(() => useTrackingTableState());
         expect(history.result.current.tab).toBe("history");

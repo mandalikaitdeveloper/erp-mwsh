@@ -46,6 +46,7 @@ const clean = async (): Promise<void> => {
   await cleanupUnitFixtures();
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: "csv-supplier-" } } } } } });
   await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po: { supplier: { slug: { startsWith: "csv-supplier-" } } } } });
+  await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: { supplier: { slug: { startsWith: "csv-supplier-" } } } } });
   await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier: { slug: { startsWith: "csv-supplier-" } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: "csv-supplier-" } } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: "csv-supplier-" } } } });

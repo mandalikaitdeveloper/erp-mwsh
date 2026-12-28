@@ -29,3 +29,17 @@ describe("tracking RPC surface", () => {
         expect(surface).toHaveLength(8);
     });
 });
+
+// PU4 T13: the two PO ETA routes are part of the same surface.
+export type TrackingEtaRpcSurface = [
+    Expect<Has<Po["eta"], "$put">>, // PUT /:poSlug/eta
+    Expect<Has<Po["eta-history"], "$get">>, // GET /:poSlug/eta-history
+];
+
+describe("tracking RPC surface: PO ETA", () => {
+    test("is asserted at compile time through AppType (see the type tuple above)", () => {
+        const surface: TrackingEtaRpcSurface = [true, true];
+
+        expect(surface).toHaveLength(2);
+    });
+});

@@ -118,6 +118,7 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.purchaseReceipt.deleteMany({ where: { id: { in: receiptIds } } });
     await removeLegacyMovementsById(tx, movementIds);
     await removeLegacyRmStockAt(tx, batch.map((row) => row.warehouse_id));
+    await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: inPos } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: inPos } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: inPos } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: inPos } });

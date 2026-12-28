@@ -25,8 +25,12 @@ const updateShipmentMock = vi.fn();
 const setRemarkMock = vi.fn();
 const productionItemsMock = vi.fn();
 const deliveriesMock = vi.fn();
+const etaHistoryMock = vi.fn();
+const revisePoEtaMock = vi.fn();
 
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
+    etaHistory: (...args: unknown[]) => etaHistoryMock(...args),
+    revisePoEta: (...args: unknown[]) => revisePoEtaMock(...args),
     productionItems: (...args: unknown[]) => productionItemsMock(...args),
     deliveries: (...args: unknown[]) => deliveriesMock(...args),
     list: (...args: unknown[]) => listMock(...args),
@@ -51,8 +55,11 @@ import {
     useActionTrackingBatchDelete,
     useFormTrackingBatchCreate,
     useFormTrackingBatchUpdate,
+    useFormTrackingPoEta,
     useFormTrackingRemark,
     useFormTrackingShipment,
+    useTrackingEtaHistory,
+    useTrackingOpenFeed,
     useRefreshTracking,
     useTrackingChanges,
     useTrackingDeliveryFeed,
@@ -62,7 +69,7 @@ import {
     useTrackingShipment,
     useTrackingShipments,
 } from "@/features/purchase/tracking/use.tracking";
-import type { TrackingRemarkTarget, TrackingRemarkVariables, TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
+import type { TrackingPoEtaTarget, TrackingPoEtaVariables, TrackingRemarkTarget, TrackingRemarkVariables, TrackingShipmentCommandAttempt } from "@/features/purchase/tracking/use.tracking";
 
 const user = (id: string, permissions = ["purchase:tracking:read", "purchase:po:import:read"]): AuthUser => ({
     id,
@@ -112,7 +119,7 @@ beforeEach(() => {
     queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     store = createStore();
     store.set(currentUserAtom, user("a"));
-    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createBatchMock, setBatchMock, deleteBatchMock, createShipmentMock, updateShipmentMock, setRemarkMock, productionItemsMock, deliveriesMock]) mock.mockReset();
+    for (const mock of [listMock, detailMock, shipmentsMock, shipmentMock, changesMock, setProductionMock, createBatchMock, setBatchMock, deleteBatchMock, createShipmentMock, updateShipmentMock, setRemarkMock, productionItemsMock, deliveriesMock, etaHistoryMock, revisePoEtaMock]) mock.mockReset();
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentsMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10 });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
@@ -1220,6 +1227,78 @@ describe("useFormTrackingRemark (BR21, AC28, AC29, FS12)", () => {
         const error = await act(() => result.current.submit(vars).catch((caught: unknown) => caught));
         expect(error).toBeInstanceOf(ApiClientError);
         expect(error).toMatchObject({ status: 403 });
+        expect(result.current.status).not.toBe("uncertain");
+        expect(invalidate).not.toHaveBeenCalled();
+    });
+});
+
+describe("PU4 read hooks (open feed, ETA history)", () => {
+    test("the open feed sends the active tab and the card filter with take 50 and the identity guard", async () => {
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 50 });
+        const { result } = renderHook(() => useTrackingOpenFeed({ tab: "active", category: "IMPORT", tracking_status: "IN_TRANSIT" }), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(listMock.mock.calls).toEqual([[{ tab: "active", category: "IMPORT", tracking_status: "IN_TRANSIT", page: 1, take: 50 }, expect.any(Function)]]);
+    });
+
+    test("the ETA history reads page 1 of the PO with take 50", async () => {
+        etaHistoryMock.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 50 });
+        const { result } = renderHook(() => useTrackingEtaHistory("po-a"), { wrapper });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(etaHistoryMock.mock.calls).toEqual([["po-a", { page: 1, take: 50 }, expect.any(Function)]]);
+    });
+});
+
+describe("useFormTrackingPoEta (PU4 BR8, AB2, FS12)", () => {
+    const body = { expected_version: 2, eta_date: "2027-01-18", reason: "Keterlambatan pengiriman" };
+    const vars = { poSlug: "po-a", body };
+    const saved = { eta: { initial_eta_date: null, po_eta_date: null, latest_eta_date: null, initial_delay_days: null, version: 3, can_revise: true } };
+    const useEta = () => {
+        const slot = useCommandAttemptSlot<TrackingPoEtaVariables, string, TrackingPoEtaTarget>();
+        return { ...useFormTrackingPoEta({ poSlug: "po-a", slot }), slot };
+    };
+
+    test("sends a lazily created key with the session guard, then refreshes the detail and marks the other reads stale", async () => {
+        const uuid = vi.spyOn(crypto, "randomUUID");
+        revisePoEtaMock.mockResolvedValueOnce(saved);
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useEta(), { wrapper });
+        expect(uuid).not.toHaveBeenCalled();
+        await act(() => result.current.submit(vars));
+        expect(revisePoEtaMock.mock.calls).toEqual([["po-a", { ...body, idempotency_key: expect.stringMatching(KEY_PATTERN) }, expect.any(Function)]]);
+        expect(invalidate).toHaveBeenCalledWith({ queryKey: purchaseTrackingKeys.all, type: "all", refetchType: "none" });
+    });
+
+    test("a confirmed save refetches the detail, the ETA history and the changes of the PO that are in the cache", async () => {
+        revisePoEtaMock.mockResolvedValueOnce(saved);
+        etaHistoryMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 50 });
+        const detail = renderHook(() => useTrackingDetail("po-a"), { wrapper });
+        const history = renderHook(() => useTrackingEtaHistory("po-a"), { wrapper });
+        await waitFor(() => expect(detail.result.current.isSuccess && history.result.current.isSuccess).toBe(true));
+        const { result } = renderHook(() => useEta(), { wrapper });
+        await act(() => result.current.submit(vars));
+        await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect(etaHistoryMock).toHaveBeenCalledTimes(2));
+    });
+
+    test("a lost answer is uncertain and Kirim Ulang resends the same key and payload", async () => {
+        revisePoEtaMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
+        revisePoEtaMock.mockResolvedValueOnce(saved);
+        const { result } = renderHook(() => useEta(), { wrapper });
+        await act(async () => { await result.current.submit(vars).catch(() => undefined); });
+        expect(result.current.status).toBe("uncertain");
+        expect(result.current.canResend).toBe(true);
+        await act(async () => { await result.current.resend(); });
+        expect(revisePoEtaMock).toHaveBeenCalledTimes(2);
+        expect(revisePoEtaMock.mock.calls[1]?.[1]).toEqual(revisePoEtaMock.mock.calls[0]?.[1]);
+        expect(result.current.slot.attempt).toBeNull();
+    });
+
+    test("a 409 ETA_NOT_REVISABLE stays an ApiClientError for the panel and invalidates nothing", async () => {
+        revisePoEtaMock.mockRejectedValueOnce(new ApiClientError(409, "PO dibatalkan.", { success: false, code: "ETA_NOT_REVISABLE" }));
+        const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+        const { result } = renderHook(() => useEta(), { wrapper });
+        const error = await act(() => result.current.submit(vars).catch((caught: unknown) => caught));
+        expect(error).toMatchObject({ status: 409 });
         expect(result.current.status).not.toBe("uncertain");
         expect(invalidate).not.toHaveBeenCalled();
     });

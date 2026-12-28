@@ -24,6 +24,7 @@ const linkOf = (itemId: string) => prisma.itemSupplier.findFirstOrThrow({ where:
 let supplierId = 0;
 
 async function cleanup() {
+    await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: { supplier: { slug: SUPPLIER_SLUG } } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier: { slug: SUPPLIER_SLUG } } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: SUPPLIER_SLUG } } } });
     await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: SUPPLIER_SLUG } } });

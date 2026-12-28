@@ -210,6 +210,8 @@ describe(`Migration ${MIGRATION_NAME}: constraints`, () => {
     // The production batches migration adds the target PRODUCTION_BATCH and the operation DELETE (PB-BR12).
     expect(await sqlState(change("PRODUCTION_BATCH", "DELETE"))).toBeNull();
     expect(await sqlState(change("SHIPMENT", "UPDATE"))).toBeNull();
+    // The PO ETA migration adds the target PO_ETA (PU4 BR7).
+    expect(await sqlState(change("PO_ETA", "UPDATE"))).toBeNull();
   });
 
   test("deleting a referenced PO, PO Item or shipment is restricted", async () => {

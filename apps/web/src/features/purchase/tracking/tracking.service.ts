@@ -7,12 +7,15 @@ import {
     PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD,
     QueryPurchaseTrackingChangeSchema,
     QueryPurchaseTrackingDeliverySchema,
+    QueryPurchaseTrackingEtaHistorySchema,
     QueryPurchaseTrackingProductionItemSchema,
     QueryPurchaseTrackingSchema,
     QueryPurchaseTrackingShipmentSchema,
     ResponsePurchaseTrackingChangeListSchema,
     ResponsePurchaseTrackingDeliveryListSchema,
     ResponsePurchaseTrackingDetailSchema,
+    ResponsePurchaseTrackingEtaHistoryListSchema,
+    ResponsePurchaseTrackingPoEtaResultSchema,
     ResponsePurchaseTrackingProductionItemListSchema,
     ResponsePurchaseTrackingListSchema,
     ResponsePurchaseTrackingBatchDeleteSchema,
@@ -25,11 +28,13 @@ import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
+    type QueryPurchaseTrackingEtaHistoryDTO,
     type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingBatchCreateDTO,
     type RequestPurchaseTrackingBatchDeleteDTO,
     type RequestPurchaseTrackingBatchUpdateDTO,
+    type RequestPurchaseTrackingPoEtaDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
@@ -37,6 +42,8 @@ import {
     type ResponsePurchaseTrackingChangeListDTO,
     type ResponsePurchaseTrackingDeliveryListDTO,
     type ResponsePurchaseTrackingDetailDTO,
+    type ResponsePurchaseTrackingEtaHistoryListDTO,
+    type ResponsePurchaseTrackingPoEtaResultDTO,
     type ResponsePurchaseTrackingProductionItemListDTO,
     type ResponsePurchaseTrackingListDTO,
     type ResponsePurchaseTrackingBatchDTO,
@@ -80,6 +87,8 @@ export const list = async (query: QueryPurchaseTrackingDTO, guard?: ReadGuard): 
         tab: parsed.tab,
         category: parsed.category,
         status: parsed.status,
+        tracking_status: parsed.tracking_status,
+        indicator: parsed.indicator,
         search: parsed.search,
         page: parsed.page,
         take: parsed.take,
@@ -129,6 +138,25 @@ export const changes = async (
     const response = await read(`${poPath(poSlug)}/changes`, { page: parsed.page, take: parsed.take }, guard);
     return readResponse(ResponsePurchaseTrackingChangeListSchema, response);
 };
+
+/** GET /:poSlug/eta-history (PU4 BR7, BR8): ETA entries of the PO and its shipments, oldest first. */
+export const etaHistory = async (poSlug: string, query: QueryPurchaseTrackingEtaHistoryDTO, guard?: ReadGuard): Promise<ResponsePurchaseTrackingEtaHistoryListDTO> => {
+    const parsed = QueryPurchaseTrackingEtaHistorySchema.parse(query);
+    const response = await read(`${poPath(poSlug)}/eta-history`, { page: parsed.page, take: parsed.take }, guard);
+    return readResponse(ResponsePurchaseTrackingEtaHistoryListSchema, response);
+};
+
+/** PUT /:poSlug/eta: revises the PO ETA (PU4 BR8, BR22). A lost answer is an unknown outcome (FS12). */
+export const revisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, guard?: ReadGuard): Promise<ResponsePurchaseTrackingPoEtaResultDTO> =>
+    readResponse(
+        ResponsePurchaseTrackingPoEtaResultSchema,
+        await apiFetch<unknown>(`${poPath(poSlug)}/eta`, {
+            method: "PUT",
+            json: body,
+            throwOnUnknownOutcome: true,
+            ...(guard ? { isCurrent: guard } : {}),
+        }),
+    );
 
 /** Active STANDARD warehouses (RM and FG) the shipment sheet offers (shipment-arrival BR3, BR13). Needs no Warehouse key. */
 export const destinationWarehouses = async (): Promise<ResponsePurchaseTrackingDestinationWarehouseListDTO> =>

@@ -19,6 +19,23 @@ describe("describeTrackingChange", () => {
         expect(describeTrackingChange(parse({ target: "REMARK", operation: "UPDATE" })).title).toBe("Keterangan diubah");
     });
 
+    it("describes a PO ETA revision with the old and the new ETA (BR8, AC11)", () => {
+        const revision = describeTrackingChange(
+            parse({ target: "PO_ETA", operation: "UPDATE", before: { eta_date: "2027-01-15" }, after: { eta_date: "2027-01-18" }, reason: "Keterlambatan pengiriman" }),
+        );
+        expect(revision).toEqual({ title: "ETA PO diubah", subject: null, lines: ["ETA PO: 15 Jan 2027 → 18 Jan 2027"] });
+    });
+
+    it("describes the first PO ETA as a set, not a revision (BR8)", () => {
+        const first = describeTrackingChange(parse({ target: "PO_ETA", operation: "SET", before: null, after: { eta_date: "2027-01-10" } }));
+        expect(first).toEqual({ title: "ETA PO diatur", subject: null, lines: ["ETA PO: 10 Jan 2027"] });
+    });
+
+    it("keeps the label ETA for the ETA of a shipment", () => {
+        const result = describeTrackingChange(parse({ target: "SHIPMENT", operation: "UPDATE", before: { eta_date: "2027-01-15" }, after: { eta_date: "2027-01-18" } }));
+        expect(result.lines).toEqual(["ETA: 15 Jan 2027 → 18 Jan 2027"]);
+    });
+
     it("names the automatic production start of the first payment (BR15)", () => {
         expect(describeTrackingChange(parse({ target: "PRODUCTION", operation: "AUTO_START" })).title).toBe("Produksi dimulai otomatis dari pembayaran");
     });

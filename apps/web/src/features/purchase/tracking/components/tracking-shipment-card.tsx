@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseTrackingShipmentDTO } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
+import { trackingDocumentAddress } from "../tracking-document-address";
 import { arrivalOfDates, formatTrackingDate, formatTransitDays } from "../tracking-format";
 import { TRACKING_ARRIVAL_TONE, TRACKING_MISSING_ETA_LABEL, TRACKING_SHIPMENT_STATUS_LABELS, TRACKING_STATUS_PILL_CLASSES, trackingArrivalLabel } from "../tracking.labels";
 import { TrackingCountResultTable } from "./tracking-count-result-table";
@@ -24,6 +25,48 @@ function ShipmentStatus({ shipment }: { shipment: ResponsePurchaseTrackingShipme
             <span className={`${PILL} ${statusTone}`}>{statusOf(shipment)}</span>
             {shipment.overdue_days !== null && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.warning}`}>Terlambat {shipment.overdue_days} hari</span>}
             {shipment.missing_eta && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.neutral}`}>{TRACKING_MISSING_ETA_LABEL}</span>}
+            {shipment.missing_packing_list === true && <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES.warning}`}>PL Belum Ada</span>}
+        </div>
+    );
+}
+
+type StoredDocument = NonNullable<ResponsePurchaseTrackingShipmentDTO["documents"]>[number];
+
+/** One stored file with `Lihat` (opens the stored file in a new tab) and `Unduh` (downloads it). Read only (PU4 BR12). */
+function DocumentFile({ document }: { document: StoredDocument }) {
+    const address = trackingDocumentAddress(document.url);
+    return (
+        <li className="flex flex-wrap items-center gap-2">
+            <span className="min-w-0 truncate font-semibold">{document.file_name}</span>
+            {address !== null && (
+                <>
+                    <Button asChild variant="ghost" size="sm">
+                        <a href={address} target="_blank" rel="noopener noreferrer" aria-label={`Lihat ${document.file_name}`}>Lihat</a>
+                    </Button>
+                    <Button asChild variant="ghost" size="sm">
+                        <a href={address} download={document.file_name} rel="noopener noreferrer" aria-label={`Unduh ${document.file_name}`}>Unduh</a>
+                    </Button>
+                </>
+            )}
+        </li>
+    );
+}
+
+/** The Packing List files, then the legacy Surat Jalan files under their own label (ui.md → PO Delivery detail). */
+function ShipmentDocuments({ documents }: { documents: readonly StoredDocument[] }) {
+    const groups = [
+        { label: "Packing List", files: documents.filter((entry) => entry.document_type === "PACKING_LIST") },
+        { label: "Surat Jalan (data lama)", files: documents.filter((entry) => entry.document_type === "DELIVERY_NOTE") },
+    ].filter((group) => group.files.length > 0);
+    if (groups.length === 0) return null;
+    return (
+        <div className="flex flex-col gap-1.5 text-xs">
+            {groups.map((group) => (
+                <div key={group.label} className="flex flex-col gap-0.5">
+                    <span className="text-muted-foreground">{group.label}</span>
+                    <ul aria-label={group.label} className="flex flex-col gap-0.5">{group.files.map((file) => <DocumentFile key={file.slug} document={file} />)}</ul>
+                </div>
+            ))}
         </div>
     );
 }
@@ -56,6 +99,7 @@ export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOp
         <article aria-label={`Pengiriman ${name}`} className="flex flex-col gap-3 rounded-md border border-border p-4">
             <header className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex flex-col items-start gap-0.5">
+                    {shipment.reference !== null && <span className="text-[10px] font-extrabold uppercase text-muted-foreground">No. Referensi / BL</span>}
                     <span className="text-sm font-bold">{shipment.reference ?? "Tanpa referensi"}</span>
                     <span className="text-xs text-muted-foreground">{shipment.transport_method}</span>
                 </div>
@@ -69,6 +113,7 @@ export function TrackingShipmentCard({ shipment, canWrite, canOpenIncoming, onOp
                 <div><dt className="text-muted-foreground">Ketepatan</dt><dd>{arrival === null ? "-" : <span className={`${PILL} ${TRACKING_STATUS_PILL_CLASSES[TRACKING_ARRIVAL_TONE[arrival.status]]}`}>{trackingArrivalLabel(arrival.status, arrival.days)}</span>}</dd></div>
             </dl>
             <TrackingCountResultTable items={shipment.items} />
+            {shipment.documents !== undefined && <ShipmentDocuments documents={shipment.documents} />}
             {shipment.note && <p className="text-xs text-muted-foreground">Catatan: {shipment.note}</p>}
             <ol aria-label="Tahap pengiriman" className="flex flex-wrap gap-1.5">
                 {shipmentSteps(shipment).map((step) => (

@@ -10,6 +10,8 @@ type PropsInputForm = {
     control?: any;
     label?: string;
     error?: { message?: string };
+    /** A hint under the input; the input points to it through aria-describedby. */
+    description?: string;
     showVisibilityToggle?: boolean;
     onToggleVisibility?: () => void;
     isVisible?: boolean;
@@ -23,6 +25,7 @@ export function InputForm({
     control,
     label,
     error,
+    description,
     className,
     showVisibilityToggle = false,
     onToggleVisibility,
@@ -39,6 +42,7 @@ export function InputForm({
             render={({ field: { onChange, ...field }, fieldState: { error: fieldError } }) => {
                 const displayError = error || fieldError;
                 const errorId = `${name}-error`;
+                const descriptionId = `${name}-description`;
                 return (
                     <div className="w-full space-y-1.5">
                     {label && (
@@ -54,7 +58,7 @@ export function InputForm({
                             {...props}
                             id={name}
                             aria-invalid={displayError ? true : props["aria-invalid"]}
-                            aria-describedby={[props["aria-describedby"], displayError?.message && errorId].filter(Boolean).join(" ") || undefined}
+                            aria-describedby={[props["aria-describedby"], description && descriptionId, displayError?.message && errorId].filter(Boolean).join(" ") || undefined}
                             value={field.value ?? ""}
                             onChange={(e) => {
                                 let val = e.target.value;
@@ -103,6 +107,7 @@ export function InputForm({
                         )}
                     </div>
 
+                    {description && <p id={descriptionId} className="text-[0.8rem] text-muted-foreground">{description}</p>}
                     {displayError?.message && <p id={errorId} role="alert" className="text-destructive text-xs mt-1">{displayError.message}</p>}
                     </div>
                 );

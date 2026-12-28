@@ -10,6 +10,7 @@ let supplierId = 0;
 async function cleanup(): Promise<void> {
   await prisma.purchaseReceiptItem.deleteMany({ where: { receipt: { po: { slug: { startsWith: PREFIX } } } } });
   await prisma.purchaseReceipt.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
+  await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
   await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: { startsWith: PREFIX } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: PREFIX } } } });

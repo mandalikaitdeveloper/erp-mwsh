@@ -1,6 +1,7 @@
 import {
-    PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_HISTORY_STATUS,
+    PURCHASE_TRACKING_PO_ACTIVE_STATUS,
+    PURCHASE_TRACKING_PO_HISTORY_STATUS,
     QueryPurchaseTrackingDeliverySchema,
     QueryPurchaseTrackingSchema,
     type QueryPurchaseTrackingDeliveryDTO,
@@ -11,8 +12,9 @@ import { StockSlugSchema } from "@erp/shared/warehouse/stock/stock-condition.sch
 
 const shape = QueryPurchaseTrackingSchema.shape;
 
-const statusBelongsToTab = (tab: QueryPurchaseTrackingDTO["tab"], status: string): boolean => {
-    const allowed: readonly string[] = tab === "active" ? PURCHASE_TRACKING_ACTIVE_STATUS : PURCHASE_TRACKING_HISTORY_STATUS;
+/** The `status` key of the URL belongs to `Riwayat` only (older links). */
+const isHistoryStatus = (status: string): boolean => {
+    const allowed: readonly string[] = PURCHASE_TRACKING_HISTORY_STATUS;
     return allowed.includes(status);
 };
 
@@ -44,15 +46,22 @@ export function withRawSearch<T extends { search?: string | undefined }>(parsed:
 /* ─── S3: PO Tracking tabs `Produksi` and `Riwayat`, and PO Delivery (termin-tracking ui.md → Slice S3) ─────────────────
  * Both routes keep tab, category, status, and search in the URL, and never the page: the lists are infinite (BR28, FD04). */
 
-export const TRACKING_LIST_TABS = ["production", "history"] as const;
+export const TRACKING_LIST_TABS = ["open", "production", "history"] as const;
 export type TrackingListTab = (typeof TRACKING_LIST_TABS)[number];
 
-/** URL search of `/purchase/tracking`. An absent tab means `Produksi` on the list and is decided by the PO status on a detail link. */
+/**
+ * URL search of `/purchase/tracking`. The list parser always sets the tab: no tab and the old tab `active` open
+ * `PO Terbuka` (PU4 AC30). A detail link may carry no tab; the back link then decides it by the PO status.
+ */
 export type TrackingListSearch = {
     tab?: TrackingListTab;
     category?: QueryPurchaseTrackingDTO["category"];
     /** Only the tab `Riwayat` has a status filter. */
     status?: QueryPurchaseTrackingDTO["status"];
+    /** Card filter (PU4 BR4): an active status on `PO Terbuka`, `COMPLETED` or `CANCELLED` on `Riwayat`. */
+    tracking_status?: QueryPurchaseTrackingDTO["tracking_status"];
+    /** Card filter on `PO Terbuka` only. */
+    indicator?: QueryPurchaseTrackingDTO["indicator"];
     search?: string;
 };
 
@@ -74,19 +83,38 @@ function searchTextOf(value: unknown): string | undefined {
     return result.success ? result.data : undefined;
 }
 
-/** Each field is kept when valid and dropped otherwise, so a hand-edited link opens the list with defaults, not an error page. */
-export function parseTrackingListSearch(search: unknown): TrackingListSearch {
-    const record = recordOf(search);
+/** The tab of a URL: the old tab `active` is `open`. Anything else that is not a tab is absent. */
+function tabOf(value: unknown): TrackingListTab | undefined {
+    if (value === "active") return "open";
+    return TRACKING_LIST_TABS.find((candidate) => candidate === value);
+}
+
+const ACTIVE_CARD_STATUS: readonly string[] = PURCHASE_TRACKING_PO_ACTIVE_STATUS;
+const HISTORY_CARD_STATUS: readonly string[] = PURCHASE_TRACKING_PO_HISTORY_STATUS;
+
+/** Each filter is kept when valid for its tab and dropped otherwise. An absent tab validates as `open`. The tab stays absent. */
+function pickListSearch(record: Record<string, unknown>): TrackingListSearch {
     const picked: TrackingListSearch = {};
-    const tab = TRACKING_LIST_TABS.find((candidate) => candidate === record.tab);
+    const tab = tabOf(record.tab);
     if (tab !== undefined) picked.tab = tab;
+    const effective = tab ?? "open";
     const category = shape.category.safeParse(record.category);
     if (category.success && category.data !== undefined) picked.category = category.data;
     const status = shape.status.safeParse(record.status);
-    if (tab === "history" && status.success && status.data !== undefined && statusBelongsToTab("history", status.data)) picked.status = status.data;
+    if (effective === "history" && status.success && status.data !== undefined && isHistoryStatus(status.data)) picked.status = status.data;
+    const trackingStatus = shape.tracking_status.safeParse(record.tracking_status);
+    const allowedStatus = effective === "open" ? ACTIVE_CARD_STATUS : effective === "history" ? HISTORY_CARD_STATUS : [];
+    if (trackingStatus.success && trackingStatus.data !== undefined && allowedStatus.includes(trackingStatus.data)) picked.tracking_status = trackingStatus.data;
+    const indicator = shape.indicator.safeParse(record.indicator);
+    if (effective === "open" && indicator.success && indicator.data !== undefined) picked.indicator = indicator.data;
     const text = searchTextOf(record.search);
     if (text !== undefined) picked.search = text;
     return picked;
+}
+
+/** Each field is kept when valid and dropped otherwise, so a hand-edited link opens the list with defaults, not an error page. */
+export function parseTrackingListSearch(search: unknown): TrackingListSearch {
+    return { tab: "open", ...pickListSearch(recordOf(search)) };
 }
 
 export function parseDeliverySearch(search: unknown): TrackingDeliverySearch {
@@ -100,10 +128,21 @@ export function parseDeliverySearch(search: unknown): TrackingDeliverySearch {
     return picked;
 }
 
-/** Search after the user picks a tab: the status belongs to `Riwayat` only. */
+/** Search after the user picks a tab: a tab change clears the card filter and the status; the same tab keeps them (ui.md → List state in URL). */
 export function trackingListSearchForTab(current: TrackingListSearch, tab: TrackingListTab): TrackingListSearch {
-    const { status, ...rest } = current;
-    return tab === "history" && status !== undefined ? { ...rest, tab, status } : { ...rest, tab };
+    if (tab === (current.tab ?? "open")) return { ...current, tab };
+    return { tab, ...(current.category ? { category: current.category } : {}), ...(current.search ? { search: current.search } : {}) };
+}
+
+/** The `PO Terbuka` feed: the tab `active` of the PO list with the card filter. The status filter belongs to `Riwayat`. */
+export function trackingOpenQuery(search: TrackingListSearch): Omit<QueryPurchaseTrackingDTO, "page" | "take"> {
+    return {
+        tab: "active",
+        ...(search.category ? { category: search.category } : {}),
+        ...(search.tracking_status ? { tracking_status: search.tracking_status } : {}),
+        ...(search.indicator ? { indicator: search.indicator } : {}),
+        ...(search.search ? { search: search.search } : {}),
+    };
 }
 
 /** The filters of the production feed (no tab, no status: they do not exist there). */
@@ -117,6 +156,7 @@ export function trackingHistoryQuery(search: TrackingListSearch): Omit<QueryPurc
         tab: "history",
         ...(search.category ? { category: search.category } : {}),
         ...(search.status ? { status: search.status } : {}),
+        ...(search.tracking_status ? { tracking_status: search.tracking_status } : {}),
         ...(search.search ? { search: search.search } : {}),
     };
 }
@@ -138,8 +178,13 @@ export type TrackingDetailSearch = Omit<TrackingListSearch, "tab"> & {
 
 /** An old link with `from=delivery` (before the PO Delivery detail page) keeps working: the key is dropped and the back link goes to PO Tracking. */
 export function parseTrackingDetailSearch(search: unknown): TrackingDetailSearch {
-    const record = recordOf(search);
-    return parseTrackingListSearch(record.tab === "active" ? { ...record, tab: "production" } : record);
+    // The tab stays absent when the link has none: the back link decides it by the PO status. The old tab `active` is `open`.
+    return pickListSearch(recordOf(search));
+}
+
+/** The list search that the links back to the list use: the detail search without the old tab `active` and without a page. */
+export function trackingListSearchOfDetail(search: TrackingDetailSearch): TrackingListSearch {
+    return pickListSearch(recordOf(search));
 }
 
 /** URL search of `/purchase/delivery/$poSlug`: the delivery list search of the visit, and the item whose shipment form opens. */

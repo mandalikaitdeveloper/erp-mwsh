@@ -55,6 +55,18 @@ import {
   ResponsePurchaseTrackingShipmentSchema,
 } from "./tracking.schema.js";
 import { PurchaseItemQuantitiesSchema } from "../po/item-quantities.schema.js";
+import {
+  PURCHASE_TRACKING_ETA_HISTORY_KIND,
+  PURCHASE_TRACKING_ETA_HISTORY_SOURCE,
+  PURCHASE_TRACKING_INDICATOR,
+  PURCHASE_TRACKING_NEXT_ACTION,
+  PURCHASE_TRACKING_PO_STATUS,
+  QueryPurchaseTrackingEtaHistorySchema,
+  RequestPurchaseTrackingPoEtaSchema,
+  ResponsePurchaseTrackingEtaHistoryListSchema,
+  ResponsePurchaseTrackingEtaSchema,
+  ResponsePurchaseTrackingPoEtaResultSchema,
+} from "./tracking.schema.js";
 
 const KEY = "4f42e875-6912-4239-a98e-e589e9240564";
 // T34 (BR18, N8): the required item fields of a tracking row; the row carries no rm, rm_code, rm_name, or paired_fg.
@@ -100,7 +112,8 @@ describe("list query", () => {
   });
 
   test("rejects a status from the other tab", () => {
-    expect(QueryPurchaseTrackingSchema.safeParse({ tab: "active", status: "RECEIVED" }).success).toBe(false);
+    // PU4 api.md → Query: `active` also accepts RECEIVED (a RECEIVED PO that is not Selesai stays open).
+    expect(QueryPurchaseTrackingSchema.safeParse({ tab: "active", status: "RECEIVED" }).success).toBe(true);
     expect(QueryPurchaseTrackingSchema.safeParse({ tab: "history", status: "ORDERED" }).success).toBe(false);
     expect(QueryPurchaseTrackingSchema.safeParse({ status: "CANCELLED" }).success).toBe(false);
     expect(messages(QueryPurchaseTrackingSchema.safeParse({ status: "CANCELLED" }))).toContain("Status tidak sesuai dengan tab");
@@ -727,7 +740,7 @@ describe("PO remark (BR21)", () => {
   });
 
   test("the change history target adds REMARK, written with operation SET", () => {
-    expect([...PURCHASE_TRACKING_CHANGE_TARGET]).toEqual(["PRODUCTION", "SHIPMENT", "REMARK", "PRODUCTION_BATCH"]);
+    expect([...PURCHASE_TRACKING_CHANGE_TARGET]).toEqual(["PRODUCTION", "SHIPMENT", "REMARK", "PRODUCTION_BATCH", "PO_ETA"]);
     const change = {
       id: KEY, target: "REMARK", target_id: "po-1", operation: "SET", actor_email: "buyer@example.test", act_as_target_email: null,
       reason: "Koreksi", before: { text: "lama", version: 1 }, after: { text: "baru", version: 2 }, created_at: "2026-12-11T10:00:00.000Z",
@@ -1188,6 +1201,226 @@ describe("production batches (PB-BR1 to PB-BR12)", () => {
 
     test("a delete response names the removed batch", () => {
       expect(ResponsePurchaseTrackingBatchDeleteSchema.safeParse({ slug: "pbt-abc", batch_no: 2 }).success).toBe(true);
+    });
+  });
+});
+
+// PU4 contract lock (docs/modules/purchase/tracking-simplify/api.md → Contract changes).
+describe("PO Tracking simplify (PU4)", () => {
+  const poEta = { idempotency_key: KEY, expected_version: 0, eta_date: "2027-01-15", reason: "Kendala produksi" };
+
+  test("constants hold the values of the design", () => {
+    expect([...PURCHASE_TRACKING_PO_STATUS]).toEqual([
+      "ORDERED", "WAITING_SHIPMENT", "IN_TRANSIT", "PARTIALLY_RECEIVED", "FULLY_RECEIVED", "COMPLETED", "CANCELLED",
+    ]);
+    expect([...PURCHASE_TRACKING_INDICATOR]).toEqual(["OVERDUE", "UPCOMING_ETA", "MISSING_PACKING_LIST", "PENDING_QC", "DELIVERY_ISSUE", "ON_SCHEDULE"]);
+    expect([...PURCHASE_TRACKING_NEXT_ACTION]).toEqual([
+      "FOLLOW_UP_SUPPLIER", "COMPLETE_PACKING_LIST", "DECIDE_REJECT_FOLLOWUP", "CREATE_DELIVERY", "MONITOR_QC", "MONITOR",
+    ]);
+    expect([...PURCHASE_TRACKING_ETA_HISTORY_KIND]).toEqual(["INITIAL", "PO_REVISION", "SHIPMENT_SET", "SHIPMENT_REVISION"]);
+    expect([...PURCHASE_TRACKING_ETA_HISTORY_SOURCE]).toEqual(["PO", "TRACKING", "PO_AMEND", "SHIPMENT"]);
+    expect(PURCHASE_TRACKING_ERROR_CODE.ETA_NOT_REVISABLE).toBe("ETA_NOT_REVISABLE");
+  });
+
+  describe("PUT /:poSlug/eta body", () => {
+    test("accepts the first set without a reason and a revision with one", () => {
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, reason: undefined }).success).toBe(true);
+      expect(RequestPurchaseTrackingPoEtaSchema.parse({ ...poEta, reason: "  Kendala produksi  " }).reason).toBe("Kendala produksi");
+    });
+
+    test("bounds the reason to 1-500 characters after trim", () => {
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, reason: "   " }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, reason: "x".repeat(501) }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, reason: "x".repeat(500) }).success).toBe(true);
+    });
+
+    test("AB3: refuses tracking_status, initial_eta_date, and any count key (strict)", () => {
+      for (const extra of [
+        { tracking_status: "COMPLETED" }, { initial_eta_date: "2027-01-01" }, { version: 5 }, { po_slug: "po-2" },
+        { open: 3 }, { in_transit: 1 }, { completed: 9 }, { cards: { open: 1 } },
+      ]) {
+        expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, ...extra }).success).toBe(false);
+      }
+    });
+
+    test("needs the key, a version of 0 or more, and a valid business date", () => {
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, idempotency_key: "x" }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, expected_version: -1 }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, expected_version: 1.5 }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, eta_date: "2027-02-30" }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, eta_date: "15-01-2027" }).success).toBe(false);
+      expect(RequestPurchaseTrackingPoEtaSchema.safeParse({ ...poEta, eta_date: undefined }).success).toBe(false);
+    });
+  });
+
+  describe("GET / query", () => {
+    test("tracking_status belongs to its tab; a value outside the tab is refused at tracking_status", () => {
+      expect(QueryPurchaseTrackingSchema.safeParse({ tab: "active", tracking_status: "WAITING_SHIPMENT" }).success).toBe(true);
+      expect(QueryPurchaseTrackingSchema.safeParse({ tab: "active", tracking_status: "FULLY_RECEIVED" }).success).toBe(true);
+      expect(QueryPurchaseTrackingSchema.safeParse({ tab: "history", tracking_status: "COMPLETED" }).success).toBe(true);
+      expect(QueryPurchaseTrackingSchema.safeParse({ tab: "history", tracking_status: "CANCELLED" }).success).toBe(true);
+      for (const query of [{ tab: "active", tracking_status: "COMPLETED" }, { tab: "active", tracking_status: "CANCELLED" }, { tab: "history", tracking_status: "IN_TRANSIT" }]) {
+        const result = QueryPurchaseTrackingSchema.safeParse(query);
+        expect(result.success).toBe(false);
+        expect(result.error?.issues.some((issue) => issue.path[0] === "tracking_status")).toBe(true);
+      }
+      expect(QueryPurchaseTrackingSchema.safeParse({ tracking_status: "DRAFT" }).success).toBe(false);
+    });
+
+    test("indicator is OVERDUE or UPCOMING_ETA, on the active tab only", () => {
+      expect(QueryPurchaseTrackingSchema.safeParse({ indicator: "OVERDUE" }).success).toBe(true);
+      expect(QueryPurchaseTrackingSchema.safeParse({ tab: "active", indicator: "UPCOMING_ETA", tracking_status: "IN_TRANSIT" }).success).toBe(true);
+      expect(QueryPurchaseTrackingSchema.safeParse({ indicator: "PENDING_QC" }).success).toBe(false);
+      const history = QueryPurchaseTrackingSchema.safeParse({ tab: "history", indicator: "OVERDUE" });
+      expect(history.success).toBe(false);
+      expect(history.error?.issues.some((issue) => issue.path[0] === "indicator")).toBe(true);
+    });
+
+    test("the old query still parses and adds no default key", () => {
+      expect(QueryPurchaseTrackingSchema.parse({})).toEqual({ tab: "active", page: 1, take: 25 });
+      expect(QueryPurchaseTrackingSchema.safeParse({ tab: "history", status: "RECEIVED" }).success).toBe(true);
+    });
+  });
+
+  describe("GET /:poSlug/eta-history query", () => {
+    test("defaults to page 1 and take 25 and refuses unknown keys", () => {
+      expect(QueryPurchaseTrackingEtaHistorySchema.parse({})).toEqual({ page: 1, take: 25 });
+      expect(QueryPurchaseTrackingEtaHistorySchema.safeParse({ kind: "INITIAL" }).success).toBe(false);
+    });
+  });
+
+  describe("responses: new fields are optional and kept when sent", () => {
+    const row = {
+      slug: "po-1", po_number: "PO-2026-0001", category: "IMPORT", status: "ORDERED", payment_status: "UNPAID",
+      supplier: { slug: "sup-1", name: "Supplier A" }, po_date: "2026-11-01", tracking_available: true, next_eta_date: null,
+      overdue_days: null, missing_eta: false, follow_up: [], quantity_flags: [],
+      totals: [{ unit: "pcs", ordered_qty: 10, shipped_qty: 4, remaining_to_ship_qty: 6, excess_shipped_qty: 0, received_qty: 0, supplier_open_qty: 10 }],
+    };
+    const newRowFields = {
+      tracking_status: "IN_TRANSIT", indicators: ["UPCOMING_ETA", "MISSING_PACKING_LIST"], latest_eta_date: "2027-01-15",
+      next_action: "COMPLETE_PACKING_LIST", item_count: 3, references: ["BL-1", "BL-2"], source: "MANUAL", priority: null,
+    };
+    const paging = { total: 1, page: 1, take: 25, query: { tab: "active", page: 1, take: 25 } };
+    const cards = { open: 5, waiting_shipment: 1, in_transit: 2, upcoming_eta: 1, overdue: 1, partially_received: 0, completed: 4 };
+
+    test("an old row and an old list payload still parse; every new field is absent", () => {
+      const parsed = ResponsePurchaseTrackingListSchema.parse({ items: [row], ...paging });
+      const first = parsed.items[0];
+      for (const key of ["tracking_status", "indicators", "latest_eta_date", "next_action", "item_count", "references", "source", "priority"]) {
+        expect(first && key in first).toBe(false);
+      }
+      expect(parsed.summary).toBeUndefined();
+      expect(parsed.items[0]?.totals[0] && "in_transit_qty" in parsed.items[0].totals[0]).toBe(false);
+    });
+
+    test("a row keeps each new field", () => {
+      const parsed = ResponsePurchaseTrackingRowSchema.parse({
+        ...row, ...newRowFields, totals: [{ ...row.totals[0], in_transit_qty: 4 }],
+      });
+      expect(parsed.tracking_status).toBe("IN_TRANSIT");
+      expect(parsed.indicators).toEqual(["UPCOMING_ETA", "MISSING_PACKING_LIST"]);
+      // zDate parses the wire date into a Date.
+      expect(parsed.latest_eta_date).toEqual(new Date("2027-01-15"));
+      expect(parsed.next_action).toBe("COMPLETE_PACKING_LIST");
+      expect(parsed.item_count).toBe(3);
+      expect(parsed.references).toEqual(["BL-1", "BL-2"]);
+      expect(parsed.source).toBe("MANUAL");
+      expect(parsed.priority).toBeNull();
+      expect(parsed.totals[0]?.in_transit_qty).toBe(4);
+    });
+
+    test("a row refuses a value outside the new enums and more than 10 references", () => {
+      expect(ResponsePurchaseTrackingRowSchema.safeParse({ ...row, tracking_status: "DRAFT" }).success).toBe(false);
+      expect(ResponsePurchaseTrackingRowSchema.safeParse({ ...row, indicators: ["LATE"] }).success).toBe(false);
+      expect(ResponsePurchaseTrackingRowSchema.safeParse({ ...row, next_action: "PAY" }).success).toBe(false);
+      expect(ResponsePurchaseTrackingRowSchema.safeParse({ ...row, references: Array.from({ length: 11 }, (_, index) => `BL-${index}`) }).success).toBe(false);
+      expect(ResponsePurchaseTrackingRowSchema.safeParse({ ...row, totals: [{ ...row.totals[0], in_transit_qty: -1 }] }).success).toBe(false);
+    });
+
+    test("the list keeps summary.cards and refuses a negative count", () => {
+      const parsed = ResponsePurchaseTrackingListSchema.parse({ items: [row], ...paging, summary: { cards } });
+      expect(parsed.summary?.cards).toEqual(cards);
+      expect(ResponsePurchaseTrackingListSchema.safeParse({ items: [row], ...paging, summary: { cards: { ...cards, open: -1 } } }).success).toBe(false);
+      expect(ResponsePurchaseTrackingListSchema.safeParse({ items: [row], ...paging, summary: { cards: { open: 1 } } }).success).toBe(false);
+    });
+
+    const eta = { initial_eta_date: "2027-01-10", po_eta_date: "2027-01-18", latest_eta_date: "2027-01-18", initial_delay_days: 8, version: 2, can_revise: true };
+    const qc = { undecided_qty: 1, hold_qty: 2, good_qty: 3, reject_qty: 0.5, good_shortfall_qty: 4 };
+    const detailItem = {
+      slug: "item-1", ...ROW_ITEM_FIELDS, unit: "pcs", ordered_qty: 10, cancelled_qty: 0, net_ordered_qty: 10, shipped_qty: 4,
+      remaining_to_ship_qty: 6, excess_shipped_qty: 0, received_qty: 0, supplier_open_qty: 10, shippable_qty: 6,
+      quantity_flag: null, count_surplus_qty: 0, production: null,
+    };
+    const detail = { ...row, expected_delivery_date: null, shipment_data_available: true, items: [detailItem], capabilities: { mode: "EDIT", can_write: true } };
+
+    test("an old detail payload still parses; every new field is absent", () => {
+      const parsed = ResponsePurchaseTrackingDetailSchema.parse(detail);
+      expect(parsed.eta).toBeUndefined();
+      expect(parsed.pending_reject_followup_count).toBeUndefined();
+      expect(parsed.items[0]?.in_transit_qty).toBeUndefined();
+      expect(parsed.items[0]?.qc).toBeUndefined();
+    });
+
+    test("a detail keeps eta, QC quantities, in-transit quantity, and the follow-up count", () => {
+      const parsed = ResponsePurchaseTrackingDetailSchema.parse({
+        ...detail, ...newRowFields, eta, pending_reject_followup_count: 2,
+        items: [{ ...detailItem, in_transit_qty: 4, qc }], totals: [{ ...row.totals[0], in_transit_qty: 4, qc }],
+      });
+      expect(parsed.eta).toEqual({
+        ...eta, initial_eta_date: new Date("2027-01-10"), po_eta_date: new Date("2027-01-18"), latest_eta_date: new Date("2027-01-18"),
+      });
+      expect(parsed.pending_reject_followup_count).toBe(2);
+      expect(parsed.items[0]?.in_transit_qty).toBe(4);
+      expect(parsed.items[0]?.qc).toEqual(qc);
+      expect(parsed.totals[0]?.qc).toEqual(qc);
+    });
+
+    test("the eta block allows empty dates (no ETA row) and refuses version below 0", () => {
+      const empty = { initial_eta_date: null, po_eta_date: null, latest_eta_date: null, initial_delay_days: null, version: 0, can_revise: false };
+      expect(ResponsePurchaseTrackingEtaSchema.parse(empty).version).toBe(0);
+      expect(ResponsePurchaseTrackingEtaSchema.safeParse({ ...empty, version: -1 }).success).toBe(false);
+      expect(ResponsePurchaseTrackingDetailSchema.safeParse({ ...detail, eta: { ...eta, can_revise: "yes" } }).success).toBe(false);
+      expect(ResponsePurchaseTrackingDetailSchema.safeParse({ ...detail, items: [{ ...detailItem, qc: { ...qc, good_qty: -1 } }] }).success).toBe(false);
+      expect(ResponsePurchaseTrackingDetailSchema.safeParse({ ...detail, pending_reject_followup_count: -1 }).success).toBe(false);
+    });
+
+    test("PUT result carries the eta block and an optional replayed flag", () => {
+      expect(ResponsePurchaseTrackingPoEtaResultSchema.parse({ eta }).replayed).toBeUndefined();
+      expect(ResponsePurchaseTrackingPoEtaResultSchema.parse({ eta, replayed: true }).replayed).toBe(true);
+      expect(ResponsePurchaseTrackingPoEtaResultSchema.safeParse({ replayed: true }).success).toBe(false);
+    });
+
+    test("a shipment keeps the optional missing_packing_list flag", () => {
+      expect("missing_packing_list" in ResponsePurchaseTrackingShipmentSchema.shape).toBe(true);
+      expect(ResponsePurchaseTrackingShipmentSchema.shape.missing_packing_list.isOptional()).toBe(true);
+    });
+
+    test("the change history accepts a PO_ETA row", () => {
+      const change = {
+        id: KEY, target: "PO_ETA", target_id: "po-id", operation: "UPDATE", actor_email: "buyer@example.test", act_as_target_email: null,
+        reason: "Kendala", before: { eta_date: "2027-01-10" }, after: { eta_date: "2027-01-15" }, created_at: "2026-12-28T10:00:00.000Z",
+      };
+      expect(ResponsePurchaseTrackingChangeListSchema.safeParse({ items: [change], total: 1, page: 1, take: 25 }).success).toBe(true);
+    });
+  });
+
+  describe("eta-history response", () => {
+    const entry = {
+      kind: "PO_REVISION", revision_no: 1, eta_date: "2027-01-15", previous_eta_date: "2027-01-10", source: "TRACKING",
+      shipment: null, reason: "Kendala produksi", actor_email: "buyer@example.test", created_at: "2026-12-28T10:00:00.000Z",
+    };
+    const paging = { total: 1, page: 1, take: 25 };
+
+    test("parses each kind with its nullable fields", () => {
+      const initial = { ...entry, kind: "INITIAL", revision_no: null, previous_eta_date: null, source: "PO", reason: null, actor_email: null };
+      const shipment = { ...entry, kind: "SHIPMENT_REVISION", source: "SHIPMENT", shipment: { slug: "shp-1", reference: null } };
+      expect(ResponsePurchaseTrackingEtaHistoryListSchema.parse({ items: [initial, entry, shipment], total: 3, page: 1, take: 25 }).items).toHaveLength(3);
+    });
+
+    test("refuses an unknown kind, an unknown source, and a revision number below 1", () => {
+      expect(ResponsePurchaseTrackingEtaHistoryListSchema.safeParse({ items: [{ ...entry, kind: "DELETE" }], ...paging }).success).toBe(false);
+      expect(ResponsePurchaseTrackingEtaHistoryListSchema.safeParse({ items: [{ ...entry, source: "WEB" }], ...paging }).success).toBe(false);
+      expect(ResponsePurchaseTrackingEtaHistoryListSchema.safeParse({ items: [{ ...entry, revision_no: 0 }], ...paging }).success).toBe(false);
     });
   });
 });

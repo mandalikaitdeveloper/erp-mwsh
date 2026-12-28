@@ -214,6 +214,7 @@ describe("list: quantities, receipt coverage and payment", () => {
         expect(found?.tracking_available).toBe(true);
         expect(found?.totals).toEqual([{
             unit: "KG", ordered_qty: 900, shipped_qty: 0, remaining_to_ship_qty: 900, excess_shipped_qty: 0, received_qty: 0, supplier_open_qty: 900,
+            in_transit_qty: 0,
         }]);
         expect(found).toMatchObject({ next_eta_date: null, overdue_days: null, missing_eta: false, follow_up: [] });
     });

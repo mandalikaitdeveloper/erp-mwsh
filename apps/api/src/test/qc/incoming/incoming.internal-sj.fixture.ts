@@ -31,16 +31,17 @@ export const arrivalWithoutSj = async (
         delivery_note_date: over.delivery_note_date ?? null,
         fileInput: {
             sj_files: files.includes("DELIVERY_NOTE") ? [pdfFile("sj.pdf", `${variant}-sj`)] : [],
-            ...(files.includes("PACKING_LIST") && { packing_list_files: [pdfFile("pl.pdf", variant)] }),
+            // PU4 BR10: every shipment save carries one Packing List. A case without one removes it below (a shipment saved before PU4, BR11).
+            packing_list_files: [pdfFile("pl.pdf", variant)],
         },
     });
-    // An arrival that was saved before the rule has no required file. The row is set up in one transaction with the document triggers off,
-    // because the rule refuses to take the last file away, or to clear its flag.
-    if (kinds.length === 0) {
+    // An arrival that was saved before the rule has no required file, or only a Surat Jalan. The row is set up in one transaction with the
+    // document triggers off, because the rule refuses to take the last file away, or to clear its flag.
+    if (kinds.length === 0 || !kinds.includes("PACKING_LIST")) {
         await prisma.$transaction(async (tx) => {
             await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
-            await tx.qCIncoming.update({ where: { slug: arrival.slug }, data: { delivery_note_document_required: false } });
-            await tx.qCAttachment.deleteMany({ where: { incoming: { slug: arrival.slug } } });
+            if (kinds.length === 0) await tx.qCIncoming.update({ where: { slug: arrival.slug }, data: { delivery_note_document_required: false } });
+            await tx.qCAttachment.deleteMany({ where: { incoming: { slug: arrival.slug }, ...(kinds.length > 0 && { document_type: "PACKING_LIST" }) } });
         });
     }
     // Two arrivals of one PO keep their links (`linked`): a cut link would count their quantities twice in the room of the PO line.

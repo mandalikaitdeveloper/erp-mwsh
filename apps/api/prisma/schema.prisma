@@ -2187,6 +2187,7 @@ model PurchaseOrder {
   tracking_shipment_items     PurchaseTrackingShipmentItem[]
   tracking_changes            PurchaseTrackingChange[]
   tracking_po_remark          PurchaseTrackingPoRemark?
+  tracking_po_eta             PurchaseTrackingPoEta?
   numbers                     PurchaseOrderNumber[]
   payments                    PurchaseOrderPayment[]
   notifications               Notification[]
@@ -2680,6 +2681,8 @@ model PurchaseTrackingShipment {
   @@unique([id, po_id])
   // Scoped shipment list: newest first, ID tie-break.
   @@index([po_id, created_at(sort: Desc), id(sort: Desc)])
+  // PO list and PO Delivery search by `No. Referensi / BL` (PU4 BR13, S22).
+  @@index([reference(ops: raw("gin_trgm_ops"))], type: Gin, where: raw("reference IS NOT NULL"), map: "purchase_tracking_shipments_reference_trgm_idx")
   @@map("purchase_tracking_shipments")
 }
 
@@ -2717,6 +2720,24 @@ model PurchaseTrackingPoRemark {
   po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Restrict)
 
   @@map("purchase_tracking_po_remarks")
+}
+
+/// First and latest PO ETA of one PO in PO Tracking: one row per PO, never deleted (PU4 BR7, BR19).
+/// `initial_eta_date` is the first ETA and never changes; `eta_date` is the latest PO ETA; `version` is the
+/// optimistic lock. CHECK `purchase_tracking_po_etas_version_check` (version >= 1) and the trigger
+/// `purchase_tracking_po_etas_initial_frozen` (refuses a change of `initial_eta_date`) live in the migration SQL.
+model PurchaseTrackingPoEta {
+  po_id            String   @id
+  initial_eta_date DateTime @db.Date
+  eta_date         DateTime @db.Date
+  version          Int      @default(1)
+  updated_by       String   @db.VarChar(100)
+  created_at       DateTime @default(now())
+  updated_at       DateTime @updatedAt
+
+  po PurchaseOrder @relation(fields: [po_id], references: [id], onDelete: Restrict)
+
+  @@map("purchase_tracking_po_etas")
 }
 
 /// Append-only mutation journal and command replay result: one row per committed command.

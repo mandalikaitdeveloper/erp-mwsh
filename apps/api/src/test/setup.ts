@@ -69,6 +69,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseReceipt.deleteMany();
   await prisma.purchaseApprovalCorrection.deleteMany();
   await prisma.purchaseApproval.deleteMany();
+  // The PO ETA row restricts its PO (PU4 T12): before the PO deletes.
+  await prisma.purchaseTrackingPoEta.deleteMany();
   await prisma.purchaseOrderChange.deleteMany();
   // Tracking rows restrict their PO and PO Items (L144): changes, then allocations, then their
   // shipments, then production, all before PO Items and POs.
