@@ -14,16 +14,11 @@ import { CURRENCY_SYMBOL, formatCurrencyAmount, formatUnitPrice } from "@/lib/ut
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseOrderItemOptionDTO } from "@erp/shared/purchase/po/item-options.schema";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
-import { cn, formatQuantity } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
-import { RM_WORK_ORDER_PRIORITY_LABELS } from "@/features/purchase/po/po.labels";
+import { PoLineAllocationNotes, PoLinePriority } from "./po-line-allocation";
 import { itemQuantityText, lineMasterPrice, linkCurrencyMismatch, unitEquivalenceText, unitOptionLabel } from "./po-editor-defaults";
-
-const PRIORITY_OPTIONS = [
-    { value: "NON_PRIORITY", label: RM_WORK_ORDER_PRIORITY_LABELS.NON_PRIORITY },
-    { value: "PRIORITY", label: RM_WORK_ORDER_PRIORITY_LABELS.PRIORITY },
-];
 
 // Stable empty list for "no supplier yet" and "no answer yet": `options` is an effect dependency.
 const NO_ITEMS: ResponsePurchaseOrderItemOptionDTO[] = [];
@@ -222,9 +217,7 @@ export function PoLineEditor({
     // BR6, AC28: a quantity above the active allocation of a Work Order line is a warning, never an error. The note shows beside it.
     const allocatedQty = watch(`items.${index}.allocated_qty`);
     const aboveAllocation = allocatedQty != null && orderedQty.trim() !== "" && Number.isFinite(numericOrderedQty) && numericOrderedQty > allocatedQty;
-    // BR19, BR5: a line with a Work Order allocation shows its Priority as text; a manual line has the select.
     const isWorkOrderLine = allocations.length > 0;
-    const priority = watch(`items.${index}.priority`) ?? "NON_PRIORITY";
     const numericUnitPrice = Number(unitPrice);
     // An empty price is "not set yet", not zero (a free sample has an explicit "0").
     const hasUnitPrice = String(unitPrice ?? "").trim() !== "";
@@ -338,13 +331,12 @@ export function PoLineEditor({
                     {itemUnitQuantity !== null && selectedItem && (
                         <p className="text-[11px] tabular-nums text-muted-foreground">= {itemUnitQuantity} {selectedItem.unit.name}</p>
                     )}
-                    {/* DS-M06: one validation state per field. The quantity error wins; the warning shows only without it. */}
-                    {aboveAllocation && !errors?.ordered_qty && (
-                        <p role="status" className="text-[11px] font-medium text-warning">Qty melebihi kebutuhan WO</p>
-                    )}
-                    {belowAllocation && (
-                        <p className="text-[11px] text-muted-foreground">Alokasi Work Order dipotong menjadi {formatQuantity(numericOrderedQty)}. Sisa Work Order tetap terbuka.</p>
-                    )}
+                    <PoLineAllocationNotes
+                        aboveAllocation={aboveAllocation}
+                        belowAllocation={belowAllocation}
+                        hasQuantityError={Boolean(errors?.ordered_qty)}
+                        orderedQty={numericOrderedQty}
+                    />
                     <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && lineSlug !== undefined && c.anchor_po_item_slug === lineSlug && c.field === "ordered_qty"} />
                 </div>
                 <div className={cn("flex flex-col gap-3 rounded-md border bg-muted/50 p-3", pricePending ? "border-warning/40" : "border-border")}>
@@ -421,21 +413,7 @@ export function PoLineEditor({
                     )}
                 </div>
                 <div className="col-span-full sm:col-span-1">
-                    {isWorkOrderLine ? (
-                        <div className="flex flex-col gap-1.5">
-                            <p className="text-[10px] font-extrabold uppercase text-muted-foreground">Priority</p>
-                            <p className="text-sm text-foreground">Priority baris {index + 1}: {RM_WORK_ORDER_PRIORITY_LABELS[priority]}</p>
-                            {errors?.priority?.message && <p className="text-xs text-destructive">{errors.priority.message}</p>}
-                        </div>
-                    ) : (
-                        <SelectForm
-                            name={`items.${index}.priority`}
-                            control={control}
-                            label={`Priority baris ${index + 1}`}
-                            options={PRIORITY_OPTIONS}
-                            error={errors?.priority}
-                        />
-                    )}
+                    <PoLinePriority index={index} isWorkOrderLine={isWorkOrderLine} />
                 </div>
                 <div className="col-span-full">
                     {/* A server gate error shows the field even when the local hint says no reason is needed (s1-F3). */}
