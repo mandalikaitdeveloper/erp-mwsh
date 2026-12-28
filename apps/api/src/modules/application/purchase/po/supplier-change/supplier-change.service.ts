@@ -17,6 +17,8 @@ import {
     findMasterRate,
     lineSnapshot,
     makeSlug,
+    purchaseOrderCategoriesForAction,
+    supplierCategoryWhere,
     toMoneyNumber,
     toNumber,
     toUnitPriceNumber,
@@ -231,6 +233,8 @@ type TargetFacts = {
     version: number;
     status: string;
     supplier_id: number;
+    /** S05: the category of the target's supplier, for the scope check of the preview. */
+    supplier_category: { source: "LOCAL" | "IMPORT"; is_fragrance: boolean };
     currency: string;
     exchange_rate: Prisma.Decimal;
     total_amount: Prisma.Decimal;
@@ -244,10 +248,12 @@ const loadTargets = async (db: Db, where: Prisma.PurchaseOrderWhereInput, take: 
         select: {
             id: true, slug: true, po_number: true, version: true, status: true, supplier_id: true, currency: true, exchange_rate: true, total_amount: true,
             payment_terms: { where: { status: "PAID" }, select: { id: true }, take: 1 },
+            supplier: { select: { source: true, is_fragrance: true } },
         },
     });
     const lines = await loadLinesOf(db, rows.map((row) => row.id));
     return rows.map((row) => ({
+        supplier_category: row.supplier,
         id: row.id, slug: row.slug, label: row.po_number ?? row.slug, version: row.version, status: row.status, supplier_id: row.supplier_id, currency: row.currency,
         exchange_rate: row.exchange_rate, total_amount: row.total_amount, hasPaidTerm: row.payment_terms.length > 0, lines: lines.get(row.id) ?? [],
     }));
@@ -337,7 +343,8 @@ export const supplierOptions = async (slug: string, query: SupplierOptionsQuery,
     const lines = namedLines(query.line_slugs, await loadLines(prisma, po.id));
     const itemIds = [...new Set(lines.flatMap((line) => (line.item_id === null ? [] : [line.item_id])))];
     const links = itemIds.length === 0 ? [] : await prisma.itemSupplier.findMany({
-        where: { item_id: { in: itemIds }, supplier_id: { not: po.supplier_id }, supplier: { deleted_at: null } },
+        // S05, BR6: only suppliers of a category that the actor may write; the write refuses the others with 403.
+        where: { item_id: { in: itemIds }, supplier_id: { not: po.supplier_id }, supplier: { deleted_at: null, ...supplierCategoryWhere(purchaseOrderCategoriesForAction(actor, "write")) } },
         select: { item_id: true, unit_price: true, currency: true, is_preferred: true, supplier: { select: supplierSelect } },
         orderBy: [{ supplier_id: "asc" }, { item_id: "asc" }],
         take: OPTION_LINKS_MAX,
@@ -382,6 +389,8 @@ export const previewSupplierChange = async (slug: string, body: RequestSupplierC
     const supplier = await prisma.supplier.findUnique({ where: { slug: body.supplier_slug }, select: supplierSelect });
     if (!supplier) throw new NotFoundError("Supplier tidak ditemukan");
     if (supplier.id === po.supplier_id) throw fieldError("supplier_slug", SAME_SUPPLIER_MESSAGE);
+    // S05, BR6: the preview needs the same `:write` keys as the write; it must not show drafts of a category that the actor cannot change.
+    assertPurchaseOrderPermission(actor, supplier, "write");
 
     const allLines = await loadLines(prisma, po.id);
     const moved = namedLines(body.line_slugs, allLines);
@@ -429,6 +438,8 @@ export const previewSupplierChange = async (slug: string, body: RequestSupplierC
     let chosen: TargetFacts | null = null;
     if (request.kind === "EXISTING") {
         chosen = candidates.find((row) => row.slug === request.slug) ?? (await loadTargets(prisma, { slug: request.slug }, 1))[0] ?? null;
+        // S05 (README AB4): a target of a category without the `:write` key is as good as missing.
+        if (chosen && !purchaseOrderCategoriesForAction(actor, "write").includes(derivePurchaseOrderCategory(chosen.supplier_category))) chosen = null;
         if (!chosen) throw new NotFoundError("Purchase Order tujuan tidak ditemukan");
         if (chosen.id === po.id) throw fieldError("target", SAME_DRAFT_MESSAGE);
         if (chosen.status !== "DRAFT") throw new ValidationError(NOT_DRAFT_MESSAGE);
@@ -663,6 +674,7 @@ const applyLineMove = async (
     const target: TargetFacts | null = targetPo
         ? {
             id: targetPo.id, slug: targetPo.slug, label: targetPo.po_number ?? targetPo.slug, version: targetPo.version, status: targetPo.status, supplier_id: targetPo.supplier_id,
+            supplier_category: locked.suppliers.find((row) => row.id === targetPo.supplier_id) ?? newLocked,
             currency: targetPo.currency, exchange_rate: targetPo.exchange_rate, total_amount: targetPo.total_amount,
             hasPaidTerm: (await tx.purchaseOrderPaymentTerm.findFirst({ where: { po_id: targetPo.id, status: "PAID" }, select: { id: true } })) !== null,
             lines: await loadLines(tx, targetPo.id),

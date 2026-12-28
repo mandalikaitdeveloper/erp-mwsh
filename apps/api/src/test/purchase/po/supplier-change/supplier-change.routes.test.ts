@@ -164,6 +164,57 @@ describe("AC9, AB3: a LOCAL-only buyer and an IMPORT supplier (BR6)", () => {
     });
 });
 
+describe("T25 security: the preview and the options keep the category scope of BR6 (S05)", () => {
+    test("the preview to a supplier of a category without the :write key answers 403 and leaks no draft", async () => {
+        const scene = await seedScene();
+        const before = await stateOf(scene);
+
+        const refused = await post(`/${scene.slug}/supplier-change/preview`, previewBody(scene.ocean.slug), localToken);
+
+        expect(refused.status).toBe(403);
+        expect(await stateOf(scene)).toEqual(before);
+        expect((await post(`/${scene.slug}/supplier-change/preview`, previewBody(scene.ocean.slug), localImportToken)).status).toBe(200);
+    });
+
+    test("the options list only suppliers of the categories that the token may write", async () => {
+        const scene = await seedScene();
+
+        const local = envelope(ResponseSupplierOptionsSchema).parse(await (await get(`/${scene.slug}/supplier-options`, localToken)).json()).data;
+        const both = envelope(ResponseSupplierOptionsSchema).parse(await (await get(`/${scene.slug}/supplier-options`, localImportToken)).json()).data;
+
+        expect(local.suppliers.map((row) => row.slug)).toEqual([scene.sinar.slug]);
+        expect(both.suppliers.map((row) => row.slug)).toContain(scene.ocean.slug);
+    });
+
+    test("an EXISTING target draft of a category without the :write key answers 404 on the preview", async () => {
+        const scene = await seedScene();
+        const importDraft = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${PREFIX}po-imp-${tagOf()}`.toLowerCase(), supplier_id: scene.ocean.id, source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1, version: 1,
+                po_date: new Date(Date.UTC(2026, 11, 1)), subtotal_amount: 777_000, subtotal_amount_idr: 777_000, total_amount: 777_000, total_amount_idr: 777_000,
+                supplier_payable_amount: 777_000, supplier_payable_amount_idr: 777_000, created_by: ACTOR_EMAIL, updated_by: ACTOR_EMAIL,
+            },
+        });
+        // A second line, so that the request moves a part of the lines (the line move path).
+        const tutup = await fixture.createItem(`${PREFIX}tutup`);
+        await fixture.linkSupplier(tutup.id, scene.sinar.id, 50);
+        await prisma.purchaseOrderItem.create({
+            data: {
+                slug: `${PREFIX}line-b-${tagOf()}`.toLowerCase(), po_id: scene.poId, item_id: tutup.id, item_type: "RM", unit_id: tutup.unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+                rm_code_snapshot: tutup.sku, rm_name_snapshot: "Tutup", rm_uom_snapshot: "pcs", ordered_qty: 10, cancelled_qty: 0, manual_qty: 10, manual_reason: "Stok",
+                unit_price: 100, unit_price_idr: 100, line_total: 1_000, line_total_idr: 1_000,
+            },
+        });
+
+        const response = await post(`/${scene.slug}/supplier-change/preview`, previewBody(scene.sinar.slug, {
+            line_slugs: [scene.lineSlug], target: { kind: "EXISTING", slug: importDraft.slug, expected_version: 1 },
+        }), localToken);
+
+        expect(response.status).toBe(404);
+        expect(JSON.stringify(await response.json())).not.toContain("777");
+    });
+});
+
 describe("the three routes resolve under /:slug (plan N8)", () => {
     test("options and preview answer 200 with the shared schemas and write nothing", async () => {
         const scene = await seedScene();
