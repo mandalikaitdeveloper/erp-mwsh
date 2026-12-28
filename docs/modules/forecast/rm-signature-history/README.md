@@ -10,7 +10,8 @@ Show one entry per recorded revocation, including prior periods. Keep the origin
 - Legacy maker and approver actions store the end time, actor and reason. See `sign-off.shared.ts:207` and `sign-off.approver.shared.ts:134`.
 - Both files can also record REVOKED during content replacement. Describe the result without inferring a manual click.
 - `recommendation.history.shared.ts:128` excludes those ends. `recommendation.history.routes.test.ts:183` encodes that previous expectation.
-- The shared history event list and the exhaustive web labels lack revocations. Reuse the existing history reader and table.
+- `recommendation.schema.ts:71` and `recommendation.schema.test.ts:52` declare and verify the exact event list.
+- `recommendation-history-text.ts:6` maps event labels. `recommendation-history-tab.tsx:59` prefers the display name. Revocations require the recorded email.
 - Practice: retain the actor, action, time and context per [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#event-attributes).
 - Practice: keep deterministic page boundaries per [PostgreSQL ordering guidance](https://www.postgresql.org/docs/current/queries-limit.html).
 
@@ -26,7 +27,7 @@ Show one entry per recorded revocation, including prior periods. Keep the origin
 | ID | Rule | Given, when, then |
 |---|---|---|
 | AC1 | BR1 | Given a revoked maker and approver, opening history shows both role labels once each and both original signatures. |
-| AC2 | BR1 | Given replaced or active signatures, reading their history shows no cancellation for those rows. |
+| AC2 | BR1 | Given REPLACED_STALE or active signatures, reading their history shows no cancellation for those rows. |
 | AC3 | BR2 | Given different signing and ending actors, reading a page shows the ending email and time. The count includes each revocation once. |
 | AC4 | BR2 | Given other periods, groups or non-RM units, reading history never adds their revocations to the requested RM page. Non-RM behavior stays unchanged. |
 
