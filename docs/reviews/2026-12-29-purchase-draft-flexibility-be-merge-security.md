@@ -8,7 +8,7 @@ Scope: apps/api/src/modules/application/purchase/po/merge (route, controller, sc
 Skill: backend-security-review
 Findings: F1 low (S05, AB4): the scope refusal sat in the controller and turned every `ForbiddenError` into 404 after the service had started; F2 info (S22); F3 info (D14). No high or medium finding.
 Remediation: F1 accepted and fixed in the T30 commit, test-first. The service now checks the write category of every named draft before the idempotency row, any lock, and any write (`assertDraftsInWriteScope` in `merge.service.ts`). It answers `NotFoundError` "Purchase Order tidak ditemukan". `hideOutOfScope` is removed from `merge.controller.ts`, so the 403 of other actions (for example the supplier change, AB3) is not remapped. F2 and F3 rejected, dispositions below.
-Re-review: F1 RED before the fix: `bun run --cwd apps/api test ./src/test/purchase/po/merge/merge.service.test.ts` gave 21 pass, 2 fail (both new tests received `ForbiddenError: Permission required: purchase:po:import:write` instead of 404). GREEN after the fix: `bun run --cwd apps/api test ./src/test/purchase/po/merge` gave 48 pass, 0 fail (3 files, includes the AB4 route tests for both routes). `bun run --cwd apps/api check:arch`: 131 pass, 0 fail. `bun run --cwd apps/api typecheck:heap`: clean. `bun run --cwd apps/api check:conventions`: 0 error, 1 older warn R007 in `item/item-forecast.service.ts:227`, not this track. The `check:security` scan output is recorded below (docs commit).
+Re-review: F1 RED before the fix: `bun run --cwd apps/api test ./src/test/purchase/po/merge/merge.service.test.ts` gave 21 pass, 2 fail (both new tests received `ForbiddenError: Permission required: purchase:po:import:write` instead of 404). GREEN after the fix: `bun run --cwd apps/api test ./src/test/purchase/po/merge` gave 48 pass, 0 fail (3 files, includes the AB4 route tests for both routes). `bun run --cwd apps/api check:arch`: 131 pass, 0 fail. `bun run --cwd apps/api typecheck:heap`: clean. `bun run --cwd apps/api check:conventions`: 0 error, 1 older warn R007 in `item/item-forecast.service.ts:227`, not this track. The `check:security` scan output: `security-quality: PASS (125 changed files, 2 security scope(s))` (section "Scan output").
 Status: PASS
 
 Routes reviewed: 2 (`POST /api/app/purchase/po/merge/preview`, `POST /api/app/purchase/po/merge`, both in `merge.route.ts`). Each registration has `requireAnyPerm(fragranceWrite, importWrite, localWrite)` as its first middleware, then `validate("json", …, 400)`. `po.route.ts` only mounts the sub-router. The other sub-routers of `po.route.ts` are unchanged.
@@ -85,4 +85,10 @@ None.
 
 ## Scan output
 
-(recorded in the docs commit that follows the T30 commit)
+After `git fetch origin main staging`, base `origin/staging`, merge base `a26f39deb5bc26eab7ca456b938604705b4c914b`, head `6cb7038c07`:
+
+`bun run check:security -- --base a26f39deb5bc26eab7ca456b938604705b4c914b --head HEAD`
+
+`security-quality: PASS (125 changed files, 2 security scope(s))`
+
+The 125 files include the contract, be-basis, and fe-basis merges below the fork SHA; BSEC findings are 0.
