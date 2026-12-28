@@ -3,7 +3,7 @@ import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
 // apps/web/src/features/forecast/rm/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
-import { Search, Play, Lock, LockOpen, Download, Printer, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { ArrowUp, Search, Play, Lock, LockOpen, Download, Printer, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -132,6 +132,7 @@ export function ForecastRmList() {
     const [detailId, setDetailId] = useState<string>();
     const detail = forecasts?.find(row => row.item_id === detailId);
     const [compact, setCompact] = useState(false);
+    const [monthAnchor, setMonthAnchor] = useState<HTMLDivElement | null>(null);
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const responsive = isRecommendationGroup(table.group);
 
@@ -316,7 +317,7 @@ export function ForecastRmList() {
     </div>;
     return (
         <PriorityContext.Provider value={responsive ? priority : undefined}>
-        <div data-detail-id={detailId} data-compact={responsive ? compact : undefined} data-rm-group={responsive ? table.group : undefined} className="flex min-w-0 w-full flex-col gap-5">
+        <div id="forecast-rm-list" data-detail-id={detailId} data-compact={responsive ? compact : undefined} data-rm-group={responsive ? table.group : undefined} className="flex min-w-0 w-full flex-col gap-5">
             {responsive ? <div className="flex flex-wrap items-center justify-between gap-x-3">
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-lg font-bold tracking-tight text-primary lg:text-2xl">{table.group ? `Rekomendasi ${table.group === "FP_IMPORT" ? "FP Import" : table.group === "FP_LOCAL" ? "FP Local" : table.group === "TESTER" ? "Kertas Tester" : "FFO"}` : "Master RM"}</h1>
@@ -324,8 +325,9 @@ export function ForecastRmList() {
                     {!fgForecastActive && <BufferChip/>}
                 </div>
                 <div className="flex items-center gap-2">
-                    <RmPeriod table={table}/>
-                    <RecommendationMonthSheet readMonth={{month:table.start_month,year:table.start_year}}/>
+                    <RmPeriod table={table}><div ref={setMonthAnchor}/></RmPeriod>
+                    <RecommendationMonthSheet readMonth={{month:table.start_month,year:table.start_year}}
+                        renderTrigger={trigger => narrow ? monthAnchor && createPortal(trigger,monthAnchor) : trigger}/>
                 </div>
             </div> : (
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
@@ -395,8 +397,14 @@ export function ForecastRmList() {
                             />
                         </>
                     )}
+                    {responsive && !!forecasts?.length && <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        {!narrow && <span className="text-muted-foreground">Angka merah pada Needs Buy berarti kebutuhan kumulatif melebihi Net Stock. * Kebutuhan diubah manual.</span>}
+                        <Button variant="ghost" className="ml-auto h-11 text-xs text-primary" onClick={() => document.getElementById("forecast-rm-list")?.scrollIntoView({block:"start"})}>
+                            <ArrowUp/>Kembali ke atas
+                        </Button>
+                    </div>}
                     {table.group && (
-                        <RecommendationUnitPanel
+                        <RecommendationUnitPanel responsive={responsive}
                             unit={{ kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year }}
                             renderLegacy={(legacyFinished) => <RmSignOff group={table.group!} month={table.start_month} year={table.start_year} legacyFinished={legacyFinished} />}
                             renderDialog={(context) => <RecommendationSignedDialogs {...context} />}

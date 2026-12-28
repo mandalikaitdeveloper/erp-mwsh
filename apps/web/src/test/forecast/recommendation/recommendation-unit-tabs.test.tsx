@@ -266,3 +266,18 @@ describe("tab Riwayat (AC17, AC32, AC41, AC47, AC48, AC48b)", () => {
         expect(await screen.findByText("Belum ada riwayat")).toBeTruthy();
     });
 });
+
+test("RM disclosures start closed and read only an authorized open section", async () => {
+    const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+    render(<QueryClientProvider client={client}><RecommendationUnitTabs unit={RM_UNIT} responsive/></QueryClientProvider>);
+    expect(api.apiFetch).not.toHaveBeenCalled();
+    expect(screen.queryByText("Total Pembelian")).toBeNull();
+    const draft = screen.getByRole("button",{name:"Draft PO per WO"});
+    fireEvent.click(draft);
+    await screen.findByText("Belum ada Draft PO");
+    expect(callsTo("draft-pos")).toHaveLength(1);
+    expect(callsTo("history")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button",{name:"Riwayat"}));
+    expect(draft.getAttribute("aria-expanded")).toBe("false");
+    await waitFor(() => expect(callsTo("history")).toHaveLength(1));
+});

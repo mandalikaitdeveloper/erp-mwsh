@@ -79,7 +79,7 @@ interface SelectedRow {
     readAt: number;
 }
 
-export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMonth }) {
+export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMonth: ApproveMonth; renderTrigger?: (button: React.ReactElement) => React.ReactNode }) {
     const { has } = usePermissions();
     const actAs = useAtomValue(isActAsAtom);
     const queryClient = useQueryClient();
@@ -309,9 +309,10 @@ export function RecommendationMonthSheet({ readMonth }: { readMonth: ApproveMont
     const listError = units.isError && !units.isFetchNextPageError;
     const reason = pointed === null ? null : bulk[pointed].reason;
 
+    const trigger = <Button type="button" variant="outline" size="sm" onClick={() => changeOpen(true)}>Persetujuan Bulan</Button>;
     return (
         <>
-            <Button type="button" variant="outline" size="sm" onClick={() => changeOpen(true)}>Persetujuan Bulan</Button>
+            {renderTrigger ? renderTrigger(trigger) : trigger}
             <Sheet open={open} onOpenChange={changeOpen}>
                 <SheetContent className="w-full gap-3 sm:max-w-5xl">
                     <SheetHeader>

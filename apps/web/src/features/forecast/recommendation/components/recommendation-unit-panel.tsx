@@ -42,6 +42,7 @@ export interface RecommendationPanelDialogContext {
 }
 
 export interface RecommendationUnitPanelProps {
+    responsive?: boolean;
     unit: QueryRecommendationUnitDTO;
     /** The old signature panel of the screen, for `flow = LEGACY` (BR20). `legacyFinished` hides its approval controls (BR27, AC59). */
     renderLegacy: (legacyFinished: boolean) => ReactNode;
@@ -115,6 +116,7 @@ function AttemptNotice({ attempt, unitKey, unit, onOpen }: { attempt: Recommenda
 }
 
 interface NewFlowPanelProps {
+    responsive?: boolean;
     view: NewFlowUnitView;
     unit: QueryRecommendationUnitDTO;
     slots: RecommendationSlotFamily;
@@ -128,7 +130,7 @@ interface NewFlowPanelProps {
 /** The unit identity of a dialog: the fields of the read of its open, which may not be the unit on screen now (R1-R2-F3). */
 const dialogUnitOf = ({ kind, key, month, year }: NewFlowUnitView["unit"]): QueryRecommendationUnitDTO => ({ kind, key, month, year });
 
-function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, renderDialog }: NewFlowPanelProps) {
+function NewFlowPanel({ responsive, view, unit, slots, lastOpened, readStale, onReload, renderDialog }: NewFlowPanelProps) {
     const { has } = usePermissions();
     const actAs = useAtomValue(isActAsAtom);
     const queryClient = useQueryClient();
@@ -160,8 +162,10 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
     const dialogSlot = slots.slotFor(opened ? recommendationUnitKey(opened.view.unit) : unitKey);
 
     return (
-        <section aria-label="Rekomendasi unit" className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
+        <section aria-label="Rekomendasi unit" className={responsive
+            ? "relative flex min-w-0 flex-col gap-2 rounded-md border bg-card pt-4 [&>div:not(:last-child)]:mx-4"
+            : "flex flex-col gap-3"}>
+            <div className={responsive ? "flex flex-wrap items-center gap-2 lg:pr-64" : "flex flex-wrap items-center gap-2"}>
                 <h3 className="text-sm font-semibold text-foreground">{view.label}</h3>
                 <RecommendationStagePill stage={view.stage} />
             </div>
@@ -170,13 +174,15 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
             )}
             {opened === null && slots.held().map(({ unitKey: heldKey, attempt }) => <AttemptNotice key={heldKey} attempt={attempt} unitKey={heldKey} unit={view.unit} onOpen={reopen} />)}
             <RecommendationBlockerStrip blockers={view.blockers} rejectNote={view.reject_note} />
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+            <div className={responsive ? "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground lg:pr-64" : "flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground"}>
                 <span className="font-medium text-foreground">{view.totals.work_order_count} WO</span>
                 <span>Priority {view.totals.priority_count}</span>
                 <span>Non-Priority {view.totals.non_priority_count}</span>
                 {readStale && <span className="text-xs">(data lama)</span>}
             </div>
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className={responsive
+                ? "grid divide-y rounded bg-muted/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0 [&>div]:min-w-0 [&>div]:items-start [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent [&>div]:p-2 [&>div]:text-left [&>div>div:empty]:hidden [&_p]:not-italic [&_p]:[overflow-wrap:anywhere]"
+                : "grid gap-3 sm:grid-cols-3"}>
                 <MakerBox
                     view={maker
                         ? { status: "VALID", signer_name: maker.signer_name, signer_email: maker.signer_email, signature_url: maker.signature_url, signed_at: maker.signed_at }
@@ -190,11 +196,13 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
             </div>
             {approver?.is_empty_confirmation ? <p className="text-xs font-medium text-muted-foreground">Kosong dikonfirmasi</p> : null}
             {buttons.length > 0 ? (
-                <div className="flex flex-wrap items-start gap-2">
+                <div className={responsive
+                    ? "order-last mb-3 flex flex-col gap-2 lg:order-none lg:flex-row lg:justify-end max-lg:[&_button]:h-11 max-lg:[&_button]:w-full"
+                    : "flex flex-wrap items-start gap-2"}>
                     {buttons.map((button) => <PanelButton key={button.action} button={button} onOpen={openAction} />)}
                 </div>
             ) : null}
-            <RecommendationUnitTabs unit={unit} />
+            <RecommendationUnitTabs responsive={responsive} unit={unit} />
             {renderDialog?.({
                 action: opened?.action ?? null, view: opened?.view ?? view, slot: dialogSlot, onClose: () => setOpened(null), onReload: reloadDialogUnit,
                 refreshQueryKeys: [dialogUnitKey],
@@ -209,7 +217,7 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
  * the three boxes, the buttons, and the two tabs. The host stays mounted while the dialogs open and close and while the
  * period changes, so it owns the attempt slot of the signed hooks (T18).
  */
-export function RecommendationUnitPanel({ unit, renderLegacy, renderDialog }: RecommendationUnitPanelProps) {
+export function RecommendationUnitPanel({ responsive, unit, renderLegacy, renderDialog }: RecommendationUnitPanelProps) {
     const query = useRecommendationUnit(unit);
     // Each unit with a request in flight has its own slot, whatever the number of units (S1-R3-F2).
     const slots = useRecommendationSlotFamily();
@@ -240,7 +248,7 @@ export function RecommendationUnitPanel({ unit, renderLegacy, renderDialog }: Re
     }
     return (
         <NewFlowPanel
-            view={view} unit={unit} slots={slots} lastOpened={lastOpened} readStale={readStale}
+            responsive={responsive} view={view} unit={unit} slots={slots} lastOpened={lastOpened} readStale={readStale}
             onReload={() => void query.refetch()} renderDialog={renderDialog}
         />
     );
