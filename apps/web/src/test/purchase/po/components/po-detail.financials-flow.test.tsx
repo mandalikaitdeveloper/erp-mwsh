@@ -88,42 +88,20 @@ beforeEach(() => {
 });
 
 describe("Ajukan Persetujuan with the financials sheet", () => {
-    test("AC4: a draft with no charges, terms, or flags opens the sheet first, not the recap", async () => {
-        renderPage();
-        fireEvent.click(await enabledSubmit());
-        expect(await screen.findByRole("dialog", { name: "Biaya dan Termin" })).toBeDefined();
-        expect(screen.queryByRole("dialog", { name: "Ajukan Approval" })).toBeNull();
-    });
-
-    test("AC6: Simpan dan Lanjut sends the PATCH, then the recap submits with the version of the PATCH response", async () => {
-        const saved = draft({ version: 5 }, { payment_terms: [{ percent_of_total: 100, due_date: "2026-12-21T00:00:00.000Z" }] });
-        // The detail read keeps returning the old version: the recap must still use the draft of the PATCH response (review F4).
-        updateFinancialsMock.mockResolvedValue(saved);
-        renderPage();
-        fireEvent.click(await enabledSubmit());
-        fireEvent.click(await screen.findByRole("button", { name: "Simpan dan Lanjut" }));
-        const recap = await screen.findByRole("dialog", { name: "Ajukan Approval" });
-        expect(within(recap).getByRole("region", { name: "Biaya dan Termin" }).textContent).toContain("Termin 100%");
-        fireEvent.click(await within(recap).findByRole("button", { name: "Ajukan approval" }));
-        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
-        expect(updateFinancialsMock).toHaveBeenCalledTimes(1);
-        expect(updateFinancialsMock.mock.invocationCallOrder[0]!).toBeLessThan(submitMock.mock.invocationCallOrder[0]!);
-        expect(submitMock.mock.calls[0]?.[1]).toMatchObject({ expected_version: 5 });
-    });
-
-    test("AC11: the financials save works and the submit fails: the recap says so, and the saved terms stay", async () => {
-        const saved = draft({ version: 5 }, { payment_terms: [{ percent_of_total: 100, due_date: "2026-12-21T00:00:00.000Z" }] });
-        updateFinancialsMock.mockImplementation(() => { serverPo = saved; return Promise.resolve(saved); });
+    // PU1 T43 (N7, N10): the detail has no financials sheet, so the cases AC4 (sheet before the recap), AC6 (PATCH, then submit with the
+    // PATCH version), and the sheet half of AC11 are superseded. The edit page saves charges and terms (T41); "Ajukan Persetujuan" of the
+    // detail opens the recap at once. The submit failure of AC11 stays below, without the sheet.
+    test("AC11: the submit fails: the recap says so, and the terms of the draft stay", async () => {
+        serverPo = draft({ version: 5 }, { payment_terms: [{ percent_of_total: 100, due_date: "2026-12-21T00:00:00.000Z" }] });
         // A coded 4xx refusal is final (a bare error would show the unknown-outcome notice of the existing command slot).
         submitMock.mockRejectedValue(new ApiClientError(422, "PO belum lengkap", { code: "PO_INCOMPLETE", details: { missing: [] } }));
         renderPage();
         fireEvent.click(await enabledSubmit());
-        fireEvent.click(await screen.findByRole("button", { name: "Simpan dan Lanjut" }));
         const recap = await screen.findByRole("dialog", { name: "Ajukan Approval" });
         fireEvent.click(await within(recap).findByRole("button", { name: "Ajukan approval" }));
         expect(await within(recap).findByText("PO belum lengkap")).toBeDefined();
         expect(within(recap).getByRole("region", { name: "Biaya dan Termin" }).textContent).toContain("Termin 100%");
-        expect(updateFinancialsMock).toHaveBeenCalledTimes(1);
+        expect(updateFinancialsMock).not.toHaveBeenCalled();
     });
 
     test("the recap says which choices are still open (BR6, review F3)", async () => {
@@ -155,17 +133,7 @@ describe("Ajukan Persetujuan with the financials sheet", () => {
         expect(within(recap).getByText("Non-PPN")).toBeDefined();
     });
 
-    test("AC8: a draft menu offers Kelola Biaya dan Termin; a pending PO does not", async () => {
-        const { unmount } = renderPage();
-        fireEvent.keyDown(await screen.findByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
-        expect(await screen.findByRole("menuitem", { name: "Kelola Biaya dan Termin" })).toBeDefined();
-        unmount();
-        serverPo = draft({ status: "PENDING_APPROVAL" });
-        renderPage();
-        fireEvent.keyDown(await screen.findByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
-        await screen.findByRole("menuitem", { name: "Cetak PDF" });
-        expect(screen.queryByRole("menuitem", { name: "Kelola Biaya dan Termin" })).toBeNull();
-    });
+    // AC8 (the draft menu offers Kelola Biaya dan Termin) is superseded by N7: po-detail-blockers.test.tsx proves that no menu offers it.
 
     test("AC12: a buyer without the draft write keys gets no sheet and no menu item; Ajukan opens the recap", async () => {
         for (const key of WRITE_KEYS.filter((item) => item !== "purchase:po:local:read")) heldPermissions.delete(key);

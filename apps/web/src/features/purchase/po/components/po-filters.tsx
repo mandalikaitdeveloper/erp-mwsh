@@ -6,17 +6,24 @@ import type { PurchaseOrderTableState } from "../use.po";
 import { Button } from "@/components/ui/button";
 import { POFilterDialog } from "./po-filter-dialog";
 
+/** A search, supplier, period, or payment filter is on. The tab and the status filter of "Ordered" are not filters here. */
+export function purchaseOrderFilterActive(table: PurchaseOrderTableState): boolean {
+    return Boolean(table.search || table.supplierSlug || table.poMonth || table.poYear || table.paymentStatus);
+}
+
+export function resetPurchaseOrderFilters(table: PurchaseOrderTableState): void {
+    table.setSearch("");
+    table.applyFilters({
+        supplierSlug: null,
+        poMonth: null,
+        poYear: null,
+        ...(table.mode === "draft" ? { paymentStatus: null } : {}),
+    });
+}
+
 export function PurchaseOrderFilters({ table, children }: { table: PurchaseOrderTableState; children?: ReactNode }) {
-    const filterActive = Boolean(table.search || table.supplierSlug || table.poMonth || table.poYear || table.paymentStatus);
-    const reset = () => {
-        table.setSearch("");
-        table.applyFilters({
-            supplierSlug: null,
-            poMonth: null,
-            poYear: null,
-            ...(table.mode === "draft" ? { paymentStatus: null } : {}),
-        });
-    };
+    const filterActive = purchaseOrderFilterActive(table);
+    const reset = () => resetPurchaseOrderFilters(table);
 
     return (
         <div data-filter-bar className="flex flex-wrap items-center gap-2">

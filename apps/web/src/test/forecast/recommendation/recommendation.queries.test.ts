@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const units = vi.fn();
 const unit = vi.fn();
 const preview = vi.fn();
+const purchaseTotals = vi.fn();
 vi.mock("@/features/purchase/po/recommendation-approval/recommendation-approval.service", () => ({
     preview: (...args: unknown[]) => preview(...args),
     approve: vi.fn(),
@@ -11,12 +12,13 @@ vi.mock("@/features/forecast/recommendation/recommendation.service", () => ({
     unit: (...args: unknown[]) => unit(...args),
     draftPos: vi.fn(),
     history: vi.fn(),
+    purchaseTotals: (...args: unknown[]) => purchaseTotals(...args),
     units: (...args: unknown[]) => units(...args),
 }));
 
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
-    invalidateRecommendationQueries, invalidateRecommendationReads, RECOMMENDATION_KEY, RECOMMENDATION_UNITS_PAGE_SIZE, recommendationKeys, recommendationQueries,
+    invalidateRecommendationQueries, invalidateRecommendationReads, RECOMMENDATION_KEY, RECOMMENDATION_PURCHASE_TOTALS_PAGE_SIZE, RECOMMENDATION_UNITS_PAGE_SIZE, recommendationKeys, recommendationQueries,
 } from "@/features/forecast/recommendation/recommendation.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { RECOMMENDATION_APPROVAL_KEY, recommendationApprovalQueries } from "@/features/purchase/po/recommendation-approval/recommendation-approval.queries";
@@ -29,6 +31,7 @@ beforeEach(() => {
     units.mockReset();
     unit.mockReset();
     preview.mockReset();
+    purchaseTotals.mockReset();
 });
 
 describe("recommendation query keys", () => {
@@ -148,5 +151,36 @@ describe("Sheet append mode", () => {
             [{ ...SHEET, cursor: "cursor-2", limit: 50 }],
         ]);
         expect(options.getNextPageParam(page(null), [], "cursor-2", [])).toBeNull();
+    });
+});
+
+describe("purchase totals query (BR18, ui.md → List loading mode)", () => {
+    const TOTALS = { kind: UNIT.kind, key: UNIT.key, month: UNIT.month, year: UNIT.year };
+    const totalsPage = (page: number, total: number) => ({ items: [], total, page, take: 20, summary: { wo_count: total, fully_allocated_count: 0, open_count: total } });
+
+    it("nests the key under the feature root and keeps the page window out of the key", () => {
+        expect(recommendationKeys.purchaseTotals(TOTALS)).toEqual([RECOMMENDATION_KEY, "purchase-totals", TOTALS]);
+        expect(recommendationQueries.purchaseTotals(TOTALS).queryKey).toEqual(recommendationKeys.purchaseTotals(TOTALS));
+    });
+
+    it("is infinite, takes 20 rows a page, and stays fresh for 30 seconds", async () => {
+        expect(RECOMMENDATION_PURCHASE_TOTALS_PAGE_SIZE).toBe(20);
+        const options = recommendationQueries.purchaseTotals(TOTALS);
+        expect(options.staleTime).toBe(30_000);
+        purchaseTotals.mockResolvedValueOnce(totalsPage(1, 45));
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        await client.infiniteQuery(options);
+        expect(purchaseTotals.mock.calls).toEqual([[{ ...TOTALS, page: 1, take: 20 }]]);
+        expect(options.getNextPageParam(totalsPage(1, 45), [], 1, [])).toBe(2);
+        expect(options.getNextPageParam(totalsPage(3, 45), [], 3, [])).toBeUndefined();
+    });
+
+    it("is refreshed by invalidateRecommendationReads", async () => {
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+        purchaseTotals.mockResolvedValue(totalsPage(1, 1));
+        await client.infiniteQuery(recommendationQueries.purchaseTotals(TOTALS));
+        await invalidateRecommendationReads(client);
+        // `type: "all"` reads an unobserved query again too.
+        expect(purchaseTotals).toHaveBeenCalledTimes(2);
     });
 });

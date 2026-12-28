@@ -12,8 +12,12 @@ import * as poService from "./po.service";
 /** Rows per fetched page of the lines feed; the "Termasuk Prodev" lookup asks once per page of this size. */
 export const PO_LINES_PAGE_SIZE = 25;
 
+/** Rows per fetched page of the PO history (draft-po-management ui.md → List loading mode). */
+export const PO_HISTORY_PAGE_SIZE = 20;
+
 export const purchasePoKeys = {
     all: ["purchase-po"] as const,
+    history: (slug: string) => [...purchasePoKeys.all, "history", slug] as const,
     prodevSources: (slugs: readonly string[]) => [...purchasePoKeys.all, "prodev-sources", slugs] as const,
     itemOptions: (query: QueryPurchaseOrderItemOptionsDTO) => [...purchasePoKeys.all, "item-options", query] as const,
     list: (query: QueryPurchaseOrderDTO) => [...purchasePoKeys.all, "list", query] as const,
@@ -115,6 +119,15 @@ export const poQueries = {
             queryKey: purchasePoKeys.approvals(query),
             queryFn: () => poService.listApprovals(query),
             placeholderData: keepPreviousData,
+        }),
+    // Append mode, 20 rows a page. Every PO write invalidates the PO root, so a new row shows after the write (BR13).
+    history: (slug: string) =>
+        infiniteQueryOptions({
+            queryKey: purchasePoKeys.history(slug),
+            initialPageParam: 1,
+            queryFn: ({ pageParam }) => poService.history(slug, { page: pageParam, take: PO_HISTORY_PAGE_SIZE }),
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
+            staleTime: 30_000,
         }),
     detail: (slug: string) =>
         queryOptions({

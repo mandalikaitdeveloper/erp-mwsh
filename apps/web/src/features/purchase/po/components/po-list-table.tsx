@@ -1,17 +1,21 @@
-import { type ReactNode, useMemo } from "react";
-import type { ColumnDef } from "@tanstack/react-table";
+import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useState } from "react";
+import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Eye } from "lucide-react";
+import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { DataTable } from "@/components/ui/table/data";
 import type { LoadMoreState } from "@/components/ui/table/load-more-status";
 import { formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
+import { PoSourceBadge } from "./po-source-badge";
+import { PoPriorityBadge } from "./po-priority-badge";
+import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
+import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submit-dialog";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { formatPoNumberLabel } from "../po-number-label";
+import { formatPoListNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 type Row = ResponsePurchaseOrderDTO;
@@ -31,6 +35,9 @@ export function PurchaseOrderListTable({
     loadMore,
     renderToolbar,
     showEstimate = false,
+    selectable = false,
+    selection,
+    onSelectionChange,
 }: {
     rows: Row[];
     total: number;
@@ -40,8 +47,13 @@ export function PurchaseOrderListTable({
     onPageSizeChange: (size: number) => void;
     loadMore?: LoadMoreState;
     renderToolbar?: (settings: ReactNode) => ReactNode;
-    /** Tab `Terbuka` only (BR14): adds the column `Estimasi Selesai` after `Tanggal PO`. */
+    /** Tab `Ordered` only (BR14): adds the column `Estimasi Selesai` after `Tanggal PO`. */
     showEstimate?: boolean;
+    /** Tabs Draft and Revision only (BR12): adds the selection column and the bulk action "Ajukan Persetujuan" (BR10). */
+    selectable?: boolean;
+    /** The selection the list owns, so the table and the mobile cards share it. */
+    selection?: RowSelectionState;
+    onSelectionChange?: Dispatch<SetStateAction<RowSelectionState>>;
 }) {
     const { hasAll } = usePermissions();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
@@ -49,14 +61,27 @@ export function PurchaseOrderListTable({
             id: "po_number",
             header: "Nomor",
             cell: ({ row }) => (
-                hasAll(purchaseCapabilityPermissions(row.original.category, "read")) ? <Link
-                    to="/purchase/po/$slug"
-                    params={{ slug: row.original.slug }}
-                    className="font-mono text-sm font-bold text-info hover:underline"
-                >
-                    {formatPoNumberLabel(row.original)}
-                </Link> : null
+                <div className="flex flex-col items-start gap-1">
+                    {hasAll(purchaseCapabilityPermissions(row.original.category, "read")) ? <Link
+                        to="/purchase/po/$slug"
+                        params={{ slug: row.original.slug }}
+                        className="font-mono text-sm font-bold text-info hover:underline"
+                    >
+                        {formatPoListNumberLabel(row.original)}
+                    </Link> : null}
+                    <PurchaseOrderRowState po={row.original} />
+                </div>
             ),
+        },
+        {
+            id: "source",
+            header: "Sumber",
+            cell: ({ row }) => <PoSourceBadge source={row.original.source} />,
+        },
+        {
+            id: "priority_summary",
+            header: "Priority",
+            cell: ({ row }) => <PoPriorityBadge summary={row.original.priority_summary} />,
         },
         {
             id: "supplier",
@@ -88,19 +113,7 @@ export function PurchaseOrderListTable({
             id: "status",
             header: "Status",
             cell: ({ row }) => (
-                <div className="flex flex-col items-start gap-1.5">
-                    <PurchaseOrderStatusBadge status={row.original.status} />
-                    {row.original.correction_requested && (
-                        <Badge
-                            variant="outline"
-                            aria-label="PO perlu koreksi"
-                            className="border-warning bg-warning px-2.5 py-1 text-[11px] font-black text-warning-foreground shadow-sm"
-                        >
-                            <AlertTriangle aria-hidden />
-                            Perlu Koreksi
-                        </Badge>
-                    )}
-                </div>
+                <PurchaseOrderStatusBadge status={row.original.status} />
             ),
         },
         {
@@ -171,9 +184,22 @@ export function PurchaseOrderListTable({
         },
     ], [hasAll, showEstimate]);
 
+    // The selection is held by the list (shared with the mobile cards), or here when the table stands alone.
+    const [ownSelection, setOwnSelection] = useState<RowSelectionState>({});
+    const rowSelection = selection ?? ownSelection;
+    const setRowSelection = onSelectionChange ?? setOwnSelection;
+    const pruneSubmitted = (response: ResponsePurchaseOrderBulkSubmitDTO) => setRowSelection((current) => withoutSubmitted(current, response));
+
     return (
         <DataTable
             tableId="purchase-po-list"
+            enableMultiSelect={selectable}
+            rowSelection={selectable ? rowSelection : undefined}
+            onRowSelectionChange={selectable ? setRowSelection : undefined}
+            renderSelectedActions={selectable ? (selectedRows) => (
+                <PurchaseOrderBulkSubmitAction rows={selectedRows} onClear={() => setRowSelection({})} onResolved={pruneSubmitted} />
+            ) : undefined}
+            getRowId={(row) => row.slug}
             renderToolbar={renderToolbar}
             showPagination={false}
             columns={columns}

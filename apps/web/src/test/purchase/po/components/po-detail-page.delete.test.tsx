@@ -160,7 +160,7 @@ describe("the real detail guard follows the read key of the PO category (P2-R1-F
     test("the LOCAL read key opens the detail and shows 'Sumber' (regression)", async () => {
         renderPage([READ_LOCAL]);
         expect(await screen.findByRole("columnheader", { name: "Sumber" })).toBeDefined();
-        expect(screen.getByText("FFO Januari 2027")).toBeDefined();
+        expect(screen.getByText("FFO Januari 2027 · WO 7")).toBeDefined();
     });
 });
 

@@ -11,30 +11,20 @@ import { usePurchaseOrderTableState, usePurchaseOrderViewMode } from "../use.po"
 import { usePermissions } from "@/features/auth/use.permissions";
 import { PurchaseOrderInfiniteDocumentList, PurchaseOrderInfiniteLineList, type PurchaseOrderLineStatus } from "./po-infinite-lists";
 import { PurchaseOrderViewModeToggle } from "./po-view-mode-toggle";
-import { PurchaseOrderFilters } from "./po-filters";
+import { PurchaseOrderFilters, purchaseOrderFilterActive, resetPurchaseOrderFilters } from "./po-filters";
 import { PurchaseOrderStatusRadio } from "./po-status-radio";
 import { PoManualCategoryDialog } from "./po-manual-category-dialog";
-import { PurchaseOrderCandidatesCard } from "../candidates/components/candidates-card";
-import {
-    DropdownMenu,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PO_LIST_EMPTY_TITLES } from "./po-list-states";
 import type { PurchaseOrderListSearchDTO } from "../po-list.schema";
 import {
     PO_LIST_TABS,
     purchaseOrderFeedQuery,
     purchaseOrderListTab,
-    purchaseOrderOpenStatus,
     purchaseOrderTabPatch,
-    workOrderPeriod,
     type PurchaseOrderListTab,
 } from "../po-list-tabs";
 import { poPermission, type PurchaseOrderCategory } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { woTabCategories } from "../candidates/candidates.access";
 
 export { PurchaseOrderDetailPage } from "./po-detail-page";
 export { PurchaseOrderEmptyState, PurchaseOrderListError, PurchaseOrderListSkeleton } from "./po-list-states";
@@ -45,10 +35,12 @@ const CATEGORY_OPTIONS: readonly { value: PurchaseOrderCategory; label: string }
     { value: "LOCAL", label: "Lokal" },
 ];
 
-// Per-item rows exist for lifecycle states only.
-const LINE_STATUS_BY_TAB = { received: "RECEIVED", cancelled: "CANCELLED" } as const;
-const OPEN_STATUSES = ["ORDERED", "PARTIALLY_RECEIVED"] as const;
+// Per-item rows exist for the tabs Ordered and Cancelled only. The status filter of Ordered is also the per-item status.
+const ORDERED_STATUSES = ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"] as const;
+type OrderedStatus = (typeof ORDERED_STATUSES)[number];
 type LineStatus = PurchaseOrderLineStatus;
+// Draft rows are the ones the buyer submits in bulk (BR12).
+const SELECTABLE_TABS: readonly PurchaseOrderListTab[] = ["draft", "revision"];
 
 function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): Omit<T, "page" | "take"> {
     const { page, take, ...rest } = query;
@@ -57,17 +49,14 @@ function withoutPaging<T extends { page?: unknown; take?: unknown }>(query: T): 
     return rest;
 }
 
-/** The list-query part of the URL: the keys of the WO section stay out of the draft list and its filters. */
-function withoutWorkOrderKeys(search: PurchaseOrderListSearchDTO): QueryPurchaseOrderDTO {
-    const { wo_month, wo_year, ...query } = search;
-    void wo_month;
-    void wo_year;
-    return query;
+/** The status filter of the tab Ordered; `undefined` is "Semua" (AC20). */
+function orderedFilterOf(search: PurchaseOrderListSearchDTO): OrderedStatus | undefined {
+    return ORDERED_STATUSES.find((status) => status === search.status);
 }
 
 function lineStatusOf(tab: PurchaseOrderListTab, search: PurchaseOrderListSearchDTO): LineStatus | null {
-    if (tab === "open") return purchaseOrderOpenStatus(search);
-    if (tab === "received" || tab === "cancelled") return LINE_STATUS_BY_TAB[tab];
+    if (tab === "ordered") return orderedFilterOf(search) ?? "ORDERED";
+    if (tab === "cancelled") return "CANCELLED";
     return null;
 }
 
@@ -81,21 +70,16 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const { has, hasAll } = usePermissions();
     const navigate = useNavigate();
 
+    // Every tab needs a purchase read key of the category. No other key opens the list (BR1).
     const readableCategories = CATEGORY_OPTIONS.filter((option) => has(poPermission(option.value, "read")));
     const draftCategories = readableCategories.filter((option) => hasAll(purchaseCapabilityPermissions(option.value, "draft")));
-    // The tab Kebutuhan WO has its own picker (BR21, R25): all three categories for a Forecast key, else the categories
-    // with a candidate key and a read key. A token with no category there sees no such tab.
-    const woCategoryValues = woTabCategories(has);
-    const workOrderCategories = CATEGORY_OPTIONS.filter((option) => woCategoryValues.includes(option.value));
     const tab = purchaseOrderListTab(search);
-    const isWorkOrderTab = tab === "wo";
     // One category at a time (user decision 2026-12-02, no "Semua kategori"). The route redirects a URL without one;
-    // until then the first category of the picker applies, in the same order as the route guard.
-    const pickerCategories = isWorkOrderTab ? workOrderCategories : readableCategories;
-    const activeOption = pickerCategories.find((option) => option.value === search.category) ?? pickerCategories[0];
+    // until then the first readable category applies, in the same order as the route guard.
+    const activeOption = readableCategories.find((option) => option.value === search.category) ?? readableCategories[0];
     const category = activeOption?.value;
     const scopedSearch: PurchaseOrderListSearchDTO = { ...search, category };
-    const visibleTabs = PO_LIST_TABS.filter((option) => option.value === "wo" ? workOrderCategories.length > 0 : readableCategories.length > 0);
+    const visibleTabs = readableCategories.length > 0 ? PO_LIST_TABS : [];
     const stageStrip = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const strip = stageStrip.current;
@@ -127,22 +111,16 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         else void navigate({ to: "/purchase/po", search: (current) => ({ ...current, ...next }) });
     }, [onPatchSearch, navigate]);
 
-    // A tab switch keeps the category only when the target tab lists it. Otherwise the URL drops it, and the guard of the
-    // target tab picks the first category it allows; a direct URL with a forbidden category still answers 403 (P1-R1-F2).
-    const switchTab = (target: PurchaseOrderListTab) => {
-        const allowed = (target === "wo" ? workOrderCategories : readableCategories).some((option) => option.value === search.category);
-        patchSearch({ ...purchaseOrderTabPatch(target), ...(search.category === undefined || allowed ? {} : { category: undefined }) });
-    };
+    // The category stays on a tab switch: every tab lists the same readable categories.
+    const switchTab = (target: PurchaseOrderListTab) => patchSearch(purchaseOrderTabPatch(target));
 
-    const queryPart = withoutWorkOrderKeys(scopedSearch);
-    const draftTable = usePurchaseOrderTableState({ mode: "draft", searchValues: queryPart, onPatch: patchSearch });
+    const draftTable = usePurchaseOrderTableState({ mode: "draft", searchValues: scopedSearch, onPatch: patchSearch });
     const lifecycleTable = usePurchaseOrderTableState({
         mode: "lifecycle",
-        searchValues: { ...queryPart, status: lineStatus ?? "ORDERED" },
+        searchValues: { ...scopedSearch, status: lineStatus ?? "ORDERED" },
         onPatch: patchSearch,
     });
-    const table = tab === "draft" ? draftTable : lifecycleTable;
-    const tabLabel = PO_LIST_TABS.find((option) => option.value === tab)?.label ?? "";
+    const table = tab === "draft" || tab === "revision" ? draftTable : lifecycleTable;
 
     const [viewMode, setViewMode] = usePurchaseOrderViewMode();
     const itemView = lineStatus !== null && viewMode === "item";
@@ -151,6 +129,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const [pickingCategory, setPickingCategory] = useState(false);
 
     const openManual = (target: PurchaseOrderCategory) => void navigate({ to: "/purchase/po/new", search: { category: target } });
+    // "Buat PO" opens the manual PO only (BR1, AC1).
     const createManual = () => {
         if (activeDraftCategory !== undefined) openManual(activeDraftCategory);
         else setPickingCategory(true);
@@ -163,23 +142,13 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         <div className="flex w-full min-w-0 flex-col gap-4">
             <PurchaseOrderListHeader
                 category={category}
-                categories={pickerCategories}
+                categories={readableCategories}
                 onCategoryChange={(category) => patchSearch({ category })}
                 actions={draftCategories.length > 0 && (
-                    <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button size="sm" className="font-bold">
-                                <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-                                Buat PO
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            {workOrderCategories.length > 0 && (
-                                <DropdownMenuItem onSelect={() => switchTab("wo")}>Buat PO dari WO</DropdownMenuItem>
-                            )}
-                            <DropdownMenuItem onSelect={createManual}>Buat PO Manual</DropdownMenuItem>
-                        </DropdownMenuContent>
-                    </DropdownMenu>
+                    <Button size="sm" className="font-bold" onClick={createManual}>
+                        <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+                        Buat PO
+                    </Button>
                 )}
             />
 
@@ -196,54 +165,52 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                         </TabsList>
                     </div>
                     <TabsContent value={tab} className="min-w-0 [&>[data-slot=card]]:border-0 [&>[data-slot=card]]:py-0">
-                        {isWorkOrderTab ? (
-                            // WOs not yet fully in a draft, DRAFT and APPROVED, of the active category only.
-                            activeOption && (
-                                <PurchaseOrderCandidatesCard
-                                    key={activeOption.value}
-                                    category={activeOption.value}
-                                    categoryLabel={activeOption.label}
-                                    period={workOrderPeriod(scopedSearch)}
-                                    onPeriodChange={(month, year) => patchSearch({ wo_month: month, wo_year: year })}
-                                />
-                            )
-                        ) : (
-                            <>
-                                <div className="px-3 pb-2 pt-3 sm:px-4">
-                                    <PurchaseOrderFilters table={table}>
-                                        {lineStatus !== null && (
-                                            <div className="flex flex-wrap items-center gap-3">
-                                                <PurchaseOrderViewModeToggle
-                                                    mode={viewMode}
-                                                    onModeChange={(next) => {
-                                                        if (next !== viewMode) setViewMode(next);
-                                                    }}
-                                                />
-                                                {tab === "open" && itemView && (
-                                                    <PurchaseOrderStatusRadio
-                                                        status={lineStatus}
-                                                        statuses={OPEN_STATUSES}
-                                                        onStatusChange={(status) => patchSearch({ status, scope: undefined })}
-                                                    />
-                                                )}
-                                            </div>
-                                        )}
-                                        <div ref={setColumnSlot} className={itemView ? "empty:hidden" : "hidden empty:hidden lg:block"} />
-                                    </PurchaseOrderFilters>
-                                </div>
-                                <CardContent className="px-3 pb-4 sm:px-4">
-                                    {itemView && lineStatus !== null ? (
-                                        <PurchaseOrderInfiniteLineList renderToolbar={renderColumns} status={lineStatus} query={feedQuery} />
-                                    ) : (
-                                        <PurchaseOrderInfiniteDocumentList
-                                            renderToolbar={renderColumns}
-                                            query={feedQuery}
-                                            emptyTitle={tab === "draft" ? "Belum ada draf PO" : `Belum ada Pesanan Pembelian (PO) pada tab ${tabLabel}`}
+                        {activeOption && <div className="px-3 pb-2 pt-3 sm:px-4">
+                            <PurchaseOrderFilters table={table}>
+                                {lineStatus !== null && (
+                                    <div className="flex flex-wrap items-center gap-3">
+                                        <PurchaseOrderViewModeToggle
+                                            mode={viewMode}
+                                            onModeChange={(next) => {
+                                                if (next !== viewMode) setViewMode(next);
+                                            }}
                                         />
-                                    )}
-                                </CardContent>
-                            </>
-                        )}
+                                        {tab === "ordered" && (
+                                            <PurchaseOrderStatusRadio
+                                                status={itemView ? lineStatus : orderedFilterOf(search)}
+                                                statuses={ORDERED_STATUSES}
+                                                {...(itemView ? {} : { allLabel: "Semua" })}
+                                                onStatusChange={(status) => patchSearch({ tab: "ordered", status, scope: undefined })}
+                                            />
+                                        )}
+                                    </div>
+                                )}
+                                <div ref={setColumnSlot} className={itemView ? "empty:hidden" : "hidden empty:hidden lg:block"} />
+                            </PurchaseOrderFilters>
+                        </div>}
+                        {/* A token without a read key of any category has no tab and no list; the route guard answers 403 first. */}
+                        {activeOption && <CardContent className="px-3 pb-4 sm:px-4">
+                            {itemView && lineStatus !== null ? (
+                                <PurchaseOrderInfiniteLineList renderToolbar={renderColumns} status={lineStatus} query={feedQuery} />
+                            ) : (
+                                // The key follows the query: a change of tab, search, filter, or sort clears the row selection (ui.md).
+                                <PurchaseOrderInfiniteDocumentList
+                                    key={JSON.stringify(feedQuery)}
+                                    renderToolbar={renderColumns}
+                                    query={feedQuery}
+                                    selectable={SELECTABLE_TABS.includes(tab)}
+                                    emptyTitle={PO_LIST_EMPTY_TITLES[tab]}
+                                    emptyAction={tab === "draft" && draftCategories.length > 0 ? (
+                                        <Button type="button" variant="outline" size="sm" onClick={createManual}>Buat PO</Button>
+                                    ) : undefined}
+                                    filterActive={purchaseOrderFilterActive(table) || (tab === "ordered" && orderedFilterOf(search) !== undefined)}
+                                    onResetFilters={() => {
+                                        resetPurchaseOrderFilters(table);
+                                        if (tab === "ordered" && orderedFilterOf(search) !== undefined) patchSearch({ tab: "ordered", status: undefined, scope: undefined });
+                                    }}
+                                />
+                            )}
+                        </CardContent>}
                     </TabsContent>
                 </Tabs>
             </Card>

@@ -18327,6 +18327,61 @@
               ]
             },
             {
+              "name": "Unit Purchase Totals",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recommendation/unit/purchase-totals?kind=RM_GROUP&key=FFO&month=1&year=2027&page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recommendation",
+                    "unit",
+                    "purchase-totals"
+                  ],
+                  "query": [
+                    {
+                      "key": "kind",
+                      "value": "RM_GROUP"
+                    },
+                    {
+                      "key": "key",
+                      "value": "FFO"
+                    },
+                    {
+                      "key": "month",
+                      "value": "1"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2027"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "PU1 BR18: purchase totals per WO of the unit, for the tab Total Pembelian. One row per WO that is APPROVED or holds an allocation, also a DRAFT WO of a revision: work_order_id, item_id, sku, name, status, quantity, allocated_qty (allocated minus cancelled, item unit), remaining_qty, unit_name. Summary: wo_count, fully_allocated_count, open_count. Order sku asc, work_order_id asc. page and take (default 20, max 100), paged envelope. Needs forecast:rm:submit or forecast:rm:approve; forecast:rm:read alone answers 403. The service checks the unit scope as GET unit. 503 RECOMMENDATION_NOT_RELEASED while the legacy backfill has not stored approval_released_at."
+              },
+              "response": []
+            },
+            {
               "name": "Unit Draft POs",
               "request": {
                 "method": "GET",
@@ -23089,7 +23144,8 @@
                       "value": "25"
                     }
                   ]
-                }
+                },
+                "description": "PU1 BR2: the optional tab query selects a stage: draft (DRAFT without a correction request), waiting_approval (PENDING_APPROVAL), revision (DRAFT whose latest approval decision is CORRECTION_REQUESTED), ordered (ORDERED, PARTIALLY_RECEIVED, RECEIVED; status may narrow it to one of these), cancelled (CANCELLED). tab with scope answers 400, and tab with a status outside the ordered set answers 400. Example: ?tab=draft&page=1&take=25. Without tab the old status and scope rules apply. Rows gain priority_summary (PRIORITY, NON_PRIORITY, MIXED, or null for 0 lines) and blocker_count (an integer for a DRAFT row, null for every other status). The source badge uses the existing source field."
               },
               "response": []
             },
@@ -23267,7 +23323,7 @@
                   "mode": "raw",
                   "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":100,\"manual_qty\":100,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 },
-                "description": "Recommendation approval: an allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT (a Recommendation Draft PO is made only by the approve, A16). Lines that hold a Recommendation allocation are outside the S4-1 BR11 open-line check (BR26)."
+                "description": "Recommendation approval: an allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT (a Recommendation Draft PO is made only by the approve, A16). Lines that hold a Recommendation allocation are outside the S4-1 BR11 open-line check (BR26). PU1 (BR8, BR19): the supplier is required (400 on supplier_slug without it), but items may be [], and a line may omit ordered_qty and unit_price (stored as 0; submit refuses them with 422 PO_INCOMPLETE). A line needs item_id and unit_id (400 on that row without them). A line may carry priority PRIORITY or NON_PRIORITY (default NON_PRIORITY); a line with a WO allocation accepts only its read Priority, else 409 PO_LINE_PRIORITY_LOCKED. sync_master_price with an empty price answers 400. The schema is strict: source, before, after, type or an actor answer 400. The keys destination_warehouse_slug, total_amount, supplier_payable_amount and po_number are accepted and ignored. A create writes a DRAFT_CREATED history row."
               },
               "response": [
                 {
@@ -23383,7 +23439,7 @@
                   "mode": "raw",
                   "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":100,\"manual_qty\":0,\"unit_price\":45000,\"allocations\":[{\"work_order_id\":\"{{forecast_work_order_id}}\",\"allocated_qty\":100}]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 },
-                "description": "Recommendation approval: an allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT (a Recommendation Draft PO is made only by the approve, A16). Lines that hold a Recommendation allocation are outside the S4-1 BR11 open-line check (BR26)."
+                "description": "Recommendation approval: an allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT (a Recommendation Draft PO is made only by the approve, A16). Lines that hold a Recommendation allocation are outside the S4-1 BR11 open-line check (BR26). PU1 (BR8, BR19): the supplier is required (400 on supplier_slug without it), but items may be [], and a line may omit ordered_qty and unit_price (stored as 0; submit refuses them with 422 PO_INCOMPLETE). A line needs item_id and unit_id (400 on that row without them). A line may carry priority PRIORITY or NON_PRIORITY (default NON_PRIORITY); a line with a WO allocation accepts only its read Priority, else 409 PO_LINE_PRIORITY_LOCKED. sync_master_price with an empty price answers 400. The schema is strict: source, before, after, type or an actor answer 400. The keys destination_warehouse_slug, total_amount, supplier_payable_amount and po_number are accepted and ignored. A create writes a DRAFT_CREATED history row."
               },
               "response": [
                 {
@@ -23492,7 +23548,7 @@
                   "mode": "raw",
                   "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 },
-                "description": "Recommendation approval: a replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to a new line of a draft that holds a Recommendation allocation answers 409 RECOMMENDATION_ALLOCATION_LOCKED (BR28). A replace that keeps them unchanged passes and keeps the link and the Priority snapshot. An allocation of a new-flow WO that the PO does not hold yet answers 409 RECOMMENDATION_FLOW_UNIT. A new line with a manual quantity passes. Recommendation lines are outside the S4-1 BR11 check (BR26)."
+                "description": "Recommendation approval: a replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to a new line of a draft that holds a Recommendation allocation answers 409 RECOMMENDATION_ALLOCATION_LOCKED (BR28). A replace that keeps them unchanged passes and keeps the link and the Priority snapshot. An allocation of a new-flow WO that the PO does not hold yet answers 409 RECOMMENDATION_FLOW_UNIT. A new line with a manual quantity passes. Recommendation lines are outside the S4-1 BR11 check (BR26). PU1 (BR8, BR13, BR19): the same incomplete-line rules as the create. Optional change_reason (at most 500 characters, control characters removed) goes into the DRAFT_UPDATED history row, which is written only when a value changed. A line priority that differs from the read Priority of a WO line answers 409 PO_LINE_PRIORITY_LOCKED. idempotency_key on PUT is accepted and ignored: expected_version is the guard (409 STALE_PURCHASE_ORDER_VERSION)."
               },
               "response": [
                 {
@@ -23618,7 +23674,7 @@
                   "mode": "raw",
                   "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"charges\":[{\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"}]}"
                 },
-                "description": "Replace a DRAFT PO with a discount charge. A row whose stored snapshot or master treatment is DISCOUNT takes the master pair on this write (BR8). po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row. Recommendation approval: a replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to a new line of a draft that holds a Recommendation allocation answers 409 RECOMMENDATION_ALLOCATION_LOCKED (BR28). A replace that keeps them unchanged passes and keeps the link and the Priority snapshot. An allocation of a new-flow WO that the PO does not hold yet answers 409 RECOMMENDATION_FLOW_UNIT. A new line with a manual quantity passes. Recommendation lines are outside the S4-1 BR11 check (BR26)."
+                "description": "Replace a DRAFT PO with a discount charge. A row whose stored snapshot or master treatment is DISCOUNT takes the master pair on this write (BR8). po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row. Recommendation approval: a replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to a new line of a draft that holds a Recommendation allocation answers 409 RECOMMENDATION_ALLOCATION_LOCKED (BR28). A replace that keeps them unchanged passes and keeps the link and the Priority snapshot. An allocation of a new-flow WO that the PO does not hold yet answers 409 RECOMMENDATION_FLOW_UNIT. A new line with a manual quantity passes. Recommendation lines are outside the S4-1 BR11 check (BR26). PU1 (BR8, BR13, BR19): the same incomplete-line rules as the create. Optional change_reason (at most 500 characters, control characters removed) goes into the DRAFT_UPDATED history row, which is written only when a value changed. A line priority that differs from the read Priority of a WO line answers 409 PO_LINE_PRIORITY_LOCKED. idempotency_key on PUT is accepted and ignored: expected_version is the guard (409 STALE_PURCHASE_ORDER_VERSION)."
               },
               "response": [
                 {
@@ -23710,6 +23766,87 @@
                   "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Unit ini disetujui lewat approval Rekomendasi, bukan lewat alur lama\",\n  \"code\": \"RECOMMENDATION_FLOW_UNIT\",\n  \"requestId\": \"<request id>\"\n}"
                 }
               ]
+            },
+            {
+              "name": "PO History",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/history?page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "history"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "PU1 BR13: all change rows of the PO, newest first (created_at desc, id desc). Needs purchase:po:<category>:read of the PO category; a PO outside every read category answers 404. page >= 1, take 1-100 (default 20), paged envelope items/total/page/take. A row has id, type, actor, actor_name, created_at, reason (null when empty) and changes[] (field, line_slug, before, after). DRAFT_GENERATED rows also carry unit_label and approver_name."
+              },
+              "response": []
+            },
+            {
+              "name": "Bulk Submit PO",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/bulk-submit",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "bulk-submit"
+                  ]
+                },
+                "description": "PU1 BR12: submit 1-100 drafts, one result per draft. Needs one of the purchase:po:<category>:order keys and is refused under act-as (403). The service checks the :order key of each draft: a draft outside every read category fails as NOT_FOUND, a readable draft without :order fails as FORBIDDEN, and the other drafts continue. items holds unique slugs with expected_version; 0 items, more than 100 or a repeated slug answers 400 and changes nothing. idempotency_key (UUID) is required: the same key and body replays the stored result with replayed true, a different body returns 409 IDEMPOTENCY_CONFLICT before any draft changes. Response 200: results[] (slug, po_number, outcome SUBMITTED, PUBLISHED or FAILED, status, code, missing[], message), submitted_count, published_count, failed_count, replayed. message is set only for FAILED with code SUBMIT_REJECTED. Replace inherited:enabled with the policy revision that the approval policy read returned.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"items\": [\n    {\n      \"slug\": \"{{purchase_po_slug}}\",\n      \"expected_version\": {{purchase_po_version}}\n    }\n  ],\n  \"expected_policy_revision\": \"inherited:enabled\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
             },
             {
               "name": "Submit PO",

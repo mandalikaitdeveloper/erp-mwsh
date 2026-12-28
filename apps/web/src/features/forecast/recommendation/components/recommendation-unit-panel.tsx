@@ -25,7 +25,6 @@ import {
 import { RecommendationStagePill } from "./recommendation-stage-pill";
 import { UNCERTAIN_TITLE } from "./recommendation-result";
 import { RecommendationUnitTabs } from "./recommendation-unit-tabs";
-import { TotalPurchaseLink } from "./total-purchase-link";
 
 /** What the host gives to the dialogs of T55 and T56: the unit read, the open action, and the attempt slot that outlives them. */
 export interface RecommendationPanelDialogContext {
@@ -176,7 +175,6 @@ function NewFlowPanel({ view, unit, slots, lastOpened, readStale, onReload, rend
                 <span>Priority {view.totals.priority_count}</span>
                 <span>Non-Priority {view.totals.non_priority_count}</span>
                 {readStale && <span className="text-xs">(data lama)</span>}
-                <TotalPurchaseLink unit={view.unit} />
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
                 <MakerBox

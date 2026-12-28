@@ -74,7 +74,7 @@ describe("saving keeps the reason (AC36)", () => {
         replaceDraftMock.mockResolvedValue({ ...withAllocation() });
         render(<PurchaseOrderEditor initial={withAllocation()} />, { wrapper });
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "catatan baru" } });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
         const [, body] = replaceDraftMock.mock.calls[0] as [string, { items: Array<{ item_slug: string; manual_reason: string | null }>; notes: string }];
         expect(body.notes).toBe("catatan baru");
@@ -84,7 +84,7 @@ describe("saving keeps the reason (AC36)", () => {
     test("an untouched flag is not sent (the server keeps the stored value)", async () => {
         replaceDraftMock.mockResolvedValue({ ...withAllocation() });
         render(<PurchaseOrderEditor initial={{ ...withAllocation(), vat_exempt: true }} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
         const [, body] = replaceDraftMock.mock.calls[0] as [string, Record<string, unknown>];
         expect(body).not.toHaveProperty("vat_exempt");
@@ -95,7 +95,7 @@ describe("saving keeps the reason (AC36)", () => {
         replaceDraftMock.mockResolvedValue({ ...withAllocation() });
         render(<PurchaseOrderEditor initial={withAllocation()} />, { wrapper });
         fireEvent.click(screen.getByRole("switch", { name: "Tanpa biaya tambahan" }));
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
         const [, body] = replaceDraftMock.mock.calls[0] as [string, Record<string, unknown>];
         expect(body).toMatchObject({ no_additional_charges: true });
@@ -110,7 +110,7 @@ describe("slug error mapping through the real hook (AC35, BR11)", () => {
             details: { missing: ["items[poi-rm-a].manual_reason", "vat"] },
         }));
         render(<PurchaseOrderEditor initial={{ ...withAllocation(), item_extras: { "poi-rm-a": { manual_reason: null, wo_open_qty: 100 }, "poi-rm-b": { manual_reason: null, wo_open_qty: null } } }} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         expect(await screen.findByText("Catatan qty beda WO wajib diisi")).toBeDefined();
         const lineA = screen.getByRole("article", { name: "Baris 2" });
         expect(lineA.contains(screen.getByText("Catatan qty beda WO wajib diisi"))).toBe(true);
@@ -128,7 +128,7 @@ describe("slug error mapping through the real hook (AC35, BR11)", () => {
         expect(screen.getByText(/Total PO:/).textContent).toMatch(/^Total PO:\s*Rp\s*400$/);
         // L136: the line subtotal on the same screen uses the same IDR format (whole rupiah).
         for (const subtotal of screen.getAllByText(/^Subtotal:/)) expect(subtotal.textContent).toMatch(/^Subtotal:\s*Rp\s*\d{1,3}(\.\d{3})*$/);
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalled());
         const [, body] = replaceDraftMock.mock.calls[0] as [string, { charges: Array<Record<string, unknown>> }];
         expect(body.charges).toEqual([{ label: "Diskon", charge_type: "FIXED", category_slug: "diskon", fixed_amount: 50 }]);
@@ -159,7 +159,7 @@ describe("slug error mapping through the real hook (AC35, BR11)", () => {
     test("a PO_DISCOUNT_EXCEEDS_SUBTOTAL 422 shows the message on the charge section", async () => {
         replaceDraftMock.mockRejectedValue(new ApiClientError(422, "Discount is more than the subtotal", { code: "PO_DISCOUNT_EXCEEDS_SUBTOTAL" }));
         render(<PurchaseOrderEditor initial={withDiscount()} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         expect(await screen.findByText("Diskon melebihi nilai barang")).toBeDefined();
         expect(setAtomMock).not.toHaveBeenCalled();
     });
@@ -167,7 +167,7 @@ describe("slug error mapping through the real hook (AC35, BR11)", () => {
     test("a PO_CHARGE_CHOICE_CONFLICT 422 shows a message on the form", async () => {
         replaceDraftMock.mockRejectedValue(new ApiClientError(422, "Pilihan biaya bentrok dengan biaya yang ada", { code: "PO_CHARGE_CHOICE_CONFLICT" }));
         render(<PurchaseOrderEditor initial={withAllocation()} />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Pilihan biaya bentrok dengan biaya yang ada" }));
     });
 });
