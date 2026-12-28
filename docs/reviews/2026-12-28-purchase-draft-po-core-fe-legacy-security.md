@@ -22,5 +22,5 @@ Checked, no issue:
 - Env and dependencies (FS05): no `VITE_*` value, no package change.
 
 Remediation: none needed. Findings 1 and 2 are rejected with evidence: both follow the approved ui.md rows (sidebar by candidate key; 403 shows the empty state) and neither gives access. Finding 3 is re-checked after the be-read merge.
-Re-review: bun run check:security -- --base 1cec274f52 --head HEAD → (see the scan output below)
+Re-review: `bun run check:security -- --base 1cec274f52 --head HEAD` → `security-quality: PASS (23 changed files, 1 security scope(s))`
 Status: PASS
