@@ -59,7 +59,8 @@ describe("useMergePreview (ui.md U6)", () => {
         const { result } = renderHook(() => useMergePreview(null), { wrapper });
         await act(async () => { await Promise.resolve(); });
         expect(previewMock).not.toHaveBeenCalled();
-        expect(result.current.fetchStatus).toBe("idle");
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.data).toBeUndefined();
     });
 
     test("reads with the input, and a changed main draft is a new read", async () => {
@@ -70,6 +71,18 @@ describe("useMergePreview (ui.md U6)", () => {
         rerender({ body: { ...preview, main_slug: "po-b" } });
         await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(2));
         expect(previewMock.mock.calls).toEqual([[preview], [{ ...preview, main_slug: "po-b" }]]);
+    });
+
+    test("T18 follow-up: two inputs inside 300 ms send one preview, with the last input", async () => {
+        previewMock.mockResolvedValue({ drafts: [], differences: [], result: null, blockers: [] });
+        const first = { drafts: BODY.drafts, main_slug: "po-a" };
+        const last = { ...first, main_slug: "po-b" };
+        const { rerender } = renderHook(({ body }: { body: typeof first | null }) => useMergePreview(body), { wrapper, initialProps: { body: null as typeof first | null } });
+        rerender({ body: first });
+        await act(async () => { await new Promise((done) => setTimeout(done, 100)); });
+        rerender({ body: last });
+        await act(async () => { await new Promise((done) => setTimeout(done, 500)); });
+        expect(previewMock.mock.calls).toEqual([[last]]);
     });
 });
 

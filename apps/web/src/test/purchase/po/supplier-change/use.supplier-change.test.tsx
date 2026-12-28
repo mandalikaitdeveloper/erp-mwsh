@@ -62,7 +62,8 @@ describe("READ hooks (ui.md U6)", () => {
         await act(async () => { await Promise.resolve(); });
         expect(previewMock).not.toHaveBeenCalled();
         expect(optionsMock).not.toHaveBeenCalled();
-        expect(result.current.preview.fetchStatus).toBe("idle");
+        expect(result.current.preview.isLoading).toBe(false);
+        expect(result.current.preview.data).toBeUndefined();
     });
 
     test("the preview reads with the input, and a changed input is a new read", async () => {
@@ -75,6 +76,17 @@ describe("READ hooks (ui.md U6)", () => {
             ["po-a", { expected_version: 3, supplier_slug: "sinar" }],
             ["po-a", { expected_version: 3, supplier_slug: "mekar" }],
         ]);
+    });
+
+    test("T18 follow-up: two preview inputs inside 300 ms send one preview, with the last input", async () => {
+        previewMock.mockResolvedValue({ drafts: [], lines: [], targets: [], blockers: [], warnings: [] });
+        type Input = { expected_version: number; supplier_slug: string };
+        const { rerender } = renderHook(({ body }: { body: Input | null }) => useSupplierChangePreview("po-a", body), { wrapper, initialProps: { body: null as Input | null } });
+        rerender({ body: { expected_version: 3, supplier_slug: "sinar" } });
+        await act(async () => { await new Promise((done) => setTimeout(done, 100)); });
+        rerender({ body: { expected_version: 3, supplier_slug: "mekar" } });
+        await act(async () => { await new Promise((done) => setTimeout(done, 500)); });
+        expect(previewMock.mock.calls).toEqual([["po-a", { expected_version: 3, supplier_slug: "mekar" }]]);
     });
 
     test("the options read with the lines as a comma list", async () => {

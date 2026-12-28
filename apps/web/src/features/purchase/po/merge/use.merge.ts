@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { skipToken, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import type { RequestMergeDTO, RequestMergePreviewDTO, ResponseMergeDTO } from "@erp/shared/purchase/po/merge/merge.schema";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
@@ -8,18 +8,19 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { purchasePoKeys } from "../po.queries";
 import { invalidatePurchaseAndForecast } from "../use.po";
-import { mergeQueries } from "./merge.queries";
+import { useDraftActionPreview } from "../draft-action/use.draft-action-preview";
+import { mergeKeys } from "./merge.queries";
 import * as mergeService from "./merge.service";
 
 /* ─── READ: the Gabung Draft page (ui.md U6) ────────────────────────────── */
 
-// Only the key of an idle query: with no input the query never runs (skipToken).
-const NO_INPUT: RequestMergePreviewDTO = { drafts: [], main_slug: "" };
-
-/** The preview of the whole input; waits for it (`null`). The page debounces the input (300 ms) before it passes it here. */
-export function useMergePreview(body: RequestMergePreviewDTO | null) {
-    const options = mergeQueries.preview(body ?? NO_INPUT);
-    return useQuery({ ...options, queryFn: body === null ? skipToken : options.queryFn });
+/** The preview of the whole input; waits for it (`null`). The shared preview settles the input for 300 ms and keeps the last answer only. */
+export function useMergePreview(input: RequestMergePreviewDTO | null) {
+    return useDraftActionPreview({
+        input,
+        queryKey: (body: RequestMergePreviewDTO) => mergeKeys.preview(body),
+        fetchPreview: (body: RequestMergePreviewDTO) => mergeService.previewMerge(body),
+    });
 }
 
 /* ─── ACTION: the merge (S11, FS12, ADR 0015) ───────────────────────────── */

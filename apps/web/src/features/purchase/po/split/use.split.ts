@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { skipToken, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import type { RequestSplitDTO, RequestSplitPreviewDTO, ResponseSplitDTO } from "@erp/shared/purchase/po/split/split.schema";
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
@@ -8,18 +8,19 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { purchasePoKeys } from "../po.queries";
 import { invalidatePurchaseAndForecast } from "../use.po";
-import { splitQueries } from "./split.queries";
+import { useDraftActionPreview } from "../draft-action/use.draft-action-preview";
+import { splitKeys } from "./split.queries";
 import * as splitService from "./split.service";
 
 /* ─── READ: the Pisah Draft page (ui.md U6) ─────────────────────────────── */
 
-// Only the key of an idle query: with no input the query never runs (skipToken).
-const NO_INPUT: RequestSplitPreviewDTO = { expected_version: 1, kind: "PRIORITY" };
-
-/** The preview of the whole input; waits for it (`null`). The page debounces the input (300 ms) before it passes it here. */
-export function useSplitPreview(slug: string, body: RequestSplitPreviewDTO | null) {
-    const options = splitQueries.preview(slug, body ?? NO_INPUT);
-    return useQuery({ ...options, queryFn: body === null ? skipToken : options.queryFn });
+/** The preview of the whole input; waits for it (`null`). The shared preview settles the input for 300 ms and keeps the last answer only. */
+export function useSplitPreview(slug: string, input: RequestSplitPreviewDTO | null) {
+    return useDraftActionPreview({
+        input,
+        queryKey: (body: RequestSplitPreviewDTO) => splitKeys.preview(slug, body),
+        fetchPreview: (body: RequestSplitPreviewDTO) => splitService.previewSplit(slug, body),
+    });
 }
 
 /* ─── ACTION: the split (S11, FS12, ADR 0015) ───────────────────────────── */

@@ -60,7 +60,8 @@ describe("useSplitPreview (ui.md U6)", () => {
         const { result } = renderHook(() => useSplitPreview("po-a", null), { wrapper });
         await act(async () => { await Promise.resolve(); });
         expect(previewMock).not.toHaveBeenCalled();
-        expect(result.current.fetchStatus).toBe("idle");
+        expect(result.current.isLoading).toBe(false);
+        expect(result.current.data).toBeUndefined();
     });
 
     test("reads with the input, and a changed quantity is a new read", async () => {
@@ -72,6 +73,17 @@ describe("useSplitPreview (ui.md U6)", () => {
         rerender({ body: next });
         await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(2));
         expect(previewMock.mock.calls).toEqual([["po-a", preview], ["po-a", next]]);
+    });
+
+    test("T18 follow-up: two inputs inside 300 ms send one preview, with the last input", async () => {
+        previewMock.mockResolvedValue({ drafts: [], blockers: [] });
+        const next: RequestSplitPreviewDTO = { ...PARTS, parts: [{ lines: [{ line_slug: "line-a", quantity: 3000 }] }], keep: [{ line_slug: "line-a", quantity: 7000 }] };
+        const { rerender } = renderHook(({ body }: { body: RequestSplitPreviewDTO | null }) => useSplitPreview("po-a", body), { wrapper, initialProps: { body: null as RequestSplitPreviewDTO | null } });
+        rerender({ body: PARTS });
+        await act(async () => { await new Promise((done) => setTimeout(done, 100)); });
+        rerender({ body: next });
+        await act(async () => { await new Promise((done) => setTimeout(done, 500)); });
+        expect(previewMock.mock.calls).toEqual([["po-a", next]]);
     });
 });
 

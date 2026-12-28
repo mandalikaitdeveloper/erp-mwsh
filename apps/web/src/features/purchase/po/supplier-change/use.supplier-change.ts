@@ -12,7 +12,8 @@ import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { purchasePoKeys } from "../po.queries";
 import { invalidatePurchaseAndForecast } from "../use.po";
-import { supplierChangeQueries } from "./supplier-change.queries";
+import { useDraftActionPreview } from "../draft-action/use.draft-action-preview";
+import { supplierChangeKeys, supplierChangeQueries } from "./supplier-change.queries";
 import * as supplierChangeService from "./supplier-change.service";
 
 /* ─── READ: the Ganti Supplier page (ui.md U6) ──────────────────────────── */
@@ -23,13 +24,13 @@ export function useSupplierOptions(slug: string, lineSlugs: readonly string[] | 
     return useQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
 }
 
-// Only the key of an idle query: with no input the query never runs (skipToken).
-const NO_INPUT: RequestSupplierChangePreviewDTO = { expected_version: 1, supplier_slug: "" };
-
-/** The preview of the whole input; waits for it (`null`). The page debounces the input (300 ms) before it passes it here. */
-export function useSupplierChangePreview(slug: string, body: RequestSupplierChangePreviewDTO | null) {
-    const options = supplierChangeQueries.preview(slug, body ?? NO_INPUT);
-    return useQuery({ ...options, queryFn: body === null ? skipToken : options.queryFn });
+/** The preview of the whole input; waits for it (`null`). The shared preview settles the input for 300 ms and keeps the last answer only. */
+export function useSupplierChangePreview(slug: string, input: RequestSupplierChangePreviewDTO | null) {
+    return useDraftActionPreview({
+        input,
+        queryKey: (body: RequestSupplierChangePreviewDTO) => supplierChangeKeys.preview(slug, body),
+        fetchPreview: (body: RequestSupplierChangePreviewDTO) => supplierChangeService.previewSupplierChange(slug, body),
+    });
 }
 
 /* ─── ACTION: the supplier change (S11, FS12, ADR 0015) ─────────────────── */
