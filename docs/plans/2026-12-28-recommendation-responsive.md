@@ -96,12 +96,12 @@ Each logic change starts with its listed failing case. Record red and green outc
 | T7 | docs | ARC | docs | `P`, `D/`, `docs/prd/README.md` | feature-plan | FD01 | Verify both filled controls against V2 in selection mode. After approval run `bun scripts/base-branch.ts --fetch --require`. Reconcile drift. Record mode and plan link, then capture the approval SHA at hand-off. Mark contract-locked, Next FE. | T6 |
 | T8 | docs | ARC | hand-off | – | none (hand-off) | FD01 | Pass T7 SHA to FE (Kujangga). No lock task. ARC stops until T18. | T7 |
 | T9 | fe | FE | route | `R/use.rm.ts`, `R/planning-state.ts`, `C/index.tsx`, `U/rm/{planning-state.test.ts,use.rm.test.tsx,components/index.test.tsx}` | frontend-route, frontend-testing | FD04, FT05, FU06 | RED page split and invalidation. Web. AC1–3, 6, 23–24, AB3. Check scoping, atomic filters, stable IDs, stale page hints and one query. Visual S1. | T8 |
-| T10 | fe | FE | ui | `C/priority-controls.tsx`, `C/recommendation-columns.tsx`, `C/index.tsx`, `U/rm/components/{priority-controls,recommendation-columns}.test.tsx` | frontend-ui, frontend-auth, frontend-testing | FS01, FD03, FD05, DS-G05 | RED host-owned Priority, preserved row selection and conflict refresh. Web, Hosts. AC4–7, 17, AB1–2. Test 0, 1, 500 and 501 targets. Visual E6. | T9 |
+| T10 | fe | FE | ui | `C/priority-controls.tsx`, `C/recommendation-columns.tsx`, `C/index.tsx`, `U/rm/components/{index,priority-controls,recommendation-columns}.test.tsx` | frontend-ui, frontend-auth, frontend-testing | FS01, FD03, FD05, DS-G05 | RED host-owned Priority, preserved row selection and conflict refresh. Web, Hosts. AC4–7, 17, AB1–2. Test 0, 1, 500 and 501 targets. Visual E6. | T9 |
 | T11 | fe | FE | ui | `G/{data.tsx,data-table-grid.tsx,column-order.ts,column-pinning.ts,use-column-pinning.ts,column-pin-control.tsx,column-settings.tsx}`, `W/test/components/table/` | frontend-ui, frontend-testing | FU03, FU05, FT03 | RED opt-in drop and preference projection. Web, Grid. AC10–11, 25. Visual overflow, sticky offsets, reset, keyboard and unrelated grid defaults. | T9 |
 | T12 | fe | FE | ui | `C/{index,rm-filter-row,planning-toolbar,recommendation-horizon-filters}.tsx`, new `C/rm-selection-review.tsx`, `U/rm/`, `W/test/reports/forecast-reports.test.tsx` | frontend-ui, frontend-auth, frontend-testing, export-csv, print-report | DS-G01, DS-B02, FS03, FU06 | RED opt-in toolbar, Ringkas, persistent split and report snapshot. Web, Reports. AC3, 6–7, 12–13, 16, 18, 23–24, AB5. Visual E1–3, E7, E11–13 and print. | T10, T11 |
 | T13 | fe | FE | ui | `C/recommendation-columns.tsx`, `C/index.tsx`, `U/rm/components/{index,recommendation-columns,planning-columns}.test.tsx` | frontend-ui, frontend-testing, export-csv, print-report | FU03, FU05, FU09 | RED opt-in series headers and stable leaf IDs. Web, Grid, Reports. AC8–13, 25. Visual E4, E8–10 with restored preferences, one and twelve months, both edges and single rail. | T10, T11 |
-| T14 | fe | FE | ui | `C/index.tsx`, new `C/rm-recommendation-{cards,detail}.tsx`, `C/recommendation-columns.tsx`, `R/note/components/rm-note-{cell,dialog,history-dialog}.tsx`, `U/rm/note/components/`, `U/rm/components/responsive-cards.test.tsx` | frontend-ui, frontend-forms, frontend-testing | FU01–05, FT08, DS-L07 | RED card controls and return focus. Web. AC2, 4–5, 8–9, 17, 20. Visual E5, E8–10, long names, odd card count, zero override and missing planning. | T10, T11 |
-| T15 | fe | FE | ui | `C/index.tsx`, `A/{recommendation-unit-panel,recommendation-unit-tabs,recommendation-sheet}.tsx`, `U/recommendation/` | frontend-ui, frontend-auth, frontend-testing | FS01, FS10, FD09, FU04 | RED opt-in unit panel, stable monthly sheet and lazy sections. Web, Hosts. AC14–17, 19, 21–22, 26, AB4. Visual E14–16 including legacy, empty, rejected and approved. | T10 |
+| T14 | fe | FE | ui | `C/index.tsx`, new `C/rm-recommendation-{cards,detail}.tsx`, `C/recommendation-columns.tsx`, `R/note/components/rm-note-{cell,dialog,history-dialog}.tsx`, `U/rm/note/components/`, `U/rm/components/responsive-cards.test.tsx` | frontend-ui, frontend-forms, frontend-testing | FU01–05, FT08, DS-L07 | RED card controls and return focus. Web. AC2, 4–5, 8–9, 17, 20. Visual E5, E8–10, long names, odd card count, zero override and missing planning. | T12, T13 |
+| T15 | fe | FE | ui | `C/index.tsx`, `A/{recommendation-unit-panel,recommendation-unit-tabs,recommendation-sheet}.tsx`, `U/recommendation/` | frontend-ui, frontend-auth, frontend-testing | FS01, FS10, FD09, FU04 | RED opt-in unit panel, stable monthly sheet and lazy sections. Web, Hosts. AC14–17, 19, 21–22, 26, AB4. Visual E14–16 including legacy, empty, rejected and approved. | T12 |
 | T16 | fe | FE | tests | `U/rm/components/responsive-integration.test.tsx`, `U/recommendation/recommendation-cross-track.test.tsx`, `U/forecast-list-load-error.test.tsx`, `U/rm/components/{index,forecast-rm-tmp-list}.test.tsx`, `U/discontinue/components/material-tab.test.tsx`, `W/test/prodev/ui/recommendation*.test.tsx` | frontend-testing, export-csv, print-report | FQ07, FS01, FU10 | RED integrated selection and resize regression with fixtures. Web, Grid, Reports, Hosts, `bun run --cwd apps/web typecheck`. Visual S1–4. Check every E1–16, permission cell, AC1–26 and AB1–5 against rendered components. | T12–T15 |
 | T17 | fe | FE | self-review | `docs/reviews/2026-12-28-recommendation-responsive-fe-security.md` | frontend-security-review | FS01, FS03, FS09–10 | Web. Record self-review FE, scoped diff, security evidence and dispositions. | T16 |
 | T18 | fe | FE | hand-off | – | none (hand-off) | BR1 | Pass local FE SHA and evidence to ARC (Kujangga). FE stops. | T17 |
@@ -157,7 +157,7 @@ QA sign-off moves the queue to USER. The user controls delivery.
 
 ## Execution Context
 
-- Execution mode: `PENDING`
+- Execution mode: `1` (Full execution, approved 2026-12-28)
 - Transport: `inline`. Launch independent reviewers through Orca in detached worktrees.
 - Orchestrator: `none`
 - Doc author: `codex:gpt-6`
@@ -174,8 +174,8 @@ QA sign-off moves the queue to USER. The user controls delivery.
 - QA report: `docs/qa/2026-12-28-recommendation-responsive.md`. Black box AC1–AC26, white box BR1–BR11 and AB1–AB5.
 - Contract SHA: `n/a`
 - Fork SHA: `n/a` (inline)
-- Base commit: `PENDING` at execution
-- Environment per track: `PENDING` at execution
+- Base commit: `85a83e68b` after merging staging `a26f39deb`
+- Environment per track: FE Vitest and local browser inspection, no database or Redis writes.
 
 ## Ledger
 
@@ -188,3 +188,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | review-PLAN | r2 | claude:opus high | 52de7fd58 | DESIGN+PLAN | APPROVED, 0 high, 0 medium | [Round 2 and T10–T16 execution checks](../reviews/2026-12-28-recommendation-responsive-plan-r2.md#accepted-risks). Carry F11–F13 into T7. Resolve F7 at approval. |
 | User decision | F7 | codex:gpt-6 | 586387524 → styling decision | V2 Outline comparison | PASS | User chose outlined Aksi and filled Ajukan Rekomendasi. Verified Aksi position, dimensions and menu opening at 320, 390, 820 and 1440 px. Execution approval pending. |
 | User decision | F7 | codex:gpt-6 | e8e923c31 → V2 styling | Original V2 SHA-256 | PASS | User superseded the outline choice. Both controls stay solid blue in selection mode under the local DS-B01 exception. Execution approval pending. |
+| approval | T7 | codex:gpt-6 | 85a83e68b → approval | User approved V2, full execution | PASS | Inline FE, stop before push. Apply F11–13 from round 2. No contract changes. |
