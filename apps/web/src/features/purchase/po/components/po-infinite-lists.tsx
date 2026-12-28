@@ -1,4 +1,6 @@
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
+import type { RowSelectionState } from "@tanstack/react-table";
+import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submit-dialog";
 import { LoadMoreStatus, type LoadMoreState } from "@/components/ui/table/load-more-status";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
 import { purchaseOrderStatusLabel } from "../po.labels";
@@ -62,6 +64,9 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
 
     const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
     const total = data?.pages[0]?.total ?? 0;
+    // One selection for the table and the cards. The page keys this list by its query, so a new tab, search, or filter starts empty.
+    const [selection, setSelection] = useState<RowSelectionState>({});
+    const selectedRows = useMemo(() => rows.filter((row) => selection[row.slug] === true), [rows, selection]);
 
     const loadMore = { total, hasNextPage, isFetchingNextPage, onLoadMore: () => void fetchNextPage() };
 
@@ -87,6 +92,8 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                     rows={rows}
                     renderToolbar={renderToolbar}
                     selectable={selectable}
+                    selection={selection}
+                    onSelectionChange={setSelection}
                     showEstimate={showEstimate}
                     total={rows.length}
                     page={1}
@@ -97,8 +104,26 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                 />
             </div>
             <div className="grid gap-3 lg:hidden">
+                {selectable && selectedRows.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2">
+                        <span className="text-xs font-semibold tabular-nums text-primary">{`${selectedRows.length} terpilih`}</span>
+                        <PurchaseOrderBulkSubmitAction
+                            rows={selectedRows}
+                            onClear={() => setSelection({})}
+                            onResolved={(response) => setSelection((current) => withoutSubmitted(current, response))}
+                        />
+                    </div>
+                )}
                 {rows.map((po) => (
-                    <PurchaseOrderListCard key={po.slug} po={po} showEstimate={showEstimate} />
+                    <PurchaseOrderListCard
+                        key={po.slug}
+                        po={po}
+                        showEstimate={showEstimate}
+                        selected={selection[po.slug] === true}
+                        onSelectedChange={selectable ? (checked) => setSelection((current) => checked
+                            ? { ...current, [po.slug]: true }
+                            : Object.fromEntries(Object.entries(current).filter(([slug]) => slug !== po.slug))) : undefined}
+                    />
                 ))}
                 <CardListLoadMore loadMore={loadMore} loaded={rows.length} />
             </div>

@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from "react";
+import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useState } from "react";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
@@ -12,7 +12,7 @@ import { PoPriorityBadge } from "./po-priority-badge";
 import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
-import { PurchaseOrderBulkSubmitAction } from "./po-bulk-submit-dialog";
+import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submit-dialog";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoNumberLabel } from "../po-number-label";
@@ -36,6 +36,8 @@ export function PurchaseOrderListTable({
     renderToolbar,
     showEstimate = false,
     selectable = false,
+    selection,
+    onSelectionChange,
 }: {
     rows: Row[];
     total: number;
@@ -49,6 +51,9 @@ export function PurchaseOrderListTable({
     showEstimate?: boolean;
     /** Tabs Draft and Revision only (BR12): adds the selection column and the bulk action "Ajukan Persetujuan" (BR10). */
     selectable?: boolean;
+    /** The selection the list owns, so the table and the mobile cards share it. */
+    selection?: RowSelectionState;
+    onSelectionChange?: Dispatch<SetStateAction<RowSelectionState>>;
 }) {
     const { hasAll } = usePermissions();
     const columns = useMemo<ColumnDef<Row>[]>(() => [
@@ -179,12 +184,11 @@ export function PurchaseOrderListTable({
         },
     ], [hasAll, showEstimate]);
 
-    // The selection is held here so a bulk result can drop the submitted rows and keep the failed ones selected.
-    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-    const pruneSubmitted = (response: ResponsePurchaseOrderBulkSubmitDTO) => {
-        const submitted = new Set(response.results.filter((result) => result.outcome !== "FAILED").map((result) => result.slug));
-        setRowSelection((current) => Object.fromEntries(Object.entries(current).filter(([slug]) => !submitted.has(slug))));
-    };
+    // The selection is held by the list (shared with the mobile cards), or here when the table stands alone.
+    const [ownSelection, setOwnSelection] = useState<RowSelectionState>({});
+    const rowSelection = selection ?? ownSelection;
+    const setRowSelection = onSelectionChange ?? setOwnSelection;
+    const pruneSubmitted = (response: ResponsePurchaseOrderBulkSubmitDTO) => setRowSelection((current) => withoutSubmitted(current, response));
 
     return (
         <DataTable

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { CURRENCY_SYMBOL, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
 import { PoSourceBadge } from "./po-source-badge";
@@ -12,14 +13,29 @@ import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabil
 import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
-/** `showEstimate`: tab `Ordered` only (BR14). */
-export function PurchaseOrderListCard({ po, showEstimate = false }: { po: ResponsePurchaseOrderDTO; showEstimate?: boolean }) {
+/**
+ * `showEstimate`: tab `Ordered` only (BR14). `onSelectedChange`: tabs Draft and Revision only (BR12); it adds the selection
+ * checkbox of the card, like the selection column of the table.
+ */
+export function PurchaseOrderListCard({ po, showEstimate = false, selected = false, onSelectedChange }: {
+    po: ResponsePurchaseOrderDTO;
+    showEstimate?: boolean;
+    selected?: boolean;
+    onSelectedChange?: (checked: boolean) => void;
+}) {
     const { hasAll } = usePermissions();
     const canRead = hasAll(purchaseCapabilityPermissions(po.category, "read"));
     return (
         <article className="rounded-md border border-border bg-card p-4 shadow-none">
             <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
+                    {onSelectedChange && (
+                        <Checkbox
+                            checked={selected}
+                            onCheckedChange={(checked) => onSelectedChange(checked === true)}
+                            aria-label={`Pilih ${formatPoNumberLabel(po)}`}
+                        />
+                    )}
                     {canRead ? <Link
                         to="/purchase/po/$slug"
                         params={{ slug: po.slug }}

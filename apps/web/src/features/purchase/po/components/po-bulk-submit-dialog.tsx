@@ -23,7 +23,13 @@ import { PurchaseOrderBulkResultDialog } from "./po-bulk-result-dialog";
 /** The most drafts one request submits (AC29). The contract caps `items` at the same number. */
 export const PO_BULK_SUBMIT_MAX = 100;
 
-type BulkRow = Pick<ResponsePurchaseOrderDTO, "slug" | "version" | "category">;
+/** The selection without the drafts a bulk answer submitted or published. Failed drafts stay selected. */
+export function withoutSubmitted(selection: Record<string, boolean>, response: ResponsePurchaseOrderBulkSubmitDTO): Record<string, boolean> {
+    const submitted = new Set(response.results.filter((result) => result.outcome !== "FAILED").map((result) => result.slug));
+    return Object.fromEntries(Object.entries(selection).filter(([slug]) => !submitted.has(slug)));
+}
+
+type BulkRow =Pick<ResponsePurchaseOrderDTO, "slug" | "version" | "category">;
 
 /**
  * Dialog of "Ajukan Persetujuan": confirm, send once, and show the answer. It is mounted only while open, so the idempotency key
