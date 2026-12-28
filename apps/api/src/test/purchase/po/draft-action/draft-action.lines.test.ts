@@ -402,6 +402,57 @@ describe("joinLines (BR24, D5)", () => {
     });
 });
 
+describe("the allocation key conflict in the line writes (flow → Failure paths)", () => {
+    /** Holds a row lock on one allocation row until `release` runs, so a write of another transaction waits on it. */
+    async function holdAllocationLock(allocationId: string) {
+        let release!: () => void;
+        let taken!: () => void;
+        const released = new Promise<void>((resolve) => { release = resolve; });
+        const lockTaken = new Promise<void>((resolve) => { taken = resolve; });
+        const holder = prisma.$transaction(async (tx) => {
+            await tx.$queryRaw`SELECT id FROM po_work_order_allocations WHERE id = ${allocationId} FOR UPDATE`;
+            taken();
+            await released;
+        }, { timeout: 30_000, maxWait: 10_000 });
+        await lockTaken;
+        return { release, holder };
+    }
+
+    async function waitUntilAllocationWriteWaits(): Promise<void> {
+        for (let attempt = 0; attempt < 200; attempt += 1) {
+            const rows = await prisma.$queryRaw<Array<{ n: bigint }>>`
+                SELECT count(*)::bigint AS n FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%UPDATE po_work_order_allocations AS a%'
+            `;
+            if ((rows[0]?.n ?? 0n) > 0n) return;
+            await Bun.sleep(50);
+        }
+        throw new Error("The allocation write never waited on the lock");
+    }
+
+    test("a join that moves a Recommendation allocation onto a line that gained one meanwhile answers 409 RECOMMENDATION_ALLOCATION_LOCKED", async () => {
+        const { supplier, itemId, unitId, wo } = await setup();
+        const signOffA = await createSignOff();
+        const signOffB = await createSignOff();
+        const woA = await wo();
+        const woB = await wo();
+        const main = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 3, manual: 3, reason: "tambahan" }]);
+        const other = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 10, allocations: [{ woId: woA, qty: 10, signOffId: signOffA, priority: "PRIORITY" }] }]);
+
+        const { release, holder } = await holdAllocationLock(other.lines[0]!.allocationIds[0]!);
+        const outcome = inTransaction((tx) => joinLines(tx, { winnerId: main.lines[0]!.id, otherId: other.lines[0]!.id, actorEmail: ACTOR })).then(() => null, (error: unknown) => error);
+        await waitUntilAllocationWriteWaits();
+        // The winner line gains its own Recommendation allocation while the join waits: the move then breaks the partial unique index.
+        await prisma.pOWorkOrderAllocation.create({
+            data: { work_order_id: woB, po_item_id: main.lines[0]!.id, allocated_qty: 5, created_by: ACTOR, recommendation_sign_off_id: signOffB, work_order_priority: "PRIORITY" },
+        });
+        release();
+        await holder;
+
+        expect(await outcome).toMatchObject({ statusCode: 409, code: "RECOMMENDATION_ALLOCATION_LOCKED" });
+        expect(await prisma.purchaseOrderItem.count({ where: { id: { in: [main.lines[0]!.id, other.lines[0]!.id] } } })).toBe(2);
+    });
+});
+
 describe("divideLine (BR14, AC23, BR12)", () => {
     test("AC23 on the database: part 0 stays on the origin line, part 1 is a new line with the manual quantity and the note", async () => {
         const { supplier, itemId, unitId, wo } = await setup();

@@ -3,6 +3,7 @@ import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schem
 import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { mapRecommendationAllocationConflict } from "./draft-action.blockers.shared.js";
 import {
     assertPurchaseTotalsWithinBounds,
     calculatePurchaseOrderPaymentTerms,
@@ -229,6 +230,15 @@ const loadLine = async (tx: Prisma.TransactionClient, lineId: string) => {
     return row;
 };
 
+/** flow.md → Failure paths: a unique violation on the Recommendation key of a line (a race past the planner) answers 409. */
+const withAllocationKeyMapping = async <T>(write: () => Promise<T>): Promise<T> => {
+    try {
+        return await write();
+    } catch (error) {
+        throw mapRecommendationAllocationConflict(error);
+    }
+};
+
 /** One statement for the changed allocation rows (D09): quantities and, for a moved row, the new line. */
 const updateAllocations = async (
     tx: Prisma.TransactionClient,
@@ -237,13 +247,13 @@ const updateAllocations = async (
 ): Promise<void> => {
     if (rows.length === 0) return;
     const values = rows.map((row) => Prisma.sql`(${row.id}::text, ${row.poItemId}::text, ${row.allocated_qty.toFixed(2)}::numeric, ${row.cancelled_qty.toFixed(2)}::numeric, ${row.cancelled_line_qty.toFixed(2)}::numeric)`);
-    await tx.$executeRaw(Prisma.sql`
+    await withAllocationKeyMapping(() => tx.$executeRaw(Prisma.sql`
         UPDATE po_work_order_allocations AS a
         SET po_item_id = COALESCE(v.po_item_id, a.po_item_id), allocated_qty = v.allocated_qty, cancelled_qty = v.cancelled_qty,
             cancelled_line_qty = v.cancelled_line_qty, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
         FROM (VALUES ${Prisma.join(values)}) AS v(id, po_item_id, allocated_qty, cancelled_qty, cancelled_line_qty)
         WHERE a.id = v.id
-    `);
+    `));
 };
 
 /** N5: moves a line, with its allocations, to another draft. The line keeps its slug and every value. Totals follow in `recomputeDraft`. */
@@ -326,7 +336,7 @@ export const divideLine = async (
             created_by: (sources.get(piece.source_id) as PlanAllocation).created_by, updated_by: input.actorEmail,
             recommendation_sign_off_id: piece.recommendation_sign_off_id, work_order_priority: piece.work_order_priority,
         })));
-        if (pieces.length > 0) await tx.pOWorkOrderAllocation.createMany({ data: pieces });
+        if (pieces.length > 0) await withAllocationKeyMapping(() => tx.pOWorkOrderAllocation.createMany({ data: pieces }));
     }
     return { newLineIds: createdLines.map((created) => created.id) };
 };
