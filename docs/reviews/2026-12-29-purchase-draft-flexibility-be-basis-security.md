@@ -38,10 +38,11 @@ Notes weighed and closed:
   `lockDraftActionResources` first and `assertWorkOrderSumsUnchanged` last. QA must keep a race test per action (T07).
 - **N-2 (no change):** the `reason` of the history writers is not stripped again. The shared request schema strips control
   characters and bounds it to 500 (`po-action.schema.ts`), and the writers bound it again (`optionalReason`, `REASON_MAX`).
-- **N-3 (not a security item, open, reported to the orchestrator):** four existing tests build two Recommendation allocations on one
+- **N-3 (not a security item, closed in `9c61df70f3`):** four existing tests build two Recommendation allocations on one
   line, a state that the new key `po_work_order_allocations_line_recommendation_key` (contract migration, D2) forbids by design.
   They fail with a unique violation at their own setup, before the code under test:
-  `po.detail-recommendation.test.ts` (2 tests) and `amend/amend.recommendation.test.ts` (2 tests). The fixture needs a new shape.
+  `po.detail-recommendation.test.ts` (2 tests) and `amend/amend.recommendation.test.ts` (2 tests). Commit `9c61df70f3` keeps one
+  Recommendation allocation per line in these fixtures, or turns the case into a refusal that asserts the key name (PU2 BR12, D2).
   The files are outside the ownership of this track, and the rule "never weaken an existing test" applies, so this launch did not edit them.
 
 ## Checklist
@@ -108,10 +109,11 @@ Notes weighed and closed:
 - `bun run --cwd apps/api test` on `./src/test/purchase/po/draft-action`, the three draft delete tests, `./src/test/purchase/po/recommendation-approval`
   (with the key-drop file), and `recommendation-cross-track.approve-races.test.ts`: 256 pass, 0 fail, 27 files.
 - `bun run --cwd apps/api test ./src/test/purchase/po/recommendation-approval/recommendation-approval.approve.key-drop.test.ts`: 5 pass, 0 fail.
-- Full suite (`bun run --cwd apps/api test`, 4 parallel workers): 15216 pass, 5 fail. Four failures are N-3 (fixture shape against the new
-  key). One failure is the held-lock approve test `(c)` of the key-drop file; it takes 5.4 s under the full load and passes alone (2.45 s).
+- Full suite (`bun run --cwd apps/api test`, 4 parallel workers) on `537a5f194a`: 15216 pass, 5 fail. Four failures were N-3 (fixture shape
+  against the new key). One failure was the held-lock approve test `(c)` of the key-drop file (5.4 s under the full load; 2.45 s alone).
+- Full suite on `9c61df70f3` (N-3 fixtures updated, case `(c)` with a 20 s timeout): 15222 pass, 0 fail, 978 files; `gate` exit 0.
 
-Findings: F-1, F-2, F-3 fixed (low). N-3 open as a test fixture gap outside the ownership of this track.
+Findings: F-1, F-2, F-3 fixed (low). N-3 closed in `9c61df70f3`.
 Remediation: F-1 test first and fixed; F-2 test first and fixed; F-3 gate red, then green after the split.
 Re-review: `bun run check:security -- --base a26f39deb5 --head HEAD` on commit `537a5f194a`: `security-quality: PASS (61 changed files, 1 security scope(s))`.
 Status: PASS
