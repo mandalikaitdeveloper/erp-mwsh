@@ -14,6 +14,7 @@ import { ForbiddenError, ValidationError } from "../../../../lib/errors.js";
 import { GetPagination } from "../../../../lib/utils/pagination.js";
 import type { RequestUser } from "../../../../types/index.js";
 import {
+    ITEM_PO_ONLY_WHERE,
     MUTABLE_ORDERED_PO_STATUSES,
     derivePurchaseOrderCategory,
     purchaseOrderCategoriesForAction,
@@ -78,8 +79,12 @@ const scopedCategories = (actor: Actor, requested: PurchaseOrderCategoryDTO | un
     return requested ? categories.filter((category) => category === requested) : categories;
 };
 
-/** BR1: the listed PO. Prisma escapes `%` and `_` in `contains`, so a search never acts as a pattern. */
+/**
+ * BR1: the listed PO. A PO with an old `rm_id` line is not listed, as in the PO list (po BR3).
+ * Prisma escapes `%` and `_` in `contains`, so a search never acts as a pattern.
+ */
 const listedPoWhere = (filter: PoFilter, categories: readonly PurchaseOrderCategoryDTO[]): Prisma.PurchaseOrderWhereInput => ({
+    ...ITEM_PO_ONLY_WHERE,
     status: { in: [...MUTABLE_ORDERED_PO_STATUSES] },
     supplier: { ...supplierCategoryWhere(categories), ...(filter.supplier_slug && { slug: filter.supplier_slug }) },
     ...(filter.currency && { currency: filter.currency }),
@@ -424,7 +429,7 @@ export const listSuppliers = async (query: SupplierQuery, actor: Actor): Promise
         where: {
             ...supplierCategoryWhere(categories),
             ...(query.search && { name: { contains: query.search, mode: "insensitive" } }),
-            purchase_orders: { some: { status: { in: [...MUTABLE_ORDERED_PO_STATUSES] }, ...(query.currency && { currency: query.currency }) } },
+            purchase_orders: { some: { ...ITEM_PO_ONLY_WHERE, status: { in: [...MUTABLE_ORDERED_PO_STATUSES] }, ...(query.currency && { currency: query.currency }) } },
         },
         orderBy: [{ name: "asc" }, { slug: "asc" }],
         take: query.take,

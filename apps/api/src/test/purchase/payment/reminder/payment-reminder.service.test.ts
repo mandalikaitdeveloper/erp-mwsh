@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
+import { legacyRm } from "../../../fixtures/legacy-rows.js";
 import { reminderOffsetOf, runPaymentReminders } from "../../../../modules/application/purchase/payment/reminder/payment-reminder.service.js";
 import { cleanupPaymentFixtures, cleanupRecipientAccounts, seedPaymentPo, seedRecipientAccount, type PaymentPoFixture } from "../../po/payment/payment.fixture.js";
 
@@ -261,5 +262,48 @@ describe("runPaymentReminders", () => {
         const rows = await reminders();
         expect(rows.map((r) => r.term_number).sort()).toEqual([2, 3]);
         expect(rows.map((r) => r.term_slug).sort()).toEqual([po.terms[1]!.slug, po.terms[2]!.slug].sort());
+    });
+});
+
+// PU5 QA Q2 (BR1): a PO with an old `rm_id` line shows on no other Purchase screen (po BR3, S12), so the job writes no reminder for it.
+describe("runPaymentReminders — a PO with an old rm_id line (PU5 QA Q2)", () => {
+    const OLD_RM_ID = `${PREFIX}-old-rm`;
+    const OLD_LINE_SLUG = `${PREFIX}-old-line`;
+
+    const removeOldLine = async (): Promise<void> => {
+        await prisma.purchaseOrderItem.deleteMany({ where: { slug: OLD_LINE_SLUG } });
+        await legacyRm.deleteMany({ where: { id: OLD_RM_ID } });
+    };
+
+    test("a term due today gets no reminder on the old-line PO, and the item PO gets one", async () => {
+        const itemPo = await freshPo({ dueDates: [TERM_2_DUE, "2027-06-01", "2027-09-01"] });
+        const itemRows = () => prisma.purchaseOrderPaymentReminder.findMany({ where: { po_id: itemPo.id } });
+        const rm = await legacyRm.create({ data: { id: OLD_RM_ID, slug: OLD_RM_ID, barcode: `${PREFIX}-OLD`, name: "Old RM", is_others: false, updated_by: "pay-rem@test.local" } });
+        const oldPo = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: itemPo.id } });
+        // The old-line PO is a copy of the item PO shape: its own PO row, one term due today, one old line.
+        const copy = await prisma.purchaseOrder.create({ data: {
+            slug: `${PREFIX}-old-po`, po_number: `${PREFIX}-OLD`.slice(0, 20), supplier_id: oldPo.supplier_id, source: "MANUAL", status: "ORDERED", currency: "IDR", exchange_rate: 1,
+            po_date: oldPo.po_date, total_amount: 1000, total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000,
+            created_by: "pay-rem@test.local", updated_by: "pay-rem@test.local",
+        } });
+        try {
+            await prisma.purchaseOrderItem.create({ data: {
+                slug: OLD_LINE_SLUG, po_id: copy.id, rm_id: rm.id, rm_code_snapshot: rm.barcode, rm_name_snapshot: rm.name, ordered_qty: 1, manual_qty: 0, unit_price: 1,
+            } });
+            await prisma.purchaseOrderPaymentTerm.create({ data: {
+                slug: `${PREFIX}-old-po-t1`, po_id: copy.id, sort_order: 1, due_date: new Date(`${TERM_2_DUE}T00:00:00.000Z`), percent_of_total: 100,
+                amount: 1000, amount_idr: 1000, planned_amount: 1000, planned_amount_idr: 1000,
+            } });
+
+            await runPaymentReminders(at(TERM_2_DUE));
+
+            expect(await prisma.purchaseOrderPaymentReminder.count({ where: { po_id: copy.id } })).toBe(0);
+            expect((await itemRows()).map((r) => r.offset_days)).toEqual([0]);
+        } finally {
+            await prisma.notification.deleteMany({ where: { po_id: copy.id } });
+            await prisma.purchaseOrderPaymentReminder.deleteMany({ where: { po_id: copy.id } });
+            await removeOldLine();
+            await prisma.purchaseOrder.delete({ where: { id: copy.id } });
+        }
     });
 });
