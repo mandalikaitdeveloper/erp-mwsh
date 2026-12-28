@@ -283,7 +283,8 @@ Recommendation BR28, sentence by sentence (`docs/modules/forecast/recommendation
 
 Other rules:
 - Recommendation data rule "One allocation per WO per APPROVER row" (data.md:188, key `po_work_order_allocations_work_order_sign_off_key`):
-  changes; the design replaces it with the WO total check of BR12 and names the D13 constraint or its exception.
+  changes; the key is dropped, a per-line partial unique replaces it, and the WO total of BR12 is a service check under the WO
+  locks ([data.md → Allocation invariants](data.md#allocation-invariants-br12), D2).
 - Recommendation BR11 "The line keeps that Priority, also after Merge": stays and extends to split and supplier change.
 - Recommendation BR22: gains the events of BR16.
 - PU1 BR5 "The allocation and its Priority do not change": changes; the allocated quantity of a line changes only by a PU2 move

@@ -186,6 +186,11 @@ Each rule has a database constraint (D13). A rule that no CHECK or unique index 
 - **Partial unique on `maker_sign_off_id`.** One APPROVER row per MAKER row. A stale approve request that names an
   old MAKER row finds no active row, or an APPROVER row that already exists, and never creates a second set (BR12).
 - **Partial unique on the allocation link (BR12).** One allocation per WO per APPROVER row. The service catches P2002.
+  **Change by PU2** ([draft-flexibility data.md → Allocation invariants](../../purchase/draft-flexibility/data.md#allocation-invariants-br12)):
+  the key `po_work_order_allocations_work_order_sign_off_key` is dropped, because a split or a line move gives one WO several
+  allocation rows with the same APPROVER row. The new partial unique `po_work_order_allocations_line_recommendation_key`
+  (`po_item_id` where `recommendation_sign_off_id IS NOT NULL`) holds one Recommendation allocation per line. The approve keeps
+  its unit locks, the APPROVER row per MAKER row, and the BR16 remainder under the lock. Status: planned (plan TBD).
 - **Unique on the action request (BR12).** `(idempotency_scope, idempotency_key)` judges a repeat of a signed request.
   The service reads the row before every bound and state check, and again after the unit locks. The same key with
   another `request_hash` answers 409 `IDEMPOTENCY_CONFLICT`. Two parallel first requests with one key cannot both commit: the second fails
