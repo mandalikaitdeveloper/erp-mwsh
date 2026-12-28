@@ -5,7 +5,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 `apps/api/src/modules/application/forecast/rm/`. This file lists endpoints, permissions, and error cases. It does not copy Zod
 fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. Base path: `/api/app/purchase/po`.
 
-Status of every row: `planned (plan TBD)`. Screens: [ui.md](ui.md). Rules: [README](README.md). Fields: [data.md](data.md).
+Status of every row: `planned` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md)). Screens: [ui.md](ui.md). Rules: [README](README.md). Fields: [data.md](data.md).
 Flows: [flow.md](flow.md). PU1 contract: [draft-po-management api.md](../draft-po-management/api.md).
 
 ## Endpoints

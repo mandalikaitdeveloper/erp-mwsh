@@ -1,6 +1,6 @@
 # Purchase — Draft PO flexibility — Flows
 
-Status of every item: `planned (plan TBD)`. Rules: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md).
+Status of every item: `planned` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md)). Rules: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md).
 Screens: [ui.md](ui.md). PU1 flows: [draft-po-management flow.md](../draft-po-management/flow.md).
 
 ## Status lifecycle

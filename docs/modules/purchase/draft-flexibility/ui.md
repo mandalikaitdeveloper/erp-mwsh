@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po
 action pages) and `apps/web/src/features/forecast/rm/` (the RM Recommendation row mark). Routes:
 `apps/web/src/app/(application)/purchase/po/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-purchase-draft-flexibility.md`.
 
-Status of every item in this file: `planned (plan TBD)`. The plan path replaces "TBD" when `feature-plan` writes it. Rules and
+Status of every item in this file: `planned` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md)). The plan path replaces "TBD" when `feature-plan` writes it. Rules and
 examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow.md](flow.md). The
 base screens are PU1 ([draft-po-management ui.md](../draft-po-management/ui.md)); this file lists only what PU2 adds or changes.
 

@@ -405,7 +405,7 @@ fe-basis, T17). `app.routes.ts` and `permission-scopes.ts` are not touched (no n
 ## Execution Context
 
 - Tier: Full
-- Execution mode: `PENDING` (asked in the start bundle)
+- Execution mode: 1 = Full execution (user, start bundle 2026-12-29). Start bundle approved 2026-12-29: design, plan, roster, and the accepted risks D2 (allocation key drop with T9 and the T69 stop), deploy API and web together, D16 (no activity log on the three previews)
 - Transport: orca
 - Orchestrator: claude:opus (the Orca coordinator session)
 - Doc author: claude:opus (Orca worker)

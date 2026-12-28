@@ -1,6 +1,6 @@
 # Purchase — Draft PO flexibility (slice PU2)
 
-Status: Designed (Ready 2026-12-29; design 2026-12-29, waiting for the DESIGN review). Tier: Full. No plan yet.
+Status: Planned (Ready 2026-12-29; DESIGN review APPROVED r2 at `e8debb21de`; PLAN review APPROVED r2 at `4c56b5b5e1`; start bundle approved 2026-12-29, mode 1). Tier: Full. Plan: [2026-12-29-purchase-draft-flexibility](../../../plans/2026-12-29-purchase-draft-flexibility.md).
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md); choices in [Design choices](#design-choices).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`

@@ -4,7 +4,7 @@ Source of truth after migration: `apps/api/prisma/schema.prisma` and `apps/api/p
 and the decisions, not every column type. Global ERD: `apps/api/docs/DATABASE.md`. PU1 data: [draft-po-management
 data.md](../draft-po-management/data.md).
 
-Status of every item: `planned (plan TBD)`. The production database is never reset: every migration below is data-preserving
+Status of every item: `planned` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md)). The production database is never reset: every migration below is data-preserving
 and runs with `prisma migrate deploy`.
 
 ## Model
