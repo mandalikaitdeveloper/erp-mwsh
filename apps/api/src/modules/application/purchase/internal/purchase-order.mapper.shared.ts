@@ -108,6 +108,10 @@ export type PurchaseOrderDetailPayload = {
     // The gate result for DRAFT and PENDING_APPROVAL (flow.md → Completeness gate); null past it.
     completeness_missing: string[] | null;
     amend_choice_changes: NonNullable<ResponsePurchaseOrderDTO["amend_choice_changes"]>;
+    // draft-po-management BR3, BR4, BR10 (api.md → Response fields): the Priority of all lines, the blockers, and the details per line slug.
+    priority_summary: ResponsePurchaseOrderDTO["priority_summary"];
+    blockers: NonNullable<ResponsePurchaseOrderDTO["blockers"]>;
+    line_details: NonNullable<ResponsePurchaseOrderDTO["line_details"]>;
     // recommendation-approval BR18, BR22: the Priority snapshot and the source units per line slug; only a line with a Recommendation allocation.
     recommendation_lines?: NonNullable<ResponsePurchaseOrderDTO["recommendation_lines"]>;
     items: PurchaseOrderItemPayload[];
@@ -410,6 +414,9 @@ export function mapPurchaseOrderDetail(
         vat_exempt: payload.po.vat_exempt,
         published_without_approval: publishedWithoutApproval(payload.approvals),
         completeness_missing: payload.completeness_missing,
+        priority_summary: payload.priority_summary,
+        blockers: payload.blockers,
+        line_details: payload.line_details,
         item_extras: Object.fromEntries(payload.items.map((item) => [item.slug, {
             manual_reason: item.manual_reason,
             wo_open_qty: item.wo_open_qty === null ? null : toNumber(item.wo_open_qty),
@@ -486,6 +493,9 @@ export type PurchaseOrderListRowPayload = {
     published_without_approval: boolean;
     // BR14 (S2): only the PO list fills it; other callers leave it out.
     estimated_completion_date?: Date | null;
+    // draft-po-management BR4, BR10: only the PO list fills them.
+    priority_summary?: ResponsePurchaseOrderDTO["priority_summary"];
+    blocker_count?: number | null;
 };
 
 export function mapPurchaseOrderListRow(
@@ -534,6 +544,9 @@ export function mapPurchaseOrderListRow(
         no_additional_charges: row.no_additional_charges,
         vat_exempt: row.vat_exempt,
         published_without_approval: row.published_without_approval,
+        // Other callers (inbox rows) leave the two keys out of the response.
+        ...(row.priority_summary !== undefined && { priority_summary: row.priority_summary }),
+        ...(row.blocker_count !== undefined && { blocker_count: row.blocker_count }),
         // Detail-only fields (api.md): null on list and inbox rows.
         completeness_missing: null,
         item_extras: null,

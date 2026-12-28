@@ -13,7 +13,7 @@ import { PurchaseOrderStatus } from "@erp/shared/enums";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
-import type { QueryPurchaseOrderDTO, QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderListTabDTO, QueryPurchaseOrderDTO,QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { randomUUID } from "node:crypto";
 import { createItemsAndAllocationsBatch, createItemsAndAllocationsForPos, type ValidatedDraftAllocation } from "../internal/purchase-order-lines.shared.js";
@@ -31,6 +31,8 @@ import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder,
 import { purchaseOrderNumberSeries } from "../internal/purchase-order-number.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
+import { deriveBlockers } from "./approval/blockers.utils.js";
+import { linePriority, prioritySummary } from "../internal/purchase-order-priority.shared.js";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
@@ -410,6 +412,17 @@ export async function resolveDetail(
         }))
         : null;
     const destinationWarehouse = po.destination_warehouse === null ? null : { slug: po.destination_warehouse.slug, name: po.destination_warehouse.name };
+    // BR3, BR4, BR6, BR19: from the lines already loaded, no extra query (D09). The stored allocation never changes.
+    const lineDetails = Object.fromEntries(po.items.map((item) => {
+        const hasAllocation = item.allocations.length > 0;
+        const allocated = item.allocations.reduce((sum, allocation) => sum.plus(allocation.allocated_qty).minus(allocation.cancelled_qty), new Prisma.Decimal(0));
+        return [item.slug, {
+            priority: linePriority({ manual_priority: item.manual_priority, allocations: item.allocations }),
+            priority_origin: hasAllocation ? "WORK_ORDER" as const : "MANUAL" as const,
+            allocated_qty: hasAllocation ? toNumber(allocated) : null,
+            above_allocation: hasAllocation && item.manual_qty.gt(0),
+        }];
+    }));
     const payload: PurchaseOrderDetailPayload = {
         po: { ...po, destination_warehouse: destinationWarehouse },
         supplier: po.supplier,
@@ -437,6 +450,10 @@ export async function resolveDetail(
         payments: po.payments,
         approvals: po.approvals,
         completeness_missing: completenessMissing,
+        priority_summary: prioritySummary(Object.values(lineDetails).map((line) => line.priority)),
+        // BR10, BR11: a DRAFT has its submit causes, a PENDING_APPROVAL only IN_APPROVAL, every other status none.
+        blockers: deriveBlockers(po.status, completenessMissing ?? []),
+        line_details: lineDetails,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
         recommendation_lines: await recommendationLinesOf(db, po.items),
         number_change_block: numberChangeBlock,
@@ -472,7 +489,7 @@ export const detailForWrite = async (slug: string, actor: RequestUser): Promise<
     resolveDetail(slug, actor, false);
 type PurchaseOrderListFilters = Pick<
     QueryPurchaseOrderDTO,
-    "status" | "scope" | "supplier_slug" | "item_id" | "po_month" | "po_year" | "payment_status"
+    "status" | "scope" | "tab" | "supplier_slug" | "item_id" | "po_month" | "po_year" | "payment_status"
 >;
 /** BR3: a PO with an old `rm_id` line never shows, counts, or changes on `staging` until S12. */
 const noOldLines: Prisma.PurchaseOrderWhereInput = { items: { none: { item_id: null } } };
@@ -482,7 +499,17 @@ const OPEN_LIST_STATUSES: PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVE
  * One status rule for the Prisma and the SQL list paths (N3). An exact status wins. The scopes
  * `open` and `all` are opt-in; an omitted or `lifecycle` scope keeps the legacy result.
  */
-const listStatusFilter = (query: Pick<PurchaseOrderListFilters, "status" | "scope">): Prisma.PurchaseOrderWhereInput["status"] => {
+const TAB_STATUSES: Record<PurchaseOrderListTabDTO, PurchaseOrderStatus[]> = {
+    draft: ["DRAFT"],
+    revision: ["DRAFT"],
+    waiting_approval: ["PENDING_APPROVAL"],
+    ordered: ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"],
+    cancelled: ["CANCELLED"],
+};
+type ListStatusQuery = Pick<PurchaseOrderListFilters, "status" | "scope" | "tab">;
+const listStatusFilter = (query: ListStatusQuery): Prisma.PurchaseOrderWhereInput["status"] => {
+    // BR2: a tab decides the statuses; the schema allows `status` only inside the ordered tab, so it narrows that tab.
+    if (query.tab !== undefined) return query.status ?? { in: TAB_STATUSES[query.tab] };
     if (query.status !== undefined) return query.status;
     switch (query.scope) {
         case "draft": return { in: DRAFT_LIST_STATUSES };
@@ -491,8 +518,16 @@ const listStatusFilter = (query: Pick<PurchaseOrderListFilters, "status" | "scop
         default: return { notIn: DRAFT_LIST_STATUSES };
     }
 };
-const listStatusSql = (query: Pick<PurchaseOrderListFilters, "status" | "scope">): Prisma.Sql => {
+/** The decision of the latest approval row of the PO `po` (the SQL form of BR2: a draft is in "Revision" while it is CORRECTION_REQUESTED). */
+const LATEST_DECISION_SQL = Prisma.sql`(SELECT approval.decision::text FROM purchase_approvals approval WHERE approval.purchase_order_id = po.id ORDER BY approval.submission_no DESC LIMIT 1)`;
+const listStatusSql = (query: ListStatusQuery): Prisma.Sql => {
     const statusList = (statuses: readonly PurchaseOrderStatus[]) => Prisma.join(statuses.map((status) => Prisma.sql`${status}::"PurchaseOrderStatus"`));
+    if (query.tab !== undefined) {
+        const status = query.status === undefined ? Prisma.sql`po.status IN (${statusList(TAB_STATUSES[query.tab])})` : Prisma.sql`po.status = ${query.status}::"PurchaseOrderStatus"`;
+        if (query.tab === "revision") return Prisma.sql`(${status} AND ${LATEST_DECISION_SQL} = 'CORRECTION_REQUESTED')`;
+        if (query.tab === "draft") return Prisma.sql`(${status} AND COALESCE(${LATEST_DECISION_SQL}, '') <> 'CORRECTION_REQUESTED')`;
+        return status;
+    }
     if (query.status !== undefined) return Prisma.sql`po.status = ${query.status}::"PurchaseOrderStatus"`;
     switch (query.scope) {
         case "draft": return Prisma.sql`po.status IN (${statusList(DRAFT_LIST_STATUSES)})`;
@@ -505,7 +540,7 @@ const listStatusSql = (query: Pick<PurchaseOrderListFilters, "status" | "scope">
 function buildPurchaseOrderListWhere(
     query: PurchaseOrderListFilters,
     categories: readonly PurchaseOrderCategoryDTO[],
-    options: { includeItemFilter: boolean } = { includeItemFilter: true },
+    options: { includeItemFilter: boolean; revisionDraftIds?: readonly string[] } = { includeItemFilter: true },
 ): Prisma.PurchaseOrderWhereInput {
     const poMonth = query.po_month !== undefined ? Number(query.po_month) : undefined;
     const poYear = query.po_year !== undefined ? Number(query.po_year) : undefined;
@@ -516,7 +551,12 @@ function buildPurchaseOrderListWhere(
         ...(query.supplier_slug
             ? { supplier: { is: { AND: [{ slug: query.supplier_slug }, categoryWhere] } } }
             : { supplier: { is: categoryWhere } }),
-        AND: [noOldLines, ...(options.includeItemFilter && query.item_id ? [{ items: { some: { item_id: query.item_id } } }] : [])],
+        AND: [
+            noOldLines,
+            ...(options.includeItemFilter && query.item_id ? [{ items: { some: { item_id: query.item_id } } }] : []),
+            // BR2: the tab "Revision" is the drafts whose latest decision is CORRECTION_REQUESTED; the tab "Draft" is the others.
+            ...(options.revisionDraftIds === undefined ? [] : [{ id: query.tab === "revision" ? { in: [...options.revisionDraftIds] } : { notIn: [...options.revisionDraftIds] } }]),
+        ],
         ...(poMonth !== undefined && poYear !== undefined
             ? {
                   po_date: {
@@ -551,6 +591,81 @@ const loadSmallestLeadTimeByPo = async (poIds: readonly string[]): Promise<Map<s
     `);
     return new Map(rows.map((row) => [row.po_id, row.lead_time]));
 };
+/** The ids of the drafts whose latest approval decision is CORRECTION_REQUESTED: one query, bounded by the draft count (BR2, D09). */
+const loadRevisionDraftIds = async (): Promise<string[]> => {
+    const rows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT po.id FROM purchase_orders po WHERE po.status = 'DRAFT' AND ${LATEST_DECISION_SQL} = 'CORRECTION_REQUESTED'
+    `);
+    return rows.map((row) => row.id);
+};
+/**
+ * BR10: the count of submit blockers of each DRAFT row of a list page. The gate input of every PO is read with `in` lists, five
+ * queries and one raw reserved read for the whole page, never per row (D09, N6). It reads what `readCompletenessInput` reads.
+ */
+export const loadDraftBlockerCounts = async (db: Prisma.TransactionClient, draftIds: readonly string[]): Promise<Map<string, number>> => {
+    if (draftIds.length === 0) return new Map();
+    const pos = await db.purchaseOrder.findMany({
+        where: { id: { in: [...draftIds] } },
+        select: {
+            id: true, supplier_id: true, currency: true, exchange_rate: true, expected_delivery_date: true, supplier_payable_amount: true,
+            no_additional_charges: true, vat_exempt: true,
+            supplier: { select: { deleted_at: true } },
+            charges: { select: { treatment: true } },
+            payment_terms: { select: { amount: true } },
+            items: {
+                select: {
+                    id: true, slug: true, item_id: true, unit_id: true, ordered_qty: true, unit_price: true, manual_qty: true, manual_reason: true, override_reason: true,
+                    item: { select: { unit_id: true, deleted_at: true } },
+                    allocations: { select: { work_order_id: true, allocated_qty: true, cancelled_qty: true, work_order: { select: { id: true, quantity: true } } } },
+                },
+            },
+        },
+    });
+    const lines = pos.flatMap((po) => po.items);
+    const supplierIds = [...new Set(pos.map((po) => po.supplier_id))];
+    const itemIds = [...new Set(lines.flatMap((line) => (line.item_id === null ? [] : [line.item_id])))];
+    const [itemSuppliers, reservedAll] = await Promise.all([
+        itemIds.length === 0 ? [] : db.itemSupplier.findMany({
+            where: { supplier_id: { in: supplierIds }, item_id: { in: itemIds } },
+            select: { supplier_id: true, item_id: true, unit_price: true, currency: true },
+        }),
+        fetchReservedByWorkOrder(db,lines.flatMap((line) => line.allocations.map((allocation) => allocation.work_order_id))),
+    ]);
+    const priceBySupplierItem = new Map(itemSuppliers.map((row) => [`${row.supplier_id}:${row.item_id}`, row] as const));
+    return new Map(pos.map((po) => {
+        // The reserved total counts this PO too; the open WO quantity takes other POs only (woOpenQtyByItem).
+        const ownByWo = new Map<number, Prisma.Decimal>();
+        for (const allocation of po.items.flatMap((line) => line.allocations)) {
+            ownByWo.set(allocation.work_order_id, (ownByWo.get(allocation.work_order_id) ?? new Prisma.Decimal(0)).plus(allocation.allocated_qty).minus(allocation.cancelled_qty));
+        }
+        const reservedByOthers = new Map([...ownByWo].map(([woId, own]) => [woId, (reservedAll.get(woId) ?? new Prisma.Decimal(0)).minus(own)] as const));
+        const woOpenQty = woOpenQtyByItem(
+            po.items.flatMap((line) => line.allocations.map((allocation) => ({ po_item_id: line.id, work_order_id: allocation.work_order_id }))),
+            po.items.flatMap((line) => line.allocations.map((allocation) => allocation.work_order)),
+            reservedByOthers,
+        );
+        const input: CompletenessInput = {
+            supplierActive: po.supplier.deleted_at === null,
+            expectedDeliveryDate: po.expected_delivery_date,
+            exchangeRate: po.exchange_rate,
+            supplierPayable: po.supplier_payable_amount,
+            termAmounts: po.payment_terms.map((term) => term.amount),
+            chargeTreatments: po.charges.map((charge) => charge.treatment),
+            noAdditionalCharges: po.no_additional_charges,
+            vatExempt: po.vat_exempt,
+            items: [...po.items].sort((a, b) => (a.id < b.id ? -1 : 1)).map((line) => {
+                const price = line.item_id === null ? undefined : priceBySupplierItem.get(`${po.supplier_id}:${line.item_id}`);
+                return {
+                    slug: line.slug, rmActive: line.item !== null && line.item.deleted_at === null, orderedQty: line.ordered_qty, unitPrice: line.unit_price,
+                    // BR12: a master price counts only in the item unit and in the PO currency.
+                    masterPrice: price !== undefined && price.currency === po.currency && line.unit_id === line.item?.unit_id ? price.unit_price : undefined,
+                    overrideReason: line.override_reason, manualReason: line.manual_reason, manualQty: line.manual_qty, woOpenQty: woOpenQty.get(line.id) ?? null,
+                };
+            }),
+        };
+        return [po.id, deriveBlockers("DRAFT", findMissingFields(input)).length] as const;
+    }));
+};
 export const list = async (
     query: QueryPurchaseOrderDTO,
     actor: RequestUser,
@@ -571,7 +686,8 @@ export const list = async (
         return { items: [], total: 0, page, take: limit, query };
     }
     const categories = query.category ? [query.category] : readableCategories;
-    const where = buildPurchaseOrderListWhere(query, categories);
+    const revisionDraftIds = query.tab === "draft" || query.tab === "revision" ? await loadRevisionDraftIds() : undefined;
+    const where = buildPurchaseOrderListWhere(query, categories, { includeItemFilter: true, revisionDraftIds });
 
     const sortBy = query.sort_by ?? "created_at";
     const sortOrder = query.sort_order ?? "desc";
@@ -653,7 +769,8 @@ export const list = async (
             include: {
                 supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
                 items: {
-                    select: { id: true },
+                    // BR4: the Priority of each line is a read of these two columns (linePriority).
+                    select: { id: true, manual_priority: true, allocations: { select: { work_order_priority: true } } },
                 },
                 approvals: { orderBy: { submission_no: "desc" }, take: 1, select: { decision: true, auto_published: true } },
             },
@@ -669,6 +786,7 @@ export const list = async (
     const sumOf = (list: readonly SupplierCoverageRow[], pick: (row: SupplierCoverageRow) => Prisma.Decimal) =>
         list.reduce((sum, row) => sum.plus(pick(row)), new Prisma.Decimal(0));
     const leadTimeByPoId = await loadSmallestLeadTimeByPo(rows.map((row) => row.id));
+    const blockerCounts = await loadDraftBlockerCounts(prisma, rows.flatMap((row) => (row.status === "DRAFT" ? [row.id] : [])));
 
     const items = rows.map((row) => {
         const coverage = coverageByPoId.get(row.id) ?? [];
@@ -721,6 +839,9 @@ export const list = async (
             published_without_approval: publishedWithoutApproval(row.approvals),
             // BR14: PO date + the smallest supplier lead time of the items; null without a lead time of 1 day or more.
             estimated_completion_date: leadTimeByPoId.has(row.id) ? addDays(row.po_date, leadTimeByPoId.get(row.id)!) : null,
+            priority_summary: prioritySummary(row.items.map((line) => linePriority({ manual_priority: line.manual_priority, allocations: line.allocations }))),
+            // BR10: an integer on a DRAFT row, null for every other status.
+            blocker_count: row.status === "DRAFT" ? (blockerCounts.get(row.id) ?? 0) : null,
         });
     });
 
