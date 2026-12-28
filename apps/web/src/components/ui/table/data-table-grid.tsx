@@ -2,7 +2,7 @@ import type { MoveColumn } from "./column-pinning";
 import { useRef, Fragment, memo, useId, type ReactNode } from "react";
 import { flexRender, type Cell, type ColumnDef, type ColumnOrderState, type Header, type Row, type RowData, type Table, type Updater } from "@tanstack/react-table";
 import type { VirtualItem } from "@tanstack/react-virtual";
-import { ArrowUp, ArrowDown, Inbox } from "lucide-react";
+import { ArrowUp, ArrowDown, GripVertical, Inbox } from "lucide-react";
 import { Reorder } from "framer-motion";
 import { ColumnPinControl } from "./column-pin-control";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,19 @@ function headerPin<TData>(header: Header<TData, unknown>): { side: false | "left
     const side = leaves[0]?.column.getIsPinned() ?? false;
     if (!side || leaves.some((leaf) => leaf.column.getIsPinned() !== side)) return { side: false };
     return { side, anchor: (side === "left" ? leaves[0] : leaves.at(-1))?.column.id };
+}
+
+const edgeClass = "after:pointer-events-none after:absolute after:inset-y-0 after:w-0.5 after:bg-primary/50 after:shadow-sm data-[pin-edge=left]:after:right-0 data-[pin-edge=right]:after:left-0";
+const dropClass = "data-[drop-edge]:before:pointer-events-none data-[drop-edge]:before:absolute data-[drop-edge]:before:inset-y-0 data-[drop-edge]:before:z-10 data-[drop-edge]:before:w-1 data-[drop-edge]:before:bg-primary data-[drop-edge=left]:before:left-0 data-[drop-edge=right]:before:right-0";
+
+// A wide center header can extend behind the pinned cells. Keep its insertion line visible.
+function dropLine(target: HTMLTableCellElement, after: boolean, pinned: boolean) {
+    if (pinned) return target;
+    const side = after ? "right" : "left";
+    const boundary = target.parentElement?.querySelector<HTMLTableCellElement>(`[data-pin-edge="${side}"]`);
+    if (!boundary) return target;
+    const cell = target.getBoundingClientRect(), edge = boundary.getBoundingClientRect();
+    return (after ? cell.right > edge.left : cell.left < edge.right) ? boundary : target;
 }
 
 function pinClass(side: false | "left" | "right", header: boolean): string {
@@ -59,10 +72,12 @@ interface BodyRowProps<TData> {
     columns: ColumnDef<TData, unknown>[];
     /** Visible column ids and pin sides. */
     layoutKey: string;
+    leftEdge?: string;
+    rightEdge?: string;
 }
 
 /** Memoized so scrolling a virtualized table renders only the rows entering the viewport. */
-const BodyRow = memo(function BodyRow<TData>({ row, measureElement, renderSubComponent, stickyFirstColumn }: BodyRowProps<TData>) {
+const BodyRow = memo(function BodyRow<TData>({ row, measureElement, renderSubComponent, stickyFirstColumn, leftEdge, rightEdge }: BodyRowProps<TData>) {
     return (
         <Fragment>
             <tr
@@ -75,6 +90,7 @@ const BodyRow = memo(function BodyRow<TData>({ row, measureElement, renderSubCom
                         key={cell.id}
                         data-column-id={cell.column.id}
                         data-pin-side={cell.column.getIsPinned() || undefined}
+                        data-pin-edge={cell.column.id === leftEdge ? "left" : cell.column.id === rightEdge ? "right" : undefined}
                         className={cn(
                             "border-b border-r border-border px-4 py-3 text-[11px] whitespace-nowrap text-foreground/80",
                             cell.column.id === "select" ?
@@ -82,6 +98,7 @@ const BodyRow = memo(function BodyRow<TData>({ row, measureElement, renderSubCom
                                 "",
                             cell.column.columnDef.meta?.getCellClassName?.(row.original, cell),
                             pinClass(cell.column.getIsPinned(), false),
+                            (cell.column.id === leftEdge || cell.column.id === rightEdge) && edgeClass,
                             stickyFirstColumn && index === 0 && "sticky left-0 z-10 bg-card",
                         )}
                     >
@@ -116,6 +133,7 @@ function ColumnHeader({ nativeDrag, pinned, value, drag, children, ...props }: {
     "data-column-id": string;
     "data-pin-side"?: string;
     "data-pin-anchor"?: string;
+    "data-pin-edge"?: string;
     colSpan?: number;
     rowSpan?: number;
     children: ReactNode;
@@ -136,6 +154,13 @@ export function DataTableGrid<TData>({ move, preview, table, columnOrder, enable
     virtualRows?: VirtualRows;
 }) {
     const source = useRef<string | null>(null);
+    const marker = useRef<{ target: HTMLTableCellElement; line: HTMLTableCellElement } | null>(null);
+    const clearMarker = () => {
+        if (marker.current) delete marker.current.line.dataset.dropEdge;
+        marker.current = null;
+    };
+    const leftEdge = move ? table.getLeftVisibleLeafColumns().at(-1)?.id : undefined;
+    const rightEdge = move ? table.getRightVisibleLeafColumns()[0]?.id : undefined;
     const headerId = useId();
     const rows = table.getRowModel().rows;
     const renderedRows = virtualRows ? virtualRows.items.map((item) => rows[item.index]) : rows;
@@ -208,6 +233,8 @@ export function DataTableGrid<TData>({ move, preview, table, columnOrder, enable
                             const movable = header.column.getCanPin() && header.column.id !== "select";
                             const canDrag = !move && draggable.has(header.id);
                             const id = header.column.id;
+                            const edge = move && pin.side && header.getLeafHeaders().some(leaf =>
+                                leaf.column.id === (pin.side === "left" ? leftEdge : rightEdge)) ? pin.side : undefined;
                             return (
                             <ColumnHeader
                                 key={header.id}
@@ -221,10 +248,27 @@ export function DataTableGrid<TData>({ move, preview, table, columnOrder, enable
                                     onDragOver: event => {
                                         if (!source.current) return;
                                         event.preventDefault();
+                                        if (marker.current?.target !== event.currentTarget) {
+                                            clearMarker();
+                                            if (id !== source.current && (movable || edge)) {
+                                                // Match the insertion index in the stored order, even across pin sides.
+                                                const order = table.getAllLeafColumns().map(column => column.id);
+                                                const after = movable ? order.indexOf(source.current) < order.indexOf(id) : pin.side === "left";
+                                                const target = event.currentTarget;
+                                                const line = dropLine(target, after, !!pin.side);
+                                                marker.current = { target, line };
+                                                line.dataset.dropEdge = (line === target ? after : !after) ? "right" : "left";
+                                            }
+                                        }
                                         preview?.(source.current, movable && id !== source.current ? id : undefined);
                                     },
-                                    onDragEnd: () => { source.current = null; preview?.(); },
+                                    onDragLeave: event => {
+                                        if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return;
+                                        if (marker.current?.target === event.currentTarget) clearMarker();
+                                    },
+                                    onDragEnd: () => { clearMarker(); source.current = null; preview?.(); },
                                     onDrop: event => {
+                                        clearMarker();
                                         event.preventDefault();
                                         if (source.current && source.current !== id) move(source.current, pin.side, movable ? id : undefined);
                                         preview?.();
@@ -238,6 +282,7 @@ export function DataTableGrid<TData>({ move, preview, table, columnOrder, enable
                                 data-column-id={header.column.id}
                                 data-pin-side={pin.side || undefined}
                                 data-pin-anchor={pin.anchor}
+                                data-pin-edge={edge}
                                 colSpan={header.colSpan}
                                 rowSpan={rowSpan}
                                 className={cn(
@@ -255,11 +300,15 @@ export function DataTableGrid<TData>({ move, preview, table, columnOrder, enable
                                     header.colSpan > 1 && "py-1.5 text-center",
                                     header.column.columnDef.meta?.headerClassName,
                                     pinClass(pin.side, true),
+                                    edge && edgeClass,
+                                    move && dropClass,
+                                    move && headerDepth > 1 && !pin.side && "relative",
                                     stickyFirstColumn && ((index === 0 && groupIndex === 0) || header.column.id === firstLeafId) && "sticky left-0 z-20 bg-muted",
                                 )}
                             >
                                 {header.isPlaceholder ? null : (
-                                    <div className="flex items-center gap-1.5">
+                                    <div className={cn("flex items-center gap-1.5", move && movable && "-mx-1.5 gap-0.5")}>
+                                        {move && movable && <GripVertical data-column-grip="" aria-hidden className="size-3.5 shrink-0 text-muted-foreground/70 hover:text-primary"/>}
                                         <div
                                             id={`${headerId}-${groupIndex}-${index}`}
                                             className={cn(
@@ -298,6 +347,7 @@ export function DataTableGrid<TData>({ move, preview, table, columnOrder, enable
                         <BodyRow key={row.id} row={row} measureElement={virtualRows?.measureElement}
                             renderSubComponent={renderSubComponent} stickyFirstColumn={stickyFirstColumn}
                             selected={row.getIsSelected()} expanded={row.getIsExpanded()}
+                            leftEdge={leftEdge} rightEdge={rightEdge}
                             columns={table.options.columns} layoutKey={layoutKey} />
                     ))}
                     {virtualRows && <SpacerRow height={virtualRows.paddingBottom} colSpan={colSpan} />}

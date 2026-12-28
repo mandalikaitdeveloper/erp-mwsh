@@ -30,6 +30,16 @@ export function ColumnPinControl<TData>({ column, move }: { column: Column<TData
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                         gridRef.current = event.currentTarget.closest("table");
+                        // Keyboard activation can reopen a menu after the column moved behind a pinned edge.
+                        if (move && !pinned && event.detail === 0) {
+                            const row = event.currentTarget.closest("tr");
+                            const left = row?.querySelector('[data-pin-edge="left"]')?.getBoundingClientRect().right;
+                            const right = row?.querySelector('[data-pin-edge="right"]')?.getBoundingClientRect().left;
+                            const rect = event.currentTarget.getBoundingClientRect();
+                            if (rect.left <= (left ?? 0) || rect.right >= (right ?? window.innerWidth)) {
+                                event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "center" });
+                            }
+                        }
                         event.stopPropagation();
                     }}>
                     <Pin className={cn("size-3", pinned === "right" && "-rotate-90")} />

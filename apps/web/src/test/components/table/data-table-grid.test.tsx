@@ -62,6 +62,48 @@ describe("DataTable grid borders", () => {
         expect(scrollBox?.className).not.toMatch(/(^|\s)max-h-\[600px\](\s|$)/);
     });
 
+    test("marks the inner boundaries, movable grips and insertion edge only in the custom pin grid", () => {
+        const cols: ColumnDef<Row>[] = [
+            { accessorKey: "code", header: "Kode", enablePinning: false },
+            { accessorKey: "name", header: "Nama" },
+            { id: "qty", header: "Qty", cell: () => "1" },
+            { id: "detail", header: "Detail", enablePinning: false },
+        ];
+        render(<DataTable tableId="pin-cues" columns={cols} data={[{ code: "001", name: "RM" }]}
+            centerPins={{ left: ["code"], right: ["detail"] }} defaultPinning={{ left: [], right: ["qty"] }}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+        const table = screen.getByRole("table");
+        const header = (name: string) => screen.getByRole("columnheader", { name });
+        for (const tag of ["td", "th"]) {
+            expect([...table.querySelectorAll(`${tag}[data-pin-edge]`)].map(cell => cell.getAttribute("data-column-id"))).toEqual(["code", "qty"]);
+        }
+        for (const name of ["Kode", "Detail"]) expect(header(name).querySelector("[data-column-grip]")).toBeNull();
+        const source = header("Nama"), target = header("Qty");
+        expect(source.querySelector("[data-column-grip]")).toBeTruthy();
+        expect(target.querySelector("[data-column-grip]")).toBeTruthy();
+        fireEvent.dragStart(source);
+        fireEvent.dragOver(target);
+        expect(target.dataset.dropEdge).toBe("right");
+        fireEvent.dragEnd(source);
+        expect(table.querySelector("[data-drop-edge]")).toBeNull();
+
+        // When the target extends under a fixed column, draw the line on its visible boundary.
+        const fixed = header("Kode");
+        vi.spyOn(fixed, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 80, 30));
+        fireEvent.dragStart(target);
+        fireEvent.dragOver(source);
+        expect(fixed.dataset.dropEdge).toBe("right");
+        fireEvent.dragLeave(source);
+        expect(fixed.dataset.dropEdge).toBeUndefined();
+        fireEvent.dragEnd(target);
+
+        // A keyboard user can reopen the menu while its unpinned trigger is outside the scroll box.
+        const trigger = screen.getByRole("button", { name: "Atur pin Nama" });
+        trigger.scrollIntoView = vi.fn();
+        fireEvent.click(trigger, { detail: 0 });
+        expect(trigger.scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "center" });
+    });
+
     test("a pinned group header takes its side and offset anchor from the leaves of its own segment", async () => {
         type Wide = { code: string };
         const grouped: ColumnDef<Wide>[] = [
@@ -79,6 +121,7 @@ describe("DataTable grid borders", () => {
         const all = renderGrouped("wo-all");
         await waitFor(() => expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-side")).toBe("left"));
         expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-anchor")).toBe("qty");
+        expect(screen.getByRole("table").querySelector("[data-column-grip], [data-pin-edge]")).toBeNull();
         // Every column pinned leaves the center empty; both header rows and all headers stay.
         expect(screen.getByRole("table").querySelectorAll("thead tr")).toHaveLength(2);
         expect(screen.getByRole("columnheader", { name: "Kode" }).getAttribute("rowspan")).toBe("2");
