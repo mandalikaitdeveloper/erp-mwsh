@@ -13,7 +13,7 @@ Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow
 |---|---|---|
 | PO list floorplan | List report (unchanged): filter row, tab row, one table toolbar, table or card view | `frontend-design` → floorplans; DS-G01–G06 |
 | PO list tabs | Five text tabs "Draft", "Waiting Approval", "Revision", "Ordered", "Cancelled". Default "Draft". The tab is derived from the URL. The tab "Kebutuhan WO" is removed | README BR1, BR2, BR21; labels of request §20.2 (README Clarifications) |
-| Tab counts | No count in the tab label, as today. The table toolbar shows the result count of the active tab ("PO (12)") | DS-B04; `list-and-table.md` → Table toolbar; no new count read |
+| Tab counts | No count in the tab label, as today. The count of the active tab ("PO (12)") shows above the table (cards on mobile) | DS-B04; `list-and-table.md` → Table toolbar; no new count read |
 | Source badge | One neutral badge per PO: "Work Order" or "Manual", derived on the screen from the existing `source` field | README BR3; Consumer rule; DS-A05 (text, not color only) |
 | Priority badge | One badge per PO: "Priority" (`warning` pair), "Non-Priority" (muted), "Mixed Priority" (`warning` outline). No badge for 0 lines | README BR4; DS-C08 (semantic color for meaning only); the Priority color of the Recommendation screens |
 | Row state | One state below the PO identifier: "Revisi diminta" (Revision rows) or "<n> persyaratan belum terpenuhi" (Draft rows with blockers) | `list-and-table.md` → Columns ("one row state below the identifier"); README BR10 |
@@ -190,13 +190,13 @@ Messages. A refused save keeps every typed value (BR8). 400 maps to the field (`
 
 ### PO detail `/purchase/po/$slug`
 
-Floorplan: object page in display mode (existing). For a `DRAFT` the five form sections show in the same order as the
-form page. The existing sections (receiving, charges, approval) stay for later statuses.
+Floorplan: object page in display mode (existing). A `DRAFT` keeps the existing detail layout of every status; it does not
+copy the five form sections (user decision 2026-12-28, live QA). Each blocker action is a link to its field on the form page.
 
 ```wireframe
 Kembali | PO-260001 | Draf @muted | Work Order @muted | Priority @warning | Ajukan Persetujuan @primary | Ubah | Hapus Draft | Cetak PDF
-Alert: 3 persyaratan belum terpenuhi. Pemilik: Staff Purchase. Aksi: Lengkapi termin pembayaran. @warning
-Informasi Supplier | Item Bahan Baku | Harga dan Pajak | Pembayaran dan Pengiriman | Ringkasan | Persetujuan | Riwayat
+Alert: ETA belum diisi. Pemilik: Staff Purchase. Aksi: Isi ETA (link to the field). @warning
+Baris PO | Biaya dan Termin | Riwayat (existing sections of every status)
 Table @table
 Riwayat: Dibuat otomatis dari Rekomendasi | Draft diubah (Harga: Rp1.500 → Rp1.450) @muted
 ```
@@ -204,13 +204,13 @@ Riwayat: Dibuat otomatis dari Rekomendasi | Draft diubah (Harga: Rp1.500 → Rp1
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Header badges | `status`, source badge (`source`), Priority badge (`priority_summary`) | read → `GET /api/app/purchase/po/:slug` | read key | AC3, AC5, AC23, AC24 |
-| Blocker strip | `blockers[]`: `cause`, `owners[]`, `action`, `item_slugs[]` (lines of a line cause). `PENDING_APPROVAL` shows the cause "PO sedang dalam proses Approval", owner "Approver PO", action "Lihat persetujuan" (scrolls to "Persetujuan") | read → same endpoint | read key | AC12, AC13 |
+| Blocker strip | `blockers[]`: `cause`, `owners[]`, `action`, `item_slugs[]` (lines of a line cause). `PENDING_APPROVAL` shows the cause "PO sedang dalam proses Approval", owner "Approver PO", action "Lihat persetujuan" (scrolls to "Persetujuan"). On a `DRAFT` the action of a field cause is a link to `/purchase/po/$slug/edit?focus=<field>&line=<item slug>`; the form page focuses the field and clears the parameters. "Ganti supplier" stays text | read → same endpoint; link → form page | read key (link: `:write`) | AC12, AC13 |
 | Ajukan Persetujuan (primary, `DRAFT`) | disabled while `blockers` holds a submit cause; the reason "<n> persyaratan belum terpenuhi" shows beside it | → existing submit dialog → `POST /api/app/purchase/po/:slug/submit` | `:order`; hidden under act-as | AC12 |
 | Ubah (outline, `DRAFT`) | disabled on `PENDING_APPROVAL` with the strip cause (BR11); hidden for other statuses | → `/purchase/po/$slug/edit` (`replace: true`) | `:write` | AC13 |
 | Hapus Draft (existing) | – | existing dialog → `DELETE /api/app/purchase/po/:slug` | `:delete` | AC36 |
 | Cetak PDF (existing) | saved values | print host, no request | read key | – |
 | Line table | existing line fields; per line `line_details.priority` and its origin ("Work Order" or "Manual"), the marker "Manual" on every line without allocation (fully manual lines included) and "Manual <manual_qty>" on a WO line with manual quantity (README BR3), and the warning "Qty melebihi kebutuhan WO" when `line_details.above_allocation` | read → same endpoint | read key | AC5, AC22, AC24, AC28 |
-| Column "Sumber" (View Source, implemented) | `recommendation_lines[slug].source_units[]` (unit label and WO ids) or "Manual" for a line without allocation | read → same endpoint; the WO link opens the Recommendation screen of the unit | read key | AC17 |
+| Column "Sumber" (View Source, implemented) | per `recommendation_lines[slug].source_units[]` one row "<label> · WO <id>, <id>", then the Priority; "Manual" for a line without allocation. No WO link: the contract has no unit key (user decision 2026-12-28) | read → same endpoint | read key | AC17 |
 | Section "Riwayat" | per row: `created_at`, `actor`, `type` text, `reason`, and the changed fields as "<label>: <before> → <after>" | read → `GET /api/app/purchase/po/:slug/history?page&take` (20 per page, "Muat lebih banyak") | read key | AC16, AC31, AC35 |
 
 History type texts: `DRAFT_GENERATED` "Dibuat otomatis dari Rekomendasi" (with the Manager SC and the unit label), `DRAFT_CREATED`
@@ -302,7 +302,7 @@ The selection is not in the URL. A change of tab, search, filter, or sort clears
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
 | Manual PO create | `supplier_slug`, `po_date`, `currency`, `exchange_rate`, `exchange_rate_date`, `notes`, `expected_delivery_date`, `items[]` (`item_id`, `unit_id`, `ordered_qty` nullable, `manual_qty`, `unit_price` nullable, `priority`, `manual_reason`, `override_reason`, `notes`, `expected_delivery_date`, `sync_master_price`), `charges[]`, `payment_terms[]`, `no_additional_charges`, `vat_exempt`, `idempotency_key` | 400 → field (`supplier_slug`, `items.<n>.*`); 409 `IDEMPOTENCY_CONFLICT` → page `Alert` | implemented |
-| Draft edit | the create fields without `idempotency_key`, plus `expected_version`, `change_reason`; `allocations` of a WO line are sent unchanged | 400 → field; 409 `RECOMMENDATION_ALLOCATION_LOCKED`, `PO_LINE_PRIORITY_LOCKED` → line cell; 409 `STALE_PURCHASE_ORDER_VERSION` → page `Alert`; 422 "Hanya draft yang dapat diubah" → page `Alert` | implemented |
+| Draft edit | the create fields without `idempotency_key`, plus `expected_version`, `change_reason`; `allocations` of a WO line are sent unchanged | 400 → field; 409 `RECOMMENDATION_ALLOCATION_LOCKED`, `PO_LINE_PRIORITY_LOCKED` → line cell; 409 `STALE_PURCHASE_ORDER_VERSION` → page `Alert`; 422 "Hanya draft yang dapat diganti" → page `Alert` | implemented |
 | Submit (form and detail) | `expected_version`, `expected_policy_revision`, `idempotency_key` | 422 `PO_INCOMPLETE` → blocker strip; 409 → page `Alert` (existing) | implemented |
 | Draft form "Ajukan Persetujuan" | `expected_version` of the just-saved draft, `expected_policy_revision` (`po-editor.tsx:262`), a key per payload (FS12) | a lost answer shows the uncertain state: the form is read-only (DS-M07) and offers "Periksa Data" and "Kirim Ulang", which resends the same key (`po-editor.tsx:305`, `:408`) | implemented |
 | Bulk submit | `items[]` (`slug`, `expected_version`), `expected_policy_revision`, `idempotency_key` | 400 (more than 100, empty) → dialog `Alert`; 403 act-as → dialog `Alert`; per-draft causes → Hasil dialog (the `message` of a `SUBMIT_REJECTED` row shows as its cause, `po-bulk-result-dialog.tsx:25`); a lost answer → "Kirim Ulang" (`po-bulk-submit-dialog.tsx:103`) | implemented |

@@ -281,7 +281,7 @@ QA scope: report needed — black box AC1–AC37, white box BR1–BR21 (UI and p
 | AB5 | Incomplete draft as a back door | An incomplete draft is submitted while the global approval setting is off | Submit with the setting off runs the same gate; 422 `PO_INCOMPLETE`; no PO number | BR9 | service test | implemented |
 | AB7 | Oversized bulk | A bulk submit with 101 or more drafts | 400; no draft changes | BR12 | route test | implemented |
 | AB8 | Legacy page on a new-flow WO | "Tambah ke PO" on the legacy page for a WO of a new-flow unit | 409 `RECOMMENDATION_FLOW_UNIT`; a finished legacy unit gives 409 `RECOMMENDATION_LEGACY_CLOSED` (recommendation BR27) | BR17 | route test (exists) | implemented |
-| AB6 | Edit during approval | A replace on a `PENDING_APPROVAL` PO | 422 "Hanya draft yang dapat diubah"; no history row | BR11 | service test (exists) | implemented |
+| AB6 | Edit during approval | A replace on a `PENDING_APPROVAL` PO | 422 "Hanya draft yang dapat diganti"; no history row | BR11 | service test (exists) | implemented |
 | AB9 | Empty price into the supplier master | A save sends `sync_master_price: true` on a line with an empty or 0 price | 400 on that row's price; the master price does not change | BR8, S10 | service test | implemented |
 | AB10 | Forged history | A client sends `before`, `after`, `type`, or an actor in a save body | the strict schema refuses unknown keys (400); the server writes the history row from the locked state (S10, S17) | BR13 | route test | implemented |
 | AB11 | Bulk key reuse across actors | Actor B replays the `idempotency_key` of actor A's bulk request | the scope holds the actor id, so B's request runs as a new request under B's keys; A's stored result never returns to B | BR12, S11 | service test | implemented |
@@ -521,8 +521,7 @@ Unchecked or partial items: none. Two notes for the reviewer: (1) BR12 cites the
 ## Open questions
 
 - ASSUMPTION-1 to ASSUMPTION-5 — owner: user, shown in the start bundle; blocks: nothing in the design.
-- Development data: count the unfinished legacy units and the accounts with the six candidate keys (L552), and run the deploy checks of [flow.md](flow.md#deploy-checks) on a fresh production dump — owner: the session that talks to the user (psql), blocks: the release, not the plan.
-- The T62 counts (the four deploy checks of [flow.md](flow.md#deploy-checks), the row counts before and after the migrations, the 100-draft bulk time) are not recorded in the plan ledger at T63. They are `TBD <!-- verify -->` below — owner: the orchestrator (T62), blocks: the release.
+- Closed 2026-12-28 (T62): the development data counts and the deploy checks ran on fresh production dumps of the three deployments. The results are in Release note → T62 counts.
 
 ## Release note
 
@@ -534,14 +533,16 @@ Both migrations of the slice run with `prisma migrate deploy` only. The producti
 ([data.md](data.md#migrations)). Row counts of `purchase_order_items` and `purchase_order_changes` must be equal before and
 after.
 
-T62 counts (rehearsal on a production clone, read-only on production, N11):
+T62 counts (rehearsal on clones of the production dumps of 2026-12-28 12:54 WIB, deployments Mandalika, Flamboyan, and
+Performance; read-only on production, N11). `prisma migrate deploy` applied 98 migrations on each clone, a second deploy
+answered "No pending migrations":
 
 | Check | Count | Effect |
 |---|---|---|
-| 1. `PENDING_APPROVAL` PO without ETA or payment terms | TBD <!-- verify --> | approve answers 422 `PO_INCOMPLETE` until a correction (D5) |
-| 2. `PENDING_APPROVAL` PO with a WO line above its allocation and no `manual_reason` | TBD <!-- verify --> | same as 1 |
-| 3. Unfinished legacy units, and accounts with the six candidate keys | TBD <!-- verify --> | decides when the Q38 chore can start (BR16) |
-| 4. Rows of `purchase_order_items` and `purchase_order_changes`, before and after | TBD <!-- verify --> | must be equal |
-| Bulk submit of 100 drafts on the clone | TBD <!-- verify --> s | must stay below the 60 s timeout (D4, L380) |
+| 1. `PENDING_APPROVAL` PO without ETA or payment terms | 0 in each deployment (no `PENDING_APPROVAL` PO exists) | approve answers 422 `PO_INCOMPLETE` until a correction (D5) |
+| 2. `PENDING_APPROVAL` PO with a WO line above its allocation and no `manual_reason` | 0 in each deployment | same as 1 |
+| 3. Unfinished legacy units, and accounts with the six candidate keys | `recommendation_legacy_units` has 0 rows after the deploy. Open legacy WOs (DRAFT or APPROVED): Mandalika 355 (months 2026-10 to 2026-12), Flamboyan 0, Performance 328 (months 2026-04 to 2026-12). Accounts per candidate key: Mandalika 3 to 4, Flamboyan 0 to 1, Performance 4. The Q38 chore cannot start yet | decides when the Q38 chore can start (BR16) |
+| 4. Rows of `purchase_order_items` and `purchase_order_changes`, before and after | Equal before and after. Mandalika 728 items, 420 changes (162 PO); Flamboyan 0, 0, 0; Performance 88, 34 (87 PO) | must be equal |
+| Bulk submit of 100 drafts on the clone | 1.41 s (100 submitted, 0 failed; Mandalika QA clone, approval active) | must stay below the 60 s timeout (D4, L380) |
 
 A count above 0 in check 1 or 2 goes to the user before release.

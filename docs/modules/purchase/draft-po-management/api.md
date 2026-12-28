@@ -182,7 +182,8 @@ paged envelope. A legacy unit answers the same rows (the totals do not depend on
 | 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs (replace, financials, submit) | implemented |
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, other body (create, submit, approve, bulk) | implemented |
 | 422 | `PO_INCOMPLETE` | submit or approve with missing keys; `details` lists every key (BR9) | implemented (new required keys included) |
-| 422 | existing "Hanya draft yang dapat diubah" | replace or financials on a PO that is not `DRAFT` (AB6) | implemented |
+| 422 | existing "Hanya draft yang dapat diganti" | replace on a PO that is not `DRAFT` (AB6) | implemented |
+| 422 | existing "Hanya draft yang dapat diubah" | financials on a PO that is not `DRAFT` | implemented |
 
 ## Consumers
 
