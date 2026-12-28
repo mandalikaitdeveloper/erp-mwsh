@@ -7,7 +7,9 @@ import { correctionRequestKey, decisionRequestKey, findDecisionReplay, storeDeci
 import { ResponsePurchaseOrderApprovalPreviewSchema, type PurchaseOrderCorrectionInputDTO, type ResponsePurchaseOrderApprovalPreviewDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { correctionValuesEqual, resolveCorrectionOutcome, toCorrectionDay, type CorrectionRowsSnapshot, type CorrectionTarget } from "@erp/shared/purchase/approval/correction-outcome";
 import type { RequestUser } from "../../../../../types/index.js";
-import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { AppError, BadRequestError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { PURCHASE_ORDER_BULK_CODE, type PurchaseOrderBulkCodeDTO, type RequestPurchaseOrderBulkSubmitDTO, type ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
+import { bulkRequestHash, bulkRequestScope, claimBulkRequest, storeBulkResponse, type StoredBulkResponse } from "./bulk-submit.shared.js";
 import { stalePurchaseOrder, assertPurchaseOrderPermission, supplierFromLockedPo, derivePurchaseOrderSource, calculatePurchaseOrderTotals, lineSnapshot, chargeInputsFromRows, calculatePurchaseOrderPaymentTerms, assertPurchaseTotalsWithinBounds, assertPurchaseExchangeRate, isNumberTakenError, lockPurchaseOrder, lockPurchaseOrderItems, toNumber, toMoneyNumber, toUnitPriceNumber, createChargesAndPaymentTerms, assertPurchaseOrderDateAllowed, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
 import { resolveDetail, lockPublishResources, readCompletenessInput, woOpenQtyByItem, assertWorkOrderCommitment, type PublishLockState } from "../po.service.js";
@@ -286,6 +288,82 @@ export const submitPurchaseOrder = async (
         return finishDecision(tx, po, key, actor);
     });
 };
+
+type BulkResultRow = StoredBulkResponse["results"][number];
+const BULK_CODES: ReadonlySet<string> = new Set(PURCHASE_ORDER_BULK_CODE);
+
+const failedBulkRow = (slug: string, status: BulkResultRow["status"], code: PurchaseOrderBulkCodeDTO, missing: string[] = []): BulkResultRow =>
+    ({ slug, po_number: null, outcome: "FAILED", status, code, missing });
+
+/** The `missing[]` keys of a `PO_INCOMPLETE` error (`ValidationError.details`, `runPublishChecks`). */
+const missingKeysOf = (error: AppError): string[] => {
+    const details = (error as { details?: unknown }).details;
+    const missing = typeof details === "object" && details !== null ? (details as { missing?: unknown }).missing : undefined;
+    return Array.isArray(missing) ? missing.filter((key): key is string => typeof key === "string") : [];
+};
+
+/** S05: a PO outside every read category of the actor is `NOT_FOUND`, never `FORBIDDEN`; the category never changes, so the read is safe outside the lock. */
+const canReadPurchaseOrder = (actor: RequestUser, supplier: { is_fragrance: boolean; source: "LOCAL" | "IMPORT" }): boolean => {
+    try {
+        assertPurchaseOrderPermission(actor, supplier, "read");
+        return true;
+    } catch (error) {
+        if (error instanceof ForbiddenError) return false;
+        throw error;
+    }
+};
+
+/**
+ * One draft of a bulk submit: the single submit path in its own transaction (lock, `:order`, gate, policy, decision row
+ * with the bulk key). A business failure of the closed list becomes a result row; any other error stops the request, so
+ * a resend with the same key replays the finished drafts through their decision rows (flow.md → Bulk submit).
+ */
+async function bulkSubmitOneDraft(
+    item: RequestPurchaseOrderBulkSubmitDTO["items"][number],
+    body: RequestPurchaseOrderBulkSubmitDTO,
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<BulkResultRow> {
+    const found = await prisma.purchaseOrder.findUnique({ where: { slug: item.slug }, select: { supplier: { select: { is_fragrance: true, source: true } } } });
+    if (!found || !canReadPurchaseOrder(actor, found.supplier)) return failedBulkRow(item.slug, null, "NOT_FOUND");
+    try {
+        const { data } = await submitPurchaseOrder(
+            item.slug,
+            { expected_version: item.expected_version, idempotency_key: body.idempotency_key, expected_policy_revision: body.expected_policy_revision },
+            actor,
+            actorEmail,
+        );
+        return { slug: item.slug, po_number: data.po_number, outcome: data.status === "ORDERED" ? "PUBLISHED" : "SUBMITTED", status: data.status, code: null, missing: [] };
+    } catch (error) {
+        if (!(error instanceof AppError) || !BULK_CODES.has(error.code)) throw error;
+        const code = error.code as PurchaseOrderBulkCodeDTO;
+        if (code === "NOT_FOUND") return failedBulkRow(item.slug, null, code);
+        // The status after the run: another request may have changed the draft while this one waited on its lock.
+        const current = await prisma.purchaseOrder.findUnique({ where: { slug: item.slug }, select: { status: true } });
+        return failedBulkRow(item.slug, current?.status ?? null, code, code === "PO_INCOMPLETE" ? missingKeysOf(error) : []);
+    }
+}
+
+/**
+ * Bulk "Ajukan Persetujuan" (BR12, plan N12). The key is claimed first, in its own short statement; each draft then runs the
+ * single submit on its own, one at a time; one conditional write stores the result. A parallel identical request or a resend
+ * after a crash runs the loop again: the decision rows keep one effect per draft, and the first stored result wins.
+ */
+export const bulkSubmitPurchaseOrders = async (
+    body: RequestPurchaseOrderBulkSubmitDTO,
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<ResponsePurchaseOrderBulkSubmitDTO> => {
+    const claim = await claimBulkRequest(prisma, bulkRequestScope(actor), body.idempotency_key, bulkRequestHash(body));
+    if (claim.row.response !== null) return { ...claim.row.response, replayed: true };
+    const results: BulkResultRow[] = [];
+    // One at a time on purpose (C05, D14): a draft is one transaction, and the lock order and the pool use stay bounded.
+    for (const item of body.items) results.push(await bulkSubmitOneDraft(item, body, actor, actorEmail));
+    const count = (outcome: BulkResultRow["outcome"]): number => results.filter((row) => row.outcome === outcome).length;
+    const stored = await storeBulkResponse(prisma, claim.row, { results, submitted_count: count("SUBMITTED"), published_count: count("PUBLISHED"), failed_count: count("FAILED") });
+    return { ...stored.response, replayed: !stored.wrote };
+};
+
 // Recomputes every amount with the locked rate using the same calculators as draft save.
 async function computeLockedAmounts(tx: Prisma.TransactionClient, poId: string, rate: Prisma.Decimal) {
     const [items, chargeRows, termRows] = await Promise.all([
