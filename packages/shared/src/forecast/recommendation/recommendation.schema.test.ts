@@ -3,6 +3,8 @@ import { RECOMMENDATION_UNIT_EVENT_TYPE, RM_WORK_ORDER_PRIORITY } from "../../en
 import {
   QueryRecommendationDraftPosSchema,
   QueryRecommendationHistorySchema,
+  QueryRecommendationPurchaseTotalsSchema,
+  ResponseRecommendationPurchaseTotalsSchema,
   QueryRecommendationUnitSchema,
   QueryRecommendationUnitsSchema,
   RECOMMENDATION_ACTION_RESULT,
@@ -302,5 +304,28 @@ describe("reject and confirm empty (BR13, BR14, AC20e, AC38)", () => {
     });
     expect(parsed.results[1]?.current_stage).toBe("APPROVED");
     expect(ok(ResponseRecommendationActionResultSchema, { unit: ffo, label: "x", result: "DONE", cause: null })).toBe(false);
+  });
+});
+
+describe("purchase totals (purchase draft-po-management api.md → Purchase totals)", () => {
+  test("the query takes the unit keys of GET unit and a page of 1 to 100, default 20", () => {
+    expect(QueryRecommendationPurchaseTotalsSchema.parse({ kind: "RM_GROUP", key: "FFO", month: "1", year: "2027" }))
+      .toEqual({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2027, page: 1, take: 20 });
+    expect(ok(QueryRecommendationPurchaseTotalsSchema, { ...ffo, take: 100 })).toBe(true);
+    expect(ok(QueryRecommendationPurchaseTotalsSchema, { ...ffo, take: 101 })).toBe(false);
+    expect(ok(QueryRecommendationPurchaseTotalsSchema, { ...ffo, page: 0 })).toBe(false);
+    expect(ok(QueryRecommendationPurchaseTotalsSchema, { ...ffo, key: "NOT A GROUP" })).toBe(false);
+    expect(ok(QueryRecommendationPurchaseTotalsSchema, { ...ffo, page: 101, take: 100 })).toBe(false);
+  });
+
+  test("the response holds one row per WO and a summary", () => {
+    const row = {
+      work_order_id: 412, item_id: ITEM, sku: "FG0001", name: "Parfum A", status: "APPROVED",
+      quantity: 100, allocated_qty: 60, remaining_qty: 40, unit_name: "L",
+    };
+    const response = { items: [row], total: 1, page: 1, take: 20, summary: { wo_count: 1, fully_allocated_count: 0, open_count: 1 } };
+    expect(ok(ResponseRecommendationPurchaseTotalsSchema, response)).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseTotalsSchema, { ...response, summary: { wo_count: 1 } })).toBe(false);
+    expect(ok(ResponseRecommendationPurchaseTotalsSchema, { ...response, items: [{ ...row, remaining_qty: -1 }] })).toBe(false);
   });
 });

@@ -11,6 +11,7 @@ import {
   TruckElectric,
   Store,
   History,
+  FileClock,
   ClipboardList,
   PackageCheck,
   PackageSearch,
@@ -45,6 +46,7 @@ import {
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { WAREHOUSE_READ_BASE, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
+import { LEGACY_CANDIDATE_KEYS } from "@/features/purchase/po/candidates/candidates.access";
 import { PURCHASE_ORDER_READ_PERMISSIONS, anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
 import { PAYMENT_REQUIRED_ALL } from "@/features/purchase/payment/payment-access";
 import { TRACKING_REQUIRED_ALL } from "@/features/purchase/tracking/tracking-access";
@@ -369,6 +371,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
           PERMISSIONS.purchase.importRead,
           PERMISSIONS.purchase.localRead,
         ],
+      },
+      {
+        title: "Kandidat WO Lama",
+        url: "/purchase/candidates",
+        keywords: ["kandidat", "wo", "lama", "legacy"],
+        icon: FileClock,
+        perm: LEGACY_CANDIDATE_KEYS,
       },
       {
         title: "PO Tracking",

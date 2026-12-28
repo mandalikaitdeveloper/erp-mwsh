@@ -50,6 +50,7 @@ import { Route as applicationOutletStockIndexRouteImport } from './app/(applicat
 import { Route as applicationOutletStockItemIdRouteImport } from './app/(application)/outlet/stock/$itemId'
 import { Route as applicationProductionRecipeIndexRouteImport } from './app/(application)/production/recipe/index'
 import { Route as applicationProductionRecipeImportRouteImport } from './app/(application)/production/recipe/import'
+import { Route as applicationPurchaseCandidatesIndexRouteImport } from './app/(application)/purchase/candidates/index'
 import { Route as applicationPurchaseDeliveryIndexRouteImport } from './app/(application)/purchase/delivery/index'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePaymentIndexRouteImport } from './app/(application)/purchase/payment/index'
@@ -362,6 +363,12 @@ const applicationProductionRecipeImportRoute =
   applicationProductionRecipeImportRouteImport.update({
     id: '/production/recipe/import',
     path: '/production/recipe/import',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchaseCandidatesIndexRoute =
+  applicationPurchaseCandidatesIndexRouteImport.update({
+    id: '/purchase/candidates/',
+    path: '/purchase/candidates/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchaseDeliveryIndexRoute =
@@ -886,6 +893,7 @@ export interface FileRoutesByFullPath {
   '/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/production/recipe/': typeof applicationProductionRecipeIndexRoute
+  '/purchase/candidates/': typeof applicationPurchaseCandidatesIndexRoute
   '/purchase/delivery/': typeof applicationPurchaseDeliveryIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/payment/': typeof applicationPurchasePaymentIndexRoute
@@ -1007,6 +1015,7 @@ export interface FileRoutesByTo {
   '/outlet/sales': typeof applicationOutletSalesIndexRoute
   '/outlet/stock': typeof applicationOutletStockIndexRoute
   '/production/recipe': typeof applicationProductionRecipeIndexRoute
+  '/purchase/candidates': typeof applicationPurchaseCandidatesIndexRoute
   '/purchase/delivery': typeof applicationPurchaseDeliveryIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/payment': typeof applicationPurchasePaymentIndexRoute
@@ -1131,6 +1140,7 @@ export interface FileRoutesById {
   '/(application)/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/(application)/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/(application)/production/recipe/': typeof applicationProductionRecipeIndexRoute
+  '/(application)/purchase/candidates/': typeof applicationPurchaseCandidatesIndexRoute
   '/(application)/purchase/delivery/': typeof applicationPurchaseDeliveryIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/payment/': typeof applicationPurchasePaymentIndexRoute
@@ -1255,6 +1265,7 @@ export interface FileRouteTypes {
     | '/outlet/sales/'
     | '/outlet/stock/'
     | '/production/recipe/'
+    | '/purchase/candidates/'
     | '/purchase/delivery/'
     | '/purchase/draft/'
     | '/purchase/payment/'
@@ -1376,6 +1387,7 @@ export interface FileRouteTypes {
     | '/outlet/sales'
     | '/outlet/stock'
     | '/production/recipe'
+    | '/purchase/candidates'
     | '/purchase/delivery'
     | '/purchase/draft'
     | '/purchase/payment'
@@ -1499,6 +1511,7 @@ export interface FileRouteTypes {
     | '/(application)/outlet/sales/'
     | '/(application)/outlet/stock/'
     | '/(application)/production/recipe/'
+    | '/(application)/purchase/candidates/'
     | '/(application)/purchase/delivery/'
     | '/(application)/purchase/draft/'
     | '/(application)/purchase/payment/'
@@ -1872,6 +1885,13 @@ declare module '@tanstack/react-router' {
       path: '/production/recipe/import'
       fullPath: '/production/recipe/import'
       preLoaderRoute: typeof applicationProductionRecipeImportRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/candidates/': {
+      id: '/(application)/purchase/candidates/'
+      path: '/purchase/candidates'
+      fullPath: '/purchase/candidates/'
+      preLoaderRoute: typeof applicationPurchaseCandidatesIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/delivery/': {
@@ -2496,6 +2516,7 @@ interface applicationRouteRouteChildren {
   applicationOutletSalesIndexRoute: typeof applicationOutletSalesIndexRoute
   applicationOutletStockIndexRoute: typeof applicationOutletStockIndexRoute
   applicationProductionRecipeIndexRoute: typeof applicationProductionRecipeIndexRoute
+  applicationPurchaseCandidatesIndexRoute: typeof applicationPurchaseCandidatesIndexRoute
   applicationPurchaseDeliveryIndexRoute: typeof applicationPurchaseDeliveryIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
   applicationPurchasePaymentIndexRoute: typeof applicationPurchasePaymentIndexRoute
@@ -2623,6 +2644,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletSalesIndexRoute: applicationOutletSalesIndexRoute,
   applicationOutletStockIndexRoute: applicationOutletStockIndexRoute,
   applicationProductionRecipeIndexRoute: applicationProductionRecipeIndexRoute,
+  applicationPurchaseCandidatesIndexRoute:
+    applicationPurchaseCandidatesIndexRoute,
   applicationPurchaseDeliveryIndexRoute: applicationPurchaseDeliveryIndexRoute,
   applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
   applicationPurchasePaymentIndexRoute: applicationPurchasePaymentIndexRoute,

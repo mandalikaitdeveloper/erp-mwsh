@@ -34,6 +34,10 @@ Retained supporting routes are linked from the [existing Purchase API](../api.md
 
 ## Status mapping
 
+**Change by PU1** (implemented (`docs/plans/2026-12-28-purchase-draft-po-core.md`)): the list query gains `tab` with the five tabs of
+[draft-po-management api.md](../draft-po-management/api.md#list-query). The table below stays valid for old links, which
+the web maps to the new tabs.
+
 | Tab | Document query |
 |---|---|
 | Kebutuhan WO | None: the tab lists WO candidates, not PO documents |

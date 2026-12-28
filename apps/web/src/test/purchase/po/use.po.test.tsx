@@ -20,6 +20,7 @@ const cancelPurchaseOrderPaymentMock = vi.fn();
 const listMock = vi.fn();
 const listLinesMock = vi.fn();
 const detailMock = vi.fn();
+const historyMock = vi.fn();
 const approvePurchaseOrderMock = vi.fn();
 const getPurchaseOrderApprovalPreviewMock = vi.fn();
 
@@ -27,6 +28,7 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     list: (...args: unknown[]) => listMock(...args),
     listLines: (...args: unknown[]) => listLinesMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
+    history: (...args: unknown[]) => historyMock(...args),
     createDraft: (...args: unknown[]) => createDraftMock(...args),
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     deleteDraft: (...args: unknown[]) => deleteDraftMock(...args),
@@ -58,6 +60,7 @@ import {
     usePurchaseOrderLinesInfinite,
     usePurchaseOrderApprovalPreview,
     usePurchaseOrderDetail,
+    usePurchaseOrderHistory,
     usePurchaseOrderTableState,
 } from "@/features/purchase/po/use.po";
 import { useActionPoDeleteDraft } from "@/features/purchase/po/use.po-delete-draft";
@@ -778,5 +781,48 @@ describe("approval preview hook", () => {
         });
         expect(uploadTermDocumentMock).toHaveBeenCalledWith("po-a", "pot-1", expect.objectContaining({ title: "A" }));
         expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
+    });
+});
+
+describe("draft PO core hooks (BR2, BR13)", () => {
+    beforeEach(() => {
+        listMock.mockReset();
+        historyMock.mockReset();
+        replaceDraftMock.mockReset();
+    });
+
+    test("the PO feed sends the tab and keeps the page size of 25 (BR2)", async () => {
+        listMock.mockResolvedValue({ items: [{ slug: "po-1" }], total: 1, page: 1, take: 25, query: {} });
+        const { result } = renderHook(() => usePurchaseOrderInfinite({ tab: "waiting_approval" }), { wrapper });
+        await waitFor(() => expect(result.current.data).toBeDefined());
+        expect(listMock.mock.calls).toEqual([[{ tab: "waiting_approval", page: 1, take: 25 }]]);
+    });
+
+    test("the history waits for a slug (skipToken) and appends the next page of 20 (BR13)", async () => {
+        historyMock
+            .mockResolvedValueOnce({ items: [], total: 25, page: 1, take: 20 })
+            .mockResolvedValueOnce({ items: [], total: 25, page: 2, take: 20 });
+        const { result, rerender } = renderHook(({ slug }) => usePurchaseOrderHistory(slug), { wrapper, initialProps: { slug: null as string | null } });
+        expect(result.current.fetchStatus).toBe("idle");
+        await result.current.refetch();
+        expect(historyMock).not.toHaveBeenCalled();
+        rerender({ slug: "po-a" });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.hasNextPage).toBe(true);
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        expect(historyMock.mock.calls).toEqual([["po-a", { page: 1, take: 20 }], ["po-a", { page: 2, take: 20 }]]);
+        await waitFor(() => expect(result.current.hasNextPage).toBe(false));
+    });
+
+    test("replace passes the change_reason to the service (BR13)", async () => {
+        replaceDraftMock.mockResolvedValueOnce({ slug: "po-a", version: 2 });
+        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper });
+        const body = { supplier_slug: "sup", expected_version: 1, change_reason: "Harga baru", items: [] };
+        await act(async () => {
+            await result.current.replace.mutateAsync({ slug: "po-a", body });
+        });
+        expect(replaceDraftMock.mock.calls).toEqual([["po-a", body]]);
     });
 });

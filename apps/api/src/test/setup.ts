@@ -22,6 +22,7 @@ export const TEST_DIVISION_SLUG = "test-unit";
 export async function resetDatabase(): Promise<void> {
   await assertCurrentTestEnvironment();
   await prisma.purchaseOrderDeletionAudit.deleteMany();
+  await prisma.purchaseOrderBulkRequest.deleteMany();
   // QC rows reference PO, receipt, lot, and warehouse rows (RESTRICT FKs): delete children first,
   // reversals before their originals, and corrections before their source events.
   // One transaction: the deferred trigger qc_arrival_sj_document checks at commit, when the arrivals are gone.

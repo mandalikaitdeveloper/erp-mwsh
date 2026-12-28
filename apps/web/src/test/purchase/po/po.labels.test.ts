@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { PurchaseOrderStatus } from "@erp/shared";
-import { RM_WORK_ORDER_PRIORITY } from "@erp/shared/enums";
+import { PurchaseOrderSource, RM_WORK_ORDER_PRIORITY } from "@erp/shared/enums";
+import { PURCHASE_ORDER_PRIORITY_SUMMARY } from "@erp/shared/purchase/po/po.schema";
 import {
+    PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS,
+    PURCHASE_ORDER_PRIORITY_SUMMARY_STYLES,
+    PURCHASE_ORDER_SOURCE_LABELS,
     RM_WORK_ORDER_PRIORITY_LABELS,
     PURCHASE_ORDER_STATUS_LABELS,
     PURCHASE_ORDER_STATUS_STYLES,
@@ -39,5 +43,18 @@ describe("purchaseOrderStatus", () => {
             expect(typeof PURCHASE_ORDER_STATUS_STYLES[status]).toBe("string");
             expect(PURCHASE_ORDER_STATUS_STYLES[status].length).toBeGreaterThan(0);
         }
+    });
+});
+
+describe("source and Priority summary labels (BR3, BR4)", () => {
+    it("maps every source to Manual or Work Order", () => {
+        expect(Object.keys(PURCHASE_ORDER_SOURCE_LABELS).sort()).toEqual([...PurchaseOrderSource].sort());
+        expect(PURCHASE_ORDER_SOURCE_LABELS).toEqual({ MANUAL: "Manual", FORECAST_WORK_ORDER: "Work Order", MIXED: "Work Order" });
+    });
+
+    it("maps every Priority summary to its text and a style", () => {
+        expect(Object.keys(PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS).sort()).toEqual([...PURCHASE_ORDER_PRIORITY_SUMMARY].sort());
+        expect(PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS).toEqual({ PRIORITY: "Priority", NON_PRIORITY: "Non-Priority", MIXED: "Mixed Priority" });
+        for (const summary of PURCHASE_ORDER_PRIORITY_SUMMARY) expect(PURCHASE_ORDER_PRIORITY_SUMMARY_STYLES[summary].length).toBeGreaterThan(0);
     });
 });

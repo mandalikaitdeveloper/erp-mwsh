@@ -71,16 +71,15 @@ describe("Kandidat WO totals: the matrix cell per role (FA01, AC28b, BR21)", () 
         expect(woTabCategories(holds(keys))).toEqual(totals ? ["FRAGRANCE", "IMPORT", "LOCAL"] : []);
     });
 
-    it.each(ROLES)("$name: the route guard of the tab for the URL category LOCAL (allow: $totals)", ({ keys, totals }) => {
-        const enter = () => PurchaseOrderListRoute.options.beforeLoad?.({ ...routeContext(keys), search: { category: "LOCAL", wo_month: 1, wo_year: 2027 } } as never);
-        if (totals) {
+    // BR1, AC28b: the list guard has no Forecast-key bypass. Only the read key of the URL category opens `/purchase/po`.
+    it.each(ROLES)("$name: the list guard for the URL category LOCAL needs the read key (no Forecast-key bypass)", ({ keys }) => {
+        const enter = () => PurchaseOrderListRoute.options.beforeLoad?.({ ...routeContext(keys), search: { category: "LOCAL" } } as never);
+        if (keys.includes(P.purchase.localRead)) {
             expect(isForbidden(enter)).toBe(false);
             expect(redirectOf(enter)).toBeNull();
             return;
         }
-        // No category on the tab. A read-only Purchase role lands on the Draf tab (AC28b UI); a token with no PO read key gets 403.
-        if (keys.includes(P.purchase.localRead)) expect(redirectOf(enter)).toMatchObject({ to: "/purchase/po", search: { category: "LOCAL", status: "DRAFT" } });
-        else expect(isForbidden(enter)).toBe(true);
+        expect(isForbidden(enter)).toBe(true);
     });
 
     it("the Purchase role with an old candidate key and the read key reaches the tab for legacy units only (BR27, AC27)", () => {

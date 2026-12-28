@@ -13,6 +13,8 @@ export async function cleanupPurchaseProdev(): Promise<void> {
   await cleanupLegacyWorkOrders();
   await cleanupUnitFixtures();
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } } });
+  // T20: every draft write stores a history row; it restricts its PO (BR13).
+  await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } });
   await prisma.rMRecommendationCorrection.deleteMany({ where: { item: { sku: { contains: "PRDV" } } } });

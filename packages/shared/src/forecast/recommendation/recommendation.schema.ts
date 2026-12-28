@@ -515,3 +515,27 @@ export type RecommendationHasOpenPoDetailsDTO = z.infer<typeof RecommendationHas
 // 422 RECOMMENDATION_SUPPLIER_MISSING (BR5, AC5).
 export const RecommendationSupplierMissingDetailsSchema = z.object({ rows: z.array(RecommendationItemRowSchema) });
 export type RecommendationSupplierMissingDetailsDTO = z.infer<typeof RecommendationSupplierMissingDetailsSchema>;
+
+// --- GET unit/purchase-totals (paged; purchase draft-po-management api.md → Purchase totals) ---
+
+export const QueryRecommendationPurchaseTotalsSchema = withListWindow(z.object(unitPageFields)).check(checkRecommendationUnitKey);
+export type QueryRecommendationPurchaseTotalsDTO = z.infer<typeof QueryRecommendationPurchaseTotalsSchema>;
+
+// One row per WO of the unit that is APPROVED or holds an allocation. Quantities are in the item unit.
+export const ResponseRecommendationPurchaseTotalsRowSchema = z.object({
+  work_order_id: z.number().int().positive(),
+  item_id: z.guid(), sku: z.string(), name: z.string(),
+  status: z.string(),
+  quantity,
+  // Σ (allocated − cancelled) over the allocations of the WO.
+  allocated_qty: quantity,
+  // quantity − allocated, at least 0.
+  remaining_qty: quantity,
+  unit_name: z.string(),
+});
+export type ResponseRecommendationPurchaseTotalsRowDTO = z.infer<typeof ResponseRecommendationPurchaseTotalsRowSchema>;
+
+export const ResponseRecommendationPurchaseTotalsSchema = zPaginated(ResponseRecommendationPurchaseTotalsRowSchema).extend({
+  summary: z.object({ wo_count: count, fully_allocated_count: count, open_count: count }),
+});
+export type ResponseRecommendationPurchaseTotalsDTO = z.infer<typeof ResponseRecommendationPurchaseTotalsSchema>;

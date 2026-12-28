@@ -20,6 +20,20 @@ const TIMELINE_LABELS: Record<string, string> = {
     PAYMENT_TERM_DOCUMENT_REMOVED: "Dokumen Termin Dihapus",
 };
 
+/**
+ * The type texts of the history read (draft-po-management ui.md → PO detail): the timeline texts, the draft types, and
+ * "Diajukan" for the submit row. The timeline keeps "Draf Diajukan" for its own rows.
+ */
+export const PO_HISTORY_TYPE_LABELS: Record<string, string> = {
+    ...TIMELINE_LABELS,
+    SUBMITTED: "Diajukan",
+    ORDERED: "PO Diterbitkan",
+    DRAFT_CREATED: "Draft dibuat",
+    DRAFT_UPDATED: "Draft diubah",
+    DRAFT_GENERATED: "Dibuat otomatis dari Rekomendasi",
+    CORRECTION_REQUESTED: "Koreksi diminta",
+};
+
 // Document events do not bump the PO version (spec D9), so before and after versions are equal and not shown.
 const DOCUMENT_EVENT_TYPES = new Set<string>(["PAYMENT_TERM_DOCUMENT_ADDED", "PAYMENT_TERM_DOCUMENT_REMOVED"]);
 

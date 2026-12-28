@@ -43,7 +43,7 @@ describe("PurchaseOrderLinesTable: column Sumber (BR22, AC15c, AC29)", () => {
     test("AC29: Given lines from a Recommendation, then the table has the column 'Sumber' and each line shows its source unit and its Priority", () => {
         renderTable(po(), LINES);
         expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).toContain("Sumber");
-        expect(within(sourceCell("SHR-10")).getByText("FFO Januari 2027")).toBeTruthy();
+        expect(within(sourceCell("SHR-10")).getByText("FFO Januari 2027 · WO 7, 8")).toBeTruthy();
         expect(within(sourceCell("SHR-10")).getByText("Priority")).toBeTruthy();
     });
 
@@ -56,18 +56,29 @@ describe("PurchaseOrderLinesTable: column Sumber (BR22, AC15c, AC29)", () => {
 
     test("BR22: Given a line fed by two units, then both unit labels show", () => {
         renderTable(po(), LINES);
-        expect(within(sourceCell("SHR-11")).getByText("FFO Januari 2027")).toBeTruthy();
-        expect(within(sourceCell("SHR-11")).getByText("Lokal Februari 2027")).toBeTruthy();
+        expect(within(sourceCell("SHR-11")).getByText("FFO Januari 2027 · WO 9")).toBeTruthy();
+        expect(within(sourceCell("SHR-11")).getByText("Lokal Februari 2027 · WO 11")).toBeTruthy();
     });
 
-    test("Given a manual line that the map does not list, then its Sumber cell shows a dash", () => {
+    test("Given a manual line that the map does not list, then its Sumber cell shows 'Manual' (ui.md)", () => {
         renderTable(po(), LINES);
-        expect(sourceCell("SHR-12").textContent).toBe("-");
+        expect(sourceCell("SHR-12").textContent).toBe("Manual");
+    });
+
+    test("ui.md Sumber: Given two lines, one with a recommendation_lines entry and one without, then the second Sumber cell shows 'Manual' and no dash", () => {
+        const detail = buildPurchaseOrder({
+            status: "DRAFT",
+            itemLines: [{ slug: "poi-a", sku: "SHR-10", qty: 3, price: 1000 }, { slug: "poi-c", sku: "SHR-12", qty: 1, price: 1000 }],
+        });
+        renderTable(detail, { "poi-a": LINES["poi-a"]! });
+        expect(sourceCell("SHR-10").textContent).not.toContain("Manual");
+        expect(sourceCell("SHR-12").textContent).toBe("Manual");
+        expect(sourceCell("SHR-12").textContent).not.toContain("-");
     });
 
     test("Given a foreign-currency PO, then the Sumber cell still sits under its own header", () => {
         renderTable(po("USD"), LINES);
-        expect(within(sourceCell("SHR-10")).getByText("FFO Januari 2027")).toBeTruthy();
+        expect(within(sourceCell("SHR-10")).getByText("FFO Januari 2027 · WO 7, 8")).toBeTruthy();
     });
 
     test("P2-R1-F9: the cells of the column Sumber come from the table primitives (DS-N02)", () => {
@@ -81,5 +92,27 @@ describe("PurchaseOrderLinesTable: column Sumber (BR22, AC15c, AC29)", () => {
         expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent)).not.toContain("Sumber");
         renderTable(po(), {});
         expect(screen.getAllByRole("columnheader").map((cell) => cell.textContent).filter((text) => text === "Sumber")).toEqual([]);
+    });
+});
+
+describe("PurchaseOrderLinesTable: WO ids in Sumber (AC17, BR14; WO ids as text, no link)", () => {
+    test("AC17: one unit with two WO ids shows 'FFO Januari 2027 · WO 7, 8'", () => {
+        renderTable(po(), LINES);
+        expect(within(sourceCell("SHR-10")).getByText("FFO Januari 2027 · WO 7, 8")).toBeTruthy();
+        expect(within(sourceCell("SHR-10")).queryByRole("link")).toBeNull();
+    });
+
+    test("BR14: two units show two lines, each with its own WO ids, and the Priority stays under them", () => {
+        renderTable(po(), LINES);
+        const cell = sourceCell("SHR-11");
+        expect(within(cell).getByText("FFO Januari 2027 · WO 9")).toBeTruthy();
+        expect(within(cell).getByText("Lokal Februari 2027 · WO 11")).toBeTruthy();
+        expect(cell.textContent?.endsWith("Non-Priority")).toBe(true);
+    });
+
+    test("a unit without WO ids shows its label alone, and a line without a source still shows 'Manual'", () => {
+        renderTable(po(), { ...LINES, "poi-a": { priority: "PRIORITY", source_units: [{ label: "FFO Januari 2027", work_order_ids: [] }] } });
+        expect(within(sourceCell("SHR-10")).getByText("FFO Januari 2027")).toBeTruthy();
+        expect(sourceCell("SHR-12").textContent).toBe("Manual");
     });
 });

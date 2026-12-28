@@ -39,11 +39,29 @@ describe("PurchaseOrderInfiniteDocumentList", () => {
         expect(estimateFlags.at(-1)).toBe(false);
     });
 
+    test("BR14: shows the Estimasi Selesai column on the tab Ordered only", () => {
+        render(<PurchaseOrderInfiniteDocumentList query={{ tab: "ordered" }} emptyTitle="Kosong" />);
+        expect(estimateFlags.at(-1)).toBe(true);
+        cleanup();
+        for (const tab of ["draft", "waiting_approval", "revision", "cancelled"] as const) {
+            render(<PurchaseOrderInfiniteDocumentList query={{ tab }} emptyTitle="Kosong" />);
+            expect(estimateFlags.at(-1)).toBe(false);
+            cleanup();
+        }
+    });
+
     test("keeps the same rows array while the loaded pages do not change", () => {
         const view = render(<PurchaseOrderInfiniteDocumentList query={{}} emptyTitle="Kosong" />);
         view.rerender(<PurchaseOrderInfiniteDocumentList query={{}} emptyTitle="Kosong" />);
         expect(tableRows.length).toBeGreaterThanOrEqual(2);
         expect(new Set(tableRows).size).toBe(1);
         expect((tableRows[0] as ResponsePurchaseOrderDTO[]).length).toBe(2);
+    });
+});
+
+describe("PurchaseOrderInfiniteDocumentList count (ui.md Tab counts)", () => {
+    test("shows the list total of the active tab as PO (N) above the table and the cards", () => {
+        const view = render(<PurchaseOrderInfiniteDocumentList query={{ tab: "draft" }} emptyTitle="Kosong" />);
+        expect(view.getByText("PO (2)")).toBeDefined();
     });
 });

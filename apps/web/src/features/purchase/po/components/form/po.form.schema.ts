@@ -4,28 +4,37 @@ import {
     PurchaseOrderPaymentTermInputSchema,
     RequestPurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
-import { PurchaseChargeTreatmentEnumSchema } from "@erp/shared/enums";
+import { PurchaseChargeTreatmentEnumSchema, RM_WORK_ORDER_PRIORITY } from "@erp/shared/enums";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
 
 const numericText = (requiredMessage: string, decimals = 2) => z.string().trim().min(1, requiredMessage)
     .refine((value) => !value.includes(".") || value.split(".")[1]!.length <= decimals, `Maksimal ${decimals} angka desimal`);
 const optionalNumericText = z.string().trim().optional();
+/** A decimal text that may stay empty; a given text keeps the decimal bound. */
+const optionalDecimalText = (decimals = 2) => z.string().trim()
+    .refine((value) => !value.includes(".") || value.split(".")[1]!.length <= decimals, `Maksimal ${decimals} angka desimal`);
 const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 const sharedItem = RequestPurchaseOrderSchema.shape.items.unwrap().element;
 const sharedAllocation = sharedItem.shape.allocations.element;
 
 export const PurchaseOrderFormItemSchema = sharedItem.extend({
-    // The shared schema has no message here, so Zod's English default would show.
-    item_id: z.string().trim().min(1, "Item wajib dipilih").max(255),
+    // BR8: a draft save does not block on a row without an item or unit. The server answers 400 on that row and the page
+    // keeps every typed value; "" and 0 mean "not chosen yet".
+    item_id: z.string().trim().max(255),
     // BR6: the line unit is the item unit or a unit of its conversion; 0 is "not chosen yet".
-    unit_id: z.number().int().positive("Satuan wajib dipilih"),
+    unit_id: z.number().int().nonnegative(),
     // FE-only: the name of the line unit, for the summary and the stale-draft review. Never sent.
     unit_name: z.string().nullable().optional(),
-    ordered_qty: numericText("Qty Pesan wajib diisi"),
-    manual_qty: numericText("Manual Qty wajib diisi"),
+    // BR8: quantity and price may stay empty on a draft; the submit gate reports them.
+    ordered_qty: optionalDecimalText(),
+    manual_qty: optionalDecimalText(),
     // A cleared textarea holds ""; toPurchaseOrderRequest sends it as null, so the form must not block that save.
     manual_reason: z.string().trim().max(500).nullable().optional(),
-    unit_price: numericText("Harga Satuan wajib diisi", UNIT_PRICE_DECIMALS),
+    unit_price: optionalDecimalText(UNIT_PRICE_DECIMALS),
+    // BR19: the Priority of a manual line. A line with a Work Order allocation shows its snapshot and never sends it.
+    priority: z.enum(RM_WORK_ORDER_PRIORITY).nullable().optional(),
+    // FE-only: the active allocated quantity of the line (`line_details[<slug>].allocated_qty`); null without allocation. Drives the BR6 warning.
+    allocated_qty: z.number().nonnegative().nullable().optional(),
     // FE-only comparison baseline. It is populated from the selected
     // SupplierMaterial and intentionally omitted by toPurchaseOrderRequest.
     master_unit_price: numericText("Harga master tidak valid", UNIT_PRICE_DECIMALS).nullable().optional(),
@@ -61,17 +70,21 @@ export function refineTermsTotal(terms: z.input<typeof PurchaseOrderFormPaymentT
 }
 
 export const PurchaseOrderFormSchema = RequestPurchaseOrderSchema.extend({
-    supplier_slug: z.string().trim().min(1, "Supplier wajib dipilih").max(255).optional(),
+    // BR8: the server answers 400 on `supplier_slug` of a draft save without a supplier; the page keeps the typed values.
+    supplier_slug: z.string().trim().max(255).optional(),
     po_date: z.string().min(1, "Tanggal PO wajib diisi"),
     expected_delivery_date: z.string().nullable().optional(),
     exchange_rate: optionalNumericText,
     exchange_rate_date: z.string().nullable().optional(),
-    items: z.array(PurchaseOrderFormItemSchema).min(1).max(100),
+    // BR8: a draft holds 0 to 100 lines.
+    items: z.array(PurchaseOrderFormItemSchema).max(100),
     charges: z.array(PurchaseOrderFormChargeSchema).max(20).optional(),
     payment_terms: z.array(PurchaseOrderFormPaymentTermSchema).max(20).optional(),
     // FE-only baseline: the supplier's currency (the default of a new PO, BR9). It drives only the currency notice;
     // toPurchaseOrderRequest builds fields explicitly, so it is never sent.
     supplier_currency: RequestPurchaseOrderSchema.shape.currency,
+    // Edit mode only: the optional reason of the history row (BR13). The server trims it and stores an empty text as null.
+    change_reason: z.string().max(500, "Alasan perubahan maksimal 500 karakter").nullable().optional(),
 }).superRefine((value, ctx) => {
     // BR7: one line per item and unit; one item in two units is two lines.
     const seenItemUnits = new Set<string>();

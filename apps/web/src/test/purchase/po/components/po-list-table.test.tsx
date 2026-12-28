@@ -39,3 +39,12 @@ describe("column Estimasi Selesai (BR14, AC16, AC17)", () => {
         expect(screen.queryByText("LT belum diisi")).toBeNull();
     });
 });
+
+describe("column Nomor without a po_number (ui.md: Draf (belum bernomor))", () => {
+    test("shows 'Draf (belum bernomor)' for a PO without po_number and the number for the others", () => {
+        renderTable([{ ...po("a", null), po_number: null }, po("b", null)]);
+        expect(screen.getByText("Draf (belum bernomor)")).toBeTruthy();
+        expect(screen.getByText("PO-b")).toBeTruthy();
+        expect(screen.queryByText("Draft a")).toBeNull();
+    });
+});

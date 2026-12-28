@@ -278,6 +278,8 @@ describe("purchasePoService", () => {
     test("createDraft() POSTs to /purchase/po", async () => {
         apiFetchMock.mockResolvedValue(po({ status: "DRAFT" }) as never);
         await poService.createDraft({
+            // T41 removed the transitional `RequestPurchaseOrderDTO` member of the argument: the key is now part of the type.
+            idempotency_key: "7b6f8f6e-0c27-4a43-9f0e-6d8f1b2c3a4d",
             supplier_slug: "sup-a",
             po_date: "2026-08-11T00:00:00.000Z",
             items: [{ item_id: ITEM_ID, unit_id: 5, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],
@@ -545,5 +547,79 @@ describe("term document service", () => {
         apiFetchMock.mockResolvedValue({ url: "https://s3.test/x", expires_at: "2026-10-14T04:00:00.000Z" } as never);
         const result = await poService.getTermDocumentDownload("po-a", "pot-1", "potd-1");
         expect(result.expires_at).toBeInstanceOf(Date);
+    });
+});
+
+describe("draft PO core (draft-po-management BR2, BR12, BR13)", () => {
+    beforeEach(() => apiFetchMock.mockReset());
+
+    test("list() sends the tab and drops a scope that arrives with it (BR2)", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await poService.list({ tab: "ordered", scope: "open", status: "RECEIVED", page: 1, take: 25 });
+        const [, options] = apiFetchMock.mock.lastCall!;
+        expect(options?.searchParams).toMatchObject({ tab: "ordered", status: "RECEIVED", page: 1, take: 25 });
+        expect(options?.searchParams).not.toHaveProperty("scope");
+    });
+
+    test("list() without a tab keeps the scope and sends no tab key", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await poService.list({ scope: "open", page: 1, take: 25 });
+        const [, options] = apiFetchMock.mock.lastCall!;
+        expect(options?.searchParams).toMatchObject({ scope: "open" });
+        expect(options?.searchParams).not.toHaveProperty("tab");
+    });
+
+    test("replaceDraft() sends change_reason and expected_version in the PUT body (BR13)", async () => {
+        apiFetchMock.mockResolvedValue(po({ status: "DRAFT" }) as never);
+        const body = { supplier_slug: "sup-a", expected_version: 2, change_reason: "Harga baru", items: [] };
+        await poService.replaceDraft("po a", body);
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po%20a", { method: "PUT", json: body }]]);
+    });
+
+    test("createDraft() sends a line without quantity and price, and the idempotency key (BR8)", async () => {
+        apiFetchMock.mockResolvedValue(po({ status: "DRAFT" }) as never);
+        const body = {
+            supplier_slug: "sup-a", idempotency_key: KEY,
+            items: [{ item_id: ITEM_ID, unit_id: 5, ordered_qty: null, unit_price: null, priority: "PRIORITY" as const }],
+        };
+        await poService.createDraft(body);
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po", { method: "POST", json: body }]]);
+    });
+
+    test("history() GETs the encoded history path with the page window and parses the rows (BR13)", async () => {
+        apiFetchMock.mockResolvedValue({
+            items: [{
+                id: "h1", type: "DRAFT_UPDATED", actor: "a@example.com", actor_name: "Ani", created_at: "2026-12-28T01:00:00.000Z",
+                reason: null, changes: [{ field: "notes", line_slug: null, before: "a", after: "b" }],
+            }],
+            total: 1, page: 1, take: 20,
+        } as never);
+        const result = await poService.history("po a", { page: 1, take: 20 });
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po%20a/history", { searchParams: { page: 1, take: 20 } }]]);
+        expect(result.items[0]?.created_at).toBeInstanceOf(Date);
+        expect(result.items[0]?.changes).toHaveLength(1);
+    });
+
+    test("history() rejects a row with an unknown change type", async () => {
+        apiFetchMock.mockResolvedValue({ items: [{ id: "h1", type: "NOPE" }], total: 1, page: 1, take: 20 } as never);
+        await expect(poService.history("po-a", { page: 1, take: 20 })).rejects.toThrow();
+    });
+
+    test("bulkSubmit() POSTs the drafts with the key, the identity guard, and lost-answer handling (BR12)", async () => {
+        const answer = {
+            results: [{ slug: "po-a", po_number: null, outcome: "SUBMITTED", status: "PENDING_APPROVAL", code: null, missing: [], message: null }],
+            submitted_count: 1, published_count: 0, failed_count: 0, replayed: false,
+        };
+        apiFetchMock.mockResolvedValue(answer as never);
+        const isCurrent = () => true;
+        const body = { items: [{ slug: "po-a", expected_version: 3 }], expected_policy_revision: "persisted:4", idempotency_key: KEY };
+        const result = await poService.bulkSubmit(body, isCurrent);
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/bulk-submit", { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true }]]);
+        expect(result).toEqual(answer);
+    });
+
+    test("bulkSubmit() rejects an answer with an unknown outcome", async () => {
+        apiFetchMock.mockResolvedValue({ results: [{ slug: "po-a", outcome: "MAYBE" }], submitted_count: 0, published_count: 0, failed_count: 0, replayed: false } as never);
+        await expect(poService.bulkSubmit({ items: [{ slug: "po-a", expected_version: 1 }], expected_policy_revision: "persisted:1", idempotency_key: KEY })).rejects.toThrow();
     });
 });

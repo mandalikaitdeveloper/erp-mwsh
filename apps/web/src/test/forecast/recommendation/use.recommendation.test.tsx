@@ -10,6 +10,7 @@ const service = vi.hoisted(() => ({
     unit: vi.fn(),
     draftPos: vi.fn(),
     history: vi.fn(),
+    purchaseTotals: vi.fn(),
     units: vi.fn(),
     setWorkOrderPriority: vi.fn(),
     submit: vi.fn(),
@@ -30,6 +31,7 @@ import {
     useRecommendationDialogKey,
     useRecommendationDraftPos,
     useRecommendationHistory,
+    useRecommendationPurchaseTotals,
     useRecommendationUnit,
     useRecommendationUnits,
 } from "@/features/forecast/recommendation/use.recommendation";
@@ -109,6 +111,26 @@ describe("recommendation reads", () => {
         await waitFor(() => expect(result.current.history.isSuccess && result.current.draftPos.isSuccess).toBe(true));
         expect(service.draftPos.mock.calls).toEqual([[query]]);
         expect(service.history.mock.calls).toEqual([[query]]);
+    });
+
+    test("the purchase totals wait for a unit, append the next page, and expose the summary (BR18)", async () => {
+        const summary = { wo_count: 25, fully_allocated_count: 5, open_count: 20 };
+        service.purchaseTotals
+            .mockResolvedValueOnce({ items: [], total: 25, page: 1, take: 20, summary })
+            .mockResolvedValueOnce({ items: [], total: 25, page: 2, take: 20, summary });
+        const { result, rerender } = renderHook(({ unit }) => useRecommendationPurchaseTotals(unit), { wrapper, initialProps: { unit: null as typeof UNIT | null } });
+        expect(result.current.fetchStatus).toBe("idle");
+        await result.current.refetch();
+        expect(service.purchaseTotals).not.toHaveBeenCalled();
+        rerender({ unit: UNIT });
+        await waitFor(() => expect(result.current.isSuccess).toBe(true));
+        expect(result.current.data?.pages[0]?.summary).toEqual(summary);
+        expect(result.current.hasNextPage).toBe(true);
+        await act(async () => {
+            await result.current.fetchNextPage();
+        });
+        expect(service.purchaseTotals.mock.calls).toEqual([[{ ...UNIT, page: 1, take: 20 }], [{ ...UNIT, page: 2, take: 20 }]]);
+        await waitFor(() => expect(result.current.hasNextPage).toBe(false));
     });
 
     test("the Sheet list waits for its months and appends the next page", async () => {

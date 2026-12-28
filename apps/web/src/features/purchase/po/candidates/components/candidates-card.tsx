@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
@@ -23,12 +23,18 @@ export function PurchaseOrderCandidatesCard({
     categoryLabel,
     period,
     onPeriodChange,
+    legacyOnly = false,
+    showPeriodPicker = true,
 }: {
     category: PurchaseOrderCategoryDTO;
     /** Names the category in the title when the page shows one card per category. */
     categoryLabel?: string;
     period: { month: number; year: number } | undefined;
     onPeriodChange: (month: number, year: number) => void;
+    /** The page "Kandidat WO Lama" lists legacy-flow rows only (BR17). */
+    legacyOnly?: boolean;
+    /** False when the page holds the period picker itself. */
+    showPeriodPicker?: boolean;
 }) {
     const query = useQuery(candidatesQueries.list(category, period ?? {}));
     const readPermission = poPermission(category, "read");
@@ -39,7 +45,9 @@ export function PurchaseOrderCandidatesCard({
     const canView = canReadApprovers || holdsWoTabForecastKey(has);
     const queryClient = useQueryClient();
     const [printError, setPrintError] = useState<string | null>(null);
-    const rows = query.data ?? [];
+    // Memoized: the list resets its selection when the `data` identity changes.
+    const shownData = useMemo(() => (legacyOnly ? query.data?.filter(isLegacyFlowRow) : query.data), [legacyOnly, query.data]);
+    const rows = shownData ?? [];
     // Same query key as the list's IDR approximation, so the print shares the cached snapshot.
     // Locked rows print with their own snapshot; fetch (and wait for) the live rate only when an unlocked foreign row needs it.
     const needsLiveRate = candidatesNeedLiveRate(rows);
@@ -73,12 +81,14 @@ export function PurchaseOrderCandidatesCard({
                 : "Total kebutuhan pembelian dari WO periode terpilih.")}
             headerAction={
                 <div className="flex shrink-0 items-center gap-2">
-                    <MonthPicker
-                        value={period}
-                        onChange={(v) => onPeriodChange(v.month, v.year)}
-                        placeholder="Pilih bulan"
-                        className="w-40 shrink-0"
-                    />
+                    {showPeriodPicker && (
+                        <MonthPicker
+                            value={period}
+                            onChange={(v) => onPeriodChange(v.month, v.year)}
+                            placeholder="Pilih bulan"
+                            className="w-40 shrink-0"
+                        />
+                    )}
                     <Button
                         type="button"
                         variant="outline"
@@ -91,7 +101,7 @@ export function PurchaseOrderCandidatesCard({
                     </Button>
                 </div>
             }
-            data={query.data}
+            data={shownData}
             isLoading={query.isLoading}
             isError={query.isError}
             error={query.error}

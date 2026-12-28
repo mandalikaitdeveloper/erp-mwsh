@@ -107,3 +107,23 @@ describe("recommendation writes", () => {
         await expect(recommendationService.submit({ idempotency_key: KEY, unit: UNIT, fingerprint: FINGERPRINT, lifecycle_id: null }, isCurrent)).rejects.toThrow();
     });
 });
+
+describe("recommendation purchase totals (BR18)", () => {
+    const row = {
+        work_order_id: 7, item_id: "3f0c2a52-6f0e-4d57-8b0e-0b6b2f2f6a10", sku: "RM-1", name: "Alkohol", status: "APPROVED",
+        quantity: 10, allocated_qty: 4, remaining_qty: 6, unit_name: "KG",
+    };
+
+    it("reads the totals page of a unit with the unit triple and the page window", async () => {
+        apiFetch.mockResolvedValueOnce({ items: [row], total: 1, page: 2, take: 20, summary: { wo_count: 1, fully_allocated_count: 0, open_count: 1 } });
+        const read = await recommendationService.purchaseTotals({ ...UNIT, page: 2, take: 20 });
+        expect(apiFetch.mock.calls).toEqual([["/forecast/recommendation/unit/purchase-totals", { searchParams: { ...UNIT, page: 2, take: 20 } }]]);
+        expect(read.summary).toEqual({ wo_count: 1, fully_allocated_count: 0, open_count: 1 });
+        expect(read.items[0]?.remaining_qty).toBe(6);
+    });
+
+    it("rejects an answer without the summary", async () => {
+        apiFetch.mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 20 });
+        await expect(recommendationService.purchaseTotals({ ...UNIT, page: 1, take: 20 })).rejects.toThrow();
+    });
+});

@@ -1,48 +1,59 @@
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Eye } from "lucide-react";
+import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { CURRENCY_SYMBOL, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
+import { PoSourceBadge } from "./po-source-badge";
+import { PoPriorityBadge } from "./po-priority-badge";
+import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { formatPoNumberLabel } from "../po-number-label";
+import { formatPoListNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
-/** `showEstimate`: tab `Terbuka` only (BR14). */
-export function PurchaseOrderListCard({ po, showEstimate = false }: { po: ResponsePurchaseOrderDTO; showEstimate?: boolean }) {
+/**
+ * `showEstimate`: tab `Ordered` only (BR14). `onSelectedChange`: tabs Draft and Revision only (BR12); it adds the selection
+ * checkbox of the card, like the selection column of the table.
+ */
+export function PurchaseOrderListCard({ po, showEstimate = false, selected = false, onSelectedChange }: {
+    po: ResponsePurchaseOrderDTO;
+    showEstimate?: boolean;
+    selected?: boolean;
+    onSelectedChange?: (checked: boolean) => void;
+}) {
     const { hasAll } = usePermissions();
     const canRead = hasAll(purchaseCapabilityPermissions(po.category, "read"));
     return (
         <article className="rounded-md border border-border bg-card p-4 shadow-none">
             <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
+                    {onSelectedChange && (
+                        <Checkbox
+                            checked={selected}
+                            onCheckedChange={(checked) => onSelectedChange(checked === true)}
+                            aria-label={po.po_number ? `Pilih ${po.po_number}` : `Pilih ${formatPoListNumberLabel(po)} ${po.supplier.name}`}
+                        />
+                    )}
                     {canRead ? <Link
                         to="/purchase/po/$slug"
                         params={{ slug: po.slug }}
                         className="font-mono text-sm font-bold text-info hover:underline"
                     >
-                        {formatPoNumberLabel(po)}
+                        {formatPoListNumberLabel(po)}
                     </Link> : null}
                     <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase text-muted-foreground">
                         {CURRENCY_SYMBOL[po.currency]}
                     </span>
                 </div>
-                <div className="flex flex-col items-end gap-1.5">
-                    <PurchaseOrderStatusBadge status={po.status} />
-                    {po.correction_requested && (
-                        <Badge
-                            variant="outline"
-                            aria-label="PO perlu koreksi"
-                            className="border-warning bg-warning px-2.5 py-1 text-[11px] font-black text-warning-foreground shadow-sm"
-                        >
-                            <AlertTriangle aria-hidden />
-                            Perlu Koreksi
-                        </Badge>
-                    )}
-                </div>
+                <PurchaseOrderStatusBadge status={po.status} />
             </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <PoSourceBadge source={po.source} />
+                <PoPriorityBadge summary={po.priority_summary} />
+            </div>
+            <div className="mt-1.5 empty:hidden"><PurchaseOrderRowState po={po} /></div>
             <p className="mt-1 text-sm font-bold text-foreground">{po.supplier.name}</p>
             {po.supplier.code && (
                 <p className="text-[9px] text-muted-foreground">{po.supplier.code}</p>

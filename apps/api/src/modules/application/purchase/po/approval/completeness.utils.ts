@@ -13,6 +13,8 @@ export type CompletenessItem = {
     masterPrice: Prisma.Decimal | undefined;
     overrideReason: string | null;
     manualReason: string | null;
+    // Quantity above the allocation of the line (`manual_qty`, BR6). Read from the stored line.
+    manualQty: Prisma.Decimal;
     // Σ over the line's WOs of (WO quantity − reserved by other active POs); null without allocation.
     woOpenQty: Prisma.Decimal | null;
 };
@@ -31,12 +33,10 @@ export type CompletenessInput = {
 
 const hasText = (value: string | null): boolean => value !== null && value.trim().length > 0;
 
-// Hotfix 2026-11-04 (user decision): these keys are temporarily optional at submit and approve.
-// The checks stay in place; remove a key from this set to require it again.
+// PU1 (BR6, BR9): the delivery date, the payment terms, and the WO quantity note above an allocation are required again.
+// These keys stay optional at submit and approve (BR9). The checks stay in place; remove a key from this set to require it.
 // The PO has no destination warehouse (receipt flow BR7): the shipment sets it.
-const TEMPORARILY_OPTIONAL_KEYS: ReadonlySet<string> = new Set([
-    "expected_delivery_date", "payment_terms", "charges", "vat", "manual_reason", "override_reason",
-]);
+const TEMPORARILY_OPTIONAL_KEYS: ReadonlySet<string> = new Set(["charges", "vat", "override_reason"]);
 const required = (key: string): boolean => !TEMPORARILY_OPTIONAL_KEYS.has(key);
 
 /** Returns the missing field keys, in a fixed order; an empty list means the PO is complete. */
@@ -46,7 +46,8 @@ export function findMissingFields(input: CompletenessInput): string[] {
     if (input.items.length === 0 || input.items.some((item) => item.orderedQty.lte(0) || item.unitPrice.lte(0))) missing.push("items");
     for (const item of input.items) {
         if (!item.rmActive) missing.push(`items[${item.slug}].item`);
-        if (item.woOpenQty !== null && !item.orderedQty.equals(item.woOpenQty) && !hasText(item.manualReason) && required("manual_reason")) {
+        // BR6: only an allocated line above its allocation needs the note; a line below the open WO quantity needs none.
+        if (item.woOpenQty !== null && item.manualQty.gt(0) && !hasText(item.manualReason) && required("manual_reason")) {
             missing.push(`items[${item.slug}].manual_reason`);
         }
         if ((item.masterPrice === undefined || !item.unitPrice.equals(item.masterPrice)) && !hasText(item.overrideReason) && required("override_reason")) {
@@ -57,7 +58,7 @@ export function findMissingFields(input: CompletenessInput): string[] {
     if (input.exchangeRate.lte(0) || input.exchangeRate.gt(1_000_000)) missing.push("exchange_rate");
     if (input.expectedDeliveryDate === null && required("expected_delivery_date")) missing.push("expected_delivery_date");
     const termsTotal = input.termAmounts.reduce((sum, amount) => sum.plus(amount), new Prisma.Decimal(0));
-    // Terms that are given must still equal the supplier payable, also while terms are optional.
+    // Terms must exist and equal the supplier payable (BR9).
     const noTerms = input.termAmounts.length === 0;
     if ((noTerms && required("payment_terms")) || (!noTerms && !termsTotal.equals(input.supplierPayable))) missing.push("payment_terms");
     if (input.chargeTreatments.length === 0 && !input.noAdditionalCharges && required("charges")) missing.push("charges");

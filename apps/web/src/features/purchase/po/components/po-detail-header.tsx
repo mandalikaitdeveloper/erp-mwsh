@@ -8,6 +8,8 @@ import { ObjectPageBackLink, ObjectPageHeader, ObjectPageSection, type ObjectPag
 import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
+import { PoPriorityBadge } from "./po-priority-badge";
+import { PoSourceBadge } from "./po-source-badge";
 
 export type PoDetailSectionLink = ObjectPageSectionLink;
 
@@ -27,7 +29,7 @@ export function PoDetailHeader({ po, listRoute, actions, sections = [], onEditNu
             backLink={<Link to={listRoute}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>}
             title={formatPoNumberLabel(po)}
             titleClassName="uppercase"
-            statuses={<>{onEditNumber && <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Ubah tanggal dan nomor PO" onClick={onEditNumber}><SquarePen aria-hidden="true" /></Button></TooltipTrigger><TooltipContent>Ubah tanggal dan nomor PO</TooltipContent></Tooltip>}<PurchaseOrderStatusBadge status={po.status} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></>}
+            statuses={<>{onEditNumber && <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Ubah tanggal dan nomor PO" onClick={onEditNumber}><SquarePen aria-hidden="true" /></Button></TooltipTrigger><TooltipContent>Ubah tanggal dan nomor PO</TooltipContent></Tooltip>}<PurchaseOrderStatusBadge status={po.status} /><PoSourceBadge source={po.source} /><PoPriorityBadge summary={po.priority_summary} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></>}
             subtitle={<>
                 <span className="font-bold text-foreground">{po.supplier.name}</span> · {po.supplier.code} · {new Date(po.po_date).toLocaleDateString("id-ID")}
                 {/* BR11: the numbers this PO had before, oldest first. */}

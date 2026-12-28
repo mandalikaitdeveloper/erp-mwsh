@@ -33,6 +33,7 @@ export async function cleanupSignOff(): Promise<void> {
   // A PO draft made through the candidates path restricts the WO, the RM, and the supplier.
   const mySupplier = { supplier: { code: { startsWith: WOSG } } };
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: mySupplier } } });
+  await prisma.purchaseOrderChange.deleteMany({ where: { po: mySupplier } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: mySupplier } });
   await prisma.purchaseOrder.deleteMany({ where: mySupplier });
   await prisma.rMWorkOrderChange.deleteMany({ where: itemsOfMine });

@@ -16,6 +16,8 @@ const setAtomMock = vi.fn();
 // that reaches the service and the real 422 mapping are in po-editor.wo-single-approval.integration.test.tsx.
 vi.mock("@/features/purchase/po/use.po", async () => ({
     useFormPurchaseOrder: () => ({ create: { mutateAsync: vi.fn(), isPending: false }, replace: { mutateAsync: vi.fn(), isPending: false } }),
+    // The one-page editor submits through the action hook (T41); this test never clicks "Ajukan Persetujuan".
+    useActionPurchaseOrder: () => ({ submit: { mutateAsync: vi.fn(), isPending: false }, refreshAfterConflict: vi.fn() }),
     usePurchaseOrderItemOptions: (await import("../fixtures")).emptyEditorDataHooks.itemOptions,
 }));
 vi.mock("@/features/purchase/po/use.po-supplier-options", async () => ({
