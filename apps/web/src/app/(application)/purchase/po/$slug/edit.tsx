@@ -22,6 +22,17 @@ export const Route = createFileRoute("/(application)/purchase/po/$slug/edit")({
     errorComponent: PurchaseOrderRouteError,
     component: () => {
         const { slug } = Route.useParams();
-        return <PurchaseOrderAuthReadyGuard><PurchaseOrderFormPage slug={slug} /></PurchaseOrderAuthReadyGuard>;
+        const { focus, line } = Route.useSearch();
+        const navigate = Route.useNavigate();
+        return (
+            <PurchaseOrderAuthReadyGuard>
+                <PurchaseOrderFormPage
+                    slug={slug}
+                    focus={focus ? { action: focus, line } : undefined}
+                    // `replace`: a reload or Back must not focus the field again.
+                    onFocusHandled={() => void navigate({ search: (previous) => ({ ...previous, focus: undefined, line: undefined }), replace: true })}
+                />
+            </PurchaseOrderAuthReadyGuard>
+        );
     },
 });

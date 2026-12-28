@@ -450,3 +450,36 @@ describe("PurchaseOrderFormPage Pratinjau PO (BR15, AC18)", () => {
         expect((screen.getByLabelText(/^catatan$/i) as HTMLTextAreaElement).value).toBe("Tetap ada");
     });
 });
+
+describe("PurchaseOrderFormPage blocker actions focus the field (live QA 2026-12-28)", () => {
+    const etaBlocker: NonNullable<ResponsePurchaseOrderDTO["blockers"]>[number] = { cause: "ETA_MISSING", owners: ["PURCHASE_STAFF"], action: "FILL_ETA", item_slugs: [] };
+
+    test("opened with focus=FILL_ETA, the ETA field takes focus once and the param is cleared", async () => {
+        detailMock.mockResolvedValue(manualDraft({ blockers: [etaBlocker] }));
+        const onFocusHandled = vi.fn();
+        render(<PurchaseOrderFormPage slug="po-draft-1" focus={{ action: "FILL_ETA" }} onFocusHandled={onFocusHandled} />, { wrapper });
+        await screen.findByRole("button", { name: "Simpan Draf" });
+        await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Perkiraan Pengiriman" })));
+        expect(onFocusHandled).toHaveBeenCalledTimes(1);
+    });
+
+    test("a strip button focuses the quantity input of the cited line", async () => {
+        detailMock.mockResolvedValue(manualDraft({
+            blockers: [{ cause: "LINES_INCOMPLETE", owners: ["PURCHASE_STAFF"], action: "COMPLETE_LINES", item_slugs: ["poi-rm-a"] }],
+        }));
+        render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
+        const qty = await screen.findByLabelText("Qty Pesan");
+        fireEvent.change(qty, { target: { value: "" } });
+        fireEvent.click(screen.getByRole("button", { name: "Lengkapi qty dan harga baris" }));
+        expect(document.activeElement).toBe(qty);
+    });
+
+    test("without focus the page focuses nothing and never calls onFocusHandled", async () => {
+        detailMock.mockResolvedValue(manualDraft({ blockers: [etaBlocker] }));
+        const onFocusHandled = vi.fn();
+        render(<PurchaseOrderFormPage slug="po-draft-1" onFocusHandled={onFocusHandled} />, { wrapper });
+        await screen.findByRole("button", { name: "Simpan Draf" });
+        expect(document.activeElement).toBe(document.body);
+        expect(onFocusHandled).not.toHaveBeenCalled();
+    });
+});

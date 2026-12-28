@@ -1,0 +1,106 @@
+// @vitest-environment jsdom
+// Live QA decision 2026-12-28: a blocker action of a DRAFT detail links to the field on the edit page; VIEW_APPROVAL scrolls.
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { buildPurchaseOrder, rmLineSeed } from "../fixtures";
+
+class ResizeObserverMock { observe() {} unobserve() {} disconnect() {} }
+globalThis.ResizeObserver = ResizeObserverMock;
+
+const heldPermissions = new Set<string>();
+
+vi.mock("@/features/purchase/po/po.service", () => ({
+    detail: vi.fn(),
+    list: vi.fn(),
+    history: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 20 }),
+    prodevSources: vi.fn().mockResolvedValue({ items: [] }),
+    getPurchaseSettings: vi.fn().mockResolvedValue({ po_approval_enabled: true }),
+}));
+vi.mock("@/features/qc/incoming/incoming.service", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/qc/incoming/incoming.service")>()),
+    list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {} }),
+}));
+vi.mock("@/features/warehouse/warehouse.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }) }));
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children, to, search }: { children: ReactNode; to?: string; search?: Record<string, unknown> }) => (
+        <a href={to} data-to={to} data-search={JSON.stringify(search ?? {})}>{children}</a>
+    ),
+    useNavigate: () => vi.fn(),
+}));
+vi.mock("@/features/auth/use.permissions", () => ({
+    usePermissions: () => ({
+        has: (permission: string) => heldPermissions.has(permission),
+        hasAny: (permissions: string[]) => permissions.some((permission) => heldPermissions.has(permission)),
+        hasAll: (permissions: string[]) => permissions.every((permission) => heldPermissions.has(permission)),
+        isSuperAdmin: false,
+        perms: [...heldPermissions],
+    }),
+}));
+vi.mock("jotai", async (importOriginal) => ({ ...(await importOriginal<typeof import("jotai")>()), useSetAtom: () => vi.fn() }));
+vi.mock("@/features/purchase/po/components/po-print", () => ({ printPurchaseOrder: vi.fn() }));
+
+import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
+
+const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>{children}</QueryClientProvider>
+);
+const WRITE_KEYS = ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", "warehouse:read", "master:charge_category:read", "purchase:po:local:order"];
+const draft = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => ({
+    ...buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1000)] }),
+    slug: "po-a",
+    version: 3,
+    ...over,
+});
+const searchOf = (element: HTMLElement) => JSON.parse(element.closest("a")!.getAttribute("data-search")!) as Record<string, unknown>;
+
+beforeEach(() => {
+    heldPermissions.clear();
+    for (const key of WRITE_KEYS) heldPermissions.add(key);
+});
+
+describe("PO detail blocker action links", () => {
+    test("a DRAFT with ETA_MISSING shows 'Isi ETA' as a link to the edit route with focus=FILL_ETA", () => {
+        render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "ETA_MISSING", owners: ["PURCHASE_STAFF"], action: "FILL_ETA", item_slugs: [] }] })} />, { wrapper });
+        const link = screen.getByRole("link", { name: "Isi ETA" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/po/$slug/edit");
+        expect(searchOf(link)).toEqual({ focus: "FILL_ETA" });
+    });
+
+    test("a line cause carries the first slug as line", () => {
+        render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "LINES_INCOMPLETE", owners: ["PURCHASE_STAFF"], action: "COMPLETE_LINES", item_slugs: ["poi-rm-a", "poi-b"] }] })} />, { wrapper });
+        expect(searchOf(screen.getByRole("link", { name: "Lengkapi qty dan harga baris" }))).toEqual({ focus: "COMPLETE_LINES", line: "poi-rm-a" });
+    });
+
+    test("CHANGE_SUPPLIER stays plain text", () => {
+        render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "SUPPLIER_INACTIVE", owners: ["PURCHASE_STAFF"], action: "CHANGE_SUPPLIER", item_slugs: [] }] })} />, { wrapper });
+        expect(screen.queryByRole("link", { name: /Hapus draft dan buat PO/ })).toBeNull();
+        expect(screen.getByText(/Aksi: Hapus draft dan buat PO dengan supplier aktif/)).toBeDefined();
+    });
+
+    test("without the edit right the action stays text", () => {
+        heldPermissions.delete("purchase:po:local:write");
+        render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "ETA_MISSING", owners: ["PURCHASE_STAFF"], action: "FILL_ETA", item_slugs: [] }] })} />, { wrapper });
+        expect(screen.queryByRole("link", { name: "Isi ETA" })).toBeNull();
+        expect(screen.getByText(/Aksi: Isi ETA/)).toBeDefined();
+    });
+
+    test("VIEW_APPROVAL on a PENDING_APPROVAL detail scrolls to the section Persetujuan", () => {
+        const scrollIntoView = vi.fn();
+        const original = HTMLElement.prototype.scrollIntoView;
+        HTMLElement.prototype.scrollIntoView = scrollIntoView;
+        try {
+            render(<PurchaseOrderDetail po={draft({
+                status: "PENDING_APPROVAL",
+                blockers: [{ cause: "IN_APPROVAL", owners: ["PO_APPROVER"], action: "VIEW_APPROVAL", item_slugs: [] }],
+            })} />, { wrapper });
+            fireEvent.click(screen.getByRole("button", { name: "Lihat persetujuan" }));
+            expect(scrollIntoView).toHaveBeenCalledTimes(1);
+            expect((scrollIntoView.mock.contexts[0] as HTMLElement).id).toBe("po-approval");
+        } finally {
+            HTMLElement.prototype.scrollIntoView = original;
+        }
+    });
+});

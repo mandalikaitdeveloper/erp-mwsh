@@ -118,7 +118,8 @@ describe("PO detail blockers (BR10, BR11)", () => {
         const strip = screen.getByText("ETA belum diisi").closest("ul")!;
         expect(within(strip).getAllByRole("listitem")).toHaveLength(3);
         expect(within(strip).getAllByText(/Pemilik: Staff Purchase/)).toHaveLength(3);
-        expect(within(strip).getByText(/Aksi: Isi ETA/)).toBeDefined();
+        // The action is a link to the field on the edit page (live QA 2026-12-28): its visible text stays the action text.
+        expect(within(strip).getByRole("link", { name: "Isi ETA" })).toBeDefined();
         const submit = screen.getByRole("button", { name: "Ajukan Persetujuan" }) as HTMLButtonElement;
         expect(submit.disabled).toBe(true);
         expect(screen.getByText("3 persyaratan belum terpenuhi")).toBeDefined();
