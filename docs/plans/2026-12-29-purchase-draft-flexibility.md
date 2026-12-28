@@ -509,4 +509,7 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | decision | T13 | claude:opus (orchestrator, ARC) | – | – | – | be-basis owns the four old fixtures (`po.detail-recommendation.test.ts`, `amend.recommendation.test.ts`): one Recommendation allocation per line, or a refusal case that asserts the key name; no assertion loosened; key-drop case (c) gets a 20 s timeout. Cause: the contract lock ran `test:migration` only (lesson) |
 | launch | T13 completion | claude:sonnet (Orca worker, task_773bd55a9809) | → `9c61df70f3` | two target files; full API suite; `gate` | 0 | before 5 pass 4 fail; after 10 pass; full suite 15222 pass 0 fail (978 files); `gate` 0 |
 | verify | T13 | claude:opus (orchestrator) | `9c61df70f3` | read the fixture diff | – | reachable assertions kept; the count 2 → 1 follows the one marked allocation per line |
-| review-CODE | be-basis r1 | codex:gpt-6-luna high (cli) | `9c61df70f3` | four parallel slices | running | – |
+| review-CODE | be-basis r1 | codex:gpt-6-luna high (cli) | `9c61df70f3` | four parallel slices | REVISE | bc1-s4-F1 low (security record text); `docs/reviews/2026-12-29-purchase-draft-flexibility-code-be-basis.md` |
+| fix | be-basis r1 | claude:opus (orchestrator) | → `b7e63c8ea9` | docs only | – | the security record names the green full suite and N-3 closed |
+| review-CODE | be-basis r2 | codex:gpt-6-luna high (cli) | `b7e63c8ea9` | delta | APPROVED | reviewed be-basis SHA `b7e63c8ea9` |
+| hand-off | T14 | claude:opus (orchestrator, BE) | `b7e63c8ea9` | – | – | reviewed be-basis SHA `b7e63c8ea9`; next ARC for the fork (T21) |
