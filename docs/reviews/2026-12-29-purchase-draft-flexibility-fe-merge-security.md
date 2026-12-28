@@ -18,5 +18,6 @@ FF08/DS-M03: the merge removes saved drafts, so it goes through the confirm dial
 HTTP N+1: the page reads one detail per URL slug through `useQueries` (at most 10, the shared detail cache key), one preview per settled input, and one list read for the picker; tests assert the call lists. No call per row inside a loop.
 Dependencies: no package added.
 OWASP coverage: A01 (the backend `requirePerm` is the boundary; the UI layers are UX), A03 (no HTML sink), A04/A08 (key lifecycle, no client authority), A05 (no env value), A09 (no log of tokens or bodies).
-Scan: `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` output is recorded in the second docs commit.
+Checks: `typecheck:heap` exit 0; `test:logic src/test/purchase/po` 105 files, 1302 tests passed; `test:ui src/test/purchase/po` 106 files, 1394 tests passed.
+Scan: after `git fetch origin main staging`, the PR base is `origin/staging` and the merge base is a26f39deb5. Last line of `bun run check:security -- --base a26f39deb5bc26eab7ca456b938604705b4c914b --head HEAD` (run on the evidence commit 5fd5311518): `security-quality: PASS (125 changed files, 2 security scope(s))`.
 Status: PASS
