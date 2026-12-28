@@ -1,6 +1,8 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useSetAtom } from "jotai";
-import { MoreHorizontal } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { RECOMMENDATION_MAX_PRIORITY_ROWS } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { ChevronDown, Flag, MoreHorizontal } from "lucide-react";
 import type { ResponseRecommendationUnitDTO, RecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { Button } from "@/components/ui/button";
 import {
@@ -199,4 +201,88 @@ export function ReasonMenuItem({ label, reason, onSelect }: { label: string; rea
             </span>
         </DropdownMenuItem>
     );
+}
+
+/** The list stays mounted while a menu, row, card or item sheet can disappear during a write. */
+export function useRmPriority(unit: RecommendationUnitDTO | null, read: ResponseRecommendationUnitDTO | undefined,
+    scope: string, refresh: () => Promise<boolean>) {
+    const { has } = usePermissions();
+    const save = useActionRecommendationPriority();
+    const notify = useSetAtom(notificationAtom);
+    const error = useSetAtom(errorAtom);
+    const active = useRef(scope);
+    const sending = useRef(false);
+    const [blocked, setBlocked] = useState<string>();
+    const [checking, setChecking] = useState(false);
+    useLayoutEffect(() => {
+        active.current = scope;
+        return () => { active.current = ""; };
+    }, [scope]);
+    const gate = priorityGate(read);
+    const allowed = has(PERMISSIONS.forecastRm.submit);
+    const reason = !gate.allowed ? gate.reason : blocked === scope ? "Muat ulang data WO" : undefined;
+    const pending = save.isPending || checking;
+    async function reload() {
+        setChecking(true);
+        try {
+            if (await refresh() && active.current === scope) setBlocked(undefined);
+        } finally { setChecking(false); }
+    }
+    function apply(rows: readonly PriorityTarget[], priority: WorkOrderPriority, onSuccess?: () => void) {
+        if (!allowed || !unit || reason || pending || sending.current || active.current !== scope ||
+            !rows.length || rows.length > RECOMMENDATION_MAX_PRIORITY_ROWS) return;
+        sending.current = true;
+        save.mutate({ unit, rows: [...rows], priority }, {
+            onSuccess: result => {
+                if (active.current !== scope) return;
+                notify({ title: "Priority", message: `${result.updated_count} WO diubah menjadi ${PRIORITY_LABELS[priority]}` });
+                onSuccess?.();
+            },
+            onError: async failure => {
+                if (active.current !== scope) return;
+                error({message: recommendationErrorMessage(failure, "priority")});
+                if (failure.status === 409 || failure.status === 404) {
+                    setBlocked(scope);
+                    await reload();
+                }
+            },
+            onSettled: () => { sending.current = false; },
+        });
+    }
+    return { allowed, reason, pending, apply, retry: blocked === scope ? reload : undefined };
+}
+
+export type RmPriority = ReturnType<typeof useRmPriority>;
+
+export function priorityReason(action: RmPriority, count: number) {
+    if (count > RECOMMENDATION_MAX_PRIORITY_ROWS) return "Maksimal 500 WO sekali ubah";
+    if (!count) return "Pilih baris yang punya WO";
+    return action.reason;
+}
+
+export const PriorityContext = createContext<RmPriority | undefined>(undefined);
+
+export function DirectPriority({action: supplied, subject, priority, targets}: {
+    action?: RmPriority; subject: string; priority: WorkOrderPriority | null | undefined; targets: PriorityTarget[];
+}) {
+    const [opened, setOpened] = useState<string>();
+    const snapshot = JSON.stringify(targets);
+    const inherited = useContext(PriorityContext);
+    const action = supplied ?? inherited;
+    if (!action?.allowed) return <PriorityCell priority={priority} />;
+    const reason = priorityReason(action, targets.length);
+    return <DropdownMenu open={opened === snapshot} onOpenChange={show => setOpened(show ? snapshot : undefined)}>
+        <DropdownMenuTrigger asChild>
+            <Button type="button" size="sm" variant="outline" aria-label={`Priority ${subject}`}
+                disabled={!!reason || action.pending}
+                className={cn("h-11 justify-between gap-1 px-2 text-xs lg:h-8", priority === "PRIORITY" && "border-warning/40 bg-warning/10 text-warning")}>
+                {priority === "PRIORITY" && <Flag aria-hidden className="size-3 fill-current" />}
+                {priority ? PRIORITY_LABELS[priority] : "Tanpa WO"}<ChevronDown aria-hidden className="size-3"/>
+            </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+            {PRIORITY_OPTIONS.map(option => <DropdownMenuItem key={option.value}
+                onSelect={() => action.apply(targets,option.value)}>{option.label}</DropdownMenuItem>)}
+        </DropdownMenuContent>
+    </DropdownMenu>;
 }

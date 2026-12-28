@@ -47,7 +47,7 @@ import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view"
 import { visibleRmPlanningColumns } from "../planning-report";
 import { PlanningToolbar } from "./planning-toolbar";
 import { RmFilterRow } from "./rm-filter-row";
-import { PriorityMenu } from "./priority-controls";
+import { PriorityContext, useRmPriority, PriorityMenu } from "./priority-controls";
 import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
 import { BulkApproveDialog } from "@/features/purchase/po/candidates/components/bulk-approve-dialog";
 import { BulkMaterialDialog, type RmBulkAction } from "./bulk-material-dialog";
@@ -126,7 +126,13 @@ export function ForecastRmList() {
 
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
     // The unit read serves both flows: the new stages and the legacy stages (ui.md:31).
-    const unitRead = useRecommendationUnit(table.group ? { kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year } : null).data;
+    const unit = table.group ? { kind: "RM_GROUP" as const, key: table.group, month: table.start_month, year: table.start_year } : null;
+    const unitQuery = useRecommendationUnit(unit);
+    const unitRead = unitQuery.data;
+    const priority = useRmPriority(responsive ? unit : null, unitRead, JSON.stringify([user?.id, unit]), async () => {
+        const results = await Promise.all([refetch(), unitQuery.refetch()]);
+        return results.every(result => result?.isSuccess);
+    });
     // The old approval and correction controls open only for a legacy unit that has not finished (BR21, BR27, AC59).
     const legacyApprovalOpen = isLegacyApprovalOpen(unitRead);
 
@@ -200,9 +206,9 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ item_id: row.item_id, sku: row.sku, name: row.name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: legacyApprovalOpen ? (row) => setReviewItemId(row.item_id) : undefined, showProdevReservation, approvalFailures: bulkApprove.failures, period: { month: table.start_month, year: table.start_year }, onResetWorkOrder: setWorkOrderRow }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, responsive, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: legacyApprovalOpen ? (row) => setReviewItemId(row.item_id) : undefined, showProdevReservation, approvalFailures: bulkApprove.failures, period: { month: table.start_month, year: table.start_year }, onResetWorkOrder: setWorkOrderRow }) : getForecastRmColumns(options);
         },
-        [periods, openPoPeriods, table.start_month, table.start_year, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures, legacyApprovalOpen],
+        [periods, openPoPeriods, table.start_month, table.start_year, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures, legacyApprovalOpen, responsive],
     );
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
@@ -224,6 +230,7 @@ export function ForecastRmList() {
         signOffUnit: table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null,
     };
     return (
+        <PriorityContext.Provider value={responsive ? priority : undefined}>
         <div data-rm-group={responsive ? table.group : undefined} className="flex min-w-0 w-full flex-col gap-5">
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div className="min-w-0 space-y-1">
@@ -259,6 +266,7 @@ export function ForecastRmList() {
                         </div>
             </div>
 
+            {responsive && priority.retry && <Button variant="outline" disabled={priority.pending} onClick={priority.retry}>Muat ulang data WO</Button>}
             <Card className="min-w-0 rounded-md border-border shadow-none">
                 <CardHeader className="gap-4 p-4 pb-0 md:p-6 md:pb-0">
                     <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4">
@@ -372,5 +380,6 @@ export function ForecastRmList() {
             {needTarget && <NeedOverrideDialog row={needTarget.row} period={needTarget.period} open onOpenChange={(open) => { if (!open) setNeedTarget(null); }} onSubmit={async (quantity) => { await overrideMutation.mutateAsync({ item_id: needTarget.row.item_id, ...needTarget.period, quantity }); }} onReset={async () => { await resetMutation.mutateAsync({ item_id: needTarget.row.item_id, ...needTarget.period }); }} />}
             <OpenPoDialog target={openPoTarget} onOpenChange={(open) => !open && setOpenPoTarget(null)} />
         </div>
+        </PriorityContext.Provider>
     );
 }

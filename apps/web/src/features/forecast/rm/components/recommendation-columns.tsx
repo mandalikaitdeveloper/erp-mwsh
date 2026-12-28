@@ -18,7 +18,7 @@ import { FormulaHint, ItemNameCell } from "./column-cells";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
 import { RM_SAFETY_HINT_DESCRIPTION } from "./rm-safety-hint";
-import { PriorityCell, PriorityMenu, ReasonMenuItem, workOrderWriteReason, type PriorityMenuContext } from "./priority-controls";
+import { DirectPriority, PriorityCell, PriorityMenu, ReasonMenuItem, workOrderWriteReason, type PriorityMenuContext } from "./priority-controls";
 
 function Quantity({ value, danger = false }: { value: number | null; danger?: boolean }) {
     return <span className={cn("text-sm font-bold tabular-nums", danger ? "text-destructive" : "text-foreground")}>{value === null ? "—" : formatRmQuantity(value)}</span>;
@@ -137,6 +137,7 @@ export const hasProdevReservation = (rows: readonly ResponseForecastRmDTO[] | un
     rows?.some((row) => (row.prodev_reservation ?? 0) > 0) ?? false;
 
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
+    responsive?: boolean;
     onEditHorizon: (row: ResponseForecastRmDTO) => void;
     onReviewWorkOrder?: (row: ResponseForecastRmDTO) => void;
     group?: string;
@@ -211,7 +212,13 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     ];
     const workOrderColumns: ColumnDef<ResponseForecastRmDTO>[] = [
         // The id is the report key of the Discontinue material list too (BR2); a row with no WO shows "–".
-        { id: "work_order_priority", meta: { label: "Priority" }, header: "Priority", cell: ({ row }) => <PriorityCell priority={row.original.work_order_priority} /> },
+        { id: "work_order_priority", meta: { label: "Priority" }, header: "Priority", cell: ({ row }) => {
+            const { work_order_id, work_order_version, work_order_priority, sku } = row.original;
+            return options.responsive && work_order_id != null && work_order_version != null
+                ? <DirectPriority subject={sku} priority={work_order_priority}
+                    targets={[{ work_order_id, expected_version: work_order_version }]} />
+                : <PriorityCell priority={work_order_priority} />;
+        } },
         { id: "workorder", header: "Qty WO", cell: ({ row }) => {
             const { work_order_status: status, work_order_quantity: quantity } = row.original;
             const label = status && quantity !== null ? formatRmQuantity(quantity) : "Buat WO";

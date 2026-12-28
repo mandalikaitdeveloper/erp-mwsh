@@ -189,3 +189,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | User decision | F7 | codex:gpt-6 | 586387524 → styling decision | V2 Outline comparison | PASS | User chose outlined Aksi and filled Ajukan Rekomendasi. Verified Aksi position, dimensions and menu opening at 320, 390, 820 and 1440 px. Execution approval pending. |
 | User decision | F7 | codex:gpt-6 | e8e923c31 → V2 styling | Original V2 SHA-256 | PASS | User superseded the outline choice. Both controls stay solid blue in selection mode under the local DS-B01 exception. Execution approval pending. |
 | approval | T7 | codex:gpt-6 | 85a83e68b → approval | User approved V2, full execution | PASS | Inline FE, stop before push. Apply F11–13 from round 2. No contract changes. |
+| FE | T9 | codex:gpt-6 | 2a6039151 → aaf3cf93a | Web | PASS | RED missing helpers, then 1078 logic and 1300 UI tests, typecheck passed after separating the filter hook. No lesson. |

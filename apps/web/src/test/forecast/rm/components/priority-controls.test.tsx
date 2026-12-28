@@ -29,7 +29,7 @@ vi.mock("@/features/auth/use.permissions", () => {
 });
 
 import { ApiClientError } from "@/lib/api";
-import { PriorityCell, PriorityMenu, ReasonMenuItem, priorityGate } from "@/features/forecast/rm/components/priority-controls";
+import { useRmPriority, DirectPriority, PriorityCell, PriorityMenu, ReasonMenuItem, priorityGate } from "@/features/forecast/rm/components/priority-controls";
 import { legacyUnit, newFlowUnit } from "../../recommendation/unit-panel.fixtures";
 import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
 
@@ -329,4 +329,27 @@ describe("ReasonMenuItem (DS-G05)", () => {
         expect(screen.getAllByText("WO sudah punya alokasi PO").length).toBeGreaterThan(0);
         expect(onSelect).not.toHaveBeenCalled();
     });
+});
+
+function Direct({refresh, count=1}: {refresh: () => Promise<boolean>; count?: number}) {
+    const action = useRmPriority(UNIT, unitResponse, "test", refresh);
+    const targets = Array.from({length: count}, (_,i) => ({work_order_id:i+1,expected_version:7}));
+    return <DirectPriority action={action} subject="RM-001" priority="NON_PRIORITY" targets={targets} />;
+}
+
+test("direct Priority saves a versioned WO in two steps and refreshes rejected data", async () => {
+    const refresh = vi.fn().mockResolvedValue(true);
+    api.apiFetch.mockRejectedValueOnce(new ApiClientError(409, "Changed", { code:"STALE_RM_WORK_ORDER" }));
+    wrap(<Direct refresh={refresh} />);
+    openMenu("Priority RM-001");
+    fireEvent.click(await screen.findByRole("menuitem", {name:"Priority"}));
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(patchCalls()).toEqual([["/forecast/recommendation/work-orders/priority", {method:"PATCH", json:{
+        unit: UNIT, rows:[{work_order_id:1,expected_version:7}], priority:"PRIORITY",
+    }}]]);
+});
+
+test.each([[0,true],[1,false],[500,false],[501,true]] as const)("direct Priority with %i targets enforces the request boundary", (count,disabled) => {
+    wrap(<Direct refresh={vi.fn()} count={count} />);
+    expect(screen.getByRole("button", {name:"Priority RM-001"}).hasAttribute("disabled")).toBe(disabled);
 });
