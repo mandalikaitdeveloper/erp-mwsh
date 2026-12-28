@@ -34,14 +34,14 @@ describe("purchase PO server-safe redirect helper", () => {
         ["FRAGRANCE", FragranceCandidatesRoute],
         ["IMPORT", ImportCandidatesRoute],
         ["LOCAL", LocalCandidatesRoute],
-    ] as const)("redirects the legacy %s candidate route to its Kebutuhan WO tab, without status or scope (AC2, bugfix 2026-12-02)", (category, route) => {
+    ] as const)("redirects the legacy %s candidate route to /purchase/candidates with its category, without status or scope (T47, BR17)", (category, route) => {
         try {
             route.options.beforeLoad?.({ search: { search: "wo-1", status: "DRAFT", scope: "all" } } as never);
             expect.fail("Expected redirect");
         } catch (error) {
             expect(isRedirect(error)).toBe(true);
-            expect(error).toMatchObject({ options: { to: "/purchase/po", search: { search: "wo-1", category } } });
-            // A kept status or scope would open another tab (purchaseOrderListTab reads scope first).
+            expect(error).toMatchObject({ options: { to: "/purchase/candidates", search: { category } } });
+            // The page "Kandidat WO Lama" takes the category only: no status and no scope reach it.
             const search = (error as { options: { search: Record<string, unknown> } }).options.search;
             expect(search.status).toBeUndefined();
             expect(search.scope).toBeUndefined();

@@ -1,6 +1,5 @@
 import type {
     RecommendationBlockerCauseDTO,
-    RecommendationUnitRefDTO,
     ResponseRecommendationUnitDTO,
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { BLOCKER_CAUSE_TEXT } from "./blocker-text";
@@ -77,19 +76,4 @@ export function recommendationPanelButtons(view: NewFlowUnitView, { canSubmit, c
             : button.reason;
         return reason === button.reason ? button : { ...button, reason };
     });
-}
-
-/** The PO category that a Recommendation unit of one RM group buys (the reverse of wo-signature BR20, ui.md:117). */
-const PO_CATEGORY_BY_GROUP = { FFO: "FRAGRANCE", FP_IMPORT: "IMPORT", FP_LOCAL: "LOCAL" } as const;
-
-/**
- * The search of the link "Total Pembelian": the period of the unit, and the category for FFO, FP_IMPORT, and FP_LOCAL.
- * TESTER, a Projection, and DISCONTINUE have no single category, so the tab applies its own choice (ui.md:32, :117).
- * The search holds no `status` or `scope`, so the link opens the default tab "Kebutuhan WO".
- */
-export function totalPurchaseSearch(unit: RecommendationUnitRefDTO): { wo_month: number; wo_year: number; category?: "FRAGRANCE" | "IMPORT" | "LOCAL" } {
-    const base = { wo_month: unit.month, wo_year: unit.year };
-    if (unit.kind !== "RM_GROUP") return base;
-    const category = unit.key in PO_CATEGORY_BY_GROUP ? PO_CATEGORY_BY_GROUP[unit.key as keyof typeof PO_CATEGORY_BY_GROUP] : undefined;
-    return category ? { ...base, category } : base;
 }
