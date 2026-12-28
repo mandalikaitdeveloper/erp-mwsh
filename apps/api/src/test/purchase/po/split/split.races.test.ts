@@ -82,6 +82,29 @@ describe("AC27: a submit commits while the split waits (BR17)", () => {
     });
 });
 
+describe("the origin draft is merged away while the split waits (BR17; be-merge open check)", () => {
+    test("the split waits on the PO row lock, then refuses and changes nothing; the answer is recorded as an integration item", async () => {
+        const seeded = await seedDraft();
+        const request = requestOf(seeded.lineSlug);
+        // A parallel merge removes the draft: the PO row is held until the commit.
+        const merge = await holdLock(async (tx) => {
+            await tx.purchaseOrderItem.deleteMany({ where: { po_id: seeded.poId } });
+            await tx.purchaseOrder.delete({ where: { id: seeded.poId } });
+        });
+
+        let settled = "pending";
+        const outcome = splitDraft(seeded.slug, request, ACTOR_USER, ACTOR).then(() => { settled = "done"; return null; }, (error: unknown) => { settled = "refused"; return error; });
+        await waitForLockWaiters(1);
+        expect(settled).toBe("pending");
+        await merge.release();
+
+        // The helper `lockPurchaseOrder` of the basis answers 404 for a row that is gone, not 409 STALE_PURCHASE_ORDER_VERSION.
+        expect(await outcome).toMatchObject({ statusCode: 404 });
+        expect(await prisma.purchaseOrder.count({ where: { supplier_id: seeded.supplierId } })).toBe(0);
+        expect(await prisma.purchaseOrderActionRequest.count({ where: { idempotency_key: request.idempotency_key } })).toBe(0);
+    });
+});
+
 describe("two requests with one key (BR18, T08)", () => {
     test("run in parallel, they make one effect: one answers first, the other replays", async () => {
         const seeded = await seedDraft();

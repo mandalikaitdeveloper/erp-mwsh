@@ -116,6 +116,33 @@ describe("the request cells (BR11, S22; AC18, AB2)", () => {
         expect(await stateOf(draft)).toEqual(before);
     });
 
+    test("BR11: a fractional quantity on an FG line passes the schema, the service refuses it (422), and nothing changes", async () => {
+        const tag = crypto.randomUUID().slice(0, 8);
+        const supplier = await fixture.createSupplier(tag);
+        const fg = await fixture.createFg({ sku: `${PREFIX}${tag}-fg` });
+        const unitId = (await prisma.item.findUniqueOrThrow({ where: { id: fg.id }, select: { unit_id: true } })).unit_id;
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${PREFIX}po-${tag}`.toLowerCase(), supplier_id: supplier.id, source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1, version: 1,
+                po_date: new Date(), total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0, created_by: ACTOR, updated_by: ACTOR,
+            },
+        });
+        const line = await prisma.purchaseOrderItem.create({
+            data: {
+                slug: `${PREFIX}line-${tag}`.toLowerCase(), po_id: po.id, item_id: fg.id, item_type: "FG", unit_id: unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+                rm_code_snapshot: fg.sku, rm_name_snapshot: `FG ${tag}`, rm_uom_snapshot: "PCS", ordered_qty: 10, manual_qty: 10, manual_reason: "MOQ", unit_price: 1000,
+            },
+        });
+        const draft: Draft = { poId: po.id, slug: po.slug, lineSlug: line.slug };
+        const before = await stateOf(draft);
+
+        const res = await post(`/${draft.slug}/split`, splitBody(draft, [part(draft, 4.5)], 5.5), token);
+
+        expect(res.status).toBe(422);
+        expect(((await res.json()) as { message: string }).message).toContain("bilangan bulat");
+        expect(await stateOf(draft)).toEqual(before);
+    });
+
     test("11 parts answer 400 on parts", async () => {
         const draft = await seedDraft();
         const res = await post(`/${draft.slug}/split`, splitBody(draft, Array.from({ length: 11 }, () => part(draft, 100)), 8_900), token);

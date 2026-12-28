@@ -59,7 +59,7 @@ const monthStart = (month: number): Date => new Date(Date.UTC(YEAR, month - 1, 1
 type AllocationSeed = { woId: number; qty: number; signOffId?: string; priority?: "PRIORITY" | "NON_PRIORITY" };
 type LineSeed = {
     itemId: string; unitId: number; ordered: number; manual?: number; reason?: string | null; price?: number;
-    manualPriority?: "PRIORITY" | "NON_PRIORITY" | null; ratio?: [number, number]; allocations?: AllocationSeed[];
+    manualPriority?: "PRIORITY" | "NON_PRIORITY" | null; ratio?: [number, number]; allocations?: AllocationSeed[]; itemType?: "FG" | "RM";
 };
 type Ids = { poId: string; slug: string; lines: Array<{ id: string; slug: string; allocationIds: string[] }> };
 type DraftExtra = { poDate?: Date; source?: "MANUAL" | "FORECAST_WORK_ORDER" | "MIXED"; terms?: Array<[number, string]>; notes?: string | null; version?: number };
@@ -78,7 +78,7 @@ async function seedDraft(supplierId: number, lines: LineSeed[], extra: DraftExtr
         const item = await prisma.item.findUniqueOrThrow({ where: { id: line.itemId }, select: { sku: true, name: true } });
         const row = await prisma.purchaseOrderItem.create({
             data: {
-                slug: `${PREFIX}line-${tag}-${index}`.toLowerCase(), po_id: po.id, item_id: line.itemId, item_type: "RM", unit_id: line.unitId,
+                slug: `${PREFIX}line-${tag}-${index}`.toLowerCase(), po_id: po.id, item_id: line.itemId, item_type: line.itemType ?? "RM", unit_id: line.unitId,
                 item_unit_ratio_n: line.ratio?.[0] ?? 1, item_unit_ratio_d: line.ratio?.[1] ?? 1, rm_code_snapshot: item.sku, rm_name_snapshot: item.name, rm_uom_snapshot: "KG",
                 ordered_qty: line.ordered, manual_qty: line.manual ?? 0, manual_reason: line.reason ?? null, manual_priority: line.manualPriority ?? null,
                 unit_price: line.price ?? 1000,
@@ -495,6 +495,30 @@ describe("the key (BR18, S11; T08)", () => {
             .rejects.toMatchObject({ code: "PO_ACTION_BLOCKED" });
 
         expect(await prisma.purchaseOrderActionRequest.count({ where: { idempotency_key: key } })).toBe(0);
+    });
+});
+
+describe("the FG precision (BR11, S22)", () => {
+    test("an FG line refuses a part that is not whole in the item unit (422) and writes nothing; whole parts pass", async () => {
+        const tag = crypto.randomUUID().slice(0, 8);
+        const supplier = await fixture.createSupplier(tag);
+        const fg = await fixture.createFg({ sku: `${PREFIX}${tag}-fg` });
+        const unitId = (await prisma.item.findUniqueOrThrow({ where: { id: fg.id }, select: { unit_id: true } })).unit_id;
+        // 1 line unit = 1/2 item unit: 4 line units are 2 whole FG units; a part of 1 line unit is 0.5 of the item unit.
+        const origin = await seedDraft(supplier.id, [{ itemId: fg.id, unitId, ordered: 4, ratio: [1, 2], itemType: "FG" }]);
+        const before = await snapshotOf(origin.poId);
+
+        await expect(splitDraft(origin.slug, bodyOf({
+            kind: "LINES", keep: [lineQty(itemOf(origin, 0), 3)], parts: [{ lines: [lineQty(itemOf(origin, 0), 1)] }],
+        }), ACTOR_USER, ACTOR)).rejects.toMatchObject({ statusCode: 422, message: expect.stringContaining("bilangan bulat") });
+        expect(await snapshotOf(origin.poId)).toEqual(before);
+        expect(await purchaseOrderCount(supplier.id)).toBe(1);
+
+        const whole = await splitDraft(origin.slug, bodyOf({
+            kind: "LINES", keep: [lineQty(itemOf(origin, 0), 2)], parts: [{ lines: [lineQty(itemOf(origin, 0), 2)] }],
+        }), ACTOR_USER, ACTOR);
+        expect(whole.created).toHaveLength(1);
+        expect(await purchaseOrderCount(supplier.id)).toBe(2);
     });
 });
 
