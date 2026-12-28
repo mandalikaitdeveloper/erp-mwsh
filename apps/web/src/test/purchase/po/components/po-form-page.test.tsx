@@ -285,19 +285,72 @@ describe("PurchaseOrderFormPage edit mode", () => {
         expect(navigateMock).not.toHaveBeenCalledWith(expect.objectContaining({ to: "/purchase/po/$slug" }));
     });
 
-    // PU1 T45 security review, finding 1 (FS12, FS06): a lost answer of the submit is not a failure, and the internal text stays hidden.
-    test("a lost answer of the submit shows the uncertain outcome, never the internal English text", async () => {
+});
+
+// PU1 CODE r1 fix (pu1-feobj-c1-s1-F1, FS12, DS-M07): the submit of the form page runs on the outcome layer. A lost answer is
+// an uncertain state with a read-only form and "Kirim Ulang", which resends the same key and the same body.
+describe("PurchaseOrderFormPage lost answer of Ajukan Persetujuan (FS12, DS-M07)", () => {
+    const lostAnswer = () => new ApiOutcomeUnknownError("network", new Error("offline"));
+    const openAndSubmit = async () => {
         detailMock.mockResolvedValue(manualDraft());
         replaceDraftMock.mockResolvedValue(manualDraft({ version: 4 }));
-        submitMock.mockRejectedValue(new ApiOutcomeUnknownError("network", new Error("offline")));
         render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
         await screen.findByRole("button", { name: "Simpan Draf" });
-
         fireEvent.click(screen.getByRole("button", { name: "Ajukan Persetujuan" }));
+    };
 
-        // The message goes to the error toast atom (the default store: the test renders no Provider).
-        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toMatch(/Hasil pengajuan belum pasti/));
+    test("a lost answer puts the form in the uncertain state: fields read-only, Kirim Ulang visible, no internal text, no navigation", async () => {
+        submitMock.mockRejectedValue(lostAnswer());
+        await openAndSubmit();
+
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        expect(screen.getByText(/Pilih Kirim Ulang untuk memastikan/)).toBeDefined();
+        expect(screen.getByRole("button", { name: "Kirim Ulang" })).toBeDefined();
+        expect(screen.getByRole("button", { name: "Periksa Data" })).toBeDefined();
+        expect(screen.getByLabelText(/^catatan$/i).closest("fieldset")?.disabled).toBe(true);
+        expect(screen.queryByText(/Mutation outcome is unknown/)).toBeNull();
         expect(getDefaultStore().get(errorAtom).message).not.toMatch(/Mutation outcome is unknown/);
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    test("Kirim Ulang sends the same idempotency key and the same body", async () => {
+        submitMock.mockRejectedValueOnce(lostAnswer()).mockResolvedValue(manualDraft({ version: 5, status: "PENDING_APPROVAL" }));
+        await openAndSubmit();
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
+        const [first, second] = submitMock.mock.calls;
+        expect(second![0]).toBe(first![0]);
+        expect(second![1]).toEqual(first![1]);
+        expect((first![1] as { idempotency_key: string }).idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
+        expect(first![1]).toMatchObject({ expected_version: 4 });
+        // The resend is not a second save: the draft was saved once.
+        expect(replaceDraftMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("a confirmed success of the resend leaves the uncertain state and follows the success path", async () => {
+        submitMock.mockRejectedValueOnce(lostAnswer()).mockResolvedValue(manualDraft({ version: 5, status: "PENDING_APPROVAL" }));
+        await openAndSubmit();
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ to: "/purchase/po/$slug", params: { slug: "po-draft-1" } })));
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+    });
+
+    test("a resend refused with a post-replay code ends as a confirmed failure with its blockers", async () => {
+        const blockers = [{ cause: "ETA_MISSING" as const, owners: ["PURCHASE_STAFF" as const], action: "FILL_ETA" as const, item_slugs: [] }];
+        submitMock
+            .mockRejectedValueOnce(lostAnswer())
+            .mockRejectedValue(apiError(422, { code: "PO_INCOMPLETE", message: "PO belum lengkap", details: { missing: ["expected_delivery_date"] } }));
+        await openAndSubmit();
+        detailMock.mockResolvedValue(manualDraft({ version: 4, blockers }));
+        fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
+
+        expect(await screen.findByText("ETA belum diisi")).toBeDefined();
+        await waitFor(() => expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull());
+        expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
+        expect(screen.getByLabelText(/^catatan$/i).closest("fieldset")?.disabled).toBe(false);
+        expect(navigateMock).not.toHaveBeenCalled();
     });
 });
 

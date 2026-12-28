@@ -12,7 +12,12 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import { formatCurrencyAmount } from "@/lib/utils";
-import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
+import { flushSync } from "react-dom";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
+import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
+import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
+import { poFailureMessage, poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderDraftReplaceDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
@@ -69,7 +74,15 @@ const toReplaceBody = (body: PurchaseOrderDraftBody, version: number): RequestPu
 
 export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted }: PurchaseOrderEditorProps) {
     const { create, replace } = useFormPurchaseOrder();
-    const { submit, refreshAfterConflict } = useActionPurchaseOrder();
+    const { refreshAfterConflict } = useActionPurchaseOrder();
+    // "Ajukan Persetujuan" runs on the outcome layer (FS12, DS-M07). The slug is empty until the first save of create mode.
+    const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+    const [submitSlug, setSubmitSlug] = useState(initial?.slug ?? "");
+    const command = useActionPurchaseOrderCommand({ slug: submitSlug, kind: "submit", slot });
+    const submitRef = useRef(command.submit);
+    submitRef.current = command.submit;
+    // The saved draft of a create that the submit started: a confirmed refusal still moves the page to the edit route.
+    const createdBySubmit = useRef<ResponsePurchaseOrderDTO | null>(null);
     const { has } = usePermissions();
     const setError = useSetAtom(errorAtom);
     const setNotification = useSetAtom(notificationAtom);
@@ -79,7 +92,6 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
     const [blockers, setBlockers] = useState(initial?.blockers);
     // Authoritative `expected_version` for the next mutation; bumped by each save and by a 409 reload.
     const [knownVersion, setKnownVersion] = useState<number | undefined>(initial?.version);
-    const submitKey = useRef<{ version: number; key: string } | null>(null);
     const itemLabels = useRef(new Map((initial?.items ?? []).flatMap((line) => (line.item ? [[line.item.id, itemLabel(line.item)] as const] : [])))).current;
     const defaultValues = useMemo<PurchaseOrderFormValues>(() => buildDefaultValues(initial), [initial]);
 
@@ -229,48 +241,69 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
         const result = await persist(values);
         if (result === null) return;
         const { saved, created } = result;
-        // One key per saved version: a repeat of the same request is safe, a changed draft gets a new key (FS10).
-        if (submitKey.current?.version !== saved.version) submitKey.current = { version: saved.version, key: crypto.randomUUID() };
+        // The command hook reads its slug at render: a first save sets it before the send (FS12, flushSync).
+        if (saved.slug !== submitSlug) flushSync(() => setSubmitSlug(saved.slug));
+        createdBySubmit.current = created ? saved : null;
+        // The outcome layer owns the key: one per payload, kept while the outcome is uncertain (FS12).
         try {
-            const submitted = await submit.mutateAsync({ slug: saved.slug, body: { expected_version: saved.version, idempotency_key: submitKey.current.key } });
-            setNotification({ title: "Pesanan Pembelian (PO)", message: "PO diajukan" });
-            onSubmitted?.(submitted);
-        } catch (error) {
-            // The draft is saved, so a first save still moves the page to the edit route; the buyer then reads the causes there.
-            if (created) onSaved?.(saved, true);
-            const incomplete = parseIncompleteKeys(error);
-            if (incomplete !== null) {
-                markIncomplete(incomplete);
-                try {
-                    setBlockers((await refreshAfterConflict(saved.slug)).blockers);
-                } catch {
-                    // The strip keeps the blockers of the save; the field notes above still name the keys.
-                }
-                return;
-            }
-            if (error instanceof ApiClientError && error.status === 409) {
-                setConflict(true);
-                return;
-            }
-            // A lost answer may hide a committed submit: the key of this version stays, and the buyer checks the detail first (FS12).
-            if (error instanceof ApiOutcomeUnknownError) {
-                setError({ message: "Hasil pengajuan belum pasti. Buka detail PO untuk memeriksa status sebelum mengajukan lagi." });
-                return;
-            }
-            setError({ message: error instanceof Error && error.message ? error.message : "Gagal mengajukan PO" });
+            const sent = await submitRef.current({ kind: "submit", body: { expected_version: saved.version } });
+            if (sent.sent) finishSubmit(sent.response);
+        } catch {
+            // The slot holds the outcome: a refusal comes back through `rejection`, a lost answer shows the uncertain state.
         }
     };
+    const finishSubmit = (submitted: ResponsePurchaseOrderDTO) => {
+        createdBySubmit.current = null;
+        setNotification({ title: "Pesanan Pembelian (PO)", message: "PO diajukan" });
+        onSubmitted?.(submitted);
+    };
+    const resendSubmit = async () => {
+        try {
+            const sent = await command.resend();
+            if (sent.sent) finishSubmit(sent.response);
+        } catch {
+            // The slot holds the outcome.
+        }
+    };
+
+    // A refusal that the server raised for sure (first send, or a resend with a post-replay code): map it onto the page.
+    const rejection = command.postReplayRejection ?? command.firstSendFailure;
+    useEffect(() => {
+        if (!rejection) return;
+        const error = rejection.error;
+        const slug = rejection.attempt.target.slug;
+        // The draft is saved, so a first save still moves the page to the edit route; the buyer then reads the causes there.
+        if (createdBySubmit.current) onSaved?.(createdBySubmit.current, true);
+        createdBySubmit.current = null;
+        const incomplete = parseIncompleteKeys(error);
+        if (incomplete !== null) {
+            markIncomplete(incomplete);
+            void refreshAfterConflict(slug).then((fresh) => setBlockers(fresh.blockers)).catch(() => undefined);
+            // The strip keeps the blockers of the save when the reload fails; the field notes still name the keys.
+        } else if (error.status === 409) setConflict(true);
+        else setError({ message: error.message || "Gagal mengajukan PO" });
+        command.acknowledge(rejection.key);
+    }, [rejection?.key]);
+    const submitUncertain = command.status === "uncertain" || command.resending;
+    const submitFailureMessage = command.status === "failure" ? poFailureMessage(command.error) : null;
+    useEffect(() => {
+        if (submitFailureMessage === null) return;
+        setError({ message: submitFailureMessage });
+        command.discard();
+    }, [submitFailureMessage]);
 
     const submitSave = form.handleSubmit(onSave);
     const submitApproval = form.handleSubmit(onSubmitApproval);
     // Charges and terms editors read the same form; the summary shows each charge with the pair that the save gives it.
     const canSubmit = has(poPermission(savedPo?.category ?? category ?? "LOCAL", "order"));
-    const pending = create.isPending || replace.isPending || submit.isPending;
+    const pending = create.isPending || replace.isPending || command.isSaving;
 
     return (
         <ItemLabelsContext.Provider value={itemLabels}>
         <Form methods={form} onSubmit={(event) => void submitSave(event)} className="flex flex-col gap-5">
             <PoCorrectionProvider po={initial} slice={correctionSlice} onApply={applyCorrection}>
+                {/* While the outcome of the submit is uncertain the whole form is read-only (DS-M07). */}
+                <fieldset disabled={submitUncertain} className="contents">
                 <PoCorrectionPanel />
                 <PoFormSection id="po-form-supplier" title="Informasi Supplier">
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -343,6 +376,21 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
                     }) : undefined}
                     onSubmitApproval={() => void submitApproval()}
                 />
+                </fieldset>
+                {submitUncertain && (
+                    <div className="flex flex-col gap-2">
+                        <MutationOutcomeNotice
+                            title="Status penyimpanan belum pasti"
+                            description={poOutcomeDescription(command.reloadError, command.error)}
+                            actionLabel="Periksa Data"
+                            onAction={() => void command.checkData()}
+                            disabled={command.isSaving}
+                        />
+                        {command.canResend && (
+                            <Button type="button" size="sm" className="w-fit self-end" disabled={command.isSaving} onClick={() => void resendSubmit()}>Kirim Ulang</Button>
+                        )}
+                    </div>
+                )}
             </PoCorrectionProvider>
         </Form>
         </ItemLabelsContext.Provider>
