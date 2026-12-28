@@ -3,6 +3,7 @@
 Scope: the merged branch at head 1f6177b05b against the PR base 6649d73614. New code of this step: `apps/api/src/test/purchase/po/po.draft-core.cross-track.test.ts` (T59, test only, no production change). Review focus: the seams between the seven merged tracks (route order and mounts in `po.route.ts`, the bulk submit and the history read on a draft saved through `POST /`, the Recommendation approve history row, the purchase totals route). The track reviews hold the per-track walks (`*-be-basis`, `be-draft`, `be-read`, `be-submit`, `be-totals`, `fe-*` security files).
 Skill: backend-security-review
 Findings: 0 must fix, 0 should fix
+Remediation: none needed (no finding)
 Re-review: n/a (no finding)
 Status: PASS
 
@@ -39,5 +40,5 @@ Committed source and this file first, then the scan (L158).
 ```
 $ bun run check:security -- --base 6649d73614 --head HEAD
 $ bun scripts/check-security-quality.ts --base "6649d73614" --head HEAD
-security-quality: PASS (282 changed files, 2 security scope(s))
+security-quality: PASS (283 changed files, 2 security scope(s))
 ```
