@@ -59,6 +59,9 @@ export const defaultLine = (): PurchaseOrderFormValues["items"][number] => ({
     master_unit_price: null,
     override_reason: null,
     sync_master_price: false,
+    // BR19: a manual line starts as Non-Priority.
+    priority: "NON_PRIORITY",
+    allocated_qty: null,
     allocations: [],
 });
 export const defaultCharge = () => ({ label: "", charge_type: "PERCENT" as const, percent_value: "", fixed_amount: "", category_slug: "" });
@@ -87,13 +90,16 @@ export const buildDefaultValues = (initial?: ResponsePurchaseOrderDTO): Purchase
                 item_id: item.item?.id ?? "",
                 unit_id: item.unit?.id ?? 0,
                 unit_name: item.unit?.name ?? null,
-                ordered_qty: String(item.ordered_qty),
+                // A draft stores an empty quantity or price as 0 (BR8); the page shows it empty again.
+                ordered_qty: item.ordered_qty === 0 ? "" : String(item.ordered_qty),
                 manual_qty: String(item.manual_qty),
+                priority: initial.line_details?.[item.slug]?.priority ?? "NON_PRIORITY",
+                allocated_qty: initial.line_details?.[item.slug]?.allocated_qty ?? null,
                 // The item schema is strict and carries no reason; `item_extras` does (AC36). Without it the
                 // reason of a stored line would be lost on the next save.
                 manual_reason: initial.item_extras?.[item.slug]?.manual_reason ?? item.manual_reason ?? null,
                 wo_open_qty: initial.item_extras?.[item.slug]?.wo_open_qty ?? null,
-                unit_price: String(item.unit_price),
+                unit_price: item.unit_price === 0 ? "" : String(item.unit_price),
                 master_unit_price: null,
                 expected_delivery_date: item.expected_delivery_date
                     ? new Date(item.expected_delivery_date).toISOString().slice(0, 10)

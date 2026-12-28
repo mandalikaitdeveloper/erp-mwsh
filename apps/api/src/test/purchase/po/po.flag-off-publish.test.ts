@@ -101,7 +101,8 @@ const versionOf = (row: { after: unknown }): number => {
     return version;
 };
 const changeTypes = async (slug: string): Promise<string[]> =>
-    (await prisma.purchaseOrderChange.findMany({ where: { po: { slug } }, select: { type: true, after: true } }))
+    // The submit and approve rows only: the draft save rows (DRAFT_*, BR13) are tested in po.draft-history.test.ts.
+    (await prisma.purchaseOrderChange.findMany({ where: { po: { slug }, type: { notIn: ["DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED"] } }, select: { type: true, after: true } }))
         .sort((left, right) => versionOf(left) - versionOf(right))
         .map((row) => row.type);
 const decisionRows = (slug: string) => prisma.purchaseOrderDecisionRequest.findMany({ where: { po: { slug } } });

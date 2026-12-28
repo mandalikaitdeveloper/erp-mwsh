@@ -13,6 +13,20 @@ const KEYS = {
     LOCAL: { read: PERMISSIONS.purchase.localRead, candidate: [PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localCandidateCorrection] },
 } as const satisfies Record<PurchaseOrderCategoryDTO, { read: PermissionKey; candidate: readonly PermissionKey[] }>;
 
+/** The six old candidate keys. A holder of any of them sees the sidebar item "Kandidat WO Lama" (UX only). */
+export const LEGACY_CANDIDATE_KEYS: PermissionKey[] = WO_TAB_CATEGORY_ORDER.flatMap((category) => KEYS[category].candidate);
+
+const holdsCandidateAndRead = (category: PurchaseOrderCategoryDTO, has: (key: PermissionKey) => boolean): boolean =>
+    has(KEYS[category].read) && KEYS[category].candidate.some((key) => has(key));
+
+/**
+ * The categories of the page "Kandidat WO Lama" (BR17, ui.md → Kandidat WO Lama): a candidate key AND the read key of the
+ * category. A Forecast key adds none: that page serves the old purchase keys only. UX only: the API answers the truth.
+ */
+export function legacyCandidateCategories(has: (key: PermissionKey) => boolean): PurchaseOrderCategoryDTO[] {
+    return WO_TAB_CATEGORY_ORDER.filter((category) => holdsCandidateAndRead(category, has));
+}
+
 export const holdsWoTabForecastKey = (has: (key: PermissionKey) => boolean): boolean => WO_TAB_FORECAST_KEYS.some((key) => has(key));
 
 /**
@@ -25,5 +39,5 @@ export const holdsWoTabForecastKey = (has: (key: PermissionKey) => boolean): boo
  */
 export function woTabCategories(has: (key: PermissionKey) => boolean): PurchaseOrderCategoryDTO[] {
     if (holdsWoTabForecastKey(has)) return [...WO_TAB_CATEGORY_ORDER];
-    return WO_TAB_CATEGORY_ORDER.filter((category) => has(KEYS[category].read) && KEYS[category].candidate.some((key) => has(key)));
+    return legacyCandidateCategories(has);
 }

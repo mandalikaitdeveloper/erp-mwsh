@@ -20,6 +20,7 @@ import {
 } from "./recommendation.bulk.shared.js";
 import { chunked, enumerateUnits, loadUnitReads, naturalKeyOf, unitRefOf as unitRef, type UnitRead } from "./recommendation.read.shared.js";
 import { loadDraftPos, loadHistoryPage } from "./recommendation.history.shared.js";
+import { loadUnitPurchaseTotals } from "./recommendation.purchase-totals.shared.js";
 import { findLinkedLines, loadBlockingPos, lockLinkedPurchaseOrders, resetApprovedWorkOrders } from "./recommendation.revise.shared.js";
 import { lockAndCheckSuppliers } from "./recommendation.submit.shared.js";
 import {
@@ -36,6 +37,7 @@ import {
     type ResponseRecommendationReviseDTO,
     type QueryRecommendationDraftPosDTO,
     type QueryRecommendationHistoryDTO,
+    type QueryRecommendationPurchaseTotalsDTO,
     type QueryRecommendationUnitDTO,
     type QueryRecommendationUnitsDTO,
     type RequestRecommendationSubmitDTO,
@@ -43,6 +45,7 @@ import {
     type ResponseRecommendationSubmitDTO,
     type ResponseRecommendationDraftPoListDTO,
     type ResponseRecommendationHistoryListDTO,
+    type ResponseRecommendationPurchaseTotalsDTO,
     type ResponseRecommendationUnitDTO,
     type ResponseRecommendationUnitsDTO,
     type ResponseRecommendationUnitsRowDTO,
@@ -168,6 +171,19 @@ export const listUnitDraftPos = async (actor: RequestUser, query: QueryRecommend
     return readOnly(async (tx) => {
         await assertProjectionExists(tx, unit);
         return loadDraftPos(tx, unit, query.page, query.take);
+    });
+};
+
+/**
+ * GET unit/purchase-totals: one row per WO of the unit that is APPROVED or holds an allocation, also a DRAFT WO of a revision (BR18,
+ * AC33). The WOs that the unit holds now come from the same snapshot as the totals. A legacy unit answers the same rows.
+ */
+export const listUnitPurchaseTotals = async (actor: RequestUser, query: QueryRecommendationPurchaseTotalsDTO): Promise<ResponseRecommendationPurchaseTotalsDTO> => {
+    const unit = readableUnitOf(actor, query);
+    return readOnly(async (tx) => {
+        await assertProjectionExists(tx, unit);
+        const state = (await statesInSnapshot(tx, [unit])).get(unitKeyOf(unit)) as RecommendationUnitState;
+        return loadUnitPurchaseTotals(tx, state.workOrderIds, query.page, query.take);
     });
 };
 

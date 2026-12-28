@@ -113,7 +113,7 @@ describe("PO date field of the draft wizard (BR2, BR3, AC2, AC6)", () => {
         }));
         render(<PurchaseOrderEditor initial={woLockedDraft()} />, { wrapper });
 
-        fireEvent.click(screen.getByRole("button", { name: "Simpan Perubahan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
 
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
         expect(await screen.findByText(message)).toBeDefined();

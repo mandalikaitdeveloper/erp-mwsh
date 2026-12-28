@@ -110,6 +110,10 @@ enum PurchaseOrderChangeType {
   PAYMENT_TERM_DOCUMENT_REMOVED
   PAYMENT_RECORDED
   PAYMENT_CANCELLED
+  // Draft save history (PU1): one row per save at the PO level, po_item_id NULL (CHECK in the migration SQL).
+  DRAFT_CREATED
+  DRAFT_GENERATED
+  DRAFT_UPDATED
 }
 
 enum PurchaseOrderChargeType {
@@ -2242,6 +2246,22 @@ model PurchaseOrderDecisionRequest {
   @@map("purchase_order_decision_requests")
 }
 
+// Idempotency of a bulk draft submit (PU1): the claim of the key before any draft effect, then the whole result of the
+// first complete run. `response` is null from the claim until one conditional update (WHERE response IS NULL) stores it.
+// No foreign key: one row names up to 100 PO, and a later draft delete must not touch it.
+// CHECK purchase_order_bulk_requests_hash_check (char_length(request_hash) = 64) is hand-written SQL in the migration.
+model PurchaseOrderBulkRequest {
+  id                String   @id @default(uuid())
+  idempotency_scope String   @db.VarChar(100)
+  idempotency_key   String   @db.Uuid
+  request_hash      String   @db.VarChar(64)
+  response          Json?
+  created_at        DateTime @default(now())
+
+  @@unique([idempotency_scope, idempotency_key])
+  @@map("purchase_order_bulk_requests")
+}
+
 model PurchaseOrderDeletionAudit {
   id                String   @id @default(uuid())
   purchase_order_id String   @db.VarChar(36)
@@ -2285,6 +2305,9 @@ model PurchaseOrderItem {
   cancelled_qty          Decimal   @default(0) @db.Decimal(18, 2)
   manual_qty             Decimal   @default(0) @db.Decimal(18, 2)
   manual_reason          String?   @db.VarChar(500)
+  // Priority of a line without an allocation (PU1, BR19). Null reads NON_PRIORITY. A line with an allocation
+  // reads its allocation snapshot instead; no DB constraint holds that cross-table rule (data.md → Line Priority).
+  manual_priority        RMWorkOrderPriority?
   unit_price             Decimal   @db.Decimal(20, 4)
   // Snapshots in PO currency / IDR. Nullable so the API version still running during
   // `migrate deploy` keeps writing drafts; readers fall back to the line formula.

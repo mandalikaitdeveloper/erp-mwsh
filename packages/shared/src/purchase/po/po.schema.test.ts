@@ -5,6 +5,13 @@ import {
   QueryPurchaseOrderApprovalSchema,
   QueryPurchaseOrderLineSchema,
   QueryPurchaseOrderSchema,
+  QueryPurchaseOrderFieldsSchema,
+  PURCHASE_ORDER_LIST_TAB,
+  PURCHASE_ORDER_PRIORITY_SUMMARY,
+  PURCHASE_ORDER_BLOCKER_CAUSE,
+  PURCHASE_ORDER_BLOCKER_OWNER,
+  PURCHASE_ORDER_BLOCKER_ACTION,
+  PURCHASE_ORDER_BULK_OUTCOME,
   RequestPurchaseOrderSchema,
   RequestPurchaseOrderDeleteSchema,
   RequestPurchaseOrderPaymentCreateSchema,
@@ -206,6 +213,13 @@ describe("Purchase Order shared contract", () => {
     expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...manualLine, item_id: "alcohol-96" }] }).success).toBe(false);
     expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...manualLine, unit_id: 0 }] }).success).toBe(false);
     expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...manualLine, unit_id: "3" }] }).success).toBe(false);
+  });
+
+  test("a draft line without a unit shows the Indonesian message, not the Zod default", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...manualLine, unit_id: 0 }] });
+    expect(result.success).toBe(false);
+    const messages = result.error?.issues.filter((issue) => issue.path.join(".") === "items.0.unit_id").map((issue) => issue.message);
+    expect(messages).toEqual(["Satuan wajib dipilih"]);
   });
 
   test("a draft line with only the old rm_slug is refused (BR18)", () => {
@@ -981,8 +995,9 @@ describe("Purchase Order line contract", () => {
     expect(parsed.line.estimated_arrival_date).toBeInstanceOf(Date);
   });
 
-  test("keeps every PO list filter except scope so the item view never drops one", () => {
-    const listKeys = Object.keys(QueryPurchaseOrderSchema.shape).filter((key) => key !== "scope").sort();
+  test("keeps every PO list filter except scope and tab so the item view never drops one", () => {
+    // tab is a status tab of the PO list (draft-po-management BR1); the item view has its own required status.
+    const listKeys = Object.keys(QueryPurchaseOrderSchema.shape).filter((key) => key !== "scope" && key !== "tab").sort();
     expect(Object.keys(QueryPurchaseOrderLineSchema.shape).sort()).toEqual(listKeys);
   });
 
@@ -1650,5 +1665,71 @@ describe("D9 PO cancel allocation unit contract (T5, H06, BR5, BR16)", () => {
     });
     expect(parsed).not.toHaveProperty("cancel_capacity");
     expect(parsed.items?.[0]?.allocations[0]).toEqual(allocation);
+  });
+});
+
+describe("PU1 contract lock (draft-po-management api.md)", () => {
+  test("the list tab and its refine (BR1)", () => {
+    expect(QueryPurchaseOrderFieldsSchema.parse({ tab: "revision" }).tab).toBe("revision");
+    expect(QueryPurchaseOrderSchema.safeParse({ tab: "other" }).success).toBe(false);
+    expect(QueryPurchaseOrderSchema.safeParse({ tab: "draft" }).success).toBe(true);
+    for (const status of ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"]) {
+      expect(QueryPurchaseOrderSchema.safeParse({ tab: "ordered", status }).success).toBe(true);
+    }
+    for (const status of ["CANCELLED", "DRAFT", "PENDING_APPROVAL"]) {
+      expect(QueryPurchaseOrderSchema.safeParse({ tab: "ordered", status }).success).toBe(false);
+    }
+    expect(QueryPurchaseOrderSchema.safeParse({ tab: "draft", status: "ORDERED" }).success).toBe(false);
+    expect(QueryPurchaseOrderSchema.safeParse({ tab: "draft", scope: "draft" }).success).toBe(false);
+    expect(QueryPurchaseOrderSchema.safeParse({ scope: "draft", status: "ORDERED" }).success).toBe(true);
+    expect(QueryPurchaseOrderSchema.safeParse({ tab: "draft", page: 101, take: 100 }).success).toBe(false);
+  });
+
+  test("the wire enums of tab, Priority summary, blocker, and bulk outcome (G12)", () => {
+    expect([...PURCHASE_ORDER_LIST_TAB]).toEqual(["draft", "waiting_approval", "revision", "ordered", "cancelled"]);
+    expect([...PURCHASE_ORDER_PRIORITY_SUMMARY]).toEqual(["PRIORITY", "NON_PRIORITY", "MIXED"]);
+    expect([...PURCHASE_ORDER_BLOCKER_CAUSE]).toEqual([
+      "SUPPLIER_INACTIVE", "LINES_INCOMPLETE", "ITEM_INACTIVE", "WO_QTY_NOTE_MISSING",
+      "EXCHANGE_RATE_INVALID", "ETA_MISSING", "PAYMENT_TERMS_INVALID", "IN_APPROVAL",
+    ]);
+    expect([...PURCHASE_ORDER_BLOCKER_OWNER]).toEqual(["PURCHASE_STAFF", "PO_APPROVER"]);
+    expect([...PURCHASE_ORDER_BLOCKER_ACTION]).toEqual([
+      "CHANGE_SUPPLIER", "COMPLETE_LINES", "REPLACE_ITEM", "FILL_WO_QTY_NOTE",
+      "UPDATE_RATE", "FILL_ETA", "SET_PAYMENT_TERMS", "VIEW_APPROVAL",
+    ]);
+    expect([...PURCHASE_ORDER_BULK_OUTCOME]).toEqual(["SUBMITTED", "PUBLISHED", "FAILED"]);
+  });
+
+  test("the three draft change types exist (D06)", () => {
+    for (const type of ["DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED"]) {
+      expect(PurchaseOrderChangeTypeEnumSchema.safeParse(type).success).toBe(true);
+    }
+  });
+
+  test("the response keys are additive and optional (H06)", () => {
+    const shape = ResponsePurchaseOrderSchema.shape;
+    for (const value of ["PRIORITY", "NON_PRIORITY", "MIXED", null, undefined]) expect(shape.priority_summary.safeParse(value).success).toBe(true);
+    expect(shape.priority_summary.safeParse("OTHER").success).toBe(false);
+    for (const value of [0, 3, null, undefined]) expect(shape.blocker_count.safeParse(value).success).toBe(true);
+    expect(shape.blocker_count.safeParse(-1).success).toBe(false);
+    const blocker = { cause: "ETA_MISSING", owners: ["PURCHASE_STAFF"], action: "FILL_ETA", item_slugs: [] };
+    expect(shape.blockers.safeParse([blocker]).success).toBe(true);
+    expect(shape.blockers.safeParse([{ ...blocker, owners: [] }]).success).toBe(false);
+    expect(shape.blockers.safeParse([{ ...blocker, cause: "OTHER" }]).success).toBe(false);
+    const detail = { priority: "PRIORITY", priority_origin: "WORK_ORDER", allocated_qty: 5, above_allocation: false };
+    expect(shape.line_details.safeParse({ "po-a-1": detail }).success).toBe(true);
+    expect(shape.line_details.safeParse({ "po-a-1": { ...detail, priority_origin: "MANUAL", allocated_qty: null } }).success).toBe(true);
+    expect(shape.line_details.safeParse(null).success).toBe(true);
+    expect(shape.line_details.safeParse({ "po-a-1": { ...detail, priority_origin: "OTHER" } }).success).toBe(false);
+  });
+
+  test("a stored draft line may hold ordered_qty 0 in the detail response (README D8)", () => {
+    const itemShape = ResponsePurchaseOrderSchema.shape.items.unwrap().element.shape;
+    expect(itemShape.ordered_qty.safeParse(0).success).toBe(true);
+    expect(itemShape.ordered_qty.safeParse(-1).success).toBe(false);
+  });
+
+  test("RequestPurchaseOrderSchema stays unchanged (L212)", () => {
+    expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [] }).success).toBe(false);
   });
 });

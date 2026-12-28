@@ -366,49 +366,21 @@ describe("states (ui.md → States)", () => {
     });
 });
 
-describe("link Total Pembelian (AC3, P4-R6-F6, PJ6): the six variants of ui.md:117", () => {
-    const hrefOf = () => {
-        const link = screen.getByRole("link", { name: "Total Pembelian" });
-        const [path, query = ""] = (link.getAttribute("href") ?? "").split("?");
-        return { path, search: Object.fromEntries(new URLSearchParams(query)) };
-    };
-
-    test.each([
-        ["FFO", { kind: "RM_GROUP", key: "FFO", month: 1, year: 2027 }, "FRAGRANCE"],
-        ["FP_IMPORT", { kind: "RM_GROUP", key: "FP_IMPORT", month: 1, year: 2027 }, "IMPORT"],
-        ["FP_LOCAL", { kind: "RM_GROUP", key: "FP_LOCAL", month: 1, year: 2027 }, "LOCAL"],
-    ] as const)("%s carries its one category with the period of the unit", async (_name, unit, category) => {
-        unitResponse = newFlowUnit({}, unit);
-        renderPanel(unit);
-        await loaded();
-        expect(hrefOf()).toEqual({ path: "/purchase/po", search: { wo_month: "1", wo_year: "2027", category } });
-    });
-
-    test.each([
-        ["TESTER", { kind: "RM_GROUP", key: "TESTER", month: 1, year: 2027 }],
-        ["a Projection", PRODEV_UNIT],
-        ["DISCONTINUE", DISCONTINUE_UNIT],
-    ] as const)("%s carries no category", async (_name, unit) => {
-        unitResponse = newFlowUnit({}, unit);
-        renderPanel(unit);
-        await loaded();
-        const { path, search } = hrefOf();
-        expect(path).toBe("/purchase/po");
-        expect(search).toEqual({ wo_month: "1", wo_year: "2027" });
-        expect(Object.keys(search)).not.toContain("category");
-    });
-
-    test("the link has no status or scope: it opens the default tab Kebutuhan WO", async () => {
+describe("link Total Pembelian is replaced by the tab (BR18, AC33)", () => {
+    // T48, BR18: the link to /purchase/po is removed; the totals are the tab "Total Pembelian" of the panel.
+    test("the link is gone for a holder of the submit key, and the tab takes its place", async () => {
+        permission.keys = new Set(["forecast:rm:read", "forecast:rm:submit"]);
         renderPanel();
         await loaded();
-        expect(Object.keys(hrefOf().search)).not.toContain("status");
-        expect(Object.keys(hrefOf().search)).not.toContain("scope");
+        expect(screen.queryByRole("link", { name: "Total Pembelian" })).toBeNull();
+        expect(screen.getByRole("tab", { name: "Total Pembelian" })).toBeTruthy();
     });
 
-    test("a reader without a forecast submit or approve key sees no link: the tab would refuse them", async () => {
+    test("a reader without a forecast submit or approve key sees neither the link nor the tab", async () => {
         permission.keys = new Set(["forecast:rm:read"]);
         renderPanel();
         await loaded();
         expect(screen.queryByRole("link", { name: "Total Pembelian" })).toBeNull();
+        expect(screen.queryByRole("tab", { name: "Total Pembelian" })).toBeNull();
     });
 });

@@ -758,5 +758,13 @@ const addCandidateToDraft = async (
         payment_terms: (detail.payment_terms ?? []).map((term) => ({ percent_of_total: term.percent_of_total, due_date: term.due_date })),
         items,
       });
-    return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, replaceBody, actor, hooks, actorEmail));
+    // BR19: the replace stores a missing Priority as NON_PRIORITY, so a manual line keeps its stored Priority through the merge.
+    const storedPriority = new Map((await prisma.purchaseOrderItem.findMany({
+      where: { po: { slug: draft.slug }, manual_priority: { not: null } }, select: { item_id: true, unit_id: true, manual_priority: true },
+    })).map((row) => [`${row.item_id}:${row.unit_id}`, row.manual_priority] as const));
+    const withPriority = {
+      ...replaceBody,
+      items: replaceBody.items.map((line) => ({ ...line, priority: line.allocations?.length ? undefined : storedPriority.get(`${line.item_id}:${line.unit_id}`) })),
+    };
+    return ResponsePurchaseOrderSchema.parse(await poService.replaceDraft(draft.slug, withPriority, actor, hooks, actorEmail));
 };

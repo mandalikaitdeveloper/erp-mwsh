@@ -15,12 +15,12 @@ import {
     PURCHASE_ORDER_ERROR_CODE,
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderLineDTO,
-    type RequestPurchaseOrderDTO,
     type RequestPurchaseOrderFinancialsDTO,
     type RequestPurchaseOrderPaymentCancelDTO,
     type RequestPurchaseOrderPaymentCreateDTO,
     type ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import type { RequestPurchaseOrderDraftCreateDTO, RequestPurchaseOrderDraftReplaceDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
 import type { PurchaseOrderPaymentStatusDTO } from "@erp/shared/enums";
 import type { RequestPurchaseApprovalPolicyDTO, ResponsePurchaseApprovalPolicyDTO } from "@erp/shared/purchase/po/settings.schema";
@@ -159,6 +159,12 @@ export function usePurchaseOrder(query?: QueryPurchaseOrderDTO, slug?: string | 
 /** Infinite scroll queries for Per PO list (AC4). */
 export function usePurchaseOrderInfinite(query: Omit<QueryPurchaseOrderDTO, "page" | "take"> = {}) {
     return useInfiniteQuery(poQueries.feed(query));
+}
+
+/** The change rows of a PO for the detail section "Riwayat" (BR13): append mode, 20 rows a page; waits for a slug. */
+export function usePurchaseOrderHistory(slug: string | null) {
+    const options = poQueries.history(slug ?? "");
+    return useInfiniteQuery({ ...options, queryFn: slug === null ? skipToken : options.queryFn });
 }
 
 /** Infinite scroll queries for Per Item list (AC4). */
@@ -492,7 +498,7 @@ export function useFormPurchaseOrder() {
         lastPayloadRef.current = null;
     }, []);
 
-    const create = useMutation<ResponsePurchaseOrderDTO, ApiClientError, Omit<RequestPurchaseOrderDTO, "idempotency_key">>({
+    const create = useMutation<ResponsePurchaseOrderDTO, ApiClientError, Omit<RequestPurchaseOrderDraftCreateDTO, "idempotency_key">>({
         mutationFn: (body) => {
             const payload = JSON.stringify(body);
             if (lastPayloadRef.current !== null && lastPayloadRef.current !== payload) keyRef.current = crypto.randomUUID();
@@ -511,7 +517,7 @@ export function useFormPurchaseOrder() {
     const replace = useMutation<
         ResponsePurchaseOrderDTO,
         ApiClientError,
-        { slug: string; body: RequestPurchaseOrderDTO }
+        { slug: string; body: RequestPurchaseOrderDraftReplaceDTO }
     >({
         mutationFn: ({ slug, body }) => poService.replaceDraft(slug, body),
         onSuccess: (_data, { slug }) => {

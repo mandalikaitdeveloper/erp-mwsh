@@ -1,16 +1,17 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-
 vi.mock("@/features/purchase/po/po.service", () => ({
     list: vi.fn(),
     listLines: vi.fn(),
     detail: vi.fn(),
     getPurchaseOrderApprovalPreview: vi.fn(),
+    history: vi.fn(),
 }));
 
 import * as poService from "@/features/purchase/po/po.service";
-import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { PO_HISTORY_PAGE_SIZE, poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 
+const historyMock = vi.mocked(poService.history);
 const listMock = vi.mocked(poService.list);
 const detailMock = vi.mocked(poService.detail);
 const listLinesMock = vi.mocked(poService.listLines);
@@ -19,6 +20,7 @@ beforeEach(() => {
     listMock.mockReset();
     detailMock.mockReset();
     listLinesMock.mockReset();
+    historyMock.mockReset();
 });
 
 describe("purchasePoKeys", () => {
@@ -143,5 +145,35 @@ describe("infinite query window bound (AC13)", () => {
         const getNext = poQueries.feed({}).getNextPageParam;
         expect(getNext(last(3, 25, 60), [] as never, 3, [])).toBeUndefined();
         expect(getNext(last(2, 25, 60), [] as never, 2, [])).toBe(3);
+    });
+});
+
+describe("draft PO core queries (BR2, BR13, ui.md → List loading mode)", () => {
+    const page = (n: number, total: number, take: number) => ({ items: [], total, page: n, take });
+
+    it("keeps the PO list in infinite mode: 25 rows a page, 30 s stale, the tab in the key", async () => {
+        const options = poQueries.feed({ tab: "revision" });
+        expect(options.queryKey).toEqual(purchasePoKeys.feed({ tab: "revision" }));
+        expect(options.queryKey).not.toEqual(purchasePoKeys.feed({ tab: "draft" }));
+        expect(options.staleTime).toBe(30_000);
+        listMock.mockResolvedValueOnce(page(1, 60, 25) as never);
+        await new QueryClient({ defaultOptions: { queries: { retry: false } } }).infiniteQuery(options);
+        expect(listMock.mock.calls).toEqual([[{ tab: "revision", page: 1, take: 25 }]]);
+        expect(options.getNextPageParam(page(1, 60, 25) as never, [], 1, [])).toBe(2);
+        expect(options.getNextPageParam(page(3, 60, 25) as never, [], 3, [])).toBeUndefined();
+    });
+
+    it("reads the history infinite, 20 rows a page, fresh for 30 s, under the purchase-po root", async () => {
+        expect(PO_HISTORY_PAGE_SIZE).toBe(20);
+        const options = poQueries.history("po-a");
+        expect(purchasePoKeys.history("po-a")).toEqual(["purchase-po", "history", "po-a"]);
+        expect(options.queryKey).toEqual(purchasePoKeys.history("po-a"));
+        expect(options.queryKey).not.toEqual(poQueries.history("po-b").queryKey);
+        expect(options.staleTime).toBe(30_000);
+        historyMock.mockResolvedValueOnce(page(1, 45, 20) as never);
+        await new QueryClient({ defaultOptions: { queries: { retry: false } } }).infiniteQuery(options);
+        expect(historyMock.mock.calls).toEqual([["po-a", { page: 1, take: 20 }]]);
+        expect(options.getNextPageParam(page(1, 45, 20) as never, [], 1, [])).toBe(2);
+        expect(options.getNextPageParam(page(3, 45, 20) as never, [], 3, [])).toBeUndefined();
     });
 });

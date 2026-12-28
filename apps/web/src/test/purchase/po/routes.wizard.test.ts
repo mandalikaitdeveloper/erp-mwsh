@@ -106,8 +106,9 @@ describe("draft edit route /purchase/po/$slug/edit", () => {
         expect(validate(EditRoute, {})).toEqual({});
     });
 
-    it("maps an old step=charges link to the first step instead of failing (BR1)", () => {
-        expect(validate(EditRoute, { step: "charges" })).toEqual({ step: "supplier" });
+    // BR7 supersedes BR1: the wizard is gone, so an old step link is accepted and ignored by the page instead of failing.
+    it("accepts an old step=charges link instead of failing (BR7)", () => {
+        expect(validate(EditRoute, { step: "charges" })).toEqual({ step: "charges" });
     });
 
     it("needs a PO read, and the page checks the draft capability of the real category", () => {
