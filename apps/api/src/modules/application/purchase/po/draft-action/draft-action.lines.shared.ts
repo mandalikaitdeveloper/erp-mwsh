@@ -1,9 +1,7 @@
 import { Prisma, type RMWorkOrderPriority } from "@prisma/client";
-import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
-import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
-import { mapRecommendationAllocationConflict } from "./draft-action.blockers.shared.js";
+import { mapRecommendationAllocationConflict, poActionBlocked, poActionBlocker } from "./draft-action.blockers.shared.js";
 import {
     assertPurchaseTotalsWithinBounds,
     calculatePurchaseOrderPaymentTerms,
@@ -52,23 +50,18 @@ export type LineRatio = { n: number; d: number };
 const ZERO = new Prisma.Decimal(0);
 const round2 = (value: Prisma.Decimal): Prisma.Decimal => value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 
-const blocked = (blockers: PoActionBlockerDTO[], message: string): ValidationError =>
-    new ValidationError(message, { blockers }, 422, PURCHASE_ORDER_ERROR_CODE.PO_ACTION_BLOCKED);
-
-const sameItemOtherWorkOrder = (lineSlug: string, workOrderId: number | null): ValidationError => blocked([{
-    cause: "SAME_ITEM_OTHER_WO", owners: ["PURCHASE_STAFF", "PPIC"], action: "SPLIT_PER_WO", item_slugs: [lineSlug],
-    details: workOrderId === null ? null : { work_order_id: workOrderId },
-}], "RM sama dari WO berbeda. Pisahkan draft per WO");
+const sameItemOtherWorkOrder = (lineSlug: string, workOrderId: number | null): ValidationError => poActionBlocked([poActionBlocker("SAME_ITEM_OTHER_WO", {
+    itemSlugs: [lineSlug], details: workOrderId === null ? null : { work_order_id: workOrderId },
+})], "RM sama dari WO berbeda. Pisahkan draft per WO");
 
 /** Flow → Failure paths: a legacy WO meets a Recommendation allocation. */
 const recommendationAllocationLocked = (): ConflictError => new ConflictError(
     "Alokasi Rekomendasi tidak dapat digabung dengan alokasi WO lama", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_ALLOCATION_LOCKED,
 );
 
-const quantityMismatch = (lineSlug: string, expected: Prisma.Decimal, actual: Prisma.Decimal): ValidationError => blocked([{
-    cause: "QUANTITY_MISMATCH", owners: ["PURCHASE_STAFF"], action: "MATCH_ORIGINAL_QUANTITY", item_slugs: [lineSlug],
-    details: { expected: expected.toFixed(2), actual: actual.toFixed(2) },
-}], "Jumlah bagian harus sama dengan jumlah baris awal");
+const quantityMismatch = (lineSlug: string, expected: Prisma.Decimal, actual: Prisma.Decimal): ValidationError => poActionBlocked([poActionBlocker("QUANTITY_MISMATCH", {
+    itemSlugs: [lineSlug], details: { expected: expected.toFixed(2), actual: actual.toFixed(2) },
+})], "Jumlah bagian harus sama dengan jumlah baris awal");
 
 /** The manual quantity of a line. An old manual line without allocation holds its whole quantity as manual (PU1 BR6). */
 const manualOf = (line: PlanLine): Prisma.Decimal => (line.allocations.length === 0 ? line.ordered_qty : line.manual_qty);
