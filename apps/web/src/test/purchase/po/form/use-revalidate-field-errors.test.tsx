@@ -72,8 +72,9 @@ describe("useRevalidateFieldErrors keeps manual errors on paths the user did not
 
     it("reads the live errors after a trigger: a cleared error is not validated again, the remaining one still is", async () => {
         const { result } = setup();
-        act(() => result.current.setValue("items.0.ordered_qty", ""));
-        act(() => result.current.setValue("items.0.unit_price", ""));
+        // BR8 (T41): an empty quantity or price is valid on a draft, so the errors come from text with too many decimals.
+        act(() => result.current.setValue("items.0.ordered_qty", "1.234"));
+        act(() => result.current.setValue("items.0.unit_price", "1.123456789"));
         await act(async () => { await result.current.trigger(); });
         expect(result.current.getFieldState("items.0.ordered_qty").error?.type).toBeDefined();
         expect(result.current.getFieldState("items.0.unit_price").error?.type).toBeDefined();

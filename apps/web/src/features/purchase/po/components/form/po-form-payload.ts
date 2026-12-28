@@ -1,9 +1,13 @@
-import {
-    RequestPurchaseOrderSchema,
-    type RequestPurchaseOrderDTO,
-} from "@erp/shared/purchase/po/po.schema";
+import type { RequestPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderDraftLineDTO, RequestPurchaseOrderDraftCreateDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { toChangedFlags, type PoChargeFlags } from "@/features/purchase/po/po-flags";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
+
+/** The draft save body (BR8, BR13): the create fields without the key the hook adds, plus the replace fields when they apply. */
+export type PurchaseOrderDraftBody = Omit<RequestPurchaseOrderDraftCreateDTO, "idempotency_key"> & {
+    expected_version?: number;
+    change_reason?: string;
+};
 
 const numberValue = (value: string): number => Number(value);
 const completeNumericText = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
@@ -65,49 +69,51 @@ export function toPurchaseOrderRequest(
     values: PurchaseOrderFormValues,
     expectedVersion?: number,
     storedFlags?: PoChargeFlags,
-): RequestPurchaseOrderDTO {
+): PurchaseOrderDraftBody {
+    // BR8: an empty quantity or price is allowed; a given text must be a number.
     const numericFields = values.items.flatMap((item, itemIndex) => [
         [item.ordered_qty, `items.${itemIndex}.ordered_qty`],
         [item.manual_qty, `items.${itemIndex}.manual_qty`],
         [item.unit_price, `items.${itemIndex}.unit_price`],
         ...item.allocations.map((allocation, allocationIndex) => [allocation.allocated_qty, `items.${itemIndex}.allocations.${allocationIndex}.allocated_qty`]),
-    ] as const);
+    ] as const).filter(([value]) => value.trim() !== "");
     const extraNumericFields = values.exchange_rate ? [[values.exchange_rate, "exchange_rate"]] as const : [];
     for (const [value, path] of [...numericFields, ...extraNumericFields]) {
         if (!completeNumericText.test(value)) throw new Error(`${path}: Masukkan angka valid`);
     }
     const payment_terms = toPaymentTermRequests(values.payment_terms);
     const charges = toChargeRequests(values.charges);
-    const body = {
-        supplier_slug: values.supplier_slug,
+    const changeReason = values.change_reason?.trim() ?? "";
+    return {
+        supplier_slug: values.supplier_slug ?? "",
         po_date: values.po_date ? new Date(values.po_date) : undefined,
         expected_delivery_date: values.expected_delivery_date ? new Date(values.expected_delivery_date) : null,
         currency: values.currency,
         exchange_rate: values.exchange_rate ? numberValue(values.exchange_rate) : undefined,
         exchange_rate_date: values.exchange_rate_date ? new Date(values.exchange_rate_date) : null,
         notes: values.notes ?? null,
-        expected_version: expectedVersion,
-        items: values.items.map((item) => {
-            const orderedQty = numberValue(item.ordered_qty);
-            const allocations = cutAllocationsToOrdered(item.allocations.map((allocation) => ({
-                work_order_id: allocation.work_order_id,
-                allocated_qty: numberValue(allocation.allocated_qty),
-            })), orderedQty);
-            const allocatedQty = allocations.reduce((sum, allocation) => sum + allocation.allocated_qty, 0);
-            return {
+        ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
+        ...(changeReason === "" ? {} : { change_reason: changeReason }),
+        items: values.items.map((item): PurchaseOrderDraftLineDTO => {
+            const common = {
                 item_slug: item.item_slug,
                 item_id: item.item_id,
                 unit_id: item.unit_id,
-                ordered_qty: orderedQty,
-                manual_qty: Math.max(0, orderedQty - allocatedQty),
                 manual_reason: item.manual_reason?.trim() || null,
-                unit_price: numberValue(item.unit_price),
                 expected_delivery_date: item.expected_delivery_date ? new Date(item.expected_delivery_date) : null,
                 notes: item.notes ?? null,
                 override_reason: item.override_reason?.trim() || null,
                 sync_master_price: item.sync_master_price,
-                allocations,
+                // BR19: a line with a Work Order allocation never sends a Priority (the server refuses another value).
+                ...(item.allocations.length === 0 && item.priority ? { priority: item.priority } : {}),
             };
+            const unitPrice = item.unit_price.trim() === "" ? null : numberValue(item.unit_price);
+            const allocationInputs = item.allocations.map((allocation) => ({ work_order_id: allocation.work_order_id, allocated_qty: numberValue(allocation.allocated_qty) }));
+            if (item.ordered_qty.trim() === "") return { ...common, ordered_qty: null, manual_qty: null, unit_price: unitPrice, allocations: allocationInputs };
+            const orderedQty = numberValue(item.ordered_qty);
+            const allocations = cutAllocationsToOrdered(allocationInputs, orderedQty);
+            const allocatedQty = allocations.reduce((sum, allocation) => sum + allocation.allocated_qty, 0);
+            return { ...common, ordered_qty: orderedQty, manual_qty: Math.max(0, orderedQty - allocatedQty), unit_price: unitPrice, allocations };
         }),
         charges,
         payment_terms,
@@ -116,5 +122,4 @@ export function toPurchaseOrderRequest(
             vatExempt: values.vat_exempt === true,
         }),
     };
-    return RequestPurchaseOrderSchema.parse(body);
 }

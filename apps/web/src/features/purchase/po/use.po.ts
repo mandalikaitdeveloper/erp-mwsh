@@ -15,7 +15,6 @@ import {
     PURCHASE_ORDER_ERROR_CODE,
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderLineDTO,
-    type RequestPurchaseOrderDTO,
     type RequestPurchaseOrderFinancialsDTO,
     type RequestPurchaseOrderPaymentCancelDTO,
     type RequestPurchaseOrderPaymentCreateDTO,
@@ -499,7 +498,7 @@ export function useFormPurchaseOrder() {
         lastPayloadRef.current = null;
     }, []);
 
-    const create = useMutation<ResponsePurchaseOrderDTO, ApiClientError, Omit<RequestPurchaseOrderDraftCreateDTO, "idempotency_key"> | Omit<RequestPurchaseOrderDTO, "idempotency_key">>({
+    const create = useMutation<ResponsePurchaseOrderDTO, ApiClientError, Omit<RequestPurchaseOrderDraftCreateDTO, "idempotency_key">>({
         mutationFn: (body) => {
             const payload = JSON.stringify(body);
             if (lastPayloadRef.current !== null && lastPayloadRef.current !== payload) keyRef.current = crypto.randomUUID();
@@ -518,7 +517,7 @@ export function useFormPurchaseOrder() {
     const replace = useMutation<
         ResponsePurchaseOrderDTO,
         ApiClientError,
-        { slug: string; body: RequestPurchaseOrderDraftReplaceDTO | RequestPurchaseOrderDTO }
+        { slug: string; body: RequestPurchaseOrderDraftReplaceDTO }
     >({
         mutationFn: ({ slug, body }) => poService.replaceDraft(slug, body),
         onSuccess: (_data, { slug }) => {
