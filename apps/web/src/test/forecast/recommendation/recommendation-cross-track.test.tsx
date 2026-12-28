@@ -17,7 +17,7 @@ import { RecommendationUnitPanel } from "@/features/forecast/recommendation/comp
 import { useActionRecommendationRevise, useRecommendationCommandSlot } from "@/features/forecast/recommendation/use.recommendation";
 import { useActionRecommendationApprove } from "@/features/purchase/po/recommendation-approval/use.recommendation-approval";
 import { approveResponse, FINGERPRINT, LIFECYCLE_ID, MAKER_ID, reviseResponse, APPROVER_ID } from "./fixtures";
-import { DISCONTINUE_UNIT, newFlowUnit, PRODEV_UNIT } from "./unit-panel.fixtures";
+import { newFlowUnit } from "./unit-panel.fixtures";
 
 class ResizeObserverMock {
     observe() {}
@@ -125,81 +125,12 @@ function mount(initialUrl: string, withWrites = false): Mounted {
     return { router: router as unknown as Mounted["router"], client };
 }
 
-const searchOf = (router: Mounted["router"]) => router.state.location.search as { category?: string; wo_month?: number; wo_year?: number };
-
-/** The category that `/purchase/po` opens for this token when the URL names none: the tab applies its own choice. */
-async function categoryOfBareTab(): Promise<PoCategory> {
-    installApi();
-    const { router } = mount("/purchase/po");
-    await waitFor(() => expect(candidateCalls()).toHaveLength(1));
-    const category = searchOf(router).category as PoCategory;
-    expect(candidateCalls()[0]![0]).toBe(CANDIDATE_PATH[category]);
-    cleanup();
-    return category;
-}
-
 beforeEach(() => {
     cleanup();
     installApi();
 });
 
-// AC3, P4-R6-F6, PJ6, P1-R7-F4: the six variants of ui.md → row Link "Total Pembelian", through the real router.
-describe("link Total Pembelian opens the tab Kebutuhan WO through the real router (AC3, BR21)", () => {
-    const PERIOD = { month: 3, year: 2027 };
-    const linkUrl = () => new URL(screen.getByRole("link", { name: "Total Pembelian" }).getAttribute("href") ?? "", "http://erp.test");
-
-    test.each([
-        ["FFO", { kind: "RM_GROUP", key: "FFO", ...PERIOD }, "FRAGRANCE"],
-        ["FP_IMPORT", { kind: "RM_GROUP", key: "FP_IMPORT", ...PERIOD }, "IMPORT"],
-        ["FP_LOCAL", { kind: "RM_GROUP", key: "FP_LOCAL", ...PERIOD }, "LOCAL"],
-    ] as const)("%s: the link URL holds its enum category and the period, and the router opens that category", async (_name, unit, category) => {
-        shownUnit = unit;
-        const { router } = mount("/forecast/rm");
-        const link = await screen.findByRole("link", { name: "Total Pembelian" });
-
-        // Before the navigation (P1-R14-F3): the guard opens the first readable category when the value is dropped, so the link must hold the right value itself.
-        const url = linkUrl();
-        expect(url.pathname).toBe("/purchase/po");
-        expect(url.searchParams.get("category")).toBe(category);
-        expect(url.searchParams.get("wo_month")).toBe("3");
-        expect(url.searchParams.get("wo_year")).toBe("2027");
-        expect(url.searchParams.has("status")).toBe(false);
-        expect(url.searchParams.has("scope")).toBe(false);
-
-        fireEvent.click(link);
-        await waitFor(() => expect(candidateCalls()).toHaveLength(1));
-
-        // The category that the router really opens (P4-R8-F2): the validated search, and the request of the tab.
-        expect(router.state.location.pathname).toBe("/purchase/po");
-        expect(searchOf(router)).toMatchObject({ category, wo_month: 3, wo_year: 2027 });
-        expect(candidateCalls()[0]).toEqual([CANDIDATE_PATH[category], { searchParams: { month: 3, year: 2027 } }]);
-    });
-
-    test.each([
-        ["TESTER", { kind: "RM_GROUP", key: "TESTER", ...PERIOD }],
-        ["a Projection", { ...PRODEV_UNIT, ...PERIOD }],
-        ["DISCONTINUE", { ...DISCONTINUE_UNIT, ...PERIOD }],
-    ] as const)("%s: the link URL holds no category key, and the tab opens its own choice with the period", async (_name, unit) => {
-        const ownChoice = await categoryOfBareTab();
-
-        installApi();
-        shownUnit = unit;
-        const { router } = mount("/forecast/rm");
-        const link = await screen.findByRole("link", { name: "Total Pembelian" });
-
-        const url = linkUrl();
-        expect(url.pathname).toBe("/purchase/po");
-        expect([...url.searchParams.keys()].sort()).toEqual(["wo_month", "wo_year"]);
-        expect(url.searchParams.get("wo_month")).toBe("3");
-        expect(url.searchParams.get("wo_year")).toBe("2027");
-
-        fireEvent.click(link);
-        await waitFor(() => expect(candidateCalls()).toHaveLength(1));
-
-        expect(searchOf(router)).toMatchObject({ category: ownChoice, wo_month: 3, wo_year: 2027 });
-        expect(candidateCalls()[0]).toEqual([CANDIDATE_PATH[ownChoice], { searchParams: { month: 3, year: 2027 } }]);
-    });
-});
+// The link "Total Pembelian" is removed (T48, BR18): the totals are the tab "Total Pembelian" of the unit panel.
 
 // AC53, RA6, P4-R24-F4, SB4: the mounted tab asks for its list again after an approve and after a revise, on the same client.
 describe("the mounted tab Kebutuhan WO sends its list request again after an approve and a revise (AC53, BR24)", () => {
