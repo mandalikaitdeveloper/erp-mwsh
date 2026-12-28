@@ -1,5 +1,5 @@
-import { type ReactNode, useMemo } from "react";
-import type { ColumnDef } from "@tanstack/react-table";
+import { type ReactNode, useMemo, useState } from "react";
+import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,8 @@ import { PoSourceBadge } from "./po-source-badge";
 import { PoPriorityBadge } from "./po-priority-badge";
 import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
+import { PurchaseOrderBulkSubmitAction } from "./po-bulk-submit-dialog";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoNumberLabel } from "../po-number-label";
@@ -45,7 +47,7 @@ export function PurchaseOrderListTable({
     renderToolbar?: (settings: ReactNode) => ReactNode;
     /** Tab `Ordered` only (BR14): adds the column `Estimasi Selesai` after `Tanggal PO`. */
     showEstimate?: boolean;
-    /** Tabs Draft and Revision only (BR12): adds the selection column. The bulk action is the toolbar's, not the table's. */
+    /** Tabs Draft and Revision only (BR12): adds the selection column and the bulk action "Ajukan Persetujuan" (BR10). */
     selectable?: boolean;
 }) {
     const { hasAll } = usePermissions();
@@ -177,10 +179,22 @@ export function PurchaseOrderListTable({
         },
     ], [hasAll, showEstimate]);
 
+    // The selection is held here so a bulk result can drop the submitted rows and keep the failed ones selected.
+    const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+    const pruneSubmitted = (response: ResponsePurchaseOrderBulkSubmitDTO) => {
+        const submitted = new Set(response.results.filter((result) => result.outcome !== "FAILED").map((result) => result.slug));
+        setRowSelection((current) => Object.fromEntries(Object.entries(current).filter(([slug]) => !submitted.has(slug))));
+    };
+
     return (
         <DataTable
             tableId="purchase-po-list"
             enableMultiSelect={selectable}
+            rowSelection={selectable ? rowSelection : undefined}
+            onRowSelectionChange={selectable ? setRowSelection : undefined}
+            renderSelectedActions={selectable ? (selectedRows) => (
+                <PurchaseOrderBulkSubmitAction rows={selectedRows} onClear={() => setRowSelection({})} onResolved={pruneSubmitted} />
+            ) : undefined}
             getRowId={(row) => row.slug}
             renderToolbar={renderToolbar}
             showPagination={false}
