@@ -10,7 +10,7 @@ import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { formatPoNumberLabel } from "../po-number-label";
+import { formatPoListNumberLabel, formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 /**
@@ -41,7 +41,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false, selected = fal
                         params={{ slug: po.slug }}
                         className="font-mono text-sm font-bold text-info hover:underline"
                     >
-                        {formatPoNumberLabel(po)}
+                        {formatPoListNumberLabel(po)}
                     </Link> : null}
                     <span className="rounded-full border border-border bg-muted px-2 py-0.5 text-[9px] font-black uppercase text-muted-foreground">
                         {CURRENCY_SYMBOL[po.currency]}

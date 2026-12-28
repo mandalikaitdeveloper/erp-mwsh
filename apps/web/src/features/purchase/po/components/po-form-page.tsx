@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { usePageTitle } from "@/components/providers/page-title";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderBlockerActionDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PurchaseOrderCapabilityGuard } from "../po-capability-guard";
 import type { PurchaseOrderCategory } from "../po-permissions";
 import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
@@ -24,9 +24,16 @@ import { errorAtom } from "@/shared/store";
  * `/purchase/po/$slug/edit` edits a saved draft (manual or Recommendation) by `slug`. The first save of create mode moves the page
  * to the edit route without a new history entry.
  */
-type PurchaseOrderFormPageProps = { slug?: string; category?: PurchaseOrderCategory };
+type PurchaseOrderFormPageProps = {
+    slug?: string;
+    category?: PurchaseOrderCategory;
+    /** The field a blocker action of the detail named in the URL (edit mode). Focused once, then `onFocusHandled` clears the param. */
+    focus?: FocusRequest;
+    onFocusHandled?: () => void;
+};
+type FocusRequest = { action: PurchaseOrderBlockerActionDTO; line?: string };
 
-export function PurchaseOrderFormPage({ slug, category }: PurchaseOrderFormPageProps) {
+export function PurchaseOrderFormPage({ slug, category, focus, onFocusHandled }: PurchaseOrderFormPageProps) {
     usePageTitle("Draf PO");
     const detail = usePurchaseOrderDetail(slug ?? null);
     if (slug === undefined) {
@@ -76,15 +83,15 @@ export function PurchaseOrderFormPage({ slug, category }: PurchaseOrderFormPageP
                 </p>
             )}
             <PurchaseOrderCapabilityGuard category={po.category} capability="draft">
-                <FormBody key={po.slug} initial={po} category={po.category} />
+                <FormBody key={po.slug} initial={po} category={po.category} focus={focus} onFocusHandled={onFocusHandled} />
             </PurchaseOrderCapabilityGuard>
         </>
     );
 }
 
-type FormBodyProps = { initial?: ResponsePurchaseOrderDTO; category: PurchaseOrderCategory };
+type FormBodyProps = { initial?: ResponsePurchaseOrderDTO; category: PurchaseOrderCategory; focus?: FocusRequest; onFocusHandled?: () => void };
 
-function FormBody({ initial, category }: FormBodyProps) {
+function FormBody({ initial, category, focus, onFocusHandled }: FormBodyProps) {
     const navigate = useNavigate();
     const [dirty, setDirty] = useState(false);
     const [leaveAsked, setLeaveAsked] = useState(false);
@@ -114,6 +121,8 @@ function FormBody({ initial, category }: FormBodyProps) {
             <p className="text-sm font-semibold text-foreground">Kategori: {PURCHASE_ORDER_CATEGORY_LABELS[category]}</p>
             <PurchaseOrderEditor
                 initial={initial}
+                initialFocus={focus}
+                onInitialFocusDone={onFocusHandled}
                 category={category}
                 onDirtyChange={setDirty}
                 onCancel={() => (dirty ? setLeaveAsked(true) : leave())}

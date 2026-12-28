@@ -100,3 +100,12 @@ describe("PO cards on small screens (AC14, ui.md: a checkbox in each card)", () 
         expect(screen.queryByRole("button", { name: /Ajukan Persetujuan/ })).toBeNull();
     });
 });
+
+describe("PO card identifier without a po_number (ui.md: Draf (belum bernomor))", () => {
+    test("the card shows 'Draf (belum bernomor)' and keeps the slug in the checkbox label", () => {
+        renderList(true);
+        expect(screen.getAllByText("Draf (belum bernomor)")).toHaveLength(3);
+        expect(screen.queryByText(/Draft po-/)).toBeNull();
+        expect(screen.getByRole("checkbox", { name: "Pilih Draft po-1" })).toBeDefined();
+    });
+});

@@ -92,3 +92,14 @@ describe("Hasil Ajukan Persetujuan (AC14)", () => {
         expect(onClose).toHaveBeenCalledTimes(1);
     });
 });
+
+describe("PO_INCOMPLETE uses the blocker texts of the detail (ui.md → Hasil dialog)", () => {
+    test("a missing key with a blocker cause shows the cause text; a key without one keeps its own text", () => {
+        renderResult(response([row({ slug: "bad", missing: ["expected_delivery_date", "payment_terms", "vat"] })]));
+        const cell = screen.getByText("bad").closest("tr")!;
+        expect(within(cell).getByText("ETA belum diisi")).toBeDefined();
+        expect(within(cell).getByText("Termin pembayaran kosong atau tidak sama dengan total supplier")).toBeDefined();
+        expect(within(cell).getByText("Pilih biaya PPN atau aktifkan Non-PPN")).toBeDefined();
+        expect(within(cell).queryByText("Tanggal kirim wajib diisi")).toBeNull();
+    });
+});

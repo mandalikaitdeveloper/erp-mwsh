@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useAtomValue } from "jotai";
+import { isActAsAtom } from "@/features/auth/auth.store";
 import { useNavigate } from "@tanstack/react-router";
 import { AlertCircle, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -128,6 +130,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   const canEdit = hasAll(purchaseCapabilityPermissions(po.category, "draft"));
   const canDelete = has(poPermission(po.category, "delete"));
   const canOrder = has(poPermission(po.category, "order"));
+  const actAs = useAtomValue(isActAsAtom);
   // "Ubah PO" needs the amend key, no longer `order` (BR7).
   const canAmend = has(poPermission(po.category, "amend"));
   const canApprove = has(poPermission(po.category, "approve"));
@@ -164,7 +167,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             po={po}
             canEdit={canEdit}
             canDelete={canDelete}
-            canOrder={canOrder}
+            // The API refuses a submit under act-as (403 ACT_AS_BLOCKED): hide "Ajukan Persetujuan" of a DRAFT there (ui.md, BR12).
+            canOrder={canOrder && !(actAs && po.status === "DRAFT")}
             canPublish={has(poPermission(po.category, "publish"))}
             approvalEnabled={settings.poApprovalEnabled}
             settingsReady={settings.isReady}

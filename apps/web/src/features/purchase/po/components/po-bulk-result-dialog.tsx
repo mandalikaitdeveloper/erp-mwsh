@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { PurchaseOrderBulkCodeDTO, ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
+import { PO_BLOCKER_CAUSE_TEXT, blockerCauseOfMissingKey } from "../po-blocker-text";
 import { incompleteKeyMessage } from "../po-incomplete";
 
 type BulkResult = ResponsePurchaseOrderBulkSubmitDTO["results"][number];
@@ -19,11 +20,17 @@ export const BULK_CODE_TEXT: Record<PurchaseOrderBulkCodeDTO, string> = {
     SUBMIT_REJECTED: "PO ditolak saat diajukan",
 };
 
+/** The blocker text of the detail for a key with a blocker cause; any other key keeps the text of the editor. */
+function missingKeyText(key: string): string {
+    const cause = blockerCauseOfMissingKey(key);
+    return cause === null ? incompleteKeyMessage(key) : PO_BLOCKER_CAUSE_TEXT[cause];
+}
+
 /** The cause lines of a failed PO: one text for the code, plus one per distinct missing key for `PO_INCOMPLETE`. */
 function causeOf(result: BulkResult): { text: string; details: string[] } {
     if (result.code === null) return { text: "PO tidak diajukan", details: [] };
     if (result.code === "SUBMIT_REJECTED") return { text: result.message ?? BULK_CODE_TEXT.SUBMIT_REJECTED, details: [] };
-    const details = result.code === "PO_INCOMPLETE" ? [...new Set(result.missing.map((key) => incompleteKeyMessage(key)))] : [];
+    const details = result.code === "PO_INCOMPLETE" ? [...new Set(result.missing.map(missingKeyText))] : [];
     return { text: BULK_CODE_TEXT[result.code], details };
 }
 

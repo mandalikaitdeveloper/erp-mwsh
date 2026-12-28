@@ -87,6 +87,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
 
     return (
         <div className="space-y-4">
+            <p className="text-sm font-bold tabular-nums text-foreground">{`PO (${total})`}</p>
             <div className="hidden lg:block">
                 <PurchaseOrderListTable
                     rows={rows}

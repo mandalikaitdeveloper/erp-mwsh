@@ -58,3 +58,10 @@ describe("PurchaseOrderInfiniteDocumentList", () => {
         expect((tableRows[0] as ResponsePurchaseOrderDTO[]).length).toBe(2);
     });
 });
+
+describe("PurchaseOrderInfiniteDocumentList count (ui.md Tab counts)", () => {
+    test("shows the list total of the active tab as PO (N) above the table and the cards", () => {
+        const view = render(<PurchaseOrderInfiniteDocumentList query={{ tab: "draft" }} emptyTitle="Kosong" />);
+        expect(view.getByText("PO (2)")).toBeDefined();
+    });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PURCHASE_ORDER_BLOCKER_ACTION, PURCHASE_ORDER_BLOCKER_CAUSE, PURCHASE_ORDER_BLOCKER_OWNER } from "@erp/shared/purchase/po/po.schema";
-import { PO_BLOCKER_ACTION_TEXT, PO_BLOCKER_CAUSE_TEXT, PO_BLOCKER_OWNER_LABELS, poBlockerOwnersText } from "@/features/purchase/po/po-blocker-text";
+import { PO_BLOCKER_ACTION_TEXT, PO_BLOCKER_CAUSE_TEXT, blockerCauseOfMissingKey, PO_BLOCKER_OWNER_LABELS, poBlockerOwnersText } from "@/features/purchase/po/po-blocker-text";
 
 describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
     it.each(PURCHASE_ORDER_BLOCKER_CAUSE)("cause %s has a text", (cause) => {
@@ -40,5 +40,23 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
     it("joins two owners with 'dan'", () => {
         expect(poBlockerOwnersText(["PURCHASE_STAFF", "PO_APPROVER"])).toBe("Staff Purchase dan Approver PO");
         expect(poBlockerOwnersText(["PO_APPROVER"])).toBe("Approver PO");
+    });
+});
+
+describe("missing key → blocker cause (api.md → Blockers, column 'Missing key of the gate')", () => {
+    it.each([
+        ["supplier", "SUPPLIER_INACTIVE"],
+        ["items", "LINES_INCOMPLETE"],
+        ["items[bahan-a].item", "ITEM_INACTIVE"],
+        ["items[bahan-a].manual_reason", "WO_QTY_NOTE_MISSING"],
+        ["exchange_rate", "EXCHANGE_RATE_INVALID"],
+        ["expected_delivery_date", "ETA_MISSING"],
+        ["payment_terms", "PAYMENT_TERMS_INVALID"],
+    ] as const)("%s maps to %s", (key, cause) => {
+        expect(blockerCauseOfMissingKey(key)).toBe(cause);
+    });
+
+    it.each(["vat", "charges", "items[bahan-a].override_reason", "unknown_key"])("%s has no blocker cause", (key) => {
+        expect(blockerCauseOfMissingKey(key)).toBeNull();
     });
 });

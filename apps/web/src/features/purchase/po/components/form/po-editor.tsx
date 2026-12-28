@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
+import { isActAsAtom } from "@/features/auth/auth.store";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { PoCurrencySelect } from "./po-currency-select";
@@ -21,7 +22,8 @@ import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type PurchaseOrderCommandTarget } from "@/features/purchase/po/use.po-command";
 import { poFailureMessage, poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
-import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderBlockerActionDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { focusPoField } from "@/features/purchase/po/po-field-focus";
 import type { RequestPurchaseOrderDraftReplaceDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
 import { useActionPurchaseOrder, useFormPurchaseOrder } from "@/features/purchase/po/use.po";
@@ -71,11 +73,15 @@ type PurchaseOrderEditorProps = {
     onSaved?: (po: ResponsePurchaseOrderDTO, created: boolean) => void;
     /** After "Ajukan Persetujuan" succeeded. */
     onSubmitted?: (po: ResponsePurchaseOrderDTO) => void;
+    /** The field a blocker action of the detail named in the URL. Focused once on mount. */
+    initialFocus?: { action: PurchaseOrderBlockerActionDTO; line?: string };
+    /** After the opening focus ran: the page removes the param from the URL. */
+    onInitialFocusDone?: () => void;
 };
 
 const toReplaceBody = (body: PurchaseOrderDraftBody, version: number): RequestPurchaseOrderDraftReplaceDTO => ({ ...body, expected_version: version });
 
-export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted }: PurchaseOrderEditorProps) {
+export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted, initialFocus, onInitialFocusDone }: PurchaseOrderEditorProps) {
     const { create, replace } = useFormPurchaseOrder();
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const queryClient = useQueryClient();
@@ -116,6 +122,20 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
     // changed. The tracked dirty fields only hold what the buyer changed.
     const hasUserChanges = isDirty && Object.keys(form.formState.dirtyFields).length > 0;
     useEffect(() => { onDirtyChange?.(hasUserChanges); }, [hasUserChanges, onDirtyChange]);
+
+    // A blocker action moves focus to the field itself. The same call serves the strip button and the opening focus.
+    const focusField = (action: PurchaseOrderBlockerActionDTO, line: string | undefined): boolean =>
+        focusPoField(action, line, form.getValues("items").map((item) => item.item_slug));
+    // The page opened with `focus`: focus the field once after the form has mounted, then tell the page to clear the param.
+    const focusDone = useRef(false);
+    useEffect(() => {
+        if (!initialFocus || focusDone.current) return;
+        focusDone.current = true;
+        focusField(initialFocus.action, initialFocus.line);
+        onInitialFocusDone?.();
+        // Runs once on mount: later renders must never refocus.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const supplierMasterOptions = suppliers.map((supplier) => ({
         value: supplier.slug,
@@ -313,7 +333,9 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
     const submitSave = form.handleSubmit(onSave);
     const submitApproval = form.handleSubmit(onSubmitApproval);
     // Charges and terms editors read the same form; the summary shows each charge with the pair that the save gives it.
-    const canSubmit = has(poPermission(savedPo?.category ?? category ?? "LOCAL", "order"));
+    // The API refuses a submit under act-as (403 ACT_AS_BLOCKED), so the button is hidden there (ui.md, BR12).
+    const actAs = useAtomValue(isActAsAtom);
+    const canSubmit = !actAs && has(poPermission(savedPo?.category ?? category ?? "LOCAL", "order"));
     const pending = create.isPending || replace.isPending || command.isSaving;
 
     return (
@@ -379,7 +401,7 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
                     </ul>
                 )}
 
-                <PoBlockerStrip blockers={blockers} />
+                <PoBlockerStrip blockers={blockers} mode={{ kind: "editor", onFocus: (action, line) => void focusField(action, line) }} />
 
                 <PoFormFooter
                     saveLabel={savedPo ? "Simpan Draf" : "Buat Draf"}

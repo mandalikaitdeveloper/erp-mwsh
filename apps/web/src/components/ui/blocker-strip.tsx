@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Info } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 
@@ -10,6 +11,8 @@ export interface BlockerStripItem {
     /** The owners, already joined for display. */
     owners: string;
     action: string;
+    /** Replaces the plain action text with a link or button whose visible text is `action`. The strip knows no route. */
+    actionSlot?: ReactNode;
 }
 
 interface BlockerStripProps {
@@ -36,7 +39,7 @@ export function BlockerStrip({ items }: BlockerStripProps) {
                             {(item.details ?? []).map((detail, detailIndex) => (
                                 <span key={`${detailIndex}-${detail}`} className="text-muted-foreground">{detail}</span>
                             ))}
-                            <span className="text-muted-foreground">Pemilik: {item.owners}. Aksi: {item.action}.</span>
+                            <span className="text-muted-foreground">Pemilik: {item.owners}. Aksi: {item.actionSlot ?? item.action}.</span>
                         </li>
                     ))}
                 </ul>
