@@ -3,7 +3,7 @@
 Date: 2026-12-28 · Branch: `feature/redesign-alur-rekomendasi` · Plan: [Responsive RM](../plans/2026-12-28-recommendation-responsive.md)
 Modules: [Forecast RM Recommendation](../modules/forecast/recommendation-responsive/README.md)
 Head commit: `bba202a03` · Team mode: team · QA holder: Kujangga
-Result: Awaiting independent QA · Sign-off: pending
+Result: PASS · Sign-off: Kujangga, 2026-12-28
 
 ## Environment
 
@@ -17,7 +17,8 @@ Result: Awaiting independent QA · Sign-off: pending
   Widths: 320, 390, 767, 768, 820, 1023, 1024, 1440 and 1920 CSS pixels.
   The 1024 px sidebar case reserves 240 px inside the harness. The 200% check uses pinch zoom.
 - The web gate passed with 0 errors, 7 unrelated warnings, 13 architecture tests, typecheck and 8031 logic tests.
-  UI verification: 1577 affected tests passed across 100 files. The separate full UI run is in progress.
+  UI verification: 1577 affected tests passed across 100 files. The full UI run passed 7692 tests across 523 files with two workers.
+  The one-minute host load was 3.43 just before launch. The full UI run took 570.71 seconds.
 
 ## Black box
 
@@ -130,4 +131,4 @@ The manager recovered desktop focus. The legacy export case recovered both hidde
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie or reset link appears in the evidence.
 
-QA sign-off: pending independent review and final suite.
+QA sign-off: Kujangga, 2026-12-28.
