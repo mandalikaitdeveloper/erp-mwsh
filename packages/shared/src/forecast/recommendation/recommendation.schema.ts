@@ -70,6 +70,7 @@ export type RecommendationItemRowCauseDTO = z.infer<typeof RecommendationItemRow
 // The events of the unit history (api.md → History events), from three append-only sources.
 export const RECOMMENDATION_HISTORY_EVENT = [
   "SUBMITTED", "APPROVED", "REJECTED", "REVISED", "EMPTY_CONFIRMED", "EMPTY_ENDED",
+  "MAKER_REVOKED", "APPROVER_REVOKED",
   "WO_CREATED", "WO_QUANTITY_UPDATED", "WO_PRIORITY_UPDATED", "WO_APPROVED", "WO_RESET",
   "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
 ] as const;
