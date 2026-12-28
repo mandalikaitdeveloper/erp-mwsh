@@ -58,7 +58,7 @@ Use affected tests only until push. Work inline on the existing local branch. No
 - Team mode: team
 - Positions: SA=Kujangga; ARC=Kujangga; BE=Kujangga; FE=Kujangga; QA=Kujangga
 - QA report: docs/qa/2026-12-28-rm-signature-history.md
-- Contract SHA: PENDING
+- Contract SHA: 9f7cb225cb
 
 ## Ledger
 
@@ -68,3 +68,4 @@ Use affected tests only until push. Work inline on the existing local branch. No
 | DESIGN | T2 | claude:sonnet-5-6 | abd5b7a5e9 | Read-only review | 0 | [Approved with three low findings](../reviews/2026-12-28-rm-revocation-design-r1.md). Addressed all three. |
 | PLAN | T2 | claude:sonnet-5-6 | 3524dda723 | Read-only review | 0 | [Approved](../reviews/2026-12-28-rm-revocation-plan-r1.md). Addressed F1 and F2. |
 | self-review ARC | T2 | codex:gpt-6 | 3524dda723 | Read mapping and ownership | 0 | Both role events map to a consumer. The existing endpoint and Prisma fields suffice. |
+| contract | T3–T4 | codex:gpt-6 | 5f25b59016 → 9f7cb225cb | Shared recommendation schema test | 0 | Exact event list failed then passed. Existing role, end time, actor and reason suffice. FE receives the two missing label keys. |
