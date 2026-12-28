@@ -10,6 +10,8 @@ import { PoChargeBreakdownCard } from "./po-charge-breakdown-card";
 import { PurchaseOrderReceiptHistory, type PurchaseOrderReceiptDTO, type PurchaseOrderReceiptItemDTO } from "./po-receipt-history";
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
+import { PoHistorySection } from "./po-history-section";
+import { lineItemName, lineSku } from "../po-item-display";
 import { PurchaseOrderApprovalHistory } from "./po-approval-history";
 import { PurchaseOrderCorrectionsTable } from "./po-corrections-table";
 import { PoCorrectionOutcomes } from "./po-correction-outcomes";
@@ -278,7 +280,9 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
           <CardTitle className="text-sm font-bold">Riwayat</CardTitle>
         </CardHeader>
         <CardContent>
-          <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} publishedWithoutApproval={po.published_without_approval ?? false} />
+          {po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
+            ? <PoHistorySection slug={po.slug} currency={po.currency} lineLabels={Object.fromEntries((po.items ?? []).map((line) => [line.slug, `${lineSku(line)} · ${lineItemName(line)}`]))} />
+            : <PurchaseOrderTimeline timeline={(po.timeline ?? [])} legacySkipped={po.timeline_legacy_skipped} currency={po.currency} publishedWithoutApproval={po.published_without_approval ?? false} />}
         </CardContent>
       </Card>
       </PoDetailSection>

@@ -17,6 +17,7 @@ const heldPermissions = new Set<string>();
 vi.mock("@/features/purchase/po/po.service", () => ({
     detail: vi.fn(),
     list: vi.fn(),
+    history: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 20 }),
     prodevSources: vi.fn().mockResolvedValue({ items: [] }),
     getPurchaseSettings: vi.fn().mockResolvedValue({ po_approval_enabled: true }),
 }));
@@ -100,6 +101,13 @@ describe("PO detail badges (BR3, BR4)", () => {
         const header = screen.getByRole("heading", { level: 1 }).closest("header")!;
         expect(within(header).getByText("Manual")).toBeDefined();
         expect(within(header).queryByText(/priority/i)).toBeNull();
+    });
+});
+
+describe("PO detail section Riwayat (BR13, T44)", () => {
+    test("a draft detail mounts the history read in the section Riwayat", async () => {
+        render(<PurchaseOrderDetail po={draft()} />, { wrapper });
+        expect(await screen.findByText("Belum ada riwayat")).toBeDefined();
     });
 });
 
