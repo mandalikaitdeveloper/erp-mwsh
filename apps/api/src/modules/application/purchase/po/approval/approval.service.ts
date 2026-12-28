@@ -290,10 +290,11 @@ export const submitPurchaseOrder = async (
 };
 
 type BulkResultRow = StoredBulkResponse["results"][number];
-const BULK_CODES: ReadonlySet<string> = new Set(PURCHASE_ORDER_BULK_CODE);
+// The codes that an AppError of the submit path can carry itself; SUBMIT_REJECTED is the catch-all that the loop assigns.
+const BULK_CODES: ReadonlySet<string> = new Set(PURCHASE_ORDER_BULK_CODE.filter((code) => code !== "SUBMIT_REJECTED"));
 
-const failedBulkRow = (slug: string, status: BulkResultRow["status"], code: PurchaseOrderBulkCodeDTO, missing: string[] = []): BulkResultRow =>
-    ({ slug, po_number: null, outcome: "FAILED", status, code, missing });
+const failedBulkRow = (slug: string, status: BulkResultRow["status"], code: PurchaseOrderBulkCodeDTO, missing: string[] = [], message: string | null = null): BulkResultRow =>
+    ({ slug, po_number: null, outcome: "FAILED", status, code, missing, message });
 
 /** The `missing[]` keys of a `PO_INCOMPLETE` error (`ValidationError.details`, `runPublishChecks`). */
 const missingKeysOf = (error: AppError): string[] => {
@@ -315,8 +316,9 @@ const canReadPurchaseOrder = (actor: RequestUser, supplier: { is_fragrance: bool
 
 /**
  * One draft of a bulk submit: the single submit path in its own transaction (lock, `:order`, gate, policy, decision row
- * with the bulk key). A business failure of the closed list becomes a result row; any other error stops the request, so
- * a resend with the same key replays the finished drafts through their decision rows (flow.md → Bulk submit).
+ * with the bulk key). Every AppError becomes a result row of its draft: a code of the list as is, any other as
+ * SUBMIT_REJECTED with its message. A non-AppError stops the request, so a resend with the same key replays the
+ * finished drafts through their decision rows (flow.md → Bulk submit).
  */
 async function bulkSubmitOneDraft(
     item: RequestPurchaseOrderBulkSubmitDTO["items"][number],
@@ -333,14 +335,15 @@ async function bulkSubmitOneDraft(
             actor,
             actorEmail,
         );
-        return { slug: item.slug, po_number: data.po_number, outcome: data.status === "ORDERED" ? "PUBLISHED" : "SUBMITTED", status: data.status, code: null, missing: [] };
+        return { slug: item.slug, po_number: data.po_number, outcome: data.status === "ORDERED" ? "PUBLISHED" : "SUBMITTED", status: data.status, code: null, missing: [], message: null };
     } catch (error) {
-        if (!(error instanceof AppError) || !BULK_CODES.has(error.code)) throw error;
-        const code = error.code as PurchaseOrderBulkCodeDTO;
+        // A non-AppError (infrastructure) stops the request. Every AppError becomes a result row of its draft (BR12).
+        if (!(error instanceof AppError)) throw error;
+        const code: PurchaseOrderBulkCodeDTO = BULK_CODES.has(error.code) ? (error.code as PurchaseOrderBulkCodeDTO) : "SUBMIT_REJECTED";
         if (code === "NOT_FOUND") return failedBulkRow(item.slug, null, code);
         // The status after the run: another request may have changed the draft while this one waited on its lock.
         const current = await prisma.purchaseOrder.findUnique({ where: { slug: item.slug }, select: { status: true } });
-        return failedBulkRow(item.slug, current?.status ?? null, code, code === "PO_INCOMPLETE" ? missingKeysOf(error) : []);
+        return failedBulkRow(item.slug, current?.status ?? null, code, code === "PO_INCOMPLETE" ? missingKeysOf(error) : [], code === "SUBMIT_REJECTED" ? error.message : null);
     }
 }
 

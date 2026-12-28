@@ -59,7 +59,7 @@ describe("bulk submit races", () => {
         const holder = await holdPo(draft.slug);
         const loser = start(bulkSubmitPurchaseOrders(body, actor, BULK_ACTOR_EMAIL));
         await waitForLockWaiters(1);
-        const firstResult: Omit<Result, "replayed"> = { results: [{ slug: draft.slug, po_number: "POL-FIRST", outcome: "PUBLISHED", status: "ORDERED", code: null, missing: [] }], submitted_count: 0, published_count: 1, failed_count: 0 };
+        const firstResult: Omit<Result, "replayed"> = { results: [{ slug: draft.slug, po_number: "POL-FIRST", outcome: "PUBLISHED", status: "ORDERED", code: null, missing: [], message: null }], submitted_count: 0, published_count: 1, failed_count: 0 };
         await prisma.purchaseOrderBulkRequest.update({ where: { id: claim.id }, data: { response: firstResult } });
         await holder.release();
         await loser.done;

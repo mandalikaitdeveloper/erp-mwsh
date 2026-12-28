@@ -124,6 +124,25 @@ describe("bulkSubmitPurchaseOrders", () => {
         expect(result.results.map((row) => [row.outcome, row.code])).toEqual([["FAILED", "STALE_PURCHASE_ORDER_VERSION"], ["FAILED", "PURCHASE_ORDER_INVALID_STATUS"], ["SUBMITTED", null]]);
     });
 
+    test("BR12: another AppError of the submit path fails that draft with SUBMIT_REJECTED and its message; the others submit and the counts match", async () => {
+        const actor = fixture.actor();
+        const rejected = await fixture.draft("L", true);
+        const ok = await fixture.draft("L", true);
+        const incomplete = await fixture.draft("L", false);
+        // A total above the document bound: `assertPurchaseTotalsWithinBounds` refuses it after the gate (a ValidationError outside the bulk codes).
+        await prisma.purchaseOrderItem.updateMany({ where: { po: { slug: rejected.slug } }, data: { ordered_qty: "1000000000000000", manual_qty: "1000000000000000" } });
+
+        const result = await bulkSubmitPurchaseOrders(bodyOf([rejected, ok, incomplete]), actor, BULK_ACTOR_EMAIL);
+
+        expect(result.results.map((row) => [row.outcome, row.code, row.status, row.message])).toEqual([
+            ["FAILED", "SUBMIT_REJECTED", "DRAFT", "Total Purchase Order melebihi batas yang diizinkan"],
+            ["SUBMITTED", null, "PENDING_APPROVAL", null],
+            ["FAILED", "PO_INCOMPLETE", "DRAFT", null],
+        ]);
+        expect([result.submitted_count, result.published_count, result.failed_count]).toEqual([1, 0, 2]);
+        expect((await fixture.stateOf(rejected.slug)).decisions).toBe(0);
+    });
+
     test("a stale policy revision fails each draft with STALE_PURCHASE_APPROVAL_POLICY_REVISION", async () => {
         const actor = fixture.actor();
         const draft = await fixture.draft("L", true);
