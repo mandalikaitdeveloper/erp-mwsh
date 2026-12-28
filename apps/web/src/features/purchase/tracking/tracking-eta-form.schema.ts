@@ -5,6 +5,7 @@ import {
 } from "@erp/shared/purchase/tracking/tracking.schema";
 
 export const ETA_REASON_REQUIRED_MESSAGE = "Isi alasan perubahan ETA.";
+export const ETA_DATE_REQUIRED_MESSAGE = "ETA baru wajib diisi";
 export const ETA_UNCHANGED_MESSAGE = "ETA baru sama dengan ETA saat ini.";
 
 export type EtaFormValues = { eta_date: string; reason: string };
@@ -23,7 +24,8 @@ export type EtaFormOptions = {
 };
 
 export const etaFormSchema = ({ requireReason, currentEta }: EtaFormOptions) =>
-    BaseSchema.extend({ reason: z.string() }).superRefine((value, ctx) => {
+    // An empty date gets the required message; a filled date keeps the wire format rule.
+    BaseSchema.extend({ eta_date: z.string().min(1, ETA_DATE_REQUIRED_MESSAGE).pipe(WIRE.eta_date), reason: z.string() }).superRefine((value, ctx) => {
         const trimmed = value.reason.trim();
         if (trimmed === "") {
             if (requireReason) ctx.addIssue({ code: "custom", path: ["reason"], message: ETA_REASON_REQUIRED_MESSAGE });
