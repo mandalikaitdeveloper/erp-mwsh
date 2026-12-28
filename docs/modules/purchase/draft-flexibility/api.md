@@ -137,6 +137,42 @@ action code has one screen text. Screen texts:
 A legacy WO allocation that would meet a Recommendation allocation is not a blocker row: it answers 409
 `RECOMMENDATION_ALLOCATION_LOCKED` (existing code, AB8, AC13).
 
+### Blocker `details` keys
+
+ARC decision of 2026-12-29 (the design named `details` without keys). An item cause gives one row per item; a draft cause gives
+one row per draft. `item_slugs` keeps its PU1 meaning. The web fills the placeholders of the screen text from these keys and
+falls back to the base text when a key is missing. A cause that is not listed has `details` `null`.
+
+| `cause` | Row per | `details` keys (JSON form) |
+|---|---|---|
+| `SUPPLIER_NOT_LINKED`, `SUPPLIER_PRICE_MISSING` | item | `item_name` (string) |
+| `CURRENCY_ADJUSTMENT_NEEDED` | item | `item_name` (string), `link_currency` (string), `draft_currency` (string) |
+| `CURRENCY_MISMATCH` | draft | `draft_slug` (string), `draft_label` (string), `currency` (string) |
+| `PAID_TERM`, `LEGACY_LINE` | draft | `draft_slug` (string), `draft_label` (string) |
+| `RESULT_OVER_LIMIT` | – (one row) | `line_count` (number), `limit` (number, 100) |
+| `SAME_ITEM_OTHER_MONTH_WO` | item | `item_name` (string), `periods` (array of `{ year, month }`, oldest first) |
+| `SAME_ITEM_OTHER_WO` | item | `item_name` (string), `work_order_ids` (array of numbers, ascending) |
+| `UNALLOCATED_QUANTITY` | item | `item_name` (string), `quantity` (number, the rest), `unit` (string) |
+| `QUANTITY_MISMATCH` | item | `item_name` (string), `quantity` (number), `original_quantity` (number), `unit` (string) |
+| `ONE_ACTIVE_PO_PER_MONTH` | item | `item_name` (string), `message` (string, the S4-1 BR11 text) |
+
+### Merge `differences[].field` keys
+
+ARC decision of 2026-12-29. A header row has `line_slug` `null`; a line row names the line of the main draft. `values[]` holds one
+entry per selected draft; `result` is the value that the merge keeps (BR8, BR24).
+
+| `field` | Row | `value` and `result` (JSON form) |
+|---|---|---|
+| `exchange_rate` | header | number |
+| `po_date` | header | string `YYYY-MM-DD` |
+| `expected_delivery_date` | header | string `YYYY-MM-DD` or `null` |
+| `payment_terms` | header | string, terms in order: `"<percent>% <YYYY-MM-DD>"` joined with `"; "` |
+| `charges` | header | number, the sum of the charges minus the discounts in the draft currency |
+| `vat` | header | boolean (VAT on) |
+| `notes` | header or line | string or `null` |
+| `unit_price` | line | number |
+| `manual_priority` | line | `PRIORITY`, `NON_PRIORITY`, or `null` |
+
 ## Response fields (additive)
 
 `ResponsePurchaseOrderSchema` and the approval row schema are not `.strict()`, so a new optional key is additive (H06, L034).
