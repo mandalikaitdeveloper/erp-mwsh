@@ -1,6 +1,4 @@
 import { Prisma } from "@prisma/client";
-import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
-import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import { ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../../lib/locks.js";
 import type { RequestUser } from "../../../../../types/index.js";
@@ -14,6 +12,7 @@ import {
     type LockedWorkOrderRow,
 } from "../../internal/purchase-order.shared.js";
 import { assertCategoryPermissionBeforeLocks, lockDraftResourceSet, type LockedDraftSet, type LockedDraftSupplier } from "../po.service.js";
+import { poActionBlocked, poActionBlocker } from "./draft-action.blockers.shared.js";
 
 // The lock steps of the three PU2 draft actions (plan N5, N6; docs/modules/purchase/draft-flexibility/flow.md → Lock order).
 // This is the order of the draft delete (`deleted-draft.service.ts`) and of the replace (`po.service.ts`):
@@ -64,9 +63,6 @@ const SUM_MISMATCH_MESSAGE = "Total quantity Work Order berubah oleh aksi ini. A
 
 const compareText = (left: string, right: string): number => (left < right ? -1 : left > right ? 1 : 0);
 
-const blocked = (blockers: PoActionBlockerDTO[], message: string): ValidationError =>
-    new ValidationError(message, { blockers }, 422, PURCHASE_ORDER_ERROR_CODE.PO_ACTION_BLOCKED);
-
 const distinctWorkOrderIds = (rows: ReadonlyArray<{ work_order_id: number }>): number[] =>
     [...new Set(rows.map((row) => row.work_order_id))].sort((left, right) => left - right);
 
@@ -97,11 +93,7 @@ export const assertWorkOrderSumsUnchanged = async (tx: Prisma.TransactionClient,
     const after = await readWorkOrderSums(tx, [...before.keys()]);
     const changed = [...before.entries()].filter(([id, sum]) => !sum.equals(after.get(id) ?? new Prisma.Decimal(0)));
     if (changed.length === 0) return;
-    throw blocked(changed.map(([id, sum]): PoActionBlockerDTO => ({
-        cause: "QUANTITY_MISMATCH",
-        owners: ["PURCHASE_STAFF"],
-        action: "MATCH_ORIGINAL_QUANTITY",
-        item_slugs: [],
+    throw poActionBlocked(changed.map(([id, sum]) => poActionBlocker("QUANTITY_MISMATCH", {
         details: { work_order_id: id, before: sum.toString(), after: (after.get(id) ?? new Prisma.Decimal(0)).toString() },
     })), SUM_MISMATCH_MESSAGE);
 };
@@ -110,7 +102,7 @@ export const assertWorkOrderSumsUnchanged = async (tx: Prisma.TransactionClient,
 const assertDraftsOpen = (rows: readonly LockedPurchaseOrderRow[], drafts: readonly DraftActionDraft[]): void => {
     if (rows.some((row) => row.status !== "DRAFT" && row.status !== "PENDING_APPROVAL")) throw new ValidationError(NOT_DRAFT_MESSAGE);
     if (rows.some((row) => row.status === "PENDING_APPROVAL")) {
-        throw blocked([{ cause: "IN_APPROVAL", owners: ["PO_APPROVER"], action: "VIEW_APPROVAL", item_slugs: [], details: null }], "PO sedang dalam proses Approval");
+        throw poActionBlocked([poActionBlocker("IN_APPROVAL")], "PO sedang dalam proses Approval");
     }
     const expected = new Map(drafts.map((draft) => [draft.slug, draft.expectedVersion]));
     const stale = rows.filter((row) => row.version !== expected.get(row.slug)).map((row) => row.slug).sort(compareText);
