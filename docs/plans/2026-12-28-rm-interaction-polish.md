@@ -50,3 +50,22 @@ Check the local browser at desktop and phone widths after approval. Never submit
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| RED → GREEN | T1 | codex:gpt-6 | 3de231421c → 9ea55963c8 | Scoped RM index and planning-toolbar UI tests | 1 → 0 | Missing list switch and picker labels, then 91 passed. |
+| RED → GREEN | T2 | codex:gpt-6 | 9ea55963c8 → 70dbe944f0 | Scoped sheet and router UI tests | 1 → 0 | Missing grouped headers, then 78 passed. |
+| Visual | T2 | codex:gpt-6 | 70dbe944f0 → c5849cd483 | Chrome on localhost | 0 | Paired phone actions. Scoped blocker layout to RM. |
+| RED → GREEN | T3 | codex:gpt-6 | c5849cd483 → 9af5b933ab | Grid, identity, persistence and column settings UI tests | 1 → 0 | Added edge and keyboard checks. Fixed grip width and offscreen pin menu. |
+| Verify | T1–T3 | codex:gpt-6 | 9af5b933ab | Affected Vitest files with two UI workers | 0 | 202 UI and 52 logic tests passed. |
+| Verify | T1–T3 | codex:gpt-6 | 9af5b933ab | Scoped TypeScript diagnostics and verify-greps --include-ui | 0 | All 11 changed source and test files passed with router types loaded. |
+| Security | T1–T3 | codex:gpt-6 | 9af5b933ab → 5ee62bcb77 | check:positions and check:security from 7fbbc66b47 | 0 | [FE security evidence](../reviews/2026-12-29-rm-interaction-polish-fe-security.md) |
+| FE self-review | T1–T3 | codex:gpt-6 | 5ee62bcb77 | Local Chrome and scoped diff | 0 | No open finding. Keep the current API, approvals, roles and persistence. |
+
+## Record
+
+- QA report: n/a — Fast FE change. The user requested affected tests and local browser checks only.
+- Local browser evidence stays outside Git in `.design-board/qa/rm-interaction-polish/`.
+- Chrome used a separate seed API and synthetic RM cases. The browser blocked business writes.
+- At 1536, 390 and 320 px, check both list directions, picker access, approval rows, blocker details and footer actions.
+- At 1536 px, check drag preview, drop, scrolling, release, keyboard reopening, pinning Needs Buy and restoring the default layout.
+- Keep 200 px for the center. Check the warning before releasing Qty WO and Priority.
+- The affected logic files cover column order, pinning, saved pins and recommendation sheet rows.
+- Full gates and suites remain deferred until push. No issue, remote write or PR update.
