@@ -169,6 +169,7 @@ describe("AC28 / D09: item_extras.wo_open_qty", () => {
         const one = await draftOf([woLine(0, 10)]);
         const oneCount = await countQueries(one.slug);
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { slug: one.slug } } } });
+        await prisma.purchaseOrderChange.deleteMany({ where: { po: { slug: one.slug } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: one.slug } } });
         await prisma.purchaseOrder.delete({ where: { slug: one.slug } });
         const three = await draftOf([woLine(0, 10), woLine(1, 10), woLine(2, 10)]);
