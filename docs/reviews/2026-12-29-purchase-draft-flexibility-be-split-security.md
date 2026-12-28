@@ -109,5 +109,5 @@ Notes weighed and closed:
 
 Findings: F-1 fixed (low); I-1, I-2, I-3 recorded for the orchestrator.
 Remediation: F-1 sequential save-rule checks; the three open checks of the orchestrator have tests.
-Re-review: pending (scan output follows in the docs commit).
+Re-review: `bun run check:security -- --base a26f39deb5bc26eab7ca456b938604705b4c914b --head HEAD` on commit `9e99a0c1f9`: `security-quality: PASS (125 changed files, 2 security scope(s))`.
 Status: PASS
