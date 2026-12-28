@@ -434,8 +434,10 @@ fe-basis, T17). `app.routes.ts` and `permission-scopes.ts` are not touched (no n
 
 Filled by `github-tracking` after the approval.
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #98
+- Phase issues: SA #1175 (closed at the SA hand-off), ARC #1176, BE #1177, FE #1178, QA #1179
+- Issues: docs #1180, contract #1181, be-basis #1182, fe-basis #1183, be-supplier #1184, be-merge #1185, be-split #1186,
+  be-read #1187, be-mark #1188, fe-supplier #1189, fe-merge #1190, fe-split #1191, fe-marks #1192, integration #1193, qa #1194
 - Branch cleanup: `PENDING` (repo setting in `POLICY.md`; ask after merge, auto-delete off)
 
 ## Ledger
