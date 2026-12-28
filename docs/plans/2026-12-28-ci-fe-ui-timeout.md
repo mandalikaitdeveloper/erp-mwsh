@@ -52,7 +52,8 @@ its hand-off.
 | review-DESIGN | r1 | codex:gpt-6-luna high | 413a026a89 | `codex exec -s read-only` | REVISE, 1 open medium | `docs/reviews/2026-12-28-ci-fe-ui-timeout-design-r1.md` |
 | task | T3 r1 F1 | claude:opus-5-5 | 413a026a89 → 7e4bdf7bba | moved the two ledger rows from `## Tasks` to `## Ledger` | 0 | plan text only |
 | review-DESIGN | r2 | codex:gpt-6-luna high | 7e4bdf7bba | `codex exec -s read-only` (delta) | REVISE, 1 open medium | `docs/reviews/2026-12-28-ci-fe-ui-timeout-design-r2.md` |
-| task | T3 r2 F1 + scope | claude:opus-5-5 | 7e4bdf7bba → this commit | ledger stages per flow §7; Design 4 and the T1 row for the shard change | 0 | plan text only |
+| task | T3 r2 F1 + scope | claude:opus-5-5 | 7e4bdf7bba → 64f0fd9cb9 | ledger stages per flow §7; Design 4 and the T1 row for the shard change | 0 | plan text only |
+| task | T1 (shards) | claude:sonnet-5-5 | 64f0fd9cb9 → b22301516e | `bun run check:workflow`; `bun run test:scripts`; shard and stale-text greps; `git diff --stat` | 0 | 0 error; 370 pass, 0 fail; `[1..6]` `/6`, `[1, 2, 3]` `/3`; no stale shard text; 2 files |
 
 ## Record
 
