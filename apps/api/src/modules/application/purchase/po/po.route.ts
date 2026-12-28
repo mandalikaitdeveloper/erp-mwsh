@@ -33,6 +33,7 @@ import deletedDraftRoute from "./deleted-draft/deleted-draft.route.js";
 import settingsRoute from "./settings/settings.route.js";
 import itemOptionsRoute from "./item-options/item-options.route.js";
 import historyRoute from "./history/history.route.js";
+import splitRoute from "./split/split.route.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { requireAnyPerm } from "../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
@@ -90,6 +91,7 @@ poRoute.post("/", requireAnyPerm(...writePermissions), validate("json", createDr
 poRoute.route("/", historyRoute);
 poRoute.route("/", approvalRoute);
 poRoute.route("/", paymentTermRoute);
+poRoute.route("/", splitRoute);
 poRoute.patch("/:slug/cancel", requireAnyPerm(...orderPermissions), validate("param", slugSchema, 400), validate("json", cancelSchema, 400), cancelHandler);
 poRoute.get("/:slug", requireAnyPerm(...readPermissions), validate("param", slugSchema, 400), detailHandler);
 poRoute.put("/:slug", requireAnyPerm(...writePermissions), validate("param", slugSchema, 400), validate("json", replaceDraftSchema, 400), replaceDraftHandler);
