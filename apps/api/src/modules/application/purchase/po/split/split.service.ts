@@ -297,15 +297,22 @@ const checkSaveRules = async (tx: Prisma.TransactionClient, draft: { id: string;
 };
 
 /**
- * BR20: the first refusal of each resulting draft, all in one answer (the origin comes first; the message is the first one). The drafts
+ * BR20: every refusal of each resulting draft, all in one answer (the origin comes first; the message is the first one). The drafts
  * are checked one after the other: a transaction holds one connection, so parallel queries on it queue up and `pg` warns about them.
  * At most 11 drafts (D09 bound). The plan refusals (BR11 sums) throw earlier, before any write, so they never meet these rows.
  */
 const assertSaveRules = async (tx: Prisma.TransactionClient, drafts: ReadonlyArray<{ id: string; source: string }>): Promise<void> => {
-    const refusals: Array<{ blocker: ReturnType<typeof poActionBlocker>; message: string }> = [];
+    const refusals: Refusal[] = [];
+    const seen = new Set<string>();
     for (const draft of drafts) {
-        const [first] = await checkSaveRules(tx, draft);
-        if (first) refusals.push(first);
+        for (const refusal of await checkSaveRules(tx, draft)) {
+            // An exact duplicate (same cause, equal details) is one row. ARC contract: ONE_ACTIVE_PO_PER_MONTH is one row with `message` only.
+            // Its text names the other PO of the conflict, so the origin and a new draft that meet each other differ in text: the cause alone is the key.
+            const key = refusal.blocker.cause === "ONE_ACTIVE_PO_PER_MONTH" ? refusal.blocker.cause : JSON.stringify([refusal.blocker.cause, refusal.blocker.details]);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            refusals.push(refusal);
+        }
     }
     if (refusals.length > 0) throw poActionBlocked(refusals.map((refusal) => refusal.blocker), refusals[0]!.message);
 };

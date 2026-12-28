@@ -381,10 +381,11 @@ describe("the save rules of every resulting draft (BR19; AC29)", () => {
         };
         expect([error.statusCode, error.code]).toEqual([422, "PO_ACTION_BLOCKED"]);
         expect(error.message).toContain("sudah masuk PO aktif");
-        // ARC keys: each row holds `message` (the S4-1 BR11 text) only. The origin and the new draft both fail: two rows (BR20); the first sets the message.
-        expect(error.details.blockers).toHaveLength(2);
+        // ARC keys: each row holds `message` (the S4-1 BR11 text) only. The origin and the new draft both fail: still exactly one row (AC29); the first sets the message.
+        expect(error.details.blockers).toHaveLength(1);
         const [row] = error.details.blockers;
         expect([row!.cause, row!.action, row!.details]).toEqual(["ONE_ACTIVE_PO_PER_MONTH", "MOVE_MANUAL_LINES", { message: error.message }]);
+        expect(Object.keys(row!.details)).toEqual(["message"]);
         expect(await snapshotOf(origin.poId)).toEqual(before);
         expect(await purchaseOrderCount(supplier.id)).toBe(1);
 
@@ -398,7 +399,7 @@ describe("the save rules of every resulting draft (BR19; AC29)", () => {
         expect(moved.origin.line_count).toBe(2);
     });
 
-    test("BR20: the origin and a new draft both fail a save rule; one 422 carries both blockers and nothing is written", async () => {
+    test("BR20, AC29: the origin and a new draft both fail S4-1; one 422 carries one ONE_ACTIVE_PO_PER_MONTH row with `message` only and nothing is written", async () => {
         const { supplier, items } = await setup(3);
         const [label, bottle, cap] = items as [typeof items[number], typeof items[number], typeof items[number]];
         const signBottle = await createSignOff();
@@ -422,11 +423,12 @@ describe("the save rules of every resulting draft (BR19; AC29)", () => {
         }), ACTOR_USER, ACTOR);
 
         const error = (await refused.catch((caught: unknown) => caught)) as {
-            statusCode: number; code: string; details: { blockers: Array<{ cause: string }> };
+            statusCode: number; code: string; details: { blockers: Array<{ cause: string; details: Record<string, string> }> };
         };
         expect([error.statusCode, error.code]).toEqual([422, "PO_ACTION_BLOCKED"]);
-        // The origin (label 6,000) and the new draft (label 4,000) each hold the label item with no sign-off: two causes, two rows.
-        expect(error.details.blockers.map((row) => row.cause)).toEqual(["ONE_ACTIVE_PO_PER_MONTH", "ONE_ACTIVE_PO_PER_MONTH"]);
+        // The origin (label 6,000) and the new draft (label 4,000) each hold the label item with no sign-off: both fail S4-1, one row.
+        expect(error.details.blockers.map((row) => row.cause)).toEqual(["ONE_ACTIVE_PO_PER_MONTH"]);
+        expect(Object.keys(error.details.blockers[0]!.details)).toEqual(["message"]);
         expect(await snapshotOf(origin.poId)).toEqual(before);
         expect(await purchaseOrderCount(supplier.id)).toBe(1);
     });
