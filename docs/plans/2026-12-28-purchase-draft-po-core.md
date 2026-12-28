@@ -374,7 +374,7 @@ fe-legacy, T47). `app.routes.ts` and `permission-scopes.ts` are not touched (no 
 - Team mode: team
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael` (one holder, mikaeladityan.99@gmail.com)
 - Roster source: user 2026-12-27 (wave 1 roster) and user 2026-12-27 reviewer effort change medium → high
-- QA report: `docs/qa/<YYYY-MM-DD>-purchase-draft-po-core.md` (black box: AC1–AC37 and AB1–AB11; white box: BR1–BR21)
+- QA report: `docs/qa/2026-12-28-purchase-draft-po-core.md` (PASS; black box: AC1–AC37 and AB1–AB11; white box: BR1–BR21)
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; no new migration on `staging` after `20261230000100`; start bundle 2026-12-28)
 - Fork SHA (the seven track worktrees start here): `1cec274f52` (T18: merges of the reviewed be-basis `c59090f3ba` and fe-basis `d85af59c30`, 2026-12-28)
 - Contract SHA: `5343d81fb2` (T7 merge of `feature/purchase-draft-po-core-contract` at `77668fcd43`, 2026-12-28)
@@ -545,3 +545,7 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | fix | QA final r1 lows (tests) | claude:sonnet (Orca dispatch ctx_6276b1937882, be-draft worktree, branch `-qafix-qa`) | `ef7d5f4689` → `9ecb089f10`, `fe45e76ebf`, `0b3b13b84a` | AC14 exact missing keys `expected_delivery_date`, `payment_terms` and the cause texts per failed PO; AB9 empty-string price 400 with master unchanged; edit route clears `focus` and `line` with `replace: true`; orchestrator reruns: 3 API files 60 pass, test:ui po 102 files 1303 tests; no production code; one assertion replaced by a stricter one | 0 | - |
 | merge | QA final r1 test fixes | claude:opus-5-5 (orchestrator) | `192c82d0e8` → `cde4bdc15b` | `git merge --no-ff`; no conflict; then `check:security` PASS (254 files, 2 scopes), parity 0 at `cde4bdc15b` | 0 | test-only delta: the affected files, web gate, and API typecheck ran; the `95f3040cdf` full verify holds for every untouched scope |
 | review-CODE | QA final r1 test fixes | codex:gpt-6-luna high (Orca review worktree, 1 slice) | `cde4bdc15b` | record `docs/reviews/2026-12-28-purchase-draft-po-core-code-qatests-r1.md` | APPROVED (0) | - |
+| review-QA | QA final r2 | codex:gpt-6-luna high (Orca review worktrees, 5 delta slices) | `f8ddeebf6e` | record `docs/reviews/2026-12-28-purchase-draft-po-core-qa-final-r2.md` | APPROVED (only lows: 2, fixed in the report text) | no round 3: text-only fixes; no lesson |
+| hand-off | T64 | claude:opus-5-5 (orchestrator, ARC) | `3359afe1d0` (T63 records), T62 `fc1010b6ea` | records hand-off to QA (same holder) | 0 | - |
+| self-review QA | T65–T67 | claude:opus-5-5 (orchestrator, QA) | QA report at the next commit | `docs/qa/README.md` checklist: every AC and AB has a BB row, every BR a WB row; each PASS cites a test or a screenshot that proves the Then (checker `check_qa.py`: 69 ids, 591 citations, 115 titles verbatim); no secret in evidence; findings Q1–Q18 each with severity, owner, status; QA final r1 and r2 recorded | 0 | - |
+| hand-off | T68 | claude:opus-5-5 (orchestrator, QA) | QA report at the next commit | `Result: PASS`, QA sign-off 2026-12-28; next: branch-finish (push + draft PR, roster finish) | 0 | - |
