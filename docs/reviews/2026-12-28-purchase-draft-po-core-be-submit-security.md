@@ -4,7 +4,7 @@ Scope: apps/api/src/modules/application/purchase/po/approval/approval.service.ts
 Skill: backend-security-review
 Findings: 3 low, 0 must fix (F1, F2, F3 below); all fixed
 Remediation: F1 and F2 fixed in commit c2ae96f67b, F3 in commit f83cacb119, each with a test that failed first (the failing runs are in the ledger row of T30).
-Re-review: bun run check:security -- --base 1cec274f52 --head HEAD → see "Scan output" below, run on the commit that holds this file
+Re-review: bun run check:security -- --base 1cec274f52 --head HEAD → security-quality: PASS (14 changed files, 1 security scope(s)), run after f83cacb119 and the first commit of this file
 Status: PASS
 
 ## Backend Security Review — be-submit (apps/api)
@@ -65,5 +65,8 @@ Residual, accepted: the 60 s Hono timeout can end a request of 100 drafts before
 Committed source and this file first, then the scan (L158).
 
 ```
-(filled in the commit that records the output)
+$ bun run check:security -- --base 1cec274f52 --head HEAD
+security-quality: PASS (14 changed files, 1 security scope(s))
 ```
+
+Run on the commit that adds this file (exit 0). The next run holds one more changed file (this update) and prints the same PASS line.
