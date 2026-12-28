@@ -5,7 +5,8 @@
 - Baseline: `origin/staging` at `e9a3cf334f0a8a61f8ad16cb8c590a3223528efd`
 - Previous reference: `Rekomendasi-Responsif-V1/Rekomendasi-Responsif.html`, SHA-256 `1cf309ff7b7ff22fabaec9dc8ba09c4ce8819fa0683a834fefc97a3237922c4d`.
 
-- Accepted reference: `Rekomendasi-Responsif-V2/Rekomendasi-Responsif-V2.html`, SHA-256 `70dc544ac34d57e871966476fbf0e566613e4473d6a64170a42401951268fa0c`.
+- Selected styling: `Rekomendasi-Responsif-V2/Rekomendasi-V2-Outline.html`, SHA-256 `81ff015e41180d675727ab0fac968ebf4139b7a0723576f7d87abadf212d4dba`. Only Aksi styling differs from the original V2.
+- Original V2 reference: `Rekomendasi-Responsif-V2/Rekomendasi-Responsif-V2.html`, SHA-256 `70dc544ac34d57e871966476fbf0e566613e4473d6a64170a42401951268fa0c`.
 
 [FE impact and draft work order](impact.md)
 
@@ -170,7 +171,7 @@ QA scope: black-box AC1–AC26 and white-box BR1–BR11 after implementation.
 - Q3. The user chose option A on 2026-12-28. Retain staging selection semantics under both options.
 - Q4. The user authorized a local DS-B02 exception for the four views at all widths.
   Place Unduh before the rightmost settings gear in the normal toolbar. Keep CSV and Print PDF eligibility, fields, ordering and content.
-- Selection styling. Resolve DS-B01 in the start bundle before T7. Choose outlined Aksi or explicitly authorize both filled controls in selection mode.
+- Selection styling. Use an outlined Aksi at every width. Keep Ajukan Rekomendasi solid blue when eligible. Preserve both controls’ positions and behavior.
 - Q5. Pin Needs Buy, Sales History and Open PO by series only. Keep each existing column ID and chronological order.
 
 ### Selection decision
@@ -196,4 +197,4 @@ Open items for ARC: none. The approved reference governs visual checks. Stop bef
 
 ## Open questions
 
-Selection styling awaits the start bundle. Stop for a user review if a production constraint requires a visible departure from V2.
+None. Stop for a user review if a production constraint requires a visible departure from V2.

@@ -15,8 +15,8 @@ Implement inline after approval. Stop before push. Do not create issues, milesto
 
 ## Visual acceptance contract
 
-Reference: `~/Downloads/Rekomendasi-Responsif-V2/Rekomendasi-Responsif-V2.html`, SHA-256 in the module README.
-Use the interactive HTML offline. The images in its folder illustrate specific states. Do not commit or import prototype assets.
+Reference: `~/Downloads/Rekomendasi-Responsif-V2/Rekomendasi-V2-Outline.html`, SHA-256 in the module README.
+Use the interactive HTML offline. The outline HTML takes precedence over earlier screenshots of Aksi. Do not commit or import prototype assets.
 Check both the opening selection and the clear state. Reproduce the example with fixtures, then repeat with production paging.
 When the reference is unavailable, obtain the matching file before visual sign-off.
 If staging, real content or existing policies force a visible difference, pause that change. Show both states and agree on the revision first.
@@ -24,7 +24,7 @@ If staging, real content or existing policies force a visible difference, pause 
 | View or state | Required observation | Verification owner |
 |---|---|---|
 | Normal | Search, Filter, Unduh, gear. Keep gear last. Preserve hidden RM access, group settings and period actions. | T12 |
-| Selected | X, total with permanent split, Unduh, Aksi at right. Resolve DS-B01 in the start bundle before T7. Choose outlined Aksi or explicitly authorize both filled controls in selection mode. Show 5 selected, 3 local, 2 elsewhere. | T9, T12 |
+| Selected | X, total with permanent split, Unduh, Aksi at right. Use an outlined Aksi at every width. Keep Ajukan Rekomendasi solid blue when eligible. Preserve both controls’ positions and behavior. Show 5 selected, 3 local, 2 elsewhere. | T9, T12 |
 | Bulk | One local row lacks a WO. Show two eligible WOs, three eligible RM targets and five report IDs. | T9–T12 |
 | Desktop | Fixed identity and action columns. Drag columns between both edges and center. One short bottom rail. No group tabs or all-columns toggle. | T11, T13 |
 | Tablet and phone | Two cards from 768 px, one below. Compact sticky controls. Tap the card for detail. Keep child actions independent. | T14 |
@@ -93,7 +93,7 @@ Each logic change starts with its listed failing case. Record red and green outc
 | T4 | docs | ARC | docs | `D/api.md`, `D/flow.md`, `D/README.md`, `docs/prd/README.md` | feature-design, module-documentation | FD01, FS01 | Check existing consumers and unchanged wire contract. Record designed, Next ARC. | T3 |
 | T5 | docs | ARC | docs | `P`, `docs/prd/README.md`, `docs/reviews/2026-12-28-recommendation-responsive-plan-r*.md` | feature-plan, design-board | BR1–11 | Render an acyclic board. Obtain combined DESIGN+PLAN review. Set Next USER at the approval request. | T4 |
 | T6 | docs | ARC | self-review | – | feature-plan | BR1–11 | Check owners, cases, verification commands, guards and absence of contract tasks. | T5 |
-| T7 | docs | ARC | docs | `P`, `D/`, `docs/prd/README.md` | feature-plan | FD01 | Resolve DS-B01 with the user and record the choice in ui.md and the visual contract. After approval run `bun scripts/base-branch.ts --fetch --require`. Reconcile drift. Record mode and plan link, then capture the approval SHA at hand-off. Mark contract-locked, Next FE. | T6 |
+| T7 | docs | ARC | docs | `P`, `D/`, `docs/prd/README.md` | feature-plan | FD01 | Check the recorded DS-B01 choice against V2 Outline. After approval run `bun scripts/base-branch.ts --fetch --require`. Reconcile drift. Record mode and plan link, then capture the approval SHA at hand-off. Mark contract-locked, Next FE. | T6 |
 | T8 | docs | ARC | hand-off | – | none (hand-off) | FD01 | Pass T7 SHA to FE (Kujangga). No lock task. ARC stops until T18. | T7 |
 | T9 | fe | FE | route | `R/use.rm.ts`, `R/planning-state.ts`, `C/index.tsx`, `U/rm/{planning-state.test.ts,use.rm.test.tsx,components/index.test.tsx}` | frontend-route, frontend-testing | FD04, FT05, FU06 | RED page split and invalidation. Web. AC1–3, 6, 23–24, AB3. Check scoping, atomic filters, stable IDs, stale page hints and one query. Visual S1. | T8 |
 | T10 | fe | FE | ui | `C/priority-controls.tsx`, `C/recommendation-columns.tsx`, `C/index.tsx`, `U/rm/components/{priority-controls,recommendation-columns}.test.tsx` | frontend-ui, frontend-auth, frontend-testing | FS01, FD03, FD05, DS-G05 | RED host-owned Priority, preserved row selection and conflict refresh. Web, Hosts. AC4–7, 17, AB1–2. Test 0, 1, 500 and 501 targets. Visual E6. | T9 |
@@ -106,7 +106,7 @@ Each logic change starts with its listed failing case. Record red and green outc
 | T17 | fe | FE | self-review | `docs/reviews/2026-12-28-recommendation-responsive-fe-security.md` | frontend-security-review | FS01, FS03, FS09–10 | Web. Record self-review FE, scoped diff, security evidence and dispositions. | T16 |
 | T18 | fe | FE | hand-off | – | none (hand-off) | BR1 | Pass local FE SHA and evidence to ARC (Kujangga). FE stops. | T17 |
 | T19 | docs | ARC | docs | `docs/prd/README.md`, `P` | feature-plan | BR1 | Record the integrated local FE SHA and built status. No track merge or push. | T18 |
-| T20 | docs | ARC | docs | `D/`, `docs/prd/README.md`, `docs/DESIGN.md` (Known Deviations only), `docs/modules/forecast/recommendation-approval/ui.md` | module-documentation | BR1–11 | Record the DS-B02 exception for the four groups and any approved DS-B01 exception. Link the RM delta by the old Priority menu description. Mark module implemented and PRD qa, Next QA. Check links before whole-branch CODE review. No endpoint or Postman delta. | T19 |
+| T20 | docs | ARC | docs | `D/`, `docs/prd/README.md`, `docs/DESIGN.md` (Known Deviations only), `docs/modules/forecast/recommendation-approval/ui.md` | module-documentation | BR1–11 | Record the DS-B02 exception for the four groups. DS-B01 needs no exception. Link the RM delta by the old Priority menu description. Mark module implemented and PRD qa, Next QA. Check links before whole-branch CODE review. No endpoint or Postman delta. | T19 |
 | T21 | docs | ARC | hand-off | – | none (hand-off) | BR1 | Pass records SHA to QA (Kujangga). ARC stops. | T20 |
 | T22 | qa | QA | black box | `Q` | frontend-testing | AC1–26 | Record a black-box case per AC with negative, role and breakpoint evidence. Require all PASS. | T21 |
 | T23 | qa | QA | white box | `Q`, `docs/reviews/` | frontend-security-review, frontend-code-review | BR1–11, AB1–5 | Trace each BR to path, line and test. Verify security evidence and independent CODE approval. | T22 |
@@ -186,3 +186,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | SA revision | r1 | codex:gpt-6 | 24aa48b1d → UI revision | feature-design | PASS | F3–F5, F7–F9. Scoped defaults, stable drafts, row selection, styling decision, display mode and touch details. |
 | review-PLAN | r1 | claude:opus high | 24aa48b1d | DESIGN+PLAN | REVISE, 0 high, 7 medium | [Round 1](../reviews/2026-12-28-recommendation-responsive-plan-r1.md). See F1–F10 dispositions. |
 | review-PLAN | r2 | claude:opus high | 52de7fd58 | DESIGN+PLAN | APPROVED, 0 high, 0 medium | [Round 2 and T10–T16 execution checks](../reviews/2026-12-28-recommendation-responsive-plan-r2.md#accepted-risks). Carry F11–F13 into T7. Resolve F7 at approval. |
+| User decision | F7 | codex:gpt-6 | 586387524 → styling decision | V2 Outline comparison | PASS | User chose outlined Aksi and filled Ajukan Rekomendasi. Verified Aksi position, dimensions and menu opening at 320, 390, 820 and 1440 px. Execution approval pending. |
