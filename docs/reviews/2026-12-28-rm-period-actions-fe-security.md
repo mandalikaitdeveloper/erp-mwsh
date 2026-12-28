@@ -4,7 +4,7 @@ Scope: apps/web/src/features/forecast/rm, apps/web/src/components/ui/table, apps
 Skill: frontend-security-review
 Findings: None open.
 Remediation: None needed.
-Re-review: Checked grants, confirmation, request scope and the local drag preview at 6535f6309c.
+Re-review: Checked grants, confirmation, request scope and the local drag preview at 6535f6309c. security-quality: PASS (51 changed files, 1 security scope(s))
 Status: PASS
 
 Kujangga, FE. The [plan](../plans/2026-12-28-rm-period-actions.md) changes controls on existing lists.
