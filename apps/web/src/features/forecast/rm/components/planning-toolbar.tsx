@@ -4,13 +4,15 @@ import { UnitLockHint } from "@/components/signature/unit-lock-hint";
 import type { UnitStage } from "@/components/signature/unit-stage";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { usePermissions } from "@/features/auth/use.permissions";
 import { PERMISSIONS } from "@/shared/permissions";
 import { RmMenu } from "./rm-filter-row";
 import { PRIORITY_OPTIONS } from "./priority-labels";
 import { priorityReason, type PriorityTarget, type RmPriority } from "./priority-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ChevronDown, Download, Printer, Flag, Play, Lock, LockOpen, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export function PlanningToolbar({ selectedCount, actionCount = selectedCount, reportActions, approvalAction, priorityAction, hideCount, unhideCount, onHorizon, onVisibility, onClear, onReset, resetLocked = false, isPending = false, planningActions = true }: {
   selectedCount: number; hideCount: number; unhideCount: number;
@@ -91,33 +93,60 @@ export function RecommendationActions({priority, targets, count, elsewhere, hide
     </Popover>;
 }
 
-/** The same guarded commands appear in the Master header or the recommendation settings. */
+/** The monthly actions are independent of the visible rows and approval stage. */
+export function RmPeriodActions({responsive, dialogOpen, onFinalize, onUnfinalize}: {
+    responsive: boolean; dialogOpen: boolean; onFinalize: () => void; onUnfinalize: () => void;
+}) {
+    const {has} = usePermissions();
+    const trigger = useRef<HTMLButtonElement>(null);
+    const wasOpen = useRef(false);
+    useEffect(() => {
+        if (wasOpen.current && !dialogOpen) trigger.current?.focus({preventScroll:true});
+        wasOpen.current = dialogOpen;
+    }, [dialogOpen]);
+    const actions = [
+        {perm: PERMISSIONS.forecastRm.finalize, label: "Finalize Periode", Icon: Lock, open: onFinalize},
+        {perm: PERMISSIONS.forecastRm.unfinalize, label: "Unfinalize Periode", Icon: LockOpen, open: onUnfinalize},
+    ];
+    const triggerClass = "h-11 gap-1.5 text-xs lg:h-9";
+    if (responsive && actions.every(action => has(action.perm))) {
+        return <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+                <Button ref={trigger} type="button" size="sm" variant="outline" className={triggerClass}>
+                    <Lock/>Finalisasi<ChevronDown/>
+                </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" collisionPadding={10}>
+                {actions.map(({perm, label, Icon, open}) =>
+                    <DropdownMenuItem key={perm} className="min-h-11 lg:min-h-9" onSelect={open}>
+                        <Icon/>{label}
+                    </DropdownMenuItem>)}
+            </DropdownMenuContent>
+        </DropdownMenu>;
+    }
+    return actions.map(({perm, label, Icon, open}) =>
+        <Can key={perm} perm={perm}>
+            <Button ref={responsive ? trigger : undefined} type="button" size="sm" variant="outline" onClick={open}
+                className={responsive ? triggerClass : "font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25"}>
+                <Icon className={responsive ? undefined : "h-4 w-4 mr-2"}/>{label}
+            </Button>
+        </Can>);
+}
+
 export function rmCommands({table, fgForecastActive, responsive, unitLocked, unitStage, setBulkAction,
-    onRun, onFinalize, onUnfinalize, unavailable, pending, empty}: {
+    onRun, unavailable, pending, empty}: {
     table: ReturnType<typeof useForecastRmTableState>;
     fgForecastActive: boolean; responsive: boolean; unitLocked: boolean; unitStage?: UnitStage;
     setBulkAction: (action: RmBulkAction) => void;
-    onRun: () => void; onFinalize: () => void; onUnfinalize: () => void;
+    onRun: () => void;
     unavailable: boolean; pending: boolean; empty: boolean;
 }, close?: () => void) {
     const run = (command: () => void) => () => { close?.(); command(); };
-    const periodActions = <>
-            <Can perm={PERMISSIONS.forecastRm.finalize}>
-                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={run(onFinalize)}>
-                    <Lock className="h-4 w-4 mr-2" /> Finalize Periode
-                </Button>
-            </Can>
-            <Can perm={PERMISSIONS.forecastRm.unfinalize}>
-                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={run(onUnfinalize)}>
-                    <LockOpen className="h-4 w-4 mr-2" /> Unfinalize Periode
-                </Button>
-            </Can>
-            {!fgForecastActive && <Can perm={PERMISSIONS.forecastRm.run}>
-                <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={run(onRun)}>
-                    <Play className="h-4 w-4 mr-2" /> Run Forecast
-                </Button>
-            </Can>}
-    </>;
+    const runAction = !fgForecastActive && <Can perm={PERMISSIONS.forecastRm.run}>
+        <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={run(onRun)}>
+            <Play className="h-4 w-4 mr-2" /> Run Forecast
+        </Button>
+    </Can>;
     const materialActions = <>
         {(table.group || !fgForecastActive) && <div className={responsive ? "grid gap-2" : "flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between"}>
             {table.group && <Button size="sm" variant="ghost" className="h-9 self-start px-2 text-xs font-semibold" onClick={run(() => table.setVisibility(table.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN"))}>
@@ -139,5 +168,5 @@ export function rmCommands({table, fgForecastActive, responsive, unitLocked, uni
             </div>
         </div>}
     </>;
-    return {periodActions, materialActions};
+    return {runAction, materialActions};
 }

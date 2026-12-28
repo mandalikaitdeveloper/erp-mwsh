@@ -46,7 +46,7 @@ import { RecommendationStagePill } from "@/features/forecast/recommendation/comp
 import { RmRecommendationCards, useCardLayout } from "./rm-recommendation-cards";
 import { RmRecommendationDetail, useForecastRmDialogs, useRmNoteHost } from "./rm-recommendation-detail";
 import { RmSelectionReview } from "./rm-selection-review";
-import { RecommendationActions, RecommendationDownloads, rmCommands, PlanningToolbar } from "./planning-toolbar";
+import { RecommendationActions, RecommendationDownloads, RmPeriodActions, rmCommands, PlanningToolbar } from "./planning-toolbar";
 import { RmFilterRow, RmPeriod, RmSearch, RmSettings } from "./rm-filter-row";
 import { PriorityContext, useRmPriority } from "./priority-controls";
 import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
@@ -207,10 +207,11 @@ export function ForecastRmList() {
         // The Recommendation print reads a fresh sign-off of the group and the read month (BR17).
         signOffUnit: table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null,
     };
+    const periodActions = <RmPeriodActions responsive={responsive} dialogOpen={finalizeOpen || unfinalizeOpen}
+        onFinalize={() => setFinalizeOpen(true)} onUnfinalize={() => setUnfinalizeOpen(true)}/>;
     const commands = (close?: () => void) => rmCommands({
         table, fgForecastActive, responsive, unitLocked, unitStage, setBulkAction,
         onRun: () => { setRunRow(null); setRunOpen(true); },
-        onFinalize: () => setFinalizeOpen(true), onUnfinalize: () => setUnfinalizeOpen(true),
         pending: visibilityMutation.isPending, unavailable: isLoading || isError, empty: !forecasts?.length,
     }, close);
     const view = unitRead?.flow === "RECOMMENDATION" ? unitRead : undefined;
@@ -270,10 +271,11 @@ export function ForecastRmList() {
                     {view && <RecommendationStagePill stage={view.stage}/>}
                     {!fgForecastActive && <BufferChip/>}
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                     <RecommendationMonthSheet readMonth={{month:table.start_month,year:table.start_year}}
                         renderTrigger={(trigger, fallback) => <>
                             <RmPeriod table={table} triggerRef={fallback}>{narrow && trigger}</RmPeriod>
+                            {periodActions}
                             {!narrow && trigger}
                         </>}/>
                 </div>
@@ -293,7 +295,8 @@ export function ForecastRmList() {
                             <Button size="sm" variant="outline" className="font-bold shadow-none" disabled={report.isPending || isLoading || isError || !printable || (Boolean(forecasts?.length) && !visibleColumnIds)} onClick={() => void report.printPdf(printReportOptions)}>
                                 <Printer className="h-4 w-4 mr-2" /> Print PDF
                             </Button>
-                            {commands().periodActions}
+                            {periodActions}
+                            {commands().runAction}
                         </div>
             </div>)}
 

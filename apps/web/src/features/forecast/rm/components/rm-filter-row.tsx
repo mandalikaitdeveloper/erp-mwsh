@@ -168,10 +168,10 @@ export function RmSearch({table}: RmFilterRowProps) {
 
 export function RmSettings({table, compact, setCompact, commands, reload, columnSettings, resetColumns}: RmFilterRowProps & {
     resetColumns: () => void;
-    compact: boolean; setCompact: (compact:boolean) => void; commands: (close: () => void) => {materialActions:ReactNode; periodActions:ReactNode}; reload: () => void; columnSettings: ReactNode;
+    compact: boolean; setCompact: (compact:boolean) => void; commands: (close: () => void) => {materialActions:ReactNode; runAction:ReactNode}; reload: () => void; columnSettings: ReactNode;
 }) {
     return <RmMenu name="Pengaturan">{close => {
-        const {materialActions,periodActions} = commands(close);
+        const {materialActions,runAction} = commands(close);
         return <>
         <strong>Tampilan</strong>
         <div className="flex flex-wrap gap-2">
@@ -192,7 +192,7 @@ export function RmSettings({table, compact, setCompact, commands, reload, column
         </div>
         {table.group && <RecommendationHorizonFilters group={table.group} needHorizon={table.horizon} openPoMonths={table.po_months}/>}
         <div role="group" aria-label="Filter Forecast RM" className="grid gap-2 border-t pt-2">
-            {materialActions}<div className="flex flex-wrap gap-2">{periodActions}</div>
+            {materialActions}{runAction}
         </div>
     </>; }}</RmMenu>;
 }

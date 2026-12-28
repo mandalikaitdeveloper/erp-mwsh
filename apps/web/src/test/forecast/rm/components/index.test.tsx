@@ -5,9 +5,11 @@ import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-quer
 import { useState, type ReactNode } from "react";
 import { simulateTabOrderFocus } from "../../keyboard";
 import { ApiClientError } from "@/lib/api";
+import { PERMISSIONS } from "@/shared/permissions";
 
 const { KAIN_ID, OTHER_ID } = vi.hoisted(() => ({ KAIN_ID: "11111111-1111-4111-8111-111111111111", OTHER_ID: "22222222-2222-4222-8222-222222222222" }));
 const planningMocks = vi.hoisted(() => ({
+    denied: new Set<string>(),
     actor:"planner", refreshed:false, editable:false, write: vi.fn(),
     exportCsv: vi.fn(), printPdf: vi.fn(), visibility: vi.fn(),
     horizon: vi.fn().mockResolvedValue(undefined),
@@ -72,9 +74,10 @@ vi.mock("@/features/forecast/rm/buffer.service", () => ({
     update: vi.fn(),
     remove: vi.fn(),
 }));
-vi.mock("@/features/auth/use.permissions", () => ({
-    usePermissions: () => ({ has: () => true, hasAny: () => true }),
-}));
+vi.mock("@/features/auth/use.permissions", () => {
+    const has = (key: string) => !planningMocks.denied.has(key);
+    return { usePermissions: () => ({ has, hasAny: (keys: string[]) => keys.some(has), hasAll: (keys: string[]) => keys.every(has) }) };
+});
 vi.mock("@/features/forecast/settings/settings.service", () => ({
     getGlobalSettings: vi.fn().mockImplementation(async () => ({
         forecast_method: planningMocks.method,
@@ -630,6 +633,7 @@ describe("ForecastRmList", () => {
     });
     beforeEach(() => {
         vi.clearAllMocks(); localStorage.clear();
+        planningMocks.denied.clear();
         planningMocks.actor = "planner";
         planningMocks.refreshed = false;
         planningMocks.editable = false;
@@ -1022,6 +1026,47 @@ describe("ForecastRmList", () => {
     test("renders the page heading", async () => {
         renderList();
         expect(await screen.findByRole("heading", { name: "Master RM" })).toBeTruthy();
+    });
+
+    test.each(["Finalize", "Unfinalize"])("period action menu opens %s for the month even with a selection", async action => {
+        vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        renderList();
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        const trigger = screen.getByRole("button", { name: "Finalisasi" });
+        fireEvent.keyDown(trigger, { key: "Enter" });
+        const items = await screen.findAllByRole("menuitem");
+        expect(items.map(item => item.textContent)).toEqual(["Finalize Periode", "Unfinalize Periode"]);
+        fireEvent.click(screen.getByRole("menuitem", { name: action + " Periode" }));
+        expect(await screen.findByRole("dialog", { name: new RegExp("^" + action) })).toBeTruthy();
+        expect(rmService.finalize).not.toHaveBeenCalled();
+        expect(rmService.unfinalize).not.toHaveBeenCalled();
+        if (action === "Unfinalize") {
+            fireEvent.click(screen.getByRole("button", {name: "Unfinalize Periode"}));
+            await waitFor(() => expect(rmService.unfinalize).toHaveBeenCalledWith({ month: 1, year: 2026 }));
+        } else {
+            fireEvent.keyDown(screen.getByRole("dialog"), {key: "Escape"});
+        }
+        await waitFor(() => expect(document.activeElement === trigger).toBe(true));
+    });
+
+    test.each(["Finalize", "Unfinalize", "none"])("period action follows the single grant or hides with %s", async action => {
+        planningMocks.search = { group: "FFO" };
+        if (action !== "Finalize") planningMocks.denied.add(PERMISSIONS.forecastRm.finalize);
+        if (action !== "Unfinalize") planningMocks.denied.add(PERMISSIONS.forecastRm.unfinalize);
+        renderList();
+        await screen.findByText("RM-001");
+        expect(screen.queryByRole("button", { name: "Finalisasi" })).toBeNull();
+        const actions = screen.queryAllByRole("button", { name: /^(Unf|F)inalize Periode$/ });
+        expect(actions).toHaveLength(action === "none" ? 0 : 1);
+        if (action !== "none") {
+            fireEvent.click(screen.getByRole("button", { name: action + " Periode" }));
+            expect(await screen.findByRole("dialog", { name: new RegExp("^" + action) })).toBeTruthy();
+        } else {
+            fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
+            expect(screen.queryByText(/^(Unf|F)inalize Periode$/)).toBeNull();
+        }
     });
 
     test("Unfinalize Periode confirms and sends the selected period", async () => {
