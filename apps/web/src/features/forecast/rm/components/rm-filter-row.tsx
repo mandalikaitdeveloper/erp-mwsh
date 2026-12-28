@@ -2,7 +2,7 @@ import { useState, type Ref, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useApplyRmFilters } from "../use.rm";
-import { CalendarDays, ChevronDown, Download, ListFilter, Settings, FilterX, RotateCcw, Search } from "lucide-react";
+import { CalendarDays, ChevronDown, Download, Eye, EyeOff, ListFilter, Settings, FilterX, RotateCcw, Search } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RmWorkOrderReviewDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import { Button } from "@/components/ui/button";
@@ -180,10 +180,10 @@ export function RmSearch({table}: RmFilterRowProps) {
 
 export function RmSettings({table, compact, setCompact, commands, reload, columnSettings, resetColumns}: RmFilterRowProps & {
     resetColumns: () => void;
-    compact: boolean; setCompact: (compact:boolean) => void; commands: (close: () => void) => {materialActions:ReactNode; runAction:ReactNode}; reload: () => void; columnSettings: ReactNode;
+    compact: boolean; setCompact: (compact:boolean) => void; commands: (close: () => void) => {materialActions:ReactNode; horizonAction?:ReactNode; runAction:ReactNode}; reload: () => void; columnSettings: ReactNode;
 }) {
     return <RmMenu name="Pengaturan">{close => {
-        const {materialActions,runAction} = commands(close);
+        const {materialActions,horizonAction,runAction} = commands(close);
         return <>
         <strong>Tampilan</strong>
         <div className="flex flex-wrap gap-2">
@@ -202,8 +202,23 @@ export function RmSettings({table, compact, setCompact, commands, reload, column
                 </Button>
             </div>
         </div>
-        {table.group && <RecommendationHorizonFilters group={table.group} needHorizon={table.horizon} openPoMonths={table.po_months}/>}
-        <div role="group" aria-label="Filter Forecast RM" className="grid gap-2 border-t pt-2">
+        <div role="group" aria-label="Filter Forecast RM" className="grid gap-2 border-t pt-3">
+            {table.group && <>
+                <strong>Horizon</strong>
+                <div className="grid grid-cols-2 items-end gap-2">
+                    <RecommendationHorizonFilters group={table.group} needHorizon={table.horizon} openPoMonths={table.po_months}/>
+                </div>
+                {horizonAction}
+                <strong className="border-t pt-3">Daftar RM</strong>
+                <div role="group" aria-label="Daftar RM" className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1">
+                    {(["VISIBLE", "HIDDEN"] as const).map(value =>
+                        <Button key={value} variant="ghost" aria-pressed={table.visibility === value}
+                            className="h-11 gap-1 px-1 text-xs aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm lg:h-9"
+                            onClick={() => { if (table.visibility !== value) table.setVisibility(value); close(); }}>
+                            {value === "VISIBLE" ? <><Eye/>Rekomendasi</> : <><EyeOff/>Tersembunyi</>}
+                        </Button>)}
+                </div>
+            </>}
             {materialActions}{runAction}
         </div>
     </>; }}</RmMenu>;

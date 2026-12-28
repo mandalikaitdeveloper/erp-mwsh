@@ -11,7 +11,7 @@ import { RmMenu } from "./rm-filter-row";
 import { PRIORITY_OPTIONS } from "./priority-labels";
 import { priorityReason, type PriorityTarget, type RmPriority } from "./priority-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronDown, Download, Printer, Flag, Play, Lock, LockOpen, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { ChevronDown, ChevronRight, Download, Printer, Flag, Play, Lock, LockOpen, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export function PlanningToolbar({ selectedCount, actionCount = selectedCount, reportActions, approvalAction, priorityAction, hideCount, unhideCount, onHorizon, onVisibility, onClear, onReset, resetLocked = false, isPending = false, planningActions = true }: {
@@ -147,6 +147,29 @@ export function rmCommands({table, fgForecastActive, responsive, unitLocked, uni
             <Play className="h-4 w-4 mr-2" /> Run Forecast
         </Button>
     </Can>;
+    if (responsive && table.group) {
+        const hidden = table.visibility === "HIDDEN";
+        const actionClass = "h-auto min-h-11 w-full justify-start gap-2 whitespace-normal px-2 text-left text-xs text-primary lg:min-h-9";
+        const horizonAction = <Can perm={PERMISSIONS.forecastRm.adjust}>
+            <Button variant="ghost" className={actionClass} disabled={unavailable || empty} onClick={run(() => setBulkAction("horizon"))}>
+                <CalendarRange/>Atur horizon beberapa RM<ChevronRight className="ml-auto"/>
+            </Button>
+        </Can>;
+        const materialActions = <Can perm={PERMISSIONS.forecastRm.adjust}>
+            <div role="group" aria-label="Aksi bulk RM" className="grid gap-1">
+                <Button variant="ghost" className={actionClass} disabled={unavailable || pending} onClick={run(() => setBulkAction(hidden ? "show" : "hide"))}>
+                    {hidden ? <Eye/> : <EyeOff/>}{hidden ? "Tampilkan kembali RM" : "Sembunyikan RM"}<ChevronRight className="ml-auto"/>
+                </Button>
+                {!fgForecastActive && <>
+                    <Button size="sm" variant="outline" disabled={unitLocked || unavailable || empty} onClick={run(() => setBulkAction("reset"))}>
+                        <RotateCcw/>Bulk Reset
+                    </Button>
+                    <UnitLockHint locked={unitLocked} stage={unitStage}/>
+                </>}
+            </div>
+        </Can>;
+        return {runAction, horizonAction, materialActions};
+    }
     const materialActions = <>
         {(table.group || !fgForecastActive) && <div className={responsive ? "grid gap-2" : "flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between"}>
             {table.group && <Button size="sm" variant="ghost" className="h-9 self-start px-2 text-xs font-semibold" onClick={run(() => table.setVisibility(table.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN"))}>

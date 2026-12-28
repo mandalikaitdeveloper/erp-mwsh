@@ -221,7 +221,10 @@ export function ForecastRmList() {
         print={!isError && !isLoading && ((ready && selectedIds.length) || (printable && (!forecasts?.length || ready))) ? () => void report.printPdf({...printReportOptions,...scope}) : undefined}/>;
     const toolbar = (columnSettings: ReactNode, resetColumns: () => void) => <div className={`sticky -top-4 md:-top-6 z-40 flex flex-wrap items-center gap-1 py-1 lg:gap-2 lg:px-3 lg:py-2 ${selectedIds.length ? "bg-muted" : "bg-card"}`}>
         <div className="mr-auto flex w-full flex-wrap items-center gap-2 text-xs max-lg:order-last max-lg:pt-2 lg:w-auto">
-            <h2 className="text-sm font-bold">Bahan Baku <span className="font-medium text-muted-foreground">({meta?.total ?? "—"})</span></h2>
+            <h2 className="text-sm font-bold">{table.visibility === "HIDDEN" ? "RM tersembunyi" : "Bahan Baku"} <span className="font-medium text-muted-foreground">({meta?.total ?? "—"})</span></h2>
+            {table.visibility === "HIDDEN" && <Button size="sm" variant="link" className="px-1 text-xs" onClick={() => table.setVisibility("VISIBLE")}>
+                Kembali ke rekomendasi
+            </Button>}
             {view && <div className="flex items-center gap-2 text-[11px]">
                 <strong>{view.totals.work_order_count} WO</strong>
                 <span className="font-semibold text-warning">{view.totals.priority_count} Priority</span>
@@ -239,7 +242,10 @@ export function ForecastRmList() {
                 onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility}
                 onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked}
                 isPending={visibilityMutation.isPending || horizonMutation.isPending} canAdjust={canAdjust}
-                approvalAction={table.group && legacyApprovalOpen ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined} picker={close => commands(close).materialActions}/>
+                approvalAction={table.group && legacyApprovalOpen ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined} picker={close => {
+                    const {horizonAction, materialActions} = commands(close);
+                    return <>{horizonAction}{materialActions}</>;
+                }}/>
             {!selectedRows.length && <span className="w-full text-xs">Aksi hanya untuk RM di halaman ini. Buka halaman pilihan.</span>}
             {!canAdjust && !priority.allowed && !legacyApprovalOpen && <span className="w-full text-xs">Tidak ada akses aksi.</span>}
         </> : <>

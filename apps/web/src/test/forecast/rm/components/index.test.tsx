@@ -172,16 +172,36 @@ describe("ForecastRmList", () => {
         }
     });
 
+    test.each(["VISIBLE", "HIDDEN"])("switches the %s list without adjust access or a visibility write", async visibility => {
+        planningMocks.search = { group: "FFO", visibility };
+        planningMocks.denied.add(PERMISSIONS.forecastRm.adjust);
+        renderList();
+        await screen.findByText("RM-001");
+        const hidden = visibility === "HIDDEN";
+        const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+        click("Pengaturan");
+        const lists = within(screen.getByRole("group", { name: "Daftar RM" }));
+        expect(lists.getByRole("button", { name: hidden ? "Tersembunyi" : "Rekomendasi", pressed: true })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: /Sembunyikan RM|Tampilkan kembali RM|Atur horizon beberapa RM/ })).toBeNull();
+        if (hidden) {
+            click("Pengaturan");
+            click("Kembali ke rekomendasi");
+        } else click("Tersembunyi");
+        expect(planningMocks.navigate.mock.calls.at(-1)?.[0].search(planningMocks.search))
+            .toMatchObject({ group: "FFO", visibility: hidden ? "VISIBLE" : "HIDDEN", page: 1 });
+        expect(planningMocks.visibility).not.toHaveBeenCalled();
+    });
+
     test("offers bulk actions without table selection and hides an RM without a Work Order from the full scope", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList(); await screen.findByText("RM-001");
         expect(screen.queryByText(/Daftar bahan baku/)).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
         const filters = screen.getByRole("group", { name: "Filter Forecast RM" });
-        expect(within(filters).getByRole("button", { name: "Bulk horizon" })).toBeTruthy();
+        expect(within(filters).getByRole("button", { name: "Atur horizon beberapa RM" })).toBeTruthy();
         expect(within(filters).getByRole("group", { name: "Aksi bulk RM" })).toBeTruthy();
         expect(within(filters).queryByRole("button", { name: "Print PDF" })).toBeNull();
-        fireEvent.click(screen.getByRole("button", { name: "Hide RM" }));
+        fireEvent.click(screen.getByRole("button", { name: "Sembunyikan RM" }));
         const dialog = screen.getByRole("dialog");
         expect(within(dialog).queryByText(/WO periode ini/)).toBeNull();
         expect(within(dialog).getByRole("searchbox", { name: "Cari item berdasarkan SKU atau nama" })).toBeTruthy();
@@ -612,7 +632,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
         fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         fireEvent.click(screen.getByText("Pilih RM lain secara terpisah"));
-        fireEvent.click(screen.getByRole("button", { name: "Bulk horizon" }));
+        fireEvent.click(screen.getByRole("button", { name: "Atur horizon beberapa RM" }));
         await within(screen.getByRole("dialog")).findByRole("button", { name: "Pilih semua" });
         await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Pilih semua" }).hasAttribute("disabled")).toBe(false));
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Pilih semua" }));
@@ -632,7 +652,7 @@ describe("ForecastRmList", () => {
         renderList(); await screen.findByText("RM-001");
         expect(screen.queryByText("RM-002")).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
-        fireEvent.click(screen.getByRole("button", { name: "Bulk horizon" }));
+        fireEvent.click(screen.getByRole("button", { name: "Atur horizon beberapa RM" }));
         const picker = screen.getByRole("dialog");
         await within(picker).findByText("RM-002");
         fireEvent.click(within(picker).getByRole("button", { name: "Pilih semua" }));
