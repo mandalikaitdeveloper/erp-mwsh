@@ -10,7 +10,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
 import type { ResponseMergePreviewDTO } from "@erp/shared/purchase/po/merge/merge.schema";
 import { ApiClientError } from "@/lib/api";
-import { WO_SINGLE_APPROVAL_FIELDS } from "../fixtures";
+import { WO_SINGLE_APPROVAL_FIELDS, buildItemLine } from "../fixtures";
 
 const detailMock = vi.fn();
 const listMock = vi.fn();
@@ -233,7 +233,7 @@ describe("the differences and the result (BR8, AC32, AC34, AC37)", () => {
         drafts: [row("po-1", "DPO-001", "PRIORITY", 150_000, 501), row("po-2", "DPO-002", "NON_PRIORITY", 1_000_000, 502)],
         differences: [
             { field: "expected_delivery_date", line_slug: null, values: [{ slug: "po-1", value: "2027-01-10" }, { slug: "po-2", value: "2027-01-20" }], result: "2027-01-10" },
-            { field: "discount", line_slug: null, values: [{ slug: "po-1", value: null }, { slug: "po-2", value: 50_000 }], result: null },
+            { field: "charges", line_slug: null, values: [{ slug: "po-1", value: null }, { slug: "po-2", value: 50_000 }], result: null },
         ],
         result: {
             lines: [line("Botol", 1000, "po-1", 501, "PRIORITY"), line("Tutup Botol", 2000, "po-2", 502, "NON_PRIORITY")],
@@ -254,7 +254,7 @@ describe("the differences and the result (BR8, AC32, AC34, AC37)", () => {
         expect(eta.textContent).toContain("10 Jan 2027 (DPO-001)");
         expect(eta.textContent).toContain("20 Jan 2027 (DPO-002)");
         expect(eta.textContent).toContain("→ 10 Jan 2027");
-        const discount = within(region).getByText(/Diskon/).closest("li")!;
+        const discount = within(region).getByText(/Biaya dan diskon/).closest("li")!;
         expect(discount.textContent).toContain("Rp50.000 (DPO-002)");
         expect(discount.textContent).toContain("→ tidak dibawa");
     });
@@ -273,23 +273,54 @@ describe("the differences and the result (BR8, AC32, AC34, AC37)", () => {
         expect(await screen.findByText("Desember 2026, Januari 2027")).toBeTruthy();
     });
 
-    test("AC37: the price and the Priority difference of the joined line", async () => {
+    test("AC37: the price and the Priority difference of the joined line, with the item name of the main draft line", async () => {
+        seed(draft("po-1", { items: [buildItemLine({ slug: "line-botol", name: "Botol 30 ml", qty: 1000, price: 1500 })] }));
         respond({
             ...AC32,
             differences: [
                 { field: "unit_price", line_slug: "line-botol", values: [{ slug: "po-1", value: 1500 }, { slug: "po-2", value: 1450 }], result: 1450 },
-                { field: "priority", line_slug: "line-botol", values: [{ slug: "po-1", value: "PRIORITY" }, { slug: "po-2", value: "NON_PRIORITY" }], result: "NON_PRIORITY" },
+                { field: "manual_priority", line_slug: "line-botol", values: [{ slug: "po-1", value: "PRIORITY" }, { slug: "po-2", value: "NON_PRIORITY" }], result: "NON_PRIORITY" },
             ],
         });
         renderPage(["po-1", "po-2"]);
         const region = await screen.findByLabelText("Perbedaan");
         const price = within(region).getByText(/Harga satuan/).closest("li")!;
+        expect(price.textContent).toContain("Botol 30 ml");
+        expect(price.textContent).not.toContain("line-botol");
         expect(price.textContent).toContain("Rp1.500 (DPO-001)");
         expect(price.textContent).toContain("Rp1.450 (DPO-002)");
         expect(price.textContent).toContain("→ Rp1.450");
         const priority = within(region).getByText(/Priority baris/).closest("li")!;
+        expect(priority.textContent).toContain("Botol 30 ml");
         expect(priority.textContent).toContain("Priority (DPO-001)");
         expect(priority.textContent).toContain("→ Non-Priority");
+    });
+
+    test("T45 follow-up: the header fields of the ARC table, with their texts", async () => {
+        respond({
+            ...AC32,
+            differences: [
+                { field: "exchange_rate", line_slug: null, values: [{ slug: "po-1", value: 16000 }, { slug: "po-2", value: 16100 }], result: 16000 },
+                { field: "po_date", line_slug: null, values: [{ slug: "po-1", value: "2026-12-01" }, { slug: "po-2", value: "2026-12-05" }], result: "2026-12-01" },
+                { field: "payment_terms", line_slug: null, values: [{ slug: "po-1", value: "30% 2027-01-10" }, { slug: "po-2", value: "100% 2027-01-20" }], result: "30% 2027-01-10" },
+                { field: "vat", line_slug: null, values: [{ slug: "po-1", value: true }, { slug: "po-2", value: false }], result: true },
+                { field: "notes", line_slug: null, values: [{ slug: "po-1", value: "A" }, { slug: "po-2", value: null }], result: "A" },
+            ],
+        });
+        renderPage(["po-1", "po-2"]);
+        const region = await screen.findByLabelText("Perbedaan");
+        expect(within(region).getByText(/Kurs/).closest("li")!.textContent).toContain("→ 16.000");
+        expect(within(region).getByText(/Tanggal PO/).closest("li")!.textContent).toContain("→ 1 Des 2026");
+        expect(within(region).getByText(/Termin pembayaran/).closest("li")!.textContent).toContain("100% 2027-01-20 (DPO-002)");
+        expect(within(region).getByText(/PPN/).closest("li")!.textContent).toContain("Ya (DPO-001) / Tidak (DPO-002)");
+        expect(within(region).getByText(/Catatan/).closest("li")!.textContent).not.toContain("(DPO-002)");
+    });
+
+    test("T45 follow-up: a field that the ARC table does not list shows its raw name", async () => {
+        respond({ ...AC32, differences: [{ field: "discount", line_slug: null, values: [{ slug: "po-1", value: 1 }, { slug: "po-2", value: 2 }], result: 1 }] });
+        renderPage(["po-1", "po-2"]);
+        const region = await screen.findByLabelText("Perbedaan");
+        expect(within(region).getByText("discount")).toBeTruthy();
     });
 });
 
@@ -328,7 +359,7 @@ describe("the blocker strip (BR20) and the Gabungkan action", () => {
     });
 
     test("AC35: the month cause with the item, both months, the PPIC text, and both owners", async () => {
-        respond(blocked([blocker("SAME_ITEM_OTHER_MONTH_WO", "PPIC_REVISION", ["PURCHASE_STAFF", "PPIC"], { item_name: "Botol 30 ml", months: ["Desember 2026", "Januari 2027"] })]));
+        respond(blocked([blocker("SAME_ITEM_OTHER_MONTH_WO", "PPIC_REVISION", ["PURCHASE_STAFF", "PPIC"], { item_name: "Botol 30 ml", periods: [{ year: 2026, month: 12 }, { year: 2027, month: 1 }] })]));
         renderPage(["po-1", "po-2", "po-3"]);
         expect(await screen.findByText("RM sama dari WO bulan berbeda: Botol 30 ml (Desember 2026, Januari 2027)")).toBeTruthy();
         expect(screen.getByText(/Pemilik: Staff Purchase dan PPIC\. Aksi: Penggabungan kebutuhan ke bulan berikutnya diputuskan PPIC melalui revisi Rekomendasi\./)).toBeTruthy();
@@ -339,6 +370,42 @@ describe("the blocker strip (BR20) and the Gabungkan action", () => {
         renderPage(["po-1", "po-2", "po-3"]);
         expect(await screen.findByText("RM sama dari WO berbeda: Botol 30 ml")).toBeTruthy();
         expect(screen.getByText(/Pemilik: Staff Purchase dan PPIC\. Aksi: Pisahkan draft per WO\./)).toBeTruthy();
+    });
+
+    test("T45 follow-up: the ARC keys are the only keys; an old alias shows the base text", async () => {
+        respond(blocked([
+            blocker("RESULT_OVER_LIMIT", "REDUCE_DRAFTS", ["PURCHASE_STAFF"], { count: 105 }),
+            blocker("SAME_ITEM_OTHER_WO", "SPLIT_PER_WO", ["PURCHASE_STAFF", "PPIC"], { item: "Botol 30 ml" }),
+            blocker("SAME_ITEM_OTHER_MONTH_WO", "PPIC_REVISION", ["PURCHASE_STAFF", "PPIC"], { item_name: "Label", months: ["Desember 2026"] }),
+        ]));
+        renderPage(["po-1", "po-2", "po-3"]);
+        expect(await screen.findByText("Hasil lebih dari 100 baris")).toBeTruthy();
+        expect(screen.getByText("RM sama dari WO berbeda")).toBeTruthy();
+        expect(screen.getByText("RM sama dari WO bulan berbeda: Label")).toBeTruthy();
+    });
+
+    test("T45 follow-up: the currency causes of the drafts show as one cause with one line per draft", async () => {
+        respond({
+            ...blocked([
+                blocker("CURRENCY_MISMATCH", "PICK_SAME_CURRENCY", ["PURCHASE_STAFF"], { draft_slug: "po-1", draft_label: "DPO-001", currency: "IDR" }),
+                blocker("CURRENCY_MISMATCH", "PICK_SAME_CURRENCY", ["PURCHASE_STAFF"], { draft_slug: "po-5", draft_label: "DPO-005", currency: "USD" }),
+            ]),
+            drafts: [row("po-1", "DPO-001", "PRIORITY", 1, 501), row("po-5", "DPO-005", "NON_PRIORITY", 1, 505)],
+        });
+        renderPage(["po-1", "po-2"]);
+        expect(await screen.findByText("DPO-001 menggunakan currency IDR")).toBeTruthy();
+        expect(screen.getByText("DPO-005 menggunakan currency USD")).toBeTruthy();
+        expect(screen.getAllByText("Draft PO tidak dapat digabung")).toHaveLength(1);
+    });
+
+    test("T45 follow-up: the paid term and the legacy line name the draft label of the details", async () => {
+        respond(blocked([
+            blocker("PAID_TERM", "REMOVE_DRAFT_FROM_SELECTION", ["PURCHASE_STAFF"], { draft_slug: "po-2", draft_label: "DPO-002" }),
+            blocker("LEGACY_LINE", "REMOVE_DRAFT_FROM_SELECTION", ["PURCHASE_STAFF"], { draft_slug: "po-3", draft_label: "DPO-003" }),
+        ]));
+        renderPage(["po-1", "po-2", "po-3"]);
+        expect(await screen.findByText("Draft memiliki termin yang sudah dibayar: DPO-002")).toBeTruthy();
+        expect(screen.getByText("Draft memiliki baris RM lama: DPO-003")).toBeTruthy();
     });
 
     test("every cause shows at once", async () => {

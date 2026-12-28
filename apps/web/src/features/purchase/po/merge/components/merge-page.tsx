@@ -56,6 +56,9 @@ function MergeBody({ po, slugs }: MergeBodyProps) {
         select(rest, slug === mainSlug ? (rest[0] ?? mainSlug) : mainSlug);
     };
 
+    // A line difference names `line_slug` of the main draft only: the item name comes from the main draft detail that the page read.
+    const mainItems = valid.find((draft) => draft.slug === mainSlug)?.items ?? [];
+    const mainLineName = (lineSlug: string) => mainItems.find((line) => line.slug === lineSlug)?.item.name;
     const answer = preview.data;
     const previewError = preview.error === null ? null : (draftActionAlertOf(preview.error, { category: po.category })?.text ?? "Pratinjau penggabungan gagal dimuat");
     const blockers = answer === undefined ? [] : mergeBlockerItems(answer.blockers, {
@@ -89,7 +92,7 @@ function MergeBody({ po, slugs }: MergeBodyProps) {
                     {answer !== undefined && (
                         <>
                             <MergeDraftTable drafts={answer.drafts} mainSlug={mainSlug} currency={po.currency} onMainChange={(slug) => select(validSlugs, slug)} onRemove={remove} />
-                            <MergeDifferences preview={answer} currency={po.currency} />
+                            <MergeDifferences preview={answer} currency={po.currency} itemNameOf={mainLineName} />
                             <MergeResult preview={answer} currency={po.currency} />
                         </>
                     )}

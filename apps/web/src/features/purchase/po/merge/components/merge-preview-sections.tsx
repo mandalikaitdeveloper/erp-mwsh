@@ -12,8 +12,8 @@ interface SectionProps {
 }
 
 /** "Perbedaan" (BR8, BR24): each header or line value that differs, and the value that the merge keeps. Nothing differs: no section. */
-export function MergeDifferences({ preview, currency }: SectionProps) {
-    const items = differenceItems(preview, currency);
+export function MergeDifferences({ preview, currency, itemNameOf }: SectionProps & { itemNameOf?: (lineSlug: string) => string | undefined }) {
+    const items = differenceItems(preview, currency, itemNameOf);
     if (items.length === 0) return null;
     return (
         <section aria-label="Perbedaan" className="flex flex-col gap-2">
