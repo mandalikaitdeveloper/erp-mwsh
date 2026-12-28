@@ -80,5 +80,5 @@ No mutating endpoint is in scope. The read is derived and idempotent.
 
 Findings: F-1 fixed (low).
 Remediation: F-1 formatting fix in `rm-forecast.mapper.utils.ts`.
-Re-review: pending the scan output (second docs commit).
+Re-review: `bun run check:security -- --base a26f39deb5 --head HEAD` on commit `cd5cf5b9e2`: `security-quality: PASS (122 changed files, 2 security scope(s))`.
 Status: PASS
