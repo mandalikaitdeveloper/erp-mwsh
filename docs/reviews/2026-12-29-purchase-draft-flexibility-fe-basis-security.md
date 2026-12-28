@@ -23,6 +23,6 @@ Checked, no issue:
 - Preview (FS12 race): the three previews pass through `useDraftActionPreview` (300 ms settle, answer stored under its own input key). An older answer never shows.
 - Dependencies: no package added.
 
-Re-review: after the fix, `bun run --cwd apps/web test:logic src/test/purchase/po src/test/forecast/recommendation` passed (112 files, 1538 tests). `bun run --cwd apps/web test:ui` for the same paths passed (115 files, 1808 tests). `bun run --cwd apps/web typecheck:heap` passed. The scan output comes from the orchestrator after the commit (`bun run check:security`).
+Re-review: after the fix, `bun run --cwd apps/web test:logic src/test/purchase/po src/test/forecast/recommendation` passed (112 files, 1538 tests). `bun run --cwd apps/web test:ui` for the same paths passed (115 files, 1808 tests). `bun run --cwd apps/web typecheck:heap` passed. Scan with base a26f39deb5 (merge base of origin/staging): `security-quality: PASS (86 changed files, 1 security scope(s))`.
 
 Status: PASS
