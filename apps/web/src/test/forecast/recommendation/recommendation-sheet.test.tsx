@@ -146,10 +146,10 @@ beforeEach(() => {
 
 let store: ReturnType<typeof createStore>;
 let client: QueryClient;
-function renderSheet(readMonth = READ_MONTH) {
+function renderSheet(readMonth = READ_MONTH, responsive = false) {
     store = createStore();
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-    return render(<JotaiProvider store={store}><QueryClientProvider client={client}><RecommendationMonthSheet readMonth={readMonth} /></QueryClientProvider></JotaiProvider>);
+    return render(<JotaiProvider store={store}><QueryClientProvider client={client}><RecommendationMonthSheet readMonth={readMonth} renderTrigger={responsive ? trigger => trigger : undefined} /></QueryClientProvider></JotaiProvider>);
 }
 const openSheet = async () => {
     fireEvent.click(screen.getByRole("button", { name: "Persetujuan Bulan" }));
@@ -204,6 +204,30 @@ describe("Sheet Persetujuan Bulan: open, tab counts, and rows (AC9, AC43c)", () 
         for (const name of ["Semua (9)", "Siap (3)", "Kosong (2)", "Belum Siap (3)", "Selesai (1)"]) expect(screen.getByRole("tab", { name })).toBeTruthy();
         expect(screen.getByRole("tab", { name: "Semua (9)" }).getAttribute("aria-selected")).toBe("true");
         expect(screen.getAllByRole("checkbox", { name: /^Pilih Prodev/ })).toHaveLength(9);
+    });
+
+    test("the responsive RM sheet groups facts and keeps selected actions separate across tabs", async () => {
+        permission.keys.add("prodev:read");
+        server = [sheetRow(1, { draft_po_count: 2 }), draftRow(2)];
+        renderSheet(READ_MONTH, true);
+        await loadedSheet();
+        for (const name of ["Unit dan tahap", "WO dan Draft PO", "Tindak lanjut", "Dibuat oleh"]) {
+            expect(screen.getByRole("columnheader", { name })).toBeTruthy();
+        }
+        const row = within(screen.getByRole("row", { name: /Prodev 1/ }));
+        for (const text of ["Menunggu Approval", "5 WO · 2 Draft PO", "2 Priority · 3 Non-Priority", "Rina PPIC"]) {
+            expect(row.getByText(text)).toBeTruthy();
+        }
+        expect(row.getByRole("link", { name: "Buka" })).toBeTruthy();
+        expect(screen.getByText(/Pemilik: PPIC/)).toBeTruthy();
+        select("Prodev 1");
+        openTab("Belum Siap (1)");
+        await screen.findByText("Prodev 2");
+        expect(screen.getByText("1 dipilih")).toBeTruthy();
+        const actions = within(screen.getByRole("group", { name: "Aksi unit terpilih" }));
+        expect(actions.getByRole("button", { name: "Setujui (1)" }).getAttribute("aria-disabled")).toBe("false");
+        expect(actions.queryByRole("button", { name: /Setujui Semua/ })).toBeNull();
+        expect(button("Setujui Semua yang Siap (1)")).toBeTruthy();
     });
 
     test("a row shows its label, stage, WO and Priority counts, the maker, and the Draft PO count", async () => {

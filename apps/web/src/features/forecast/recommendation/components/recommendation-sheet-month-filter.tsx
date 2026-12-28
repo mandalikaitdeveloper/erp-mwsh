@@ -22,7 +22,8 @@ export function readMonthKeys(queryKey: QueryKey): string[] {
 export const unitsKeyText = (read: RecommendationUnitsSheetQuery): string => JSON.stringify(recommendationKeys.units(read));
 
 /** The filter "Bulan": up to 12 months, never fewer than one. The selection of rows stays when the months change (ui.md → Screen design decisions). */
-export function MonthFilter({ options, months, onChange }: { options: ApproveMonth[]; months: ApproveMonth[]; onChange: (months: ApproveMonth[]) => void }) {
+export function MonthFilter({ compact, options, months, onChange }: { compact?: boolean; options: ApproveMonth[]; months: ApproveMonth[]; onChange: (months: ApproveMonth[]) => void }) {
+    const label = months.map(({ month, year }) => formatSignOffPeriod(month, year)).join(", ");
     const chosen = new Set(months.map(monthKey));
     const toggle = (option: ApproveMonth, checked: boolean) => {
         const next = options.filter((candidate) => (monthKey(candidate) === monthKey(option) ? checked : chosen.has(monthKey(candidate))));
@@ -31,11 +32,11 @@ export function MonthFilter({ options, months, onChange }: { options: ApproveMon
     return (
         <Popover>
             <PopoverTrigger asChild>
-                <Button type="button" variant="outline" size="sm" className="self-start">
-                    Bulan: {months.map(({ month, year }) => formatSignOffPeriod(month, year)).join(", ")}
+                <Button type="button" variant="outline" size="sm" className="self-start" aria-label={compact ? `Bulan: ${label}` : undefined}>
+                    {compact && months.length > 1 ? `${months.length} bulan dipilih` : `Bulan: ${label}`}
                 </Button>
             </PopoverTrigger>
-            <PopoverContent align="start" aria-label="Pilih bulan" className="grid w-64 gap-2">
+            <PopoverContent align="start" aria-label="Pilih bulan" className={compact ? "grid max-h-[var(--radix-popover-content-available-height)] w-64 gap-2 overflow-auto" : "grid w-64 gap-2"}>
                 {options.map((option) => {
                     const id = `sheet-month-${monthKey(option)}`;
                     return (

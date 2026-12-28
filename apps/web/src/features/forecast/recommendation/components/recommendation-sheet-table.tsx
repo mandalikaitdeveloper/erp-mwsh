@@ -26,7 +26,7 @@ function BlockerDetailPopover({ blockers, label }: { blockers: SheetRow["blocker
             <PopoverTrigger asChild>
                 <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs">{label}</Button>
             </PopoverTrigger>
-            <PopoverContent aria-label="Semua penghambat" className="w-80">
+            <PopoverContent aria-label="Semua penghambat" className="max-h-[min(70dvh,var(--radix-popover-content-available-height))] w-[min(20rem,92vw)] overflow-auto [overflow-wrap:anywhere]">
                 <ul className="flex flex-col gap-2 text-sm">
                     {blockers.map((blocker, index) => (
                         <li key={`${blocker.cause}-${index}`} className="flex flex-col gap-0.5">
@@ -91,6 +91,7 @@ function OpenUnitLink({ row, onOpen }: { row: SheetRow; onOpen: () => void }) {
 const RM_GROUPS = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;
 
 interface RecommendationSheetTableProps {
+    responsive?: boolean;
     rows: readonly SheetRow[];
     selectedKeys: ReadonlySet<string>;
     onToggle: (row: SheetRow, checked: boolean) => void;
@@ -103,41 +104,63 @@ interface RecommendationSheetTableProps {
  * The table of the Sheet "Persetujuan Bulan" (ui.md → Persetujuan Bulan, row "Table row"). The row checkbox is enabled for
  * every row, whatever the stage: the bulk buttons decide which selected rows they take.
  */
-export function RecommendationSheetTable({ rows, selectedKeys, onToggle, onToggleAll, onOpenUnit }: RecommendationSheetTableProps) {
+export function RecommendationSheetTable({ responsive, rows, selectedKeys, onToggle, onToggleAll, onOpenUnit }: RecommendationSheetTableProps) {
     const allSelected = rows.length > 0 && rows.every((row) => selectedKeys.has(recommendationUnitKey(row.unit)));
     return (
-        <Table>
-            <TableHeader>
+        <Table className={responsive ? "table-fixed bg-card max-md:block [&_td]:whitespace-normal [&_td]:[overflow-wrap:anywhere] [&_td]:text-xs [&_td]:px-2 [&_th]:px-2 [&_th]:whitespace-normal" : undefined}>
+            <TableHeader className={responsive ? "max-md:block max-md:[&_tr]:flex max-md:[&_tr]:items-center" : undefined}>
                 <TableRow>
-                    <TableHead className="w-8">
+                    <TableHead className={responsive ? "w-9 max-md:flex max-md:items-center" : "w-8"}>
                         <Checkbox aria-label="Pilih semua unit yang dimuat" checked={allSelected} onCheckedChange={(next) => onToggleAll(next === true)} />
                     </TableHead>
-                    <TableHead>Unit</TableHead>
-                    <TableHead>Tahap</TableHead>
-                    <TableHead>WO</TableHead>
-                    <TableHead>Priority</TableHead>
-                    <TableHead>Non-Priority</TableHead>
-                    <TableHead>Penghambat</TableHead>
-                    <TableHead>Dibuat Oleh</TableHead>
-                    <TableHead>Draft PO</TableHead>
-                    <TableHead>Aksi</TableHead>
+                    {responsive ? <>
+                        <TableHead className="w-[23%] max-md:flex max-md:w-auto max-md:items-center">Unit dan tahap</TableHead>
+                        <TableHead className="w-[22%] max-md:sr-only">WO dan Draft PO</TableHead>
+                        <TableHead className="max-md:sr-only">Tindak lanjut</TableHead>
+                        <TableHead className="w-[17%] max-md:sr-only">Dibuat oleh</TableHead>
+                        <TableHead className="w-16 max-md:sr-only"><span className="sr-only">Aksi</span></TableHead>
+                    </> : <>
+                        <TableHead>Unit</TableHead>
+                        <TableHead>Tahap</TableHead>
+                        <TableHead>WO</TableHead>
+                        <TableHead>Priority</TableHead>
+                        <TableHead>Non-Priority</TableHead>
+                        <TableHead>Penghambat</TableHead>
+                        <TableHead>Dibuat Oleh</TableHead>
+                        <TableHead>Draft PO</TableHead>
+                        <TableHead>Aksi</TableHead>
+                    </>}
                 </TableRow>
             </TableHeader>
-            <TableBody>
+            <TableBody className={responsive ? "max-md:block" : undefined}>
                 {rows.map((row) => {
                     const key = recommendationUnitKey(row.unit);
                     return (
-                        <TableRow key={key} data-state={selectedKeys.has(key) ? "selected" : undefined}>
+                        <TableRow key={key} className={responsive ? "max-md:grid max-md:grid-cols-[2rem_minmax(0,1fr)_auto] max-md:gap-y-2 max-md:py-4 max-md:[&_td]:py-0" : undefined} data-state={selectedKeys.has(key) ? "selected" : undefined}>
                             <TableCell>
                                 <Checkbox aria-label={`Pilih ${row.label}`} checked={selectedKeys.has(key)} onCheckedChange={(next) => onToggle(row, next === true)} />
                             </TableCell>
-                            <TableCell className="font-semibold">{row.label}</TableCell>
-                            <TableCell><RowStage row={row} /></TableCell>
-                            <TableCell className="tabular-nums">{row.work_order_count}</TableCell>
-                            <TableCell className="tabular-nums">{row.priority_count}</TableCell>
-                            <TableCell className="tabular-nums">{row.non_priority_count}</TableCell>
-                            <TableCell><BlockerCell row={row} /></TableCell>
-                            <TableCell>
+                            {responsive ? <>
+                                <TableCell>
+                                    <div className="flex flex-col items-start gap-1.5">
+                                        <strong>{row.label}</strong>
+                                        <RowStage row={row} />
+                                    </div>
+                                </TableCell>
+                                <TableCell className="tabular-nums max-md:col-start-2 max-md:col-end-4">
+                                    <div className="font-medium">{row.work_order_count} WO · {row.draft_po_count} Draft PO</div>
+                                    <div className="mt-1 text-muted-foreground">{row.priority_count} Priority · {row.non_priority_count} Non-Priority</div>
+                                </TableCell>
+                            </> : <>
+                                <TableCell className="font-semibold">{row.label}</TableCell>
+                                <TableCell><RowStage row={row} /></TableCell>
+                                <TableCell className="tabular-nums">{row.work_order_count}</TableCell>
+                                <TableCell className="tabular-nums">{row.priority_count}</TableCell>
+                                <TableCell className="tabular-nums">{row.non_priority_count}</TableCell>
+                            </>}
+                            <TableCell className={responsive ? "max-md:col-start-2 max-md:col-end-4 [&_.text-sm]:text-xs [&>div]:gap-1" : undefined}><BlockerCell row={row} /></TableCell>
+                            <TableCell className={responsive ? "max-md:col-start-2 max-md:col-end-4" : undefined}>
+                                {responsive && <span className="text-muted-foreground md:hidden">Dibuat oleh </span>}
                                 {row.maker ? (
                                     <div className="flex flex-col">
                                         <span>{row.maker.signer_name}</span>
@@ -145,8 +168,8 @@ export function RecommendationSheetTable({ rows, selectedKeys, onToggle, onToggl
                                     </div>
                                 ) : <span className="text-muted-foreground">–</span>}
                             </TableCell>
-                            <TableCell className="tabular-nums">{row.draft_po_count}</TableCell>
-                            <TableCell><OpenUnitLink row={row} onOpen={onOpenUnit} /></TableCell>
+                            {!responsive && <TableCell className="tabular-nums">{row.draft_po_count}</TableCell>}
+                            <TableCell className={responsive ? "text-right max-md:col-start-3 max-md:row-start-1" : undefined}><OpenUnitLink row={row} onOpen={onOpenUnit} /></TableCell>
                         </TableRow>
                     );
                 })}
