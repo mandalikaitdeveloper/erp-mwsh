@@ -188,6 +188,66 @@ async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readon
     return result;
 }
 
+const SupplierRefSchema = z.object({ slug: z.string(), name: z.string() });
+const SupplierChangeSideSchema = z.object({
+    header: z.object({ supplier: SupplierRefSchema }),
+    lines: z.record(z.string(), z.object({ unit_price: z.string() }).nullable()).optional(),
+    moved_lines: z.array(z.object({ line_slug: z.string(), item_name: z.string() })).optional(),
+    moved_to: z.string().optional(),
+    moved_from: z.string().optional(),
+});
+
+/**
+ * BR21 (api.md → Response fields): the `SUPPLIER_CHANGED` rows of the PO, oldest first, from the rows the detail already loaded.
+ * A row that does not parse is skipped, so the read never fails on a broken row. One account read for all actors (D09).
+ */
+async function readSupplierChanges(
+    db: Prisma.TransactionClient,
+    changes: ReadonlyArray<{ type: string; before: unknown; after: unknown; reason: string | null; created_by: string; created_at: Date }>,
+    itemNameBySlug: ReadonlyMap<string, string>,
+): Promise<NonNullable<ResponsePurchaseOrderDTO["supplier_changes"]>> {
+    const rows = changes.filter((row) => row.type === "SUPPLIER_CHANGED");
+    if (rows.length === 0) return [];
+    const accounts = await db.account.findMany({
+        where: { email: { in: [...new Set(rows.map((row) => row.created_by))] } },
+        select: { email: true, user: { select: { first_name: true, last_name: true } } },
+    });
+    const nameByEmail = new Map(accounts.map((account) => [account.email, account.user ? `${account.user.first_name} ${account.user.last_name ?? ""}`.trim() : null] as const));
+    const result: NonNullable<ResponsePurchaseOrderDTO["supplier_changes"]> = [];
+    for (const row of rows) {
+        const before = SupplierChangeSideSchema.safeParse(row.before);
+        const after = SupplierChangeSideSchema.safeParse(row.after);
+        if (!before.success || !after.success || row.reason === null) continue;
+        const movedNames = new Map((after.data.moved_lines ?? []).map((line) => [line.line_slug, line.item_name] as const));
+        const priceBefore = before.data.lines ?? {};
+        const priceAfter = after.data.lines ?? {};
+        const lines = Object.keys(priceBefore).flatMap((slug) => {
+            const was = priceBefore[slug];
+            // A line that came in has no price before: the row has nothing to compare (BR21 shows before and after).
+            if (!was) return [];
+            const now = Object.hasOwn(priceAfter, slug) ? priceAfter[slug] : null;
+            return [{
+                line_slug: slug,
+                item_name: movedNames.get(slug) ?? itemNameBySlug.get(slug) ?? slug,
+                unit_price_before: Number(was.unit_price),
+                unit_price_after: now ? Number(now.unit_price) : null,
+            }];
+        });
+        result.push({
+            created_at: row.created_at,
+            actor: row.created_by,
+            actor_name: nameByEmail.get(row.created_by) ?? null,
+            from_supplier: before.data.header.supplier,
+            to_supplier: after.data.header.supplier,
+            note: row.reason,
+            moved_from: after.data.moved_from ?? null,
+            moved_to: after.data.moved_to ?? null,
+            lines,
+        });
+    }
+    return result;
+}
+
 export async function resolveDetail(
     slug: string,
     actor: RequestUser,
@@ -462,6 +522,7 @@ export async function resolveDetail(
         line_details: lineDetails,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
         recommendation_lines: await recommendationLinesOf(db, po.items),
+        supplier_changes: await readSupplierChanges(db, po.changes, new Map(detailItems.map((line) => [line.slug, line.item.name] as const))),
         number_change_block: numberChangeBlock,
         po_date_rule: purchaseOrderDateRule(po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)))),
         retired_po_numbers: retiredNumbers.map((row) => row.po_number),
@@ -1097,6 +1158,12 @@ export const listApprovals = async (
     ]);
 
     const coverageRows = await loadSupplierCoverage(prisma, rows.map((row) => row.id));
+    // BR21: one query for the page (D09). `distinct` keeps one row per PO.
+    const changedPoIds = new Set((await prisma.purchaseOrderChange.findMany({
+        where: { po_id: { in: rows.map((row) => row.id) }, type: "SUPPLIER_CHANGED" },
+        select: { po_id: true },
+        distinct: ["po_id"],
+    })).map((change) => change.po_id));
     const items = rows.map((row) => {
         const coverage = coverageRows.filter((line) => line.po_id === row.id);
         const sumOf = (pick: (line: SupplierCoverageRow) => Prisma.Decimal) =>
@@ -1149,6 +1216,7 @@ export const listApprovals = async (
         const pending = row.approvals[0];
         return ResponsePurchaseOrderSchema.parse({
             ...base,
+            supplier_changed: changedPoIds.has(row.id),
             pending_submission: pending
                 ? {
                       submitted_by: pending.submitted_by,
