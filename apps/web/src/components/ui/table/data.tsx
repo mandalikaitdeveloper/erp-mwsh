@@ -356,10 +356,18 @@ function DataTableView<TData, TValue>({
     const virtualRange = isVirtual ? `${virtualItems[0]?.index ?? 0}-${virtualItems.at(-1)?.index ?? 0}` : "";
     const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page, virtualRange, !!alternateBody]);
     const renderedIds = table.getHeaderGroups().at(-1)?.headers.map((header) => header.column.id) ?? [];
-    const customized = savedOrder.length || normalizedPinning.left.some(id => id !== "select") || normalizedPinning.right.length;
-    const visibleColumnIds = defaultDisplayOrder && !customized
-        ? columns.flatMap(column => column.id && renderedIds.includes(column.id) ? [column.id] : [])
-        : renderedIds;
+    let visibleColumnIds = renderedIds;
+    if (defaultDisplayOrder && !savedOrder.length) {
+        // Fixed display pins are not report preferences. Move only optional pins in the declared order.
+        const declared = columns.flatMap(column => column.id && renderedIds.includes(column.id) ? [column.id] : []);
+        const fixed = new Set([...(centerPins?.left ?? []), ...(centerPins?.right ?? [])]);
+        const optional = (id: string) => !fixed.has(id) && declared.includes(id);
+        const left = normalizedPinning.left.filter(optional);
+        const right = normalizedPinning.right.filter(optional);
+        const identity = declared.filter(id => centerPins?.left.includes(id));
+        const moved = new Set([...identity, ...left, ...right]);
+        visibleColumnIds = [...identity, ...left, ...declared.filter(id => !moved.has(id)), ...right];
+    }
     const visibleColumnSignature = visibleColumnIds.join("|");
     useEffect(() => {
         onVisibleColumnIdsChange?.(visibleColumnIds);

@@ -211,6 +211,30 @@ describe("ForecastRmList", () => {
         expect(update(planningMocks.search)).toMatchObject({sortBy:"sku",sortOrder:"desc",page:1});
     });
 
+    describe.each([
+        {left:["sku","name"],right:[], extra:false},
+        {left:["sku","name"],right:["workorder","work_order_priority"], extra:false},
+        {left:["sales-history"],right:["moq"], extra:true},
+    ])("saved pins $left and $right without an explicit order", ({left,right,extra}) => {
+        test.each(["CSV","Print PDF"])("%s moves only optional pins around the staging columns", async format => {
+            planningMocks.search = {group:"FFO"};
+            localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({left,right}));
+            renderList();
+            await screen.findByText("RM-001");
+            fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
+            fireEvent.click(screen.getByRole("button",{name:format}));
+            const csv = format === "CSV";
+            const report = csv ? planningMocks.exportCsv : planningMocks.printPdf;
+            expect(report.mock.calls[0]?.[0].columnIds).toEqual([
+                "sku","name",extra ? "sales-history" : "moq","recipe_safety_stock_avg","net_stock",
+                ...(csv ? [] : ["current_stock"]),"current_stock_open_po",...(extra ? [] : ["sales-history"]),
+                "lead_time","forecast-values","total_need","recommendation","open_po_monthly","total_po",
+                "note","work_order_priority","workorder",...(csv ? ["recommendation_correction"] : []),
+                ...(extra ? ["moq"] : []),
+            ]);
+        });
+    });
+
     test("keeps a pinned monthly series once in the visible CSV order", async () => {
         planningMocks.search = {group:"FFO"};
         localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({left:["sales-history"],right:[]}));
