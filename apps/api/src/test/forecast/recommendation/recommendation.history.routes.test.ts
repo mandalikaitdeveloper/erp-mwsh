@@ -376,6 +376,15 @@ describe("GET unit/history: a legacy unit (PF3, BR20)", () => {
     expect(eventsOf(await readHistory(unit))).toEqual(["SUBMITTED"]);
   });
 
+  test("Prodev keeps its original signature without an RM revocation event", async () => {
+    const rm = await createRmItem("T28REV");
+    const { projection } = await seedProjection("T28 revoked signature", [{ key: "T28REVM", bom: [{ component: rm, quantity: 1 }] }]);
+    const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: 8, year: YEAR };
+    await insertSignOffRow(unit, { role: "MAKER", fingerprint: "b".repeat(64), signed_at: at(1), ended_at: at(2), ended_by: ACTOR, end_reason: "REVOKED" });
+    const prodev = await tokenWith([KEY.prodevRead]);
+    expect(eventsOf(await readHistory(unit, {}, prodev))).toEqual(["SUBMITTED"]);
+  });
+
   test("PF3 Given an unfinished legacy unit with a sign-off row and a WO change, then the read answers 200 with its rows", async () => {
     const unit = ffo(2);
     const { item, order } = await itemWithOrder("T28O", "FFO", 2, 30);
