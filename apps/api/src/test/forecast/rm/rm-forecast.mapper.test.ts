@@ -348,6 +348,26 @@ describe("buildForecastRmResponse — work order PO gaps", () => {
     });
 });
 
+describe("buildForecastRmResponse — work order unbought (PU2 BR25, BR26)", () => {
+    const rm: SelectedPlanItem = {
+        id: "rm-unbought", sku: "rm-unbought", type: "RM", plan_purchase: false, name: "RM Unbought",
+        is_others: false, unit: { name: "KG" }, forecast_param: null,
+    };
+    const build = (unbought?: NonNullable<ResponseForecastRmDTO["work_order_unbought"]>) =>
+        buildForecastRmResponse(
+            rm, [{ month: 8, year: 2026 }], [], new Map(),
+            [{ month: 7, year: 2026, actual_sales: 0, rm_issuance: 0, bom_usage: 0 }],
+            50, null, 0, 0, null, false, 0, [], null, undefined, [], unbought,
+        );
+
+    test("passes work_order_unbought through and defaults it to an empty array", () => {
+        const entries = [{ month: 7, year: 2026, work_order_quantity: 100, po_quantity: 0 }];
+
+        expect(build().work_order_unbought).toEqual([]);
+        expect(build(entries).work_order_unbought).toEqual(entries);
+    });
+});
+
 describe("buildForecastRmResponse — is_others (BR15)", () => {
     const build = (isOthers: boolean) =>
         buildForecastRmResponse(
