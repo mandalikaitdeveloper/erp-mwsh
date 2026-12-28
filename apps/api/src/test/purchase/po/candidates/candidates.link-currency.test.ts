@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
 import { addToDraft, listCandidates, listSuppliers } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
+import { replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
@@ -74,6 +75,41 @@ describe("BR8: Add To PO picks the draft by link currency", () => {
       .rejects.toMatchObject({ statusCode: 409 });
 
     expect(await drafts()).toEqual([]);
+  });
+});
+
+describe("BR13, ASSUMPTION-3 (T20): the history rows of Add To PO", () => {
+  test("a new draft writes DRAFT_CREATED and a merge into it writes DRAFT_UPDATED, both with the actor and no reason", async () => {
+    const { data: created } = await addToDraft("LOCAL", usdItem.id, await draftAction(usdItem.id, "USD"), systemActor, actorEmail);
+    const rowsAfterCreate = await prisma.purchaseOrderChange.findMany({ where: { po: { slug: created.slug } }, orderBy: { created_at: "asc" } });
+    expect(rowsAfterCreate.map((row) => row.type)).toEqual(["DRAFT_CREATED"]);
+
+    // The merge raises the quantity of the line of the same WO.
+    await addToDraft("LOCAL", usdItem.id, await draftAction(usdItem.id, "USD"), systemActor, actorEmail);
+
+    const rows = await prisma.purchaseOrderChange.findMany({ where: { po: { slug: created.slug } }, orderBy: { created_at: "asc" } });
+    expect(rows.map((row) => row.type)).toEqual(["DRAFT_CREATED", "DRAFT_UPDATED"]);
+    for (const row of rows) expect(row).toMatchObject({ created_by: actorEmail, reason: null, po_item_id: null });
+  });
+});
+
+describe("BR19 (T20): a manual line keeps its Priority through the Add To PO merge", () => {
+  test("a PRIORITY manual line stays PRIORITY after a merge", async () => {
+    const { data: created } = await addToDraft("LOCAL", usdItem.id, await draftAction(usdItem.id, "USD"), systemActor, actorEmail);
+    const draft = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, include: { items: { include: { allocations: true } } } });
+    const own = draft.items[0]!;
+    await replaceDraft(created.slug, {
+      supplier_slug: supplierSlug, currency: "USD", exchange_rate: 16000, exchange_rate_date: new Date(), expected_version: draft.version,
+      items: [
+        { item_id: own.item_id as string, unit_id: own.unit_id as number, ordered_qty: 1, manual_qty: 0, unit_price: 1, allocations: own.allocations.map((a) => ({ work_order_id: a.work_order_id, allocated_qty: 1 })) },
+        { item_id: idrItem.id, unit_id: (await prisma.item.findUniqueOrThrow({ where: { id: idrItem.id }, select: { unit_id: true } })).unit_id, ordered_qty: 3, manual_qty: 3, manual_reason: "Stok", unit_price: 1, priority: "PRIORITY" },
+      ],
+    } as never, systemActor, undefined, actorEmail);
+
+    await addToDraft("LOCAL", usdItem.id, await draftAction(usdItem.id, "USD"), systemActor, actorEmail);
+
+    const manual = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug: created.slug }, item_id: idrItem.id } });
+    expect(manual.manual_priority).toBe("PRIORITY");
   });
 });
 
