@@ -48,4 +48,4 @@ None.
 | 5 amount, 6 posted record, 7 file | n/a: read only |
 
 ### Check output
-`bun run check:security -- --base 1cec274f52 --head HEAD` first ran with no evidence file: `EVIDENCE Security evidence file is required for changed backend/frontend scope`, FAIL (0 finding, 1 evidence error). This file is that evidence. The result of the re-run is below.
+`bun run check:security -- --base 1cec274f52 --head HEAD` first ran with no evidence file: `EVIDENCE Security evidence file is required for changed backend/frontend scope`, FAIL (0 finding, 1 evidence error). This file is that evidence. The re-run on commit 2e107a71f5 gave: `security-quality: PASS (8 changed files, 1 security scope(s))`, exit 0.
