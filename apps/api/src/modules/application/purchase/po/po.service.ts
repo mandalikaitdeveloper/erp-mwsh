@@ -189,9 +189,11 @@ async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readon
 }
 
 const SupplierRefSchema = z.object({ slug: z.string(), name: z.string() });
+// A stored price is a nonnegative decimal string; any other value makes the row fail to parse, so the read skips it.
+const StoredPriceSchema = z.string().regex(/^\d+(\.\d+)?$/);
 const SupplierChangeSideSchema = z.object({
     header: z.object({ supplier: SupplierRefSchema }),
-    lines: z.record(z.string(), z.object({ unit_price: z.string() }).nullable()).optional(),
+    lines: z.record(z.string(), z.object({ unit_price: StoredPriceSchema }).nullable()).optional(),
     moved_lines: z.array(z.object({ line_slug: z.string(), item_name: z.string() })).optional(),
     moved_to: z.string().optional(),
     moved_from: z.string().optional(),

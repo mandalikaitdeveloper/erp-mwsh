@@ -139,6 +139,19 @@ describe("detail supplier_changes (BR21, AC31 read)", () => {
 
         expect(response.supplier_changes).toEqual([]);
     });
+
+    test("a row with a non-numeric or negative stored price is skipped, and the detail and the other rows still show", async () => {
+        const po = await seedPo("DRAFT", [{ month: 12, year: 2026 }]);
+        const lineSlug = po.lineSlugs[0]!;
+        const sideOf = (supplier: Side, price: unknown): Side => ({ version: 1, header: { supplier }, lines: { [lineSlug]: { unit_price: price } } });
+        await addChange(po.id, "SUPPLIER_CHANGED", sideOf(supplierSide("a", "A"), "oops"), sideOf(supplierSide("b", "B"), "1400.0000"), { reason: "Rusak teks", at: at(1) });
+        await addChange(po.id, "SUPPLIER_CHANGED", sideOf(supplierSide("a", "A"), "1500.0000"), sideOf(supplierSide("b", "B"), "-5.0000"), { reason: "Rusak negatif", at: at(2) });
+        await addChange(po.id, "SUPPLIER_CHANGED", sideOf(supplierSide("a", "A"), "1500.0000"), sideOf(supplierSide("b", "B"), "1400.0000"), { reason: "Sehat", at: at(3) });
+
+        const response = await detail(po.slug, system);
+
+        expect((response.supplier_changes ?? []).map((change) => change.note)).toEqual(["Sehat"]);
+    });
 });
 
 describe("approvals supplier_changed (BR21, AB7 read, D09)", () => {
