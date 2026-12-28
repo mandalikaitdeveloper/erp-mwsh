@@ -29,7 +29,7 @@ import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
 import { getForecastRmColumns } from "./columns";
-import { getRmRecommendationColumns, hasProdevReservation } from "./recommendation-columns";
+import { RM_PINS, getRmRecommendationColumns, hasProdevReservation } from "./recommendation-columns";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -125,6 +125,7 @@ export function ForecastRmList() {
     const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
     const selectedIds = reportSelection.selectedIds;
     const selectedRows = (forecasts ?? []).filter((r) => rowSelection[r.item_id]);
+    const [detailId, setDetailId] = useState<string>();
     const [compact, setCompact] = useState(false);
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const responsive = isRecommendationGroup(table.group);
@@ -144,7 +145,7 @@ export function ForecastRmList() {
     const selection = selectPlanningRows(forecasts ?? [], rowSelection);
     const selectionKey = JSON.stringify([user?.id,table.priority,planningSelectionKey(table.queryParams, fgForecastActive)]);
     useEffect(() => {
-        setBulkAction(null); setBulkRows(null);
+        setDetailId(undefined); setBulkAction(null); setBulkRows(null);
         setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
@@ -211,7 +212,7 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ item_id: row.item_id, sku: row.sku, name: row.name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, responsive, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: legacyApprovalOpen ? (row) => setReviewItemId(row.item_id) : undefined, showProdevReservation, approvalFailures: bulkApprove.failures, period: { month: table.start_month, year: table.start_year }, onResetWorkOrder: setWorkOrderRow }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, responsive, onDetail: setDetailId, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: legacyApprovalOpen ? (row) => setReviewItemId(row.item_id) : undefined, showProdevReservation, approvalFailures: bulkApprove.failures, period: { month: table.start_month, year: table.start_year }, onResetWorkOrder: setWorkOrderRow }) : getForecastRmColumns(options);
         },
         [periods, openPoPeriods, table.start_month, table.start_year, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures, legacyApprovalOpen, responsive],
     );
@@ -310,7 +311,7 @@ export function ForecastRmList() {
     </div>;
     return (
         <PriorityContext.Provider value={responsive ? priority : undefined}>
-        <div data-compact={responsive ? compact : undefined} data-rm-group={responsive ? table.group : undefined} className="flex min-w-0 w-full flex-col gap-5">
+        <div data-detail-id={detailId} data-compact={responsive ? compact : undefined} data-rm-group={responsive ? table.group : undefined} className="flex min-w-0 w-full flex-col gap-5">
             {responsive ? <div className="flex flex-wrap items-center justify-between gap-x-3">
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-lg font-bold tracking-tight text-primary lg:text-2xl">{table.group ? `Rekomendasi ${table.group === "FP_IMPORT" ? "FP Import" : table.group === "FP_LOCAL" ? "FP Local" : table.group === "TESTER" ? "Kertas Tester" : "FFO"}` : "Master RM"}</h1>
@@ -350,7 +351,7 @@ export function ForecastRmList() {
                         {materialActions}
                     </div>
                 </CardHeader>}
-                <CardContent className={responsive ? "min-w-0 space-y-4 p-0" : "min-w-0 space-y-4 px-4 md:px-6"}>
+                <CardContent className={responsive ? "min-w-0 space-y-4 p-0 [&_td]:px-2 [&_td]:py-2 [&_th]:px-2 [[data-compact=true]_&_td]:py-1 [&_tr:has([aria-checked=true])]:bg-muted" : "min-w-0 space-y-4 px-4 md:px-6"}>
                     {!responsive && <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.itemIds.length} hideCount={selection.hideItemIds.length} unhideCount={selection.unhideItemIds.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked} isPending={visibilityMutation.isPending || horizonMutation.isPending}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} />}
                     />}
@@ -369,6 +370,7 @@ export function ForecastRmList() {
                             <DataTable
                                 key={table.group ? "recommendation" : "master"}
                                 tableId={table.group ? "rm-recommendation-table-v1" : "forecast-rm-table-v2"}
+                                centerPins={responsive ? RM_PINS : undefined}
                                 renderToolbar={responsive ? settings => anchor && createPortal(settings,anchor) : undefined}
                                 columns={columns}
                                 onVisibleColumnIdsChange={setVisibleColumnIds}

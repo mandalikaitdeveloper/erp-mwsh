@@ -255,6 +255,19 @@ describe("Kertas Tester tab columns (BR12, AC14, AC16)", () => {
         periods: [{ month: 1, year: 2026 }], fgForecastActive: true, onEditSafetyRatio: vi.fn(), onRunRow: vi.fn(), onResetRow: vi.fn(),
         onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(),
     };
+    test("responsive grids keep chronological series as single leaves between fixed columns", () => {
+        const columns = getRmRecommendationColumns({ ...options, responsive:true, group:"FFO" });
+        const ids = columns.map(column => column.id);
+        expect(ids.slice(0,6)).toEqual(["sku","name","net_stock","forecast-values","total_need","recommendation"]);
+        expect(ids.slice(-3)).toEqual(["workorder","work_order_priority","actions"]);
+        for (const id of ["forecast-values","sales-history","open_po_monthly"]) {
+            expect(ids.filter(value => value === id)).toHaveLength(1);
+        }
+        for (const column of [...columns.slice(0,2),...columns.slice(-3)]) {
+            expect(column.enablePinning).toBe(false);
+            expect(column.enableHiding).toBe(false);
+        }
+    });
     function GroupTable({ group, rows }: { group: string; rows: ResponseForecastRmDTO[] }) {
         const columns = getRmRecommendationColumns({ ...options, group });
         const table = useReactTable({ data: rows, columns, getCoreRowModel: getCoreRowModel() });

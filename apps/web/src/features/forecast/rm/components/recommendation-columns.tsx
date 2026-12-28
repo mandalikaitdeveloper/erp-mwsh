@@ -1,6 +1,6 @@
 import type { Cell, ColumnDef } from "@tanstack/react-table";
 import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
-import { ClipboardCheck, LockKeyhole } from "lucide-react";
+import { ChevronRight, ClipboardCheck, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
@@ -136,8 +136,11 @@ function RowActionMenu({ subject, unit, workOrder, hasAllocation, onReset }: {
 export const hasProdevReservation = (rows: readonly ResponseForecastRmDTO[] | undefined): boolean =>
     rows?.some((row) => (row.prodev_reservation ?? 0) > 0) ?? false;
 
+export const RM_PINS = {left:["select","sku","name"],right:["workorder","work_order_priority","actions"]};
+
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
     responsive?: boolean;
+    onDetail?: (id: string) => void;
     onEditHorizon: (row: ResponseForecastRmDTO) => void;
     onReviewWorkOrder?: (row: ResponseForecastRmDTO) => void;
     group?: string;
@@ -154,7 +157,10 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         // ui.md: "SKU" is the first data column (DS-G02); "Nama" carries the FG or RM chip (BR19).
         { id: "sku", enableHiding: false, meta: { label: "SKU" }, header: () => <SortableHeader label="SKU" sortKey="sku" activeSortBy={options.sortBy} activeSortOrder={options.sortOrder} onSort={options.onSort ?? (() => {})} />, cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.sku}</span> },
         { id: "name", enableHiding: false, meta: { label: "Nama" }, header: "Nama", size: 220, cell: ({ row }) => <div className="flex flex-col gap-0.5">
-            <ItemNameCell row={row.original} />
+            {options.responsive ? <div className="w-36 whitespace-normal [overflow-wrap:anywhere] xl:w-48">
+                <strong className="text-xs text-foreground">{row.original.name}</strong>
+                <p className="text-[10px] text-muted-foreground">{[row.original.item_type,row.original.uom].filter(Boolean).join(" · ")}</p>
+            </div> : <ItemNameCell row={row.original} />}
             {row.original.planning && !row.original.planning.supplier_priority_valid && <p className="text-[9px] text-destructive">Supplier prioritas tidak valid</p>}
         </div> },
         { id: "moq", header: "MOQ", cell: ({ row }) => <Quantity value={row.original.moq} /> },
@@ -259,6 +265,20 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
                 hasAllocation={has_allocation} onReset={onResetWorkOrder ? () => onResetWorkOrder(row.original) : undefined} />;
         },
     };
+    if (options.responsive) {
+        const order = ["sku","name","net_stock","forecast-values","total_need","recommendation",
+            "moq","recipe_safety_stock_avg","current_stock_open_po","prodev_reservation","sales-history","lead_time",
+            "open_po_monthly","total_po","note","recommendation_correction","work_order_review",...RM_PINS.right];
+        const detail: ColumnDef<ResponseForecastRmDTO> = {
+            id:"actions", header:"Detail", cell: ({row}) => <Button size="icon" variant="ghost" className="size-8 text-primary"
+                data-rm-detail={row.original.item_id} aria-label={`Lihat rincian ${row.original.sku}`}
+                onClick={() => options.onDetail?.(row.original.item_id)}><ChevronRight/></Button>,
+        };
+        return [...columns,...workOrderColumns,detail].sort((a,b) => order.indexOf(a.id!) - order.indexOf(b.id!)).map(column => {
+            const fixed = RM_PINS.left.includes(column.id!) || RM_PINS.right.includes(column.id!);
+            return {...withMeta(column), ...(fixed && {enableHiding:false, enablePinning:false})};
+        });
+    }
     return [
         ...columns.map(withMeta),
         { id: "work_order", header: "Work Order", meta: { headerClassName: "px-3 py-1.5 text-[9px] uppercase" }, columns: workOrderColumns.map(withMeta) },

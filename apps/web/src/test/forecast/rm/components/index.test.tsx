@@ -320,7 +320,7 @@ describe("ForecastRmList", () => {
         expect(text).toContain("Nilai berasal dari backend.");
         await act(async () => { trigger.blur(); });
     });
-    test("recommendations follow legacy column order and per-row horizon targets only that RM", async () => {
+    test("recommendations follow the responsive column order and per-row horizon targets only that RM", async () => {
         planningMocks.search = { group: "FFO" };
         renderList();
         await screen.findByText("RM-001");
@@ -329,14 +329,12 @@ describe("ForecastRmList", () => {
         expect(screen.queryByText(/Needs Buy: latar abu/)).toBeNull();
         const headers = screen.getAllByRole("columnheader").map(header => header.textContent);
         for (const label of ["SKU", "Nama", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Qty WO", "Koreksi", "Status WO"]) expect(headers.some(header => header?.includes(label))).toBe(true);
-        const positions = ["SKU", "Nama", "MOQ", "Safety Stock", "Net Stock", "Stok + Open PO", "Sales History", "LT", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Total Open PO", "Qty WO", "Koreksi", "Status WO"].map(label => headers.findIndex(header => header?.startsWith(label)));
+        const positions = ["SKU", "Nama", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "MOQ", "Safety Stock", "Stok + Open PO", "Sales History", "LT", "Open PO", "Total Open PO", "Koreksi", "Status WO", "Qty WO", "Priority", "Detail"].map(label => headers.findIndex(header => header?.startsWith(label)));
         expect(positions.every(position => position >= 0)).toBe(true);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
-        // Priority, Qty WO, Koreksi, and Status WO sit under one "Work Order" group header (AC3, BR2).
-        const group = screen.getByRole("columnheader", { name: "Work Order" });
-        expect(group.getAttribute("colspan")).toBe("4");
-        for (const leaf of ["Priority", "Qty WO", "Koreksi", "Status WO"]) expect(screen.getByRole("columnheader", { name: leaf }).getAttribute("rowspan")).toBe("1");
-        expect(screen.getByRole("columnheader", { name: /^Rekomendasi/ }).getAttribute("rowspan")).toBe("2");
+        expect(screen.queryByRole("columnheader", {name:"Work Order"})).toBeNull();
+        for (const label of ["Qty WO","Priority","Detail"]) expect(screen.getByRole("columnheader",{name:label}).dataset.pinSide).toBe("right");
+        for (const label of ["SKU","Nama"]) expect(screen.getByRole("columnheader",{name:label}).dataset.pinSide).toBe("left");
         expect(headers.some(header => header?.includes("MAPE"))).toBe(false);
         expect(headers.some(header => header?.includes("Total Fc"))).toBe(false);
         fireEvent.click(screen.getByRole("button", { name: "Ubah horizon Total Need Kain Katun" }));
@@ -355,7 +353,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Open PO Kain Katun Jan 2026: 0" }));
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
-    test("recommendation export uses its visible legacy layout without engine columns", async () => {
+    test("recommendation export uses its visible responsive layout without engine columns", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList();
         await screen.findByText("RM-001");
@@ -365,7 +363,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(csv);
         const options = planningMocks.exportCsv.mock.calls[0]?.[0];
         expect(options.query.group).toBe("FFO");
-        expect(options.columnIds.slice(0, 4)).toEqual(["sku", "name", "moq", "recipe_safety_stock_avg"]);
+        expect(options.columnIds.slice(0, 4)).toEqual(["sku", "name", "net_stock", "forecast-values"]);
         expect(options.columnIds).not.toContain("safety_stock_outlet");
         expect(options.columnIds).not.toContain("total_safety_stock");
         expect(options.columnIds).not.toContain("mape");
