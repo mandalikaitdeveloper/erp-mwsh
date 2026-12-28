@@ -22,7 +22,7 @@ Modules: `-`
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| T1 | be | ARC | ci | `.github/workflows/sop-gate.yml`, `docs/testing/ci.md` | none (workflow edit) | `bun run check:workflow`; `bun run test:scripts`; `git diff staging -- .github/workflows/sop-gate.yml` shows only the `frontend-ui` timeout 20 → 30 and the Design 4 shard lines; two commits (timeout, then shards) | – |
+| T1 | be | ARC | ci | `.github/workflows/sop-gate.yml`, `docs/testing/ci.md` | none (workflow edit) | `bun run check:workflow`; `bun run test:scripts`; `git diff staging -- .github/workflows/sop-gate.yml` shows only the `frontend-ui` timeout 20 → 30, the matrices `[1, 2, 3, 4, 5, 6]` and `[1, 2, 3]`, the divisors `/6` and `/3`, and the shard comments; `docs/testing/ci.md` shows the same shard counts in the shard lines, the cost bullet, and the job table; two commits (timeout, then shards) | – |
 | T2 | docs | ARC | docs | `docs/lessons/L669-*.md`, `docs/lessons/README.md` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` exits 0 | T1 |
 | T3 | be | ARC | review | – | none (DESIGN review by another model family, `.agents/prompt-review.md`) | the approving round record in `docs/reviews/2026-12-28-ci-fe-ui-timeout-design-r<N>.md` (verdict APPROVED); hand-off: the user at the end stop | T1, T2 |
 
@@ -54,10 +54,14 @@ its hand-off.
 | review-DESIGN | r2 | codex:gpt-6-luna high | 7e4bdf7bba | `codex exec -s read-only` (delta) | REVISE, 1 open medium | `docs/reviews/2026-12-28-ci-fe-ui-timeout-design-r2.md` |
 | task | T3 r2 F1 + scope | claude:opus-5-5 | 7e4bdf7bba → 64f0fd9cb9 | ledger stages per flow §7; Design 4 and the T1 row for the shard change | 0 | plan text only |
 | task | T1 (shards) | claude:sonnet-5-5 | 64f0fd9cb9 → b22301516e | `bun run check:workflow`; `bun run test:scripts`; shard and stale-text greps; `git diff --stat` | 0 | 0 error; 370 pass, 0 fail; `[1..6]` `/6`, `[1, 2, 3]` `/3`; no stale shard text; 2 files |
+| review-DESIGN | r3 | codex:gpt-6-luna high | a34a0cb737 | `codex exec -s read-only` (whole branch, scope change) | REVISE, 2 open medium | `docs/reviews/2026-12-28-ci-fe-ui-timeout-design-r3.md` |
+| task | T3 r3 F1, F2 | claude:opus-5-5 | a34a0cb737 → this commit | T1 Verification names the shard matrices, divisors, and `ci.md`; verify and self-review rows | 0 | plan text only |
+| verify | – | claude:opus-5-5 | a34a0cb737 | `check:bun`; `check:workflow`; `test:scripts`; `lessons.ts check`; `check:security --base` merge base; `check-commit-msg` | 0 | Bun 1.4.5 ok; 0 error; 370 pass, 0 fail; lessons ok (669); security-quality PASS (7 files, 0 scopes); 9 subjects ok |
+| self-review ARC | T1–T3 | claude:opus-5-5 | a34a0cb737 | diff read against the plan Design 1–5 | 0 | timeout 30 on `frontend-ui` only; matrices and divisors match (6, 3); header comments and `ci.md` match; L669 indexed; `ci-ok` unchanged |
 
 ## Record
 
-Fast: the verify output goes here.
+Fast: verify on a34a0cb737 — `check:bun` ok, `check:workflow` 0 error, `test:scripts` 370 pass 0 fail, `lessons.ts check` ok, `check:security` PASS, `check-commit-msg` ok. The real CI duration shows on the first ready PR run.
 
 QA report: n/a — CI configuration only, no product behavior
 
