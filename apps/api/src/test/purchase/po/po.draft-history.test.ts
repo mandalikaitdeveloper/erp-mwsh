@@ -48,7 +48,12 @@ const body = (items: LineInput[], extra: Record<string, unknown> = {}) => ({ sup
 const create = (items: LineInput[] = [line()], extra: Record<string, unknown> = {}) => createDraft(body(items, extra) as never, system, undefined, ACTOR);
 const replace = (slug: string, version: number, items: LineInput[], extra: Record<string, unknown> = {}, hooks?: CandidateDraftHooks) =>
     replaceDraft(slug, { ...body(items, extra), expected_version: version } as never, system, hooks, ACTOR);
-const rows = (slug: string) => prisma.purchaseOrderChange.findMany({ where: { po: { slug } }, orderBy: { created_at: "asc" } });
+// The clock is frozen, so rows of one run share created_at. The stored after.version rises with every save: it breaks the tie in write order.
+const rows = async (slug: string) => {
+    const found = await prisma.purchaseOrderChange.findMany({ where: { po: { slug } }, orderBy: { created_at: "asc" } });
+    const versionOf = (row: (typeof found)[number]): number => (row.after as { version?: number } | null)?.version ?? 0;
+    return found.sort((a, b) => a.created_at.getTime() - b.created_at.getTime() || versionOf(a) - versionOf(b));
+};
 const lineSlug = async (slug: string) => (await prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } }, select: { slug: true } })).slug;
 
 describe("BR13: a manual create", () => {
