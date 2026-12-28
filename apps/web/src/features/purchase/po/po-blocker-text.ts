@@ -16,6 +16,22 @@ export const PO_BLOCKER_CAUSE_TEXT: Record<PurchaseOrderBlockerCauseDTO, string>
     ETA_MISSING: "ETA belum diisi",
     PAYMENT_TERMS_INVALID: "Termin pembayaran kosong atau tidak sama dengan total supplier",
     IN_APPROVAL: "PO sedang dalam proses Approval",
+    // draft-flexibility (api.md → Blockers): the base text of each cause. The page adds the item, the months, or the count
+    // that the blocker names in `item_slugs` and `details`.
+    SUPPLIER_NOT_LINKED: "Supplier tidak mendukung RM",
+    SUPPLIER_PRICE_MISSING: "Harga supplier belum tersedia",
+    CURRENCY_ADJUSTMENT_NEEDED: "Currency membutuhkan penyesuaian",
+    INCOMPATIBLE_SUPPLIER: "Incompatible Supplier",
+    CURRENCY_MISMATCH: "Draft PO tidak dapat digabung",
+    PAID_TERM: "Draft memiliki termin yang sudah dibayar",
+    LEGACY_LINE: "Draft memiliki baris RM lama",
+    RESULT_OVER_LIMIT: "Hasil lebih dari 100 baris",
+    SAME_ITEM_OTHER_MONTH_WO: "RM sama dari WO bulan berbeda",
+    SAME_ITEM_OTHER_WO: "RM sama dari WO berbeda",
+    UNALLOCATED_QUANTITY: "Unallocated Quantity",
+    QUANTITY_MISMATCH: "Quantity Mismatch",
+    NOT_MIXED_PRIORITY: "Draft bukan Mixed Priority",
+    ONE_ACTIVE_PO_PER_MONTH: "Item sudah masuk PO aktif",
 };
 
 const HEADER_KEY_CAUSE: Readonly<Record<string, PurchaseOrderBlockerCauseDTO>> = {
@@ -40,14 +56,16 @@ export function blockerCauseOfMissingKey(key: string): PurchaseOrderBlockerCause
     return (field === undefined ? HEADER_KEY_CAUSE[key] : ITEM_KEY_CAUSE[field]) ?? null;
 }
 
-/** "Approver PO" means a holder of the approve key of the category (receipt-flow BR11). */
+/** "Approver PO" means a holder of the approve key of the category (receipt-flow BR11). "PPIC" decides a Recommendation revision (BR22). */
 export const PO_BLOCKER_OWNER_LABELS: Record<PurchaseOrderBlockerOwnerDTO, string> = {
     PURCHASE_STAFF: "Staff Purchase",
     PO_APPROVER: "Approver PO",
+    PPIC: "PPIC",
 };
 
 export const PO_BLOCKER_ACTION_TEXT: Record<PurchaseOrderBlockerActionDTO, string> = {
-    CHANGE_SUPPLIER: "Hapus draft dan buat PO dengan supplier aktif",
+    // The PO detail shows this action as the link to the supplier page (ui.md); one action code has one screen text.
+    CHANGE_SUPPLIER: "Ganti Supplier",
     COMPLETE_LINES: "Lengkapi qty dan harga baris",
     REPLACE_ITEM: "Ganti item baris",
     FILL_WO_QTY_NOTE: "Isi catatan qty baris",
@@ -55,6 +73,20 @@ export const PO_BLOCKER_ACTION_TEXT: Record<PurchaseOrderBlockerActionDTO, strin
     FILL_ETA: "Isi ETA",
     SET_PAYMENT_TERMS: "Atur termin pembayaran",
     VIEW_APPROVAL: "Lihat persetujuan",
+    PICK_ACTIVE_SUPPLIER: "Pilih supplier aktif",
+    ADD_SUPPLIER_LINK: "Tambahkan supplier di master item",
+    FILL_PRICE: "Isi harga sebelum diajukan",
+    FILL_PRICE_IN_DRAFT_CURRENCY: "Isi harga dalam currency draft",
+    PICK_SAME_SUPPLIER: "Pilih draft dari satu supplier",
+    PICK_SAME_CURRENCY: "Pilih draft dengan currency sama",
+    REMOVE_DRAFT_FROM_SELECTION: "Keluarkan draft ini",
+    REDUCE_DRAFTS: "Kurangi draft",
+    PPIC_REVISION: "Penggabungan kebutuhan ke bulan berikutnya diputuskan PPIC melalui revisi Rekomendasi",
+    SPLIT_PER_WO: "Pisahkan draft per WO",
+    ALLOCATE_ALL_QUANTITY: "Bagi seluruh qty",
+    MATCH_ORIGINAL_QUANTITY: "Samakan total dengan qty awal",
+    USE_LINE_SPLIT: "Gunakan Pisah Draft",
+    MOVE_MANUAL_LINES: "Pindahkan seluruh baris manual",
 };
 
 /** "Staff Purchase", "Staff Purchase dan Approver PO": one or two owners. */

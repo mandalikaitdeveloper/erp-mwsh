@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createStore } from "jotai";
-import { isRedirect } from "@tanstack/react-router";
+import { createMemoryHistory, createRouter, isRedirect } from "@tanstack/react-router";
+import { routeTree } from "@/routeTree.gen";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po/index";
 import { Route as PurchaseOrderDraftRoute } from "@/app/(application)/purchase/draft/index";
@@ -12,6 +13,9 @@ import { Route as ImportOpenRoute } from "@/app/(application)/purchase/po/import
 import { Route as LocalOpenRoute } from "@/app/(application)/purchase/po/local/index";
 import { Route as PurchaseOrderDetailRoute } from "@/app/(application)/purchase/po/$slug/index";
 import { Route as PurchaseOrderApprovalsRoute } from "@/app/(application)/purchase/po/approvals/index";
+import { Route as SupplierChangeRoute } from "@/app/(application)/purchase/po/$slug/supplier";
+import { Route as SplitRoute } from "@/app/(application)/purchase/po/$slug/split";
+import { Route as MergeRoute } from "@/app/(application)/purchase/po/merge/index";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -324,5 +328,54 @@ describe("purchase PO route guards", () => {
                 },
             });
         }
+    });
+});
+
+// PU2 T17 (draft-flexibility ui.md → Screens, N9): the three action pages are loadable routes with their own URL state.
+describe("purchase PO draft action routes (PU2)", () => {
+    const validate = (route: { options: { validateSearch?: unknown } }, search: Record<string, unknown>) =>
+        (route.options.validateSearch as (search: unknown) => Record<string, unknown>)(search);
+    const READ_ONLY = makeUser({ permissions: [PERMISSIONS.purchase.localRead] });
+
+    it.each([
+        ["supplier", "/(application)/purchase/po/$slug/supplier"],
+        ["split", "/(application)/purchase/po/$slug/split"],
+        ["merge", "/(application)/purchase/po/merge/"],
+    ] as const)("the %s route is in the route tree with a page component", (name, id) => {
+        const route = { supplier: SupplierChangeRoute, split: SplitRoute, merge: MergeRoute }[name];
+        const router = createRouter({ routeTree, context: {} as never });
+        expect(router.routesById).toHaveProperty([id]);
+        expect(typeof route.options.component).toBe("function");
+    });
+
+    it.each([
+        ["supplier", SupplierChangeRoute],
+        ["split", SplitRoute],
+        ["merge", MergeRoute],
+    ] as const)("the %s route needs a PO category read key; the page checks write (UX only, FS01)", (_name, route) => {
+        expect(route.options.beforeLoad?.(routeContext(READ_ONLY) as never)).toBe(true);
+        expectPermissionDenied(() => route.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never));
+    });
+
+    it("the merge route keeps 1 to 10 slugs of `drafts` and a `main` slug; a bad `drafts` is dropped", () => {
+        expect(validate(MergeRoute, { drafts: "dpo-1,dpo-2", main: "dpo-2" })).toEqual({ drafts: "dpo-1,dpo-2", main: "dpo-2" });
+        expect(validate(MergeRoute, { drafts: Array.from({ length: 11 }, (_, index) => `dpo-${index}`).join(",") })).not.toHaveProperty("drafts");
+    });
+
+    it("the split route defaults `kind` to `lines` and keeps `priority`", () => {
+        expect(validate(SplitRoute, {})).toEqual({ kind: "lines" });
+        expect(validate(SplitRoute, { kind: "priority" })).toEqual({ kind: "priority" });
+    });
+
+    it("the supplier route keeps `lines` as the slug list and has no key for all lines", () => {
+        expect(validate(SupplierChangeRoute, {})).toEqual({});
+        expect(validate(SupplierChangeRoute, { lines: "poi-a,poi-b" })).toEqual({ lines: "poi-a,poi-b" });
+    });
+
+    it("the static /purchase/po/merge wins over /purchase/po/$slug", () => {
+        const router = createRouter({ routeTree, context: {} as never, history: createMemoryHistory({ initialEntries: ["/purchase/po/merge"] }) });
+        const ids = router.matchRoutes("/purchase/po/merge", {}).map((match) => match.routeId);
+        expect(ids).toContain("/(application)/purchase/po/merge/");
+        expect(ids).not.toContain("/(application)/purchase/po/$slug/");
     });
 });

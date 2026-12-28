@@ -52,6 +52,8 @@ export function RecommendationHistoryTab({ unit }: { unit: QueryRecommendationUn
                 <TableBody>
                     {query.data.items.map((row) => {
                         const reference = historyReference(row);
+                        // The sentence of a merge row names the main draft already; its note would print it twice.
+                        const showNote = row.note && !(row.event === "DRAFT_PO_MERGED" && reference !== null && row.note.startsWith("Digabung ke "));
                         return (
                             <TableRow key={row.id}>
                                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatWib(row.occurred_at)}</TableCell>
@@ -61,7 +63,7 @@ export function RecommendationHistoryTab({ unit }: { unit: QueryRecommendationUn
                                     <div className="flex flex-col gap-0.5 text-sm">
                                         {reference ? <span>{reference}</span> : null}
                                         {historyChangeLines(row.before, row.after).map((line) => <span key={line}>{line}</span>)}
-                                        {row.note ? <span className="text-muted-foreground">{row.note}</span> : null}
+                                        {showNote ? <span className="text-muted-foreground">{row.note}</span> : null}
                                         {row.unit_known ? null : <span className="text-xs italic text-muted-foreground">{HISTORY_UNKNOWN_UNIT_NOTE}</span>}
                                     </div>
                                 </TableCell>
