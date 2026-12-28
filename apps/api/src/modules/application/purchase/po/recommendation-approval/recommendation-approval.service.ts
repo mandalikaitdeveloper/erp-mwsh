@@ -23,7 +23,7 @@ import { lockRecommendationActionUnits } from "../../../forecast/internal/sign-o
 import { findApprovalRateSnapshot, lockFinalizedItemPeriods } from "../../../forecast/rm/internal/rm-work-order.shared.js";
 import { derivePurchaseOrderCategory, makeSlug } from "../../internal/purchase-order.shared.js";
 import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
-import { lockDraftResourceSet, prepareDraftPos, writeDraftPos, type PreparedDraftPo } from "../po.service.js";
+import { lockDraftResourceSet, prepareDraftPos, writeDraftGeneratedHistory, writeDraftPos, type DraftGeneratedOrigin, type PreparedDraftPo } from "../po.service.js";
 import {
     assertBatchWorkOrderBound, classifyEntries, normalizeApproveEntry, readApproveLockScope, toSignOffUnit, type ApproveEntry, type ClassifiedEntry,
 } from "./recommendation-approval.classify.shared.js";
@@ -233,8 +233,11 @@ export const approveInTransaction = async (tx: Prisma.TransactionClient, input: 
     }
     const unitOfLine = new Map(signed.flatMap((item) => item.outcome.lines.map((line): [number, SignOffUnit] => [line.workOrderId, item.unit])));
     const draftPosOfUnit = new Map<string, DraftPoRef[]>();
+    // BR20: the units of each slot, for the label and the sign-off link of its DRAFT_GENERATED row.
+    const unitsOfSlot: Array<Array<[string, SignOffUnit]>> = [];
     const events = slots.flatMap((slot, index) => {
         const slotUnits = new Map(slot.lines.map((line) => [unitKeyOf(unitOfLine.get(line.workOrderId) as SignOffUnit), unitOfLine.get(line.workOrderId) as SignOffUnit]));
+        unitsOfSlot[index] = [...slotUnits];
         const supplier = locked.suppliersById.get(slot.supplierId);
         const ref: DraftPoRef = {
             po_slug: slugs[index] as string,
@@ -261,6 +264,14 @@ export const approveInTransaction = async (tx: Prisma.TransactionClient, input: 
     const existingDraftPos = await loadDraftPosOfApprovers(tx, alreadyApprovedIds);
     const prodevIds = unique(classified.flatMap((item) => (item.unit.scope === "PRODEV" ? [item.unit.projectionId] : [])));
     const prodevNames = new Map([...await loadProdevProjectionLabels(tx, prodevIds)].map(([id, label]) => [id, label.name]));
+    // BR20, AC35: the first history row of each Draft PO. A merged PO lists every unit label; the link is the first unit's APPROVER row.
+    await writeDraftGeneratedHistory(tx, linked.map((po, index): DraftGeneratedOrigin => ({
+        poId: po.id,
+        createdBy: po.createdBy,
+        unitLabel: (unitsOfSlot[index] ?? []).map(([, unit]) => unitLabelOf(unit, prodevNames)).join(", "),
+        recommendationSignOffId: approverIds.get((unitsOfSlot[index] ?? [])[0]?.[0] as string) as string,
+        approver: { email: actor.email, name: approver.name },
+    })));
     const results = classified.map((item): ApproveResultRow => {
         const base = { unit: item.entry.unit, label: unitLabelOf(item.unit, prodevNames) };
         const { outcome } = item;

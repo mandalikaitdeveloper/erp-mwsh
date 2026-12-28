@@ -32,6 +32,7 @@ import { purchaseOrderNumberSeries } from "../internal/purchase-order-number.sha
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
 import { linePriority } from "../internal/purchase-order-priority.shared.js";
+import { decimalString, diffDraftSnapshots, type DraftSnapshot } from "../internal/purchase-order-history.shared.js";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
 
@@ -78,6 +79,8 @@ export const updateDraftFinancials = async (
     if (po.status !== "DRAFT") throw new ValidationError("Hanya draft yang dapat diubah");
     await assertDraftPaymentTermsMutable(tx, po.id);
     if (po.version !== body.expected_version) stalePurchaseOrder();
+    // BR13: the state before the write, read under the PO row lock.
+    const previous = (await readDraftSnapshots(tx, [po.id])).get(po.id) as DraftSnapshot;
 
     const items = await tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { ordered_qty: true, unit_price: true } });
     const charges = body.charges === undefined
@@ -100,6 +103,8 @@ export const updateDraftFinancials = async (
     // The PO row is held by lockPurchaseOrder for this transaction, so this
     // single-record update cannot reach P2025 without an invariant violation.
     await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, supplier_payable_amount: totals.supplierPayableAmount, supplier_payable_amount_idr: totals.supplierPayableAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, ...choices, version: { increment: 1 }, updated_by: actorEmail } });
+    // N7: the financials PATCH writes DRAFT_UPDATED too, without a reason.
+    await recordDraftChange(tx, { poId: po.id, createdBy: actorEmail, reason: null, previous, current: (await readDraftSnapshots(tx, [po.id])).get(po.id) as DraftSnapshot, version: po.version + 1 });
     return po.slug;
 }).then((resultSlug) => resolveDetail(resultSlug, actor, false));
 /** The stored explicit charge choices of a PO; the caller holds its row lock. */
@@ -1086,6 +1091,131 @@ const writeManualPriorities = async (tx: Prisma.TransactionClient, poId: string,
         await tx.purchaseOrderItem.updateMany({ where: { po_id: poId, OR: identities }, data: { manual_priority: priority } });
     }
 };
+const isoDate = (value: Date | null): string | null => (value === null ? null : value.toISOString().slice(0, 10));
+
+/**
+ * BR13: the draft states of POs for the history diff, in the closed lists of `purchase-order-history.shared.ts`: header values and
+ * line values by slug, decimals as strings with the column scale (D07). One query for all POs (D09). The caller holds the PO row
+ * lock, so no other draft write changes the rows between the two reads of one save.
+ */
+export const readDraftSnapshots = async (tx: Prisma.TransactionClient, poIds: readonly string[]): Promise<Map<string, DraftSnapshot>> => {
+    const snapshots = new Map<string, DraftSnapshot>();
+    for (const part of chunk([...poIds], DRAFT_LOCK_CHUNK)) {
+        const pos = await tx.purchaseOrder.findMany({
+            where: { id: { in: part } },
+            select: {
+                id: true, po_date: true, currency: true, exchange_rate: true, exchange_rate_date: true, expected_delivery_date: true, notes: true,
+                no_additional_charges: true, vat_exempt: true,
+                supplier: { select: { slug: true } },
+                charges: { orderBy: { sort_order: "asc" }, select: { label: true, charge_type: true, percent_value: true, amount: true } },
+                payment_terms: { orderBy: { sort_order: "asc" }, select: { percent_of_total: true, due_date: true } },
+                items: {
+                    select: {
+                        slug: true, item_id: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true, ordered_qty: true, unit_price: true,
+                        manual_priority: true, manual_reason: true, override_reason: true, notes: true, expected_delivery_date: true,
+                        allocations: { select: { id: true }, take: 1 },
+                    },
+                },
+            },
+        });
+        for (const po of pos) {
+            const lines: DraftSnapshot["lines"] = {};
+            for (const line of po.items) {
+                Object.defineProperty(lines, line.slug, {
+                    enumerable: true, configurable: true, writable: true,
+                    value: {
+                        item: { id: line.item_id, sku: line.rm_code_snapshot, name: line.rm_name_snapshot },
+                        unit: line.rm_uom_snapshot,
+                        ordered_qty: decimalString(line.ordered_qty, 2),
+                        unit_price: decimalString(line.unit_price, UNIT_PRICE_DECIMALS),
+                        // The read Priority of a manual line: an old line without a value reads NON_PRIORITY, so its first save writes no change row for it.
+                        manual_priority: line.allocations.length > 0 ? null : (line.manual_priority ?? "NON_PRIORITY"),
+                        manual_reason: line.manual_reason,
+                        override_reason: line.override_reason,
+                        notes: line.notes,
+                        expected_delivery_date: isoDate(line.expected_delivery_date),
+                    },
+                });
+            }
+            snapshots.set(po.id, {
+                header: {
+                    supplier: po.supplier.slug,
+                    po_date: isoDate(po.po_date),
+                    currency: po.currency,
+                    exchange_rate: decimalString(po.exchange_rate, 6),
+                    exchange_rate_date: isoDate(po.exchange_rate_date),
+                    expected_delivery_date: isoDate(po.expected_delivery_date),
+                    notes: po.notes,
+                    no_additional_charges: po.no_additional_charges,
+                    vat_exempt: po.vat_exempt,
+                    charges: po.charges.map((charge) => ({
+                        label: charge.label, charge_type: charge.charge_type,
+                        percent_value: charge.percent_value === null ? null : decimalString(charge.percent_value, 2), amount: decimalString(charge.amount, 2),
+                    })),
+                    payment_terms: po.payment_terms.map((term) => ({ percent_of_total: decimalString(term.percent_of_total, 2), due_date: isoDate(term.due_date) })),
+                },
+                lines,
+            });
+        }
+    }
+    return snapshots;
+};
+
+const EMPTY_DRAFT_SNAPSHOT: DraftSnapshot = { header: {}, lines: {} };
+
+/**
+ * BR13, S02, D03: one history row of a draft save, in the transaction of the PO change. A create (`previous` null) writes
+ * DRAFT_CREATED with every non-empty value. An update writes DRAFT_UPDATED only when a closed-list value changed. The row has
+ * no `po_item_id` (the replace deletes its lines, data.md → History row shape).
+ */
+const recordDraftChange = async (tx: Prisma.TransactionClient, input: {
+    poId: string; createdBy: string; reason: string | null; previous: DraftSnapshot | null; current: DraftSnapshot; version: number;
+}): Promise<void> => {
+    const diff = diffDraftSnapshots(input.previous ?? EMPTY_DRAFT_SNAPSHOT, input.current);
+    if (diff === null) return;
+    const created = input.previous === null;
+    await tx.purchaseOrderChange.create({
+        data: {
+            po_id: input.poId,
+            type: created ? "DRAFT_CREATED" : "DRAFT_UPDATED",
+            reason: input.reason,
+            before: (created ? { version: 0 } : { version: input.version - 1, ...diff.before }) as Prisma.InputJsonObject,
+            after: { version: input.version, ...diff.after } as Prisma.InputJsonObject,
+            created_by: input.createdBy,
+        },
+    });
+};
+
+/** BR20: where a Draft PO of the Recommendation approve came from. */
+export type DraftGeneratedOrigin = {
+    poId: string;
+    createdBy: string;
+    unitLabel: string;
+    recommendationSignOffId: string;
+    approver: { email: string; name: string };
+};
+
+/** BR20, AC35: the first history row of each Draft PO that the Recommendation approve created: DRAFT_GENERATED with the system actor. */
+export const writeDraftGeneratedHistory = async (tx: Prisma.TransactionClient, origins: readonly DraftGeneratedOrigin[]): Promise<void> => {
+    if (origins.length === 0) return;
+    const snapshots = await readDraftSnapshots(tx, origins.map((origin) => origin.poId));
+    const rows = origins.map((origin) => {
+        const diff = diffDraftSnapshots(EMPTY_DRAFT_SNAPSHOT, snapshots.get(origin.poId) as DraftSnapshot);
+        return {
+            po_id: origin.poId,
+            type: "DRAFT_GENERATED" as const,
+            reason: null,
+            before: { version: 0 } as Prisma.InputJsonObject,
+            after: {
+                version: 1, ...diff?.after,
+                unit_label: origin.unitLabel, recommendation_sign_off_id: origin.recommendationSignOffId, approver: origin.approver,
+            } as Prisma.InputJsonObject,
+            created_by: origin.createdBy,
+        };
+    });
+    for (const part of chunk(rows, DRAFT_LOCK_CHUNK)) await tx.purchaseOrderChange.createMany({ data: part });
+};
+
 function validateDraftItems(
     body: Pick<DraftCoreBody, "items">,
     ctx: {
@@ -2034,6 +2164,8 @@ export const createDraft = async (
         await syncMasterPrices(tx, prepared.lines, prepared.currency);
         await writeDraftPos(tx, [prepared]);
         await writeManualPriorities(tx, prepared.id, prepared.lines);
+        // BR13, S02: the DRAFT_CREATED row of a manual or a legacy-candidate create, in the same transaction.
+        await recordDraftChange(tx, { poId: prepared.id, createdBy: actorEmail, reason: null, previous: null, current: (await readDraftSnapshots(tx, [prepared.id])).get(prepared.id) as DraftSnapshot, version: 1 });
         await candidateHooks?.afterWrite(tx, prepared.id);
     });
 
@@ -2319,7 +2451,8 @@ export const cancelPurchaseOrder = async (
 };
 export const replaceDraft = async (
     slug: string,
-    body: DraftCoreBody & Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version">>,
+    // `change_reason` is the optional note of the history row (BR13); the route schema bounds it to 500 characters (S26).
+    body: DraftCoreBody & Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version">> & { change_reason?: string | null },
     actor: RequestUser,
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
@@ -2352,6 +2485,8 @@ export const replaceDraft = async (
             const lockedWorkOrderIds = new Set((lockedUnits?.refs ?? []).flatMap((ref) => (ref.id === undefined ? [] : [ref.id])));
             if (storedAllocations.some((allocation) => !lockedWorkOrderIds.has(allocation.work_order_id))) stalePurchaseOrder();
 
+            // BR13: the state before the write, read under the PO row lock; the lines are deleted and written again below.
+            const previous = (await readDraftSnapshots(tx, [po.id])).get(po.id) as DraftSnapshot;
             const existingItems = await tx.purchaseOrderItem.findMany({
                 where: { po_id: po.id },
                 select: { item_id: true, unit_id: true, item_unit_ratio_n: true, item_unit_ratio_d: true },
@@ -2537,6 +2672,11 @@ export const replaceDraft = async (
             );
             await writeManualPriorities(tx, po.id, validated);
             await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
+            // BR13, S02, D12: one DRAFT_UPDATED row after the version-guarded update, only when a value changed.
+            await recordDraftChange(tx, {
+                poId: po.id, createdBy: actorEmail, reason: body.change_reason ?? null, previous,
+                current: (await readDraftSnapshots(tx, [po.id])).get(po.id) as DraftSnapshot, version: po.version + 1,
+            });
             await candidateHooks?.afterWrite(tx, po.id);
 
             return po.slug;
