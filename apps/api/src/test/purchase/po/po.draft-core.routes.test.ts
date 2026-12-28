@@ -89,6 +89,17 @@ describe("AC10, AC26, BR8: a refused save", () => {
         expect(res.status).toBe(400);
         expect(await bodyText(res)).toContain("unit_price");
     });
+
+    test("AB9, BB46: a sync_master_price on an empty-string price answers 400 on that row's price and the master price stays", async () => {
+        const res = await send(writeToken, "POST", "", createBody({ items: [{ ...line(), unit_price: "", sync_master_price: true }] }));
+
+        expect(res.status).toBe(400);
+        const details = ((await res.json()) as { details: Array<{ path: Array<string | number> }> }).details;
+        expect(details.map((detail) => detail.path.join("."))).toContain("items.0.unit_price");
+        const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: fx.item().id, supplier: { code: fx.code } } });
+        expect(link.unit_price.toNumber()).toBe(1000);
+        expect(await poCount()).toBe(0);
+    });
 });
 
 describe("AB1, AB10, S10: forged keys", () => {
