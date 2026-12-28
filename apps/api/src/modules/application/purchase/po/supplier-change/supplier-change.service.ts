@@ -48,6 +48,9 @@ import {
 type Db = Prisma.TransactionClient;
 type SupplierOptionsQuery = z.output<typeof QuerySupplierOptionsSchema>;
 type StoredResult = Omit<ResponseSupplierChangeDTO, "replayed">;
+/** What the activity log text needs and the stored result lacks; set inside the action transaction. A replay leaves it empty. */
+type LogFacts = { oldSupplierSlug: string | null; movedLineCount: number };
+export type SupplierChangeLogFacts = LogFacts;
 
 const NOT_DRAFT_MESSAGE = "Hanya draft yang dapat diganti";
 const SAME_SUPPLIER_MESSAGE = "Pilih supplier lain";
@@ -466,6 +469,7 @@ const applyWholeDraftChange = async (
     note: string,
     actor: RequestUser,
     actorEmail: string,
+    facts: LogFacts,
 ): Promise<StoredResult> => {
     // The id of the new supplier is read without a lock; the lock step 3 takes the row and the checks read the locked row.
     const supplierRef = await tx.supplier.findUnique({ where: { slug: body.supplier_slug }, select: { id: true } });
@@ -488,6 +492,7 @@ const applyWholeDraftChange = async (
     const newName = names.get(newLocked.id);
     if (!oldLocked || !oldName || !newName) throw new NotFoundError("Supplier tidak ditemukan");
     const newSupplier: SupplierFacts = { ...newLocked, name: newName.name };
+    facts.oldSupplierSlug = oldName.slug;
 
     const lines = wholeDraftLines(po.slug, body.line_slugs, await loadLines(tx, po.id));
     const plan = planPrices({ slug: po.slug, label: po.po_number ?? po.slug }, lines, newSupplier, await loadLinks(tx, newSupplier.id, lines));
@@ -522,6 +527,7 @@ const applyWholeDraftChange = async (
         eventType: "DRAFT_PO_SUPPLIER_CHANGED", signOffIds, poSlug: po.slug, poNumber: po.po_number, supplierName: newName.name, note: supplierChangedNote(oldName.name),
     }]);
     await assertWorkOrderSumsUnchanged(tx, locked.workOrderSums);
+    facts.movedLineCount = lines.length;
     return { origin: { slug: po.slug, version: recomputed.version, line_count: lines.length }, target: null };
 };
 
@@ -621,6 +627,7 @@ const applyLineMove = async (
     note: string,
     actor: RequestUser,
     actorEmail: string,
+    facts: LogFacts,
 ): Promise<StoredResult> => {
     const request = body.target ?? { kind: "NEW" as const };
     if (request.kind === "EXISTING" && request.slug === slug) throw fieldError("target", SAME_DRAFT_MESSAGE);
@@ -647,6 +654,7 @@ const applyLineMove = async (
     const newName = names.get(newLocked.id);
     if (!oldLocked || !oldName || !newName) throw new NotFoundError("Supplier tidak ditemukan");
     const newSupplier: SupplierFacts = { ...newLocked, name: newName.name };
+    facts.oldSupplierSlug = oldName.slug;
 
     const allLines = await loadLines(tx, po.id);
     const moved = namedLines(body.line_slugs, allLines);
@@ -743,6 +751,7 @@ const applyLineMove = async (
         ...(target ? [] : [{ ...copy, eventType: "DRAFT_PO_CREATED" as const, note: null }]),
     ]);
     await assertWorkOrderSumsUnchanged(tx, locked.workOrderSums);
+    facts.movedLineCount = moved.length;
     return {
         origin: { slug: po.slug, version: originAfter.version, line_count: allLines.length - moved.length },
         target: { slug: targetSlug, version: targetAfter.version, created: target === null },
@@ -755,7 +764,13 @@ const StoredResultSchema = ResponseSupplierChangeSchema.omit({ replayed: true })
  * BR1: changes the supplier of the whole draft. The key lookup comes first and a replay returns the first result (BR18, S11).
  * The caller writes the activity log after the commit, only when `replayed` is false.
  */
-export const changeSupplier = async (slug: string, body: RequestSupplierChangeDTO, actor: RequestUser, actorEmail: string): Promise<ResponseSupplierChangeDTO> => {
+export const changeSupplierLogged = async (
+    slug: string,
+    body: RequestSupplierChangeDTO,
+    actor: RequestUser,
+    actorEmail: string,
+): Promise<{ result: ResponseSupplierChangeDTO; facts: SupplierChangeLogFacts }> => {
+    const facts: LogFacts = { oldSupplierSlug: null, movedLineCount: 0 };
     const note = assertNote(body.note);
     const request = poActionRequestKey({ action: "supplier-change", actorId: actor.id, idempotencyKey: body.idempotency_key, request: body });
     const outcome = await runPoAction<StoredResult>(prisma, {
@@ -765,8 +780,12 @@ export const changeSupplier = async (slug: string, body: RequestSupplierChangeDT
             // The path comes first: a request that names every line is the whole-draft change (BR1). The lock step checks again.
             const lineCount = await tx.purchaseOrderItem.count({ where: { po: { slug } } });
             const whole = body.line_slugs === null || body.line_slugs === undefined || body.line_slugs.length === lineCount;
-            return whole ? applyWholeDraftChange(tx, slug, body, note, actor, actorEmail) : applyLineMove(tx, slug, body, note, actor, actorEmail);
+            return whole ? applyWholeDraftChange(tx, slug, body, note, actor, actorEmail, facts) : applyLineMove(tx, slug, body, note, actor, actorEmail, facts);
         },
     });
-    return { ...outcome.result, replayed: outcome.replayed };
+    return { result: { ...outcome.result, replayed: outcome.replayed }, facts };
 };
+
+/** The result only; the controller uses `changeSupplierLogged` for the activity log text. */
+export const changeSupplier = async (slug: string, body: RequestSupplierChangeDTO, actor: RequestUser, actorEmail: string): Promise<ResponseSupplierChangeDTO> =>
+    (await changeSupplierLogged(slug, body, actor, actorEmail)).result;
