@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { usePageTitle } from "@/components/providers/page-title";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -31,7 +32,17 @@ export function PurchaseOrderFormPage({ slug, category }: PurchaseOrderFormPageP
             </PurchaseOrderCapabilityGuard>
         );
     }
-    if (detail.isLoading) return <p className="text-sm text-muted-foreground">Memuat draf PO...</p>;
+    if (detail.isLoading) {
+        // FU04, DS-M04: a loading state with the shape of the page, no blank screen.
+        return (
+            <div className="flex w-full flex-col gap-4" aria-busy="true">
+                <p className="text-sm text-muted-foreground">Memuat draf PO...</p>
+                <Skeleton className="h-10 w-1/3" />
+                <Skeleton className="h-40 w-full" />
+                <Skeleton className="h-40 w-full" />
+            </div>
+        );
+    }
     // Cached data of this draft stays usable when only a background refresh failed: unmounting would drop the typed inputs.
     if (!detail.data) {
         return (
