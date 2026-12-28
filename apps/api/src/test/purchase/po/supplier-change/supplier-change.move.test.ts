@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import type { RMWorkOrderPriority, SupplierCurrency } from "@prisma/client";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import prisma from "../../../../config/prisma.js";
 import {
     changeSupplier,
@@ -18,6 +19,14 @@ const PREFIX = "SCM-";
 const ACTOR = "supplier-move@test.local";
 const SIGNER = "supplier-move-signer@test.local";
 const YEAR = 2075;
+// BR19 (PO date rule): the scene WO sits in the current business month and the drafts are dated its first day, so a draft with
+// the Label allocation (WO_MONTH rule) and a draft without it (UP_TO_MONTH rule) both accept the date.
+const [CURRENT_YEAR, CURRENT_MONTH] = currentPeriodMonth().split("-").map(Number) as [number, number];
+const monthStart = (year: number, month: number): Date => new Date(Date.UTC(year, month - 1, 1));
+const shiftMonth = (year: number, month: number, by: number): { year: number; month: number } => {
+    const index = year * 12 + (month - 1) + by;
+    return { year: Math.floor(index / 12), month: (index % 12) + 1 };
+};
 const SYSTEM_ACTOR: RequestUser = { id: "scm-system", role: "staff", perms: [], email: ACTOR, is_system: true };
 const fixture = poItemFixture(PREFIX);
 const NOTE = "Label lebih murah di SINAR";
@@ -78,7 +87,7 @@ async function makePo(supplierId: number, name: string, options: { source?: "MAN
     return prisma.purchaseOrder.create({
         data: {
             slug: `${PREFIX}${name}-${tagOf()}`.toLowerCase(), supplier_id: supplierId, source: options.source ?? "FORECAST_WORK_ORDER", status: "DRAFT", currency: options.currency ?? "IDR",
-            exchange_rate: options.rate ?? 1, version: 1, po_date: new Date(), expected_delivery_date: DELIVERY, notes: options.notes ?? null,
+            exchange_rate: options.rate ?? 1, version: 1, po_date: monthStart(CURRENT_YEAR, CURRENT_MONTH), expected_delivery_date: DELIVERY, notes: options.notes ?? null,
             subtotal_amount: 0, subtotal_amount_idr: 0, total_amount: 0, total_amount_idr: 0, supplier_payable_amount: 0, supplier_payable_amount_idr: 0,
             created_by: ACTOR, updated_by: ACTOR,
         },
@@ -135,8 +144,8 @@ async function seedScene(): Promise<Scene> {
         tutup: await addLine(po.id, tutup, "Tutup Botol", 10_000, 50, true),
         label: await addLine(po.id, label, "Label", 10_000, 100, false),
     };
-    const wo = await makeWorkOrder(label.id, 11, YEAR);
-    const signOff = await makeSignOff(11, YEAR);
+    const wo = await makeWorkOrder(label.id, CURRENT_MONTH, CURRENT_YEAR);
+    const signOff = await makeSignOff(CURRENT_MONTH, CURRENT_YEAR);
     await allocate(lines.label.id, wo.id, 10_000, signOff.id, "PRIORITY");
     await settle(po.id, true);
     return { heliconia, sinar, botol, tutup, label, poId: po.id, slug: po.slug, lines, woId: wo.id, signOffId: signOff.id };
@@ -178,8 +187,8 @@ async function seedTarget(
     const pitaLine = await addLine(po.id, pita, "Pita", 100, 10, !options.pitaRecommendation);
     if (options.pitaRecommendation) {
         // A Recommendation allocation makes the draft non-MANUAL after the move.
-        const wo = await makeWorkOrder(pita.id, 9, YEAR, 100);
-        const signOff = await makeSignOff(9, YEAR);
+        const wo = await makeWorkOrder(pita.id, CURRENT_MONTH, CURRENT_YEAR, 100);
+        const signOff = await makeSignOff(CURRENT_MONTH, CURRENT_YEAR);
         await allocate(pitaLine.id, wo.id, 100, signOff.id, "NON_PRIORITY");
     }
     let labelLine: Line | null = null;
@@ -387,13 +396,13 @@ describe("AC38, BR22: the same item and unit from another WO", () => {
         expect(chosen.blockers.map((row) => row.cause)).toEqual(["SAME_ITEM_OTHER_MONTH_WO"]);
         expect(error).toMatchObject({ statusCode: 422, code: "PO_ACTION_BLOCKED" });
         expect(error!.details.blockers.map((row) => row.cause)).toEqual(["SAME_ITEM_OTHER_MONTH_WO"]);
-        expect(error!.details.blockers[0]!.details).toMatchObject({ item_name: "Label", months: [`${YEAR}-11`, `${YEAR}-12`] });
+        expect(error!.details.blockers[0]!.details).toMatchObject({ item_name: "Label", months: [currentPeriodMonth(), `${YEAR}-12`] });
         expect(await snapshotOfCounts(scene)).toEqual(before);
     });
 
     test("the same month: the cause is SAME_ITEM_OTHER_WO", async () => {
         const scene = await seedScene();
-        const target = await seedTarget(scene, { labelWo: { month: 11, year: YEAR, source: "DISCONTINUE" } });
+        const target = await seedTarget(scene, { labelWo: { month: CURRENT_MONTH, year: CURRENT_YEAR, source: "DISCONTINUE" } });
 
         const preview = await previewSupplierChange(scene.slug, previewBody(scene.sinar.slug, [scene.lines.label.slug]) as never, SYSTEM_ACTOR);
         const error = await refusalOf(run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug], existing(target.slug))));
@@ -535,5 +544,107 @@ describe("T22 gaps: the master rate of a non-IDR supplier and the LEGACY_LINE ca
         expect(error).toMatchObject({ statusCode: 422, code: "PO_ACTION_BLOCKED" });
         expect(error!.details.blockers.map((row) => row.cause)).toEqual(["LEGACY_LINE"]);
         expect(await snapshotOfCounts(scene)).toEqual(before);
+    });
+});
+
+describe("T23 follow-up: BR19 PO date rule on every result draft", () => {
+    test("a new draft whose WO month differs from the PO date is refused and names the draft; nothing changes", async () => {
+        const scene = await seedScene();
+        const previous = shiftMonth(CURRENT_YEAR, CURRENT_MONTH, -1);
+        await prisma.purchaseOrder.update({ where: { id: scene.poId }, data: { po_date: monthStart(previous.year, previous.month) } });
+        const before = await snapshotOfCounts(scene);
+
+        const error = await refusalOf(run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug])));
+
+        expect(error).toMatchObject({ statusCode: 422 });
+        expect(error!.message).toContain("Draft baru");
+        expect(error!.message).toContain("Tanggal PO harus di bulan WO");
+        expect(await snapshotOfCounts(scene)).toEqual(before);
+        expect(await prisma.purchaseOrder.count({ where: { supplier: { code: { startsWith: `${PREFIX}S-` } } } })).toBe(1);
+    });
+
+    test("AC5 path: an existing target that receives a WO line outside its PO date month is refused and names the target", async () => {
+        const scene = await seedScene();
+        const target = await seedTarget(scene);
+        const previous = shiftMonth(CURRENT_YEAR, CURRENT_MONTH, -1);
+        await prisma.purchaseOrder.update({ where: { id: target.poId }, data: { po_date: monthStart(previous.year, previous.month) } });
+        const before = await snapshotOfCounts(scene);
+
+        const error = await refusalOf(run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug], existing(target.slug))));
+
+        expect(error).toMatchObject({ statusCode: 422 });
+        expect(error!.message).toContain(target.slug);
+        expect(error!.message).toContain("Tanggal PO harus di bulan WO");
+        expect(await snapshotOfCounts(scene)).toEqual(before);
+    });
+
+    test("the origin is checked too: it loses the WO line and keeps a PO date after the current month", async () => {
+        const scene = await seedScene();
+        const next = shiftMonth(CURRENT_YEAR, CURRENT_MONTH, 1);
+        await prisma.rMWorkOrder.update({ where: { id: scene.woId }, data: { month: next.month, year: next.year } });
+        await prisma.purchaseOrder.update({ where: { id: scene.poId }, data: { po_date: monthStart(next.year, next.month) } });
+        const before = await snapshotOfCounts(scene);
+
+        const error = await refusalOf(run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug])));
+
+        expect(error).toMatchObject({ statusCode: 422 });
+        expect(error!.message).toContain(scene.slug);
+        expect(error!.message).toContain("Tanggal PO tidak boleh di bulan setelah bulan berjalan");
+        expect(await snapshotOfCounts(scene)).toEqual(before);
+    });
+});
+
+describe("T23 follow-up: RESULT_OVER_LIMIT (BR7)", () => {
+    test("a target with 100 lines refuses a move that adds a 101st line, in the preview and in the write", async () => {
+        const scene = await seedScene();
+        const target = await makePo(scene.sinar.id, "dpo-full", { source: "MANUAL" });
+        const items: PoItemRef[] = [];
+        for (let start = 0; start < 100; start += 20) {
+            items.push(...await Promise.all(Array.from({ length: 20 }, (_, index) => fixture.createItem(`${PREFIX}fill${start + index}`))));
+        }
+        const unitNames = new Map((await prisma.unit.findMany({ where: { id: { in: [...new Set(items.map((item) => item.unitId))] } } })).map((unit) => [unit.id, unit.name] as const));
+        await prisma.purchaseOrderItem.createMany({
+            data: items.map((item, index) => ({
+                slug: `${PREFIX}fill-${index}-${tagOf()}`.toLowerCase(), po_id: target.id, item_id: item.id, item_type: "RM" as const, unit_id: item.unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1,
+                rm_code_snapshot: item.sku, rm_name_snapshot: `Fill ${index}`, rm_uom_snapshot: unitNames.get(item.unitId) ?? "KG", ordered_qty: 1, cancelled_qty: 0, manual_qty: 1,
+                manual_reason: "Stok", unit_price: 1, unit_price_idr: 1, line_total: 1, line_total_idr: 1,
+            })),
+        });
+        const before = await snapshotOfCounts(scene);
+
+        const preview = await previewSupplierChange(scene.slug, previewBody(scene.sinar.slug, [scene.lines.label.slug], existing(target.slug)) as never, SYSTEM_ACTOR);
+        const error = await refusalOf(run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug], existing(target.slug))));
+
+        expect(preview.blockers.map((row) => row.cause)).toContain("RESULT_OVER_LIMIT");
+        expect(error).toMatchObject({ statusCode: 422, code: "PO_ACTION_BLOCKED" });
+        const over = error!.details.blockers.find((row) => row.cause === "RESULT_OVER_LIMIT");
+        expect(over?.details).toMatchObject({ draft_slug: target.slug, count: 101 });
+        expect(await snapshotOfCounts(scene)).toEqual(before);
+    }, 60_000);
+});
+
+describe("T23 follow-up: the joined and the moved lines in one batch (no N+1)", () => {
+    test("a move of two lines: the twin of Botol joins in the target and Tutup Botol moves; allocations and totals stay right", async () => {
+        const scene = await seedScene();
+        await fixture.linkSupplier(scene.botol.id, scene.sinar.id, 80);
+        await fixture.linkSupplier(scene.tutup.id, scene.sinar.id, 40);
+        const target = await makePo(scene.sinar.id, "dpo-009", { source: "MANUAL" });
+        const twin = await addLine(target.id, scene.botol, "Botol", 500, 80, true);
+        await settle(target.id);
+
+        const result = await run(scene, moveBody(scene.sinar.slug, [scene.lines.botol.slug, scene.lines.tutup.slug], existing(target.slug)));
+
+        expect(result).toMatchObject({ origin: { slug: scene.slug, line_count: 1 }, target: { slug: target.slug, created: false } });
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: target.id }, include: { items: true } });
+        expect(po.items.map((line) => line.slug).sort()).toEqual([twin.slug, scene.lines.tutup.slug].sort());
+        const joined = po.items.find((line) => line.slug === twin.slug)!;
+        expect(joined.ordered_qty.toString()).toBe("10500");
+        expect(joined.unit_price.toString()).toBe("80");
+        const moved = po.items.find((line) => line.slug === scene.lines.tutup.slug)!;
+        expect(moved.id).toBe(scene.lines.tutup.id);
+        expect(moved.unit_price.toString()).toBe("40");
+        expect(po.total_amount.toString()).toBe((10_500 * 80 + 10_000 * 40).toString());
+        expect(await prisma.purchaseOrderItem.count({ where: { id: scene.lines.botol.id } })).toBe(0);
+        expect(await prisma.purchaseOrderItem.count({ where: { po_id: scene.poId } })).toBe(1);
     });
 });

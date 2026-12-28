@@ -8,6 +8,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../../li
 import type { RequestUser } from "../../../../../types/index.js";
 import {
     assertPurchaseExchangeRate,
+    assertPurchaseOrderDateAllowed,
     assertPurchaseOrderPermission,
     assertPurchaseTotalsWithinBounds,
     calculatePurchaseOrderTotals,
@@ -19,11 +20,12 @@ import {
     toMoneyNumber,
     toNumber,
     toUnitPriceNumber,
+    workOrderMonthKey,
 } from "../../internal/purchase-order.shared.js";
 import { linePriority } from "../../internal/purchase-order-priority.shared.js";
-import { assertNoRefusingBlockers, partitionBlockers, poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
+import { assertNoRefusingBlockers, mapRecommendationAllocationConflict, partitionBlockers, poActionBlocked, poActionBlocker } from "../draft-action/draft-action.blockers.shared.js";
 import { supplierChangedNote, signOffIdsByPo, writeSupplierChangedHistory, writeUnitEvents } from "../draft-action/draft-action.history.shared.js";
-import { joinLines, moveLine, recomputeDraft } from "../draft-action/draft-action.lines.shared.js";
+import { planJoin, recomputeDraft } from "../draft-action/draft-action.lines.shared.js";
 import { assertWorkOrderSumsUnchanged, lockDraftActionResources } from "../draft-action/draft-action.locks.shared.js";
 import { poActionRequestKey, runPoAction } from "../draft-action/draft-action.request.shared.js";
 import { assertDraftPaymentTermsMutable, assertNoActivePoLineForItem } from "../po.service.js";
@@ -539,6 +541,75 @@ const assertOneActivePoPerMonth = async (tx: Db, itemIds: readonly string[], poD
 };
 
 /**
+ * BR2, BR24, D11: moves the lines without a twin to the target and joins each line with a twin into it, in one batch per kind
+ * (no statement per row). The join plans are the pure `planJoin` of the basis; the writes keep its order: deletes first, so a
+ * joined twin row frees the (WO, line) pair before a moved row takes the line.
+ */
+const moveAndJoinLines = async (tx: Db, moved: readonly DraftLine[], target: TargetFacts | null, targetId: string, actorEmail: string): Promise<void> => {
+    const pairs = moved.map((line) => ({ line, twin: target ? twinOf(line, target.lines) : undefined }));
+    const plainIds = pairs.flatMap((pair) => (pair.twin ? [] : [pair.line.id]));
+    const joinPairs = pairs.flatMap((pair) => (pair.twin ? [{ line: pair.line, twin: pair.twin }] : []));
+    if (plainIds.length > 0) await tx.purchaseOrderItem.updateMany({ where: { id: { in: plainIds } }, data: { po_id: targetId } });
+    if (joinPairs.length === 0) return;
+
+    const rows = await tx.purchaseOrderItem.findMany({ where: { id: { in: joinPairs.flatMap((pair) => [pair.line.id, pair.twin.id]) } }, include: { allocations: true } });
+    const byId = new Map(rows.map((row) => [row.id, row] as const));
+    const plans = joinPairs.map((pair) => {
+        const winner = byId.get(pair.twin.id);
+        const other = byId.get(pair.line.id);
+        if (!winner || !other) throw new NotFoundError("Baris Purchase Order tidak ditemukan");
+        return { winner, other, plan: planJoin(winner, other) };
+    });
+    const deleteAllocationIds = plans.flatMap(({ plan }) => plan.deleteAllocationIds);
+    if (deleteAllocationIds.length > 0) await tx.pOWorkOrderAllocation.deleteMany({ where: { id: { in: deleteAllocationIds } } });
+    const allocationValues = plans.flatMap(({ winner, plan }) => plan.allocationWrites.map((write) =>
+        Prisma.sql`(${write.id}::text, ${write.moveToWinner ? winner.id : null}::text, ${write.allocated_qty.toFixed(2)}::numeric, ${write.cancelled_qty.toFixed(2)}::numeric, ${write.cancelled_line_qty.toFixed(2)}::numeric)`));
+    if (allocationValues.length > 0) {
+        try {
+            await tx.$executeRaw(Prisma.sql`
+                UPDATE po_work_order_allocations AS a
+                SET po_item_id = COALESCE(v.po_item_id, a.po_item_id), allocated_qty = v.allocated_qty, cancelled_qty = v.cancelled_qty,
+                    cancelled_line_qty = v.cancelled_line_qty, updated_by = ${actorEmail}, updated_at = NOW() AT TIME ZONE 'UTC'
+                FROM (VALUES ${Prisma.join(allocationValues)}) AS v(id, po_item_id, allocated_qty, cancelled_qty, cancelled_line_qty)
+                WHERE a.id = v.id
+            `);
+        } catch (error) {
+            throw mapRecommendationAllocationConflict(error);
+        }
+    }
+    await tx.purchaseOrderItem.deleteMany({ where: { id: { in: plans.map(({ other }) => other.id) } } });
+    const lineValues = plans.map(({ winner, plan }) =>
+        Prisma.sql`(${winner.id}::text, ${plan.ordered_qty.toFixed()}::numeric, ${plan.cancelled_qty.toFixed()}::numeric, ${plan.manual_qty.toFixed()}::numeric, ${plan.manual_reason}::text, ${plan.manual_priority}::"RMWorkOrderPriority")`);
+    await tx.$executeRaw(Prisma.sql`
+        UPDATE purchase_order_items AS i
+        SET ordered_qty = v.ordered_qty, cancelled_qty = v.cancelled_qty, manual_qty = v.manual_qty, manual_reason = v.manual_reason,
+            manual_priority = v.manual_priority, updated_at = NOW() AT TIME ZONE 'UTC'
+        FROM (VALUES ${Prisma.join(lineValues)}) AS v(id, ordered_qty, cancelled_qty, manual_qty, manual_reason, manual_priority)
+        WHERE i.id = v.id
+    `);
+};
+
+/**
+ * BR19: every resulting draft passes the PO date rule of its own lines (`po-date-rule.ts`). One query reads the WO months of all
+ * result drafts. The refusal keeps the text of the rule and names the draft.
+ */
+const assertResultPoDates = async (tx: Db, drafts: ReadonlyArray<{ id: string; label: string; poDate: Date }>): Promise<void> => {
+    const allocations = await tx.pOWorkOrderAllocation.findMany({
+        where: { po_item: { po_id: { in: drafts.map((draft) => draft.id) } } },
+        select: { po_item: { select: { po_id: true } }, work_order: { select: { month: true, year: true } } },
+    });
+    for (const draft of drafts) {
+        const months = allocations.filter((row) => row.po_item?.po_id === draft.id).map((row) => workOrderMonthKey(row.work_order.month, row.work_order.year));
+        try {
+            assertPurchaseOrderDateAllowed(months, draft.poDate);
+        } catch (error) {
+            if (error instanceof ValidationError) throw new ValidationError(`${draft.label}: ${error.message}`, error.details);
+            throw error;
+        }
+    }
+};
+
+/**
  * BR2, BR12: moves a part of the lines to a new draft or to a compatible draft of the new supplier. The moved lines keep their
  * slugs, quantities, allocations (with sign-off and Priority), and notes; a line that meets a twin joins it (BR24). The origin and the
  * target each get a `SUPPLIER_CHANGED` row. The caller holds the key row of the action transaction.
@@ -623,17 +694,19 @@ const applyLineMove = async (
     }
 
     // The lines move with their allocations; a line with a twin joins it, and the line of the target survives (BR24).
-    for (const line of moved) {
-        const twin = target ? twinOf(line, target.lines) : undefined;
-        if (twin) await joinLines(tx, { winnerId: twin.id, otherId: line.id, actorEmail });
-        else await moveLine(tx, { lineId: line.id, toPoId: targetId });
-    }
+    await moveAndJoinLines(tx, moved, target, targetId, actorEmail);
     const originAfter = await recomputeDraft(tx, { poId: po.id, actorEmail });
     const recomputedTarget = await recomputeDraft(tx, { poId: targetId, actorEmail, linePrices: plan.prices });
-    // A new draft starts at version 1 (PU1); the recompute bumped it once, so the row goes back to 1 in the same transaction.
+    // A new draft starts at version 1 (PU1). The column refuses 0 (`purchase_orders_version_check`) and `recomputeDraft` (basis)
+    // always bumps once, so the new row goes back to 1 in the same transaction.
     const targetAfter = target ? recomputedTarget : { ...recomputedTarget, version: 1 };
     if (!target) await tx.purchaseOrder.update({ where: { id: targetId }, data: { version: 1 } });
 
+    // BR19: the PO date rule of the origin and of the target, before the other save rules (as in `po.service.ts`).
+    await assertResultPoDates(tx, [
+        { id: po.id, label: po.po_number ?? po.slug, poDate: po.po_date },
+        { id: targetId, label: targetPo ? (targetPo.po_number ?? targetPo.slug) : NEW_DRAFT_LABEL, poDate: targetPo ? targetPo.po_date : po.po_date },
+    ]);
     // BR19: a non-MANUAL target keeps the one-active-PO rule; a line with a Recommendation allocation is outside it (BR26).
     if (targetAfter.source !== "MANUAL") {
         const itemIds = moved.flatMap((line) => (line.item_id !== null && !line.allocations.some(isRecommendation) ? [line.item_id] : []));
