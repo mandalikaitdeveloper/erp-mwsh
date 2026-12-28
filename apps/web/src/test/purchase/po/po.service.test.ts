@@ -278,6 +278,8 @@ describe("purchasePoService", () => {
     test("createDraft() POSTs to /purchase/po", async () => {
         apiFetchMock.mockResolvedValue(po({ status: "DRAFT" }) as never);
         await poService.createDraft({
+            // T41 removed the transitional `RequestPurchaseOrderDTO` member of the argument: the key is now part of the type.
+            idempotency_key: "7b6f8f6e-0c27-4a43-9f0e-6d8f1b2c3a4d",
             supplier_slug: "sup-a",
             po_date: "2026-08-11T00:00:00.000Z",
             items: [{ item_id: ITEM_ID, unit_id: 5, ordered_qty: 10, manual_qty: 10, unit_price: 1000, allocations: [] }],

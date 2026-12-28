@@ -897,32 +897,25 @@ describe("PurchaseOrderDetail hand-offs", () => {
         incomingListMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {} });
     });
 
-    test("Ubah Draf opens the wizard at the first step", () => {
+    // PU1 T43 (BR7): the wizard is gone, so the edit page opens with no step. Replaces "Ubah Draf opens the wizard at the first step".
+    test("Ubah Draf opens the edit page with no step", () => {
         grantDraft();
         render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Draf" }));
-        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, search: { step: "supplier" } });
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, replace: true });
     });
 
-    test("Kelola Biaya dan Termin opens the financials sheet and leaves the wizard alone (BR5)", async () => {
-        grantDraft();
-        render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
-        fireEvent.keyDown(screen.getByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Kelola Biaya dan Termin" }));
-        expect(await screen.findByRole("dialog", { name: "Biaya dan Termin" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Simpan" })).toBeDefined();
-        expect(navigateMock).not.toHaveBeenCalled();
-    });
+    // PU1 T43 (N7): the detail has no financials sheet; the removal of "Kelola Biaya dan Termin" is proved in po-detail-blockers.test.tsx.
 
-    test("AC27: a draft names its unmet publication requirements; a wizard gap links to its step, a financial gap opens the sheet", async () => {
+    // PU1 T43 (BR7, N7): an old read without `blockers` still lists its gaps; each links to the edit page, which holds charges and terms.
+    test("AC27: a draft names its unmet publication requirements, and each gap links to the edit page", () => {
         grantDraft();
         render(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: ["expected_delivery_date", "payment_terms"] }} />, { wrapper });
         const region = screen.getByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" });
         expect(within(region).getByText("Tanggal kirim wajib diisi")).toBeDefined();
         expect(within(region).getByText("Termin pembayaran wajib diisi")).toBeDefined();
-        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit"]);
-        fireEvent.click(within(region).getByRole("button", { name: "Lengkapi" }));
-        expect(await screen.findByRole("dialog", { name: "Biaya dan Termin" })).toBeDefined();
+        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit", "/purchase/po/$slug/edit"]);
+        expect(within(region).queryByRole("button", { name: "Lengkapi" })).toBeNull();
     });
 
     test("a complete draft has no requirements list; a reader without draft access sees the text but no link", () => {

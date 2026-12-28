@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useSetAtom } from "jotai";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { usePageTitle } from "@/components/providers/page-title";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -11,25 +13,40 @@ import { PURCHASE_ORDER_CATEGORY_LABELS } from "../po.labels";
 import { usePurchaseOrderDetail } from "../use.po";
 import { useUnsavedChangesGuard } from "../use.po-unsaved-guard";
 import { PurchaseOrderEditor } from "./form/po-editor";
-import { wizardStepForIncompleteKey, wizardStepFromSearch, type PurchaseOrderWizardStep } from "./form/po-wizard-steps";
+import { PoPriorityBadge } from "./po-priority-badge";
+import { PoSourceBadge } from "./po-source-badge";
+import { printPurchaseOrderPreview } from "./po-print";
+import { printFailureMessage } from "@/lib/utils/print-host";
+import { errorAtom } from "@/shared/store";
 
 /**
- * Page of the draft wizard, for both entries: a saved draft (a WO allocation or an edit) by `slug`, or a manual draft
- * in `category`. A WO allocation is saved as a draft before this page opens, so the wizard always starts from a persisted version.
+ * The manual PO page: one object page for both modes (BR7, DS-F03). `/purchase/po/new` creates a manual draft in `category`;
+ * `/purchase/po/$slug/edit` edits a saved draft (manual or Recommendation) by `slug`. The first save of create mode moves the page
+ * to the edit route without a new history entry.
  */
-type PurchaseOrderWizardPageProps = { slug?: string; category?: PurchaseOrderCategory; step?: string };
+type PurchaseOrderFormPageProps = { slug?: string; category?: PurchaseOrderCategory };
 
-export function PurchaseOrderWizardPage({ slug, category, step }: PurchaseOrderWizardPageProps) {
+export function PurchaseOrderFormPage({ slug, category }: PurchaseOrderFormPageProps) {
     usePageTitle("Draf PO");
     const detail = usePurchaseOrderDetail(slug ?? null);
     if (slug === undefined) {
         return category === undefined ? null : (
             <PurchaseOrderCapabilityGuard category={category} capability="draft">
-                <WizardBody key={`new:${category}`} category={category} step={step} />
+                <FormBody key={`new:${category}`} category={category} />
             </PurchaseOrderCapabilityGuard>
         );
     }
-    if (detail.isLoading) return <p className="text-sm text-muted-foreground">Memuat draf PO...</p>;
+    if (detail.isLoading) {
+        // FU04, DS-M04: a loading state with the shape of the page, no blank screen.
+        return (
+            <div className="flex w-full flex-col gap-4" aria-busy="true">
+                <p className="text-sm text-muted-foreground">Memuat draf PO...</p>
+                <Skeleton className="h-10 w-1/3" />
+                <Skeleton className="h-40 w-full" />
+                <Skeleton className="h-40 w-full" />
+            </div>
+        );
+    }
     // Cached data of this draft stays usable when only a background refresh failed: unmounting would drop the typed inputs.
     if (!detail.data) {
         return (
@@ -59,60 +76,62 @@ export function PurchaseOrderWizardPage({ slug, category, step }: PurchaseOrderW
                 </p>
             )}
             <PurchaseOrderCapabilityGuard category={po.category} capability="draft">
-                <WizardBody key={po.slug} initial={po} category={po.category} step={step} />
+                <FormBody key={po.slug} initial={po} category={po.category} />
             </PurchaseOrderCapabilityGuard>
         </>
     );
 }
 
-type WizardBodyProps = { initial?: ResponsePurchaseOrderDTO; category: PurchaseOrderCategory; step?: string | undefined };
+type FormBodyProps = { initial?: ResponsePurchaseOrderDTO; category: PurchaseOrderCategory };
 
-function WizardBody({ initial, category, step }: WizardBodyProps) {
+function FormBody({ initial, category }: FormBodyProps) {
     const navigate = useNavigate();
-    const [current, setCurrent] = useState<PurchaseOrderWizardStep>(() => {
-        const firstGap = initial?.completeness_missing?.[0];
-        return step !== undefined ? wizardStepFromSearch(step) : firstGap !== undefined ? wizardStepForIncompleteKey(firstGap) : "supplier";
-    });
-    // The body is keyed by its resource, so another draft or category starts clean. An explicit step change in the URL moves
-    // the step on the same resource and keeps the typed values.
-    const lastStep = useRef(step);
-    useEffect(() => {
-        if (step === lastStep.current) return;
-        lastStep.current = step;
-        if (step !== undefined) setCurrent(wizardStepFromSearch(step));
-    }, [step]);
     const [dirty, setDirty] = useState(false);
     const [leaveAsked, setLeaveAsked] = useState(false);
+    // The draft as last saved: the header follows it after the first save of create mode.
+    const [saved, setSaved] = useState(initial);
+    const setError = useSetAtom(errorAtom);
     const guard = useUnsavedChangesGuard(dirty);
     const decided = useRef(false);
-    const fromWo = initial !== undefined && initial.source !== "MANUAL";
 
     const leave = () => {
         guard.allowLeave();
-        void (initial
-            ? navigate({ to: "/purchase/po/$slug", params: { slug: initial.slug } })
+        void (saved
+            ? navigate({ to: "/purchase/po/$slug", params: { slug: saved.slug } })
             : navigate({ to: "/purchase/po", search: { category, status: "DRAFT" } }));
     };
 
     return (
         <div className="flex w-full flex-col gap-5">
-            <div className="space-y-1">
-                <h1 className="text-2xl font-bold tracking-tight text-primary">Draf PO</h1>
-                <p className="text-sm text-muted-foreground">{fromWo ? "Dari WO" : "Manual"}</p>
-                <p className="text-sm font-semibold text-foreground">Kategori: {PURCHASE_ORDER_CATEGORY_LABELS[category]}</p>
+            <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold tracking-tight text-primary">
+                    {saved ? `Draft PO ${saved.po_number ?? saved.slug}` : "PO Baru"}
+                </h1>
+                <span className="rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground">Draf</span>
+                <PoSourceBadge source={saved?.source ?? "MANUAL"} />
+                {saved && <PoPriorityBadge summary={saved.priority_summary} />}
             </div>
+            <p className="text-sm font-semibold text-foreground">Kategori: {PURCHASE_ORDER_CATEGORY_LABELS[category]}</p>
             <PurchaseOrderEditor
                 initial={initial}
                 category={category}
-                wizard={{
-                    step: current,
-                    onStepChange: setCurrent,
-                    onLeave: () => (dirty ? setLeaveAsked(true) : leave()),
-                    onDirtyChange: setDirty,
+                onDirtyChange={setDirty}
+                onCancel={() => (dirty ? setLeaveAsked(true) : leave())}
+                onPreview={(values, context) => {
+                    // BR15: the values on the page print as a draft, saved or not; nothing is written. The print opens in the click task.
+                    printPurchaseOrderPreview(values, { ...context, unsaved: dirty || saved === undefined })
+                        .catch((error: unknown) => setError({ message: printFailureMessage(error) }));
                 }}
-                onSaved={(saved) => {
+                onSaved={(po, created) => {
+                    setSaved(po);
+                    if (!created) return;
+                    // BR7: the first save moves the page to the edit route and replaces the URL (no new history entry).
                     guard.allowLeave();
-                    void navigate({ to: "/purchase/po/$slug", params: { slug: saved.slug } });
+                    void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug }, replace: true });
+                }}
+                onSubmitted={(po) => {
+                    guard.allowLeave();
+                    void navigate({ to: "/purchase/po/$slug", params: { slug: po.slug } });
                 }}
             />
             <ConfirmDialog
@@ -126,9 +145,9 @@ function WizardBody({ initial, category, step }: WizardBodyProps) {
                     }
                     decided.current = false;
                 }}
-                title="Tinggalkan formulir?"
+                title="Buang perubahan?"
                 description="Perubahan yang belum disimpan akan hilang."
-                confirmLabel="Tinggalkan"
+                confirmLabel="Buang"
                 onConfirm={() => {
                     decided.current = true;
                     setLeaveAsked(false);

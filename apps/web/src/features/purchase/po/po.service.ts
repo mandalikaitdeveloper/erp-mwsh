@@ -196,17 +196,13 @@ export const detail = (slug: string): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`)
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-/**
- * The draft create sends lines without quantity or price, and a manual line Priority (BR8, BR19). It has no `change_reason`.
- * The `RequestPurchaseOrderDTO` member is transitional: the wizard payload of `po-editor.tsx` (fe-object T41 replaces it)
- * still has that type. T41 removes the member.
- */
-export const createDraft = (body: RequestPurchaseOrderDraftCreateDTO | RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
+/** The draft create sends lines without quantity or price, and a manual line Priority (BR8, BR19). It has no `change_reason`. */
+export const createDraft = (body: RequestPurchaseOrderDraftCreateDTO): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(BASE, { method: "POST", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-/** The draft replace carries `expected_version` and the optional `change_reason` of the history row (BR13). Transitional member as above. */
-export const replaceDraft = (slug: string, body: RequestPurchaseOrderDraftReplaceDTO | RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
+/** The draft replace carries `expected_version` and the optional `change_reason` of the history row (BR13). */
+export const replaceDraft = (slug: string, body: RequestPurchaseOrderDraftReplaceDTO): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`, { method: "PUT", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 

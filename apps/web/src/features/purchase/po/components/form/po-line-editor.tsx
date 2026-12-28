@@ -14,9 +14,10 @@ import { CURRENCY_SYMBOL, formatCurrencyAmount, formatUnitPrice } from "@/lib/ut
 import type { SupplierCurrencyDTO } from "@erp/shared";
 import type { ResponsePurchaseOrderItemOptionDTO } from "@erp/shared/purchase/po/item-options.schema";
 import type { PurchaseOrderFormValues } from "./po.form.schema";
-import { cn, formatQuantity } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { PoCorrectionChip, usePendingCorrection } from "./po-correction-chip";
 import { lineReasonKind } from "./po-line-reason";
+import { PoLineAllocationNotes, PoLinePriority } from "./po-line-allocation";
 import { itemQuantityText, lineMasterPrice, linkCurrencyMismatch, unitEquivalenceText, unitOptionLabel } from "./po-editor-defaults";
 
 // Stable empty list for "no supplier yet" and "no answer yet": `options` is an effect dependency.
@@ -213,6 +214,10 @@ export function PoLineEditor({
     // Ordered below the Work Order allocation: the payload cuts the allocation (cutAllocationsToOrdered), the WO stays open.
     const allocatedCents = allocations.reduce((total, allocation) => total + Math.round(Number(allocation.allocated_qty) * 100), 0);
     const belowAllocation = orderedQty.trim() !== "" && Number.isFinite(numericOrderedQty) && Math.round(numericOrderedQty * 100) < allocatedCents;
+    // BR6, AC28: a quantity above the active allocation of a Work Order line is a warning, never an error. The note shows beside it.
+    const allocatedQty = watch(`items.${index}.allocated_qty`);
+    const aboveAllocation = allocatedQty != null && orderedQty.trim() !== "" && Number.isFinite(numericOrderedQty) && numericOrderedQty > allocatedQty;
+    const isWorkOrderLine = allocations.length > 0;
     const numericUnitPrice = Number(unitPrice);
     // An empty price is "not set yet", not zero (a free sample has an explicit "0").
     const hasUnitPrice = String(unitPrice ?? "").trim() !== "";
@@ -272,8 +277,8 @@ export function PoLineEditor({
             <header className="flex items-center justify-between gap-2">
                 <h3 id={`po-line-${index + 1}`} className="text-sm font-bold text-foreground">Baris {index + 1}</h3>
                 {onRemove && (
-                    <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Hapus baris ${index + 1}`}>
-                        Hapus
+                    <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Keluarkan baris ${index + 1}`}>
+                        Keluarkan
                     </Button>
                 )}
             </header>
@@ -326,9 +331,12 @@ export function PoLineEditor({
                     {itemUnitQuantity !== null && selectedItem && (
                         <p className="text-[11px] tabular-nums text-muted-foreground">= {itemUnitQuantity} {selectedItem.unit.name}</p>
                     )}
-                    {belowAllocation && (
-                        <p className="text-[11px] text-muted-foreground">Alokasi Work Order dipotong menjadi {formatQuantity(numericOrderedQty)}. Sisa Work Order tetap terbuka.</p>
-                    )}
+                    <PoLineAllocationNotes
+                        aboveAllocation={aboveAllocation}
+                        belowAllocation={belowAllocation}
+                        hasQuantityError={Boolean(errors?.ordered_qty)}
+                        orderedQty={numericOrderedQty}
+                    />
                     <PoCorrectionChip match={(c) => c.scope === "PO_ITEM" && lineSlug !== undefined && c.anchor_po_item_slug === lineSlug && c.field === "ordered_qty"} />
                 </div>
                 <div className={cn("flex flex-col gap-3 rounded-md border bg-muted/50 p-3", pricePending ? "border-warning/40" : "border-border")}>
@@ -404,9 +412,12 @@ export function PoLineEditor({
                         </div>
                     )}
                 </div>
+                <div className="col-span-full sm:col-span-1">
+                    <PoLinePriority index={index} isWorkOrderLine={isWorkOrderLine} />
+                </div>
                 <div className="col-span-full">
                     {/* A server gate error shows the field even when the local hint says no reason is needed (s1-F3). */}
-                    {(reasonKind !== null || Boolean(errors?.manual_reason)) && (
+                    {(reasonKind !== null || aboveAllocation || Boolean(errors?.manual_reason)) && (
                         <TextareaForm
                             name={`items.${index}.manual_reason`}
                             control={control}
