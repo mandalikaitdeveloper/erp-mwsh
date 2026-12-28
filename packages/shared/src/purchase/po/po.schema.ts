@@ -136,7 +136,7 @@ export const PurchaseOrderItemInputSchema = z.object({
   // S4-1 (BR18): the line names its item by id, and its unit by id: the item unit or a unit of its conversion (BR6).
   // Quantities and prices of the line are in this unit.
   item_id: z.guid("Item tidak valid"),
-  unit_id: z.number().int().positive(),
+  unit_id: z.number("Satuan wajib dipilih").int("Satuan wajib dipilih").positive("Satuan wajib dipilih"),
   ordered_qty: PurchaseQuantitySchema,
   manual_qty: PurchaseNonnegativeDecimalSchema,
   manual_reason: z.string({ error: "Catatan qty beda WO tidak boleh kosong" }).trim().min(1, "Catatan qty beda WO tidak boleh kosong").max(500, "Catatan qty beda WO maksimal 500 karakter").nullable().optional(),

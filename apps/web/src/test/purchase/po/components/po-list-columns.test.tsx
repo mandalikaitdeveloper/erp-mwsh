@@ -111,6 +111,14 @@ describe("PO list card shows the same badges and states", () => {
         expect(screen.getByLabelText("PO perlu koreksi").textContent).toContain("Revisi diminta");
     });
 
+    test("the checkbox name is the visible label plus the supplier for a draft, and the number for a numbered PO", () => {
+        const view = render(<PurchaseOrderListCard po={po("a", { po_number: null, status: "DRAFT" })} onSelectedChange={() => {}} />);
+        expect(screen.getByRole("checkbox", { name: "Pilih Draf (belum bernomor) Supplier A" })).toBeDefined();
+        view.unmount();
+        render(<PurchaseOrderListCard po={po("b", { status: "DRAFT" })} onSelectedChange={() => {}} />);
+        expect(screen.getByRole("checkbox", { name: "Pilih PO-b" })).toBeDefined();
+    });
+
     test("a manual draft with blockers", () => {
         render(<PurchaseOrderListCard po={po("a", { source: "MANUAL", status: "DRAFT", blocker_count: 3 })} />);
         expect(screen.getByText("Manual")).toBeDefined();

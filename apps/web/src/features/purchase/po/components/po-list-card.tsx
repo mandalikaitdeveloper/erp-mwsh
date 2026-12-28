@@ -10,7 +10,7 @@ import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { formatPoListNumberLabel, formatPoNumberLabel } from "../po-number-label";
+import { formatPoListNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 /**
@@ -33,7 +33,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false, selected = fal
                         <Checkbox
                             checked={selected}
                             onCheckedChange={(checked) => onSelectedChange(checked === true)}
-                            aria-label={`Pilih ${formatPoNumberLabel(po)}`}
+                            aria-label={po.po_number ? `Pilih ${po.po_number}` : `Pilih ${formatPoListNumberLabel(po)} ${po.supplier.name}`}
                         />
                     )}
                     {canRead ? <Link

@@ -120,6 +120,26 @@ describe("Kandidat WO Lama (AC32)", () => {
         expect(apiFetchMock.mock.calls.some(([path]) => String(path) === "/purchase/po/candidates/fragrance")).toBe(false);
     });
 
+    // BB65: the loading and error states of the category read.
+    test("while the read loads, the page shows the skeleton and not the empty state", async () => {
+        granted = new Set(LOCAL_KEYS);
+        answer(LOCAL_PATH, () => new Promise(() => {}));
+        const { container } = renderPage({ category: "LOCAL" });
+
+        await waitFor(() => expect(container.querySelector('[data-slot="skeleton"]')).not.toBeNull());
+        expect(screen.queryByText(EMPTY_TITLE)).toBeNull();
+    });
+
+    test("a read error that is not 403 shows the error state with Coba lagi", async () => {
+        granted = new Set(LOCAL_KEYS);
+        answer(LOCAL_PATH, () => Promise.reject(new ApiClientError(500, "Server error", { code: "INTERNAL" })));
+        renderPage({ category: "LOCAL" });
+
+        expect(await screen.findByText("Gagal memuat Kebutuhan dari WO")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Coba lagi" })).toBeDefined();
+        expect(screen.queryByText(EMPTY_TITLE)).toBeNull();
+    });
+
     test("a token with no candidate-and-read pair sends no list read and shows the empty state", async () => {
         granted = new Set([PERMISSIONS.purchase.localRead]);
         renderPage();

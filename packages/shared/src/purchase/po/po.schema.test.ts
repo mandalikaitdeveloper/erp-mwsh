@@ -215,6 +215,13 @@ describe("Purchase Order shared contract", () => {
     expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...manualLine, unit_id: "3" }] }).success).toBe(false);
   });
 
+  test("a draft line without a unit shows the Indonesian message, not the Zod default", () => {
+    const result = RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...manualLine, unit_id: 0 }] });
+    expect(result.success).toBe(false);
+    const messages = result.error?.issues.filter((issue) => issue.path.join(".") === "items.0.unit_id").map((issue) => issue.message);
+    expect(messages).toEqual(["Satuan wajib dipilih"]);
+  });
+
   test("a draft line with only the old rm_slug is refused (BR18)", () => {
     const { item_id: _itemId, unit_id: _unitId, ...rest } = manualLine;
     expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [{ ...rest, rm_slug: "alcohol-denatured-96p" }] }).success).toBe(false);
