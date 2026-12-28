@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useState, type Ref, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useApplyRmFilters } from "../use.rm";
@@ -87,9 +87,9 @@ export function RmFilterRow({ table }: RmFilterRowProps) {
     );
 }
 
-export function RmPeriod({table, children}: RmFilterRowProps & {children?: ReactNode}) {
+export function RmPeriod({table, children, triggerRef}: RmFilterRowProps & {children?: ReactNode; triggerRef: Ref<HTMLButtonElement>}) {
     return <Popover>
-        <PopoverTrigger asChild><Button variant="outline" size="sm" className="h-11 gap-1 border-0 bg-transparent px-1 text-xs lg:h-9 lg:border lg:bg-card lg:px-3">
+        <PopoverTrigger asChild><Button ref={triggerRef} variant="outline" size="sm" className="h-11 gap-1 border-0 bg-transparent px-1 text-xs lg:h-9 lg:border lg:bg-card lg:px-3">
             <CalendarDays/>{new Date(table.start_year,table.start_month - 1,1).toLocaleDateString("id-ID",{month:"long",year:"numeric"})}<ChevronDown/>
         </Button></PopoverTrigger>
         <PopoverContent className="grid w-64 gap-3" align="end" aria-label="Periode mulai">

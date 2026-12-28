@@ -79,7 +79,7 @@ interface SelectedRow {
     readAt: number;
 }
 
-export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMonth: ApproveMonth; renderTrigger?: (button: React.ReactElement) => React.ReactNode }) {
+export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMonth: ApproveMonth; renderTrigger?: (button: React.ReactElement | null, fallback: React.Ref<HTMLButtonElement>) => React.ReactNode }) {
     const { has } = usePermissions();
     const actAs = useAtomValue(isActAsAtom);
     const queryClient = useQueryClient();
@@ -302,19 +302,24 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
         },
     };
 
-    if (!has(PERMISSIONS.forecastRm.approve)) return null;
+    const button = useRef<HTMLButtonElement>(null);
+    const fallback = useRef<HTMLButtonElement>(null);
+    if (!has(PERMISSIONS.forecastRm.approve)) return renderTrigger?.(null, fallback) ?? null;
 
     const tab = SHEET_TABS.find((candidate) => candidate.filter === filter) ?? SHEET_TABS[0]!;
     const attempt = slot.attempt;
     const listError = units.isError && !units.isFetchNextPageError;
     const reason = pointed === null ? null : bulk[pointed].reason;
 
-    const trigger = <Button type="button" variant="outline" size="sm" onClick={() => changeOpen(true)}>Persetujuan Bulan</Button>;
+    const trigger = <Button ref={button} type="button" variant="outline" size="sm" onClick={() => changeOpen(true)}>Persetujuan Bulan</Button>;
     return (
         <>
-            {renderTrigger ? renderTrigger(trigger) : trigger}
+            {renderTrigger ? renderTrigger(trigger, fallback) : trigger}
             <Sheet open={open} onOpenChange={changeOpen}>
-                <SheetContent className="w-full gap-3 sm:max-w-5xl">
+                <SheetContent className="w-full gap-3 sm:max-w-5xl" onCloseAutoFocus={renderTrigger ? event => {
+                    event.preventDefault();
+                    (button.current ?? fallback.current)?.focus();
+                } : undefined}>
                     <SheetHeader>
                         <SheetTitle>Persetujuan Rekomendasi</SheetTitle>
                         <SheetDescription>Setujui, tolak, atau konfirmasi kosong untuk banyak unit sekaligus.</SheetDescription>

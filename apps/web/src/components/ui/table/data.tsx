@@ -357,16 +357,19 @@ function DataTableView<TData, TValue>({
     const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page, virtualRange, !!alternateBody]);
     const renderedIds = table.getHeaderGroups().at(-1)?.headers.map((header) => header.column.id) ?? [];
     let visibleColumnIds = renderedIds;
-    if (defaultDisplayOrder && !savedOrder.length) {
-        // Fixed display pins are not report preferences. Move only optional pins in the declared order.
-        const declared = columns.flatMap(column => column.id && renderedIds.includes(column.id) ? [column.id] : []);
-        const fixed = new Set([...(centerPins?.left ?? []), ...(centerPins?.right ?? [])]);
-        const optional = (id: string) => !fixed.has(id) && declared.includes(id);
-        const left = normalizedPinning.left.filter(optional);
+    if (defaultDisplayOrder && centerPins) {
+        // The grid can force controls visible or temporarily suspend pins. Reports use saved preferences.
+        const visible = (id: string) => renderedIds.includes(id) && columnVisibility[id] !== false;
+        const ordered = savedOrder.length ? table.getAllLeafColumns() : columns;
+        const base = ordered.flatMap(column => column.id && visible(column.id) ? [column.id] : []);
+        const fixed = new Set([...centerPins.left, ...centerPins.right]);
+        const optional = (id: string) => !fixed.has(id) && visible(id);
+        // Optional pins follow screen order. Without a saved order, keep the other fields in staging order.
+        const left = [...centerPins.left.filter(visible), ...normalizedPinning.left.filter(optional)];
         const right = normalizedPinning.right.filter(optional);
-        const identity = declared.filter(id => centerPins?.left.includes(id));
-        const moved = new Set([...identity, ...left, ...right]);
-        visibleColumnIds = [...identity, ...left, ...declared.filter(id => !moved.has(id)), ...right];
+        if (savedOrder.length) right.push(...centerPins.right.filter(visible));
+        const moved = new Set([...left, ...right]);
+        visibleColumnIds = [...left, ...base.filter(id => !moved.has(id)), ...right];
     }
     const visibleColumnSignature = visibleColumnIds.join("|");
     useEffect(() => {

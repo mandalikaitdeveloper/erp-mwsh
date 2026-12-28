@@ -996,6 +996,59 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button",{name:"Pengaturan"}));
         expect(await screen.findByLabelText("Horizon Open PO")).toBeTruthy();
     });
+
+    test("narrow monthly trigger accepts focus and returns to the period after Escape", async () => {
+        vi.stubGlobal("innerWidth",390);
+        planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
+        renderList();
+        const period = await screen.findByRole("button",{name:/Januari 2026/i});
+        fireEvent.click(period);
+        const trigger = await screen.findByRole("button",{name:"Persetujuan Bulan"});
+        await simulateTabOrderFocus(trigger);
+        fireEvent.click(trigger);
+        const sheet = await screen.findByRole("dialog",{name:"Persetujuan Rekomendasi"});
+        fireEvent.keyDown(sheet,{key:"Escape"});
+        await waitFor(() => expect(document.activeElement === period).toBe(true));
+    });
+
+    test("selection review returns focus to the count after Escape", async () => {
+        planningMocks.search = {group:"FFO"};
+        renderList();
+        fireEvent.click(await screen.findByRole("checkbox",{name:"Select row"}));
+        const count = screen.getByRole("button",{name:/1 dipilih/});
+        fireEvent.click(count);
+        fireEvent.keyDown(await screen.findByRole("dialog",{name:/RM terpilih/}),{key:"Escape"});
+        await waitFor(() => expect(document.activeElement === count).toBe(true));
+    });
+
+    test.each(["CSV","Print PDF"])("%s respects hidden legacy WO fields despite fixed on-screen controls", async format => {
+        planningMocks.search = {group:"FFO"};
+        localStorage.setItem("rm-recommendation-table-v1-visibility",JSON.stringify({workorder:false,work_order_priority:false}));
+        renderList();
+        await screen.findByText("RM-001");
+        for (const name of ["Qty WO","Priority"]) expect(screen.getByRole("columnheader",{name})).toBeTruthy();
+        fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
+        fireEvent.click(screen.getByRole("button",{name:format}));
+        const ids = (format === "CSV" ? planningMocks.exportCsv : planningMocks.printPdf).mock.calls[0]?.[0].columnIds;
+        expect(ids).toContain("net_stock");
+        expect(ids).not.toContain("workorder");
+        expect(ids).not.toContain("work_order_priority");
+    });
+
+    test("a saved order keeps report pins when a narrow center suspends them", async () => {
+        planningMocks.search = {group:"FFO"};
+        localStorage.setItem("rm-recommendation-table-v1-order",JSON.stringify(["moq","sales-history","total_need"]));
+        localStorage.setItem("rm-recommendation-table-v1-pinning",JSON.stringify({left:["sales-history"],right:[]}));
+        const width = vi.spyOn(Element.prototype,"clientWidth","get").mockReturnValue(198);
+        try {
+            renderList();
+            await screen.findByText("RM-001");
+            expect(document.querySelector("th[data-column-id=sales-history]")?.getAttribute("data-pin-side")).toBeNull();
+            fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
+            fireEvent.click(screen.getByRole("button",{name:"CSV"}));
+            expect(planningMocks.exportCsv.mock.calls[0]?.[0].columnIds.slice(0,4)).toEqual(["sku","name","sales-history","moq"]);
+        } finally { width.mockRestore(); }
+    });
 });
 
 // rm-category-filter AC4, BR5: the filter row writes the URL; the list reads the filter from it.

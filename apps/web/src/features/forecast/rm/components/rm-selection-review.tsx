@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronDown, X } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Sheet, SheetTrigger, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import type { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { reviewRows, type SelectedMaterial } from "../planning-state";
@@ -32,14 +32,16 @@ export function RmSelectionReview({ selection, rows, page, order, jump, invalida
         <Tooltip><TooltipTrigger asChild>
             <Button aria-label="Batal pilih" className="size-11 shrink-0" variant="ghost" size="icon" onClick={selection.clearSelection}><X/></Button>
         </TooltipTrigger><TooltipContent>Batal pilih</TooltipContent></Tooltip>
-        <Button variant="ghost" className="mr-auto h-12 min-w-0 gap-1 max-lg:flex-1 max-lg:justify-start px-0 text-left lg:mr-1" onClick={() => setOpen(true)}>
-            <span className="flex flex-col text-xs font-semibold text-foreground">{items.length} dipilih
-                <span className="whitespace-normal text-[10px] leading-tight font-medium text-muted-foreground">
-                    {rows ? `${here} di sini · ${items.length - here} di hlm. lain` : "Menunggu data halaman"}
-                </span>
-            </span><ChevronDown className="size-3"/>
-        </Button>
         <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild>
+                <Button variant="ghost" className="mr-auto h-12 min-w-0 gap-1 max-lg:flex-1 max-lg:justify-start px-0 text-left lg:mr-1">
+                    <span className="flex flex-col text-xs font-semibold text-foreground">{items.length} dipilih
+                        <span className="whitespace-normal text-[10px] leading-tight font-medium text-muted-foreground">
+                            {rows ? `${here} di sini · ${items.length - here} di hlm. lain` : "Menunggu data halaman"}
+                        </span>
+                    </span><ChevronDown className="size-3"/>
+                </Button>
+            </SheetTrigger>
             <SheetContent className="w-full overflow-y-auto sm:max-w-md">
                 <SheetHeader><SheetTitle>RM terpilih ({items.length})</SheetTitle>
                     <SheetDescription>Unduh mencakup semua pilihan. Aksi hanya berlaku di halaman aktif.</SheetDescription>

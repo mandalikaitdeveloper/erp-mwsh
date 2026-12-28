@@ -42,7 +42,6 @@ import { RecommendationMonthSheet } from "@/features/forecast/recommendation/com
 import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
-import { createPortal } from "react-dom";
 import { RecommendationStagePill } from "@/features/forecast/recommendation/components/recommendation-stage-pill";
 import { RmRecommendationCards, useCardLayout } from "./rm-recommendation-cards";
 import { RmRecommendationDetail, useForecastRmDialogs, useRmNoteHost } from "./rm-recommendation-detail";
@@ -103,7 +102,6 @@ export function ForecastRmList() {
     const [detailId, setDetailId] = useState<string>();
     const detail = forecasts?.find(row => row.item_id === detailId);
     const [compact, setCompact] = useState(false);
-    const [monthAnchor, setMonthAnchor] = useState<HTMLDivElement | null>(null);
     const responsive = isRecommendationGroup(table.group);
     const unavailable = responsive && (isLoading || isFetching || isError);
     const selectedRows = unavailable ? [] : (forecasts ?? []).filter(row => rowSelection[row.item_id]);
@@ -273,9 +271,11 @@ export function ForecastRmList() {
                     {!fgForecastActive && <BufferChip/>}
                 </div>
                 <div className="flex items-center gap-2">
-                    <RmPeriod table={table}><div ref={setMonthAnchor}/></RmPeriod>
                     <RecommendationMonthSheet readMonth={{month:table.start_month,year:table.start_year}}
-                        renderTrigger={trigger => narrow ? monthAnchor && createPortal(trigger,monthAnchor) : trigger}/>
+                        renderTrigger={(trigger, fallback) => <>
+                            <RmPeriod table={table} triggerRef={fallback}>{narrow && trigger}</RmPeriod>
+                            {!narrow && trigger}
+                        </>}/>
                 </div>
             </div> : (
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
