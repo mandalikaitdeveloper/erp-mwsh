@@ -12,7 +12,7 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import { formatCurrencyAmount } from "@/lib/utils";
-import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError, apiErrorCode } from "@/lib/api";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderDraftReplaceDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
@@ -250,6 +250,11 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
             }
             if (error instanceof ApiClientError && error.status === 409) {
                 setConflict(true);
+                return;
+            }
+            // A lost answer may hide a committed submit: the key of this version stays, and the buyer checks the detail first (FS12).
+            if (error instanceof ApiOutcomeUnknownError) {
+                setError({ message: "Hasil pengajuan belum pasti. Buka detail PO untuk memeriksa status sebelum mengajukan lagi." });
                 return;
             }
             setError({ message: error instanceof Error && error.message ? error.message : "Gagal mengajukan PO" });

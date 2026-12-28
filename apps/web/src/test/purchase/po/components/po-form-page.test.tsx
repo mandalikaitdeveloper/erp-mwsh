@@ -4,7 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { ApiClientError } from "@/lib/api";
+import { getDefaultStore } from "jotai";
+import { errorAtom } from "@/shared/store";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { buildPurchaseOrder, rmItemOption, rmLineSeed } from "../fixtures";
 
 class ResizeObserverMock {
@@ -281,6 +283,21 @@ describe("PurchaseOrderFormPage edit mode", () => {
         expect(await screen.findByText("ETA belum diisi")).toBeDefined();
         expect(screen.getByRole("button", { name: "Simpan Draf" })).toBeDefined();
         expect(navigateMock).not.toHaveBeenCalledWith(expect.objectContaining({ to: "/purchase/po/$slug" }));
+    });
+
+    // PU1 T45 security review, finding 1 (FS12, FS06): a lost answer of the submit is not a failure, and the internal text stays hidden.
+    test("a lost answer of the submit shows the uncertain outcome, never the internal English text", async () => {
+        detailMock.mockResolvedValue(manualDraft());
+        replaceDraftMock.mockResolvedValue(manualDraft({ version: 4 }));
+        submitMock.mockRejectedValue(new ApiOutcomeUnknownError("network", new Error("offline")));
+        render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
+        await screen.findByRole("button", { name: "Simpan Draf" });
+
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan Persetujuan" }));
+
+        // The message goes to the error toast atom (the default store: the test renders no Provider).
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toMatch(/Hasil pengajuan belum pasti/));
+        expect(getDefaultStore().get(errorAtom).message).not.toMatch(/Mutation outcome is unknown/);
     });
 });
 
