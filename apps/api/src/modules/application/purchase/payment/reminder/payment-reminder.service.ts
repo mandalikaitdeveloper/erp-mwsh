@@ -63,6 +63,8 @@ const readCandidatePage = (today: Date, after: { po_id: string; id: string }, li
             FROM "purchase_order_payment_terms" t
             JOIN "purchase_orders" po ON po."id" = t."po_id"
             WHERE po."status"::text IN (${Prisma.join(MUTABLE_ORDERED_PO_STATUSES)})
+              -- A PO with an old rm_id line is not listed (po BR3, payment BR1).
+              AND NOT EXISTS (SELECT 1 FROM "purchase_order_items" i WHERE i."po_id" = po."id" AND i."item_id" IS NULL)
               -- The keyset prunes the POs of earlier pages; the numbering still counts every term of a kept PO.
               AND t."po_id" >= ${after.po_id}
               AND t."po_id" IN (

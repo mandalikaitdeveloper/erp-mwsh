@@ -21,6 +21,7 @@ import {
 } from "@erp/shared/purchase/payment/payment.schema";
 import prisma from "../../../config/prisma.js";
 import * as businessDay from "../../../lib/business-day.js";
+import { legacyRm } from "../../fixtures/legacy-rows.js";
 import {
     getForecast,
     getSummary,
@@ -578,5 +579,78 @@ describe("payment reads — one clock and no query in a loop (D13)", () => {
         });
 
         expect(offenders.map((node) => node.getStartLineNumber())).toEqual([]);
+    });
+});
+
+// PU5 QA Q2 (BR1): a PO with an old `rm_id` line (item_id null) shows on no other Purchase screen (po BR3, S12), so the payment
+// reads skip it too. The old PO has terms and a payment; the item PO has the same shape. Only the item PO may show.
+describe("payment reads — a PO with an old rm_id line is not listed (BR1, PU5 QA Q2)", () => {
+    const OLD_RM_ID = `${PAYMENT_PREFIX}-old-rm`;
+
+    /** Writes an old line (`rm_id`, no item key) on a seeded PO, as production holds it (legacy-rows guard). */
+    const addOldLine = async (poId: string): Promise<void> => {
+        await legacyRm.deleteMany({ where: { id: OLD_RM_ID } });
+        const rm = await legacyRm.create({ data: { id: OLD_RM_ID, slug: OLD_RM_ID, barcode: `${PAYMENT_PREFIX.toUpperCase()}OLD`, name: "Old RM", is_others: false, updated_by: "pu5r-fixture@test.local" } });
+        await prisma.purchaseOrderItem.create({ data: {
+            slug: `${PAYMENT_PREFIX}-old-line`, po_id: poId, rm_id: rm.id, rm_code_snapshot: rm.barcode, rm_name_snapshot: rm.name,
+            ordered_qty: 1, manual_qty: 0, unit_price: 1,
+        } });
+    };
+    const removeOldLine = async (): Promise<void> => {
+        await prisma.purchaseOrderItem.deleteMany({ where: { slug: `${PAYMENT_PREFIX}-old-line` } });
+        await legacyRm.deleteMany({ where: { id: OLD_RM_ID } });
+    };
+    /** One old-line PO and one item PO, same amounts, own suppliers. Runs `body`, then removes the old line before the PO cleanup. */
+    const withBothPo = async (body: () => Promise<void>): Promise<void> => {
+        const terms = [{ due: "2027-01-20", amount: 100 }];
+        const payments = [{ amount: 10, paid_on: "2027-01-04" }];
+        const old = await seedPo({ key: "OLD", supplier: "old", supplierName: "Supplier Old", payable: 100, terms, payments });
+        await seedPo({ key: "NEW", supplier: "new", supplierName: "Supplier New", payable: 100, terms, payments });
+        await addOldLine(old.id);
+        try { await body(); } finally { await removeOldLine(); }
+    };
+
+    test("listTerms shows only the item PO", async () => {
+        await withBothPo(async () => {
+            const result = await listTerms(termQuery(), ALL_READER, JAN_15);
+
+            expect(result.items.map((row) => row.po.po_number)).toEqual(["PU5R-NEW"]);
+            expect(result.total).toBe(1);
+        });
+    });
+
+    test("getSummary counts only the item PO", async () => {
+        await withBothPo(async () => {
+            const result = await getSummary(summaryQuery(), ALL_READER, JAN_15);
+
+            expect(result.total_value.amount_idr).toBe(100);
+            expect(result.total_paid.amount_idr).toBe(10);
+            expect(result.outstanding.amount_idr).toBe(90);
+        });
+    });
+
+    test("getForecast counts only the item PO", async () => {
+        await withBothPo(async () => {
+            const result = await getForecast(forecastQuery({ month: "2027-01" }), ALL_READER, JAN_15);
+
+            expect(result.total).toMatchObject({ amount_idr: 100, term_count: 1 });
+        });
+    });
+
+    test("listPayments shows only the payment of the item PO", async () => {
+        await withBothPo(async () => {
+            const result = await listPayments(paymentQuery(), ALL_READER);
+
+            expect(result.items.map((row) => row.po.po_number)).toEqual(["PU5R-NEW"]);
+            expect(result.total).toBe(1);
+        });
+    });
+
+    test("listSuppliers lists only the supplier of the item PO", async () => {
+        await withBothPo(async () => {
+            const result = await listSuppliers(supplierQuery(), ALL_READER);
+
+            expect(result.items.map((row) => row.slug)).toEqual(["pu5r-sup-new"]);
+        });
     });
 });
