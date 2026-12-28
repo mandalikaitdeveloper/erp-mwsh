@@ -4,7 +4,7 @@ Scope: apps/api/src/modules/application/purchase/po/po.service.ts (list `tab`, `
 Skill: backend-security-review
 Findings: 3 low, 0 must fix (F1, F2, F3 below); all rejected with evidence, none open
 Remediation: none needed; no code change after T25 (3e17d0eb5c). Diff reviewed: 1cec274f52..HEAD.
-Re-review: bun run check:security -- --base 1cec274f52 --head HEAD → see the output block at the end of this file
+Re-review: bun run check:security -- --base 1cec274f52 --head HEAD → security-quality: PASS (12 changed files, 1 security scope(s)), run on 9ef9b46eb4
 Status: PASS
 
 ## Backend Security Review — be-read (apps/api)
@@ -63,4 +63,9 @@ Only reads are in scope. No mutating endpoint changed in this track.
 
 ## check:security output
 
-Pending the scan: the orchestrator or the next commit records the output here.
+Run on 9ef9b46eb4 (the evidence commit; the scan reads committed refs only):
+
+```
+$ bun run check:security -- --base 1cec274f52 --head HEAD
+security-quality: PASS (12 changed files, 1 security scope(s))
+```
