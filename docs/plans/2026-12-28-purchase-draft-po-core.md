@@ -378,6 +378,7 @@ fe-legacy, T47). `app.routes.ts` and `permission-scopes.ts` are not touched (no 
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; no new migration on `staging` after `20261230000100`; start bundle 2026-12-28)
 - Fork SHA (the seven track worktrees start here): `PENDING`
 - Contract SHA: `5343d81fb2` (T7 merge of `feature/purchase-draft-po-core-contract` at `77668fcd43`, 2026-12-28)
+- Fork SHA: `1cec274f52` (T18: merges of the reviewed be-basis `c59090f3ba` and fe-basis `d85af59c30`, 2026-12-28; every track worktree starts here)
 - Environment per track (orchestrator O3, 2026-12-28; local Postgres on localhost:5432; one Redis server per slot,
   `--save '' --appendonly no`; dev `REDIS_DB` 15, test 14; the full suites, gates, typechecks, and builds run one at a time
   on the machine (flow §6.4 → Heavy gates); the full parallel suite uses the shared test Redis 6380 with its lock):
@@ -443,3 +444,5 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | review-CODE | r1 be-basis | codex:gpt-6-luna high | `a6369e844e` | diff `bf7ec251bb..a6369e844e`, slices s1, s2, s3 (s3 = narrow replacement of the refused s2) | REVISE (1 medium, labels) | `docs/reviews/2026-12-28-purchase-draft-po-core-code-be-basis-r1.md` |
 | review-CODE | r2 be-basis (delta) | codex:gpt-6-luna high | `c59090f3ba` | diff `a6369e844e..c59090f3ba` (labels, F1/F2) | APPROVED | `docs/reviews/2026-12-28-purchase-draft-po-core-code-be-basis-r2.md` |
 | hand-off | T13 | claude:opus-5-5 (orchestrator, BE) | `c59090f3ba` | reviewed be-basis SHA `c59090f3ba` (CODE r2 APPROVED) | 0 | BE stops; next ARC: T18 fork with be-basis `c59090f3ba` and fe-basis `d85af59c30` |
+
+| merge | T18 | claude:opus-5-5 (orchestrator, ARC) | `2a2fed995b` → `de4349f024`, `1cec274f52` | `git merge --no-ff c59090f3ba`, `git merge --no-ff d85af59c30`; both ancestors; `bun run --cwd apps/api build` exit 0; `bunx turbo run typecheck --filter=@erp/api --filter=@erp/web` exit 0 | 0 | Fork SHA `1cec274f52`; the seven tracks start here |
