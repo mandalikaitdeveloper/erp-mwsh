@@ -174,7 +174,29 @@ describe("PU2 BR25: fetchItemWorkOrderUnboughtMap", () => {
         expect(kept.po_allocations.map((a) => Number(a.allocated_qty))).toEqual([6_000]);
     });
 
-    test("a month outside the 24-month window gives no entry; at most 24 entries, oldest first", async () => {
+    test("keeps only the newest 24 entries, oldest first, when more eligible months fit between an early anchor and the current month", async () => {
+        // Anchor January 2025 gives floor January 2023; the clock is January 2027, so 48 months are eligible (more than 24).
+        const po = await poWithStatus("DRAFT");
+        const itemId = po.item_ids[0]!;
+        const seeded: Array<{ year: number; month: number }> = [];
+        for (let index = 0; index < 26; index += 1) {
+            const key = 2023 * 12 + index; // January 2023 .. February 2025
+            seeded.push({ year: Math.floor(key / 12), month: (key % 12) + 1 });
+        }
+        for (const { year, month } of seeded) await workOrder(itemId, { month, year, quantity: year * 100 + month });
+
+        const map = await fetchItemWorkOrderUnboughtMap(prisma, [itemId], 2025, 1);
+
+        const entries = map.get(itemId)!;
+        expect(entries).toHaveLength(24);
+        expect(entries).toEqual(
+            seeded.slice(2).map(({ year, month }) => ({ year, month, work_order_quantity: year * 100 + month, po_quantity: 0 })),
+        );
+        expect(entries[0]).toMatchObject({ year: 2023, month: 3 });
+        expect(entries[23]).toMatchObject({ year: 2025, month: 2 });
+    });
+
+    test("a month outside the 24-month window gives no entry; entries come oldest first", async () => {
         const po = await poWithStatus("DRAFT");
         const itemId = po.item_ids[0]!;
         await workOrder(itemId, { month: 12, year: 2024, quantity: 10 });
@@ -187,7 +209,6 @@ describe("PU2 BR25: fetchItemWorkOrderUnboughtMap", () => {
             { year: 2025, month: 1, work_order_quantity: 20, po_quantity: 0 },
             { year: 2026, month: 12, work_order_quantity: 30, po_quantity: 0 },
         ]);
-        expect(map.get(itemId)!.length).toBeLessThanOrEqual(24);
     });
 
     test("D09: one statement per page, whatever the number of items", async () => {
