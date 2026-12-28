@@ -105,7 +105,10 @@ const RECOMMENDATION_ROUTES = [
     "POST /api/app/purchase/po/recommendation-approval/approve",
 ];
 
-const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES, ...PENYERAHAN_ROUTES, ...MAIN_MARK_ROUTES, ...RECOMMENDATION_ROUTES];
+// Bulk "Ajukan Persetujuan" (PU1 BR12, AC30): each draft is a submit, so the bulk request refuses an act-as session as the single submit does.
+const BULK_SUBMIT_ROUTES = ["POST /api/app/purchase/po/bulk-submit"];
+
+const GUARDED_ROUTES = [...BR7_ROUTES, ...BR8_ROUTES, ...SETTINGS_ROUTES, ...TRANSFER_ROUTES, ...OPNAME_ROUTES, ...PENYERAHAN_ROUTES, ...MAIN_MARK_ROUTES, ...RECOMMENDATION_ROUTES, ...BULK_SUBMIT_ROUTES];
 
 // Writes under /me that need no `forbidActAs`: ending a session is open to the act-as token (api.md).
 const ME_WRITES_WITHOUT_FORBID = ["DELETE /api/app/me/act-as/session"];
