@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po/split, apps/web/src/app/(application)/p
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: see "Scan output" below
+Re-review: no fixes were needed; the scan output is in "Scan output" below (PASS)
 Status: PASS
 
 ## Entry points reviewed: 2
@@ -47,4 +47,8 @@ Files of the range (d98af10130..HEAD): `split-body.tsx`, `split-line-table.tsx`,
 
 ## Scan output
 
-PENDING: filled in the docs commit after `check:security`.
+Command: `bun run check:security -- --base a26f39deb5bc26eab7ca456b938604705b4c914b --head HEAD` (after `git fetch origin main staging`; PR base `origin/staging`; run on commit cf1bd54518).
+
+```
+security-quality: PASS (123 changed files, 2 security scope(s))
+```
