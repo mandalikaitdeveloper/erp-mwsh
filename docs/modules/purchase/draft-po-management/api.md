@@ -133,7 +133,7 @@ the others (BR12). The `request_hash` of the bulk row is the SHA-256 of the cano
 Response `200`: `{ results[], submitted_count, published_count, failed_count, replayed }`. One result per requested slug, in
 request order: `slug`, `po_number` (`null` unless published), `outcome` (`SUBMITTED`, `PUBLISHED`, or `FAILED`), `status`
 after the run (`null` when not found), `code` (`null` unless `FAILED`), `missing` (the gate keys for `PO_INCOMPLETE`, else
-`[]`).
+`[]`), `message` (the user-facing refusal text for `SUBMIT_REJECTED`, else `null`).
 
 | `code` of a failed draft | When |
 |---|---|
@@ -144,6 +144,7 @@ after the run (`null` when not found), `code` (`null` unless `FAILED`), `missing
 | `PO_INCOMPLETE` | the gate found missing keys (`missing[]`) |
 | `STALE_PURCHASE_APPROVAL_POLICY_REVISION` | the global approval setting changed since the screen read it (existing submit code, `purchase-approval-policy.shared.ts:35-36`) |
 | `IDEMPOTENCY_CONFLICT` | a decision row of this draft holds the same key with another body |
+| `SUBMIT_REJECTED` | the single submit path refused the draft with another `AppError` (for example a WO allocation overflow, a date rule, or a total limit); `message` holds its text. Any other error fails the whole request (decision 2026-12-28, BR12) |
 
 ### History read
 
