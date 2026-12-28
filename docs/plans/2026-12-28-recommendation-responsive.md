@@ -1,0 +1,162 @@
+# Plan: Responsive RM Recommendation — V2 option A
+
+Date: 2026-12-28 · Branch: `feature/redesign-alur-rekomendasi` · Tier: Standard · Target: `staging`
+Module: [Forecast RM](../modules/forecast/recommendation-responsive/README.md) · Frontend only
+
+## Change brief
+
+Make Priority directly editable in two interactions for eligible WOs. Keep every planning field reachable at every width.
+Implement the [approved layout](../modules/forecast/recommendation-responsive/ui.md) for FFO, FP Import, FP Local and Kertas Tester.
+Keep the cross-page split visible. Separate current-page writes, selected reports and whole-unit signatures.
+Preserve [staging behavior](../modules/forecast/recommendation-responsive/api.md) and the [selection lifecycle](../modules/forecast/recommendation-responsive/flow.md).
+Keep Master RM, Sementara, Discontinue and Prodev unchanged. Preserve the existing Master RM redirect.
+Exclude new routes, permissions, backend, shared packages, dependencies, formula changes and report redesign.
+Implement inline after approval. Stop before push. Do not create issues, milestones or PRs.
+
+## Visual acceptance contract
+
+Reference: `~/Downloads/Rekomendasi-Responsif-V2/Rekomendasi-Responsif-V2.html`, SHA-256 in the module README.
+Use the interactive HTML offline. The images in its folder illustrate specific states. Do not commit or import prototype assets.
+Check both the opening selection and the clear state. Reproduce the example with fixtures, then repeat with production paging.
+When the reference is unavailable, obtain the matching file before visual sign-off.
+If staging, real content or existing policies force a visible difference, pause that change. Show both states and agree on the revision first.
+
+| View or state | Required observation | Verification owner |
+|---|---|---|
+| Normal | Search, Filter, Unduh, gear. Keep gear last. Preserve hidden RM access, group settings and period actions. | T12 |
+| Selected | X, total with permanent split, Unduh, Aksi at right. Show 5 selected, 3 local, 2 elsewhere. | T9, T12 |
+| Bulk | One local row lacks a WO. Show two eligible WOs, three eligible RM targets and five report IDs. | T9–T12 |
+| Desktop | Fixed identity and action columns. Drag columns between both edges and center. One short bottom rail. No group tabs or all-columns toggle. | T11, T13 |
+| Tablet and phone | Two cards from 768 px, one below. Compact sticky controls. Tap the card for detail. Keep child actions independent. | T14 |
+| Unit | Collapsible totals, Draft PO and history. Keep the mobile submit action full width. Keep the upward arrow near pagination. | T15 |
+| Approval | Open the real monthly worklist. Use existing unit links. Retain signers, rejection and empty confirmation. | T15 |
+| Output | Verify CSV content and print preview with identical filters, supported columns, selection, months and signatures. | T12, T16 |
+
+## Codebase findings
+
+Baseline: `origin/staging` at `e9a3cf334f0a8a61f8ad16cb8c590a3223528efd`. Refresh before execution.
+[Discovery and references](../modules/forecast/recommendation-responsive/README.md#codebase-findings) cover reuse and the SAP Fiori 4.2.0 guidance.
+Paths below use `W = apps/web/src`, `F = W/features/forecast`, `R = F/rm`, `C = R/components` and `A = F/recommendation/components`.
+`G = W/components/ui/table`, `U = W/test/forecast`, `D = docs/modules/forecast/recommendation-responsive`, `P = this plan`.
+`Q = docs/qa/2026-12-28-recommendation-responsive.md`. Paths in the task table use these aliases.
+
+| Present code | Decision |
+|---|---|
+| `C/index.tsx:118–150,287–291` intersects report IDs with the loaded page. `W/lib/table-report-selection.ts:9–28` excludes sort and paging. | T9 retains that boundary. Keep only review labels and page hints alongside selection. T10 rechecks current versioned targets. |
+| `C/priority-controls.tsx:32–45,111–150` owns gating and error handling. Discontinue and Prodev import shared controls. | T10 adds an opt-in direct trigger for scoped RM. Reuse the existing save path and separate reset guard. |
+| `C/recommendation-columns.tsx:154–257` groups Qty WO, correction and review. `G/data.tsx:136–165,288–331` owns table state. | T11 and T13 preserve leaf IDs, shared defaults and report order. Work Order grouping must not pin correction or review with Qty WO. |
+| `C/index.tsx:207–224,305–324` gets visible columns from the mounted grid. `R/use.planning-report.ts:20–35,49–70` snapshots report options. | T11 exposes the same column projection without a mounted desktop grid. T12 tests cold mobile reports and confirmed-empty printing. |
+| `A/recommendation-unit-tabs.tsx:9–26` mounts only the active content. `A/recommendation-sheet.tsx:305–337` hosts the approver worklist. | T15 reuses the loaded section components and sheet. Keep the purchase totals query lazy and restricted. |
+
+## Per position
+
+| Position | Holder | Tasks | Done when | Hand-off to |
+|---|---|---|---|---|
+| SA | Kujangga | T1–T3 | Ready and UI checks recorded | ARC (Kujangga) |
+| ARC | Kujangga | T4–T8, T19–T21 | Design, review, approval and later records complete | FE, then QA (Kujangga) |
+| BE | n/a | – | No contract or server change | – |
+| FE | Kujangga | T9–T18 | Matched layouts, tests and security evidence | ARC (Kujangga) |
+| QA | Kujangga | T22–T25 | CODE approval, QA report, sign-off and final verification | User before push |
+
+## Tasks
+
+The table is the authoritative sequence. T1–T6 document planning work. T7 requires explicit approval.
+Run every command from the repository root. The named suites below expand into commands for each applicable row.
+Each logic change starts with its listed failing case. Record red and green outcomes. Preserve existing regression assertions.
+
+- **Web** — `bun run --cwd apps/web test:logic src/test/forecast`, `bun run --cwd apps/web test:ui src/test/forecast` and `bun run --cwd apps/web typecheck`.
+- **Grid** — `bun run --cwd apps/web test:logic src/test/components/table` and `bun run --cwd apps/web test:ui src/test/components/table`.
+- **Reports** — `bun run --cwd apps/web test:ui src/test/reports/forecast-reports.test.tsx`.
+- **Hosts** — `bun run --cwd apps/web test:ui src/test/prodev/ui`. Web includes temporary, Master RM and Discontinue coverage.
+- **Visual** — use the matching V2 state and widths below. Browser scope remains inspection only. Use component fixtures for writes and errors.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Rules | Verification | Depends |
+|---|---|---|---|---|---|---|---|---|
+| T1 | docs | SA | discovery | `D/README.md`, `D/impact.md`, `D/ui.md`, `docs/prd/README.md` | feature-discovery, module-documentation, frontend-design | BR1–11 | Ready 2026-12-28. Check four included hosts, V2 hash, 26 cases and local DS-B02 exception. | – |
+| T2 | docs | SA | self-review | – | feature-discovery | BR1–11 | Trace each BR to ACs, screens, permission boundaries and negative cases. | T1 |
+| T3 | docs | SA | hand-off | – | none (hand-off) | BR1 | `d670a7d86` hands requirements to ARC (Kujangga). SA stops. | T2 |
+| T4 | docs | ARC | docs | `D/api.md`, `D/flow.md`, `D/README.md`, `docs/prd/README.md` | feature-design, module-documentation | FD01, FS01 | Check existing consumers and unchanged wire contract. Record designed, Next ARC. | T3 |
+| T5 | docs | ARC | docs | `P`, `docs/prd/README.md`, `docs/reviews/2026-12-28-recommendation-responsive-plan-r*.md` | feature-plan, design-board | BR1–11 | Render an acyclic board. Obtain combined DESIGN+PLAN review. Set Next USER at the approval request. | T4 |
+| T6 | docs | ARC | self-review | – | feature-plan | BR1–11 | Check owners, cases, verification commands, guards and absence of contract tasks. | T5 |
+| T7 | docs | ARC | docs | `P`, `D/`, `docs/prd/README.md` | feature-plan | FD01 | After approval run `bun scripts/base-branch.ts --fetch --require`. Reconcile drift. Record mode and plan link, then capture the approval SHA at hand-off. Mark contract-locked, Next FE. | T6 |
+| T8 | docs | ARC | hand-off | – | none (hand-off) | FD01 | Pass T7 SHA to FE (Kujangga). No lock task. ARC stops until T18. | T7 |
+| T9 | fe | FE | route | `R/use.rm.ts`, `R/planning-state.ts`, `C/index.tsx`, `U/rm/{planning-state.test.ts,use.rm.test.tsx,components/index.test.tsx}` | frontend-route, frontend-testing | FD04, FT05, FU06 | RED page split and invalidation. Web. AC1–3, 6, 23–24, AB3. Check scoping, atomic filters, stable IDs, stale page hints and one query. Visual S1. | T8 |
+| T10 | fe | FE | ui | `C/priority-controls.tsx`, `C/recommendation-columns.tsx`, `C/index.tsx`, `U/rm/components/{priority-controls,recommendation-columns}.test.tsx` | frontend-ui, frontend-auth, frontend-testing | FS01, FD03, FD05, DS-G05 | RED direct Priority and versioned targets. Web, Hosts. AC4–7, 17, AB1–2. Test 0, 1, 500 and 501 targets. Visual E6. | T9 |
+| T11 | fe | FE | ui | `G/{data.tsx,data-table-grid.tsx,column-order.ts,column-pinning.ts,use-column-pinning.ts,column-pin-control.tsx,column-settings.tsx}`, `W/test/components/table/` | frontend-ui, frontend-testing | FU03, FU05, FT03 | RED opt-in drop and preference projection. Web, Grid. AC10–11, 25. Visual overflow, sticky offsets, reset, keyboard and unrelated grid defaults. | T9 |
+| T12 | fe | FE | ui | `C/{index,rm-filter-row,planning-toolbar,recommendation-horizon-filters}.tsx`, new `C/rm-selection-review.tsx`, `U/rm/`, `W/test/reports/forecast-reports.test.tsx` | frontend-ui, frontend-auth, frontend-testing, export-csv, print-report | DS-G01, DS-B02, FS03, FU06 | RED persistent split and report snapshot. Web, Reports. AC3, 6–7, 12–13, 16, 18, 23–24, AB5. Visual E1–3, E7, E11–13 and print. | T10, T11 |
+| T13 | fe | FE | ui | `C/recommendation-columns.tsx`, `C/index.tsx`, `U/rm/components/{index,recommendation-columns,planning-columns}.test.tsx` | frontend-ui, frontend-testing, export-csv, print-report | FU03, FU05, FU09 | RED series headers and stable leaf IDs. Web, Grid, Reports. AC8–13, 25. Visual E4, E8–10 with restored preferences, one and twelve months, both edges and single rail. | T10, T11 |
+| T14 | fe | FE | ui | `C/index.tsx`, new `C/rm-recommendation-{cards,detail}.tsx`, `C/recommendation-columns.tsx`, `U/rm/components/responsive-cards.test.tsx` | frontend-ui, frontend-forms, frontend-testing | FU01–05, FT08, DS-L07 | RED card controls and return focus. Web. AC2, 4–5, 8–9, 17, 20. Visual E5, E8–10, long names, odd card count, zero override and missing planning. | T10, T11 |
+| T15 | fe | FE | ui | `C/index.tsx`, `A/{recommendation-unit-panel,recommendation-unit-tabs,recommendation-sheet}.tsx`, `U/recommendation/` | frontend-ui, frontend-auth, frontend-testing | FS01, FS10, FD09, FU04 | RED unit scope and lazy sections. Web, Hosts. AC14–17, 19, 21–22, 26, AB4. Visual E14–16 including legacy, empty, rejected and approved. | T10 |
+| T16 | fe | FE | tests | `U/rm/components/responsive-integration.test.tsx`, `U/recommendation/recommendation-cross-track.test.tsx`, `U/forecast-list-load-error.test.tsx` | frontend-testing, export-csv, print-report | FQ07, FS01, FU10 | RED integrated selection and resize regression with fixtures. Web, Grid, Reports, Hosts, `bun run --cwd apps/web typecheck`. Visual S1–4. Check every E1–16, permission cell, AC1–26 and AB1–5 against rendered components. | T12–T15 |
+| T17 | fe | FE | self-review | `docs/reviews/2026-12-28-recommendation-responsive-fe-security.md` | frontend-security-review | FS01, FS03, FS09–10 | Web. Record self-review FE, scoped diff, security evidence and dispositions. | T16 |
+| T18 | fe | FE | hand-off | – | none (hand-off) | BR1 | Pass local FE SHA and evidence to ARC (Kujangga). FE stops. | T17 |
+| T19 | docs | ARC | docs | `docs/prd/README.md`, `P` | feature-plan | BR1 | Record the integrated local FE SHA and built status. No track merge or push. | T18 |
+| T20 | docs | ARC | docs | `D/`, `docs/prd/README.md` | module-documentation | BR1–11 | Mark module implemented and PRD qa, Next QA. Check links before whole-branch CODE review. No endpoint or Postman delta. | T19 |
+| T21 | docs | ARC | hand-off | – | none (hand-off) | BR1 | Pass records SHA to QA (Kujangga). ARC stops. | T20 |
+| T22 | qa | QA | black box | `Q` | frontend-testing | AC1–26 | Record a black-box case per AC with negative, role and breakpoint evidence. Require all PASS. | T21 |
+| T23 | qa | QA | white box | `Q`, `docs/reviews/` | frontend-security-review, frontend-code-review | BR1–11, AB1–5 | Trace each BR to path, line and test. Verify security evidence and independent CODE approval. | T22 |
+| T24 | qa | QA | self-review | `Q` | none (QA checklist: docs/qa/README.md) | BR1–11 | Check findings, linked evidence and QA final review approval. Record self-review QA. | T23 |
+| T25 | qa | QA | hand-off | `Q` | none (hand-off) | BR1 | Sign off, verify the queue, run branch-finish on final SHA. Hand local results to user and stop before push. | T24 |
+
+### Implementation notes and checks
+
+T9–T16 are the eight engineering tasks. Each task has one local commit. Keep integration edits to `C/index.tsx` sequential.
+T10 and T11 are independent after T9. Build the toolbar, desktop grid, cards and unit panel as separate components.
+They share one state owner. Use the table dependencies for sequencing. This run uses one FE executor and no parallel workers.
+
+| Task | Required failing case or observable result |
+|---|---|
+| T9 | `planning-state.test.ts` and `use.rm.test.tsx`. Retain selections through page, sort and resize. Reset by actor, group, period or filter. Ignore stale responses. Preserve default 25, server paging and inherited 15-minute staleTime. |
+| T10 | `priority-controls.test.tsx`. Reject missing grants, absent versions, stale targets and locked or legacy flows. Assert one exact mutation during resize and double activation. Verify fresh totals and conflict recovery. |
+| T11 | `column-pinning.test.ts`, `data-table-grid.test.tsx` and `data-table-persistence.test.tsx`. Preserve default consumers, restored preferences and a 200 px center. Reject oversized groups atomically. |
+| T12 | `planning-toolbar.test.tsx`, `index.test.tsx` and `use.planning-report.test.tsx`. Verify local-only selection, review removal, jump, clear and all-off-page states. Assert both report bodies and conditional legacy actions. Preserve the independent material picker. |
+| T13 | `recommendation-columns.test.tsx`. Verify all headers, chronological series, cross-year labels, hidden columns and the same report IDs after drag, keyboard move, unpin and reset. |
+| T14 | `responsive-cards.test.tsx`. Compare each quantity and month against desktop. Preserve drafts and a non-first item across resize. Verify control clicks never open details accidentally. |
+| T15 | `recommendation-unit-panel.test.tsx`, `recommendation-sheet.router.test.tsx` and `recommendation-purchase-totals-tab.test.tsx`. Test signed preview, cancel, act-as, stale data and existing unit links. Verify 20 + 1 eligible WOs and one server summary. Check grants before opening. |
+| T16 | `responsive-integration.test.tsx`. Start directly at phone width. Verify selected reports without a desktop mount. Test unavailable data, independent permissions, retries, account changes, focus and excluded views. |
+
+Capture the baseline before T9 and compare after T16. Use 320, 390, 767, 768, 820, 1023, 1024, 1440 and 1920 px.
+Include short viewports and 200% zoom. Check keyboard, touch, horizontal scrolling, header focus and sticky overlap.
+Match viewport, role, stage, selection and data for each pair. Keep images outside Git. No live saves or signed operations during inspection.
+Run only authorized browser checks. Record unverified cases as pending. Run final FE gate, UI suite and security verification once at branch finish.
+Build only when routes, configuration or dependencies change. Retain original test coverage and record the cause of any unrelated failure.
+
+## Ownership
+
+| Track | Owner | Worktree / branch | May write | Must not write |
+|---|---|---|---|---|
+| docs | Kujangga as SA then ARC | Active feature branch | `D/`, `P`, `docs/prd/README.md`, named PLAN records | Application source, shared packages, QA report |
+| fe | Kujangga as FE | Same local branch | Named `R/`, `A/`, `G/`, `U/`, table and report tests, FE security record | API, packages, routes, unrelated features, global styles and design policy |
+| qa | Kujangga as QA | Same local branch | `Q`, CODE and QA review records | Application source, module docs, PRD status |
+
+Each position records only its own ledger evidence. The approved SHA is the FE hand-off. No separate contract commit or track merge applies.
+QA sign-off moves the queue to USER. The user controls delivery.
+
+## Execution Context
+
+- Execution mode: `PENDING`
+- Transport: `inline`. Launch independent reviewers through Orca in detached worktrees.
+- Orchestrator: `none`
+- Doc author: `codex:gpt-6`
+- Doc reviewer: `claude:opus` effort high, combined DESIGN+PLAN
+- Main executor: `codex:gpt-6` (this session, FE)
+- Parallel executors: `none`
+- Per-position fields: `SA executor = codex:gpt-6; Contract executor = n/a; be run shape = n/a; fe run shape = inline; Code reviewer (branch) = claude:opus high; QA final reviewer = PENDING at QA phase`
+- Code reviewer: `claude:opus` effort high, whole branch
+- Review cap: `2` combined DESIGN+PLAN rounds, `2` whole-branch CODE rounds
+- Finish: `stop before push`
+- GitHub tracking: `no`
+- Team mode: `team`
+- Positions: `SA=Kujangga; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=Kujangga`
+- QA report: `docs/qa/2026-12-28-recommendation-responsive.md`. Black box AC1–AC26, white box BR1–BR11 and AB1–AB5.
+- Contract SHA: `n/a`
+- Fork SHA: `n/a` (inline)
+- Base commit: `PENDING` at execution
+- Environment per track: `PENDING` at execution
+
+## Ledger
+
+| Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
+|---|---|---|---|---|---|---|
+| self-review SA | – | codex:gpt-6 | 725b28495 → d670a7d86 | feature-discovery and UI checklist | PASS | [SA hand-off](../modules/forecast/recommendation-responsive/README.md#ready). BR1–11, AC1–26, permissions and sources. |
+| self-review ARC | – | codex:gpt-6 | 8485c44cd → plan | feature-plan checklist | PASS | Ownership, dependencies, existing API consumers, layout inventory, permission guards, named checks and QA mapping. |
