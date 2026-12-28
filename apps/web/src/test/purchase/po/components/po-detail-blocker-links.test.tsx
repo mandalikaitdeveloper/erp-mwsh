@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // Live QA decision 2026-12-28: a blocker action of a DRAFT detail links to the field on the edit page; VIEW_APPROVAL scrolls.
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { getDefaultStore } from "jotai";
+import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
@@ -102,5 +104,21 @@ describe("PO detail blocker action links", () => {
         } finally {
             HTMLElement.prototype.scrollIntoView = original;
         }
+    });
+});
+
+describe("PO detail act-as (ui.md: Ajukan Persetujuan hidden under act-as, BR12)", () => {
+    afterEach(() => getDefaultStore().set(actAsTokenAtom, null));
+
+    test("with the act-as token set, the DRAFT detail has no Ajukan Persetujuan but keeps Ubah Draf", () => {
+        getDefaultStore().set(actAsTokenAtom, "act-as-token");
+        render(<PurchaseOrderDetail po={draft({ blockers: [] })} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ajukan Persetujuan" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Ubah Draf" })).toBeDefined();
+    });
+
+    test("without act-as, a user with the order key sees Ajukan Persetujuan", () => {
+        render(<PurchaseOrderDetail po={draft({ blockers: [] })} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Ajukan Persetujuan" })).toBeDefined();
     });
 });

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useSetAtom } from "jotai";
+import { useAtomValue, useSetAtom } from "jotai";
+import { isActAsAtom } from "@/features/auth/auth.store";
 import { Button } from "@/components/ui/button";
 import { Form } from "@/components/ui/form/main";
 import { PoCurrencySelect } from "./po-currency-select";
@@ -332,7 +333,9 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
     const submitSave = form.handleSubmit(onSave);
     const submitApproval = form.handleSubmit(onSubmitApproval);
     // Charges and terms editors read the same form; the summary shows each charge with the pair that the save gives it.
-    const canSubmit = has(poPermission(savedPo?.category ?? category ?? "LOCAL", "order"));
+    // The API refuses a submit under act-as (403 ACT_AS_BLOCKED), so the button is hidden there (ui.md, BR12).
+    const actAs = useAtomValue(isActAsAtom);
+    const canSubmit = !actAs && has(poPermission(savedPo?.category ?? category ?? "LOCAL", "order"));
     const pending = create.isPending || replace.isPending || command.isSaving;
 
     return (

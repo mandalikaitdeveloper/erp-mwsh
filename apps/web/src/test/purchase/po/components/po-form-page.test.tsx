@@ -7,6 +7,7 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { getDefaultStore } from "jotai";
 import { PURCHASE_APPROVAL_POLICY_CONFLICT_CODE } from "@erp/shared/purchase/po/settings.schema";
 import { errorAtom } from "@/shared/store";
+import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { buildPurchaseOrder, rmItemOption, rmLineSeed } from "../fixtures";
 
@@ -481,5 +482,23 @@ describe("PurchaseOrderFormPage blocker actions focus the field (live QA 2026-12
         await screen.findByRole("button", { name: "Simpan Draf" });
         expect(document.activeElement).toBe(document.body);
         expect(onFocusHandled).not.toHaveBeenCalled();
+    });
+});
+
+describe("PurchaseOrderFormPage act-as (ui.md: Ajukan Persetujuan hidden under act-as, BR12)", () => {
+    afterEach(() => getDefaultStore().set(actAsTokenAtom, null));
+
+    test("with the act-as token set, Ajukan Persetujuan is absent and Simpan Draf stays", async () => {
+        getDefaultStore().set(actAsTokenAtom, "act-as-token");
+        detailMock.mockResolvedValue(manualDraft());
+        render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
+        expect(await screen.findByRole("button", { name: "Simpan Draf" })).toBeDefined();
+        expect(screen.queryByRole("button", { name: "Ajukan Persetujuan" })).toBeNull();
+    });
+
+    test("without act-as, a user with the order key sees Ajukan Persetujuan", async () => {
+        detailMock.mockResolvedValue(manualDraft());
+        render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
+        expect(await screen.findByRole("button", { name: "Ajukan Persetujuan" })).toBeDefined();
     });
 });
