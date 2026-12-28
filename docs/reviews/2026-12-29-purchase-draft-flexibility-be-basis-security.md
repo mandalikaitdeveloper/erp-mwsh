@@ -113,5 +113,5 @@ Notes weighed and closed:
 
 Findings: F-1, F-2, F-3 fixed (low). N-3 open as a test fixture gap outside the ownership of this track.
 Remediation: F-1 test first and fixed; F-2 test first and fixed; F-3 gate red, then green after the split.
-Re-review: the scan `bun run check:security` runs after the commit of this record; its output follows in the orchestrator report.
+Re-review: `bun run check:security -- --base a26f39deb5 --head HEAD` on commit `537a5f194a`: `security-quality: PASS (61 changed files, 1 security scope(s))`.
 Status: PASS
