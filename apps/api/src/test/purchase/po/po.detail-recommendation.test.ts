@@ -48,6 +48,12 @@ async function recommendationDraft(units: readonly UnitSpec[], supplierKey = "r"
     return only(await prisma.purchaseOrder.findMany({ where: { supplier_id: supplier.id } }));
 }
 
+// L641: the refusal names the constraint; Prisma keeps the Postgres constraint name in the error meta.
+const constraintOf = (error: unknown): string | null => {
+    const message = (error as { meta?: { driverAdapterError?: { cause?: { originalMessage?: string } } } }).meta?.driverAdapterError?.cause?.originalMessage ?? "";
+    return /unique constraint "([^"]+)"/.exec(message)?.[1] ?? null;
+};
+
 const linesOf = (poId: string) => prisma.purchaseOrderItem.findMany({
     where: { po_id: poId }, include: { allocations: { include: { work_order: true } } }, orderBy: { created_at: "asc" },
 });
@@ -69,22 +75,24 @@ describe("the Recommendation fields of the PO detail (BR18, BR22)", () => {
         const priorityLine = byMonth(1, "PRIORITY");
         const plainLine = byMonth(1, "NON_PRIORITY");
         const februaryLine = byMonth(2, "NON_PRIORITY");
-        // Two allocations on one line: the February WO joins the January PRIORITY line (a line with two source units).
+        // PU2 BR12, D2: one Recommendation allocation per line. Each unit keeps its own line.
         const februaryAllocation = februaryLine.allocations[0]!;
-        await prisma.pOWorkOrderAllocation.update({ where: { id: februaryAllocation.id }, data: { po_item_id: priorityLine.id } });
         // The WO Priority changes after the approve: the allocation keeps its snapshot (BR11).
         await prisma.rMWorkOrder.update({ where: { id: priorityLine.allocations[0]!.work_order_id }, data: { priority: "NON_PRIORITY" } });
 
         const detail = await detailOf(po.slug);
 
         expect(detail.has_recommendation_lines).toBe(true);
-        expect(Object.keys(detail.recommendation_lines ?? {}).sort()).toEqual([plainLine.slug, priorityLine.slug].sort());
+        expect(Object.keys(detail.recommendation_lines ?? {}).sort()).toEqual([februaryLine.slug, plainLine.slug, priorityLine.slug].sort());
         expect(detail.recommendation_lines?.[priorityLine.slug]).toEqual({
             priority: "PRIORITY",
             source_units: [
                 { label: "Discontinue Januari 2087", work_order_ids: [priorityLine.allocations[0]!.work_order_id] },
-                { label: "Discontinue Februari 2087", work_order_ids: [februaryAllocation.work_order_id] },
             ],
+        });
+        expect(detail.recommendation_lines?.[februaryLine.slug]).toEqual({
+            priority: "NON_PRIORITY",
+            source_units: [{ label: "Discontinue Februari 2087", work_order_ids: [februaryAllocation.work_order_id] }],
         });
         expect(detail.recommendation_lines?.[plainLine.slug]).toEqual({
             priority: "NON_PRIORITY",
@@ -92,15 +100,26 @@ describe("the Recommendation fields of the PO detail (BR18, BR22)", () => {
         });
     });
 
-    test("BR22: Given a line that holds two WOs of one unit, when the detail is read, then the unit appears once with both WO ids in ascending order", async () => {
+    test("P3-R3-F9, AC15c: Given a Recommendation line, when the allocation of another unit joins it, then the write is refused by the key po_work_order_allocations_line_recommendation_key", async () => {
+        const po = await recommendationDraft([{ month: 1, items: ["PRIORITY"] }, { month: 2, items: ["NON_PRIORITY"] }]);
+        const [januaryLine, februaryLine] = await linesOf(po.id);
+
+        // PU2 BR12, D2: one Recommendation allocation per line
+        const error = await prisma.pOWorkOrderAllocation.update({ where: { id: februaryLine!.allocations[0]!.id }, data: { po_item_id: januaryLine!.id } }).then(() => null, (reason: unknown) => reason);
+
+        expect(error).not.toBeNull();
+        expect(constraintOf(error)).toBe("po_work_order_allocations_line_recommendation_key");
+    });
+
+    test("BR22: Given a line that holds two WOs of one unit, when the second allocation joins the line, then the write is refused by the key po_work_order_allocations_line_recommendation_key", async () => {
         const po = await recommendationDraft([{ month: 1, items: ["NON_PRIORITY", "NON_PRIORITY"] }]);
         const [first, second] = await linesOf(po.id);
-        await prisma.pOWorkOrderAllocation.update({ where: { id: second!.allocations[0]!.id }, data: { po_item_id: first!.id } });
-        const ids = [first!.allocations[0]!.work_order_id, second!.allocations[0]!.work_order_id].sort((left, right) => left - right);
 
-        const detail = await detailOf(po.slug);
+        // PU2 BR12, D2: one Recommendation allocation per line
+        const error = await prisma.pOWorkOrderAllocation.update({ where: { id: second!.allocations[0]!.id }, data: { po_item_id: first!.id } }).then(() => null, (reason: unknown) => reason);
 
-        expect(detail.recommendation_lines?.[first!.slug]?.source_units).toEqual([{ label: "Discontinue Januari 2087", work_order_ids: ids }]);
+        expect(error).not.toBeNull();
+        expect(constraintOf(error)).toBe("po_work_order_allocations_line_recommendation_key");
     });
 
     test("BR18: Given a draft whose allocations carry no Recommendation link, then has_recommendation_lines is false and the map is empty", async () => {

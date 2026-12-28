@@ -618,6 +618,10 @@ const SUPPORTED_TIMELINE_TYPES = new Set([
     "DRAFT_CREATED",
     "DRAFT_GENERATED",
     "DRAFT_UPDATED",
+    // Draft flexibility rows (PU2 BR15): View History reads them, the timeline does not (H06).
+    "SUPPLIER_CHANGED",
+    "DRAFT_MERGED",
+    "DRAFT_SPLIT",
 ]);
 
 export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean =>
@@ -650,6 +654,9 @@ export function mapPurchaseOrderTimeline(
             case "DRAFT_CREATED":
             case "DRAFT_GENERATED":
             case "DRAFT_UPDATED":
+            case "SUPPLIER_CHANGED":
+            case "DRAFT_MERGED":
+            case "DRAFT_SPLIT":
                 return null;
             case "ORDERED":
                 logger.warn("Skipping unsupported historical PurchaseOrderChange timeline type", { type: row.type, created_by: row.created_by, created_at: row.created_at });
