@@ -609,3 +609,36 @@ describe("BR8: a line without a twin moves to the main draft with its slug", () 
         expect([moved.po_id, moved.ordered_qty.toFixed(2), moved.unit_price.toFixed(4)]).toEqual([main.poId, "4.00", "25.0000"]);
     });
 });
+
+describe("AB4, S05: a draft outside the write categories of the actor answers 404 (T30 follow-up)", () => {
+    const LOCAL_ONLY: RequestUser = { id: "local-buyer", role: "staff", perms: ["purchase:po:local:write"], email: ACTOR, is_system: false };
+
+    async function seedOneLocalOneImport() {
+        const local = await newSupplier();
+        const imported = await newSupplier();
+        await prisma.supplier.update({ where: { id: imported.id }, data: { source: "IMPORT" } });
+        const tag = nextTag();
+        const main = await seedDraft({ slug: `mgs-sc1-${tag}`, supplierId: local.id, lines: [{ item: await newItem("a"), name: "A", qty: 10, price: 100 }] });
+        const other = await seedDraft({ slug: `mgs-sc2-${tag}`, supplierId: imported.id, lines: [{ item: await newItem("b"), name: "B", qty: 4, price: 25 }] });
+        return { main, other };
+    }
+
+    test("the merge answers NotFoundError for the other category and writes nothing, not even the idempotency row", async () => {
+        const { main, other } = await seedOneLocalOneImport();
+        const before = await stateOf([main, other]);
+
+        const error = await mergeDrafts(request([main, other], main), LOCAL_ONLY, ACTOR).then(() => null, (thrown: unknown) => thrown);
+
+        expect(error).toMatchObject({ statusCode: 404, message: "Purchase Order tidak ditemukan" });
+        expect(await stateOf([main, other])).toEqual(before);
+    });
+
+    test("the preview answers the same NotFoundError", async () => {
+        const { main, other } = await seedOneLocalOneImport();
+        const { drafts, main_slug } = request([main, other], main);
+
+        const error = await previewMerge({ drafts, main_slug }, LOCAL_ONLY).then(() => null, (thrown: unknown) => thrown);
+
+        expect(error).toMatchObject({ statusCode: 404, message: "Purchase Order tidak ditemukan" });
+    });
+});

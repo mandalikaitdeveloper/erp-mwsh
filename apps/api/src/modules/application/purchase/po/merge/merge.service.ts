@@ -3,7 +3,7 @@ import type { z } from "zod";
 import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { PoActionBlockedDetailsSchema, type PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
 import prisma from "../../../../../config/prisma.js";
-import { ConflictError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../../../../lib/errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import {
     assertPurchaseOrderPermission,
@@ -81,6 +81,22 @@ const loadDrafts = async (db: Prisma.TransactionClient, slugs: readonly string[]
         if (!row) throw new NotFoundError("Purchase Order tidak ditemukan");
         return { row, label: row.po_number ?? row.slug, lines: row.items.map((line) => toMergeLine(row, line)) };
     });
+};
+
+/**
+ * AB4, S05: a draft of a category that the actor cannot write answers 404, as an unknown slug does. The check reads without locks and
+ * runs before the idempotency row, any lock, and any write, so a refusal changes nothing. The locked core repeats the 403 as a guard.
+ */
+const assertDraftsInWriteScope = async (slugs: readonly string[], actor: RequestUser): Promise<void> => {
+    const rows = await prisma.purchaseOrder.findMany({ where: { slug: { in: [...slugs] } }, select: { supplier: { select: { source: true, is_fragrance: true } } } });
+    for (const row of rows) {
+        try {
+            assertPurchaseOrderPermission(actor, row.supplier, "write");
+        } catch (error) {
+            if (error instanceof ForbiddenError) throw new NotFoundError("Purchase Order tidak ditemukan");
+            throw error;
+        }
+    }
 };
 
 /* --------------------------------- evaluation (pure) --------------------------------- */
@@ -262,8 +278,9 @@ const resultOf = (evaluation: Evaluation): NonNullable<ResponseMergePreviewDTO["
  * under the locks, so this answer is a hint. A refusing cause is a blocker row, not an error; a stale version is not checked here.
  */
 export const previewMerge = async (body: MergePreviewRequest, actor: RequestUser): Promise<ResponseMergePreviewDTO> => {
-    const drafts = await loadDrafts(prisma, body.drafts.map((draft) => draft.slug));
-    for (const draft of drafts) assertPurchaseOrderPermission(actor, draft.row.supplier, "write");
+    const slugs = body.drafts.map((draft) => draft.slug);
+    const drafts = await loadDrafts(prisma, slugs);
+    await assertDraftsInWriteScope(slugs, actor);
     const evaluation = evaluate(drafts, body.main_slug);
     return {
         drafts: drafts.map((draft) => ({
@@ -385,6 +402,7 @@ const runMergeAction = async (tx: Prisma.TransactionClient, body: MergeRequest, 
  * A replay returns the first result with `replayed: true`. The controller writes the activity log only when `replayed` is false.
  */
 export const mergeDrafts = async (body: MergeRequest, actor: RequestUser, actorEmail: string): Promise<ResponseMergeDTO> => {
+    await assertDraftsInWriteScope(body.drafts.map((draft) => draft.slug), actor);
     const request = poActionRequestKey({ action: "merge", actorId: actor.id, idempotencyKey: body.idempotency_key, request: body });
     const outcome = await runPoAction(prisma, {
         request,
