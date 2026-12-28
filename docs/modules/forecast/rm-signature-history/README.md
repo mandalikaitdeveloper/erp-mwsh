@@ -53,3 +53,7 @@ C12 follows signature role names. C13 uses AC1–4 and affected tests.
 Ready: 2026-12-28, user. Two rules, four examples and zero assumptions.
 
 SA hand-off to ARC, Kujangga, Codex GPT-6 inline. Verified AC1–4 against BR1–2 and E1–4. User authorized continuation to ARC.
+
+## Local implementation
+
+Implemented in 9f7cb225cb, 3c32949a82 and b9149871a8. See the [plan](../../../plans/2026-12-28-rm-signature-history.md) and [QA report](../../../qa/2026-12-28-rm-signature-history.md).

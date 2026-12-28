@@ -69,3 +69,8 @@ Use affected tests only until push. Work inline on the existing local branch. No
 | PLAN | T2 | claude:sonnet-5-6 | 3524dda723 | Read-only review | 0 | [Approved](../reviews/2026-12-28-rm-revocation-plan-r1.md). Addressed F1 and F2. |
 | self-review ARC | T2 | codex:gpt-6 | 3524dda723 | Read mapping and ownership | 0 | Both role events map to a consumer. The existing endpoint and Prisma fields suffice. |
 | contract | T3–T4 | codex:gpt-6 | 5f25b59016 → 9f7cb225cb | Shared recommendation schema test | 0 | Exact event list failed then passed. Existing role, end time, actor and reason suffice. FE receives the two missing label keys. |
+| self-review FE | T5–T6 | codex:gpt-6 | f1374a4173 → 3c32949a82 | Web test:ui recommendation-unit-tabs and recommendation-unit-panel | 0 | Two red cases then 75 passed. Web typecheck passed. React text only. |
+| self-review BE | T7–T8 | codex:gpt-6 | 3c32949a82 → b9149871a8 | Bun test recommendation.history.routes.test.ts | 0 | Two red cases then 26 passed. Checked scope, authorization and query count. |
+| security | T6, T8 | codex:gpt-6 | d24d1e977a | check:security from 1e432c81ec | 0 | [Both scopes passed](../reviews/2026-12-28-rm-revocation-security.md). |
+| CODE | T9 | claude:sonnet-5-6 | d24d1e977a → b01ef4a408 | [Approved](../reviews/2026-12-28-rm-revocation-code-r1.md) | 0 | Added the requested Prodev exclusion test. All 27 route tests passed. |
+| records ARC | T9 | codex:gpt-6 | b01ef4a408 | Local hand-off | 0 | Standalone records for both roles. Same holder continues to QA under the approved inline mode. |
