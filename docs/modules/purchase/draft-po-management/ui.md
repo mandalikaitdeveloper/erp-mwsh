@@ -94,7 +94,7 @@ Floorplan: list report. List loading mode: infinite (kept, see [List loading mod
 Purchase Order @primary | Buat PO @primary
 Cari PO atau supplier | Kategori | Filter (2) | Reset @muted
 Draft | Waiting Approval | Revision | Ordered | Cancelled
-PO (12) | 3 terpilih [x] | Ajukan Persetujuan (3) | CSV | Print PDF | Tampilan
+PO (12) | 3 terpilih [x] | Ajukan Persetujuan (3) | Tampilan
 Table @table
 Muat lebih banyak (25 dari 112) @muted
 ```
@@ -113,7 +113,6 @@ Muat lebih banyak (25 dari 112) @muted
 | Selected count, clear | "<n> terpilih", clear icon "Hapus pilihan" | – | – | AC14 |
 | Ajukan Persetujuan (<n>) (toolbar, `outline`) | shown when `n` ≥ 1; disabled above 100 with "Pilih maksimal 100 PO"; hidden under act-as | → Ajukan dialog | `purchase:po:<category>:order` (any category; the server checks each draft) | AC14, AC29, AC30 |
 | Buat PO (header, primary) | – | → `/purchase/po/new?category=…`; with write keys in two or more categories, the existing category dialog asks first (`po-manual-category-dialog.tsx`) | `purchase:po:<category>:write` | AC1 |
-| CSV, Print PDF (existing) | all rows of the tab, or "CSV (<n>)" and "Print PDF (<n>)" for the selection | existing report endpoints | read key | – |
 
 The table has no tab "Kebutuhan WO", no menu "Buat PO dari WO", and no "Tambah ke PO" (BR1, AC1).
 
