@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
-// T80 (N17, BR21, BR24, AC3, AC53): the cross-track UI proof on the merged branch. The unit panel of fe-recommendation (T53) and the tab
-// "Kebutuhan WO" of fe-purchase (T62) are mounted through ONE memory router that holds the real production route `/purchase/po` (validateSearch,
-// beforeLoad guard, component) and the real hooks of T18. Only `apiFetch` and the permission list of the user are fakes.
+// T80 (N17, BR21, BR24, AC3, AC53; PU1 BR18): the cross-track UI proof on the merged branch. The unit panel of fe-recommendation (T53) with its
+// tab "Total Pembelian" (PU1 T48) is mounted through a memory router, with the real hooks of T18. The tab "Kebutuhan WO" of `/purchase/po`
+// is gone (PU1 BR1). Only `apiFetch` and the permission list of the user are fakes.
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
-import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter, type AnyRoute } from "@tanstack/react-router";
+import { RouterProvider, createMemoryHistory, createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import type { RecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { MakeQueryClient } from "@/lib/query";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -31,21 +31,11 @@ Element.prototype.hasPointerCapture = vi.fn(() => false);
 const api = vi.hoisted(() => ({ apiFetch: vi.fn() }));
 vi.mock("@/lib/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/api")>()), apiFetch: api.apiFetch }));
 
-// The production purchase route: the same module the app mounts at `/purchase/po`.
-import { Route as PurchaseOrderRoute } from "@/app/(application)/purchase/po/index";
-
 const APPROVE_PATH = "/purchase/po/recommendation-approval/approve";
 const REVISE_PATH = "/forecast/recommendation/revise";
+const TOTALS_PATH = "/forecast/recommendation/unit/purchase-totals";
 
-type PoCategory = "FRAGRANCE" | "IMPORT" | "LOCAL";
-const CANDIDATE_PATH: Record<PoCategory, string> = {
-    FRAGRANCE: "/purchase/po/candidates/fragrance",
-    IMPORT: "/purchase/po/candidates/general/import",
-    LOCAL: "/purchase/po/candidates/general/local",
-};
-const CANDIDATE_PATHS: readonly string[] = Object.values(CANDIDATE_PATH);
-
-// One user that holds a Forecast key: the link shows, and the tab lists all three categories (ui.md → Route guard of the tab).
+// One user that holds a Forecast key: the tab "Total Pembelian" shows for `forecast:rm:submit` or `forecast:rm:approve` (BR18).
 const FORECAST_USER: AuthUser = {
     id: "u-1", email: "rina@test.local", status: "ACTIVE", role: "STAFF",
     permissions: [PERMISSIONS.forecastRm.read, PERMISSIONS.forecastRm.submit, PERMISSIONS.forecastRm.approve],
@@ -59,7 +49,7 @@ function installApi() {
     api.apiFetch.mockImplementation(async (path: string) => {
         if (path === "/forecast/recommendation/unit") return newFlowUnit({}, shownUnit);
         if (path === "/forecast/recommendation/unit/draft-pos" || path === "/forecast/recommendation/unit/history") return { items: [], total: 0, page: 1, take: 20 };
-        if (CANDIDATE_PATHS.includes(path)) return [];
+        if (path === TOTALS_PATH) return { items: [], total: 0, page: 1, take: 20, summary: { wo_count: 0, fully_allocated_count: 0, open_count: 0 } };
         if (path === APPROVE_PATH) return approveResponse;
         if (path === REVISE_PATH) return reviseResponse;
         throw new Error(`no handler for ${path}`);
@@ -67,7 +57,7 @@ function installApi() {
 }
 
 type ApiCall = [string, { searchParams?: Record<string, unknown> } | undefined];
-const candidateCalls = (): ApiCall[] => (api.apiFetch.mock.calls as ApiCall[]).filter(([path]) => CANDIDATE_PATHS.includes(path));
+const totalsCalls = (): ApiCall[] => (api.apiFetch.mock.calls as ApiCall[]).filter(([path]) => path === TOTALS_PATH);
 const postCalls = (path: string) => (api.apiFetch.mock.calls as ApiCall[]).filter(([called]) => called === path);
 
 /** The Forecast RM screen is a host route with the real unit panel: the link of the panel is the one under test. */
@@ -104,13 +94,11 @@ interface Mounted {
 function mount(initialUrl: string, withWrites = false): Mounted {
     const root = createRootRoute();
     const forecast = createRoute({ getParentRoute: () => root, path: "/forecast/rm", component: ForecastHost });
-    // The production file route gets a parent and a path in the memory router; it keeps every option of the app.
-    const purchase = (PurchaseOrderRoute as unknown as AnyRoute).update({ id: "/purchase/po", path: "/purchase/po", getParentRoute: () => root } as never);
     const store = createStore();
     store.set(currentUserAtom, FORECAST_USER);
     const client = MakeQueryClient();
     const router = createRouter({
-        routeTree: root.addChildren([forecast, purchase]),
+        routeTree: root.addChildren([forecast]),
         history: createMemoryHistory({ initialEntries: [initialUrl] }),
         context: { queryClient: client, store },
     } as never);
@@ -132,23 +120,26 @@ beforeEach(() => {
 
 // The link "Total Pembelian" is removed (T48, BR18): the totals are the tab "Total Pembelian" of the unit panel.
 
-// AC53, RA6, P4-R24-F4, SB4: the mounted tab asks for its list again after an approve and after a revise, on the same client.
-describe("the mounted tab Kebutuhan WO sends its list request again after an approve and a revise (AC53, BR24)", () => {
-    test("approve, then revise: each success is followed by a second list request with the same category and period", async () => {
+// AC53, PU1 BR18, RA6, P4-R24-F4, SB4: the open tab "Total Pembelian" of the unit panel asks for its totals again after an approve and after a revise, on the same client.
+describe("the open tab Total Pembelian sends its totals request again after an approve and a revise (AC53, BR24, PU1 BR18)", () => {
+    test("approve, then revise: each success is followed by a second totals request with the same unit", async () => {
         shownUnit = { kind: "RM_GROUP", key: "FFO", month: 3, year: 2027 };
-        mount("/purchase/po?category=LOCAL&wo_month=3&wo_year=2027", true);
-        await waitFor(() => expect(candidateCalls()).toHaveLength(1));
-        const first = candidateCalls()[0]!;
-        expect(first).toEqual([CANDIDATE_PATH.LOCAL, { searchParams: { month: 3, year: 2027 } }]);
+        mount("/forecast/rm", true);
+        const tab = await screen.findByRole("tab", { name: "Total Pembelian" });
+        fireEvent.mouseDown(tab, { button: 0 });
+        fireEvent.click(tab);
+        await waitFor(() => expect(totalsCalls()).toHaveLength(1));
+        const first = totalsCalls()[0]!;
+        expect(first[1]?.searchParams).toMatchObject({ kind: "RM_GROUP", key: "FFO", month: 3, year: 2027 });
 
         fireEvent.click(screen.getByRole("button", { name: "Uji Setujui" }));
         await waitFor(() => expect(postCalls(APPROVE_PATH)).toHaveLength(1));
-        await waitFor(() => expect(candidateCalls()).toHaveLength(2));
-        expect(candidateCalls()[1]).toEqual(first);
+        await waitFor(() => expect(totalsCalls()).toHaveLength(2));
+        expect(totalsCalls()[1]).toEqual(first);
 
         fireEvent.click(screen.getByRole("button", { name: "Uji Mulai Revisi" }));
         await waitFor(() => expect(postCalls(REVISE_PATH)).toHaveLength(1));
-        await waitFor(() => expect(candidateCalls()).toHaveLength(3));
-        expect(candidateCalls()[2]).toEqual(first);
+        await waitFor(() => expect(totalsCalls()).toHaveLength(3));
+        expect(totalsCalls()[2]).toEqual(first);
     });
 });
