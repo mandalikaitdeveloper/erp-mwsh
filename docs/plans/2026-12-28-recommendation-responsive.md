@@ -209,3 +209,6 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | User decision | R2-F1 | codex:gpt-6 | 25760fe3d | Standard cap | PASS | User authorized one additional fix-only check by Claude Opus high. Preserve staging order for all other columns. |
 | self-review FE | R2-F1 | codex:gpt-6 | 06a10b4d8 | Report projection | PASS | RED six full-order mismatches. GREEN ten pin and order cases. Permissions, allowlist and transport unchanged. |
 | review-CODE | fix-only | claude:opus high | 81ff36753 | R2-F1 only | APPROVED, 0 high, 0 medium, 1 low | [Authorized fix check](../reviews/2026-12-28-recommendation-responsive-code-branch-r3.md). Optional pins follow display order within each edge. Other fields keep staging order. |
+| qa | T22 | codex:gpt-6 | 06a10b4d8 → 92a5a2650 | frontend-testing | PASS | [BB1–26](../qa/2026-12-28-recommendation-responsive.md#black-box). Nine viewport pairs and local interaction checks. No live writes. |
+| qa | T23 | codex:gpt-6 | 06a10b4d8 → 92a5a2650 | QA white box | PASS | WB1–31, BR1–11 and AB1–5. CODE fix check approved. Security scan passed. |
+| self-review QA | T24 | codex:gpt-6 | 92a5a2650 | QA checklist | PASS | Verified 77 test references, 26 BB rows, 31 WB rows, 1572 affected UI tests and local evidence. Independent review and final UI verification precede signature. |
