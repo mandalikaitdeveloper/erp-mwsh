@@ -29,11 +29,11 @@ Module: [Forecast RM](../modules/forecast/recommendation-responsive/ui.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-28. Local browser checks and affected tests only.
 - Execution mode: 1 (after the Plan stop)
 - Transport: inline
-- Main executor: PENDING
-- GitHub tracking: PENDING
+- Main executor: codex:gpt-6
+- GitHub tracking: no
 - Code reviewer: none
 - Review cap: 2
 - Finish: stop before push
