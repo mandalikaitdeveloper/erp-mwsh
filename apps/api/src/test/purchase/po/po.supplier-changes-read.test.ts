@@ -180,6 +180,23 @@ describe("approvals supplier_changed (BR21, AB7 read, D09)", () => {
 
         expect(many).toBe(one);
     });
+
+    test("S22: the flag read is bounded by the page: it groups by po_id and fetches no row per change", async () => {
+        const po = await seedPo("PENDING_APPROVAL", [{ month: 12, year: 2026 }], false);
+        for (const minute of [1, 2, 3]) {
+            await addChange(po.id, "SUPPLIER_CHANGED", { version: 1, header: { supplier: supplierSide("a", "A") } }, { version: 2, header: { supplier: supplierSide("b", "B") } }, { reason: "x", at: at(minute) });
+        }
+        const spy = spyOn(Client.prototype, "query");
+        let flagSql = "";
+        try {
+            await listApprovals(approvalQuery(), approver);
+            const texts = spy.mock.calls.map((call) => (typeof call[0] === "string" ? call[0] : (call[0] as { text?: string } | undefined)?.text ?? ""));
+            flagSql = texts.find((text) => text.includes("purchase_order_changes") && text.includes("po_id") && !text.includes("purchase_orders\"")) ?? "";
+        } finally {
+            spy.mockRestore();
+        }
+        expect(flagSql).toMatch(/GROUP BY/i);
+    });
 });
 
 describe("detail of lines of two periods (BR23, AC34 read)", () => {

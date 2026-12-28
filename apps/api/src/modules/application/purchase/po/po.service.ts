@@ -1158,11 +1158,10 @@ export const listApprovals = async (
     ]);
 
     const coverageRows = await loadSupplierCoverage(prisma, rows.map((row) => row.id));
-    // BR21: one query for the page (D09). `distinct` keeps one row per PO.
-    const changedPoIds = new Set((await prisma.purchaseOrderChange.findMany({
+    // BR21: one query for the page (D09). `groupBy` returns one row per PO, so the read is bounded by the page size (S22).
+    const changedPoIds = new Set((await prisma.purchaseOrderChange.groupBy({
+        by: ["po_id"],
         where: { po_id: { in: rows.map((row) => row.id) }, type: "SUPPLIER_CHANGED" },
-        select: { po_id: true },
-        distinct: ["po_id"],
     })).map((change) => change.po_id));
     const items = rows.map((row) => {
         const coverage = coverageRows.filter((line) => line.po_id === row.id);
