@@ -51,6 +51,8 @@ Modules: [Forecast RM](../modules/forecast/recommendation-responsive/README.md)
 | task | T2 | codex:gpt-6 | 5548341d1e → d5576ef1cf | `bun run --cwd apps/web test:ui src/test/components/table` | 0 | 72 tests passed. The preview test failed before implementation. Motion uses the Web Animations API and keeps native drop targets. |
 | self-review FE | T3 | codex:gpt-6 | d5576ef1cf → 6535f6309c | Check Chrome, grants, focus and responsive layout. | PASS, 0 high or medium | Fixed focus return after dialog dismissal. Extracted the period toolbar after the page exceeded 400 lines. |
 | security | T3 | codex:gpt-6 | 6535f6309c | frontend-security-review | PASS, 0 high or medium | [Security review](../reviews/2026-12-28-rm-period-actions-fe-security.md) |
+| task | T3 | codex:gpt-6 | 6535f6309c → f26366152b | `bun run check:security` from the staging merge base | 0 | 51 changed files, one security scope. No open findings. |
+| verify | T3 | codex:gpt-6 | 6535f6309c | `bun run --cwd apps/web gate`, `check`, `test:ui --maxWorkers=2` | 0 | 8,031 logic tests, 13 architecture tests and 7,701 UI tests passed. Later commits contain evidence only. |
 
 ## Record
 
@@ -63,3 +65,10 @@ The header menu and Escape worked at 320, 390, 768, 1024 and 1536 px. Both dialo
 Checked the trigger for FFO, FP Import, FP Local and Kertas Tester. Local evidence stays under `.design-board/qa/rm-motion/`.
 The default right order was Qty WO, Priority and Detail. Reordering Net Stock and Needs Buy animated both headers and body cells.
 Escape left the saved order intact. Pinning, release, reload, reset and reduced motion passed. No period write ran against business data.
+
+The final web check passed TypeScript with the 8192 MB heap limit. The seven pre-existing F003 warnings remain.
+The UI suite ran 523 files in 905.34 seconds. The starting one-minute host load was 17.45.
+The canonical greps included shared UI. Bun 1.4.5, strict parity, branch, position and security checks passed.
+The route tree stayed clean. No route, dependency or configuration changed. The build and dependency audit did not apply.
+SAP Fiori differences: no new deviation identified for the scoped controls. The menu opens a dialog. The confirmation stays in its footer.
+The FE hand-off stops before push. No GitHub issue was created.
