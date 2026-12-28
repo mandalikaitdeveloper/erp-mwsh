@@ -91,7 +91,7 @@ Stop for iteration when the reference and actual data, authorization, workflow o
 
 ## Acceptance criteria
 
-Every case uses `/forecast/rm?group=…` unless it checks an excluded host. All checks are pending.
+Every case uses `/forecast/rm?group=…` unless it checks an excluded host. See the [QA evidence](../../../qa/2026-12-28-recommendation-responsive.md) for results.
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
@@ -128,11 +128,11 @@ QA scope: black-box AC1–AC26 and white-box BR1–BR11 after implementation.
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Wrong permission | Use WO edit rights to set Priority | No mutation without submit authority. Keep server denial handling. | FS01 | AC5 | Pending |
-| AB2 | Duplicate change | Resize during a pending Priority request and repeat | One write and one result. No optimistic success after a conflict. | FD05 | AC17 | Pending |
-| AB3 | Stale selection | Switch group, period or account before export | The old IDs cannot enter the new report. | FD04 | Report regression | Pending |
-| AB4 | Signed action | Attempt approval from an ineligible session | Preserve act-as restrictions, stale-read guards and blockers. | FS01 | AC15 | Pending |
-| AB5 | Export injection | Supply an unsupported display key or untrusted note | Preserve the report allowlist and existing output escaping. | FS03 | AC13 | Pending |
+| AB1 | Wrong permission | Use WO edit rights to set Priority | No mutation without submit authority. Keep server denial handling. | FS01 | AC5 | PASS |
+| AB2 | Duplicate change | Resize during a pending Priority request and repeat | One write and one result. No optimistic success after a conflict. | FD05 | AC17 | PASS |
+| AB3 | Stale selection | Switch group, period or account before export | The old IDs cannot enter the new report. | FD04 | Report regression | PASS |
+| AB4 | Signed action | Attempt approval from an ineligible session | Preserve act-as restrictions, stale-read guards and blockers. | FS01 | AC15 | PASS |
+| AB5 | Export injection | Supply an unsupported display key or untrusted note | Preserve the report allowlist and existing output escaping. | FS03 | AC13 | PASS |
 
 ## Coverage
 
