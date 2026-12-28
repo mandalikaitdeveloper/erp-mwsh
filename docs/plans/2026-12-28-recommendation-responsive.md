@@ -212,3 +212,7 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | qa | T22 | codex:gpt-6 | 06a10b4d8 → 92a5a2650 | frontend-testing | PASS | [BB1–26](../qa/2026-12-28-recommendation-responsive.md#black-box). Nine viewport pairs and local interaction checks. No live writes. |
 | qa | T23 | codex:gpt-6 | 06a10b4d8 → 92a5a2650 | QA white box | PASS | WB1–31, BR1–11 and AB1–5. CODE fix check approved. Security scan passed. |
 | self-review QA | T24 | codex:gpt-6 | 92a5a2650 | QA checklist | PASS | Verified 77 test references, 26 BB rows, 31 WB rows, 1572 affected UI tests and local evidence. Independent review and final UI verification precede signature. |
+| review-QA | r1 | claude:sonnet high | 273503d9d | QA final CODE | REVISE, 2 medium, 3 low | [QA round 1](../reviews/2026-12-28-recommendation-responsive-qa-final-r1.md). Confirmed report visibility, focus return and pin order issues. |
+| self-review FE | QA-F1–4 | codex:gpt-6 | bba202a03 | Web | PASS | Five failing cases now pass. 1577 affected UI, 8031 logic, 13 architecture and typecheck passed. No new transport. |
+| self-review ARC | QA-F5 | codex:gpt-6 | 9a8c65b26 | Module evidence | PASS | Synchronized AB1–5 and linked the QA report. |
+| self-review QA | T24 | codex:gpt-6 | bba202a03 | QA regression | PASS | Chrome keyboard and multi-width report checks passed. Verified 80 exact test references. Final QA CODE review covers this delta. |
