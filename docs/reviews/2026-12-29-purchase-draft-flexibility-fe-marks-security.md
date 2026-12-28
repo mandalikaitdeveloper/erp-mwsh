@@ -37,4 +37,8 @@ Status: PASS
 
 ## Scan output
 
-(Recorded in the docs commit that follows.)
+Command: `bun run check:security -- --base a26f39deb5bc26eab7ca456b938604705b4c914b --head HEAD` (exit 0), after `git fetch origin main staging`; base branch `origin/staging`.
+
+```
+security-quality: PASS (132 changed files, 2 security scope(s))
+```
