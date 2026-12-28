@@ -185,7 +185,7 @@ describe("AB6, D03: no row without a change", () => {
 
         const error = await replace(draft.slug, draft.version, [line({ unit_price: 1450 })]).then(() => null, (thrown: unknown) => thrown);
 
-        expect(error).toMatchObject({ statusCode: 422 });
+        expect(error).toMatchObject({ statusCode: 422, message: "Hanya draft yang dapat diganti" });
         expect((await rows(draft.slug)).map((row) => row.type)).toEqual(["DRAFT_CREATED"]);
     });
 
