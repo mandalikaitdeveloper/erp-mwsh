@@ -20,8 +20,6 @@ Modules: `-`
 
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
-| build | T1 | claude:sonnet-5-5 | 4390f58876 → 9bceb912f7 | `bun run check:workflow`; `bun run test:scripts`; `git diff 4390f58876 -- .github/workflows/sop-gate.yml` | 0 | workflow-check 0 error; 370 pass, 0 fail; diff shows only `frontend-ui` timeout 20 → 30 |
-| build | T2 | claude:sonnet-5-5 | 9bceb912f7 → c3a2280d15 | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | lessons: ok (669 lessons); L669 added |
 | T1 | be | ARC | ci | `.github/workflows/sop-gate.yml`, `docs/testing/ci.md` | none (workflow edit) | `bun run check:workflow`; `bun run test:scripts`; `git diff staging -- .github/workflows/sop-gate.yml` shows only the `frontend-ui` timeout line 20 → 30 | – |
 | T2 | docs | ARC | docs | `docs/lessons/L669-*.md`, `docs/lessons/README.md` | `lessons-learned` | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` exits 0 | T1 |
 | T3 | be | ARC | review | – | none (DESIGN review by another model family, `.agents/prompt-review.md`) | the approving round record in `docs/reviews/2026-12-28-ci-fe-ui-timeout-design-r<N>.md` (verdict APPROVED); hand-off: the user at the end stop | T1, T2 |
@@ -47,6 +45,10 @@ its hand-off.
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| build | T1 | claude:sonnet-5-5 | 4390f58876 → 9bceb912f7 | `bun run check:workflow`; `bun run test:scripts`; `git diff 4390f58876 -- .github/workflows/sop-gate.yml` | 0 | workflow-check 0 error; 370 pass, 0 fail; diff shows only `frontend-ui` timeout 20 → 30 |
+| build | T2 | claude:sonnet-5-5 | 9bceb912f7 → c3a2280d15 | `bun .agents/skills/lessons-learned/scripts/lessons.ts check` | 0 | lessons: ok (669 lessons); L669 added |
+| review r1 | T3 | codex:gpt-6-luna high | 413a026a89 | `codex exec -s read-only` | 0 | REVISE, F1 medium (ledger rows in the Tasks table) → `docs/reviews/2026-12-28-ci-fe-ui-timeout-design-r1.md` |
+| fix | T3 | claude:opus-5-5 | 413a026a89 → this commit | moved the two ledger rows from `## Tasks` to `## Ledger` | 0 | plan text only |
 
 ## Record
 
