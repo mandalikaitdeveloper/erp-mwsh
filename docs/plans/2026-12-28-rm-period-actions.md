@@ -52,7 +52,7 @@ Modules: [Forecast RM](../modules/forecast/recommendation-responsive/README.md)
 | self-review FE | T3 | codex:gpt-6 | d5576ef1cf → 6535f6309c | Check Chrome, grants, focus and responsive layout. | PASS, 0 high or medium | Fixed focus return after dialog dismissal. Extracted the period toolbar after the page exceeded 400 lines. |
 | security | T3 | codex:gpt-6 | 6535f6309c | frontend-security-review | PASS, 0 high or medium | [Security review](../reviews/2026-12-28-rm-period-actions-fe-security.md) |
 | task | T3 | codex:gpt-6 | 6535f6309c → f26366152b | `bun run check:security` from the staging merge base | 0 | 51 changed files, one security scope. No open findings. |
-| verify | T3 | codex:gpt-6 | 6535f6309c | `bun run --cwd apps/web gate`, `check`, `test:ui --maxWorkers=2` | 0 | 8,031 logic tests, 13 architecture tests and 7,701 UI tests passed. Later commits contain evidence only. |
+| verify | T3 | codex:gpt-6 | 6535f6309c | `bun run --cwd apps/web gate`, `check`, `test:ui --maxWorkers=2` | 0 | 8,031 logic tests, 13 architecture tests and 7,701 UI tests passed before the T2 correction. |
 | task | T2 correction | codex:gpt-6 | 1cf1b485ed → 715aa9100d | `bun run --cwd apps/web test:logic src/test/components/table/use-column-pinning.test.ts` | 0 | The hook previously marked stale pins ready when defaults arrived. [L675](../lessons/L675-mounted-table-default-pins.md). All 18 hook tests and 452 targeted UI tests passed. |
 
 ## Record
@@ -78,5 +78,5 @@ The FE hand-off stops before push. No GitHub issue was created.
 
 The December 28 screenshots showed Qty WO and Priority without right pins. The active local FP Import tab confirmed this at 90% zoom.
 The regression test reproduced an empty saved list when a mounted table gained defaults. Readiness now includes the default configuration.
-The existing empty preference cannot distinguish a stale write from an intentional release. Restore only the two requested pins in this browser.
+The existing empty preference cannot distinguish a stale write from an intentional release. We restored only the two requested pins in this browser.
 The live page retained both right pins, Detail and the custom middle order after reload. No table reset or business write ran.
