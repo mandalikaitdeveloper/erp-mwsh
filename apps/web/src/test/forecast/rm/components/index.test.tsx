@@ -8,7 +8,7 @@ import { ApiClientError } from "@/lib/api";
 
 const { KAIN_ID, OTHER_ID } = vi.hoisted(() => ({ KAIN_ID: "11111111-1111-4111-8111-111111111111", OTHER_ID: "22222222-2222-4222-8222-222222222222" }));
 const planningMocks = vi.hoisted(() => ({
-    editable:false, write: vi.fn(),
+    actor:"planner", refreshed:false, editable:false, write: vi.fn(),
     exportCsv: vi.fn(), printPdf: vi.fn(), visibility: vi.fn(),
     horizon: vi.fn().mockResolvedValue(undefined),
     search: {} as Record<string, string | number>, navigate: vi.fn(), fgActive: true, method: "MODEL" as "MODEL" | "PERCENTAGE",
@@ -38,7 +38,7 @@ vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOr
         }};
     },
     useRecommendationUnit: (params: unknown) => {
-        const read = () => params && planningMocks.editable ? newFlowUnit() : params && planningMocks.confirmedEmpty ? confirmedEmptyUnitRead({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 })
+        const read = () => params && planningMocks.editable ? newFlowUnit(planningMocks.refreshed ? {totals:{work_order_count:8,priority_count:4,non_priority_count:4}} : {}) : params && planningMocks.confirmedEmpty ? confirmedEmptyUnitRead({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 })
             : params && planningMocks.waitingApproval
                 ? newFlowUnit({ stage: "WAITING_APPROVAL", unit: { kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 }, label: "FFO Januari 2026", ...withMaker("Rina PPIC") })
             : params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: planningMocks.legacyFinished, blockers: [], stage: planningMocks.stage } : undefined;
@@ -48,7 +48,7 @@ vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOr
         return { data: read(), isLoading: false, isError: false, isFetching: false, refetch: vi.fn() };
     },
 }));
-vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { profile: { first_name: "Test", last_name: "Planner" }, position: { name: "Planner" }, division: { name: "Operations" }, role: "staff" } }) }));
+vi.mock("@/features/auth/use.auth", () => ({ useAuthQuery: () => ({ user: { id: planningMocks.actor, profile: { first_name: "Test", last_name: "Planner" }, position: { name: "Planner" }, division: { name: "Operations" }, role: "staff" } }) }));
 vi.mock("@/features/forecast/rm/use.planning-report", () => ({ useActionRmPlanningReport: () => ({ exportCsv: planningMocks.exportCsv, printPdf: planningMocks.printPdf, isPending: false }) }));
 vi.mock("@/features/forecast/rm/use.planning", () => ({
     useActionRmPlanningHorizon: () => ({ mutateAsync: planningMocks.horizon, isPending: false }),
@@ -187,6 +187,42 @@ describe("ForecastRmList", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut" }));
         expect(planningMocks.visibility).toHaveBeenCalledWith({ item_ids: [KAIN_ID], month: 1, year: 2026, hidden: true });
     });
+    test("retry keeps list criteria and the mounted toolbar after a load failure", async () => {
+        planningMocks.search = {group:"FFO",search:"Kain",page:2};
+        vi.mocked(rmService.list).mockRejectedValueOnce(new ApiClientError(500,"Unavailable"));
+        renderList();
+        const input = screen.getByRole("textbox",{name:"Cari Forecast RM"});
+        const retry = await screen.findByRole("button",{name:/coba lagi/i});
+        expect(screen.queryByText("Tidak ada RM yang sesuai filter")).toBeNull();
+        fireEvent.click(retry);
+        await screen.findByText("RM-001");
+        expect(screen.getByRole("textbox",{name:"Cari Forecast RM"})).toBe(input);
+        expect(vi.mocked(rmService.list).mock.calls.at(-1)?.[0]).toMatchObject({group:"FFO",search:"Kain",page:2});
+    });
+
+    test("card settings reverse the SKU sort and return to page one", async () => {
+        planningMocks.search = {group:"FFO",sortBy:"sku",sortOrder:"asc",page:3};
+        vi.stubGlobal("innerWidth",390);
+        renderList();
+        await screen.findByRole("article");
+        fireEvent.click(screen.getByRole("button",{name:"Pengaturan"}));
+        fireEvent.click(screen.getByRole("button",{name:"Urutkan SKU Z–A"}));
+        const update = planningMocks.navigate.mock.calls.at(-1)?.[0].search;
+        expect(update(planningMocks.search)).toMatchObject({sortBy:"sku",sortOrder:"desc",page:1});
+    });
+
+    test("keeps a pinned monthly series once in the visible CSV order", async () => {
+        planningMocks.search = {group:"FFO"};
+        localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({left:["sales-history"],right:[]}));
+        renderList();
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
+        fireEvent.click(screen.getByRole("button",{name:"CSV"}));
+        const ids: string[] = planningMocks.exportCsv.mock.calls[0]?.[0].columnIds;
+        expect(ids.slice(0,3)).toEqual(["sku","name","sales-history"]);
+        expect(ids.filter(id => id === "sales-history")).toHaveLength(1);
+    });
+
     test("distinguishes a filter miss from a period without recommendations", async () => {
         const page = await rmService.list({});
         vi.mocked(rmService.list).mockResolvedValueOnce({...page,items:[],total:0});
@@ -197,6 +233,45 @@ describe("ForecastRmList", () => {
         expect(planningMocks.navigate).toHaveBeenCalledTimes(1);
     });
 
+    test.each(["FFO","FP_LOCAL","FP_IMPORT","TESTER"])("uses scoped controls in %s and clears the previous actor's selection", async group => {
+        planningMocks.search = {group};
+        const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
+        const content = () => <QueryClientProvider client={client}><ForecastRmList/></QueryClientProvider>;
+        const view = render(content());
+        await screen.findByText("RM-001");
+        expect(document.querySelector("[data-rm-group]")?.getAttribute("data-rm-group")).toBe(group);
+        fireEvent.click(screen.getByRole("button",{name:"Filter"}));
+        fireEvent.click(screen.getByRole("button",{name:"Batal"}));
+        expect(planningMocks.navigate).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("checkbox",{name:"Select row"}));
+        expect(screen.getByText("1 dipilih")).toBeTruthy();
+        planningMocks.actor = "other";
+        view.rerender(content());
+        expect(screen.queryByText("1 dipilih")).toBeNull();
+        expect(screen.getByRole("button",{name:"Pengaturan"})).toBeTruthy();
+    });
+    test("two visible materials still preview the eight-WO unit and cancel without a post", async () => {
+        const api = await import("@/lib/api");
+        const calls = vi.spyOn(api,"apiFetch").mockResolvedValue({id:"7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",url:"https://files.example.com/sig.png",created_at:"2026-12-01T00:00:00.000Z"});
+        try {
+            planningMocks.editable = true;
+            planningMocks.search = {group:"FFO",start_month:1,start_year:2027};
+            const page = await rmService.list({});
+            vi.mocked(rmService.list).mockResolvedValueOnce({...page,items:[page.items[0]!,{...page.items[0]!,sku:"RM-002",item_id:OTHER_ID}],total:2});
+            renderList();
+            await screen.findByText("RM-002");
+            fireEvent.click(screen.getByRole("checkbox",{name:"Select all"}));
+            expect(screen.getByText("2 dipilih")).toBeTruthy();
+            const panel = screen.getByRole("region",{name:"Rekomendasi unit"});
+            expect(within(panel).getByText("8 WO")).toBeTruthy();
+            fireEvent.click(within(panel).getByRole("button",{name:"Ajukan Rekomendasi"}));
+            const dialog = screen.getByRole("dialog");
+            expect(within(dialog).getByText("Ajukan Rekomendasi FFO Januari 2027?")).toBeTruthy();
+            expect(await within(dialog).findByRole("img",{name:"Tanda tangan Anda"})).toBeTruthy();
+            fireEvent.click(within(dialog).getByRole("button",{name:"Batal"}));
+            expect(calls.mock.calls.some(([path]) => path.endsWith("/submit"))).toBe(false);
+        } finally { calls.mockRestore(); }
+    });
     test("phone downloads all five selections but only acts on two local versioned WOs", async () => {
         const page = await rmService.list({});
         const rows = Array.from({length:5},(_,index) => ({
@@ -219,6 +294,9 @@ describe("ForecastRmList", () => {
         view.rerender(content());
         await screen.findByRole("checkbox",{name:"Pilih SKU-2"});
         expect(screen.getByRole("button",{name:"Aksi"}).hasAttribute("disabled")).toBe(true);
+        click("Unduh");
+        expect(screen.getByRole("button",{name:"CSV Terpilih"}).hasAttribute("disabled")).toBe(false);
+        click("Unduh");
         click("Pilih halaman ini");
         expect(screen.getByText("3 di sini · 2 di hlm. lain")).toBeTruthy();
         for (const report of ["CSV Terpilih","Cetak / PDF Terpilih"]) {
@@ -259,9 +337,96 @@ describe("ForecastRmList", () => {
         fireEvent.click(action());
         expect(planningMocks.write).toHaveBeenCalledTimes(1);
         const result = planningMocks.write.mock.calls[0]![1];
+        planningMocks.refreshed = true;
         act(() => { result.onSuccess({updated_count:1}); result.onSettled(); });
         expect(screen.getByText("1 dipilih")).toBeTruthy();
         expect(action().hasAttribute("disabled")).toBe(false);
+        expect(screen.getByText("4 Priority")).toBeTruthy();
+        expect(screen.getByText("4 Non-Priority")).toBeTruthy();
+    });
+    test("opens Kolom by focus and pointer inside Pengaturan, hides MOQ and resets", async () => {
+        planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
+        renderList();
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button",{name:"Pengaturan"}));
+        const trigger = await screen.findByRole("button",{name:"Kolom"});
+        fireEvent.focusIn(trigger);
+        fireEvent.pointerDown(trigger,{pointerType:"mouse"});
+        fireEvent.click(trigger);
+        const toggle = await screen.findByRole("checkbox",{name:"MOQ"});
+        fireEvent.click(toggle);
+        expect(document.querySelector('th[data-column-id="moq"]')).toBeNull();
+        fireEvent.click(screen.getByRole("button",{name:"Reset ke Default"}));
+        expect(document.querySelector('th[data-column-id="moq"]')).toBeTruthy();
+    });
+
+    test("saves the preserved draft with the refreshed row version after a note conflict", async () => {
+        planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
+        const page = await rmService.list({});
+        const notes = await import("@/features/forecast/rm/note/rm-note.service");
+        const save = vi.spyOn(notes,"save").mockRejectedValueOnce(new ApiClientError(409,"Changed"))
+            .mockImplementation(() => new Promise(() => {}));
+        try {
+            renderList();
+            fireEvent.click(await screen.findByRole("button",{name:"Tambah catatan"}));
+            const text = await screen.findByRole("textbox",{name:"Catatan"});
+            fireEvent.change(text,{target:{value:"Draf saya"}});
+            const note = {text:"Catatan baru",version:3,updated_at:new Date(),updated_by:"planner"};
+            vi.mocked(rmService.list).mockResolvedValueOnce({...page,items:[{...page.items[0]!,note}]});
+            fireEvent.click(screen.getByRole("button",{name:"Simpan"}));
+            await screen.findByText("Catatan baru");
+            expect((text as HTMLTextAreaElement).value).toBe("Draf saya");
+            fireEvent.click(screen.getByRole("button",{name:"Simpan"}));
+            await waitFor(() => expect(save.mock.calls[1]?.[1]).toMatchObject({version:3,text:"Draf saya"}));
+        } finally { save.mockRestore(); }
+    });
+
+    test.each(["CSV","Print PDF"])("%s follows a saved center order and hidden columns", async format => {
+        planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
+        localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["total_need","moq","net_stock"]));
+        localStorage.setItem("rm-recommendation-table-v1-visibility", JSON.stringify({moq:false}));
+        renderList();
+        await screen.findByText("RM-001");
+        fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
+        fireEvent.click(screen.getByRole("button",{name:format}));
+        const report = format === "CSV" ? planningMocks.exportCsv : planningMocks.printPdf;
+        const ids = report.mock.calls[0]?.[0].columnIds;
+        expect(ids.slice(0,4)).toEqual(["sku","name","total_need","net_stock"]);
+        expect(ids).not.toContain("moq");
+    });
+
+    test("shows gap and supplier evidence on the second card and preserves its note history", async () => {
+        planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
+        const page = await rmService.list({});
+        const row = page.items[0]!;
+        const notes = await import("@/features/forecast/rm/note/rm-note.service");
+        const mock = vi.spyOn(notes,"history").mockImplementation(() => new Promise(() => {}));
+        vi.mocked(rmService.list).mockResolvedValueOnce({...page,total:2,items:[row,{
+            ...row, item_id:OTHER_ID, sku:"RM-002", name:"Material Dua", prodev_reservation:4,
+            planning:{...row.planning!,supplier_priority_valid:false},
+            open_po_monthly:[{month:1,year:2026,quantity:40}],
+            work_order_po_gaps:[{month:1,year:2026,po_quantity:40,work_order_quantity:100}],
+        }]});
+        const resize = (width:number) => { vi.stubGlobal("innerWidth",width); fireEvent(window,new Event("resize")); };
+        try {
+            resize(390);
+            renderList();
+            const second = await screen.findByRole("button",{name:"Lihat rincian RM-002"});
+            expect(within(screen.getAllByRole("article")[1]!).getByText("Supplier prioritas tidak valid")).toBeTruthy();
+            fireEvent.click(second);
+            const sheet = screen.getByRole("dialog",{name:/Material Dua/});
+            expect(within(sheet).getByText(/PO 40 · WO 100 · selisih -60/)).toBeTruthy();
+            expect(within(sheet).getByText("Cadangan Prodev")).toBeTruthy();
+            expect(within(sheet).getByText("Supplier prioritas tidak valid")).toBeTruthy();
+            fireEvent.click(within(sheet).getByRole("button",{name:"Riwayat catatan"}));
+            const history = screen.getByText("Riwayat Catatan — Material Dua");
+            for (const width of [767,768,1023,1024,1023,768,767]) {
+                resize(width);
+                expect(screen.getByText("Riwayat Catatan — Material Dua")).toBe(history);
+            }
+            expect(mock).toHaveBeenCalledTimes(1);
+            expect(mock.mock.calls[0]?.[0]).toBe(OTHER_ID);
+        } finally { mock.mockRestore(); }
     });
     test("keeps detail and unsaved note through the card and table boundaries", async () => {
         planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
@@ -398,6 +563,8 @@ describe("ForecastRmList", () => {
     });
     beforeEach(() => {
         vi.clearAllMocks(); localStorage.clear();
+        planningMocks.actor = "planner";
+        planningMocks.refreshed = false;
         planningMocks.editable = false;
         planningMocks.write.mockImplementation((_data,cb) => { cb.onSuccess({updated_count:2}); cb.onSettled(); }); planningMocks.search = {}; planningMocks.fgActive = true; planningMocks.confirmedEmpty = false; planningMocks.waitingApproval = false;
         planningMocks.stage = undefined; planningMocks.legacyFinished = false; planningMocks.live = false; planningMocks.approveItemWorkOrder.mockReset();
@@ -466,7 +633,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("button", { name: "Open PO Kain Katun Jan 2026: 0" }));
         expect(screen.getByRole("dialog")).toBeTruthy();
     });
-    test("recommendation export uses its visible responsive layout without engine columns", async () => {
+    test("recommendation export preserves the staging default order without engine columns", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList();
         await screen.findByText("RM-001");
@@ -476,7 +643,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(csv);
         const options = planningMocks.exportCsv.mock.calls[0]?.[0];
         expect(options.query.group).toBe("FFO");
-        expect(options.columnIds.slice(0, 4)).toEqual(["sku", "name", "net_stock", "forecast-values"]);
+        expect(options.columnIds.slice(0, 4)).toEqual(["sku", "name", "moq", "recipe_safety_stock_avg"]);
         expect(options.columnIds).not.toContain("safety_stock_outlet");
         expect(options.columnIds).not.toContain("total_safety_stock");
         expect(options.columnIds).not.toContain("mape");
@@ -496,6 +663,7 @@ describe("ForecastRmList", () => {
         fireEvent.click(print);
         const options = planningMocks.printPdf.mock.calls[0]?.[0];
         expect(options.query.group).toBe("FFO");
+        expect(options.columnIds.slice(0, 4)).toEqual(["sku", "name", "moq", "recipe_safety_stock_avg"]);
         expect(options.columnIds.indexOf("current_stock")).toBe(options.columnIds.indexOf("net_stock") + 1);
         // The correction is a Purchasing note: the PDF leaves it out, the CSV keeps it.
         expect(options.columnIds).toContain("workorder");

@@ -55,7 +55,7 @@ type SelectedActions = Pick<React.ComponentProps<typeof PlanningToolbar>, "hideC
 
 export function RecommendationActions({priority, targets, count, elsewhere, hideCount, unhideCount, onHorizon, onVisibility,
     onReset, resetLocked, isPending, approvalAction, onSuccess, picker, canAdjust}: SelectedActions & {
-    priority: RmPriority; targets: PriorityTarget[]; count: number; elsewhere: number; onSuccess: () => void; picker: ReactNode; canAdjust:boolean;
+    priority: RmPriority; targets: PriorityTarget[]; count: number; elsewhere: number; onSuccess: () => void; picker: (close: () => void) => ReactNode; canAdjust:boolean;
 }) {
     const [open, setOpen] = useState(false);
     const [expanded, setExpanded] = useState(false);
@@ -85,7 +85,7 @@ export function RecommendationActions({priority, targets, count, elsewhere, hide
             </>}
             {approvalAction}
             {canAdjust && <div className="border-t pt-2"><Button variant="ghost" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>Pilih RM lain secara terpisah</Button>
-                <div onClick={event => { if ((event.target as HTMLElement).closest("button:not(:disabled)")) setOpen(false); }}>{expanded && picker}</div>
+                {expanded && picker(() => setOpen(false))}
             </div>}
         </PopoverContent>
     </Popover>;
@@ -99,40 +99,41 @@ export function rmCommands({table, fgForecastActive, responsive, unitLocked, uni
     setBulkAction: (action: RmBulkAction) => void;
     onRun: () => void; onFinalize: () => void; onUnfinalize: () => void;
     unavailable: boolean; pending: boolean; empty: boolean;
-}) {
+}, close?: () => void) {
+    const run = (command: () => void) => () => { close?.(); command(); };
     const periodActions = <>
             <Can perm={PERMISSIONS.forecastRm.finalize}>
-                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={() => onFinalize()}>
+                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={run(onFinalize)}>
                     <Lock className="h-4 w-4 mr-2" /> Finalize Periode
                 </Button>
             </Can>
             <Can perm={PERMISSIONS.forecastRm.unfinalize}>
-                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={() => onUnfinalize()}>
+                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={run(onUnfinalize)}>
                     <LockOpen className="h-4 w-4 mr-2" /> Unfinalize Periode
                 </Button>
             </Can>
             {!fgForecastActive && <Can perm={PERMISSIONS.forecastRm.run}>
-                <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={onRun}>
+                <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={run(onRun)}>
                     <Play className="h-4 w-4 mr-2" /> Run Forecast
                 </Button>
             </Can>}
     </>;
     const materialActions = <>
         {(table.group || !fgForecastActive) && <div className={responsive ? "grid gap-2" : "flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between"}>
-            {table.group && <Button size="sm" variant="ghost" className="h-9 self-start px-2 text-xs font-semibold" onClick={() => table.setVisibility(table.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN")}>
+            {table.group && <Button size="sm" variant="ghost" className="h-9 self-start px-2 text-xs font-semibold" onClick={run(() => table.setVisibility(table.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN"))}>
                 {table.visibility === "HIDDEN" ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
                 {table.visibility === "HIDDEN" ? "Kembali ke rekomendasi" : "Lihat RM tersembunyi"}
             </Button>}
             <div role="group" aria-label="Aksi bulk RM" className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
                 <Can perm={PERMISSIONS.forecastRm.adjust}>
                     {table.group && <>
-                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={unavailable || empty} onClick={() => setBulkAction("horizon")}><CalendarRange className="size-4" aria-hidden />Bulk horizon</Button>
-                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={unavailable || pending} onClick={() => setBulkAction(table.visibility === "HIDDEN" ? "show" : "hide")}>
+                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={unavailable || empty} onClick={run(() => setBulkAction("horizon"))}><CalendarRange className="size-4" aria-hidden />Bulk horizon</Button>
+                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={unavailable || pending} onClick={run(() => setBulkAction(table.visibility === "HIDDEN" ? "show" : "hide"))}>
                             {table.visibility === "HIDDEN" ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
                             {table.visibility === "HIDDEN" ? "Tampilkan RM" : "Hide RM"}
                         </Button>
                     </>}
-                    {!fgForecastActive && <Button size="sm" variant="outline" className="h-9 border-destructive/25 bg-card text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={unitLocked || unavailable || empty} onClick={() => setBulkAction("reset")}><RotateCcw className="size-4" aria-hidden />Bulk Reset</Button>}
+                    {!fgForecastActive && <Button size="sm" variant="outline" className="h-9 border-destructive/25 bg-card text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={unitLocked || unavailable || empty} onClick={run(() => setBulkAction("reset"))}><RotateCcw className="size-4" aria-hidden />Bulk Reset</Button>}
                     {!fgForecastActive && <UnitLockHint locked={unitLocked} stage={unitStage} />}
                 </Can>
             </div>

@@ -20,7 +20,8 @@ export function useCardLayout() {
     return useSyncExternalStore(subscribe, () => window.innerWidth < 1024, () => false);
 }
 
-export function RmRecommendationCards({rows, selection, onDetail, onWorkOrder, compact}: {
+export function RmRecommendationCards({rows, selection, onDetail, onWorkOrder, compact, failures}: {
+    failures?: ReadonlyMap<number, string>;
     rows: ResponseForecastRmDTO[];
     selection: ReturnType<typeof useTableReportSelection>;
     compact: boolean;
@@ -44,6 +45,7 @@ export function RmRecommendationCards({rows, selection, onDetail, onWorkOrder, c
         <div className={cn("grid gap-3",!compact && "md:grid-cols-2")}>
             {rows.map(row => {
                 const checked = !!selection.rowSelection[row.item_id];
+                const failure = row.work_order_id == null ? undefined : failures?.get(row.work_order_id);
                 const qty = row.work_order_quantity == null ? "Buat WO" : formatRmQuantity(row.work_order_quantity);
                 const target = row.work_order_id != null && row.work_order_version != null
                     ? {work_order_id:row.work_order_id,expected_version:row.work_order_version} : undefined;
@@ -59,6 +61,8 @@ export function RmRecommendationCards({rows, selection, onDetail, onWorkOrder, c
                         </div>
                         <div className="pt-1"><WorkOrderReviewCell row={row} readOnly/></div>
                     </div>
+                    {row.planning && !row.planning.supplier_priority_valid && <p className="text-destructive">Supplier prioritas tidak valid</p>}
+                    {failure && <p role="alert" className="text-destructive [overflow-wrap:anywhere]">{failure}</p>}
                     <dl className={cn("grid grid-cols-3 divide-x text-right tabular-nums [&_dt]:text-[9px] [&_dt]:font-bold [&_dt]:uppercase [&_dt]:text-muted-foreground [&_dd]:font-bold [&_dd]:[overflow-wrap:anywhere]",
                         compact ? "text-sm" : "my-3 text-base")}>
                         <div className="pr-2"><dt>Net Stock</dt><dd className={cn(row.net_stock < 0 && "text-destructive")}>{formatRmQuantity(row.net_stock)}</dd></div>

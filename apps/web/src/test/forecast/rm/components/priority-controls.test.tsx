@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Button } from "@/components/ui/button";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Provider as JotaiProvider } from "jotai";
 import { createStore } from "jotai/vanilla";
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { ResponseRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { errorAtom, notificationAtom } from "@/shared/store";
@@ -332,10 +333,65 @@ describe("ReasonMenuItem (DS-G05)", () => {
 });
 
 function Direct({refresh, count=1}: {refresh: () => Promise<boolean>; count?: number}) {
-    const action = useRmPriority(UNIT, unitResponse, "test", refresh);
-    const targets = Array.from({length: count}, (_,i) => ({work_order_id:i+1,expected_version:7}));
-    return <DirectPriority action={action} subject="RM-001" priority="NON_PRIORITY" targets={targets} />;
+    const [scope,setScope] = useState("test");
+    const [version,setVersion] = useState(7);
+    const action = useRmPriority(UNIT, unitResponse, scope, async () => {
+        const ok = await refresh();
+        if (ok) setVersion(8);
+        return ok;
+    });
+    const targets = Array.from({length: count}, (_,i) => ({work_order_id:i+1,expected_version:version}));
+    return <>
+        <DirectPriority action={action} subject="RM-001" priority="NON_PRIORITY" targets={targets} />
+        {action.retry && <Button disabled={action.pending} onClick={action.retry}>Retry</Button>}
+        <Button onClick={() => setScope("other")}>Switch actor</Button>
+        <Button onClick={() => action.apply(targets,"PRIORITY")}>Apply</Button>
+    </>;
 }
+
+test.each(["missing grant","locked","legacy"])("direct Priority refuses writes for %s", state => {
+    if (state === "missing grant") permission.keys.clear();
+    if (state === "locked") unitResponse = unitRead({stage:"WAITING_APPROVAL"});
+    if (state === "legacy") unitResponse = legacyUnit(false);
+    wrap(<Direct refresh={vi.fn()}/>);
+    const trigger = screen.queryByRole("button",{name:"Priority RM-001"});
+    if (state === "missing grant") expect(trigger).toBeNull();
+    else expect(trigger?.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByText("Apply"));
+    expect(patchCalls()).toHaveLength(0);
+});
+
+test.each([404,409])("direct Priority blocks after %i until a fresh version is available", async status => {
+    const refresh = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    api.apiFetch.mockRejectedValueOnce(new ApiClientError(status,"Changed"));
+    wrap(<Direct refresh={refresh}/>);
+    fireEvent.click(screen.getByText("Apply"));
+    const retry = await screen.findByRole("button",{name:"Retry"});
+    await waitFor(() => expect(retry.hasAttribute("disabled")).toBe(false));
+    expect(screen.getByRole("button",{name:"Priority RM-001"}).hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByText("Apply"));
+    expect(patchCalls()).toHaveLength(1);
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.queryByText("Retry")).toBeNull());
+    openMenu("Priority RM-001");
+    fireEvent.click(await screen.findByRole("menuitem",{name:"Priority"}));
+    await waitFor(() => expect(patchCalls()).toHaveLength(2));
+    expect(patchCalls()[1]?.[1]).toMatchObject({json:{rows:[{work_order_id:1,expected_version:8}]}});
+});
+
+test("ignores a late Priority conflict after the actor changes", async () => {
+    const refresh = vi.fn();
+    const request = Promise.withResolvers<never>();
+    api.apiFetch.mockReturnValueOnce(request.promise);
+    wrap(<Direct refresh={refresh}/>);
+    fireEvent.click(screen.getByText("Apply"));
+    await waitFor(() => expect(patchCalls()).toHaveLength(1));
+    fireEvent.click(screen.getByText("Switch actor"));
+    request.reject(new ApiClientError(409,"Changed"));
+    await waitFor(() => expect(screen.getByRole("button",{name:"Priority RM-001"}).hasAttribute("disabled")).toBe(false));
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.queryByText("Retry")).toBeNull();
+});
 
 test("direct Priority saves a versioned WO in two steps and refreshes rejected data", async () => {
     const refresh = vi.fn().mockResolvedValue(true);

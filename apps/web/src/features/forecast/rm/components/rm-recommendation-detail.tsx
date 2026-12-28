@@ -17,10 +17,10 @@ import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
 type Period = {month:number; year:number};
 type Material = ResponseForecastRmDTO;
 
-export function useRmNoteHost(period: Period) {
+export function useRmNoteHost(period: Period, rows: readonly Material[] | undefined) {
     const [target, setTarget] = useState<{row:Material; history:boolean}>();
     const dialogs = target && (() => {
-        const {row} = target;
+        const row = rows?.find(item => item.item_id === target.row.item_id) ?? target.row;
         const props = {open:true, onOpenChange:(open:boolean) => { if (!open) setTarget(undefined); },
             itemId:row.item_id, name:row.name, sku:row.sku, period};
         return target.history ? <RmNoteHistoryDialog {...props}/> : <RmNoteDialog {...props} note={row.note ?? null}/>;

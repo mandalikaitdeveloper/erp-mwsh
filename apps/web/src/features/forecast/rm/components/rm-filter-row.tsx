@@ -166,21 +166,27 @@ export function RmSearch({table}: RmFilterRowProps) {
     </>;
 }
 
-export function RmSettings({table, compact, setCompact, commands, reload, anchor}: RmFilterRowProps & {
-    compact: boolean; setCompact: (compact:boolean) => void; commands: ReactNode; reload: () => void; anchor: (node: HTMLDivElement | null) => void;
+export function RmSettings({table, compact, setCompact, commands, reload, columnSettings}: RmFilterRowProps & {
+    compact: boolean; setCompact: (compact:boolean) => void; commands: (close: () => void) => {materialActions:ReactNode; periodActions:ReactNode}; reload: () => void; columnSettings: ReactNode;
 }) {
-    return <RmMenu name="Pengaturan">{close => <>
+    return <RmMenu name="Pengaturan">{close => {
+        const {materialActions,periodActions} = commands(close);
+        return <>
         <strong>Tampilan</strong>
         <div className="flex flex-wrap gap-2">
             {[false,true].map(value => <Button key={String(value)} variant="outline" size="sm" aria-pressed={compact === value}
                 className="aria-pressed:bg-muted" onClick={() => { setCompact(value); close(); }}>
                 {value ? "Ringkas" : <><span className="hidden lg:inline">Standar</span><span className="lg:hidden">Kartu</span></>}
             </Button>)}
-            <div ref={anchor}/>
+            {columnSettings}
+            <Button size="sm" variant="outline" className="lg:hidden" onClick={() => { table.onSort("sku"); close(); }}>
+                Urutkan SKU {table.sortBy === "sku" && table.sortOrder === "asc" ? "Z–A" : "A–Z"}
+            </Button>
             <Button size="sm" variant="ghost" onClick={() => { reload(); close(); }}>Muat ulang</Button>
         </div>
         {table.group && <RecommendationHorizonFilters group={table.group} needHorizon={table.horizon} openPoMonths={table.po_months}/>}
-        <div role="group" aria-label="Filter Forecast RM" className="grid gap-2 border-t pt-2"
-            onClick={event => { if ((event.target as HTMLElement).closest("button:not(:disabled)")) close(); }}>{commands}</div>
-    </>}</RmMenu>;
+        <div role="group" aria-label="Filter Forecast RM" className="grid gap-2 border-t pt-2">
+            {materialActions}<div className="flex flex-wrap gap-2">{periodActions}</div>
+        </div>
+    </>; }}</RmMenu>;
 }

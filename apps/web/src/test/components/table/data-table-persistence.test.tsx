@@ -43,6 +43,20 @@ describe("DataTable preference persistence", () => {
         expect(stored("late-pinning")).toEqual({ left: ["qty"], right: [] });
     });
 
+    test("center reset clears saved order including absent columns across remount", async () => {
+        localStorage.setItem("center-order", '["qty","later","name","code"]');
+        const table = <DataTable tableId="center" centerPins={{left:[],right:[]}} columns={columns} data={data}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}}/>;
+        const first = render(table);
+        expect(headers()).toEqual(["qty","name","code"]);
+        fireEvent.click(screen.getByRole("button",{name:"Kolom"}));
+        fireEvent.click(await screen.findByRole("button",{name:"Reset ke Default"}));
+        expect(stored("center-order")).toEqual([]);
+        first.unmount();
+        render(table);
+        expect(headers()).toEqual(["code","name","qty"]);
+    });
+
     test("a user order change is saved and keeps saved ids of columns not rendered yet", async () => {
         localStorage.setItem("user-order", '["qty","later","name","code"]');
         render(view("user"));

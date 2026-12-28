@@ -1,7 +1,7 @@
 import { canShowForecastModel } from "@erp/shared/forecast/model-label";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { ArrowUp, Search, Download, Printer } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
@@ -27,7 +27,7 @@ import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
 import { getForecastRmColumns } from "./columns";
-import { RM_PINS, getRmRecommendationColumns, hasProdevReservation } from "./recommendation-columns";
+import { RM_DISPLAY_ORDER, RM_PINS, getRmRecommendationColumns, hasProdevReservation } from "./recommendation-columns";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -99,12 +99,11 @@ export function ForecastRmList() {
     const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
     const selectedIds = reportSelection.selectedIds;
     const narrow = useCardLayout();
-    const {dialogs: noteDialogs, setTarget: setNote} = useRmNoteHost({month:table.start_month,year:table.start_year});
+    const {dialogs: noteDialogs, setTarget: setNote} = useRmNoteHost({month:table.start_month,year:table.start_year}, forecasts);
     const [detailId, setDetailId] = useState<string>();
     const detail = forecasts?.find(row => row.item_id === detailId);
     const [compact, setCompact] = useState(false);
     const [monthAnchor, setMonthAnchor] = useState<HTMLDivElement | null>(null);
-    const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const responsive = isRecommendationGroup(table.group);
     const unavailable = responsive && (isLoading || isFetching || isError);
     const selectedRows = unavailable ? [] : (forecasts ?? []).filter(row => rowSelection[row.item_id]);
@@ -203,7 +202,6 @@ export function ForecastRmList() {
     const unitStage = unitRead?.stage;
     const unitLocked = isUnitLocked(unitStage);
     // A unit in the stage Kosong Terkonfirmasi has no rows, and its print still shows the three boxes and the note (BR14, BR23).
-    // With no rows the table is not drawn, so no visible-column list exists: the print takes the default column list.
     const printable = Boolean(forecasts?.length) || (unitRead?.flow === "RECOMMENDATION" && unitRead.stage === "CONFIRMED_EMPTY");
     const printReportOptions = {
         ...reportOptions,
@@ -211,19 +209,19 @@ export function ForecastRmList() {
         // The Recommendation print reads a fresh sign-off of the group and the read month (BR17).
         signOffUnit: table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null,
     };
-    const {periodActions, materialActions} = rmCommands({
+    const commands = (close?: () => void) => rmCommands({
         table, fgForecastActive, responsive, unitLocked, unitStage, setBulkAction,
         onRun: () => { setRunRow(null); setRunOpen(true); },
         onFinalize: () => setFinalizeOpen(true), onUnfinalize: () => setUnfinalizeOpen(true),
         pending: visibilityMutation.isPending, unavailable: isLoading || isError, empty: !forecasts?.length,
-    });
+    }, close);
     const view = unitRead?.flow === "RECOMMENDATION" ? unitRead : undefined;
     const scope = selectedIds.length ? {scope:"SELECTED" as const, selectedItemIds:selectedIds} : {};
     const ready = !isLoading && !isError && Boolean(visibleColumnIds);
     const downloads = <RecommendationDownloads count={selectedIds.length} busy={report.isPending}
         csv={ready && (forecasts?.length || selectedIds.length) ? () => void report.exportCsv({...reportOptions,...scope}) : undefined}
         print={!isError && !isLoading && ((ready && selectedIds.length) || (printable && (!forecasts?.length || ready))) ? () => void report.printPdf({...printReportOptions,...scope}) : undefined}/>;
-    const toolbar = <div className={`sticky top-0 z-40 flex flex-wrap items-center gap-1 py-1 lg:gap-2 lg:px-3 lg:py-2 ${selectedIds.length ? "bg-muted" : "bg-card"}`}>
+    const toolbar = (columnSettings: ReactNode) => <div className={`sticky top-0 z-40 flex flex-wrap items-center gap-1 py-1 lg:gap-2 lg:px-3 lg:py-2 ${selectedIds.length ? "bg-muted" : "bg-card"}`}>
         <div className="mr-auto flex w-full flex-wrap items-center gap-2 text-xs max-lg:order-last max-lg:pt-2 lg:w-auto">
             <h2 className="text-sm font-bold">Bahan Baku <span className="font-medium text-muted-foreground">({meta?.total ?? "—"})</span></h2>
             {view && <div className="flex items-center gap-2 text-[11px]">
@@ -243,16 +241,28 @@ export function ForecastRmList() {
                 onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility}
                 onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked}
                 isPending={visibilityMutation.isPending || horizonMutation.isPending} canAdjust={canAdjust}
-                approvalAction={table.group && legacyApprovalOpen ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined} picker={materialActions}/>
+                approvalAction={table.group && legacyApprovalOpen ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined} picker={close => commands(close).materialActions}/>
             {!selectedRows.length && <span className="w-full text-xs">Aksi hanya untuk RM di halaman ini. Buka halaman pilihan.</span>}
             {!canAdjust && !priority.allowed && !legacyApprovalOpen && <span className="w-full text-xs">Tidak ada akses aksi.</span>}
         </> : <>
             <RmSearch table={table}/>
             {downloads}
             <RmSettings table={table} compact={compact} setCompact={setCompact} reload={() => void refetch()}
-                anchor={setAnchor} commands={<>{materialActions}<div className="flex flex-wrap gap-2">{periodActions}</div></>}/>
+                columnSettings={columnSettings} commands={commands}/>
         </>}
     </div>;
+    const listState = isLoading ? (
+            <div className="p-6"><TableSkeleton /></div>
+        ) : isError ? (
+            <TableLoadError object="forecast RM" onRetry={() => void refetch()} />
+        ) : !forecasts || forecasts.length === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/30 py-12 text-center">
+                <Search className="h-6 w-6 text-muted-foreground" />
+                <p className="text-sm font-bold text-foreground">{filtered ? "Tidak ada RM yang sesuai filter" : "Tidak ada data forecast RM"}</p>
+                {filtered && <Button variant="outline" size="sm" onClick={table.resetFilters}>Reset Semua</Button>}
+                <p className="text-xs text-muted-foreground">Sesuaikan periode mulai, horizon, atau filter pencarian.</p>
+            </div>
+        ) : null;
     return (
         <PriorityContext.Provider value={responsive ? priority : undefined}>
         <div id={responsive ? "forecast-rm-list" : undefined} data-compact={responsive ? compact : undefined} data-rm-group={responsive ? table.group : undefined} className="flex min-w-0 w-full flex-col gap-5">
@@ -283,44 +293,35 @@ export function ForecastRmList() {
                             <Button size="sm" variant="outline" className="font-bold shadow-none" disabled={report.isPending || isLoading || isError || !printable || (Boolean(forecasts?.length) && !visibleColumnIds)} onClick={() => void report.printPdf(printReportOptions)}>
                                 <Printer className="h-4 w-4 mr-2" /> Print PDF
                             </Button>
-                            {periodActions}
+                            {commands().periodActions}
                         </div>
             </div>)}
 
             {responsive && priority.retry && <Button variant="outline" disabled={priority.pending} onClick={priority.retry}>Muat ulang data WO</Button>}
             <Card className={responsive ? "min-w-0 gap-0 border-none bg-transparent py-0 shadow-none" : "min-w-0 rounded-md border-border shadow-none"}>
-                {responsive ? toolbar : <CardHeader className="gap-4 p-4 pb-0 md:p-6 md:pb-0">
+                {!responsive && <CardHeader className="gap-4 p-4 pb-0 md:p-6 md:pb-0">
                     <div role="group" aria-label="Filter Forecast RM" className="flex flex-col gap-4 rounded-md border border-border bg-muted/50 p-4">
                         <RmFilterRow table={table} />
-                        {materialActions}
+                        {commands().materialActions}
                     </div>
                 </CardHeader>}
                 <CardContent className={responsive ? "min-w-0 space-y-4 p-0 [&_td]:px-2 [&_td]:py-2 [&_th]:px-2 [[data-compact=true]_&_td]:py-1 [&_tr:has([aria-checked=true])]:bg-muted" : "min-w-0 space-y-4 px-4 md:px-6"}>
                     {!responsive && <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.itemIds.length} hideCount={selection.hideItemIds.length} unhideCount={selection.unhideItemIds.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked} isPending={visibilityMutation.isPending || horizonMutation.isPending}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} />}
                     />}
-                    {isLoading ? (
-                        <div className="p-6"><TableSkeleton /></div>
-                    ) : isError ? (
-                        <TableLoadError object="forecast RM" onRetry={() => void refetch()} />
-                    ) : !forecasts || forecasts.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/30 py-12 text-center">
-                            <Search className="h-6 w-6 text-muted-foreground" />
-                            <p className="text-sm font-bold text-foreground">{filtered ? "Tidak ada RM yang sesuai filter" : "Tidak ada data forecast RM"}</p>
-                            {filtered && <Button variant="outline" size="sm" onClick={table.resetFilters}>Reset Semua</Button>}
-                            <p className="text-xs text-muted-foreground">Sesuaikan periode mulai, horizon, atau filter pencarian.</p>
-                        </div>
-                    ) : (
+                    {!responsive && listState ? listState : (
                             <DataTable
                                 key={table.group ? "recommendation" : "master"}
                                 tableId={table.group ? "rm-recommendation-table-v1" : "forecast-rm-table-v2"}
-                                alternateBody={responsive && narrow ? <RmRecommendationCards rows={forecasts} selection={reportSelection}
-                                    compact={compact} onDetail={setDetailId} onWorkOrder={setWorkOrderRow}/> : undefined}
+                                showPagination={!listState}
+                                alternateBody={listState ?? (responsive && narrow ? <RmRecommendationCards rows={forecasts ?? []} failures={bulkApprove.failures} selection={reportSelection}
+                                    compact={compact} onDetail={setDetailId} onWorkOrder={setWorkOrderRow}/> : undefined)}
                                 centerPins={responsive ? RM_PINS : undefined}
-                                renderToolbar={responsive ? settings => anchor && createPortal(settings,anchor) : undefined}
+                                renderToolbar={responsive ? toolbar : undefined}
+                                defaultDisplayOrder={responsive ? RM_DISPLAY_ORDER : undefined}
                                 columns={columns}
                                 onVisibleColumnIdsChange={setVisibleColumnIds}
-                                data={forecasts}
+                                data={forecasts ?? []}
                                 page={table.queryParams.page ?? 1}
                                 pageSize={table.queryParams.take ?? 25}
                                 total={meta?.total ?? 0}

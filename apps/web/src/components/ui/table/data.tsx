@@ -1,7 +1,7 @@
 import { listPageCount } from "@erp/shared/lib/boundary";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useEffect, useRef, useState, useMemo } from "react";
+import { useId, useEffect, useRef, useState, useMemo } from "react";
 import {
     type ColumnDef,
     getCoreRowModel,
@@ -51,7 +51,7 @@ interface DataTableProps<TData, TValue> {
     onSortingChange?: (id: string, desc: boolean) => void;
     columnOrder?: ColumnOrderState;
     onColumnOrderChange?: (order: ColumnOrderState) => void;
-    /** Actual rendered column order after visibility, reordering and pinning. */
+    /** Visible columns for reports after visibility, reordering and pinning. */
     onVisibleColumnIdsChange?: (ids: string[]) => void;
     /** Render the table toolbar with its existing column settings control. */
     renderToolbar?: (columnSettings: React.ReactNode) => React.ReactNode;
@@ -59,6 +59,8 @@ interface DataTableProps<TData, TValue> {
     persistState?: boolean;
     /** Pins of a browser without saved pins, and of "Reset ke Default". Pass a module constant. */
     centerPins?: PinPreference;
+    /** Display flat columns in this order until customized. Reports retain the declared order. */
+    defaultDisplayOrder?: readonly string[];
     alternateBody?: React.ReactNode;
     defaultPinning?: PinPreference;
     selectedCount?: number;
@@ -125,7 +127,7 @@ function DataTableView<TData, TValue>({
     renderToolbar,
     enableReorder = true,
     persistState = true,
-    centerPins, alternateBody, defaultPinning,
+    centerPins, defaultDisplayOrder, alternateBody, defaultPinning,
     renderSelectedActions,
     selectedCount,
     renderSubComponent,
@@ -144,6 +146,7 @@ function DataTableView<TData, TValue>({
     const [internalRowSelection, setInternalRowSelection] = useState<RowSelectionState>({});
     const [expanded, setExpanded] = useState<ExpandedState>({});
 
+    const scrollBoxId = useId();
     const fallbackId = useRef(Math.random().toString(36).substring(7)).current;
 
     // Persistence
@@ -352,7 +355,11 @@ function DataTableView<TData, TValue>({
     // Pin offsets are written per cell, so newly rendered virtual rows need a re-measure.
     const virtualRange = isVirtual ? `${virtualItems[0]?.index ?? 0}-${virtualItems.at(-1)?.index ?? 0}` : "";
     const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page, virtualRange, !!alternateBody]);
-    const visibleColumnIds = table.getHeaderGroups().at(-1)?.headers.map((header) => header.column.id) ?? [];
+    const renderedIds = table.getHeaderGroups().at(-1)?.headers.map((header) => header.column.id) ?? [];
+    const customized = savedOrder.length || normalizedPinning.left.some(id => id !== "select") || normalizedPinning.right.length;
+    const visibleColumnIds = defaultDisplayOrder && !customized
+        ? columns.flatMap(column => column.id && renderedIds.includes(column.id) ? [column.id] : [])
+        : renderedIds;
     const visibleColumnSignature = visibleColumnIds.join("|");
     useEffect(() => {
         onVisibleColumnIdsChange?.(visibleColumnIds);
@@ -376,16 +383,17 @@ function DataTableView<TData, TValue>({
     // columns without a saved position are appended. Never writes back, so late columns keep their place.
     useEffect(() => {
         const allColumnIds = table.getAllLeafColumns().map((c) => c.id);
-        const base = enableReorder ? savedOrder.filter((id) => allColumnIds.includes(id)) : [];
+        const preferred = savedOrder.length ? savedOrder : defaultDisplayOrder ?? [];
+        const base = enableReorder ? preferred.filter((id) => allColumnIds.includes(id)) : [];
         const next = withSelectFirst([...base, ...allColumnIds.filter((id) => !base.includes(id))]);
         setColumnOrder((prevOrder) => (prevOrder.join("\u0000") === next.join("\u0000") ? prevOrder : next));
-    }, [columns, enableMultiSelect, enableReorder, savedOrder]);
+    }, [columns, enableMultiSelect, enableReorder, savedOrder, defaultDisplayOrder]);
 
     const columnSettings = (
         <ColumnSettings table={table} columnOrder={columnOrder} enableReorder={enableReorder}
             compactTrigger={Boolean(renderToolbar)}
             onOrderChange={updateColumnOrder} onResetPinning={() => {
-                if (centerPins) { updateColumnOrder([]); setWarning(""); }
+                if (centerPins) { setColumnOrder([]); setSavedOrder([]); setWarning(""); }
                 resetPinning();
             }} />
     );
@@ -440,6 +448,7 @@ function DataTableView<TData, TValue>({
 
                 <div
                     ref={containerRef}
+                    id={centerPins ? scrollBoxId : undefined}
                     // Short or landscape viewports: cap the box below the visible height so the footer and pagination stay reachable.
                     className={`overflow-auto max-h-[min(600px,calc(100dvh-14rem))] ${fitContent ? "" : "min-h-56"} ${centerPins ? "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "scrollbar-thin scrollbar-thumb-border"}`}
                 >
@@ -451,7 +460,8 @@ function DataTableView<TData, TValue>({
                             className="sticky left-0 w-full border-t border-border bg-card" />
                     )}
                 </div>
-                {centerPins && size.overflow > 0 && <CenterRail box={containerRef} pins={pins} size={size}/>}
+                {centerPins && <VerticalCue box={containerRef}/>}
+                {centerPins && size.overflow > 0 && <CenterRail controls={scrollBoxId} box={containerRef} pins={pins} size={size}/>}
             </div>)}
 
             {showPagination && (
@@ -469,7 +479,30 @@ function DataTableView<TData, TValue>({
     );
 }
 
-function CenterRail({ box, pins, size }: {
+function VerticalCue({box}: {box: React.RefObject<HTMLDivElement | null>}) {
+    const thumb = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        const el = box.current;
+        const cue = thumb.current;
+        if (!el || !cue) return;
+        const sync = () => {
+            const ratio = el.clientHeight / el.scrollHeight;
+            cue.hidden = !(ratio < 1);
+            cue.style.height = `${el.clientHeight * ratio}px`;
+            cue.style.top = `${el.scrollTop * ratio}px`;
+        };
+        sync();
+        const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(sync);
+        observer?.observe(el);
+        if (el.firstElementChild) observer?.observe(el.firstElementChild);
+        el.addEventListener("scroll", sync);
+        return () => { observer?.disconnect(); el.removeEventListener("scroll", sync); };
+    }, [box]);
+    return <div ref={thumb} aria-hidden className="pointer-events-none absolute right-0 z-30 w-1 rounded-full bg-muted-foreground/60"/>;
+}
+
+function CenterRail({ controls, box, pins, size }: {
+    controls: string;
     box: React.RefObject<HTMLDivElement | null>; pins: PinPreference; size: ReturnType<typeof useCenterMeasurements>;
 }) {
     const [offset, setOffset] = useState(0);
@@ -493,7 +526,7 @@ function CenterRail({ box, pins, size }: {
     };
     return <div style={{marginLeft, marginRight}} className="flex items-center gap-1 px-2">
         <Button size="icon" variant="ghost" className="size-7" aria-label="Gulir ke kiri" onClick={() => scroll(offset - 160)}><ChevronLeft/></Button>
-        <div tabIndex={0} role="scrollbar" aria-label="Gulir kolom tengah" aria-orientation="horizontal"
+        <div tabIndex={0} role="scrollbar" aria-controls={controls} aria-label="Gulir kolom tengah" aria-orientation="horizontal"
             aria-valuenow={Math.round(offset)} aria-valuemin={0} aria-valuemax={size.overflow}
             className="flex h-7 flex-1 touch-none cursor-pointer items-center focus-visible:ring-2 focus-visible:ring-ring"
             onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }}

@@ -325,9 +325,10 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
                             <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => { lastSave.current = null; setDialog(lastDialog.current); }} />
                         )}
                         <Tabs value={filter} onValueChange={(next) => setFilter(SHEET_TABS.find((candidate) => candidate.filter === next)?.filter ?? "ALL")}>
-                            <TabsList>
+                            <TabsList className={renderTrigger ? "max-sm:grid max-sm:h-auto max-sm:w-full max-sm:grid-cols-2 max-sm:gap-1" : undefined}>
                                 {SHEET_TABS.map((candidate) => (
-                                    <TabsTrigger key={candidate.filter} value={candidate.filter}>
+                                    <TabsTrigger key={candidate.filter} value={candidate.filter}
+                                        className={renderTrigger ? "max-sm:min-h-11 max-sm:whitespace-normal max-sm:text-xs" : undefined}>
                                         {counts ? `${candidate.label} (${counts[candidate.countKey]})` : candidate.label}
                                     </TabsTrigger>
                                 ))}

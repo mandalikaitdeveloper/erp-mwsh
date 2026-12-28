@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
-import { getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
+import { RM_DISPLAY_ORDER, getRmRecommendationColumns } from "@/features/forecast/rm/components/recommendation-columns";
 import { simulateTabOrderFocus } from "../../keyboard";
 
 class ResizeObserverMock {
@@ -256,7 +256,8 @@ describe("Kertas Tester tab columns (BR12, AC14, AC16)", () => {
         onWorkOrder: vi.fn(), onEditHorizon: vi.fn(), onEditNeed: vi.fn(),
     };
     test("responsive grids keep chronological series as single leaves between fixed columns", () => {
-        const columns = getRmRecommendationColumns({ ...options, responsive:true, group:"FFO" });
+        const columns = getRmRecommendationColumns({ ...options, responsive:true, group:"FFO" })
+            .sort((a,b) => RM_DISPLAY_ORDER.indexOf(a.id!) - RM_DISPLAY_ORDER.indexOf(b.id!));
         const ids = columns.map(column => column.id);
         expect(ids.slice(0,6)).toEqual(["sku","name","net_stock","forecast-values","total_need","recommendation"]);
         expect(ids.slice(-3)).toEqual(["workorder","work_order_priority","actions"]);

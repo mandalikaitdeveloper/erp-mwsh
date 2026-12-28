@@ -138,6 +138,10 @@ export const hasProdevReservation = (rows: readonly ResponseForecastRmDTO[] | un
 
 export const RM_PINS = {left:["select","sku","name"],right:["workorder","work_order_priority","actions"]};
 
+export const RM_DISPLAY_ORDER = ["sku","name","net_stock","forecast-values","total_need","recommendation",
+    "moq","recipe_safety_stock_avg","current_stock_open_po","prodev_reservation","sales-history","lead_time",
+    "open_po_monthly","total_po","note","recommendation_correction","work_order_review",...RM_PINS.right];
+
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
     responsive?: boolean;
     onNote?: (target:{row: ResponseForecastRmDTO; history:boolean}) => void;
@@ -267,15 +271,12 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         },
     };
     if (options.responsive) {
-        const order = ["sku","name","net_stock","forecast-values","total_need","recommendation",
-            "moq","recipe_safety_stock_avg","current_stock_open_po","prodev_reservation","sales-history","lead_time",
-            "open_po_monthly","total_po","note","recommendation_correction","work_order_review",...RM_PINS.right];
         const detail: ColumnDef<ResponseForecastRmDTO> = {
             id:"actions", header:"Detail", cell: ({row}) => <Button size="icon" variant="ghost" className="size-8 text-primary"
                 data-rm-detail={row.original.item_id} aria-label={`Lihat rincian ${row.original.sku}`}
                 onClick={() => options.onDetail?.(row.original.item_id)}><ChevronRight/></Button>,
         };
-        return [...columns,...workOrderColumns,detail].sort((a,b) => order.indexOf(a.id!) - order.indexOf(b.id!)).map(column => {
+        return [...columns,...workOrderColumns,detail].map(column => {
             const fixed = RM_PINS.left.includes(column.id!) || RM_PINS.right.includes(column.id!);
             return {...withMeta(column), ...(fixed && {enableHiding:false, enablePinning:false})};
         });
