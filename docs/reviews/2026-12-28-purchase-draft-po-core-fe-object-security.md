@@ -10,12 +10,21 @@ Findings:
 2. `apps/web/src/features/purchase/po/components/form/po-form-footer.tsx:28` (`canSubmit`) — FS01 (severity: info, no change). "Ajukan Persetujuan" shows by
    the `:order` key only; ui.md says "hidden under act-as". The control is UX only. The API route holds `requireAnyPerm` and `forbidActAs`
    (api.md → submit), so an act-as token gets a 403 there. Verify after the `be` merge that the route has `forbidActAs` (api.md lists it).
+3. `apps/web/src/features/purchase/po/components/form/po-editor.tsx` (`onSubmitApproval`) — FS12 (severity: medium, CODE r1 finding pu1-feobj-c1-s1-F1). The fix of
+   finding 1 showed a toast and returned: the form stayed editable and had no "Kirim Ulang". FS12 and DS-M07 need the outcome layer for a write with an
+   idempotency key: the form read-only while uncertain, and a resend of the same key and body.
 Remediation:
 1. Show an uncertain-outcome message and do not show the internal text: "Hasil pengajuan belum pasti. Buka detail PO untuk memeriksa status sebelum mengajukan lagi."
-   Disposition: accepted and fixed (commit of this file; test `po-form-page.test.tsx` "a lost answer of the submit shows the uncertain outcome, never the internal English text").
+   Disposition: accepted and fixed in 15484ebf32; superseded by finding 3 (the toast is gone, the uncertain state replaces it).
    RED: the test failed on the first run before the fix; with the branch disabled again the test fails (break check), and passes with the fix.
+3. Disposition: accepted and fixed in cbc12f01ed. The submit runs on `useActionPurchaseOrderCommand({ kind: "submit" })` (`useCommandOutcome`, the page owns an attempt slot).
+   A lost answer gives the uncertain state: the form is a disabled `fieldset`, the warning `Alert` "Status penyimpanan belum pasti" shows with "Periksa Data" and "Kirim Ulang".
+   "Kirim Ulang" resends the same key and body; the key is never renewed while uncertain. The post-replay codes are `PO_COMMAND_POST_REPLAY_CODES.submit`
+   (`STALE_PURCHASE_ORDER_VERSION`, `STALE_PURCHASE_APPROVAL_POLICY_REVISION`, `PURCHASE_ORDER_INVALID_STATUS`, `PO_INCOMPLETE`, `WORK_ORDER_ALLOCATION_OVERFLOW`,
+   `PO_DISCOUNT_EXCEEDS_SUBTOTAL`, the number codes), which `approval.service.ts` raises after `findDecisionReplay`. A refusal with such a code, or a first-send refusal, shows its
+   old message (blockers, version conflict notice, or toast). RED: 4 new tests in `po-form-page.test.tsx` failed first; all 19 pass after the fix.
 2. Disposition: rejected with evidence. The backend is the authority (FS01). The existing detail uses the same `canOrder` gate, so the form adds no new exposure.
-Re-review: `test:ui src/test/purchase/po` 93 files, 1197 tests green after the fix (new test included); the scan `bun run check:security -- --base 1cec274f52 --head HEAD` prints `security-quality: PASS (44 changed files, 1 security scope(s))`.
+Re-review: head cbc12f01ed. `test:ui src/test/purchase/po` 93 files, 1200 tests green after the fix of finding 3 (4 new tests); the web gate is green; the scan `bun run check:security -- --base 1cec274f52 --head HEAD` prints `security-quality: PASS (44 changed files, 1 security scope(s))`.
 Section result: Authorization — routes `new/index.tsx` and `$slug/edit.tsx` keep a `beforeLoad` guard (`requireManualDraftCategory`, `requireAnyPurchaseOrderCapability`) and the page checks the draft capability by the PO category. Write controls (Simpan Draf, Buat Draf, Ajukan, Pratinjau) read the `purchase:po:<category>:write` or `:order` key from `PERMISSIONS`-based helpers (`poPermission`), no raw string. The sidebar item is unchanged. Backend `requirePerm` keys: verify after merge against api.md.
 Section result: Tokens and session — no Web Storage, no token, no cookie, no `import.meta.env`, no server-side store write in the diff.
 Section result: Transport — every call goes through `apiFetch` in `po.service.ts` (FA02). No new `fetch`, no per-component refresh. The history read uses `encodeURIComponent(slug)` and the paging params only.
