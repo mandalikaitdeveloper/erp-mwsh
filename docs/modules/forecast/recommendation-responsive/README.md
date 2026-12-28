@@ -1,6 +1,6 @@
 # Responsive RM Recommendation
 
-- Status: ready · Standard · option A accepted, 2026-12-28
+- Status: planned · Standard · option A accepted, 2026-12-28
 - Owner: Forecast FE in `apps/web/src/features/forecast/{rm,recommendation}`
 - Baseline: `origin/staging` at `e9a3cf334f0a8a61f8ad16cb8c590a3223528efd`
 - Previous reference: `Rekomendasi-Responsif-V1/Rekomendasi-Responsif.html`, SHA-256 `1cf309ff7b7ff22fabaec9dc8ba09c4ce8819fa0683a834fefc97a3237922c4d`.
