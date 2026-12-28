@@ -219,7 +219,7 @@ export function ForecastRmList() {
     const downloads = <RecommendationDownloads count={selectedIds.length} busy={report.isPending}
         csv={ready && (forecasts?.length || selectedIds.length) ? () => void report.exportCsv({...reportOptions,...scope}) : undefined}
         print={!isError && !isLoading && ((ready && selectedIds.length) || (printable && (!forecasts?.length || ready))) ? () => void report.printPdf({...printReportOptions,...scope}) : undefined}/>;
-    const toolbar = (columnSettings: ReactNode, resetColumns: () => void) => <div className={`sticky top-0 z-40 flex flex-wrap items-center gap-1 py-1 lg:gap-2 lg:px-3 lg:py-2 ${selectedIds.length ? "bg-muted" : "bg-card"}`}>
+    const toolbar = (columnSettings: ReactNode, resetColumns: () => void) => <div className={`sticky -top-4 md:-top-6 z-40 flex flex-wrap items-center gap-1 py-1 lg:gap-2 lg:px-3 lg:py-2 ${selectedIds.length ? "bg-muted" : "bg-card"}`}>
         <div className="mr-auto flex w-full flex-wrap items-center gap-2 text-xs max-lg:order-last max-lg:pt-2 lg:w-auto">
             <h2 className="text-sm font-bold">Bahan Baku <span className="font-medium text-muted-foreground">({meta?.total ?? "—"})</span></h2>
             {view && <div className="flex items-center gap-2 text-[11px]">

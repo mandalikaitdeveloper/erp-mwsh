@@ -329,6 +329,9 @@ Aturan:
   a filter dialog may show its filters in two columns by the width of its
   own body (container query `@md`, 28rem), so a narrow pane also gets two
   columns; one column stays on a phone.
+  For sticky toolbars inside the padded main, compensate for its padding with `-top-4 md:-top-6`.
+  Use an opaque background in search and selection modes. Scroll the page at phone and desktop widths.
+  Check that no rows appear between the app header and the toolbar ([L676](lessons/L676-sticky-toolbar-scroll-padding.md)).
 
 ## Elevation & Depth
 

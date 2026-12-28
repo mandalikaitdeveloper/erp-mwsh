@@ -737,3 +737,4 @@ Lesson ids on staging differ from main for these lessons:
 | L673 | 2026-12-28 | backend | When a rule makes a document required, grep every test that saves that record and run those files before hand-off. | required document, fixture, packing list, full suite, BR10 | active |
 | L674 | 2026-12-28 | review | Check every visible text of a QA screenshot for raw JSON, slugs, English, or empty rows. | live QA, screenshot, Haiku, raw JSON, Riwayat, history, slug, empty row, browser, purchase draft PO | active |
 | L675 | 2026-12-28 | frontend | Load the current table defaults before persisting the marker that suppresses their first application. | pinning, defaults, preferences, hydration | active |
+| L676 | 2026-12-28 | frontend | Check sticky toolbar alignment against the scroll container edge after scrolling at each responsive padding breakpoint. | sticky, toolbar, padding, scroll, search | active |

@@ -190,6 +190,19 @@ describe("ForecastRmList", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut" }));
         expect(planningMocks.visibility).toHaveBeenCalledWith({ item_ids: [KAIN_ID], month: 1, year: 2026, hidden: true });
     });
+    test("the sticky toolbar compensates for the main padding in search and selection mode", async () => {
+        planningMocks.search = { group: "FFO" };
+        renderList();
+        await screen.findByText("RM-001");
+        const toolbar = screen.getByRole("textbox", { name: "Cari Forecast RM" }).closest(".sticky");
+        expect(toolbar?.classList).toContain("-top-4");
+        expect(toolbar?.classList).toContain("md:-top-6");
+        expect(toolbar?.classList).toContain("bg-card");
+        fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
+        expect(screen.getByText("1 dipilih").closest(".sticky")).toBe(toolbar);
+        expect(toolbar?.classList).toContain("bg-muted");
+    });
+
     test("retry keeps list criteria and the mounted toolbar after a load failure", async () => {
         planningMocks.search = {group:"FFO",search:"Kain",page:2};
         vi.mocked(rmService.list).mockRejectedValueOnce(new ApiClientError(500,"Unavailable"));
