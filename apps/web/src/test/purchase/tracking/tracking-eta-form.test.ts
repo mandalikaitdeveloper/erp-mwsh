@@ -1,6 +1,7 @@
 import { describe, test, expect } from "vitest";
 import { RequestPurchaseTrackingPoEtaSchema } from "@erp/shared/purchase/tracking/tracking.schema";
 import {
+    ETA_DATE_REQUIRED_MESSAGE,
     ETA_REASON_REQUIRED_MESSAGE,
     ETA_UNCHANGED_MESSAGE,
     etaFieldForApiPath,
@@ -30,8 +31,8 @@ describe("Ubah ETA form schema (AC13)", () => {
         expect(issueOf(result, "eta_date")).toBe(ETA_UNCHANGED_MESSAGE);
     });
 
-    test("an empty date fails at the date field", () => {
-        expect(issueOf(schema.safeParse({ eta_date: "", reason: "Kendala produksi" }), "eta_date")).toBeTruthy();
+    test("an empty date fails at the date field with the required message (Q5)", () => {
+        expect(issueOf(schema.safeParse({ eta_date: "", reason: "Kendala produksi" }), "eta_date")).toBe(ETA_DATE_REQUIRED_MESSAGE);
     });
 
     test("a reason over 500 characters fails at the reason field with the wire message", () => {

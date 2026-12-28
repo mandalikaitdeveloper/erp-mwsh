@@ -87,6 +87,14 @@ describe("Ubah ETA panel", () => {
         expect(revisePoEtaMock).not.toHaveBeenCalled();
     });
 
+    test("Q5: an empty ETA shows the required message, not the format hint", async () => {
+        renderSheet();
+        save();
+        expect(await screen.findByText("ETA baru wajib diisi")).toBeTruthy();
+        expect(screen.queryByText("Format tanggal YYYY-MM-DD")).toBeNull();
+        expect(revisePoEtaMock).not.toHaveBeenCalled();
+    });
+
     test("an ETA equal to the current one shows the error at the date field", async () => {
         renderSheet();
         fill("2027-01-15", "Kendala produksi");
