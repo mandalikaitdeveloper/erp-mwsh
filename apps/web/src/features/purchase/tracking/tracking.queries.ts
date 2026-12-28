@@ -19,6 +19,11 @@ export const TRACKING_FEED_PAGE_SIZE = 50;
 export type TrackingProductionFeedQuery = Omit<QueryPurchaseTrackingProductionItemDTO, "page" | "take">;
 export type TrackingDeliveryFeedQuery = Omit<QueryPurchaseTrackingDeliveryDTO, "page" | "take">;
 export type TrackingHistoryFeedQuery = Omit<QueryPurchaseTrackingDTO, "page" | "take">;
+/** The tab `PO Terbuka` is the tab `active` of the PO list, with the card filter (PU4 BR4). */
+export type TrackingOpenFeedQuery = Omit<QueryPurchaseTrackingDTO, "page" | "take">;
+
+/** Entries per page of `Riwayat ETA` on the detail (PU4 ui.md → List loading mode). */
+export const TRACKING_ETA_HISTORY_PAGE_SIZE = 50;
 
 /**
  * Every key carries the authorization scope of the identity that asked (`tracking-scope.ts`), so a row cached for one
@@ -31,6 +36,9 @@ export const purchaseTrackingKeys = {
     productionFeed: (scope: string, query: TrackingProductionFeedQuery) => [...purchaseTrackingKeys.all, scope, "production-items", query] as const,
     deliveryFeed: (scope: string, query: TrackingDeliveryFeedQuery) => [...purchaseTrackingKeys.all, scope, "deliveries", query] as const,
     historyFeed: (scope: string, query: TrackingHistoryFeedQuery) => [...purchaseTrackingKeys.all, scope, "history-feed", query] as const,
+    openFeed: (scope: string, query: TrackingOpenFeedQuery) => [...purchaseTrackingKeys.all, scope, "open-feed", query] as const,
+    // Infinite too (`Muat lebih banyak`): the page is a page param, never part of the key.
+    etaHistory: (scope: string, poSlug: string) => [...purchaseTrackingKeys.all, scope, "eta-history", poSlug] as const,
     detail: (scope: string, poSlug: string) => [...purchaseTrackingKeys.all, scope, "detail", poSlug] as const,
     shipments: (scope: string, poSlug: string, query: QueryPurchaseTrackingShipmentDTO) =>
         [...purchaseTrackingKeys.all, scope, "shipments", poSlug, query] as const,
@@ -94,11 +102,11 @@ export const trackingPoSubject = (poSlug: string): Subject => ({ kind: "po", poS
 
 export const TRACKING_RESPONSE_DISCARDED_MESSAGE = "Respons diabaikan karena akses berubah. Coba lagi.";
 
-const PO_KINDS: readonly unknown[] = ["detail", "shipments", "shipment", "changes"];
-// The worklist and the three infinite feeds of the S3 screens: every read that lists rows of many POs.
-const LIST_KINDS: readonly unknown[] = ["history-feed", "production-items", "deliveries"];
+const PO_KINDS: readonly unknown[] = ["detail", "shipments", "shipment", "changes", "eta-history"];
+// The worklist and the infinite feeds of the S3 screens and the open tab: every read that lists rows of many POs.
+const LIST_KINDS: readonly unknown[] = ["history-feed", "production-items", "deliveries", "open-feed"];
 
-export type TrackingPoReadKind = "detail" | "shipments" | "shipment" | "changes";
+export type TrackingPoReadKind = "detail" | "shipments" | "shipment" | "changes" | "eta-history";
 
 /**
  * The cached reads of one PO that a refresh after a write must bring up to date. Only the listed kinds and only the
@@ -531,6 +539,35 @@ export const trackingQueries = {
                 scope === ""
                     ? skipToken
                     : (context) => feedPage(scope, current, context, (guard) => trackingService.list({ ...query, page: context.pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard)),
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
+            staleTime: TRACKING_PO_STALE_MS,
+        }),
+    /** The tab `PO Terbuka`: the tab `active` of the PO list with the card filter, read page by page. */
+    openFeed: (scope: string, query: TrackingOpenFeedQuery, current?: CurrentTrackingScope) =>
+        infiniteQueryOptions({
+            ...OWN_DATA,
+            queryKey: purchaseTrackingKeys.openFeed(scope, query),
+            initialPageParam: 1,
+            queryFn:
+                scope === ""
+                    ? skipToken
+                    : (context) => feedPage(scope, current, context, (guard) => trackingService.list({ ...query, page: context.pageParam, take: TRACKING_FEED_PAGE_SIZE }, ...guard)),
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
+            staleTime: TRACKING_PO_STALE_MS,
+        }),
+    /** `Riwayat ETA` of one PO: a read of the PO subject, paged by `Muat lebih banyak`. */
+    etaHistory: (scope: string, poSlug: string, current?: CurrentTrackingScope) =>
+        infiniteQueryOptions({
+            ...OWN_DATA,
+            queryKey: purchaseTrackingKeys.etaHistory(scope, poSlug),
+            initialPageParam: 1,
+            queryFn:
+                scope === ""
+                    ? skipToken
+                    : (context) =>
+                          inScope(scope, current, trackingPoSubject(poSlug), (guard) =>
+                              trackingService.etaHistory(poSlug, { page: context.pageParam, take: TRACKING_ETA_HISTORY_PAGE_SIZE }, ...guard),
+                          )(context),
             getNextPageParam: (lastPage) => nextListPage(lastPage),
             staleTime: TRACKING_PO_STALE_MS,
         }),

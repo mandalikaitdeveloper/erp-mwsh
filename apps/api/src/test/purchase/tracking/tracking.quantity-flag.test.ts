@@ -64,7 +64,8 @@ describe("Surplus (BR28, BR29)", () => {
         const detail = await detailOf(po);
         expect(detail).toMatchObject({ status: "RECEIVED", quantity_flags: ["SURPLUS"] });
         expect(detail.items[0]).toMatchObject({ received_qty: 9060, quantity_flag: "SURPLUS", count_surplus_qty: 60 });
-        expect((await listRowOf(po, "history"))?.quantity_flags).toEqual(["SURPLUS"]);
+        // PU4 BR1: a RECEIVED PO whose lots are counted but not decided is not Selesai, so it stays on the first tab.
+        expect((await listRowOf(po, "active"))?.quantity_flags).toEqual(["SURPLUS"]);
         expect((await deliveriesOf(po)).map((row) => row.quantity_flags)).toEqual([["SURPLUS"], ["SURPLUS"]]);
     });
 
@@ -92,7 +93,7 @@ describe("Surplus (BR28, BR29)", () => {
 
         const results = await resultsOf(po);
 
-        expect((await listRowOf(po, "history"))?.quantity_flags).toEqual(["SURPLUS"]);
+        expect((await listRowOf(po, "active"))?.quantity_flags).toEqual(["SURPLUS"]);
         expect([results.get(1800)?.difference_qty, results.get(7200)?.difference_qty]).toEqual([60, -30]);
     });
 

@@ -23,6 +23,7 @@ async function cleanup() {
     if (supplierId) {
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });

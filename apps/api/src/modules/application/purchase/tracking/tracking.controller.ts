@@ -21,11 +21,13 @@ import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
+    type QueryPurchaseTrackingEtaHistoryDTO,
     type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingBatchCreateDTO,
     type RequestPurchaseTrackingBatchDeleteDTO,
     type RequestPurchaseTrackingBatchUpdateDTO,
+    type RequestPurchaseTrackingPoEtaDTO,
     type RequestPurchaseTrackingProductionDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
@@ -119,6 +121,24 @@ export const setRemarkHandler = async (c: TrackingContext) => {
     if (replayed) return sendSuccess(c, { remark, replayed: true }, 200);
     await logActivity(c, "UPDATE", `Set tracking remark of PO ${poSlug}`);
     return sendSuccess(c, { remark }, 200);
+};
+
+// GET /:poSlug/eta-history (PU4 BR7, BR8, BR21).
+export const listEtaHistoryHandler = async (c: TrackingContext) => {
+    const { poSlug } = getValidated<ParamPurchaseTrackingPoDTO>(c, "param");
+    const query = getValidated<QueryPurchaseTrackingEtaHistoryDTO>(c, "query");
+    return sendSuccess(c, await trackingService.listEtaHistory(poSlug, query, c.get("user")), 200);
+};
+
+// PUT /:poSlug/eta (PU4 BR8, BR22). The activity event names the PO only; the dates and the reason live in the change journal.
+// A replay returns the first result and writes no second event.
+export const revisePoEtaHandler = async (c: TrackingContext) => {
+    const { poSlug } = getValidated<ParamPurchaseTrackingPoDTO>(c, "param");
+    const body = getValidated<RequestPurchaseTrackingPoEtaDTO>(c, "json");
+    const { eta, replayed } = await trackingService.revisePoEta(poSlug, body, c.get("user"));
+    if (replayed) return sendSuccess(c, { eta, replayed: true }, 200);
+    await logActivity(c, "UPDATE", `Revised tracking PO ETA of PO ${poSlug}`);
+    return sendSuccess(c, { eta }, 200);
 };
 
 // The shipment save is multipart (shipment-arrival api.md): `payload` (JSON, at most 64 KiB), `sj_files`, `packing_list_files`.

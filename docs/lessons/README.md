@@ -734,4 +734,5 @@ Lesson ids on staging differ from main for these lessons:
 | L670 | 2026-12-28 | process | Give each Codex review slice at most about ten focus files and plain review words; split a wider slice. | codex, review, slice, refused, narrow, security words, focus files, read-only | active |
 | L671 | 2026-12-28 | backend | A new list, count, or job over purchase orders skips a PO with an old rm_id line (po-qc-items BR3). | po-qc-items, BR3, item_id, rm_id, legacy, payment, reminder, list, count, 404 | active |
 | L672 | 2026-12-28 | backend | Create and restore a rehearsal clone as the Prisma database user, not as the OS user. | pg_restore, createdb, owner, sequence, rehearsal, migrate deploy, clone, 25P02 | active |
+| L673 | 2026-12-28 | backend | When a rule makes a document required, grep every test that saves that record and run those files before hand-off. | required document, fixture, packing list, full suite, BR10 | active |
 | L674 | 2026-12-28 | review | Check every visible text of a QA screenshot for raw JSON, slugs, English, or empty rows. | live QA, screenshot, Haiku, raw JSON, Riwayat, history, slug, empty row, browser, purchase draft PO | active |

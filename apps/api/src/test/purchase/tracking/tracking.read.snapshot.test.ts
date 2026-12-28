@@ -36,6 +36,8 @@ const TRACKING_TABLES = "purchase_tracking_changes, purchase_tracking_shipment_i
 // The supplier coverage statement reads the shipment items (Dikirim, receipt flow BR15) and is the first statement of the
 // detail and list reads, so it is the first one the holder blocks. Its text starts with this CTE name.
 const COVERAGE_READ = "coverage_scope";
+// The list starts with the monitor statement of PU4 (tracking-monitor.shared.ts), not with the coverage statement.
+const MONITOR_READ = "item_facts";
 
 /**
  * How the actual reader is identified (code review R2 to R5).
@@ -198,9 +200,11 @@ describe("S1: parent, children, counts and coverage come from one snapshot", () 
     test("the list keeps page rows, the filtered count and the totals on the snapshot", async () => {
         const { po } = await seedLocalPoWithShipment();
 
-        const result = await readAcrossLateCommit(() => trackingService.list({ tab: "active", page: 1, take: 25 }, LOCAL_ONLY, NOW), lateCommit(po), COVERAGE_READ);
+        // PU4: the first statement of the list is the monitor statement (rows and cards); its `item_facts` CTE is the first read of a locked table.
+        const result = await readAcrossLateCommit(() => trackingService.list({ tab: "active", page: 1, take: 25 }, LOCAL_ONLY, NOW), lateCommit(po), MONITOR_READ);
 
         expect(result.total).toBe(1);
+        expect(result.summary?.cards.open).toBe(1);
         expect(result.items[0]).toMatchObject({ slug: po.po_slug, status: "ORDERED" });
         expect(result.items[0]?.totals[0]).toMatchObject({ shipped_qty: 10 });
     });

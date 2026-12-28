@@ -18,6 +18,7 @@ import { PURCHASE_ORDER_ERROR_CODE } from "@erp/shared/purchase/po/po.schema";
 import type { LockedPurchaseOrderRow, LockedPurchaseOrderItemRow } from "../../internal/purchase-order.shared.js";
 import { assertPolicyRevision, readEffectiveApprovalPolicy, takeSharedPolicyLock } from "../../internal/purchase-approval-policy.shared.js";
 import { findMasterRate } from "../../internal/purchase-order.shared.js";
+import { insertInitialPoEta } from "../../internal/purchase-order-eta.shared.js";
 
 // D12: submit and approve answer a wrong status with 409; preview and correction keep 422.
 const invalidStatus = (message: string): ConflictError => new ConflictError(message, PURCHASE_ORDER_ERROR_CODE.PURCHASE_ORDER_INVALID_STATUS);
@@ -94,6 +95,8 @@ async function publishLockedPurchaseOrder(
         throw error;
     }
     await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: fromVersion }, after: { status: "ORDERED", version: fromVersion + 1, po_number: poNumber, exchange_rate: po.exchange_rate.toNumber(), exchange_rate_history_id: masterSnapshotId }, created_by: actorEmail } });
+    // PU4 BR19: the ORDERED transition sets the first and latest PO ETA (a null ETA writes nothing).
+    await insertInitialPoEta(tx, po.id, po.expected_delivery_date, actorEmail);
     if (allocations.length > 0) {
         // BR22, A29 (flow.md step 6.3): each change row stores the unit identity at the time of the change. One batched read for all rows (D09).
         const identityOf = await changeRowIdentitiesOf(tx, allocations);

@@ -5,7 +5,7 @@ import { TrackingListPending, TrackingRouteError } from "@/features/purchase/tra
 import { trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import { trackingCategoryRedirect } from "@/features/purchase/tracking/tracking-access";
 import { trackingAuthScopeFromStore } from "@/features/purchase/tracking/tracking-scope";
-import { parseTrackingListSearch, trackingHistoryQuery, trackingProductionQuery, withRawSearch } from "@/features/purchase/tracking/tracking-search";
+import { parseTrackingListSearch, trackingHistoryQuery, trackingOpenQuery, trackingProductionQuery, withRawSearch } from "@/features/purchase/tracking/tracking-search";
 
 export const Route = createFileRoute("/(application)/purchase/tracking/")({
     validateSearch: parseTrackingListSearch,
@@ -27,8 +27,10 @@ export const Route = createFileRoute("/(application)/purchase/tracking/")({
         if (scope === "") return;
         const search = withRawSearch(deps.search, location.searchStr);
         const current = () => trackingAuthScopeFromStore(context.store);
+        // The tab `PO Terbuka` is the default tab (PU4 AC30): a URL without a tab reads the open feed.
         if (search.tab === "history") startInfiniteQuery(context.queryClient, trackingQueries.historyFeed(scope, trackingHistoryQuery(search), current));
-        else startInfiniteQuery(context.queryClient, trackingQueries.productionFeed(scope, trackingProductionQuery(search), current));
+        else if (search.tab === "production") startInfiniteQuery(context.queryClient, trackingQueries.productionFeed(scope, trackingProductionQuery(search), current));
+        else startInfiniteQuery(context.queryClient, trackingQueries.openFeed(scope, trackingOpenQuery(search), current));
     },
     pendingComponent: TrackingListPending,
     errorComponent: TrackingRouteError,

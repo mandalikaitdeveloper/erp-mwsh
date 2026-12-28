@@ -9,12 +9,14 @@ import { useCommandKey } from "@/hooks/use-command-key";
 import {
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingShipmentDTO,
+    type RequestPurchaseTrackingPoEtaDTO,
     type RequestPurchaseTrackingRemarkDTO,
     type RequestPurchaseTrackingBatchCreateDTO,
     type RequestPurchaseTrackingBatchDeleteDTO,
     type RequestPurchaseTrackingBatchUpdateDTO,
     type RequestPurchaseTrackingShipmentCreateDTO,
     type RequestPurchaseTrackingShipmentUpdateDTO,
+    type ResponsePurchaseTrackingPoEtaResultDTO,
     type ResponsePurchaseTrackingRemarkResultDTO,
     type ResponsePurchaseTrackingBatchDTO,
     type ResponsePurchaseTrackingBatchDeleteDTO,
@@ -42,11 +44,12 @@ import {
     type ListRowOfPo,
     type TrackingDeliveryFeedQuery,
     type TrackingHistoryFeedQuery,
+    type TrackingOpenFeedQuery,
     type TrackingProductionFeedQuery,
 } from "./tracking.queries";
 import { TRACKING_DENIED_MESSAGE } from "./tracking-errors";
 import { trackingAuthScopeFromStore, useTrackingAuthScope } from "./tracking-scope";
-import { parseTrackingListSearch, trackingListSearchForTab, withRawSearch, type TrackingDeliveryDetailSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
+import { trackingListSearchForTab, trackingListSearchOfDetail, withRawSearch, type TrackingDeliveryDetailSearch, type TrackingDeliverySearch, type TrackingDetailSearch, type TrackingListSearch, type TrackingListTab } from "./tracking-search";
 import * as trackingService from "./tracking.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -141,6 +144,18 @@ export const useTrackingHistoryFeed = (query: TrackingHistoryFeedQuery) => {
     return useHeldRowFilter(useInfiniteQuery(trackingQueries.historyFeed(scope, query, current)), scope);
 };
 
+/** Tab `PO Terbuka` of PO Tracking: the tab `active` of the PO list with the card filter, read page by page. */
+export const useTrackingOpenFeed = (query: TrackingOpenFeedQuery) => {
+    const { scope, current } = useScope();
+    return useHeldRowFilter(useInfiniteQuery(trackingQueries.openFeed(scope, query, current)), scope);
+};
+
+/** `Riwayat ETA` of one PO (PU4 BR7, BR8): the next page loads with `fetchNextPage` (`Muat lebih banyak`). */
+export const useTrackingEtaHistory = (poSlug: string) => {
+    const { scope, current } = useScope();
+    return useAccess(useInfiniteQuery(trackingQueries.etaHistory(scope, poSlug, current)), scope, trackingPoSubject(poSlug));
+};
+
 export const useTrackingDetail = (poSlug: string) => {
     const { scope, current } = useScope();
     return useAccess(useQuery(trackingQueries.detail(scope, poSlug, current)), scope, trackingPoSubject(poSlug), true);
@@ -168,7 +183,8 @@ export const useTrackingChanges = (poSlug: string, query: QueryPurchaseTrackingC
  */
 export function useTrackingListSearch(parsed: TrackingDetailSearch): TrackingListSearch {
     const searchStr = useRouterState({ select: (state) => state.location.searchStr });
-    return useMemo(() => withRawSearch(parseTrackingListSearch(parsed), searchStr), [parsed, searchStr]);
+    // A detail link may carry no tab: it stays absent, and the back link decides it by the PO status.
+    return useMemo(() => withRawSearch(trackingListSearchOfDetail(parsed), searchStr), [parsed, searchStr]);
 }
 
 /** The PO Delivery list search of the visit (the back link) and the item of the `PO Delivery` button, with the raw search text as above. */
@@ -210,8 +226,8 @@ export function useTrackingTableState() {
         // The category is a view, not a filter: Reset keeps it.
         go((previous) => ({ ...(previous.tab === undefined ? {} : { tab: previous.tab }), ...(previous.category === undefined ? {} : { category: previous.category }) }));
     }, [input, go]);
-    // An absent tab is the tab `Produksi`.
-    const tab: TrackingListTab = query.tab ?? "production";
+    // The list route always sets the tab (`parseTrackingListSearch`), so this default never applies on the route.
+    const tab: TrackingListTab = query.tab ?? "open";
     return { query, tab, patch, setTab, reset, search: input.value, setSearch: input.setValue };
 }
 
@@ -353,6 +369,39 @@ export function useFormTrackingRemark(options: { poSlug: string; slot: TrackingR
         postReplayCodes: TRACKING_REMARK_POST_REPLAY_CODES,
         refreshQueryKeys,
         checkQueryKeys,
+        onCommit: markOtherReadsStale,
+    });
+}
+
+export type TrackingPoEtaVariables = { poSlug: string; body: WithoutKey<RequestPurchaseTrackingPoEtaDTO> };
+export type TrackingPoEtaTarget = { poSlug: string };
+export type TrackingPoEtaAttemptSlot = CommandAttemptSlot<TrackingPoEtaVariables, string, TrackingPoEtaTarget>;
+export const TRACKING_PO_ETA_POST_REPLAY_CODES = ["STALE_VERSION", "ETA_NOT_REVISABLE"] as const;
+
+/**
+ * `Ubah ETA` save (PU4 BR8, BR22) with the shared outcome layer (FS12). The panel owns the attempt slot while it is
+ * mounted. A confirmed save refreshes the detail (the `eta` block), the ETA history and the change journal of the PO and
+ * marks every other tracking read stale (the lists show `ETA Terbaru`). A 409 or 422 stays an error for the panel.
+ */
+export function useFormTrackingPoEta(options: { poSlug: string; slot: TrackingPoEtaAttemptSlot }) {
+    const queryClient = useQueryClient();
+    const { current } = useScope();
+    const { poSlug } = options;
+    const readIdentity = useCallback(() => trackingShipmentIdentity(current(), poSlug), [current, poSlug]);
+    const { markOtherReadsStale } = useShipmentCommandReads(poSlug);
+    const refreshQueryKeys = useCallback(() => {
+        const scope = current();
+        return [purchaseTrackingKeys.detail(scope, poSlug), ...trackingPoReadKeys(queryClient, scope, poSlug, ["eta-history", "changes"])];
+    }, [current, poSlug, queryClient]);
+    return useCommandOutcome<TrackingPoEtaVariables, ResponsePurchaseTrackingPoEtaResultDTO, string, TrackingPoEtaTarget>({
+        execute: (variables, key, isCurrent) => trackingService.revisePoEta(variables.poSlug, { ...variables.body, idempotency_key: key }, isCurrent),
+        readIdentity,
+        slot: options.slot,
+        target: { poSlug },
+        ownsAttempt: (attempt) => attempt.target.poSlug === poSlug,
+        postReplayCodes: TRACKING_PO_ETA_POST_REPLAY_CODES,
+        refreshQueryKeys,
+        checkQueryKeys: refreshQueryKeys,
         onCommit: markOtherReadsStale,
     });
 }

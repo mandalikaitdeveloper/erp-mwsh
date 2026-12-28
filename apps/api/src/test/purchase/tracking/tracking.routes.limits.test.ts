@@ -5,7 +5,7 @@ import prisma from "../../../config/prisma.js";
 import { logger } from "../../../lib/logger.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
+import { PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 // S4-2b T9: every PO of this file is an item PO (the shipment save answers 404 for an old-row PO, BR28).
 import { cleanupTracking, day, seedItemTrackingPo, seedShipment, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
@@ -57,6 +57,12 @@ const WRITES: Write[] = [
         method: "PUT",
         path: (po) => `/${po.po_slug}/items/${po.po_item_slugs[0]}/production`,
         body: (_po, filler) => ({ idempotency_key: key(), expected_revision: 0, stage: "WAITING", blocker_note: filler.slice(0, 500) }),
+    },
+    {
+        // PU4 T13: the PO ETA revision has the same byte bound and guard order.
+        method: "PUT",
+        path: (po) => `/${po.po_slug}/eta`,
+        body: (_po, filler) => ({ idempotency_key: key(), expected_version: 0, eta_date: "2027-01-15", reason: filler.slice(0, 500) }),
     },
     {
         method: "POST",
@@ -183,6 +189,7 @@ describe("request log omits tracking mutation bodies (S03)", () => {
         const acceptedForm = new FormData();
         acceptedForm.set("payload", JSON.stringify(sent.payload));
         for (const file of sent.files?.sj_files ?? []) acceptedForm.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+        for (const file of sent.files?.packing_list_files ?? []) acceptedForm.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
         const accepted = await app.request(`${BASE}/${active.po_slug}/shipments`, { method: "POST", headers: { Authorization: `Bearer ${tokens.shipper}` }, body: acceptedForm });
         // Refused by validation (422), refused by the lifecycle (409 with a reason) and unauthenticated (401). Each
         // request declares its Content-Length, the condition under which the shared logger would re-read a small
@@ -236,7 +243,7 @@ describe("request log omits tracking mutation bodies (S03)", () => {
 });
 
 describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
-    test("the application exposes exactly the fifteen documented tracking routes and no export or report route on any method", () => {
+    test("the application exposes exactly the seventeen documented tracking routes and no export or report route on any method", () => {
         // Hono lists one entry per handler of a route (guards, validators, handler); the set is the distinct routes.
         const entries = app.routes
             .filter((route) => route.path.startsWith("/api/app/purchase/tracking"))
@@ -252,6 +259,7 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
             "GET /",
             "GET /:poSlug",
             "GET /:poSlug/changes",
+            "GET /:poSlug/eta-history",
             "GET /:poSlug/shipments",
             "GET /:poSlug/shipments/:shipmentSlug",
             "GET /deliveries",
@@ -261,6 +269,7 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
             "PATCH /:poSlug/shipments/:shipmentSlug",
             "POST /:poSlug/items/:poItemSlug/batches",
             "POST /:poSlug/shipments",
+            "PUT /:poSlug/eta",
             "PUT /:poSlug/items/:poItemSlug/batches/:batchSlug",
             "PUT /:poSlug/items/:poItemSlug/production",
         ]);
@@ -278,12 +287,12 @@ describe("mounted route inventory (BR24, AC35 backend boundary)", () => {
 });
 
 describe("route registration structure (BSEC001)", () => {
-    test("each of the fifteen registrations names its own guards; writes order read, write, limit, then validation (a shipment save: param, upload guard, limit)", async () => {
+    test("each of the seventeen registrations names its own guards; writes order read, write, limit, then validation (a shipment save: param, upload guard, limit)", async () => {
         const source = await Bun.file(new URL("../../../modules/application/purchase/tracking/tracking.route.ts", import.meta.url)).text();
         const chain = source.slice(source.indexOf("new Hono<"));
         const registrations = chain.split(/\n\s*\.(?=(?:get|put|post|patch|delete)\()/).slice(1);
 
-        expect(registrations).toHaveLength(15);
+        expect(registrations).toHaveLength(17);
         for (const registration of registrations) {
             const method = registration.slice(0, registration.indexOf("("));
             // The destination lookup is gated by the keys of a save with documents, not the tracking read key (BR12, AC29).
@@ -311,7 +320,7 @@ describe("route registration structure (BSEC001)", () => {
                 expect(registration).not.toContain('validate("json"');
             }
         }
-        expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(8);
+        expect(registrations.filter((registration) => registration.startsWith("get"))).toHaveLength(9);
         // The day helper keeps the import used by the shared fixtures of this folder.
         expect(day("2026-01-01").toISOString()).toStartWith("2026-01-01");
     });

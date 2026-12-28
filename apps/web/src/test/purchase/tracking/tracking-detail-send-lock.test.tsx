@@ -109,7 +109,7 @@ function attachDocumentAndDestination() {
 
 /** BR36: a saved shipment holds a document and a destination, so an edit of these tests needs neither again. */
 const savedShipmentWithDocument = () => shipment({
-    documents: [{ slug: "att-1", file_name: "sj-0123.pdf", document_type: "DELIVERY_NOTE", size: 2048, url: "https://files.test/sj-0123.pdf" }],
+    documents: [{ slug: "att-1", file_name: "pl-0123.pdf", document_type: "PACKING_LIST", size: 2048, url: "https://files.test/pl-0123.pdf" }],
     destination: { slug: "gudang-rm-a", name: "Gudang RM A" },
 });
 
@@ -340,7 +340,7 @@ describe("H3: a send that is still running is held by the page", () => {
         updateShipmentMock.mockImplementationOnce(() => post.promise);
         fireEvent.click(await screen.findByRole("button", { name: "Ubah pengiriman BL-001" }));
         const editor = await screen.findByRole("dialog", { name: /Ubah Pengiriman/ });
-        fireEvent.change(within(editor).getByLabelText("Referensi"), { target: { value: "BL-999" } });
+        fireEvent.change(within(editor).getByLabelText("No. Referensi / BL"), { target: { value: "BL-999" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(updateShipmentMock).toHaveBeenCalledTimes(1));
 
@@ -546,7 +546,7 @@ describe("R3: a resend result reaches the sheet that is mounted now", () => {
         updateShipmentMock.mockImplementationOnce(() => post.promise);
         fireEvent.click(await screen.findByRole("button", { name: "Ubah pengiriman BL-001" }));
         const editor = await screen.findByRole("dialog", { name: /Ubah Pengiriman/ });
-        fireEvent.change(within(editor).getByLabelText("Referensi"), { target: { value: "BL-999" } });
+        fireEvent.change(within(editor).getByLabelText("No. Referensi / BL"), { target: { value: "BL-999" } });
         fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
         await waitFor(() => expect(updateShipmentMock).toHaveBeenCalledTimes(1));
         await act(async () => { post.reject(new ApiOutcomeUnknownError("network", new TypeError("offline"))); await post.promise.catch(() => undefined); });
@@ -562,8 +562,8 @@ describe("R3: a resend result reaches the sheet that is mounted now", () => {
 
         const sheet = screen.getByRole("dialog", { name: /Ubah Pengiriman/ });
         expect(within(sheet).getByText("Catatan koreksi wajib diisi")).toBeTruthy();
-        expect((within(sheet).getByLabelText("Referensi") as HTMLInputElement).value).toBe("BL-999");
-        expect((within(sheet).getByLabelText("Referensi").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
+        expect((within(sheet).getByLabelText("No. Referensi / BL") as HTMLInputElement).value).toBe("BL-999");
+        expect((within(sheet).getByLabelText("No. Referensi / BL").closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
         expect(within(sheet).queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
         // L1: the unlocked draft is dirty against the saved shipment, so Batal asks before it drops the edits.
         fireEvent.click(within(sheet).getByRole("button", { name: "Batal" }));

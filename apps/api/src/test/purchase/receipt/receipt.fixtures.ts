@@ -56,6 +56,9 @@ export const cleanupReceiptFixtures = async (): Promise<void> => {
   await legacyRmStock.deleteMany({
     where: { location_id: { in: warehouseIds } },
   });
+  await prisma.purchaseTrackingPoEta.deleteMany({
+    where: { po: { slug: { startsWith: poPrefix } } },
+  });
   await prisma.purchaseOrderChange.deleteMany({
     where: { po: { slug: { startsWith: poPrefix } } },
   });

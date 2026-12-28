@@ -60,6 +60,7 @@ export function poItemFixture(prefix: string) {
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: mine } });
         await prisma.notification.deleteMany({ where: { po: mine } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: mine } });
+        await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: mine } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: mine } });
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: mine } } });
         // T8: a tracking production left by a tracking suite restricts its PO line (batches first, they restrict the production).

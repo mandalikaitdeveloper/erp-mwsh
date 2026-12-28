@@ -552,6 +552,9 @@ const shipmentOf = (
     })),
     // arrived_on is the ATA, the receive date of Terima Fisik (BR16); the web locks the sheet on it (BR6).
     is_received: row.arrived_on !== null,
+    // PU4 BR11: an open shipment (before Terima Fisik) without an active Packing List file, e.g. a legacy Surat Jalan only shipment.
+    missing_packing_list: row.arrived_on === null && (!row.qc_incoming || row.qc_incoming.status === "AWAITING_RECEIPT") &&
+        !(row.qc_incoming?.attachments ?? []).some((file) => file.document_type === "PACKING_LIST"),
     items: row.items.map((item) => {
         const lots = row.qc_incoming?.items?.find((entry) => entry.po_item?.slug === item.po_item.slug)?.lots;
         return {
@@ -593,6 +596,7 @@ const OPERATIONS_OF_TARGET: Record<ResponsePurchaseTrackingChangeDTO["target"], 
     SHIPMENT: ["CREATE", "UPDATE"],
     REMARK: ["SET"],
     PRODUCTION_BATCH: ["CREATE", "SET", "DELETE"],
+    PO_ETA: ["SET", "UPDATE"],
 };
 
 const eventOf = (row: Pick<TrackingChangeRow, "id" | "target" | "operation">): Pick<ResponsePurchaseTrackingChangeDTO, "target" | "operation"> => {

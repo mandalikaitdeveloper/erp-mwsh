@@ -18,15 +18,17 @@ vi.mock("@/features/auth/auth.service", () => ({
     refresh: vi.fn(() => Promise.reject(new ApiClientError(401, "No session"))),
     logout: vi.fn(() => Promise.resolve()),
 }));
-// The route starts the first page of the tab `Produksi` (L502: it never awaits it).
+// The route starts the first page of its tab (L502: it never awaits it): `listMock` is the production feed, `openMock` the
+// open tab (the default tab, PU4 AC30).
 const listMock = vi.fn();
+const openMock = vi.fn();
 const detailMock = vi.fn();
 const shipmentMock = vi.fn();
 const deliveriesMock = vi.fn();
 vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     productionItems: (...args: unknown[]) => listMock(...args),
     deliveries: (...args: unknown[]) => deliveriesMock(...args),
-    list: vi.fn(),
+    list: (...args: unknown[]) => openMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     shipment: (...args: unknown[]) => shipmentMock(...args),
     shipments: vi.fn(),
@@ -77,9 +79,10 @@ async function visit(url: string, account: AuthUser | null, queryClient = new Qu
 }
 
 beforeEach(() => {
-    for (const mock of [listMock, detailMock, shipmentMock, deliveriesMock]) mock.mockReset();
+    for (const mock of [listMock, openMock, detailMock, shipmentMock, deliveriesMock]) mock.mockReset();
     deliveriesMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 50 });
     listMock.mockResolvedValue(EMPTY_FEED_PAGE);
+    openMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 50 });
     detailMock.mockResolvedValue({ slug: "po-a" });
     shipmentMock.mockResolvedValue({ slug: "ship-a" });
 });
@@ -118,7 +121,9 @@ describe("loaders run only after the guard passes", () => {
         const allowed = user({ permissions: [TRACKING_READ, LOCAL_READ] });
         await visit("/purchase/tracking", allowed);
         await visit("/purchase/tracking/po-a", allowed);
-        await vi.waitFor(() => expect(listMock).toHaveBeenCalledTimes(1));
+        await vi.waitFor(() => expect(openMock).toHaveBeenCalledTimes(1));
+        expect(openMock.mock.calls[0]?.[0]).toEqual({ tab: "active", category: "LOCAL", page: 1, take: 50 });
+        expect(listMock).not.toHaveBeenCalled();
         expect(detailMock.mock.calls).toEqual([["po-a", expect.any(Function)]]);
         expect(shipmentMock).not.toHaveBeenCalled();
     });
@@ -172,7 +177,9 @@ describe("route identity and loader behavior", () => {
         const redirected = await visit("/purchase/tracking?tab=history", allowed());
         expect(redirected.router.state.location.search).toEqual({ tab: "history", category: "LOCAL" });
         const kept = await visit("/purchase/tracking?category=LOCAL", allowed());
+        // The URL stays as written; the route's validated search carries the default tab.
         expect(kept.router.state.location.search).toEqual({ category: "LOCAL" });
+        expect(kept.router.state.matches.at(-1)?.search).toMatchObject({ tab: "open", category: "LOCAL" });
     });
 
     it("keeps the page on a temporary loader failure when the PO is cached", async () => {
@@ -186,7 +193,7 @@ describe("route identity and loader behavior", () => {
     it.each([500, 403])("never fails the list route on a list error (%i): the table shows its own state, the search text stays (L502)", async (status) => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         listMock.mockRejectedValue(new ApiClientError(status, "gagal"));
-        const { router, leaf } = await visit("/purchase/tracking", allowed(), queryClient);
+        const { router, leaf } = await visit("/purchase/tracking?tab=production", allowed(), queryClient);
         expect(leaf?.status).toBe("success");
         await router.navigate({ to: "/purchase/tracking", search: { tab: "production", search: "abc" } });
         expect(router.state.matches.at(-1)?.status).toBe("success");
@@ -208,7 +215,7 @@ describe("route identity and loader behavior", () => {
     it("a PO denial resets the cached production feed, so its rows are gone before the next read", async () => {
         const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
         listMock.mockResolvedValue(feedPageOf("item-1"));
-        const { store } = await visit("/purchase/tracking", allowed(), queryClient);
+        const { store } = await visit("/purchase/tracking?tab=production", allowed(), queryClient);
         const scope = trackingAuthScopeFromStore(store);
         // The user reads Lokal only: the list URL gets that category, so the feed key carries it.
         const feedKey = purchaseTrackingKeys.productionFeed(scope, { category: "LOCAL" });

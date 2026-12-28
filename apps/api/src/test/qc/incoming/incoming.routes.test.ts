@@ -250,8 +250,13 @@ describe("POST /qc/incoming/:slug/receive", () => {
     });
 
     test("AC32, AC33: a receive without a Packing List answers 400 QC_PACKING_LIST_REQUIRED; without the Surat Jalan it answers 400 QC_SJ_REQUIRED", async () => {
-        // A shipment save with the Surat Jalan file and no Packing List (BR2): the receive must bring the Packing List. The fixture default saves both files.
-        const withSj = await shipToQc(ctx, 40, { fileInput: { sj_files: [pdfFile("sj.pdf")], packing_list_files: [] } });
+        // A shipment saved before PU4 with the Surat Jalan file and no Packing List (PU4 BR11, QC BR2): the receive must bring the Packing List.
+        // A shipment save now needs a Packing List (PU4 BR10), so the save carries both files and the Packing List is removed with the document triggers off.
+        const withSj = await shipToQc(ctx, 40, { fileInput: { sj_files: [pdfFile("sj.pdf")], packing_list_files: [pdfFile("pl-legacy.pdf")] } });
+        await prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SET LOCAL session_replication_role = replica`;
+            await tx.qCAttachment.deleteMany({ where: { incoming: { slug: withSj.slug }, document_type: "PACKING_LIST" } });
+        });
         const pathSj = `${BASE}/${withSj.slug}/receive`;
         const noPackingList = await sendReceive(tokens.local, pathSj, receivePayload(withSj, ctx, 30), []);
         expect(noPackingList.status).toBe(400);

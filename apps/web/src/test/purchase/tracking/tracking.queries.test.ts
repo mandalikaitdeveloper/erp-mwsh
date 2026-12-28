@@ -10,6 +10,7 @@ vi.mock("@/features/purchase/tracking/tracking.service", () => ({
     destinationWarehouses: vi.fn(),
     productionItems: vi.fn(),
     deliveries: vi.fn(),
+    etaHistory: vi.fn(),
 }));
 
 import * as trackingService from "@/features/purchase/tracking/tracking.service";
@@ -1251,5 +1252,68 @@ describe("loadTrackingRoute", () => {
         const qc = new QueryClient();
         qc.setQueryData(key, { slug: "po-a" });
         await expect(loadTrackingRoute(qc, key, async () => { throw new ApiClientError(status, "x"); })).rejects.toMatchObject({ status });
+    });
+});
+
+describe("PU4 open feed and ETA history", () => {
+    const etaHistoryMock = vi.mocked(trackingService.etaHistory);
+    const pageOf = (page: number, total: number) => ({ items: [], total, page, take: 50 }) as never;
+
+    beforeEach(() => {
+        listMock.mockReset();
+        etaHistoryMock.mockReset();
+    });
+
+    it("the open feed key carries the scope and the card filters, never the page", () => {
+        const query = { tab: "active" as const, category: "IMPORT" as const, tracking_status: "IN_TRANSIT" as const };
+        expect(purchaseTrackingKeys.openFeed(SCOPE, query)).toEqual(["purchase-tracking", SCOPE, "open-feed", query]);
+        expect(purchaseTrackingKeys.openFeed(SCOPE, query)).not.toEqual(purchaseTrackingKeys.openFeed(OTHER, query));
+        expect(purchaseTrackingKeys.openFeed(SCOPE, query)).not.toEqual(purchaseTrackingKeys.openFeed(SCOPE, { ...query, tracking_status: undefined, indicator: "OVERDUE" }));
+    });
+
+    it("the ETA history key carries the scope and the PO slug", () => {
+        expect(purchaseTrackingKeys.etaHistory(SCOPE, "po-a")).toEqual(["purchase-tracking", SCOPE, "eta-history", "po-a"]);
+        expect(purchaseTrackingKeys.etaHistory(SCOPE, "po-a")).not.toEqual(purchaseTrackingKeys.etaHistory(SCOPE, "po-b"));
+    });
+
+    it("the open feed reads the active tab with take 50 and the next page from nextListPage", async () => {
+        listMock.mockResolvedValueOnce(pageOf(1, 120)).mockResolvedValueOnce(pageOf(2, 120));
+        const qc = new QueryClient();
+        await qc.infiniteQuery({ ...trackingQueries.openFeed(SCOPE, { tab: "active", indicator: "OVERDUE" }, () => SCOPE), pages: 2 });
+        expect(listMock.mock.calls).toEqual([
+            [{ tab: "active", indicator: "OVERDUE", page: 1, take: 50 }, expect.any(Function)],
+            [{ tab: "active", indicator: "OVERDUE", page: 2, take: 50 }, expect.any(Function)],
+        ]);
+    });
+
+    it("the ETA history reads page 1 and the next page of 50 entries", async () => {
+        etaHistoryMock.mockResolvedValueOnce(pageOf(1, 80)).mockResolvedValueOnce(pageOf(2, 80));
+        const qc = new QueryClient();
+        await qc.infiniteQuery({ ...trackingQueries.etaHistory(SCOPE, "po-a", () => SCOPE), pages: 2 });
+        expect(etaHistoryMock.mock.calls).toEqual([
+            ["po-a", { page: 1, take: 50 }, expect.any(Function)],
+            ["po-a", { page: 2, take: 50 }, expect.any(Function)],
+        ]);
+    });
+
+    it("both reads stay idle without a session scope", () => {
+        expect(trackingQueries.openFeed("", { tab: "active" }).queryFn).toBe(skipToken);
+        expect(trackingQueries.etaHistory("", "po-a").queryFn).toBe(skipToken);
+    });
+
+    it("a 404 of the ETA history denies the PO like every other read of the PO", async () => {
+        etaHistoryMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        const qc = new QueryClient();
+        await expect(qc.infiniteQuery({ ...trackingQueries.etaHistory(SCOPE, "po-a", () => SCOPE), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(isTrackingDenied(qc, SCOPE, trackingPoSubject("po-a"))).toBe(true);
+    });
+
+    it("a denied PO is held back from the open feed", async () => {
+        const qc = new QueryClient();
+        listMock.mockResolvedValueOnce({ items: [{ slug: "po-a" }], total: 1, page: 1, take: 50 } as never);
+        await qc.infiniteQuery(trackingQueries.openFeed(SCOPE, { tab: "active" }, () => SCOPE));
+        detailMock.mockRejectedValueOnce(new ApiClientError(404, "x"));
+        await expect(qc.query({ ...trackingQueries.detail(SCOPE, "po-a", () => SCOPE), retry: false })).rejects.toMatchObject({ status: 404 });
+        expect(isTrackingWithheld(qc, SCOPE, trackingListSubject)).toBe(true);
     });
 });

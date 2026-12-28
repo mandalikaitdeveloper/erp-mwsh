@@ -110,7 +110,8 @@ const saveBody = (warehouse: string, over: Record<string, unknown> = {}) => ({
 type SaveBody = { idempotency_key: string; expected_revision: number; destination_warehouse_slug: string; delivery_note_number?: string; delivery_note_date?: string };
 const save = (po: TrackingPoFixture, shipmentSlug: string, body: SaveBody, files: ArrivalFilesInput, actor = SAVER) =>
     trackingService.updateShipment(po.po_slug, shipmentSlug, body, actor, undefined, files);
-const oneFile = (): ArrivalFilesInput => ({ sj_files: [pdfFile()] });
+// PU4 BR10 (plan N5): the one file of a save is a Packing List; an SJ file alone never satisfies the save rule.
+const oneFile = (): ArrivalFilesInput => ({ sj_files: [], packing_list_files: [pdfFile()] });
 const twoFiles = (): ArrivalFilesInput => ({ sj_files: [pdfFile()], packing_list_files: [pdfFile("packing.pdf", "p")] });
 
 const incomingsOf = (po: TrackingPoFixture) => prisma.qCIncoming.findMany({ where: { po_id: po.po_id }, include: { items: true } });
@@ -178,20 +179,20 @@ describe("the save stores the files with the incoming (AC1, AC5, AB2, BR2)", () 
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id } })).toMatchObject({ status: "ORDERED", version: 1 });
     });
 
-    test("a file of either type is enough, and the SJ number and date stay empty without data (BR1)", async () => {
+    // PU4 BR10: a Packing List file is the required file; an SJ file alone is refused (tracking.shipment-packing-list.test.ts holds AC16).
+    test("a Packing List file is enough, and the SJ number and date stay empty without data (BR1, BR10)", async () => {
         const packing = await setup();
         const sjOnly = await setup();
 
         await save(packing.po, packing.shipment.slug, { idempotency_key: key(), expected_revision: 1, destination_warehouse_slug: packing.warehouse }, { sj_files: [], packing_list_files: [pdfFile("pl.pdf")] });
-        await save(sjOnly.po, sjOnly.shipment.slug, { idempotency_key: key(), expected_revision: 1, destination_warehouse_slug: packing.warehouse }, { sj_files: [pdfFile("sj.pdf")] });
+        await expect(save(sjOnly.po, sjOnly.shipment.slug, { idempotency_key: key(), expected_revision: 1, destination_warehouse_slug: packing.warehouse }, { sj_files: [pdfFile("sj.pdf")] }))
+            .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["documents"], message: "Unggah minimal 1 file Packing List." }] });
 
         const [packingIncoming] = await incomingsOf(packing.po);
-        const [sjIncoming] = await incomingsOf(sjOnly.po);
         expect(packingIncoming).toMatchObject({ delivery_note_number: null, delivery_note_date: null });
-        expect(sjIncoming).toMatchObject({ delivery_note_number: null, delivery_note_date: null });
+        expect(await incomingsOf(sjOnly.po)).toHaveLength(0);
         const types = async (incomingId: string) => (await prisma.qCAttachment.findMany({ where: { incoming_id: incomingId }, select: { document_type: true } })).map((row) => row.document_type);
         expect(await types(packingIncoming!.id)).toEqual(["PACKING_LIST"]);
-        expect(await types(sjIncoming!.id)).toEqual(["DELIVERY_NOTE"]);
     });
 
     test("a new shipment with the files in the create save stores them in the same commit (BR2)", async () => {
@@ -494,7 +495,7 @@ describe("replay and parallel requests (AB1, T08, S11)", () => {
         const { po, shipment, warehouse } = await setup();
 
         const results = await Promise.allSettled(Array.from({ length: 10 }, (_unused, index) =>
-            save(po, shipment.slug, saveBody(warehouse), { sj_files: [pdfFile(`${index}.pdf`, String(index))] })));
+            save(po, shipment.slug, saveBody(warehouse), { sj_files: [], packing_list_files: [pdfFile(`${index}.pdf`, String(index))] })));
 
         expect(results.filter((result) => result.status === "fulfilled").length).toBeGreaterThanOrEqual(1);
         for (const result of results) if (result.status === "rejected") expect(result.reason).toMatchObject({ statusCode: 409 });
