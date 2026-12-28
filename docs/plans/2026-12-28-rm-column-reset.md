@@ -47,6 +47,7 @@ Modules: [Forecast RM](../modules/forecast/recommendation-responsive/README.md)
 | task | T1 | codex:gpt-6 | 2caeb087b0 → fdcbcdb586 | `bun run --cwd apps/web test:ui src/test/forecast/rm src/test/components/table` | 0 | 445 tests in 43 files. The new cases first failed on the fixed WO pins. |
 | self-review FE | T1 | codex:gpt-6 | fdcbcdb586 | Inspect the grid, toolbar, saved layouts and reports. Run Chrome on the local seed. | PASS, 0 high or medium | The seven-month series fits after both releases. Keyboard reset restores the grid. |
 | security | T2 | codex:gpt-6 | fdcbcdb586 | frontend-security-review | PASS, 0 high or medium | [Review and coverage](../reviews/2026-12-28-rm-column-reset-fe-security.md) |
+| task | T2 | codex:gpt-6 | fdcbcdb586 → c88037a0a6 | `bun run check:security` from the staging merge base | 0 | 49 changed files, one security scope. No open findings. |
 
 ## Record
 
@@ -56,6 +57,8 @@ Chrome used an isolated profile and a seeded local API. The test supplied a seve
 The grid measured 1,230 px. Needs Buy measured 650 px. The 200 px center guard rejected the extra pin with all defaults present.
 Releasing Qty WO and Priority allowed the pin. Reset cleared the warning and restored MOQ, column order, pins and horizontal position.
 The page stayed within the viewport at 320, 390, 767, 768, 1023, 1024 and 1536 px.
+Selection survived moving Qty WO and switching to cards. The selection toolbar replaces Settings until the planner clears the selection.
+After deselection, reset preserved compact mode and the URL. The restored right pins survived a reload.
 Local screenshots are in `.design-board/qa/rm-column-reset/`. No screenshot or seed credential enters Git.
 
 QA report: n/a — Fast frontend change.

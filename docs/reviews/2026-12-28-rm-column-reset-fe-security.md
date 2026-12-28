@@ -4,7 +4,7 @@ Scope: apps/web/src/features/forecast/rm, apps/web/src/components/ui/table, apps
 Skill: frontend-security-review
 Findings: None.
 Remediation: None needed.
-Re-review: Checked the column preferences, report projection and reset callback at fdcbcdb586.
+Re-review: Checked the column preferences, report projection and reset callback at fdcbcdb586. security-quality: PASS (49 changed files, 1 security scope(s))
 Status: PASS
 
 Kujangga, FE. The [plan](../plans/2026-12-28-rm-column-reset.md) covers layout preferences on existing RM recommendation lists.
