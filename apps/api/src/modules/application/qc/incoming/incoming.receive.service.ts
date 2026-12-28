@@ -291,8 +291,8 @@ export const receive = async (slug: string, data: ReceiveIncomingInput, actor: Q
             const message = "File Packing List wajib dilampirkan";
             throw new ValidationError(message, [{ path: ["packing_list_files"], message }], 400, "QC_PACKING_LIST_REQUIRED");
         }
-        // BR66: with the mark the Surat Jalan file is optional.
-        if (internalSjNumber === null && await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "DELIVERY_NOTE", deleted_at: null } }) === 0) {
+        // BR24, BR66: the Surat Jalan file is required, also with the mark.
+        if (await tx.qCAttachment.count({ where: { incoming_id: incoming.id, document_type: "DELIVERY_NOTE", deleted_at: null } }) === 0) {
             throw deliveryNoteRequired([{ path: ["sj_files"], message: "File Surat Jalan wajib dilampirkan" }]);
         }
 

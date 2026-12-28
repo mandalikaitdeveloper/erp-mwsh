@@ -34,7 +34,7 @@ const YESTERDAY = jakartaDate(-1);
 type Received = { ctx: ItemQcContext; slug: string; shipment_slug: string; lots: Array<{ slug: string; version: number; received_qty: number }> };
 
 /**
- * An arrival of PO Tracking with only a Packing List, received with "Tidak ada nomor SJ" and the internal number `HEAD + suffix`
+ * An arrival of PO Tracking without SJ data, received with "Tidak ada nomor SJ" and the internal number `HEAD + suffix`
  * (AC89). With `typed`, the arrival stores that SJ number instead, and the receive uses no mark, but a "Tidak ada batch" line with
  * the internal number equal to it (AC95: equal texts without the mark). Each PO item gets one lot of 60.
  */
@@ -42,7 +42,7 @@ const seedReceived = async (suffix: string, input: { items?: number; typed?: str
     const items = input.items ?? 1;
     const ctx = await seedItemQcContext({ ordered: Array.from({ length: items }, () => 100) });
     const { incoming, shipment } = input.typed === undefined
-        ? await createArrivalWithFile(ctx, { delivery_note_data: false, files: { sj_files: [], packing_list_files: [pdfFile("pl.pdf", "pl")] } })
+        ? await createArrivalWithFile(ctx, { delivery_note_data: false, files: { sj_files: [pdfFile("sj.pdf", "sj")], packing_list_files: [pdfFile("pl.pdf", "pl")] } })
         : await createArrivalWithFile(ctx, { delivery_note_number: input.typed });
     const rows: ReceiveRow[] = Array.from({ length: items }, (_value, index) => (
         input.typed === undefined ? { index, qty: 60, batch: `B-24${index + 11}` } : { index, qty: 60, absent: true as const }

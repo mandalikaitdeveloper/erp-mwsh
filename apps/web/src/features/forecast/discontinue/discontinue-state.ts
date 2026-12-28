@@ -16,8 +16,8 @@ export function toReportColumnIds(visibleIds: readonly string[] | undefined): st
         .filter((id) => DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS.some((key) => key === id));
 }
 
-export function toMaterialQuery({ month, year, page, take, search, sortBy, order }: DiscontinueSearch): QueryDiscontinueMaterialDTO {
-    return { month, year, page, take, search, sortBy, order };
+export function toMaterialQuery({ month, year, page, take, search, sortBy, order, priority }: DiscontinueSearch): QueryDiscontinueMaterialDTO {
+    return { month, year, page, take, search, sortBy, order, priority };
 }
 
 /** The FG list accepts fewer sort keys than the material list; a key left over from the other tab is dropped. */

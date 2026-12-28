@@ -10,6 +10,7 @@ import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/componen
 import type { useForecastRmTableState } from "../use.rm";
 import { RecommendationHorizonFilters } from "./recommendation-horizon-filters";
 import { RmCategoryFilter } from "./rm-category-filter";
+import { PriorityFilter } from "./priority-controls";
 
 const STATUS_OPTIONS = [
     { label: "Draft", value: "DRAFT" },
@@ -30,7 +31,7 @@ type RmFilterRowProps = { table: ReturnType<typeof useForecastRmTableState> };
 /** Filter row of Master RM and the Recommendation groups (list report). Every change applies at once through the URL. */
 export function RmFilterRow({ table }: RmFilterRowProps) {
     return (
-        <div className={`grid min-w-0 flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-2 ${table.group ? "xl:grid-cols-[minmax(12rem,2fr)_minmax(10rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)_minmax(8rem,1fr)]" : "xl:grid-cols-[minmax(12rem,2fr)_minmax(10rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)]"}`}>
+        <div className={`grid min-w-0 flex-1 grid-cols-1 items-end gap-3 sm:grid-cols-2 ${table.group ? "xl:grid-cols-[minmax(12rem,2fr)_minmax(10rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)_minmax(8rem,1fr)]" : "xl:grid-cols-[minmax(12rem,2fr)_minmax(10rem,1fr)_minmax(8rem,1fr)_minmax(12rem,1.5fr)_minmax(8rem,1fr)]"}`}>
             <div className="min-w-0">
             <Label htmlFor="rm-forecast-search" className="mb-1 block text-[10px] font-extrabold uppercase text-muted-foreground">Cari bahan baku</Label>
             <InputGroup className="h-9 w-full bg-card">
@@ -50,6 +51,7 @@ export function RmFilterRow({ table }: RmFilterRowProps) {
                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Status WO</Label>
                 <SelectFilter aria-label="Filter Status WO" value={table.workOrderReview} options={WORK_ORDER_REVIEW_OPTIONS} placeholder="Semua" onChange={(value) => table.setWorkOrderReview(value as RmWorkOrderReviewDTO)} onReset={() => table.setWorkOrderReview(undefined)} />
             </div>}
+            {table.group && <PriorityFilter value={table.priority} onChange={(next) => table.setPriority(next ?? null)} />}
             <div className="w-full">
                 <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Periode Mulai</Label>
                 <div className="flex">
@@ -72,7 +74,7 @@ export function RmFilterRow({ table }: RmFilterRowProps) {
                         <SelectContent>{Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <SelectItem key={h} value={String(h)}>{h} Bulan</SelectItem>)}</SelectContent>
                     </Select>
                 </div>}
-            {(table.visibility !== "VISIBLE" || table.status || table.workOrderReview || table.search || table.categorySlugs.length > 0) && (
+            {(table.visibility !== "VISIBLE" || table.status || table.workOrderReview || table.priority || table.search || table.categorySlugs.length > 0) && (
                 <Button variant="ghost" size="sm" onClick={table.resetFilters} className="h-9 px-3 font-bold text-muted-foreground hover:text-foreground">
                     <FilterX className="h-4 w-4 mr-2" /> Reset
                 </Button>

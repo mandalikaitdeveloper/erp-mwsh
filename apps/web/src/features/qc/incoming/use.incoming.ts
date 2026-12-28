@@ -12,6 +12,7 @@ import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
 import { purchaseTrackingKeys, trackingQueries } from "@/features/purchase/tracking/tracking.queries";
 import * as incomingService from "./incoming.service";
@@ -30,7 +31,8 @@ type Vars<T> = Omit<T, "idempotency_key">;
 // The hooks of the count and of the decision: use.incoming-count.ts and use.incoming-decide.ts.
 
 // Allocation, receipt, and count change the PO: detail, list, open lines, RM planning (contract §13), and the shipments of
-// PO Tracking with their count result (lot-inspection BR32).
+// PO Tracking with their count result (lot-inspection BR32). A write that moves the open PO quantity (a receipt, a count, a
+// decision, or their correction) also calls invalidateRecommendationReads (BR16, BR22).
 export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all, purchaseTrackingKeys.all];
 export const incomingOwnKeys = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
 
@@ -299,6 +301,7 @@ export function useIncomingReceive(slug: string, slot: IncomingReceiveSlot, onRe
       void client.invalidateQueries({ queryKey: qcIncomingKeys.lists() });
       void client.invalidateQueries({ queryKey: qcIncomingKeys.detail(slug), refetchType: "none" });
       for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
+      void invalidateRecommendationReads(client);
       void invalidateItemStockCaches(client);
     },
     onRefreshResult: (fresh) => {
@@ -319,7 +322,12 @@ export function useIncomingCorrect(slug: string) {
     mutationFn: (body, idempotency_key) => incomingService.correct(slug, { ...body, idempotency_key }),
     // Every Goods Issue detail too: a corrected sort result changes whether its lot blocks a reversal (full-inspection AC23, LOT_SORTED).
     invalidates: () => [...incomingOwnKeys(slug), ...INCOMING_PURCHASE_KEYS, qcIssueKeys.all],
-    alsoInvalidate: invalidateItemStockCaches,
+    // A reversed receipt reopens the open PO quantity of a Recommendation unit (BR16, BR22). The save does not wait for
+    // that refresh: the dialog closes when the correction is saved (S2-R1-F5).
+    alsoInvalidate: (client) => {
+      void invalidateRecommendationReads(client);
+      return invalidateItemStockCaches(client);
+    },
     reloads: () => incomingOwnKeys(slug),
   });
 }

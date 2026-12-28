@@ -88,6 +88,7 @@ export function StockOpnameDetail({ slug }: Props) {
         () => ({
             ...itemState.queryParams,
             outside_only: showResults ? itemState.queryParams.outside_only : false,
+            extreme_only: showResults ? itemState.queryParams.extreme_only : false,
         }),
         [itemState.queryParams, showResults],
     );
@@ -223,7 +224,7 @@ export function StockOpnameDetail({ slug }: Props) {
         [actions.post, runAction, slug],
     );
     const handleApprove = useCallback(
-        () => runAction(() => actions.approve.mutateAsync({ slug }), "Gagal menyetujui stock opname"),
+        (extremeConfirmedCount: number) => runAction(() => actions.approve.mutateAsync({ slug, extreme_confirmed_count: extremeConfirmedCount }), "Gagal menyetujui stock opname"),
         [actions.approve, runAction, slug],
     );
     const handleReturn = useCallback(
@@ -324,6 +325,8 @@ export function StockOpnameDetail({ slug }: Props) {
                     onOutsideOnlyChange={itemState.setOutsideOnly}
                     uncountedOnly={itemState.uncountedOnly}
                     onUncountedOnlyChange={itemState.setUncountedOnly}
+                    extremeOnly={itemState.extremeOnly}
+                    onExtremeOnlyChange={itemState.setExtremeOnly}
                     sortBy={itemState.sortBy}
                     sortOrder={itemState.sortOrder}
                     onSort={itemState.onSort}

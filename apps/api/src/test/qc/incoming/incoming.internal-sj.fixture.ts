@@ -16,12 +16,12 @@ export type ReceiveExtra = {
 /**
  * A LEGACY arrival (no shipment link) of one PO without a delivery note number. The shipment save makes it, then the link is cut, so the
  * receive checks the stored SJ date and the allocation of each item (BR26), as it did for an arrival without a shipment. It keeps the
- * stored delivery note date, when given, and has the files of `kinds`: a Packing List by default, no Surat Jalan file (BR66). `kinds: []` keeps one Surat Jalan file and no Packing List.
+ * stored delivery note date, when given, and has the files of `kinds`: a Packing List and a Surat Jalan by default, because the receive needs both (BR24, BR66). `kinds: []` keeps one Surat Jalan file and no Packing List.
  */
 export const arrivalWithoutSj = async (
     ctx: ItemQcContext, sjQty: number[], over: { delivery_note_date?: string | null; kinds?: Array<"PACKING_LIST" | "DELIVERY_NOTE">; linked?: true } = {},
 ) => {
-    const kinds = over.kinds ?? ["PACKING_LIST"];
+    const kinds = over.kinds ?? ["PACKING_LIST", "DELIVERY_NOTE"];
     const variant = crypto.randomUUID().slice(0, 8);
     fakeS3Storage();
     // The shipment save needs one file (`qc_arrival_delivery_note_document`). A case without any file saves one and removes it below.

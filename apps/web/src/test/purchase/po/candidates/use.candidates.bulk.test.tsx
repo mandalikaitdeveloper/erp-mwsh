@@ -14,6 +14,11 @@ import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.que
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import type { ResponsePurchaseRmCandidateBulkApproveDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import { bulkApproveResult } from "../fixtures";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 // Hook test: only the service below it is mocked (FQ03). The request path and body are asserted in candidates.bulk.service.test.ts.
 vi.mock("@/features/purchase/po/candidates/candidates.service");
@@ -60,6 +65,32 @@ describe("useActionBulkApproveWorkOrders (AC25)", () => {
         await result.current.mutateAsync({ scope: "LOCAL", body: { rows: [{ work_order_id: 1, expected_version: 1 }] } }).catch(() => undefined);
         expect(qc.getQueryState(candidatesKeys.list("LOCAL", { month: 8, year: 2026 }))?.isInvalidated).toBe(false);
         expect(qc.getQueryState([...forecastRmKeys.all, "list", { page: 1 }])?.isInvalidated).toBe(false);
+    });
+
+    test("a 200 fetches the Recommendation stage, blockers, totals, and history again (T20)", async () => {
+        const { qc, wrapper } = seeded();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+        const { result } = renderHook(() => useActionBulkApproveWorkOrders(), { wrapper });
+        bulkMock.mockResolvedValueOnce(partial);
+
+        await act(async () => { await result.current.mutateAsync({ scope: "LOCAL", body: { rows: [{ work_order_id: 1, expected_version: 1 }] } }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    test("a rejected call fetches no Recommendation read again (T20)", async () => {
+        const { qc, wrapper } = seeded();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+        const { result } = renderHook(() => useActionBulkApproveWorkOrders(), { wrapper });
+        bulkMock.mockRejectedValueOnce(new ApiClientError(403, "Akses ditolak"));
+
+        await act(async () => { await result.current.mutateAsync({ scope: "LOCAL", body: { rows: [{ work_order_id: 1, expected_version: 1 }] } }).catch(() => undefined); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
     });
 });
 

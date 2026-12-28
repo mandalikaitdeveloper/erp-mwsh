@@ -108,11 +108,15 @@ export type PurchaseOrderDetailPayload = {
     // The gate result for DRAFT and PENDING_APPROVAL (flow.md → Completeness gate); null past it.
     completeness_missing: string[] | null;
     amend_choice_changes: NonNullable<ResponsePurchaseOrderDTO["amend_choice_changes"]>;
+    // recommendation-approval BR18, BR22: the Priority snapshot and the source units per line slug; only a line with a Recommendation allocation.
+    recommendation_lines?: NonNullable<ResponsePurchaseOrderDTO["recommendation_lines"]>;
     items: PurchaseOrderItemPayload[];
     receipts: ReceiptSummaryPayload[];
     qc?: SupplierCoverageSummary;
     // The four item quantities by PO item slug, from the one coverage source (receipt flow BR15).
     item_quantities?: NonNullable<ResponsePurchaseOrderDTO["item_quantities"]>;
+    // D9 (BR5, BR13): the cancel room of each line and the active_line_qty of each allocation, by PO item slug (api.md → PO detail).
+    cancel_capacity?: NonNullable<ResponsePurchaseOrderDTO["cancel_capacity"]>;
     // REJECT follow-ups of the PO with the viewer flag (receipt flow BR6, BR16).
     reject_followups?: NonNullable<ResponsePurchaseOrderDTO["reject_followups"]>;
     // BR6: why the date and number cannot change now (shared with the PATCH); null = allowed.
@@ -395,6 +399,8 @@ export function mapPurchaseOrderDetail(
         open_qty: toNumber(openQty),
         qc: payload.qc,
         ...(payload.item_quantities && { item_quantities: payload.item_quantities }),
+        // PO level only: the item object is strict and its allocation entries strip a new key (H06, L034).
+        ...(payload.cancel_capacity && { cancel_capacity: payload.cancel_capacity }),
         ...(payload.reject_followups && { reject_followups: payload.reject_followups }),
         number_change_block: payload.number_change_block,
         po_date_rule: payload.po_date_rule,
@@ -409,6 +415,11 @@ export function mapPurchaseOrderDetail(
             wo_open_qty: item.wo_open_qty === null ? null : toNumber(item.wo_open_qty),
         }])),
         amend_choice_changes: payload.amend_choice_changes,
+        // Additive (H06): the draft delete needs a reason when a line holds a Recommendation allocation (BR17).
+        ...(payload.recommendation_lines && {
+            has_recommendation_lines: Object.keys(payload.recommendation_lines).length > 0,
+            recommendation_lines: payload.recommendation_lines,
+        }),
     };
     return ResponsePurchaseOrderSchema.parse(raw);
 }

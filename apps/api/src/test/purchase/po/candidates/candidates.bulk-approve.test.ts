@@ -19,6 +19,7 @@ import { submitCompleteDraft } from "../po-gate.fixture.js";
 import { ResponsePurchaseRmCandidateBulkApproveSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
 import type { RequestUser } from "../../../../types/index.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { cleanupUnitFixtures, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { holdSupplierCategoryLock, runBehindSupplierCategoryLock, supplierCategoryWaiters, waitUntil } from "../../../suppliers/supplier-category-lock.fixture.js";
 
@@ -56,6 +57,8 @@ async function cleanup(): Promise<void> {
     await prisma.loggingActivity.deleteMany({ where: { email: ACTOR } });
 }
 
+// T48: the totals read answers 503 before the release (N9).
+useApprovalRelease();
 beforeEach(async () => {
     await cleanup();
     const supplier = (key: string, source: "LOCAL" | "IMPORT", isFragrance: boolean) => prisma.supplier.create({
@@ -69,14 +72,14 @@ afterEach(cleanup);
 afterAll(cleanup);
 
 /** An RM item with one preferred supplier and a WO of the test period; returns the WO with the item id and its unit id. */
-async function workOrderFor(key: string, supplierId = localSupplierId, status: "DRAFT" | "APPROVED" = "DRAFT") {
+async function workOrderFor(key: string, supplierId = localSupplierId, status: "DRAFT" | "APPROVED" = "DRAFT", source: "GENERAL" | "DISCONTINUE" = "GENERAL") {
     const item = await createItem(
       { type: "RM", data: { sku: `${ITEM_SKU_PREFIX}${key}`, name: `Bulk ${key}`, category: `${ITEM_SKU_PREFIX}CAT`, unit: `${ITEM_SKU_PREFIX}UNIT` } },
       ACTOR,
     );
     await prisma.itemSupplier.create({ data: { supplier_id: supplierId, currency: supplierId === importSupplierId ? "USD" : "IDR", item_id: item.id, unit_price: 1000, min_buy: 1, lead_time: 7, is_preferred: true } });
     const created = await prisma.rMWorkOrder.create({
-        data: { item_id: item.id, item_type: "RM", month: MONTH, year: YEAR, quantity: 100, status, created_by: ACTOR, ...(status === "APPROVED" ? { approved_by: ACTOR, approved_at: new Date() } : {}) },
+        data: { item_id: item.id, item_type: "RM", month: MONTH, year: YEAR, quantity: 100, status, source, created_by: ACTOR, ...(status === "APPROVED" ? { approved_by: ACTOR, approved_at: new Date() } : {}) },
     });
     // BR25: only a DIAJUKAN unit approves. Each new WO re-signs the unit, so the maker row never goes stale.
     await submitUnitsOf([created.id]);
@@ -357,6 +360,64 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
         const job = { data: { import_id: randomUUID(), mode: "update", actorEmail: ACTOR }, updateProgress: async () => {} } as unknown as Parameters<typeof processSupplierImportJob>[0]; // reason: BullMQ Job partial
         return processSupplierImportJob(job);
     };
+    // README BR3 / A28: a planning group move that carries a WO of an unfinished legacy unit, an APPROVED WO, or a WO with
+    // an allocation answers 409 RECOMMENDATION_LOCKED. The supplier writers move the General WOs of the items that prefer
+    // the supplier, so they follow it after they take SUPPLIER_CATEGORY.
+    const GROUP_MOVE_HELD_MESSAGE = "Work Order sudah disetujui, dialokasikan ke PO, atau ada di unit lama yang belum selesai. Group planning tidak bisa berubah.";
+    type WriterOutcome = { ok: true } | { ok: false; error: unknown };
+    type BulkResult = Awaited<ReturnType<typeof bulk>>;
+    const settle = (promise: Promise<unknown>): Promise<WriterOutcome> =>
+        promise.then(() => ({ ok: true as const }), (error: unknown) => ({ ok: false as const, error }));
+    const expectGroupMoveHeld = (outcome: WriterOutcome): void => {
+        expect(outcome.ok).toBe(false);
+        expect(outcome.ok ? null : outcome.error).toMatchObject({ statusCode: 409, code: "RECOMMENDATION_LOCKED", message: GROUP_MOVE_HELD_MESSAGE });
+    };
+    /** Nothing moved: the supplier is unchanged, and the WO has no move row. */
+    const expectNothingMoved = async (wo: { id: number }): Promise<void> => {
+        expect(await prisma.supplier.findUniqueOrThrow({ where: { slug: `${PREFIX}sup-l` }, select: { source: true, deleted_at: true } })).toEqual({ source: "LOCAL", deleted_at: null });
+        expect(await prisma.recommendationUnitEvent.count({ where: { work_order_id: wo.id } })).toBe(0);
+    };
+    /** The writer queues for SUPPLIER_CATEGORY first, then bulk (Postgres grants an advisory lock in queue order). */
+    const runWriterFirst = async (write: () => Promise<unknown>, wo: { id: number; version: number }): Promise<{ writerOutcome: WriterOutcome; result: BulkResult | null }> => {
+        const holder = await holdSupplierCategoryLock();
+        // CODE branch w4 F3 (T06): the holder is always released and both calls always awaited, also when a barrier
+        // fails, so no writer outlives the test and races the cleanup.
+        let writer: Promise<WriterOutcome> = settle(Promise.resolve());
+        let pending: Promise<BulkResult> | null = null;
+        let barrierError: unknown = null;
+        try {
+            writer = settle(write());
+            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
+            pending = bulk([row(wo)]);
+            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
+        } catch (error) {
+            barrierError = error;
+        }
+        await holder.release();
+        const writerOutcome = await writer;
+        const result = pending === null ? null : await pending.catch(() => null);
+        if (barrierError !== null) throw barrierError;
+        return { writerOutcome, result };
+    };
+    /** Bulk queues for SUPPLIER_CATEGORY first, then the writer. */
+    const runBulkFirst = async (write: () => Promise<unknown>, wo: { id: number; version: number }): Promise<{ writerOutcome: WriterOutcome; result: BulkResult | null }> => {
+        const holder = await holdSupplierCategoryLock();
+        const pending = bulk([row(wo)]);
+        let writer: Promise<WriterOutcome> = settle(Promise.resolve());
+        let barrierError: unknown = null;
+        try {
+            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
+            writer = settle(write());
+            await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
+        } catch (error) {
+            barrierError = error;
+        }
+        await holder.release();
+        const writerOutcome = await writer;
+        const result = await pending.catch(() => null);
+        if (barrierError !== null) throw barrierError;
+        return { writerOutcome, result };
+    };
     const writers = {
         "supplier update of source to IMPORT": () => SupplierService.update(`${PREFIX}sup-l`, { source: "IMPORT", currency: "USD" }, ACTOR),
         "supplier deactivation": () => SupplierService.softDelete(`${PREFIX}sup-l`, ACTOR),
@@ -405,55 +466,54 @@ describe("AC41 / BR18: SUPPLIER_CATEGORY, bulk side", () => {
                 await holder.catch(() => undefined);
                 await writer.catch(() => undefined);
             }
-            await writer;
+            // A28 / BR3: the writer got the lock after the holder left, read the General WO of an unfinished legacy unit,
+            // and refused. It waited first; it refused only after that.
+            expectGroupMoveHeld(await settle(writer));
+            await expectNothingMoved(wo);
         });
 
-        test(`writer first (${kind}): the row is NOT_FOUND`, async () => {
+        // A28 / BR3: a General WO of an unfinished legacy unit cannot move. The writer waits in the queue as before; after it
+        // gets the lock it answers 409 and nothing moves, so bulk (queued second) still finds the WO under LOCAL.
+        test(`writer first (${kind}), General WO of an unfinished legacy unit: 409 RECOMMENDATION_LOCKED, then bulk approves under LOCAL`, async () => {
             const wo = await workOrderFor("a");
-            const holder = await holdSupplierCategoryLock();
-            // CODE branch w4 F3 (T06): the holder is always released and both calls always awaited, also when a barrier
-            // fails, so no writer outlives the test and races the cleanup.
-            let writer: Promise<unknown> = Promise.resolve();
-            let pending: Promise<Awaited<ReturnType<typeof bulk>>> | null = null;
-            let barrierError: unknown = null;
-            try {
-                // Postgres grants the advisory lock in queue order: the writer queues first, then bulk.
-                writer = write();
-                await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
-                pending = bulk([row(wo)]);
-                await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
-            } catch (error) {
-                barrierError = error;
-            }
-            await holder.release();
-            await writer.catch(() => undefined);
-            const result = pending === null ? null : await pending.catch(() => null);
-            if (barrierError !== null) throw barrierError;
 
-            await writer;
+            const { writerOutcome, result } = await runWriterFirst(write, wo);
+
+            expectGroupMoveHeld(writerOutcome);
+            await expectNothingMoved(wo);
+            expect(result?.results[0]).toMatchObject({ status: "APPROVED" });
+        });
+
+        // The lock-order proof of AC41 stays whole with a WO that the move does not carry. A Discontinue WO has no planning
+        // group move (only General WOs move, A28), so the supplier writer commits, and bulk sees the committed category.
+        test(`writer first (${kind}): the row is NOT_FOUND`, async () => {
+            const wo = await workOrderFor("a", localSupplierId, "DRAFT", "DISCONTINUE");
+
+            const { writerOutcome, result } = await runWriterFirst(write, wo);
+
+            expect(writerOutcome).toEqual({ ok: true });
             expect(result?.results[0]).toMatchObject({ status: "FAILED", code: "NOT_FOUND" });
         });
 
-        test(`bulk first (${kind}): the WO is approved under LOCAL and the writer commits after`, async () => {
+        // A28: bulk approved the General WO first, so it is APPROVED when the writer gets the lock. The writer answers 409
+        // and the supplier stays: no lost update of the approval.
+        test(`bulk first (${kind}), General WO: the WO is approved under LOCAL and the writer answers 409 RECOMMENDATION_LOCKED`, async () => {
             const wo = await workOrderFor("a");
-            const holder = await holdSupplierCategoryLock();
-            const pending = bulk([row(wo)]);
-            let writer: Promise<unknown> = Promise.resolve();
-            let barrierError: unknown = null;
-            try {
-                await waitUntil(async () => (await supplierCategoryWaiters()).length >= 1);
-                writer = write();
-                await waitUntil(async () => (await supplierCategoryWaiters()).length >= 2);
-            } catch (error) {
-                barrierError = error;
-            }
-            await holder.release();
-            await writer.catch(() => undefined);
-            const result = await pending.catch(() => null);
-            if (barrierError !== null) throw barrierError;
 
-            await writer;
+            const { writerOutcome, result } = await runBulkFirst(write, wo);
+
             expect(result?.results[0]?.status).toBe("APPROVED");
+            expectGroupMoveHeld(writerOutcome);
+            await expectNothingMoved(wo);
+        });
+
+        test(`bulk first (${kind}): the WO is approved under LOCAL and the writer commits after`, async () => {
+            const wo = await workOrderFor("a", localSupplierId, "DRAFT", "DISCONTINUE");
+
+            const { writerOutcome, result } = await runBulkFirst(write, wo);
+
+            expect(result?.results[0]?.status).toBe("APPROVED");
+            expect(writerOutcome).toEqual({ ok: true });
         });
     }
 });

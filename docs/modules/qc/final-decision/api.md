@@ -207,7 +207,8 @@ Receive request, additive: `"delivery_note_number_absent": true` with `"internal
   valid with the mark, with a `supplier_batch_absent` row, or with both. With neither it answers 422, as before.
 - An Incoming that stores an SJ number answers 400 `QC_STATE_INVALID` at `["delivery_note_number_absent"]`: "Nomor SJ sudah tersimpan (<number>)" (BR63).
 - With the mark, `delivery_note_number` is the internal number. `delivery_note_date` is the stored date, else `received_on`. A receive date before a stored SJ date
-  is still refused. `sj_files` may be empty; the Packing List rule stays.
+  is still refused. Without an active `DELIVERY_NOTE` file after the request, the answer is 400 `QC_SJ_REQUIRED`
+  at `["sj_files"]`, as without the mark (BR66, AC102). The Packing List rule stays.
 - The mark sets `delivery_note_number_internal`. Without the mark it stays false, also when a typed SJ number equals the internal number (I22).
 - The title of a file that a receive with the mark stores holds the Incoming number, not the internal number, so it stays right after a
   replacement.

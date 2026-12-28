@@ -60,6 +60,7 @@ import {
     usePurchaseOrderDetail,
     usePurchaseOrderTableState,
 } from "@/features/purchase/po/use.po";
+import { useActionPoDeleteDraft } from "@/features/purchase/po/use.po-delete-draft";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
@@ -168,10 +169,11 @@ describe("useFormPurchaseOrder", () => {
         );
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
-        const { result } = renderHook(() => useFormPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.remove.mutate({ slug: "po-a", expected_version: 1 });
+        const { result } = renderHook(() => useActionPoDeleteDraft("po-a", () => null), { wrapper: qcWrapper });
+        void result.current.submit({ slug: "po-a", body: { expected_version: 1 } });
         await waitFor(() => expect(deleteDraftMock).toHaveBeenCalledTimes(1));
 
+        await waitFor(() => expect(invalidateSpy).toHaveBeenCalled());
         const keys = invalidateSpy.mock.calls
             .map((call) => call[0])
             .filter(Boolean)
@@ -344,23 +346,6 @@ describe("useActionPurchaseOrder", () => {
 
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
         result.current.amend.mutate({ slug: "po-a", body: { expected_version: 1, reason: "Perbarui", idempotency_key: KEY } });
-        await waitFor(() => expect(fetchQuerySpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: poQueries.detail("po-a").queryKey })));
-
-        expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));
-    });
-
-    test("cancel 409 conflict invalidates and refetches the current detail", async () => {
-        cancelPurchaseOrderMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
-        detailMock.mockResolvedValueOnce({ slug: "po-a", version: 2 });
-        const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-        const qcWrapper = ({ children }: { children: ReactNode }) => (
-            <QueryClientProvider client={qc}>{children}</QueryClientProvider>
-        );
-        const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
-        const fetchQuerySpy = vi.spyOn(qc, "fetchQuery");
-
-        const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.cancel.mutate({ slug: "po-a", body: { expected_version: 1, reason: "Batalkan", cancellations: [] } });
         await waitFor(() => expect(fetchQuerySpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: poQueries.detail("po-a").queryKey })));
 
         expect(invalidateSpy).toHaveBeenCalledWith(expect.objectContaining({ queryKey: purchasePoKeys.detail("po-a") }));

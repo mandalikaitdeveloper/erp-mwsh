@@ -192,7 +192,7 @@ Hits of the word LEGACY with another meaning (for example in purchase payment co
 
 The readers switch with the deploy of release 1, before the script fills the history tables. No reader runs in that
 gap: the runbook stops the web app, the API, and the worker before the deploy (runbook §4 step 1) and starts them only
-after the script commits (§4 step 6). Integration clients (POS) get errors while the API is down, as for every other
+after the script commits (§4 step 7). Integration clients (POS) get errors while the API is down, as for every other
 endpoint of the window. A database where the API must run between the deploy and the script is out of scope
 (ASSUMPTION A8).
 

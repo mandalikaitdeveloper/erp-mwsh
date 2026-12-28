@@ -103,7 +103,15 @@ export function useDiscontinueTableState() {
         sortBy,
         order: search.order,
         onSort,
-        setTab: (tab: DiscontinueTab): void => void patch({ tab, page: 1, search: undefined, sortBy: undefined, order: "asc" }),
+        // The Priority filter belongs to the material tab only (AC3), so a tab change drops it with the search.
+        setTab: (tab: DiscontinueTab): void => void patch({ tab, page: 1, search: undefined, priority: undefined, sortBy: undefined, order: "asc" }),
+        priority: search.priority,
+        setPriority: (priority: DiscontinueSearch["priority"]): void => void patch({ priority, page: 1 }),
+        // One reset for the filters of the material tab: the search box and the Priority (the tab and the period stay).
+        resetFilters: (): void => {
+            setSearchInput("");
+            void patch({ search: undefined, priority: undefined, page: 1 });
+        },
         setPeriod: (period: QueryDiscontinuePeriodDTO): void => void patch({ ...period, page: 1 }),
         setPage: (page: number): void => void patch({ page }),
         setPageSize: (take: number): void => void patch({ take, page: 1 }),

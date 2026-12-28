@@ -11,6 +11,12 @@ type PropsTextareaForm = {
     error?: { message?: string };
     className?: string;
     maxLength?: number; // Add new maxLength prop
+    /**
+     * The length that the form schema bounds, when it is not the raw length (a schema that trims or strips control text first).
+     * With it, the counter shows this length and the textarea sets no native limit, so the raw text is never cut at a limit that
+     * only the normalized text has (the schema message shows when the normalized text is over the limit).
+     */
+    lengthOf?: (value: string) => number;
 };
 
 export function TextareaForm({
@@ -20,6 +26,7 @@ export function TextareaForm({
     error,
     className,
     maxLength = 1000, // Set default maxLength to 1000
+    lengthOf,
     ...props
 }: React.ComponentProps<"textarea"> & PropsTextareaForm) {
     return (
@@ -41,7 +48,7 @@ export function TextareaForm({
                             id={name}
                             aria-invalid={error ? true : props["aria-invalid"]}
                             aria-describedby={[props["aria-describedby"], error?.message && `${name}-error`].filter(Boolean).join(" ") || undefined}
-                            maxLength={maxLength} // Pass maxLength to the Textarea component
+                            {...(lengthOf ? {} : { maxLength })} // Pass maxLength to the Textarea component
                             value={field.value ?? ""}
                             onChange={(e) => {
                                 // Keep both react-hook-form and the consumer's
@@ -57,9 +64,14 @@ export function TextareaForm({
                             )}
                         />
                         {/* Display character count */}
-                        <div className="absolute bottom-2 right-2 text-xs text-muted-foreground">
-                            {field.value?.length || 0}/{maxLength}
-                        </div>
+                        {(() => {
+                            const length = lengthOf ? lengthOf(field.value ?? "") : (field.value?.length || 0);
+                            return (
+                                <div className={cn("absolute bottom-2 right-2 text-xs text-muted-foreground", length > maxLength && "text-destructive")}>
+                                    {length}/{maxLength}
+                                </div>
+                            );
+                        })()}
                     </div>
                     {error?.message && <p id={`${name}-error`} role="alert" className="text-destructive text-xs mt-1">{error.message}</p>}
                 </div>

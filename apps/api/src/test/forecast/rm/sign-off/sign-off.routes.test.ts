@@ -3,6 +3,8 @@ import prisma from "../../../../config/prisma.js";
 import * as s3Lib from "../../../../lib/s3.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { loadUnitContent } from "../../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { markLegacyUnits } from "../../../fixtures/recommendation-units.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { PERIOD, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity, type SignerFixture } from "../../sign-off/sign-off.fixtures.js";
 import {
   actAsTokenFor, cleanupActAsPair, cleanupActivity, codeOf, createActAsPair, dataOf, endActAs, getJson, postJson, tokenFor,
@@ -26,14 +28,19 @@ async function cleanup() {
   await cleanupSignOff();
   await cleanupActAsPair();
 }
+// The old sign and revoke work only for an unfinished legacy unit (recommendation approval BR20, BR27): the FFO unit of
+// PERIOD is a legacy unit.
 beforeEach(async () => {
   await cleanup();
+  await markLegacyUnits([{ scope: "RM_GROUP", group: "FFO", ...PERIOD }]);
   planner = await createSigner("PlannerA", { signature: true });
   other = await createSigner("PlannerB");
   pair = await createActAsPair(FINALIZE);
 });
 afterEach(() => endActAs(pair.actor));
 afterAll(cleanup);
+// Sign and revoke are writes: they need the release (L1-R2-F1, BR20, N19).
+useApprovalRelease();
 
 async function seedUnit() {
   const rm = await createItemRm("R1", "FFO");
@@ -130,11 +137,18 @@ describe("POST /forecast/rm/sign-off", () => {
     expect(await activeRows()).toHaveLength(0);
   });
 
-  test("AC13: 422 SIGN_OFF_NO_WORK_ORDER for a unit with no WO", async () => {
-    const res = await postJson(BASE, { ...UNIT, fingerprint: await fingerprint() }, await tokenFor(planner, FINALIZE));
+  // A unit without a WO is a finished legacy unit (recommendation approval BR27), never an unfinished one.
+  test("AC13: a unit with no WO is 409 RECOMMENDATION_LEGACY_CLOSED with a legacy row and 409 RECOMMENDATION_FLOW_UNIT without one", async () => {
+    const token = await tokenFor(planner, FINALIZE);
+    const res = await postJson(BASE, { ...UNIT, fingerprint: await fingerprint() }, token);
 
-    expect(res.status).toBe(422);
-    expect(await codeOf(res)).toBe("SIGN_OFF_NO_WORK_ORDER");
+    expect(res.status).toBe(409);
+    expect(await codeOf(res)).toBe("RECOMMENDATION_LEGACY_CLOSED");
+
+    const newFlow = await postJson(BASE, { ...UNIT, group: "FP_LOCAL", fingerprint: await fingerprint() }, token);
+    expect(newFlow.status).toBe(409);
+    expect(await codeOf(newFlow)).toBe("RECOMMENDATION_FLOW_UNIT");
+    expect(await activeRows()).toHaveLength(0);
   });
 
   test("AC32: 409 SIGN_OFF_STALE for the fingerprint the user saw before a change", async () => {

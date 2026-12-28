@@ -11,6 +11,7 @@ import {
 import { approveWorkOrderWithClient } from "../../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf, withdrawUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import { poItemFixture } from "../po-item.fixture.js";
 
 // S4-1 (T12): the candidate service on item Work Orders (BR4, BR5, BR18). The fixture prefix "CSV-" marks the items; the
@@ -103,6 +104,8 @@ const poBase = (slug: string, supplierId: number, source: "MANUAL" | "FORECAST_W
 const supplierBySlug = (key: string) => prisma.supplier.findUniqueOrThrow({ where: { slug: supplierSlugOf(key) } });
 const ownedIds = (rows: Array<{ item?: { id: string } }>): string[] => rows.flatMap((row) => (row.item ? [row.item.id] : []));
 
+// T48: the totals read answers 503 before the release (N9).
+useApprovalRelease();
 beforeEach(async () => {
   await clean();
   await createCandidate("fragrance-local", true, "LOCAL");
@@ -117,9 +120,10 @@ describe("purchase PO candidate service", () => {
   test("category buckets are mutually exclusive, complete, and period-scoped", async () => {
     const period = { month: 8, year: 2026 };
     const [fragrance, local, imported] = await Promise.all([
-      listCandidates("FRAGRANCE", period, actorWith(PERMISSIONS.purchase.fragranceRead)),
-      listCandidates("LOCAL", period, actorWith(PERMISSIONS.purchase.localRead)),
-      listCandidates("IMPORT", period, actorWith(PERMISSIONS.purchase.importRead)),
+      // T48 (AC28b, R36): the candidate key of the category reads the unfinished legacy rows; the read key alone is 403.
+      listCandidates("FRAGRANCE", period, actorWith(PERMISSIONS.purchase.fragranceCandidateApprove)),
+      listCandidates("LOCAL", period, actorWith(PERMISSIONS.purchase.localCandidateApprove)),
+      listCandidates("IMPORT", period, actorWith(PERMISSIONS.purchase.importCandidateApprove)),
     ]);
     const mine = new Set([...ITEMS.values()].map((item) => item.id));
     const owned = (rows: Array<{ item?: { id: string } }>) => ownedIds(rows).filter((id) => mine.has(id)).sort();
@@ -253,10 +257,10 @@ describe("purchase PO candidate service", () => {
     });
     const id = itemOf("fragrance-import").id;
 
-    const fragranceOnly = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.fragranceRead));
+    const fragranceOnly = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.fragranceCandidateApprove));
     expect(fragranceOnly.find((row) => row.item?.id === id)?.active_po).toEqual({ slug: null, po_number: null, status: "ORDERED", supplier_slug: null });
 
-    const both = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.localRead));
+    const both = await listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.fragranceCandidateApprove, PERMISSIONS.purchase.localRead));
     expect(both.find((row) => row.item?.id === id)?.active_po).toMatchObject({ slug: "csv-supplier-local-active", supplier_slug: supplierSlugOf("general-local") });
   });
 
@@ -285,15 +289,12 @@ describe("purchase PO candidate service", () => {
     expect(rows.find((candidate) => candidate.item?.id === item.id)?.remaining_qty).toBe(1);
   });
 
-  test("listCandidates denies a non-system actor without the exact category read permission", async () => {
-    await expect(listCandidates(
-      "FRAGRANCE",
-      { month: 8, year: 2026 },
-      actorWith(PERMISSIONS.purchase.localRead),
-    )).rejects.toMatchObject({
-      statusCode: 403,
-      message: `Permission required: ${PERMISSIONS.purchase.fragranceRead}`,
-    });
+  test("listCandidates denies a non-system actor without a forecast key or a candidate key of the category (AC28b)", async () => {
+    const forecastKeys = `${PERMISSIONS.forecastRm.submit}, ${PERMISSIONS.forecastRm.approve}`;
+    const denied = { statusCode: 403, message: `One permission required: ${forecastKeys}` };
+    // The read key of the category alone, and the candidate key of another category, never open the list.
+    await expect(listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.fragranceRead))).rejects.toMatchObject(denied);
+    await expect(listCandidates("FRAGRANCE", { month: 8, year: 2026 }, actorWith(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localCandidateApprove))).rejects.toMatchObject(denied);
   });
 
   test("listCandidates preserves the system bypass", async () => {

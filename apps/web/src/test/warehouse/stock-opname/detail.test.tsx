@@ -876,7 +876,8 @@ describe("StockOpnameDetail card steps and stepper (N8, BR21, AC28)", () => {
         );
         fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }));
         await waitFor(() => {
-            expect(hookMocks.approve).toHaveBeenCalledWith({ slug: "so-202611-00001" });
+            // ui.md → Approve dialog: with extreme_count 0 the request still carries extreme_confirmed_count 0 (BR32).
+            expect(hookMocks.approve).toHaveBeenCalledWith({ slug: "so-202611-00001", extreme_confirmed_count: 0 });
         });
     });
 

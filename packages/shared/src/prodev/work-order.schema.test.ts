@@ -14,6 +14,12 @@ describe("Work Order upsert request (BR18, S11)", () => {
   const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ ...row, item_id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}` }));
   const ok = (value: unknown) => RequestProdevWorkOrderUpsertSchema.safeParse(value).success;
 
+  test("quantity: 1,000,000,000 is the upper bound, as for a PO line (B2-R1-F2)", () => {
+    expect(ok({ ...body, rows: [{ ...row, quantity: 1_000_000_000 }] })).toBe(true);
+    expect(ok({ ...body, rows: [{ ...row, quantity: 1_000_000_000.01 }] })).toBe(false);
+    expect(ok({ ...body, rows: [{ ...row, quantity: 1_000_000_001 }] })).toBe(false);
+  });
+
   test("accepts a new row (both expected fields null) and a row that updates a Work Order", () => {
     expect(ok(body)).toBe(true);
     expect(ok({ ...body, rows: [{ ...row, expected_work_order_id: 7, expected_version: 2 }] })).toBe(true);

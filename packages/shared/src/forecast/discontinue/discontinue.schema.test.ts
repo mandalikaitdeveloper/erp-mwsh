@@ -351,3 +351,47 @@ describe("S9b discontinue contract on items (BR4, BR14, ID2, ID6)", () => {
     expect(RequestDiscontinueMaterialReportSchema.safeParse({ ...base, selected_ids: ["rm-slug"] }).success).toBe(false);
   });
 });
+
+describe("material Priority (recommendation-approval BR2, api.md → Changed behavior)", () => {
+  const row = {
+    item_id: "00000000-0000-4000-8000-000000000002", sku: "RM-A", name: "RM A", item_type: "RM", uom: null,
+    stock: 10, open_po: 0, total_need: 30.5, recommendation: 20.5,
+    breakdown: [{ item_id: "00000000-0000-4000-8000-000000000001", sku: "FG-A", name: "FG A", need: 30.5 }],
+    work_order: { id: 7, status: "DRAFT", quantity: 20.5, version: 2 },
+  };
+
+  test("the list query keeps priority and refuses a value outside the enum", () => {
+    expect(QueryDiscontinueMaterialSchema.parse({ month: "1", year: "2027", priority: "PRIORITY" }).priority).toBe("PRIORITY");
+    expect(ok(QueryDiscontinueMaterialSchema, { month: "1", year: "2027", priority: "HIGH" })).toBe(false);
+    expect(QueryDiscontinueMaterialSchema.parse({ month: "1", year: "2027" })).not.toHaveProperty("priority");
+  });
+
+  test("the row keeps work_order_priority and has_allocation with their values, false included", () => {
+    const parsed = ResponseDiscontinueMaterialSchema.parse({ ...row, work_order_priority: "NON_PRIORITY", has_allocation: false });
+    expect(parsed.work_order_priority).toBe("NON_PRIORITY");
+    expect(parsed.has_allocation).toBe(false);
+    expect(ResponseDiscontinueMaterialSchema.parse({ ...row, work_order: null, work_order_priority: null, has_allocation: false }).work_order_priority).toBeNull();
+  });
+
+  test("an old row without the two fields still parses; a wrong Priority is refused", () => {
+    const parsed = ResponseDiscontinueMaterialSchema.parse(row);
+    expect(parsed).not.toHaveProperty("work_order_priority");
+    expect(parsed).not.toHaveProperty("has_allocation");
+    expect(ok(ResponseDiscontinueMaterialSchema, { ...row, work_order_priority: "HIGH" })).toBe(false);
+  });
+
+  test("the material report query keeps priority and refuses a value outside the enum (R3-R1-F10)", () => {
+    expect(QueryDiscontinueMaterialReportSchema.parse({ month: 1, year: 2027, priority: "PRIORITY" }).priority).toBe("PRIORITY");
+    expect(QueryDiscontinueMaterialReportSchema.parse({ month: 1, year: 2027, priority: "NON_PRIORITY" }).priority).toBe("NON_PRIORITY");
+    expect(ok(QueryDiscontinueMaterialReportSchema, { month: 1, year: 2027, priority: "HIGH" })).toBe(false);
+    expect(QueryDiscontinueMaterialReportSchema.parse({ month: 1, year: 2027 })).not.toHaveProperty("priority");
+    expect(RequestDiscontinueMaterialReportSchema.parse({ scope: "ALL", query: { month: 1, year: 2027, priority: "PRIORITY" } }).query?.priority).toBe("PRIORITY");
+  });
+
+  test("the report column keys hold work_order_priority after work_order_quantity; note stays last", () => {
+    expect([...DISCONTINUE_MATERIAL_REPORT_COLUMN_KEYS]).toEqual([
+      "sku", "name", "uom", "stock", "open_po", "total_need", "recommendation",
+      "work_order_status", "work_order_quantity", "work_order_priority", "note",
+    ]);
+  });
+});

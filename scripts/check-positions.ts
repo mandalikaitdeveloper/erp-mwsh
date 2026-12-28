@@ -201,26 +201,82 @@ interface PullSummary {
 }
 
 interface CommitSummary {
+    sha?: string;
     author?: { login?: string } | null;
     committer?: { login?: string } | null;
     commit?: { verification?: { verified?: boolean } };
 }
 
 /**
+ * An entry has the data that attribution reads: `verified` is a boolean, `author` and `committer`
+ * are null or an object with a non-empty string `login`. Any other shape fails closed.
+ */
+function hasSignatureData(entry: CommitSummary): boolean {
+    const isUser = (v: unknown) =>
+        v === null ||
+        (typeof v === "object" && !Array.isArray(v) && typeof (v as { login?: unknown }).login === "string" && (v as { login: string }).login.trim() !== "");
+    return typeof entry.commit?.verification?.verified === "boolean" && isUser(entry.author) && isUser(entry.committer);
+}
+
+/** Commit lookups in flight at once. A small pool keeps the CI job fast and inside the GitHub rate limit. */
+const LOOKUP_POOL = 8;
+
+/**
+ * The commits of a PR check that can produce an error in `checkIntegration`: a commit with at
+ * least one path that is in the PR diff, is not docs/team.md, and has an owner other than "all".
+ * A merge commit carries only its resolution paths (`commitsInRange`). Any other commit cannot
+ * produce an error, whoever it is attributed to, so it needs no GitHub lookup.
+ */
+export function commitsToAttribute(config: TeamConfig, check: Pick<PrCheck, "files" | "commits">): CommitChange[] {
+    const inDiff = new Set(check.files);
+    return check.commits.filter((commit) => commit.files.some((f) => inDiff.has(f) && f !== TEAM_FILE && ownersOf(config, f) !== "all"));
+}
+
+/** `fn` over `items` with at most `limit` calls in flight. The result keeps the order of `items`. A failure starts no new call and rejects. */
+async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+    const results: R[] = new Array(items.length);
+    let next = 0;
+    let failed = false;
+    const worker = async () => {
+        while (!failed && next < items.length) {
+            const i = next++;
+            try {
+                results[i] = await fn(items[i] as T);
+            } catch (error) {
+                failed = true;
+                throw error;
+            }
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+    return results;
+}
+
+/**
  * Ties each commit to an authenticated login (Attributed). First a merged PR into `headRef`
- * (the integration branch); PRs into other branches do not count. Then a verified signature
- * whose author and committer logins agree. GitHub's own `web-flow` signer is not a person.
+ * (the integration branch); PRs into other branches do not count. The earliest merged PR wins.
+ * This is the rule of the endpoint `/commits/{sha}/pulls`, asked once per commit, with a small
+ * pool of parallel lookups. Then a verified signature whose author and committer logins agree.
+ * GitHub's own `web-flow` signer is not a person.
+ *
+ * The caller passes only the commits that can produce an error (`commitsToAttribute`). The
+ * signature data of every commit without a track PR comes from one paged compare of
+ * `base...head`. A commit that the compare list does not return fails closed.
  */
 export async function attributeByApi(
     commits: CommitChange[],
     repo: string,
     token: string,
     headRef: string,
+    base: string,
+    head: string,
     get: Get = githubGet,
 ): Promise<Attribution> {
     const attribution: Attribution = new Map();
-    for (const commit of commits) {
-        const pulls = await getAllPages(get, `https://api.github.com/repos/${repo}/commits/${commit.sha}/pulls`, token);
+    if (commits.length === 0) return attribution;
+    const api = `https://api.github.com/repos/${repo}`;
+    const trackLogins = await mapPool(commits, LOOKUP_POOL, async (commit) => {
+        const pulls = await getAllPages(get, `${api}/commits/${commit.sha}/pulls`, token);
         const merged = (pulls as Array<Partial<PullSummary> | null>)
             .filter(
                 (p): p is PullSummary =>
@@ -231,15 +287,31 @@ export async function attributeByApi(
                     p.base?.ref === headRef,
             )
             .sort((a, b) => a.merged_at.localeCompare(b.merged_at));
-        const track = merged[0]?.user.login.toLowerCase();
+        return merged[0]?.user.login.toLowerCase();
+    });
+
+    const untracked = commits.filter((_, i) => !trackLogins[i]);
+    const detailOf = new Map<string, CommitSummary>();
+    if (untracked.length > 0) {
+        const range = await getAllPages(get, `${api}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`, token);
+        for (const item of range as Array<CommitSummary | null>) {
+            if (typeof item?.sha === "string") detailOf.set(item.sha, item);
+        }
+    }
+    for (const [i, commit] of commits.entries()) {
+        const track = trackLogins[i];
         if (track) {
             attribution.set(commit.sha, { login: track, via: "track PR" });
             continue;
         }
-        const detail = (await get(`https://api.github.com/repos/${repo}/commits/${commit.sha}`, token)) as CommitSummary;
-        const author = detail?.author?.login?.toLowerCase();
-        const committer = detail?.committer?.login?.toLowerCase();
-        const verified = detail?.commit?.verification?.verified === true;
+        const detail = detailOf.get(commit.sha);
+        if (!detail) throw new Error(`GitHub API: no compare entry for ${commit.sha.slice(0, 9)}; the check fails closed`);
+        if (!hasSignatureData(detail)) {
+            throw new Error(`GitHub API: incomplete compare entry for ${commit.sha.slice(0, 9)}; the check fails closed`);
+        }
+        const author = detail.author?.login?.toLowerCase();
+        const committer = detail.committer?.login?.toLowerCase();
+        const verified = detail.commit?.verification?.verified === true;
         if (verified && author && author === committer && author !== "web-flow") {
             attribution.set(commit.sha, { login: author, via: "signed commit" });
         } else {
@@ -330,14 +402,29 @@ export function nextLink(header: string | null): string | undefined {
     return match?.[1];
 }
 
-async function githubGet(url: string, token: string): Promise<unknown> {
+export async function githubGet(url: string, token: string): Promise<unknown> {
     const response = await fetch(url, {
         headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${token}`, "X-GitHub-Api-Version": "2022-11-28" },
     });
     if (!response.ok) throw new Error(`GitHub API ${response.status} for ${url}`);
-    const body: unknown = await response.json();
-    const next = nextLink(response.headers.get("link"));
-    return Array.isArray(body) && next ? ({ items: body, next } satisfies ListPage) : body;
+    const kind: ListKind = new URL(url).pathname.includes("/compare/") ? "compare" : "array";
+    return toListAnswer(await response.json(), nextLink(response.headers.get("link")), kind, url);
+}
+
+/** The JSON shape of an endpoint: a compare answer is an object with a `commits` array; every other list endpoint answers with an array. */
+export type ListKind = "compare" | "array";
+
+/**
+ * The page list of a GitHub answer, checked against the shape of its endpoint kind. A compare
+ * answer (`compare`) must be an object whose page of commits is `commits`. Every other list
+ * (`array`: the PR lookup of a commit, the activity list) must be an array. Any other shape throws:
+ * a wrong body such as `{items: []}` or `{commits: []}` must never become an empty page.
+ * A list with a `rel="next"` link becomes a `ListPage`.
+ */
+export function toListAnswer(body: unknown, next: string | undefined, kind: ListKind, url = ""): unknown[] | ListPage {
+    const list = kind === "compare" ? (Array.isArray(body) ? undefined : (body as { commits?: unknown } | null)?.commits) : body;
+    if (!Array.isArray(list)) throw new Error(`GitHub API: unexpected answer shape for the ${kind} list${url ? ` ${url}` : ""}; the check fails closed`);
+    return next ? { items: list, next } : list;
 }
 
 /** Local advisory: the commit author email is not proof (git commit --author can set it). */
@@ -492,7 +579,9 @@ if (import.meta.main) {
             try {
                 // The pusher of the head SHA, never the login of the event that started the run.
                 actor = await resolvePusher(repo, headRef, head, token);
-                if (config.mode === "team") attribution = await attributeByApi(commits, repo, token, headRef);
+                if (config.mode === "team") {
+                    attribution = await attributeByApi(commitsToAttribute(config, { files, commits }), repo, token, headRef, base, head);
+                }
             } catch (error) {
                 console.error(`✗ cannot read the GitHub identity: ${(error as Error).message}; the check fails closed`);
                 process.exit(1);

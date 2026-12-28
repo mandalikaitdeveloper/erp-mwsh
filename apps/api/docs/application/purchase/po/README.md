@@ -62,6 +62,8 @@
 
 All candidate endpoints in this inventory are represented under Purchase → PO in the Postman collection (the approve/correction entries use the fragrance path; general buckets differ only by prefix and key).
 
+Cancel remainder (`PATCH /purchase/po/:slug/cancel`): the allocation cancel unit, the close rule, and the cancel room are in [PO cancel allocation unit](../../../../../../docs/modules/purchase/po-cancel-allocation-unit/README.md).
+
 **Out of scope:** RFQ, AP/payment, tax/discount engine, import/export, legacy migration, purchase matrix, PDF/print.
 
 ## Architecture & Flow

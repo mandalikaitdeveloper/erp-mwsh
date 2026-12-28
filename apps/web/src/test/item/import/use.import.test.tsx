@@ -12,6 +12,11 @@ import * as importService from "@/features/item/import/import.service";
 import { ITEM_RM_KEY } from "@/features/item/rm/rm.queries";
 import { ITEM_FG_KEY } from "@/features/item/fg/fg.queries";
 import { ITEM_CATEGORY_KEY } from "@/features/item/category/category.queries";
+import {
+    RECOMMENDATION_INVALIDATIONS,
+    expectRecommendationReadsFetchedAgain,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 vi.mock("@/features/item/import/import.service", () => ({
     preview: vi.fn(),
@@ -87,6 +92,7 @@ describe("useItemImportStatus invalidation", () => {
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: [ITEM_RM_KEY], type: "all" }],
             [{ queryKey: [ITEM_CATEGORY_KEY], type: "all" }],
+            ...RECOMMENDATION_INVALIDATIONS,
         ]);
     });
 
@@ -99,6 +105,7 @@ describe("useItemImportStatus invalidation", () => {
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: [ITEM_RM_KEY], type: "all" }],
             [{ queryKey: [ITEM_CATEGORY_KEY], type: "all" }],
+            ...RECOMMENDATION_INVALIDATIONS,
         ]);
     });
 
@@ -111,7 +118,24 @@ describe("useItemImportStatus invalidation", () => {
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: [ITEM_FG_KEY], type: "all" }],
             [{ queryKey: [ITEM_CATEGORY_KEY], type: "all" }],
+            ...RECOMMENDATION_INVALIDATIONS,
         ]);
+    });
+
+    it.each(["rm", "fg"] as const)("a finished %s import fetches the Recommendation unit, history, Sheet list, and totals again (T19)", async (type) => {
+        vi.mocked(importService.getStatus).mockResolvedValue(statusWith("completed"));
+        const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+        const wrapper = ({ children }: { children: ReactNode }) => (
+            <Provider store={createStore()}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
+        );
+
+        const { result } = renderHook(() => useItemImportStatus(type, IMPORT_ID), { wrapper });
+        await vi.waitFor(() => expect(result.current.done).toBe(true));
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
     });
 
     it("does not invalidate while the job is still queued", async () => {

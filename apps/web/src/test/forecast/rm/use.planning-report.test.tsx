@@ -31,6 +31,22 @@ describe("RM report request", () => {
   }
   expect(buildRmPlanningTableReportRequest(options).query?.work_order_review).toBeUndefined();
  });
+ // ARC report Priority item (R3-R1-F10): a report holds every row that passes the screen filter, Priority included (DS-B02).
+ it("carries the Priority filter for ALL and SELECTED reports", () => {
+  for (const scope of ["ALL", "SELECTED"] as const) for (const priority of ["PRIORITY", "NON_PRIORITY"] as const) {
+   const request = buildRmPlanningTableReportRequest({ ...options, scope, selectedItemIds: [ITEM_A], query: { ...options.query, group: "FFO", priority } });
+   expect(request.query).toMatchObject({ group: "FFO", priority });
+  }
+ });
+ it("sends the Priority column in a group report only, like the Workorder column", () => {
+  const columnIds = ["name", "workorder", "work_order_priority"];
+  expect(buildRmPlanningTableReportRequest({ ...options, columnIds, query: { ...options.query, group: "FFO" } }).columns).toEqual(["name", "workorder", "work_order_priority"]);
+  expect(buildRmPlanningTableReportRequest({ ...options, columnIds }).columns).toEqual(["name"]);
+ });
+ it("sends no `priority` key without a Priority filter", () => {
+  const request = buildRmPlanningTableReportRequest({ ...options, query: { ...options.query, group: "FFO", priority: undefined } });
+  expect("priority" in (request.query ?? {})).toBe(false);
+ });
 });
 describe("RM report actions", () => {
  beforeEach(() => {

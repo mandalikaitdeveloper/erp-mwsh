@@ -179,6 +179,20 @@ describe("RM planning report", () => {
   expect(html).toContain("( PPIC )");
  });
 
+ it("m1-R1-F4: the Print PDF shows the Priority label of work_order_priority, and an empty value stays a dash", () => {
+  const input: ResponseForecastRmReportDTO = {
+   title: "Rekomendasi FFO", group: "FFO", total: 3, periods: [], history_periods: [], po_periods: [],
+   columns: [{ key: "name", label: "Material" }, { key: "work_order_priority", label: "Priority" }],
+   rows: [{ name: "Oil", work_order_priority: "NON_PRIORITY" }, { name: "Musk", work_order_priority: "PRIORITY" }, { name: "Amber", work_order_priority: null }],
+   presentation: [1, 2, 3].map(() => ({ sku: "RM-001", effective_horizon: 1, need_purchase_sign: "zero" as const, forecast_cells: [] })),
+  };
+  const html = renderRmPlanningTableReport(input);
+  expect(html).toContain(">Non-Priority</td>");
+  expect(html).toContain(">Priority</td>");
+  expect(html).not.toContain("NON_PRIORITY");
+  expect(html).toContain(">—</td>");
+ });
+
  it("keeps wide recommendation prints in one continuous Legacy table", () => {
   const keys = ["name", "net_stock", "current_stock", "moq", "recipe_safety_stock_avg", "current_stock_open_po", "sales-history:2026:1", "sales-history:2026:2", "sales-history:2026:3", "lead_time", "forecast-values:2026:1", "forecast-values:2026:2", "forecast-values:2026:3", "total_need", "recommendation", "open_po_monthly:2026:1", "total_po", "workorder"] as const;
   const input: ResponseForecastRmReportDTO = {

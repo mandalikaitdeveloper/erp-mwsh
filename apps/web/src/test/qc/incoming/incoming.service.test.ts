@@ -218,22 +218,24 @@ describe("incomingService receive (multipart)", () => {
         expect(JSON.parse(form.get("payload") as string)).toEqual(body);
     });
 
-    it("AC89: sends delivery_note_number_absent and the internal number without an SJ field and without an SJ file, in the payload part only", async () => {
+    it("AC89: sends delivery_note_number_absent and the internal number without an SJ field in the payload part, with the SJ file of BR66", async () => {
         apiFetchMock.mockResolvedValueOnce(wireIncoming);
         const { delivery_note_number: _number, delivery_note_date: _date, ...withoutSj } = receiveWithFiles;
         const body = { ...withoutSj, delivery_note_number_absent: true as const, internal_batch_number: "SJ-2612-IMP-005" };
         const packingList = sjFile("sel-2", "pl-1.pdf");
+        const sj = sjFile("sel-1", "sj-1.pdf");
         const isCurrent = () => true;
 
-        await incomingService.receive("inc-1", { ...body, packing_list_files: [packingList] }, isCurrent);
+        await incomingService.receive("inc-1", { ...body, sj_files: [sj], packing_list_files: [packingList] }, isCurrent);
 
         // C10: the exact call: the receive route, POST, the lost-answer option of FS12, the session check, and the form data.
         expect(apiFetchMock.mock.calls).toEqual([
             ["/qc/incoming/inc-1/receive", { method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true, isCurrent }],
         ]);
         const form = apiFetchMock.mock.calls[0]?.[1]?.formData as FormData;
-        expect([...form.keys()]).toEqual(["payload", "packing_list_files"]);
+        expect([...form.keys()]).toEqual(["payload", "sj_files", "packing_list_files"]);
         expect(JSON.parse(form.get("payload") as string)).toEqual(body);
+        expect(form.get("sj_files")).toBe(sj.file);
         expect(form.getAll("packing_list_files")).toHaveLength(1);
         expect(form.get("packing_list_files")).toBe(packingList.file);
     });

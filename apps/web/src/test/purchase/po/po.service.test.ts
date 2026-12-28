@@ -325,6 +325,19 @@ describe("purchasePoService", () => {
         );
     });
 
+    // T63 (BR17, AC24 screen part): the delete carries the reason with the version and opts into lost-answer handling.
+    test("deleteDraft() sends reason with expected_version to the encoded slug and opts into lost-answer handling (BR17, AC24)", async () => {
+        apiFetchMock.mockResolvedValue({ deleted_slug: "po a", matched_version: 4 } as never);
+        await poService.deleteDraft("po a", { expected_version: 4, reason: "Salah supplier" });
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po%20a", { method: "DELETE", json: { expected_version: 4, reason: "Salah supplier" }, throwOnUnknownOutcome: true }]]);
+    });
+
+    test("deleteDraft() without a reason sends the version alone", async () => {
+        apiFetchMock.mockResolvedValue({ deleted_slug: "po-a", matched_version: 1 } as never);
+        await poService.deleteDraft("po-a", { expected_version: 1 });
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a", { method: "DELETE", json: { expected_version: 1 }, throwOnUnknownOutcome: true }]]);
+    });
+
     test("submitPurchaseOrder() POSTs /purchase/po/:slug/submit", async () => {
         apiFetchMock.mockResolvedValue(po() as never);
         await poService.submitPurchaseOrder("po-a", { expected_version: 1, idempotency_key: KEY });
@@ -398,17 +411,18 @@ describe("purchasePoService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/purchase/po/po-a/amend", { method: "PATCH", json: body, isCurrent: undefined, throwOnUnknownOutcome: true });
     });
 
-    test("cancelPurchaseOrder() PATCHes /purchase/po/:slug/cancel", async () => {
+    test("cancelPurchaseOrder() PATCHes /purchase/po/:slug/cancel with the outcome flag (T17, DS-M07, DD7)", async () => {
         apiFetchMock.mockResolvedValue(po({ status: "PARTIALLY_RECEIVED" }) as never);
-        await poService.cancelPurchaseOrder("po-a", {
+        const body = {
             expected_version: 3,
             reason: "Batal",
-            cancellations: [{ item_slug: "item-1", cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 }],
-        });
-        expect(apiFetchMock).toHaveBeenCalledWith(
-            "/purchase/po/po-a/cancel",
-            expect.objectContaining({ method: "PATCH", json: expect.any(Object) }),
-        );
+            cancellations: [{ item_slug: "item-1", cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5, cancel_unit: "LINE" as const }],
+        };
+        const isCurrent = () => true;
+        await poService.cancelPurchaseOrder("po a", body, isCurrent);
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po%20a/cancel", { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true }],
+        ]);
     });
 });
 

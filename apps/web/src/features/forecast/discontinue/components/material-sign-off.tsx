@@ -13,18 +13,20 @@ import {
 
 interface Props {
     period: { month: number; year: number };
+    /** A finished legacy unit shows the boxes only: no sign or revoke button (BR27, AC59). */
+    legacyFinished?: boolean;
 }
 
-/** The signature panel of the Discontinue material list of one month (ui.md → Discontinue). */
-export function MaterialSignOff({ period }: Props) {
+/** The old signature panel of the Discontinue material list of one month, for a unit of the legacy flow (BR20). */
+export function MaterialSignOff({ period, legacyFinished = false }: Props) {
     const view = useDiscontinueSignOff(period);
     const sign = useActionDiscontinueSignOff();
     const revoke = useActionDiscontinueRevokeSignOff();
     const approverSign = useActionDiscontinueApproverSignOff();
     const approverRevoke = useActionDiscontinueApproverRevokeSignOff();
     const { has, hasAny } = usePermissions();
-    const canSign = has(PERMISSIONS.forecastRm.finalize);
-    const canApprove = hasAny(approverSignKeys({ kind: "DISCONTINUE" }));
+    const canSign = has(PERMISSIONS.forecastRm.finalize) && !legacyFinished;
+    const canApprove = hasAny(approverSignKeys({ kind: "DISCONTINUE" })) && !legacyFinished;
 
     return (
         <SignOffSection

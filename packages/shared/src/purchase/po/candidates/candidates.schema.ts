@@ -3,7 +3,8 @@ import { zDate, zQueryNumber } from "../../../lib/boundary.js";
 import { UnitPriceSchema } from "../../../lib/unit-price.js";
 import { PurchaseExchangeRateSchema, PurchaseQuantitySchema } from "../po.schema.js";
 import { PurchaseOrderStatus, RMWorkOrderStatus, SupplierCurrency, SupplierSource } from "../../../enums.js";
-import { Decimal18x2Schema } from "../../../forecast/rm/rm-forecast.numeric.js";
+import { WorkOrderQuantitySchema } from "../../../forecast/rm/rm-forecast.numeric.js";
+import { RECOMMENDATION_FLOW } from "../../../forecast/recommendation/recommendation.schema.js";
 import { PurchaseItemRefSchema, PurchaseUnitRefSchema, purchaseItemLineFields } from "../item-options.schema.js";
 
 export const QueryPurchaseRmCandidateSchema = z.object({
@@ -55,14 +56,20 @@ export const ResponsePurchaseRmCandidateBucketSchema = z.object({
   work_order_source: ResponsePurchaseRmCandidateWorkOrderSourceSchema.optional(),
   // Additive: Work Order quantity not yet allocated to a non-cancelled PO; the most add-to-draft accepts.
   remaining_qty: z.number().nonnegative().optional(),
+  // Additive (recommendation-approval A19, PF7): the sum of (allocated − cancelled) of the WO in the item unit, and the
+  // flow of the WO's unit. The screen keeps the old row actions only for LEGACY.
+  allocated_qty: z.number().nonnegative().optional(),
+  work_order_flow: z.enum(RECOMMENDATION_FLOW).optional(),
   // Additive: an active PO of this month already holds this RM (BR-1, one Work Order PO per RM per month).
   // Add the rest to that PO instead of a new draft. Null when none.
   // slug and supplier_slug are null when the actor cannot read that PO's purchase category.
   active_po: z.object({ slug: z.string().nullable(), po_number: z.string().nullable(), status: z.enum(PurchaseOrderStatus), supplier_slug: z.string().nullable() }).nullable().optional(),
   correction: ResponsePurchaseRmCandidateCorrectionSchema,
   supplier_slug: z.string(), supplier_name: z.string(), source: z.enum(SupplierSource),
-  // Preferred-supplier price so the bucket page can show estimated totals.
-  unit_price: z.number().nonnegative(), currency: z.enum(SupplierCurrency),
+  // Preferred-supplier price so the bucket page can show estimated totals. All four price fields are null when the token has no
+  // PO read access to the row (recommendation approval BR21, L1-R2-F2): null means hidden, never a price. A consumer that
+  // estimates a price skips the row.
+  unit_price: z.number().nonnegative().nullable(), currency: z.enum(SupplierCurrency).nullable(),
   min_buy: z.number().nonnegative().nullable(),
   // Snapshot locked at Work Order approval; null for DRAFT or pre-lock rows.
   locked_rate: ResponsePurchaseRmCandidateLockedRateSchema,
@@ -94,7 +101,11 @@ export const RequestPurchaseRmCandidateBulkApproveSchema = z.object({
 }).strict();
 export type RequestPurchaseRmCandidateBulkApproveDTO = z.input<typeof RequestPurchaseRmCandidateBulkApproveSchema>;
 // Per-row failure codes, in the order the service checks them (api.md → Bulk contract).
-export const PurchaseRmCandidateBulkApproveCode = ["NOT_FOUND", "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL"] as const;
+// recommendation-approval (BR21, BR27): a WO of a new-flow unit or of a finished legacy unit fails after the WO lookup.
+export const PurchaseRmCandidateBulkApproveCode = [
+  "NOT_FOUND", "RECOMMENDATION_FLOW_UNIT", "RECOMMENDATION_LEGACY_CLOSED",
+  "RM_PERIOD_FINALIZED", "STALE_RM_WORK_ORDER", "NOT_DRAFT", "RECOMMENDATION_NOT_SUBMITTED", "SELF_APPROVAL",
+] as const;
 export const PurchaseRmCandidateBulkApproveCodeEnumSchema = z.enum(PurchaseRmCandidateBulkApproveCode);
 export type PurchaseRmCandidateBulkApproveCodeEnumDTO =z.infer<typeof PurchaseRmCandidateBulkApproveCodeEnumSchema>;
 const BulkApproveResultSchema = z.discriminatedUnion("status", [
@@ -116,7 +127,7 @@ export const ResponsePurchaseRmCandidateBulkApproveSchema = z.object({
 export type ResponsePurchaseRmCandidateBulkApproveDTO = z.infer<typeof ResponsePurchaseRmCandidateBulkApproveSchema>;
 export const RequestPurchaseRmCandidateCorrectionSchema = z.object({
   month: z.number().int().min(1).max(12), year: z.number().int().min(2000).max(2100),
-  quantity: Decimal18x2Schema.nullable(), reason: z.string().trim().max(500).nullable().optional(),
+  quantity: WorkOrderQuantitySchema.nullable(), reason: z.string().trim().max(500).nullable().optional(),
   expected_version: z.number().int().nonnegative(),
 }).strict();
 export type RequestPurchaseRmCandidateCorrectionDTO = z.input<typeof RequestPurchaseRmCandidateCorrectionSchema>;

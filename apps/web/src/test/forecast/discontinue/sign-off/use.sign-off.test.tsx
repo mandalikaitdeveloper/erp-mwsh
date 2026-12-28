@@ -9,12 +9,22 @@ import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.
 import { ApiClientError } from "@/lib/api";
 import { errorAtom, notificationAtom } from "@/shared/store";
 
-vi.mock("@/features/forecast/discontinue/sign-off/sign-off.service", () => ({ getDiscontinue: vi.fn(), signDiscontinue: vi.fn(), revokeDiscontinue: vi.fn() }));
+vi.mock("@/features/forecast/discontinue/sign-off/sign-off.service", () => ({
+    getDiscontinue: vi.fn(), signDiscontinue: vi.fn(), revokeDiscontinue: vi.fn(), signDiscontinueApprover: vi.fn(), revokeDiscontinueApprover: vi.fn(),
+}));
 
+import { QueryObserver } from "@tanstack/react-query";
 import * as signOffService from "@/features/forecast/discontinue/sign-off/sign-off.service";
 import { DISCONTINUE_SIGN_OFF_KEY } from "@/features/forecast/discontinue/sign-off/sign-off.queries";
-import { useActionDiscontinueRevokeSignOff, useActionDiscontinueSignOff, useDiscontinueSignOff } from "@/features/forecast/discontinue/sign-off/use.sign-off";
+import {
+    useActionDiscontinueApproverRevokeSignOff,
+    useActionDiscontinueApproverSignOff,
+    useActionDiscontinueRevokeSignOff,
+    useActionDiscontinueSignOff,
+    useDiscontinueSignOff,
+} from "@/features/forecast/discontinue/sign-off/use.sign-off";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import { expectRecommendationReadsFetchedAgain, observeRecommendationReads } from "@/test/forecast/recommendation/recommendation-reads";
 
 function makeWrapper() {
     const store = createStore();
@@ -98,5 +108,39 @@ describe("Discontinue sign-off action hooks", () => {
 
         expect(store.get(errorAtom).message).toBe("");
         expect(qc.invalidateQueries).not.toHaveBeenCalled();
+    });
+});
+
+// T91 (BR27, FD05, R37, PM3, P4-R10-F2): the Discontinue callers use the same hook. A finished legacy unit answers 409 RECOMMENDATION_LEGACY_CLOSED.
+describe("Discontinue sign and revoke answer 409 RECOMMENDATION_LEGACY_CLOSED (T91)", () => {
+    const legacyClosed = () => new ApiClientError(409, "server text", { code: "RECOMMENDATION_LEGACY_CLOSED" });
+    const signBody = { ...period, fingerprint: FINGERPRINT };
+    type FailingService = { mockRejectedValueOnce: (error: unknown) => unknown; mock: { calls: unknown[][] } };
+    const CASES: Array<{ name: string; service: () => FailingService; prepare: (wrapper: (props: { children: ReactNode }) => ReactNode) => () => Promise<unknown> }> = [
+        { name: "maker sign", service: () => vi.mocked(signOffService.signDiscontinue), prepare: (wrapper) => { const { result } = renderHook(() => useActionDiscontinueSignOff(), { wrapper }); return () => result.current.mutateAsync(signBody); } },
+        { name: "maker revoke", service: () => vi.mocked(signOffService.revokeDiscontinue), prepare: (wrapper) => { const { result } = renderHook(() => useActionDiscontinueRevokeSignOff(), { wrapper }); return () => result.current.mutateAsync(period); } },
+        { name: "approver sign", service: () => vi.mocked(signOffService.signDiscontinueApprover), prepare: (wrapper) => { const { result } = renderHook(() => useActionDiscontinueApproverSignOff(), { wrapper }); return () => result.current.mutateAsync(signBody); } },
+        { name: "approver revoke", service: () => vi.mocked(signOffService.revokeDiscontinueApprover), prepare: (wrapper) => { const { result } = renderHook(() => useActionDiscontinueApproverRevokeSignOff(), { wrapper }); return () => result.current.mutateAsync(period); } },
+    ];
+
+    it.each(CASES)("$name: shows the text, reads the Discontinue sign-off, the WO, unit, and Kandidat WO again, and sends one request", async ({ service, prepare }) => {
+        const { wrapper, qc, store } = makeWrapper();
+        service().mockRejectedValueOnce(legacyClosed());
+        const recommendation = observeRecommendationReads(qc);
+        const roots = { signOff: [DISCONTINUE_SIGN_OFF_KEY, "view"], rmWorkOrders: ["forecast-rm", "workorders", {}], prodev: ["prodev", "projection"], discontinue: ["forecast.discontinue", "material"] };
+        const read = vi.fn<() => Promise<unknown>>(() => Promise.resolve({}));
+        const stops = Object.values(roots).map((queryKey) => new QueryObserver(qc, { queryKey, queryFn: read, staleTime: 60_000 }).subscribe(() => undefined));
+        await recommendation.ready();
+        await waitFor(() => expect(read).toHaveBeenCalledTimes(4));
+        const run = prepare(wrapper);
+
+        await act(async () => { await run().catch(() => undefined); });
+
+        expect(store.get(errorAtom).message).toBe("Unit lama sudah selesai. Tidak ada aksi lagi.");
+        await expectRecommendationReadsFetchedAgain(recommendation);
+        await waitFor(() => expect(read).toHaveBeenCalledTimes(8));
+        expect(service().mock.calls).toHaveLength(1);
+        recommendation.stop();
+        for (const stop of stops) stop();
     });
 });

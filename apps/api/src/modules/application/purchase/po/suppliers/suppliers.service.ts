@@ -16,6 +16,7 @@ export type MergeDraftTarget = { supplier_slug: string; currency: string };
  * PO), else the newest one. Without `poDate` the caller has no Work Order month: the compare list then keeps
  * the old ranking (this month first, else the newest draft of any month) and shows a hint only.
  * DISTINCT ON returns at most one row per supplier, so the compare list and the merge never load every draft.
+ * A draft that holds a Recommendation allocation is never a target (BR28, recommendation approval).
  */
 export const findMergeDrafts = async (
   client: Prisma.TransactionClient | typeof prisma,
@@ -38,6 +39,12 @@ export const findMergeDrafts = async (
       ON wanted.supplier_slug = s.slug AND po.currency = CAST(wanted.currency AS "SupplierCurrency")
     WHERE po.status = 'DRAFT' ${monthFilter}
       AND NOT EXISTS (SELECT 1 FROM purchase_order_items old_line WHERE old_line.po_id = po.id AND old_line.item_id IS NULL)
+      -- BR28: the legacy add-to-draft never appends to a Draft PO that holds a Recommendation allocation
+      AND NOT EXISTS (
+        SELECT 1 FROM purchase_order_items recommendation_line
+        JOIN po_work_order_allocations recommendation_allocation ON recommendation_allocation.po_item_id = recommendation_line.id
+        WHERE recommendation_line.po_id = po.id AND recommendation_allocation.recommendation_sign_off_id IS NOT NULL
+      )
     ORDER BY s.slug,
       (po.po_date >= ${monthStart} AND po.po_date < ${monthEnd} AND EXISTS (
         SELECT 1 FROM purchase_order_items i WHERE i.po_id = po.id AND i.item_id = ${itemId}

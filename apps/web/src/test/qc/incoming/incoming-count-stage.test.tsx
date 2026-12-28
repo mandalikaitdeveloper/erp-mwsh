@@ -188,7 +188,7 @@ describe("FE-r1 F2 the follow-up sends the HOLD on the screen (BR1, BR8, BR10, A
   async function firstCheck(choice: "Hitung 100%" | "Release") {
     const view = await openCount(fresh(), { kind: "COUNT" }, KEPALA);
     box("40");
-    issue("2");
+    issue("23");
     choose(choice);
     return view;
   }
@@ -241,7 +241,7 @@ describe("FE-r1 F2 the follow-up sends the HOLD on the screen (BR1, BR8, BR10, A
     withoutOrigin();
     open();
     await dialog().findByText(RESTORED);
-    expect(field("Issue per Box")).toHaveProperty("value", "2");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "23");
     await leave();
     withoutOrigin();
     show(plain("c-1", 995));
@@ -256,14 +256,14 @@ describe("FE-r1 F3 a full count takes the entries of its own HOLD only (final-de
   it("a draft of a first check does not fill the full count of a HOLD", async () => {
     const { show, open } = await openCount(fresh(), { kind: "COUNT" }, STAFF);
     box("40");
-    issue("7");
+    issue("18");
     choose("Hold");
     await leave();
     show(moved());
     open();
     expect(screen.getByRole("dialog", { name: RESULT })).toBeDefined();
     await settled();
-    expect(field("Issue per Box")).toHaveProperty("value", "2");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "23");
     expect(dialogText()).not.toContain(RESTORED);
   });
 });
@@ -280,7 +280,7 @@ describe("FE-r1 F12 the focus of a refused save (FU05, DS-A02)", () => {
   it.each(RENDER_ORDERS)("%s: the first error in reading order gets the focus", async (_name, order) => {
     await openCount(fresh(), { kind: "COUNT" }, STAFF);
     box("40");
-    issue("2");
+    issue("23");
     order();
     clickWithFocus(button("Simpan")!);
     await dialog().findByText("Pilih cek ulang, hold, atau release");
@@ -333,7 +333,7 @@ describe("the question above 110% gives the focus back before a refusal takes it
 describe("FE-r1 F8 the draft notice while a save is not certain (FS12, DS-M07)", () => {
   it("a restored result that loses its answer offers no Mulai dari awal", async () => {
     const { open } = await openCount(moved(), { kind: "COUNT" }, STAFF);
-    issue("5");
+    issue("20");
     await leave();
     open();
     await dialog().findByText(RESTORED);
@@ -342,7 +342,7 @@ describe("FE-r1 F8 the draft notice while a save is not certain (FS12, DS-M07)",
     click("Simpan");
     await dialog().findByText(UNKNOWN);
     expect(button("Mulai dari awal")).toBeNull();
-    expect(field("Issue per Box")).toHaveProperty("value", "5");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "20");
   });
 });
 
@@ -397,7 +397,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
     count.mockReturnValueOnce(new Promise((_resolve, reject) => { refuse = reject; }));
     const view = await openCount(lots(), { kind: "COUNT" }, STAFF);
     box("40");
-    issue("2");
+    issue("23");
     choose("Release");
     await kept();
     click("Simpan");
@@ -417,7 +417,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
     // Lot B has a new dialog.
     await screen.findByText(TAKEN);
     expect(text(dialog().getByText(/· Bahan b/))).toBe("B · Bahan b");
-    expect([field("Isi per Box"), field("Jumlah Box Fisik"), field("Issue per Box")].map((input) => (input as HTMLInputElement).value)).toEqual(["", "", ""]);
+    expect([field("Isi per Box"), field("Jumlah Box Fisik"), field("Isi Aktual per Box")].map((input) => (input as HTMLInputElement).value)).toEqual(["", "", ""]);
     await settled();
     expect(dialogText()).not.toContain(RESTORED);
     click("Simpan");
@@ -444,7 +444,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
       count.mockRejectedValueOnce(new TypeError("Lost")).mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
       const view = await openCount(lots(), { kind: "COUNT" }, STAFF);
       box("40");
-      issue("2");
+      issue("23");
       choose("Release");
       click("Simpan");
       await dialog().findByText(UNKNOWN);
@@ -466,14 +466,14 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
       await settled();
       expect(dialogText()).toContain(GONE);
       expect([...drafts.keys()].map((key) => key.split(":").at(-1))).toEqual(["a"]);
-      expect(JSON.stringify([...drafts.values()])).toContain('"reject_qty":"2"');
+      expect(JSON.stringify([...drafts.values()])).toContain('"content_qty":"23"');
     });
 
     it("a first send that is refused before the page loads the Incoming without lot A gets the message too", async () => {
       count.mockRejectedValueOnce(new ApiClientError(409, "Versi lama", { code: "STALE_VERSION" }));
       const { show } = await openCount(lots(), { kind: "COUNT" }, STAFF);
       box("40");
-      issue("2");
+      issue("23");
       choose("Release");
       click("Simpan");
       await dialog().findByText(CHANGED);
@@ -497,7 +497,7 @@ describe("FE-r2 F1 the entries belong to one lot (final-decision BR21, FS12)", (
     const onlyA = (a: Wire = {}, version = 3) => countIncoming([countLot("a", 1_000, a)], "PCS", version);
     const release = () => {
       box("40");
-      issue("2");
+      issue("23");
       choose("Release");
       click("Simpan");
     };
@@ -596,7 +596,7 @@ describe("FE-r2 F2 a draft that names no stage returns without a choice (BR10, u
     open();
     await dialog().findByText(RESTORED);
     expect(field("Jumlah Box Fisik")).toHaveProperty("value", "40");
-    expect(field("Issue per Box")).toHaveProperty("value", "2");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "23");
     expect(nothingChosen()).toBe(true);
     click("Simpan");
     await settled();
@@ -606,14 +606,14 @@ describe("FE-r2 F2 a draft that names no stage returns without a choice (BR10, u
   it("an old Cek lagi returns on its plain HOLD, and never on an ordered HOLD", async () => {
     const { show, open } = await openCount(plain(), { kind: "COUNT" }, STAFF);
     click("Mulai Cek 2");
-    issue("5");
+    issue("20");
     choose("Release");
     await leave();
     withoutOrigin();
     open();
     await dialog().findByText(RESTORED);
     expect(screen.getByRole("dialog", { name: "Cek Kuantitas" })).toBeDefined();
-    expect(field("Issue per Box")).toHaveProperty("value", "5");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "20");
     expect(nothingChosen()).toBe(true);
     await leave();
 
@@ -622,7 +622,7 @@ describe("FE-r2 F2 a draft that names no stage returns without a choice (BR10, u
     open();
     await settled();
     expect(screen.getByRole("dialog", { name: RESULT })).toBeDefined();
-    expect(field("Issue per Box")).toHaveProperty("value", "2");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "23");
     expect(dialogText()).not.toContain(RESTORED);
   });
 });
@@ -634,7 +634,7 @@ describe("FE-r2 F3 a draft waits for its stage (final-decision BR21, AC22)", () 
   async function checkThenHold() {
     const view = await openCount(fresh(), { kind: "COUNT" }, KEPALA);
     box("40");
-    issue("7");
+    issue("18");
     await leave();
     view.show(plain("c-1", 995));
     view.open();
@@ -649,14 +649,14 @@ describe("FE-r2 F3 a draft waits for its stage (final-decision BR21, AC22)", () 
     show(reversed());
     open();
     await dialog().findByText(RESTORED);
-    expect(field("Issue per Box")).toHaveProperty("value", "7");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "18");
   });
 
   it("a reversal behind the open dialog brings the first check back at once", async () => {
     const { show } = await checkThenHold();
     show(reversed());
     await dialog().findByText(RESTORED);
-    expect(field("Issue per Box")).toHaveProperty("value", "7");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "18");
   });
 
   it("a typed reason replaces the waiting draft, and Mulai dari awal clears it", async () => {
@@ -683,14 +683,14 @@ describe("FE-r2 F3 a draft waits for its stage (final-decision BR21, AC22)", () 
   it("the entries of an open check wait too when another user saves a HOLD", async () => {
     const { show } = await openCount(fresh(), { kind: "COUNT" }, KEPALA);
     box("40");
-    issue("7");
+    issue("18");
     show(plain("c-1", 995));
     await screen.findByRole("dialog", { name: FOLLOW });
     await written();
-    expect(JSON.stringify([...drafts.values()])).toContain('"reject_qty":"7"');
+    expect(JSON.stringify([...drafts.values()])).toContain('"content_qty":"18"');
     show(reversed());
     await dialog().findByText(RESTORED);
-    expect(field("Issue per Box")).toHaveProperty("value", "7");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "18");
   });
 });
 
@@ -729,7 +729,7 @@ describe("FE-r2 F4 the message of a refusal stays until the user acts (FS12, DS-
     expect(storage.reads).toBe(reopen ? 2 : 1);
     // The Release that was not saved waits; it is no entry of the full count.
     expect(JSON.stringify([...drafts.values()])).toContain("Dipakai segera");
-    expect(field("Issue per Box")).toHaveProperty("value", "2");
+    expect(field("Isi Aktual per Box")).toHaveProperty("value", "23");
   });
 
   it.each([["before", true], ["after", false]])("a saved Hold that is sent again from the page leaves no draft, with its answer %s the read of the draft", async (_name, lateRead) => {
@@ -738,7 +738,7 @@ describe("FE-r2 F4 the message of a refusal stays until the user acts (FS12, DS-
     count.mockRejectedValueOnce(new TypeError("Lost")).mockReturnValueOnce(new Promise((resolve) => { save = () => resolve(plain()); }));
     const { show } = await openCount(fresh(), { kind: "COUNT" }, STAFF);
     box("40");
-    issue("2");
+    issue("23");
     choose("Hold");
     await kept();
     click("Simpan");

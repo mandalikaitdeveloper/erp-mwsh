@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
-import { formatRatio, quantityInItemUnit } from "@erp/shared/lib/unit-ratio";
+import { formatRatio, parseRatio, quantityInItemUnit } from "@erp/shared/lib/unit-ratio";
 import { BadRequestError, ValidationError } from "../../../../../lib/errors.js";
-import { round2 } from "../../internal/purchase-order.shared.js";
+import { manualCancelCapacity, round2 } from "../../internal/purchase-order.shared.js";
 
 const ZERO = new Prisma.Decimal(0);
 
@@ -111,7 +111,31 @@ export type AmendQtyAllocation = {
     workOrderId: number;
     allocated: Prisma.Decimal;
     cancelled: Prisma.Decimal;
+    // D9 (BR2): the running total of the allocation cancels in the PO line unit (BR10 reads it for the manual part and the cut capacity).
+    cancelledLine: Prisma.Decimal;
 };
+
+/**
+ * D9 (BR10, BR14, RB2): the part of a cut that one allocation can give, in the item unit. The cut never puts `allocated`
+ * below the exact cancel of the allocation: `max(0, allocated − max(cancelled, ceil_p(exact)))`, with `exact` =
+ * `cancelledLine × n / d` (factor 1 without a ratio) and `ceil_p` the round up to the stored precision (2 decimals, whole
+ * for an FG item). A closed allocation (stored `cancelled` = `allocated`) gives 0, and the outer `max(0, …)` keeps a
+ * closed allocation whose `cancelledLine` is above its share from a negative capacity.
+ */
+export function allocationCutCapacity(
+    allocation: Pick<AmendQtyAllocation, "allocated" | "cancelled" | "cancelledLine">,
+    ratio?: { n: Prisma.Decimal; d: Prisma.Decimal },
+    precision?: { itemType: "FG" | "RM" },
+): Prisma.Decimal {
+    if (allocation.cancelled.greaterThanOrEqualTo(allocation.allocated)) return ZERO;
+    const exact = ratio === undefined
+        ? parseRatio(allocation.cancelledLine.toFixed())
+        : quantityInItemUnit(allocation.cancelledLine.toFixed(), { n: ratio.n.toFixed(), d: ratio.d.toFixed() });
+    const scale = precision?.itemType === "FG" ? 1n : 100n;
+    // `exact` is not negative (CHECK cancelled_line_qty >= 0), so this is the ceiling in units of 1 / scale.
+    const roundedUp = new Prisma.Decimal(((exact.n * scale + exact.d - 1n) / exact.d).toString()).div(scale.toString());
+    return Prisma.Decimal.max(allocation.allocated.minus(Prisma.Decimal.max(allocation.cancelled, roundedUp)), ZERO);
+}
 
 export type AmendQtyPlan = {
     manualQty: Prisma.Decimal;
@@ -160,10 +184,11 @@ export function planAmendLineQuantity(input: {
     const delta = input.next.minus(input.ordered);
     if (delta.greaterThanOrEqualTo(0)) return { manualQty: input.manual.plus(delta), allocations: [], removed: [] };
 
-    const allocationCancelled = input.allocations.reduce((sum, row) => sum.plus(row.cancelled), ZERO);
-    const manualActive = input.manual.minus(input.cancelled.minus(allocationCancelled));
+    // BR10: the line cancel is in the line unit, so only the allocation cancels in the line unit (`cancelledLine`) leave it; the manual part is not below 0.
+    const allocationCancelledLine = input.allocations.reduce((sum, row) => sum.plus(row.cancelledLine), ZERO);
+    const manualActive = manualCancelCapacity({ manual_qty: input.manual, cancelled_qty: input.cancelled }, allocationCancelledLine);
     let rest = delta.negated();
-    const fromManual = Prisma.Decimal.min(rest, Prisma.Decimal.max(manualActive, ZERO));
+    const fromManual = Prisma.Decimal.min(rest, manualActive);
     rest = rest.minus(fromManual);
     // What is left is cut from the allocations, so it moves to the item unit.
     if (input.ratio !== undefined && rest.greaterThan(0)) rest = restInItemUnit(rest, input.ratio, input.precision);
@@ -174,13 +199,17 @@ export function planAmendLineQuantity(input: {
         right.year - left.year || right.month - left.month || right.workOrderId - left.workOrderId);
     for (const row of newestFirst) {
         if (rest.lessThanOrEqualTo(0)) break;
-        const take = Prisma.Decimal.min(rest, row.allocated.minus(row.cancelled));
+        const take = Prisma.Decimal.min(rest, allocationCutCapacity(row, input.ratio, input.precision));
         if (take.lessThanOrEqualTo(0)) continue;
         rest = rest.minus(take);
         const allocated = row.allocated.minus(take);
         if (allocated.equals(0)) removed.push(row.id);
         else allocations.push({ id: row.id, allocated });
     }
-    if (rest.greaterThan(0)) throw new Error("planAmendLineQuantity: the cut is larger than the active quantity");
+    if (rest.greaterThan(0)) {
+        // BR10: the cut is above the manual part plus the cut capacity of the allocations; nothing is written yet.
+        const message = "Qty tidak dapat dikurangi sebanyak itu: sisa qty manual dan alokasi Work Order yang belum dibatalkan tidak cukup";
+        throw new ValidationError(message, input.precision === undefined ? undefined : [{ path: input.precision.path, message }]);
+    }
     return { manualQty: input.manual.minus(fromManual), allocations, removed };
 }

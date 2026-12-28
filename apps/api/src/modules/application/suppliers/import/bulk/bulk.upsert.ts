@@ -1,6 +1,10 @@
 import { Prisma } from "@prisma/client";
 import type { PrismaClient } from "@prisma/client";
 import type { ImportMode, SupplierImportPreviewRow } from "../import.schema.js";
+import { beginSupplierWrite, finishSupplierWrite } from "../../../forecast/internal/sign-off/recommendation-group-move.shared.js";
+
+// The actor of the move rows of an import chunk: the same value that the chunk writes in `updated_by`.
+const IMPORT_ACTOR = "SYSTEM_IMPORT";
 
 export function chunkArray<T>(arr: T[], size: number): T[][] {
     const chunks: T[][] = [];
@@ -38,6 +42,14 @@ export async function bulkUpsertSuppliers(
 
     if (mode === "update") {
         const slugs = chunk.map((r) => r.slug);
+        // Recommendation approval PE3, A14: an existing supplier changes `source`, `is_fragrance`, and `deleted_at`, so the
+        // items that prefer it can change planning group. The caller holds SUPPLIER_CATEGORY exclusive (lock 1). The unit
+        // locks, the supplier rows, and the item rows come next, before the upsert takes any row lock of its own.
+        const bySlug = new Map(chunk.map((r) => [r.slug, r]));
+        const existing = await db.supplier.findMany({ where: { slug: { in: slugs } }, select: { id: true, slug: true } });
+        const move = await beginSupplierWrite(db, existing.map((row) => ({
+            id: row.id, source: bySlug.get(row.slug)!.source, isFragrance, deleted: false,
+        })));
         const softDeleted = await db.$queryRaw<Array<{ slug: string }>>`
             SELECT slug FROM suppliers
             WHERE slug IN (${Prisma.join(slugs)}) AND deleted_at IS NOT NULL
@@ -89,6 +101,7 @@ export async function bulkUpsertSuppliers(
             return { id: row.id, slug: row.slug, op: isInsert ? "insert" : "update" };
         });
 
+        await finishSupplierWrite(db, move, IMPORT_ACTOR);
         return { upserted, skipped: 0, restored, chunkWarnings };
     }
 

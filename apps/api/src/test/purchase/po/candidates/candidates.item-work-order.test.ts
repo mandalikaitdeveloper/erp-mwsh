@@ -4,6 +4,7 @@ import { legacyRm } from "../../../fixtures/legacy-rows.js";
 import { approveWorkOrdersBulk, listCandidates } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { lockWorkOrders } from "../../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { createItem } from "../../../../modules/application/item/item.service.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 // S3b-1 BR21, N4: Purchase keeps the old RM key until S4. A Work Order of an item (item_id set, rm_id empty)
@@ -31,6 +32,8 @@ async function itemWorkOrder() {
   });
 }
 
+// T48: the totals read answers 503 before the release (N9).
+useApprovalRelease();
 beforeEach(cleanup);
 afterEach(cleanup);
 afterAll(cleanup);

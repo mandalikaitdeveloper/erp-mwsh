@@ -81,6 +81,15 @@ describe("forecastRmService", () => {
         expect(apiFetchMock).toHaveBeenCalledWith("/forecast/rm", expect.objectContaining({ searchParams: expect.any(Object) }));
     });
 
+    test("list() forwards the Priority filter to the request (AC3, BR2)", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await forecastRmService.list({ page: 1, take: 25, group: "FFO", priority: "NON_PRIORITY" });
+        expect(apiFetchMock).toHaveBeenCalledWith(
+            "/forecast/rm",
+            expect.objectContaining({ searchParams: expect.objectContaining({ group: "FFO", priority: "NON_PRIORITY" }) }),
+        );
+    });
+
     test("list() rejects items that violate the shared response schema", async () => {
         apiFetchMock.mockResolvedValue({ items: [{ rm_slug: "invalid" }, { item_id: "not-a-guid" }], total: 1, page: 1, take: 25, query: {} } as never);
         await expect(forecastRmService.list({ page: 1, take: 25 })).rejects.toThrow();

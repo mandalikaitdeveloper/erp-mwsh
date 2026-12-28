@@ -9,6 +9,7 @@ import { approveWorkOrdersBulk, listCandidates } from "../../../../modules/appli
 import { PO_ITEM_ACTOR, poItemFixture } from "../po-item.fixture.js";
 import { cleanupSignOff, cleanupUnitFixtures, releaseUnitsOf, submitUnitsOf } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupLegacyWorkOrders, seedLegacyWorkOrder } from "../../../fixtures/legacy-rows.js";
+import { useApprovalRelease } from "../../../fixtures/recommendation-release.js";
 import type { RequestUser } from "../../../../types/index.js";
 
 // S4-1 plan T12 (BR4, BR5, BR10, BR18; AC5, AC6, AC10, AB3): Kandidat WO reads item Work Orders and names the item
@@ -49,6 +50,8 @@ beforeAll(async () => {
   readToken = await encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms: ["purchase:po:local:read"], is_system: false, email: PO_ITEM_ACTOR });
 });
 afterAll(async () => { setSystemTime(); await cleanup(); });
+// T48: the totals read answers 503 before the release (N9). Every test of this file reads a released state.
+useApprovalRelease();
 beforeEach(async () => {
   setSystemTime(NOW);
   await cleanup();
@@ -146,9 +149,23 @@ describe("paths take :item_id", () => {
   });
 });
 
+/**
+ * An unfinished legacy unit (recommendation approval BR27): a second open Work Order of the same unit (FP_LOCAL, 2027-01)
+ * keeps the unit open after the full allocation of the tested Work Order. Without it the unit is finished, and the move
+ * of the allocation to the ROLL line is a new allocation (T14, PI1) that answers 409 RECOMMENDATION_LEGACY_CLOSED.
+ * Call it after the tested Work Order: its release then signs the content of both.
+ */
+async function keepLegacyUnitOpen() {
+  const other = await fixture.createRm({ sku: `${PREFIX}SHR-11`, unit: "PCS" });
+  await fixture.linkSupplier(other.id, supplier.id, 250);
+  return fixture.createWorkOrder(other.id, 1, 2027, 10);
+}
+const rowsOfWorkOrder = async (workOrderId: number) => (await rowsOf()).filter((row) => row.work_order_id === workOrderId);
+
 describe("AC10, BR10: Add To PO creates a line in the item unit", () => {
   test("the line is in PCS with the open quantity; after it becomes 3 ROLL with 1,000 PCS allocated, 234 PCS of the Work Order are free", async () => {
     const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 1234);
+    await keepLegacyUnitOpen();
 
     const response = await postAs(superToken, `/general/local/${shr.id}/add-to-draft`, addBody(itemWo, 1234));
     expect(response.status).toBe(201);
@@ -157,8 +174,9 @@ describe("AC10, BR10: Add To PO creates a line in the item unit", () => {
     expect(created.items?.[0]).toMatchObject({ unit: { id: shr.pcs }, ordered_qty: 1234, item_unit_qty: 1234, item: { id: shr.id } });
     expect(created.items?.[0]).not.toHaveProperty("rm");
 
-    // 1,234 PCS are allocated, so the Work Order has nothing left to list.
-    expect(await rowsOf()).toEqual([]);
+    // 1,234 PCS are allocated, so the Work Order has nothing left to list. The open Work Order of keepLegacyUnitOpen
+    // is listed, so the check reads the rows of itemWo only.
+    expect(await rowsOfWorkOrder(itemWo.id)).toEqual([]);
 
     // The buyer changes the line to 3 ROLL (= 1,500 PCS). 1,500 − 1,234 = 266 PCS is not a whole share of a ROLL
     // (0.532 ROLL), so the exact rule of BR15 refuses the 1,234 PCS allocation with a 2-decimal manual quantity (plan note).
@@ -173,11 +191,38 @@ describe("AC10, BR10: Add To PO creates a line in the item unit", () => {
     const stored = await prisma.pOWorkOrderAllocation.findMany({ where: { work_order_id: itemWo.id } });
     expect(stored.map((row) => row.allocated_qty.toNumber())).toEqual([1000]);
     // The free quantity of the Work Order is in the item unit: 1,234 − 1,000 = 234 PCS.
-    expect(await rowsOf()).toMatchObject([{ work_order_id: itemWo.id, remaining_qty: 234, unit: { id: shr.pcs } }]);
+    expect(await rowsOfWorkOrder(itemWo.id)).toMatchObject([{ work_order_id: itemWo.id, remaining_qty: 234, unit: { id: shr.pcs } }]);
+  });
+
+  test("recommendation approval BR27, PI1: the same move when the legacy unit is finished answers 409 RECOMMENDATION_LEGACY_CLOSED and changes nothing", async () => {
+    // No second Work Order: the full allocation of itemWo finishes its legacy unit.
+    const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 1234);
+    const response = await postAs(superToken, `/general/local/${shr.id}/add-to-draft`, addBody(itemWo, 1234));
+    expect(response.status).toBe(201);
+    const created = await detail(((await response.json()) as { data: { slug: string } }).data.slug, system);
+    const snapshot = async () => ({
+      po: await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { version: true, updated_at: true } }),
+      lines: (await prisma.purchaseOrderItem.findMany({ where: { po: { slug: created.slug } } })).map((row) => [row.id, row.unit_id, row.ordered_qty.toNumber()]),
+      allocations: (await prisma.pOWorkOrderAllocation.findMany({ where: { work_order_id: itemWo.id } })).map((row) => [row.id, row.po_item_id, row.allocated_qty.toNumber()]),
+      changes: await prisma.purchaseOrderChange.count({ where: { po: { slug: created.slug } } }),
+    });
+    const before = await snapshot();
+
+    // The ROLL line is a new line key (item, unit, WO), so its allocation is a new allocation (T14, PI1), though the
+    // Work Order total falls from 1,234 to 1,000 PCS.
+    await expect(replaceDraft(created.slug, {
+      supplier_slug: supplier.slug, po_date: new Date(created.po_date), expected_version: created.version,
+      items: [{ item_slug: created.items![0]!.slug, item_id: shr.id, unit_id: shr.roll, ordered_qty: 3, manual_qty: 1, unit_price: 100_000,
+        manual_reason: "Tambahan", allocations: [{ work_order_id: itemWo.id, allocated_qty: 1000 }] }],
+    } as unknown as Parameters<typeof replaceDraft>[1], system, undefined, PO_ITEM_ACTOR))
+      .rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_LEGACY_CLOSED" });
+
+    expect(await snapshot()).toEqual(before);
   });
 
   test("Q1, BR8, BR10: an ordered quantity that differs from manual + allocations is refused with 422 and nothing is saved", async () => {
     const itemWo = await fixture.createWorkOrder(shr.id, 1, 2027, 1234);
+    await keepLegacyUnitOpen();
     const response = await postAs(superToken, `/general/local/${shr.id}/add-to-draft`, addBody(itemWo, 1234));
     expect(response.status).toBe(201);
     const created = await detail(((await response.json()) as { data: { slug: string } }).data.slug, system);

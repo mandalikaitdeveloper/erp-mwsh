@@ -4,6 +4,7 @@ import { useActionTableReport } from "@/hooks/use-table-report-actions";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
 import { renderSupplierReport } from "../components/print-supplier-list";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
+import { invalidateRecommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient, skipToken } from "@tanstack/react-query";
 import { useSearch, useNavigate } from "@tanstack/react-router";
@@ -59,6 +60,8 @@ export function useFragranceForm() {
             predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
             type: "all",
         });
+        // A supplier change moves the supplier fields and blockers of a Recommendation unit (T19, BR22).
+        void invalidateRecommendationQueries(qc);
     };
 
     const create = useMutation<ResponseFragranceDTO, ApiClientError, RequestFragranceDTO>({
@@ -102,6 +105,7 @@ export function useFragranceActions() {
             predicate: query => query.queryKey[0] === forecastRmKeys.all[0] && query.queryKey[1] !== "run",
             type: "all",
         });
+        void invalidateRecommendationQueries(qc);
     };
 
     // Soft-delete moves the fragrance supplier to trash (recoverable via restore).

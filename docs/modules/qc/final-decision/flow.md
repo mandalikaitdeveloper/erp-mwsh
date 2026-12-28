@@ -227,7 +227,7 @@ stateDiagram-v2
 
 Receive: the steps of "Internal batch number" stay. After the version checks and before the number check, the service refuses the mark on an
 Incoming that stores an SJ number. After `storeInternalBatch`, the final SJ number and date follow api.md. The count of `DELIVERY_NOTE` files
-runs only without the mark. The first update writes the number, the date, and
+runs with and without the mark (BR66). The first update writes the number, the date, and
 `delivery_note_document_required`, as today. The last update of the Incoming (`incoming.receive.service.ts:401`) writes the mark with the receipt and the
 new status (I22, I23).
 

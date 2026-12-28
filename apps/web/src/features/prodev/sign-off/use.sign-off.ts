@@ -4,6 +4,7 @@ import { useSetAtom } from "jotai";
 import type { QueryProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
 import type { QueryProdevSignOffDTO, RequestProdevRevokeDTO, RequestProdevSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { useActionSignOffMutation } from "@/features/forecast/rm/sign-off/use.sign-off";
+import { recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { printHtmlInHost } from "@/lib/utils/print-host";
 import { errorAtom } from "@/shared/store";
 import { toastMessage } from "../prodev.errors";
@@ -41,12 +42,17 @@ export function useActionProdevRecommendationPrint(id: string) {
         setPending(true);
         try {
             await printHtmlInHost(async () => {
-                const [recommendation, signOff] = await Promise.all([
+                // The unit read is the source of the boxes of a unit of the new flow; a legacy unit keeps its sign-off read (BR20, BR23, AC30).
+                const readSource = async () => {
+                    const unit = await qc.query({ ...recommendationQueries.unit({ kind: "PRODEV", key: id, ...period }), staleTime: 0 });
+                    return unit.flow === "RECOMMENDATION" ? unit : qc.query({ ...prodevSignOffQueries.view(id, period), staleTime: 0 });
+                };
+                const [recommendation, source] = await Promise.all([
                     qc.query({ ...projectionQueries.recommendation(id, params), staleTime: 0 }),
-                    qc.query({ ...prodevSignOffQueries.view(id, period), staleTime: 0 }),
+                    readSource(),
                 ]);
                 // A search or a longer list than the page: the table holds part of the unit (F2).
-                return renderProdevRecommendationPrintHtml(recommendation.items, period, signOff, Boolean(params.search) || recommendation.total > recommendation.items.length);
+                return renderProdevRecommendationPrintHtml(recommendation.items, period, source, Boolean(params.search) || params.priority !== undefined || recommendation.total > recommendation.items.length);
             });
         } catch (error) {
             setError({ message: toastMessage(error, "Gagal membuat laporan") });

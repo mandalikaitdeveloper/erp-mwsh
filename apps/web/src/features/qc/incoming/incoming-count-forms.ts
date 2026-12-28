@@ -89,8 +89,11 @@ type BreakdownLine = {
   findings: readonly { box_count: number; content_qty: number; effect_qty: number; is_remainder_box: boolean }[];
 };
 export type CountColumnRow = { box_count: number; content_qty: number; quantity: number };
-/** The columns of the count: the boxes with all their pcs, and the boxes that miss pcs. `good_rows`: how Good is made. */
-export type CountColumns = { good_boxes: number; reject_boxes: number; good_rows: CountColumnRow[]; box_difference_qty: number };
+/**
+ * The columns of the count: the boxes with all their pcs, and the boxes that miss pcs with the pcs that they hold (final-decision
+ * BR72). `good_rows`: how Good is made.
+ */
+export type CountColumns = { good_boxes: number; reject_boxes: number; reject_content_qty: number; good_rows: CountColumnRow[]; box_difference_qty: number };
 
 /**
  * The columns "Good" and "Issue" of a count (final-decision BR2). A box that misses pcs is a reject box, and the pcs that
@@ -105,9 +108,11 @@ export function countColumns(lines: readonly BreakdownLine[], differenceQty: num
     ...line.findings.filter((finding) => finding.effect_qty !== 0).map((finding) => row(finding.box_count, finding.content_qty)),
     ...(line.remainder_qty !== null && !line.findings.some((finding) => finding.effect_qty !== 0 && finding.is_remainder_box) ? [row(1, line.remainder_qty)] : []),
   ]);
-  const reject_boxes = found.filter((finding) => finding.effect_qty < 0).reduce((sum, finding) => sum + finding.box_count, 0);
+  const rejects = found.filter((finding) => finding.effect_qty < 0);
+  const reject_boxes = rejects.reduce((sum, finding) => sum + finding.box_count, 0);
   return {
     good_boxes: good_rows.reduce((sum, entry) => sum + entry.box_count, 0) - reject_boxes, reject_boxes, good_rows,
+    reject_content_qty: round2(rejects.reduce((sum, finding) => sum + finding.box_count * finding.content_qty, 0)),
     box_difference_qty: round2(differenceQty - found.reduce((sum, finding) => sum + finding.effect_qty, 0)),
   };
 }

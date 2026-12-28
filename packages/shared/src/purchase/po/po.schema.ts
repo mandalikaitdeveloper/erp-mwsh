@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { zDate, zQueryNumber, withListWindow } from "../../lib/boundary.js";
+import { withoutControlText } from "../../lib/control-text.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { ResponsePurchaseApprovalSchema } from "../approval/approval.schema.js";
@@ -10,6 +11,7 @@ import {
   PurchaseOrderSource,
   PurchaseOrderStatus,
   PurchaseReceiptType,
+  RM_WORK_ORDER_PRIORITY,
   SupplierCurrency,
   PurchaseOrderChargeTypeEnumSchema,
   PurchaseChargeBilledByEnumSchema,
@@ -144,7 +146,9 @@ const PurchaseOrderItemInputSchema = z.object({
     }),
 });
 
-const PurchaseOrderCancellationSchema = z.object({
+// D9 (docs/modules/purchase/po-cancel-allocation-unit/api.md): every quantity of a cancellation is in the PO line unit.
+// A plain z.object on purpose: an old API strips `cancel_unit` from a new body.
+export const PurchaseOrderCancellationSchema = z.object({
   item_slug: z.string().trim().min(1).max(255),
   cancel_qty: PurchaseQuantitySchema,
   allocation_cancellations: z
@@ -173,7 +177,11 @@ const PurchaseOrderCancellationSchema = z.object({
       });
     }),
   manual_cancel_qty: z.number().finite().min(0).max(1_000_000_000),
+  // BR16: the marker of the new dialog (its allocation buckets are in the line unit). A cancellation with allocation
+  // entries and no marker comes from a stale tab and answers 422.
+  cancel_unit: z.literal("LINE").optional(),
 });
+export type PurchaseOrderCancellationDTO = z.infer<typeof PurchaseOrderCancellationSchema>;
 
 export const RequestPurchaseOrderSchema = z.object({
   supplier_slug: z.string().trim().min(1).max(255).optional(),
@@ -277,7 +285,12 @@ export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof ty
 
 export const RequestPurchaseOrderDeleteSchema = z.object({
   expected_version: z.number().int().positive(),
-  reason: z.string({ error: "Catatan penghapusan tidak boleh kosong" }).trim().min(1, "Catatan penghapusan tidak boleh kosong").max(500, "Catatan penghapusan maksimal 500 karakter").nullable().optional(),
+  // BR17, AB6, S26: the Unicode control characters (`\p{Cc}`, also U+0085) and the line and paragraph separators go before the length
+  // check, so a reason of such characters is empty (400), and a stored reason holds no character that splits a log line.
+  reason: z.string({ error: "Catatan penghapusan tidak boleh kosong" })
+    .transform(withoutControlText)
+    .pipe(z.string().trim().min(1, "Catatan penghapusan tidak boleh kosong").max(500, "Catatan penghapusan maksimal 500 karakter"))
+    .nullable().optional(),
 }).strict();
 export type RequestPurchaseOrderDeleteDTO = z.input<typeof RequestPurchaseOrderDeleteSchema>;
 
@@ -589,6 +602,13 @@ const PurchaseOrderReceiptSummarySchema = z.object({
     }),
   ),
 });
+// D9 (BR5, BR13, api.md → GET /:slug): the cancel room of one PO line in the PO line unit. `room_qty` is the room of the
+// line; `allocations` maps each work_order_id (as a string key) to the active_line_qty of its allocation.
+export const CancelCapacitySchema = z.object({
+  room_qty: z.number().nonnegative(),
+  allocations: z.record(z.string(), z.number().nonnegative()),
+}).strict();
+export type CancelCapacityDTO = z.infer<typeof CancelCapacitySchema>;
 export const ResponsePurchaseOrderSchema = z.object({
   slug: z.string(),
   po_number: z.string().nullable(),
@@ -639,6 +659,9 @@ export const ResponsePurchaseOrderSchema = z.object({
   // Detail-only, additive (receipt flow BR15): the four item quantities keyed by item slug. PO level, because the item
   // schema is strict and a deployed web build parses it (H06, L034). Null on a list row.
   item_quantities: z.record(z.string(), PurchaseItemQuantitiesSchema).nullable().optional(),
+  // Detail-only, additive (D9, DC1): the cancel room keyed by item slug, in the PO line unit. PO level, because the item
+  // object is strict (H06, L034); its allocation entries stay unchanged (a plain z.object, DE1). Absent = room unknown.
+  cancel_capacity: z.record(z.string(), CancelCapacitySchema).nullable().optional(),
   // Detail-only, additive (receipt flow BR6): one row per REJECT decision, newest first. A VOIDED row is history.
   reject_followups: z.array(ResponsePurchaseRejectFollowupSchema).optional(),
   // List-only: DRAFT whose latest approval is CORRECTION_REQUESTED (reason-only included).
@@ -683,6 +706,17 @@ export const ResponsePurchaseOrderSchema = z.object({
     manual_reason: z.string().nullable(),
     wo_open_qty: z.number().nonnegative().nullable(),
   }).strict()).nullable(),
+  // recommendation-approval, detail-only, additive (H06, L034): true when a line holds a Recommendation allocation, so
+  // the draft delete needs a reason (BR17). The line schema is strict, so the per-line source (BR22) is a PO-level map
+  // keyed by the line slug: the Priority snapshot of the allocation and the source units with their WO ids.
+  has_recommendation_lines: z.boolean().optional(),
+  recommendation_lines: z.record(z.string(), z.object({
+    priority: z.enum(RM_WORK_ORDER_PRIORITY),
+    source_units: z.array(z.object({
+      label: z.string(),
+      work_order_ids: z.array(z.number().int().positive()).min(1),
+    })).min(1),
+  })).optional(),
   // Detail-only: flag changes of AMENDED rows (BR17); [] when none, null on list.
   amend_choice_changes: z.array(z.object({
     change_created_at: zDate,

@@ -73,6 +73,7 @@ const HEADERS: Record<string, string> = {
     source: "SOURCE",
     total_need_two_months: "TOTAL_NEED_TWO_MONTHS",
     note: "NOTE",
+    work_order_priority: "PRIORITY",
 };
 
 export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue => {
@@ -101,6 +102,8 @@ export const singleValue = (id: string, row: ResponseForecastRmDTO): CsvValue =>
         case "total_need_two_months": return row.planning?.total_need_two_months ?? "";
         // rm-notes A1: free text of the planner; csvCell adds the formula guard (S18).
         case "note": return row.note?.text ?? "";
+        // recommendation-approval BR2: the Priority of the WO of the read month; the cell is empty for a row with no WO.
+        case "work_order_priority": return row.work_order_priority ?? "";
         default: throw new BadRequestError("Kolom export tidak valid");
     }
 };

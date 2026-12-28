@@ -9,21 +9,23 @@ interface Props {
     id: string;
     /** The "Periode WO" month of the tab. */
     period: { month: number; year: number };
+    /** A finished legacy unit shows the boxes only: no sign or revoke button (BR27, AC59). */
+    legacyFinished?: boolean;
 }
 
 /**
- * The signature panel of one Projection and "Periode WO" month. The sign key is `prodev:manage` for every
- * Projection status (ASSUMPTION A4), so it does not follow the edit rule of the tab.
+ * The old signature panel of one Projection and "Periode WO" month, for a unit of the legacy flow (BR20). The sign key
+ * is `prodev:manage` for every Projection status (ASSUMPTION A4), so it does not follow the edit rule of the tab.
  */
-export function RecommendationSignOff({ id, period }: Props) {
+export function RecommendationSignOff({ id, period, legacyFinished = false }: Props) {
     const view = useProdevSignOff(id, period);
     const sign = useActionProdevSignOff(id);
     const revoke = useActionProdevRevokeSignOff(id);
     const approverSign = useActionProdevApproverSignOff(id);
     const approverRevoke = useActionProdevApproverRevokeSignOff(id);
     const { has, hasAny } = usePermissions();
-    const canSign = has(PERMISSIONS.prodev.manage);
-    const canApprove = hasAny(approverSignKeys({ kind: "PRODEV" }));
+    const canSign = has(PERMISSIONS.prodev.manage) && !legacyFinished;
+    const canApprove = hasAny(approverSignKeys({ kind: "PRODEV" })) && !legacyFinished;
 
     return (
         <SignOffSection

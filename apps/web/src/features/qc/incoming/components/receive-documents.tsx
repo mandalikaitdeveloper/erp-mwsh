@@ -21,8 +21,7 @@ type FileField = "sj_files" | "packing_list_files";
 
 /**
  * The documents of Terima Fisik: a Packing List file and the SJ number, date, and file are required (final-decision BR24).
- * "Tidak ada nomor SJ" replaces the SJ inputs with the internal number and its date as text, and makes the file optional
- * (BR63–BR66).
+ * "Tidak ada nomor SJ" replaces the SJ inputs with the internal number and its date as text. The file stays required (BR63–BR66).
  */
 export function ReceiveDocuments({ form, stored, locked, onPreview, sjConflicts = {}, onUseServer, sjMark }: {
   form: UseFormReturn<ReceiveFormValues>;
@@ -77,7 +76,7 @@ export function ReceiveDocuments({ form, stored, locked, onPreview, sjConflicts 
           )}
         <StoredDocuments title="Dokumen tersimpan" documents={others} onPreview={onPreview} />
         <UploadArea stored={hasSjFile} area="sj" title="Tambah file Surat Jalan" files={sjFiles} otherFiles={packingListFiles}
-          hint={hasSjFile ? "Halaman atau file lain" : sjAbsent ? "Opsional: PDF atau foto Surat Jalan" : "Wajib: PDF atau foto Surat Jalan"}
+          hint={hasSjFile ? "Halaman atau file lain" : "Wajib: PDF atau foto Surat Jalan"}
           onChange={change("sj_files")} error={errors.sj_files?.message} disabled={locked} />
       </fieldset>
     </>

@@ -71,6 +71,9 @@ export const PERMISSION_PREREQUISITES = {
   "forecast:rm:horizon-settings": ["forecast:rm:read"],
   "forecast:rm:anchor-groups": [],
   "forecast:rm:buffer": [],
+  // Every Recommendation screen guard needs the read key (recommendation-approval api.md → Provisioning).
+  "forecast:rm:submit": ["forecast:rm:read"],
+  "forecast:rm:approve": ["forecast:rm:read"],
   "production:recipe:read": [],
   "production:recipe:write": ["production:recipe:read"],
   "prodev:read": [],

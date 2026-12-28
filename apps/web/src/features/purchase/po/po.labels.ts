@@ -1,4 +1,11 @@
 import type { PurchaseOrderCategoryDTO, PurchaseOrderStatusDTO } from "@erp/shared";
+import type { RM_WORK_ORDER_PRIORITY } from "@erp/shared/enums";
+
+/** The Priority of a Work Order, as the PO line "Sumber" shows its stored snapshot (BR22, AC15c). The type is the shared enum, so a new value breaks the build. */
+export const RM_WORK_ORDER_PRIORITY_LABELS: Record<(typeof RM_WORK_ORDER_PRIORITY)[number], string> = {
+    PRIORITY: "Priority",
+    NON_PRIORITY: "Non-Priority",
+};
 
 export const PURCHASE_ORDER_CATEGORY_LABELS: Record<PurchaseOrderCategoryDTO, string> = {
     FRAGRANCE: "Fragrance",

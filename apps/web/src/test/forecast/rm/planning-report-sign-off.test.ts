@@ -3,6 +3,7 @@ import type { ResponseForecastRmReportDTO } from "@erp/shared/forecast/rm/rm-for
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { renderRmPlanningTableReport } from "@/features/forecast/rm/planning-report";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
+import { APPROVER_IMAGE, approvedUnitRead, confirmedEmptyUnitRead, draftUnitRead, MAKER_IMAGE, staleUnitRead } from "@/test/forecast/recommendation/print-unit.fixtures";
 
 const FINGERPRINT = "a".repeat(64);
 const signOff: ResponseSignOffDTO = {
@@ -121,5 +122,66 @@ describe("RM Recommendation print, partial note (F2)", () => {
         expect(html.match(/\( Head Dept \/ Manager \)/g)).toHaveLength(1);
         expect(html.match(/\( Direktur \/ CSCO \)/g)).toHaveLength(1);
         expect(html).not.toContain("( (");
+    });
+});
+
+// The three prints read the unit of the new flow and build their boxes from it (T58, BR23, AC30).
+describe("RM print of a unit of the new flow (BR23, AC30)", () => {
+    const titles = (html: string) => [...html.matchAll(/class="sign-title">([^<]*)</g)].map((m) => m[1]);
+
+    it("AC30: an APPROVED unit gives Dibuat Oleh, Diketahui Oleh, and the box '( Direktur / CSCO )' with no signer, with both signature images", () => {
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, approvedUnitRead());
+
+        expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html.match(/class="sign-cell"/g)).toHaveLength(3);
+        expect(html.match(/class="sign-name"/g)).toHaveLength(2); // the third box has no signer
+        expect(html).toContain("Rina PPIC");
+        expect(html).toContain("Budi Manager");
+        expect(html).toContain(`<img class="sign-img" src="${MAKER_IMAGE}"`);
+        expect(html).toContain(`<img class="sign-img" src="${APPROVER_IMAGE}"`);
+        expect(html).toContain("( Direktur / CSCO )");
+        expect(html).toContain("<table");
+    });
+
+    it("a DRAFT unit gives the unsigned note and the Head Dept caption, with the third box unchanged", () => {
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, draftUnitRead());
+
+        expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("Belum ditandatangani");
+        expect(html).toContain("( Head Dept / Manager )");
+        expect(html.match(/\( Direktur \/ CSCO \)/g)).toHaveLength(1);
+    });
+
+    it("a CONFIRMED_EMPTY unit prints the note 'Rekomendasi kosong dikonfirmasi' in place of the table, with the three boxes and the confirmer", () => {
+        const html = renderRmPlanningTableReport({ ...input("FFO"), rows: [], total: 0 }, undefined, confirmedEmptyUnitRead());
+
+        expect(html).toContain("Rekomendasi kosong dikonfirmasi");
+        expect(html).not.toContain("<table");
+        expect(titles(html)).toEqual(["Dibuat Oleh:", "Diketahui Oleh:", "Disetujui Oleh:"]);
+        expect(html).toContain("Budi Manager");
+        expect(html).toContain(`<img class="sign-img" src="${APPROVER_IMAGE}"`);
+    });
+
+    // T61 r1 (R1-R1-F13, BR7, BR23): the RM print of a stale unit gives the stale note, not the old signer.
+    it("a unit with the blocker SIGN_OFF_STALE prints the stale note and not the signer", () => {
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, staleUnitRead());
+
+        expect(html).toContain("isi berubah setelah ditandatangani");
+        expect(html).not.toContain("Rina PPIC");
+    });
+
+    it("a legacy sign-off view prints as before: its table, no empty note", () => {
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, signOff);
+
+        expect(html).toContain("<table");
+        expect(html).not.toContain("Rekomendasi kosong dikonfirmasi");
+    });
+
+    it("escapes the signer name of the unit read", () => {
+        const unit = approvedUnitRead();
+        const html = renderRmPlanningTableReport(input("FFO"), undefined, { ...unit, maker: unit.maker && { ...unit.maker, signer_name: "Rina <b>" } });
+
+        expect(html).toContain("Rina &lt;b&gt;");
+        expect(html).not.toContain("Rina <b>");
     });
 });

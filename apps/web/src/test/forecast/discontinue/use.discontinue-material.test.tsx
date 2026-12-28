@@ -31,6 +31,11 @@ import {
     useActionDiscontinueWorkOrderSave,
     useDiscontinueMaterials,
 } from "@/features/forecast/discontinue/use.discontinue-material";
+import {
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    observeRecommendationReads,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ITEM_A = "2d7b8c90-3e4f-4051-8c1d-2e3f4a5b6c7d";
@@ -205,6 +210,36 @@ describe("useActionDiscontinueWorkOrderSave effects", () => {
     });
 });
 
+// The Discontinue WO save writes the WOs of the Discontinue unit: its content, fingerprint, totals, and Sheet counts
+// (sign-off-content.shared.ts:119-127, BR14b; T19 extension).
+describe("useActionDiscontinueWorkOrderSave refreshes the Recommendation reads (T19 extension)", () => {
+    it("a confirmed save fetches the unit, history, Sheet list, and totals again", async () => {
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+        saveMock().mockResolvedValueOnce(saved);
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await act(async () => { await result.current.submit({ month: 11, year: 2026 }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a confirmed failure fetches no Recommendation read again", async () => {
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+        saveMock().mockRejectedValueOnce(confirmed422());
+
+        const { result } = renderHook(() => useActionDiscontinueWorkOrderSave(), { wrapper });
+        await submitQuietly(() => result.current.submit({ month: 11, year: 2026 }));
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
+    });
+});
+
 describe("buildDiscontinueMaterialReportRequest", () => {
     const query = { month: 11, year: 2026, page: 3, take: 50, search: "alkohol", sortBy: "total_need" as const, order: "desc" as const };
 
@@ -216,6 +251,28 @@ describe("buildDiscontinueMaterialReportRequest", () => {
             query: { month: 11, year: 2026, search: "alkohol", sortBy: "total_need", order: "desc" },
             columns: ["sku", "recommendation"],
         });
+    });
+
+    // T61 r1 (R1-R1-F7) and the ARC report Priority item: the screen query always carries `priority` (also `undefined`). The
+    // report query of the contract takes it, and a report holds every row that passes the screen filter (DS-B02).
+    it.each([
+        ["PRIORITY", { ...query, priority: "PRIORITY" as const }, { priority: "PRIORITY" }],
+        ["NON_PRIORITY", { ...query, priority: "NON_PRIORITY" as const }, { priority: "NON_PRIORITY" }],
+        ["an empty Priority filter", { ...query, priority: undefined }, {}],
+    ])("builds the report of the screen query with %s", (_name, screenQuery, priority) => {
+        const all = buildDiscontinueMaterialReportRequest({ scope: "ALL", query: screenQuery, columnIds: ["sku"], selectedIds: [] });
+        const selected = buildDiscontinueMaterialReportRequest({ scope: "SELECTED", query: screenQuery, columnIds: ["sku"], selectedIds: [ITEM_A] });
+
+        expect(all.query).toEqual({ month: 11, year: 2026, search: "alkohol", sortBy: "total_need", order: "desc", ...priority });
+        expect(all.query).not.toHaveProperty("page");
+        expect(all.query).not.toHaveProperty("take");
+        expect(selected.query).toEqual(all.query);
+    });
+
+    it("sends no `priority` key without a Priority filter", () => {
+        const request = buildDiscontinueMaterialReportRequest({ scope: "ALL", query: { ...query, priority: undefined }, columnIds: ["sku"], selectedIds: [] });
+
+        expect("priority" in (request.query ?? {})).toBe(false);
     });
 
     it("sends the selected item UUIDs only for SELECTED", () => {

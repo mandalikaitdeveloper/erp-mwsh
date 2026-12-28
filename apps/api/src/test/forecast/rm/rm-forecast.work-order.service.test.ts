@@ -11,6 +11,8 @@ import {
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { approveWorkOrderWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import { loadItemBomNeeds } from "../../../modules/application/forecast/recipe/recipe-bom.item.shared.js";
+import { cancelPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
+import type { RequestUser } from "../../../types/index.js";
 
 const PREFIX = "RMWO-";
 const fixture = itemPlanningFixture(PREFIX);
@@ -294,6 +296,107 @@ describe("Work Order Purchase coverage and reset guard", () => {
         });
         expect(result.items.some((item) => item.approved_qty === 7)).toBe(false);
         await prisma.rMWorkOrder.deleteMany({ where: { rm_id: OLD_RM_ID } });
+    });
+
+    // D9 T12 (BR1, BR14, data.md → Readers): the WO list counts `allocated_qty − cancelled_qty`, both in the item unit. The real cancel of 1 ROLL
+    // on an allocation of 200 PCS at 100 PCS per ROLL stores 100 PCS, so the line adds 100 PCS; a closed allocation adds 0.
+    // The reader never reads `cancelled_line_qty` (the line-unit running total, here 1 and 0.3).
+    const system: RequestUser = { id: "system", role: "staff", perms: [], email: WO_ACTOR, is_system: true };
+
+    /**
+     * T-R2-F3: the item is counted in PCS and the PO line in ROLL, so the line unit and the item unit are two different units (the
+     * ratio converts between them). Returns the ROLL unit id for the PO line.
+     */
+    async function usePcsItemWithRollLineUnit(): Promise<number> {
+        const pcs = await fixture.createRm({ sku: `${PREFIX}PCS`, unit: "PCS" });
+        const roll = await fixture.createRm({ sku: `${PREFIX}ROLL`, unit: "ROLL" });
+        const pcsUnit = (await prisma.item.findUniqueOrThrow({ where: { id: pcs.id }, select: { unit_id: true } })).unit_id;
+        const rollUnit = (await prisma.item.findUniqueOrThrow({ where: { id: roll.id }, select: { unit_id: true } })).unit_id;
+        await prisma.item.update({ where: { id: ITEM_ID }, data: { unit_id: pcsUnit } });
+        expect(rollUnit).not.toBe(pcsUnit);
+        return rollUnit;
+    }
+
+    /** An ORDERED PO with one item line (ratio n/d, line unit `lineUnitId`) and one allocation on `forWorkOrderId`; a PO holds one line per item, so each call makes its own PO. */
+    async function allocateOnItemLine(
+        suffix: string, number: string, forWorkOrderId: number, lineUnitId: number,
+        line: { ordered: number; manual: number; ratio: [number, number] },
+        allocation: { allocated: number; cancelled?: number; cancelledLine?: number },
+    ) {
+        const item = await prisma.item.findUniqueOrThrow({ where: { id: ITEM_ID }, select: { sku: true } });
+        const po = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${WO_PREFIX}ORDER-${suffix}`, po_number: number, supplier_id: supplierId, source: "MANUAL",
+                status: "ORDERED", currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date("2027-08-11T00:00:00.000Z"),
+                total_amount: 50000, total_amount_idr: 50000, supplier_payable_amount: 50000, supplier_payable_amount_idr: 50000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
+                ordered_by: WO_ACTOR, ordered_at: new Date(),
+            },
+        });
+        const row = await prisma.purchaseOrderItem.create({
+            data: {
+                slug: `${WO_PREFIX}ORDER-${suffix}-ITEM`, po_id: po.id, item_id: ITEM_ID, item_type: "RM", unit_id: lineUnitId,
+                item_unit_ratio_n: line.ratio[0], item_unit_ratio_d: line.ratio[1], rm_code_snapshot: item.sku, rm_name_snapshot: item.sku,
+                ordered_qty: line.ordered, manual_qty: line.manual, unit_price: 1000,
+            },
+        });
+        await prisma.pOWorkOrderAllocation.create({
+            data: {
+                work_order_id: forWorkOrderId, po_item_id: row.id, allocated_qty: allocation.allocated, cancelled_qty: allocation.cancelled ?? 0,
+                cancelled_line_qty: allocation.cancelledLine ?? 0, created_by: WO_ACTOR,
+            },
+        });
+        return { po, itemSlug: row.slug };
+    }
+
+    test("D9 BR1, BR14: a real cancel of 1 ROLL (100 PCS) covers 100 PCS and a closed allocation covers 0 in ordered_covered_qty (B2-R1-F1)", async () => {
+        await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { quantity: 1000 } });
+        // ORDER-B: 3 ROLL at 100 PCS per ROLL, an allocation of 200 PCS (2 ROLL), a manual part of 1 ROLL. The cancel runs through the service.
+        const rollUnit = await usePcsItemWithRollLineUnit();
+        const b = await allocateOnItemLine("B", "PO-202708-0002", workOrderId, rollUnit, { ordered: 3, manual: 1, ratio: [100, 1] }, { allocated: 200 });
+        await cancelPurchaseOrder(b.po.slug, {
+            expected_version: 1, reason: "Supplier tidak bisa kirim sisa",
+            cancellations: [{ item_slug: b.itemSlug, cancel_qty: 1, manual_cancel_qty: 0, allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: 1 }], cancel_unit: "LINE" }],
+        }, system, WO_ACTOR);
+        const stored = await prisma.pOWorkOrderAllocation.findFirstOrThrow({ where: { po_item: { po_id: b.po.id } }, select: { cancelled_qty: true, cancelled_line_qty: true } });
+        expect([stored.cancelled_line_qty.toNumber(), stored.cancelled_qty.toNumber()]).toEqual([1, 100]);
+        // ORDER-C: a closed allocation (stored 30 of 30 PCS, running total 0.3 line unit) on an old line.
+        const orderC = await prisma.purchaseOrder.create({
+            data: {
+                slug: `${WO_PREFIX}ORDER-C`, po_number: "PO-202708-0003", supplier_id: supplierId, source: "FORECAST_WORK_ORDER",
+                status: "ORDERED", currency: "IDR", exchange_rate: 1, po_date: new Date("2027-08-11T00:00:00.000Z"),
+                total_amount: 50000, total_amount_idr: 50000, supplier_payable_amount: 50000, supplier_payable_amount_idr: 50000, created_by: WO_ACTOR, updated_by: WO_ACTOR,
+                ordered_by: WO_ACTOR, ordered_at: new Date(),
+            },
+        });
+        const itemC = await prisma.purchaseOrderItem.create({
+            data: { slug: `${WO_PREFIX}ORDER-C-ITEM`, po_id: orderC.id, rm_id: OLD_RM_ID, rm_name_snapshot: "RM WO Coverage", ordered_qty: 1, cancelled_qty: 0.3, manual_qty: 0, unit_price: 1000 },
+        });
+        await prisma.pOWorkOrderAllocation.create({
+            data: { work_order_id: workOrderId, po_item_id: itemC.id, allocated_qty: 30, cancelled_qty: 30, cancelled_line_qty: 0.3, created_by: WO_ACTOR },
+        });
+
+        const result = await listWorkOrders({ status: "APPROVED", month: 8, year: 2027, page: 1, take: 25 });
+
+        // ORDER-A holds 50, ORDER-B adds 100 (partial) and 0 (closed); the draft keeps 20.
+        expect(result.items.find((item) => item.work_order_id === workOrderId)).toMatchObject({
+            approved_qty: 1000, draft_reserved_qty: 20, ordered_covered_qty: 150, reserved_qty: 170, remaining_qty: 830,
+        });
+    });
+
+    test("D9 AC28 (B2-R1-F1): an allocation closed with the running total 0 (stored 0.01 of 0.01 PCS at ratio 3/2) covers 0 on a separate Work Order", async () => {
+        const second = await prisma.rMWorkOrder.create({
+            data: { item_id: ITEM_ID, item_type: "RM", month: 9, year: 2027, quantity: 100, status: "APPROVED", approved_by: WO_ACTOR, approved_at: new Date(), created_by: WO_ACTOR },
+        });
+        // The state after the first close of AC28: cancelled_qty = allocated_qty = 0.01 PCS, cancelled_line_qty = 0. A reader that derives the reservation
+        // from the line-unit total (0.01 − 0 × 3/2) would count 0.01 here.
+        const rollUnit = await usePcsItemWithRollLineUnit();
+        await allocateOnItemLine("D", "PO-202709-0001", second.id, rollUnit, { ordered: 0.04, manual: 0.03, ratio: [3, 2] }, { allocated: 0.01, cancelled: 0.01, cancelledLine: 0 });
+
+        const result = await listWorkOrders({ status: "APPROVED", month: 9, year: 2027, page: 1, take: 25 });
+
+        expect(result.items.find((item) => item.work_order_id === second.id)).toMatchObject({
+            approved_qty: 100, draft_reserved_qty: 0, ordered_covered_qty: 0, reserved_qty: 0, remaining_qty: 100,
+        });
     });
 
     test("AC11: preferred_supplier shows the link currency, not the supplier currency", async () => {

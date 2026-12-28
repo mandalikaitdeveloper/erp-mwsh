@@ -5,7 +5,7 @@ import { Provider } from "jotai";
 import type { ReactNode } from "react";
 import { MakeQueryClient } from "@/lib/query";
 import { signInWith } from "../../purchase/tracking/render-with-store";
-import { invalidatedKeys, keySet, setupQueryClient } from "../qc.render";
+import { filterSet, invalidatedFilters, setupQueryClient, type InvalidateFilter } from "../qc.render";
 
 // Shared by the hook tests of the Incoming parts: use.incoming, use.incoming-count, and use.incoming-decide (.test.tsx).
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -26,8 +26,8 @@ type SavingHook = { mutateAsync: (variables: object) => Promise<unknown> };
 type ServiceMock = (slug: string, body: never) => Promise<unknown>;
 const bodiesOf = (service: ServiceMock) => vi.mocked(service).mock.calls.map(([, body]) => body as { idempotency_key: string });
 
-/** A save sends one UUID key with the body, and invalidates exactly the affected keys. */
-export async function expectKeyAndInvalidation({ hook, vars, service, keys }: { hook: () => unknown; vars: object; service: ServiceMock; keys: QueryKey[] }) {
+/** A save sends one UUID key with the body, and invalidates exactly the affected keys with their options (S2-R1-F6). */
+export async function expectKeyAndInvalidation({ hook, vars, service, keys }: { hook: () => unknown; vars: object; service: ServiceMock; keys: Array<QueryKey | InvalidateFilter> }) {
     const { invalidate, wrapper } = setupQueryClient();
     const { result } = renderHook(() => hook() as SavingHook, { wrapper });
 
@@ -38,7 +38,7 @@ export async function expectKeyAndInvalidation({ hook, vars, service, keys }: { 
     const key = bodiesOf(service)[0]?.idempotency_key;
     expect(key).toMatch(UUID);
     expect(service).toHaveBeenCalledWith("inc-1", { ...vars, idempotency_key: key });
-    expect(invalidatedKeys(invalidate)).toEqual(keySet(keys));
+    expect(invalidatedFilters(invalidate)).toEqual(filterSet(keys));
 }
 
 /** A retry keeps its key; a changed body, a new dialog session, and a success each start a new key. The session id stays out. */

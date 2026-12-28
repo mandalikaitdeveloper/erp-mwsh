@@ -135,6 +135,12 @@ function buildApiError(status: number, payload: unknown): ApiClientError {
   return new ApiClientError(status, message, payload)
 }
 
+/**
+ * The identity guard of a request. Called as a function it is the answer check. `beforeSend` is optional: when present, it
+ * must also hold right before the automatic resend after a token refresh, which is a new send (not an answer).
+ */
+export type IdentityGuard = (() => boolean) & { beforeSend?: () => boolean }
+
 export interface RequestOptions extends Omit<RequestInit, 'body'> {
   /** Body JSON; di-stringify otomatis. Lewati untuk GET/DELETE. */
   json?: unknown
@@ -147,7 +153,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
    * an act-as session started or ended). A request that gets a 401 then neither refreshes, nor replays with the new
    * token, nor touches the session: it fails with a 401 `ApiClientError`. Callers that omit it keep the standard flow.
    */
-  isCurrent?: () => boolean
+  isCurrent?: IdentityGuard
   /** Convert a lost mutation answer into `ApiOutcomeUnknownError`. */
   throwOnUnknownOutcome?: boolean
 }
@@ -238,7 +244,7 @@ function hasAuthorizationHeader(headers: RequestInit['headers']): boolean {
 }
 
 /** The answer and the check that its session is still the live one. The body read must be checked again before use. */
-type AuthedResponse = { res: Response; assertCurrent: () => void }
+type AuthedResponse = { res: Response; assertCurrent: (beforeSend?: boolean) => void }
 
 async function requestWithAuth(path: string, options: RequestOptions): Promise<AuthedResponse> {
   const url = buildUrl(path, options.searchParams)
@@ -257,9 +263,10 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<A
   // A request that itself ends its session (a 401 on an act-as token, or a failed refresh) moves the session on purpose: its
   // own answer is still delivered, so the checks stop once it has done that.
   let endedSession = false
-  const assertCurrent = () => {
+  const assertCurrent = (beforeSend = false) => {
     if (endedSession) return
-    if ((options.isCurrent && !options.isCurrent()) || !sessionCurrent()) {
+    const sendBlocked = beforeSend && options.isCurrent?.beforeSend !== undefined && !options.isCurrent.beforeSend()
+    if ((options.isCurrent && !options.isCurrent()) || sendBlocked || !sessionCurrent()) {
       const cause = new ApiClientError(401, STALE_IDENTITY_MESSAGE)
       if (options.throwOnUnknownOutcome && requestSent) throw new ApiOutcomeUnknownError('identity', cause)
       throw cause
@@ -308,8 +315,10 @@ async function requestWithAuth(path: string, options: RequestOptions): Promise<A
       }
       // refresh gagal beneran (401/lainnya) — ditangani di pengecekan status di bawah
     }
-    // The identity may change while the refresh runs: the replay would carry the new session's token.
-    assertCurrent()
+    // The identity may change while the refresh runs: the replay would carry the new session's token. One check: after a
+    // refresh that succeeded it also runs the before-send check of the guard, because the replay is a new send. A refused
+    // refresh keeps its own path below (onAuthFail), so it gets the plain check only.
+    assertCurrent(refreshed)
     if (refreshed) {
       res = await send(authBridge.getToken())
       assertCurrent()

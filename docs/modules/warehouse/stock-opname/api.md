@@ -314,3 +314,44 @@ Names only. The contract lock writes the schemas.
 - The ITEM PJ who holds `warehouse:opname:approve` gets the next step DECIDE with `can_act` true and sees the opname in "Perlu Tindakan Saya" (BR60); return stays not-PJ.
 - A replay of add item, corrections, or a returned-round count save writes no second activity log.
 - `outside_only` and `sortBy=difference_pct` filter and sort in SQL before LIMIT and OFFSET, for ITEM and LEGACY, with the rules of `itemResult` (plan decision u, `4f2d44408`). A page reads at most `take` rows.
+
+## Revision 2026-12-28: count upload review and extreme differences (implemented)
+
+Sources: README BR28–BR32, AB10–AB12; [ui.md](ui.md#revision-2026-12-28-count-upload-review-and-extreme-differences-implemented).
+Status: implemented ([plan](../../../plans/2026-12-28-so-upload-review.md)). Additive contract (H06): no field is removed or renamed.
+
+### Extreme rule (BR29)
+
+`is_extreme(system, counted)` = counted is not null AND ((system = 0 AND counted > 0) OR (system ≠ 0 AND |difference_pct| ≥ 100)),
+with `difference_pct` rounded as BR14. One TypeScript helper next to `itemResult` and one SQL fragment next to
+`itemResultJoinSql`, with the same rounding.
+
+### Changed endpoints
+
+| Method | Path | Change |
+|---|---|---|
+| GET | `/:slug` | `summary.extreme_count`: integer, null while the result is hidden |
+| GET | `/:slug/items` | Row adds `is_extreme` (null while hidden). Query adds `extreme_only` (boolean, default false; ignored while hidden, like `outside_only`) and the sort key `abs_difference` (only after the first finish, like `difference_pct`; ties by `sku`/`code`) |
+| POST | `/:slug/counts/preview` | Each valid row adds `line` (the CSV line number) and `name`. When the result is visible (not `isResultHidden`): `system_qty`, `difference`, `is_extreme`; while hidden these three are absent |
+| POST | `/:slug/post` | 409 `STOCK_OPNAME_STATUS_CONFLICT` when one item is extreme (BR30, AB12) |
+| POST | `/:slug/approve` | Body adds `extreme_confirmed_count` (integer ≥ 0, optional, default 0). The server counts the extreme items inside the transaction after the opname lock; a different number answers 422 `STOCK_OPNAME_EXTREME_UNCONFIRMED` and posts nothing (BR32, AB11). The S11 request hash (`requestHashOf`, today slug + action + actor) adds the new field, so a replay with another count answers 409 `IDEMPOTENCY_CONFLICT` |
+
+The finish, count save, and corrections responses keep their shape; their status rule changes (flow.md).
+
+### Masking update
+
+Masking rule (replaces the older line "The count template and the count preview never return a system quantity" above):
+the count template never returns a system quantity; the count preview returns it only when the result is visible.
+
+### Error cases (new)
+
+| HTTP | `code` | When |
+|---|---|---|
+| 422 | `STOCK_OPNAME_EXTREME_UNCONFIRMED` | Approve with extreme items and a confirmed number that differs from the server count (BR32) |
+| 409 | `STOCK_OPNAME_STATUS_CONFLICT` | Post of an opname with an extreme item (BR30) |
+
+### Contract changes
+
+| Date | Change | Breaking | Plan |
+|---|---|---|---|
+| 2026-12-28 | Summary `extreme_count`; item row `is_extreme`; item query `extreme_only`, sort `abs_difference`; preview valid row `line`, `name`, `system_qty`, `difference`, `is_extreme`; approve body `extreme_confirmed_count` | no (additive; an old client that sends no count gets 422 only for an opname with extreme items) | [plan](../../../plans/2026-12-28-so-upload-review.md) |

@@ -23,6 +23,7 @@ import {
     toRecommendationCorrectionRequest,
     type RecommendationCorrectionFormValues,
 } from "../recommendation-correction-form.schema";
+import { isLegacyClosed, LEGACY_CLOSED_MESSAGE } from "../sign-off/sign-off.errors";
 import { useActionApproveRmWorkOrder, useActionDeleteRmCorrection, useFormRmCorrection } from "../use.recommendation-work-order";
 
 type Props = {
@@ -38,9 +39,10 @@ type Props = {
 };
 
 const failureMessage = (error: unknown, fallback: string) =>
-    error instanceof ApiClientError
-        ? error.status === 409 ? "Data berubah oleh proses lain. Muat ulang Rekomendasi lalu coba lagi" : error.message
-        : fallback;
+    isLegacyClosed(error) ? LEGACY_CLOSED_MESSAGE
+        : error instanceof ApiClientError
+            ? error.status === 409 ? "Data berubah oleh proses lain. Muat ulang Rekomendasi lalu coba lagi" : error.message
+            : fallback;
 
 /**
  * Approval and correction of one item Work Order from the Recommendation table. It calls the item endpoints of

@@ -1852,10 +1852,10 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
   // ─── Tidak ada nomor SJ (final-decision BR63–BR66, change 2026-12-22) ───────
   describe("Tidak ada nomor SJ (BR63–BR66)", () => {
     const INTERNAL = "SJ-2612-IMP-005";
-    // The Incoming of AC89: no SJ number and no SJ date stored, the Packing List stored, no Surat Jalan file.
-    const withoutSj = (overrides: Record<string, unknown> = {}) => receiveIncoming({
-      delivery_note_number: null, delivery_note_date: null, attachments: [receiveIncoming().attachments!.find((file) => file.document_type === "PACKING_LIST")], ...overrides,
-    });
+    // No SJ number and no SJ date stored. The Packing List and the Surat Jalan file are stored.
+    const withoutSj = (overrides: Record<string, unknown> = {}) => receiveIncoming({ delivery_note_number: null, delivery_note_date: null, ...overrides });
+    // The Incoming of AC89: the Packing List stored, no Surat Jalan file.
+    const withoutSjFile = () => withoutSj({ attachments: [receiveIncoming().attachments!.find((file) => file.document_type === "PACKING_LIST")] });
     const sjMark = () => dialog().queryByRole("checkbox", { name: "Tidak ada nomor SJ" });
     const checkSjMark = () => fireEvent.click(sjMark()!);
     const sjPart = () => within(dialog().getByRole("group", { name: "Surat Jalan" }));
@@ -1865,9 +1865,9 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
       suggestMock.mockResolvedValue(wireInternalBatchSuggestion(INTERNAL));
     });
 
-    it("AC89: the mark hides Nomor SJ and Tanggal SJ, shows the internal number with Nomor internal and Tanggal terima, and saves without an SJ file", async () => {
+    it("AC89: the mark hides Nomor SJ and Tanggal SJ, shows the internal number with Nomor internal and Tanggal terima, and saves with the uploaded SJ file", async () => {
       receiveMock.mockResolvedValueOnce(receiveIncoming());
-      mount(withoutSj());
+      mount(withoutSjFile());
       itemNotArrived("BOTOL KACA");
       fillLine("BOX PARFUM", 1, "40", "25", "B-2411");
 
@@ -1879,17 +1879,33 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
       expect(sjPart().getByText(INTERNAL)).toBeDefined();
       expect(sjPart().getByText("Nomor internal")).toBeDefined();
       expect(sjPart().getByText(formatSjDate("2026-12-22"))).toBeDefined();
-      expect(dialog().getByRole("group", { name: "Tambah file Surat Jalan" }).textContent).toContain("Opsional");
+      expect(dialog().getByRole("group", { name: "Tambah file Surat Jalan" }).textContent).toContain("Wajib: PDF atau foto Surat Jalan");
       expect(suggestMock.mock.calls).toEqual([["inc-1", "2026-12-22", expect.any(Function)]]);
+      chooseFile("foto-sj.pdf");
       submit();
 
       await waitFor(() => expect(receiveMock).toHaveBeenCalledTimes(1));
-      expect(sentBody()).toMatchObject({ delivery_note_number_absent: true, internal_batch_number: INTERNAL, sj_files: [] });
+      expect(sentBody()).toMatchObject({ delivery_note_number_absent: true, internal_batch_number: INTERNAL });
+      expect(sentBody()?.sj_files?.map((selection: { file: File }) => selection.file.name)).toEqual(["foto-sj.pdf"]);
       expect(sentBody()).not.toHaveProperty("delivery_note_number");
       expect(sentBody()).not.toHaveProperty("delivery_note_date");
       expect(sentBody().items).toEqual([
         { po_item_slug: "po-item-box", received_qty: 1000, supplier_batch: "B-2411", packing_lines: [{ box_count: 40, box_content_qty: 25 }] },
       ]);
+    });
+
+    it("BR66: the mark without a Surat Jalan file is refused at the file, and nothing is sent", async () => {
+      mount(withoutSjFile());
+      itemNotArrived("BOTOL KACA");
+      fillLine("BOX PARFUM", 1, "40", "25", "B-2411");
+      checkSjMark();
+      await waitFor(() => expect(numberField().value).toBe(INTERNAL));
+
+      submit();
+
+      expect(await dialog().findByText("File Surat Jalan wajib diunggah")).toBeDefined();
+      expect(dialog().queryByText("Nomor SJ wajib diisi")).toBeNull();
+      expect(receiveMock).not.toHaveBeenCalled();
     });
 
     it("AC90: with a Tidak ada batch line one Nomor internal field shows, and the line shows the same number", async () => {
@@ -1911,7 +1927,7 @@ describe("Terima Fisik batch per box line (BR54–BR59)", () => {
     });
 
     it("AC91: the mark without a Packing List file is refused with File Packing List wajib diunggah, and nothing is sent", async () => {
-      mount(withoutSj({ attachments: [] }));
+      mount(withoutSj({ attachments: [receiveIncoming().attachments!.find((file) => file.document_type === "DELIVERY_NOTE")] }));
       itemNotArrived("BOTOL KACA");
       fillLine("BOX PARFUM", 1, "40", "25", "B-2411");
       checkSjMark();

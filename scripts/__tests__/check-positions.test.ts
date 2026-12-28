@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,10 +11,13 @@ import {
     checkIntegration,
     checkPr,
     checkTeamFile,
+    commitsToAttribute,
     mergeResolutionFiles,
     policyAt,
     resolvePusher,
     getAllPages,
+    toListAnswer,
+    githubGet,
     nextLink,
     whoami,
 } from "../check-positions.ts";
@@ -449,86 +452,393 @@ describe("integration PR opened by QA", () => {
 });
 
 describe("attributeByApi", () => {
-    const pulls = (base: string, login: string, mergedAt: string | null = "2026-11-15T01:00:00Z") => ({ merged_at: mergedAt, user: { login }, base: { ref: base } });
+    const API = "https://api.github.com/repos/o/r";
+    const COMPARE = `${API}/compare/b0...h0?per_page=100`;
+    const POOL = 8;
+    const pull = (number: number, base: string, login: string, mergedAt: string | null = "2026-11-15T01:00:00Z") => ({
+        number,
+        merged_at: mergedAt,
+        user: { login },
+        base: { ref: base },
+    });
+    const unsigned = (sha: string) => ({ sha, author: null, committer: null, commit: { verification: { verified: false } } });
+    const signed = (sha: string, author: string, committer: string, verified = true) => ({
+        sha,
+        author: { login: author },
+        committer: { login: committer },
+        commit: { verification: { verified } },
+    });
+    const shas = (...list: string[]) => list.map((sha) => ({ sha, email: "x", files: [] }));
+    const run = (commits: { sha: string }[], get: (url: string) => Promise<unknown>) =>
+        attributeByApi(shas(...commits.map((c) => c.sha)), "o/r", "t", "feature/x", "b0", "h0", get);
+    const pullsUrl = (sha: string) => `${API}/commits/${sha}/pulls?per_page=100`;
 
-    test("counts only a merged PR into the integration branch, lower case, earliest first", async () => {
+    /** A fake GitHub: the answer of /commits/{sha}/pulls per commit, and the compare list. */
+    const fakeApi = (world: { pulls?: Record<string, unknown[]>; compare: unknown[] }) => {
         const calls: string[] = [];
         const get = async (url: string) => {
             calls.push(url);
-            if (url.includes("/aaa/pulls?")) {
-                return [
-                    pulls("feature/x", "Open", null),
-                    pulls("main", "MainAuthor", "2026-11-14T00:00:00Z"),
-                    pulls("feature/x", "Later", "2026-11-15T02:00:00Z"),
-                    pulls("feature/x", "Citra-FE", "2026-11-15T01:00:00Z"),
-                ];
-            }
-            if (url.includes("/pulls?")) return [];
-            return { author: null, committer: null, commit: { verification: { verified: false } } };
+            const lookup = /\/commits\/([^/]+)\/pulls\?per_page=100$/.exec(url);
+            if (lookup) return world.pulls?.[lookup[1] ?? ""] ?? [];
+            if (url === COMPARE) return world.compare;
+            throw new Error(`unexpected call ${url}`);
         };
-        const map = await attributeByApi(
-            [
-                { sha: "aaa", email: "x", files: [] },
-                { sha: "bbb", email: "x", files: [] },
-            ],
-            "org/repo",
-            "token",
-            "feature/x",
-            get,
-        );
+        return { calls, get };
+    };
+
+    test("counts only a merged PR into the integration branch, lower case, earliest first", async () => {
+        const api = fakeApi({
+            pulls: {
+                aaa: [
+                    pull(1, "feature/x", "Open", null),
+                    pull(2, "main", "MainAuthor", "2026-11-14T00:00:00Z"),
+                    pull(3, "feature/x", "Later", "2026-11-15T02:00:00Z"),
+                    pull(4, "feature/x", "Citra-FE", "2026-11-15T01:00:00Z"),
+                ],
+                bbb: [pull(2, "main", "MainAuthor", "2026-11-14T00:00:00Z")],
+            },
+            compare: [unsigned("aaa"), unsigned("bbb")],
+        });
+        const map = await run([{ sha: "aaa" }, { sha: "bbb" }], api.get);
         expect(map.get("aaa")).toEqual({ login: "citra-fe", via: "track PR" });
         expect(map.get("bbb")).toBeUndefined();
-        expect(calls[0]).toBe("https://api.github.com/repos/org/repo/commits/aaa/pulls?per_page=100");
     });
 
     test("a PR merged into another branch does not attribute the commit", async () => {
-        const get = async (url: string) =>
-            url.includes("/pulls?") ? [pulls("feature/other", "budi-dev")] : { commit: { verification: { verified: false } } };
-        const map = await attributeByApi([{ sha: "c1", email: "x", files: [] }], "o/r", "t", "feature/x", get);
-        expect(map.get("c1")).toBeUndefined();
+        const api = fakeApi({ pulls: { c1: [pull(7, "feature/other", "budi-dev")] }, compare: [unsigned("c1")] });
+        expect((await run([{ sha: "c1" }], api.get)).get("c1")).toBeUndefined();
     });
 
     test("a verified signature with matching author and committer attributes the signer", async () => {
-        const get = async (url: string) =>
-            url.includes("/pulls?")
-                ? []
-                : { author: { login: "Budi-Dev" }, committer: { login: "budi-dev" }, commit: { verification: { verified: true } } };
-        const map = await attributeByApi([{ sha: "c2", email: "x", files: [] }], "o/r", "t", "feature/x", get);
-        expect(map.get("c2")).toEqual({ login: "budi-dev", via: "signed commit" });
+        const api = fakeApi({ compare: [signed("c2", "Budi-Dev", "budi-dev")] });
+        expect((await run([{ sha: "c2" }], api.get)).get("c2")).toEqual({ login: "budi-dev", via: "signed commit" });
     });
 
     test("an unverified commit, a web-flow signer, or mismatched logins attribute nobody", async () => {
-        const answers: Record<string, unknown> = {
-            u1: { author: { login: "budi-dev" }, committer: { login: "budi-dev" }, commit: { verification: { verified: false } } },
-            u2: { author: { login: "web-flow" }, committer: { login: "web-flow" }, commit: { verification: { verified: true } } },
-            u3: { author: { login: "budi-dev" }, committer: { login: "citra-fe" }, commit: { verification: { verified: true } } },
-        };
-        const get = async (url: string) => (url.includes("/pulls?") ? [] : answers[url.split("/").pop() ?? ""]);
-        const map = await attributeByApi(
-            ["u1", "u2", "u3"].map((sha) => ({ sha, email: "x", files: [] })),
-            "o/r",
-            "t",
-            "feature/x",
-            get,
-        );
+        const api = fakeApi({
+            compare: [signed("u1", "budi-dev", "budi-dev", false), signed("u2", "web-flow", "web-flow"), signed("u3", "budi-dev", "citra-fe")],
+        });
+        const map = await run([{ sha: "u1" }, { sha: "u2" }, { sha: "u3" }], api.get);
         expect([...map.values()]).toEqual([undefined, undefined, undefined]);
     });
 
-    test("an API answer that is not a list fails closed", async () => {
-        await expect(
-            attributeByApi([{ sha: "c", email: "x", files: [] }], "o/r", "t", "feature/x", async () => ({ message: "Not Found" })),
-        ).rejects.toThrow("no list for");
+    test("a compare entry that holds only a SHA fails closed for a commit that needs it (CP2-F1)", async () => {
+        const bad: unknown[] = [
+            { sha: "c" },
+            { sha: "c", author: null, committer: null },
+            { sha: "c", author: null, committer: null, commit: {} },
+            { sha: "c", author: null, committer: null, commit: { verification: {} } },
+            { sha: "c", author: null, committer: null, commit: { verification: { verified: "true" } } },
+            { sha: "c", author: "x", committer: null, commit: { verification: { verified: false } } },
+            { sha: "c", author: null, commit: { verification: { verified: false } } },
+        ];
+        for (const entry of bad) {
+            const api = fakeApi({ compare: [entry] });
+            await expect(run([{ sha: "c" }], api.get)).rejects.toThrow("incomplete compare entry");
+        }
     });
 
-    test("follows pagination: the integration-branch PR on page 2 still attributes the commit", async () => {
-        const page1 = Array.from({ length: 100 }, (_, i) => pulls("feature/other", `other${i}`));
+    test("an author or committer that is not null or an object with a non-empty login fails closed (CP3-F1)", async () => {
+        const verification = { verified: true };
+        const goodUser = { login: "budi-dev" };
+        const badUsers: unknown[] = [{}, { login: "" }, { login: "   " }, { login: 5 }, { login: null }, [], "budi-dev", 7, true];
+        for (const bad of badUsers) {
+            for (const entry of [
+                { sha: "c", author: bad, committer: bad, commit: { verification } },
+                { sha: "c", author: goodUser, committer: bad, commit: { verification } },
+                { sha: "c", author: bad, committer: goodUser, commit: { verification } },
+            ]) {
+                const api = fakeApi({ compare: [entry] });
+                await expect(run([{ sha: "c" }], api.get)).rejects.toThrow("incomplete compare entry");
+            }
+        }
+    });
+
+    test("an incomplete compare entry of a commit with a track PR does not matter", async () => {
+        const api = fakeApi({ pulls: { c: [pull(1, "feature/x", "Citra-FE")] }, compare: [] });
+        expect((await run([{ sha: "c" }], api.get)).get("c")).toEqual({ login: "citra-fe", via: "track PR" });
+    });
+
+    test("an API answer that is not a list fails closed", async () => {
+        await expect(run([{ sha: "c" }], async () => ({ message: "Not Found" }))).rejects.toThrow("no list for");
+    });
+
+    test("follows pagination: the integration-branch PR on page 2 of a commit lookup still attributes the commit", async () => {
+        const page1 = Array.from({ length: 100 }, (_, i) => pull(100 + i, "feature/other", `other${i}`));
         const get = async (url: string) => {
-            if (url.endsWith("/pulls?per_page=100")) return { items: page1, next: "https://api.github.com/next-page-2" };
-            if (url === "https://api.github.com/next-page-2") return [pulls("feature/x", "Citra-FE")];
-            return { commit: { verification: { verified: false } } };
+            if (url === pullsUrl("p2")) return { items: page1, next: "https://api.github.com/next-page-2" };
+            if (url === "https://api.github.com/next-page-2") return [pull(5, "feature/x", "Citra-FE")];
+            if (url === COMPARE) return [unsigned("p2")];
+            throw new Error(`unexpected call ${url}`);
         };
-        const map = await attributeByApi([{ sha: "p2", email: "x", files: [] }], "o/r", "t", "feature/x", get);
-        expect(map.get("p2")).toEqual({ login: "citra-fe", via: "track PR" });
+        expect((await run([{ sha: "p2" }], get)).get("p2")).toEqual({ login: "citra-fe", via: "track PR" });
+    });
+
+    // Literal answers of the old endpoint /commits/{sha}/pulls (CP1-F3): the same filter and the
+    // same order as the rule before the batch change, so the same login comes out.
+    test("parity with the per-commit rule: two candidate track PRs, a commit on the default branch, and a signature", async () => {
+        const api = fakeApi({
+            pulls: {
+                // Two candidate track PRs: the earliest merged_at wins, whatever the list order.
+                "two-tracks": [pull(12, "feature/x", "Later-Dev", "2026-11-15T03:00:00Z"), pull(11, "feature/x", "Citra-FE", "2026-11-15T01:00:00Z")],
+                // A commit that already sits on the default branch: the old endpoint lists the PR
+                // that brought it into the default branch (base `staging`) and the track PR. Only
+                // the PR into the integration branch counts.
+                "on-default": [pull(20, "staging", "Release-Dev", "2026-11-10T00:00:00Z"), pull(21, "feature/x", "Dewi-BE", "2026-11-15T02:00:00Z")],
+                // Only a PR into the default branch: no track PR; the signature decides.
+                "default-only": [pull(22, "staging", "Release-Dev", "2026-11-10T00:00:00Z")],
+                "other-base": [pull(14, "feature/other", "Other-Dev")],
+                "open-pr": [pull(15, "feature/x", "Open-Dev", null)],
+            },
+            compare: [
+                signed("two-tracks", "someone", "someone"),
+                signed("on-default", "someone", "someone"),
+                signed("default-only", "Budi-Dev", "budi-dev"),
+                unsigned("other-base"),
+                unsigned("open-pr"),
+                signed("signed-same", "Budi-Dev", "budi-dev"),
+                signed("signed-web", "web-flow", "web-flow"),
+                unsigned("unsigned"),
+                signed("signed-diff", "budi-dev", "citra-fe"),
+            ],
+        });
+        const map = await run(
+            ["two-tracks", "on-default", "default-only", "other-base", "open-pr", "signed-same", "signed-web", "unsigned", "signed-diff"].map((sha) => ({ sha })),
+            api.get,
+        );
+        expect(Object.fromEntries(map)).toEqual({
+            "two-tracks": { login: "citra-fe", via: "track PR" },
+            "on-default": { login: "dewi-be", via: "track PR" },
+            "default-only": { login: "budi-dev", via: "signed commit" },
+            "other-base": undefined,
+            "open-pr": undefined,
+            "signed-same": { login: "budi-dev", via: "signed commit" },
+            "signed-web": undefined,
+            unsigned: undefined,
+            "signed-diff": undefined,
+        });
+    });
+
+    test("no commit needs the compare list when every commit has a track PR", async () => {
+        const api = fakeApi({ pulls: { t1: [pull(1, "feature/x", "Citra-FE")] }, compare: [] });
+        await run([{ sha: "t1" }], api.get);
+        expect(api.calls).toEqual([pullsUrl("t1")]);
+    });
+
+    test("no commits make no call", async () => {
+        const calls: string[] = [];
+        const map = await run([], async (url) => {
+            calls.push(url);
+            return [];
+        });
+        expect(map.size).toBe(0);
+        expect(calls).toEqual([]);
+    });
+
+    test("the lookups never run more than the pool size at once, and the result keeps the commit order", async () => {
+        const all = Array.from({ length: 40 }, (_, i) => `q${String(i).padStart(2, "0")}`);
+        let inFlight = 0;
+        let peak = 0;
+        const get = async (url: string) => {
+            const lookup = /\/commits\/(q\d+)\/pulls\?per_page=100$/.exec(url);
+            if (lookup) {
+                inFlight++;
+                peak = Math.max(peak, inFlight);
+                // The later commits answer first, so a result in completion order would be reversed.
+                await Bun.sleep(40 - Number((lookup[1] ?? "q0").slice(1)));
+                inFlight--;
+                return [pull(1, "feature/x", "Citra-FE")];
+            }
+            throw new Error(`unexpected call ${url}`);
+        };
+        const map = await run(all.map((sha) => ({ sha })), get);
+        expect(peak).toBe(POOL);
+        expect([...map.keys()]).toEqual(all);
+    });
+
+    test("fails closed: a commit that the compare list does not return", async () => {
+        const api = fakeApi({ pulls: { known: [pull(3, "feature/x", "Citra-FE")] }, compare: [unsigned("known")] });
+        await expect(run([{ sha: "known" }, { sha: "missing" }], api.get)).rejects.toThrow("missing");
+    });
+
+    test("fails closed: a GitHub API error on one lookup, and no new lookup starts after it", async () => {
+        const started: string[] = [];
+        const get = async (url: string) => {
+            started.push(url);
+            if (url === pullsUrl("c00")) throw new Error("GitHub API 502 for lookup");
+            await Bun.sleep(5);
+            return [pull(1, "feature/x", "Citra-FE")];
+        };
+        const all = Array.from({ length: 100 }, (_, i) => ({ sha: `c${String(i).padStart(2, "0")}` }));
+        await expect(run(all, get)).rejects.toThrow("GitHub API 502");
+        expect(started.length).toBeLessThan(100);
+    });
+
+    test("fails closed: a GitHub API error on the compare list", async () => {
+        const get = async (url: string) => {
+            if (url === pullsUrl("c")) return [];
+            throw new Error("GitHub API 502 for compare");
+        };
+        await expect(run([{ sha: "c" }], get)).rejects.toThrow("GitHub API 502");
+    });
+
+    test("fails closed: more pages than the page limit", async () => {
+        const endless = async () => ({ items: [pull(1, "feature/other", "x")], next: "https://api.github.com/again" });
+        await expect(run([{ sha: "c" }], endless)).rejects.toThrow("more than 20 pages");
+        const compareEndless = async (url: string) =>
+            url === pullsUrl("c") ? [] : { items: [unsigned("c")], next: "https://api.github.com/again" };
+        await expect(run([{ sha: "c" }], compareEndless)).rejects.toThrow("more than 20 pages");
+    });
+});
+
+describe("commitsToAttribute (only a commit that can produce an error is looked up)", () => {
+    const sha = (c: string) => c.repeat(40);
+    const files = ["apps/api/src/a.ts", "apps/web/src/a.tsx", "docs/plans/p.md", "docs/team.md"];
+    const commit = (id: string, changed: string[], merge = false) => ({ sha: sha(id), email: "x@example.test", files: changed, merge });
+    const commits = [
+        commit("1", ["apps/api/src/a.ts"]), // owned path in the diff: looked up
+        commit("2", ["docs/plans/p.md"]), // owner "all": no error possible
+        commit("3", ["apps/web/src/outside-the-diff.tsx"]), // not in the PR diff
+        commit("4", ["docs/team.md"]), // TEAM_FILE: checkTeamFile owns it
+        commit("5", []), // clean merge: no resolution path
+        commit("6", ["docs/plans/p.md", "apps/web/src/a.tsx"], true), // evil merge: owned path
+    ];
+
+    test("selects the commits with an owned path of the diff, in commit order", () => {
+        expect(commitsToAttribute(config, { files, commits }).map((c) => c.sha)).toEqual([sha("1"), sha("6")]);
+    });
+
+    test("a skipped commit cannot change the result of checkIntegration, whatever its attribution", () => {
+        const reduced = commitsToAttribute(config, { files, commits });
+        const attributedAs = (login: string | undefined, only: { sha: string }[]) =>
+            new Map(only.map((c) => [c.sha, login ? { login, via: "track PR" as const } : undefined]));
+        const check = (attribution: Attribution) => checkIntegration(config, { prAuthor: "budi-dev", actor: "budi-dev", files, commits, attribution });
+        // Looked-up commits: sha 1 by BE, sha 6 (an evil merge on an FE path) by BE too, so the result holds an error.
+        const looked = attributedAs("budi-dev", reduced.filter((c) => c.sha === sha("1")));
+        looked.set(sha("6"), { login: "budi-dev", via: "track PR" });
+        const skipped = commits.filter((c) => !reduced.includes(c));
+        const baseline = check(looked);
+        expect(baseline.errors.some((e) => e.startsWith(sha("6").slice(0, 9)))).toBe(true);
+        for (const login of [undefined, "budi-dev", "citra-fe", "nobody-at-all"]) {
+            const full = new Map([...attributedAs(login, skipped), ...looked]);
+            expect(check(full)).toEqual(baseline);
+        }
+        // The reduced map (skipped commits absent) gives the same result as a full map.
+        expect(check(looked)).toEqual(check(new Map([...attributedAs("budi-dev", skipped), ...looked])));
+    });
+
+    test("300 commits where only some touch owned paths: the lookups follow the owned commits, not the PR size", async () => {
+        const many = Array.from({ length: 300 }, (_, i) => {
+            const id = `m${String(i).padStart(3, "0")}`;
+            // 60 commits change an owned path of the diff; the other 240 change a plan file.
+            return { sha: id, email: "x@example.test", files: [i < 60 ? "apps/api/src/a.ts" : "docs/plans/p.md"] };
+        });
+        const looked = commitsToAttribute(config, { files, commits: many });
+        expect(looked).toHaveLength(60);
+        const calls: string[] = [];
+        const get = async (url: string) => {
+            calls.push(url);
+            const lookup = /\/commits\/(m\d+)\/pulls\?per_page=100$/.exec(url);
+            // 20 of the 60 looked-up commits have a track PR.
+            if (lookup) return Number((lookup[1] ?? "m0").slice(1)) < 20 ? [{ number: 1, merged_at: "2026-11-15T01:00:00Z", user: { login: "Citra-FE" }, base: { ref: "feature/x" } }] : [];
+            const page = (from: number, to: number) => many.slice(from, to).map((c) => ({ sha: c.sha, author: null, committer: null, commit: { verification: { verified: false } } }));
+            if (url === "https://api.github.com/repos/o/r/compare/b0...h0?per_page=100") return { items: page(0, 100), next: "https://api.github.com/cmp-2" };
+            if (url === "https://api.github.com/cmp-2") return { items: page(100, 200), next: "https://api.github.com/cmp-3" };
+            if (url === "https://api.github.com/cmp-3") return page(200, 300);
+            throw new Error(`unexpected call ${url}`);
+        };
+        const map = await attributeByApi(looked, "o/r", "t", "feature/x", "b0", "h0", get);
+        // 60 lookups + 3 compare pages. The old per-commit code made 300 lookups and 280 detail
+        // calls (the 20 commits with a track PR need none) = 580 for this PR.
+        expect(calls).toHaveLength(63);
+        expect(map.size).toBe(60);
+    });
+});
+
+describe("toListAnswer (the shape of each endpoint kind)", () => {
+    test("a compare answer is read as its commit list, with the next link kept", () => {
+        const body = { total_commits: 150, commits: [{ sha: "a" }] };
+        expect(toListAnswer(body, "https://api.github.com/p2", "compare")).toEqual({ items: [{ sha: "a" }], next: "https://api.github.com/p2" });
+        expect(toListAnswer(body, undefined, "compare")).toEqual([{ sha: "a" }]);
+    });
+
+    test("a compare answer that is not an object with a commits array throws (CP3-F2)", () => {
+        const bad: unknown[] = [[], [{ sha: "a" }], { items: [] }, { commits: {} }, { commits: "x" }, {}, null, "x", 7];
+        for (const body of bad) expect(() => toListAnswer(body, undefined, "compare")).toThrow("unexpected answer shape");
+    });
+
+    test("a list answer is an array; any other body throws (CP2-F1, CP3-F2)", () => {
+        expect(toListAnswer([1], undefined, "array")).toEqual([1]);
+        expect(toListAnswer([1], "n", "array")).toEqual({ items: [1], next: "n" });
+        const bad: unknown[] = [{ commits: [] }, { items: [] }, { commits: [{ sha: "a" }] }, {}, { sha: "x" }, null, "x"];
+        for (const body of bad) expect(() => toListAnswer(body, undefined, "array")).toThrow("unexpected answer shape");
+    });
+});
+
+describe("githubGet (each endpoint kind keeps its own answer shape)", () => {
+    const answerWith = (body: unknown) => spyOn(globalThis, "fetch").mockImplementation((async () => Response.json(body)) as unknown as typeof fetch);
+    const LOOKUP = "https://api.github.com/repos/o/r/commits/abc/pulls?per_page=100";
+    const COMPARE = "https://api.github.com/repos/o/r/compare/b0...h0?per_page=100";
+    const ACTIVITY = "https://api.github.com/repos/o/r/activity?ref=refs%2Fheads%2Ffeature%2Fx&per_page=100";
+
+    test("a commit lookup that is not an array throws, through attributeByApi too", async () => {
+        for (const body of [{ commits: [] }, { items: [] }, {}, null]) {
+            const spy = answerWith(body);
+            try {
+                await expect(githubGet(LOOKUP, "t")).rejects.toThrow("unexpected answer shape");
+                await expect(
+                    attributeByApi([{ sha: "abc", email: "x", files: [] }], "o/r", "t", "feature/x", "b0", "h0", githubGet),
+                ).rejects.toThrow("unexpected answer shape");
+            } finally {
+                spy.mockRestore();
+            }
+        }
+    });
+
+    test("a commit lookup array is still read", async () => {
+        const spy = answerWith([{ merged_at: "2026-11-15T01:00:00Z" }]);
+        try {
+            expect(await githubGet(LOOKUP, "t")).toEqual([{ merged_at: "2026-11-15T01:00:00Z" }]);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    test("a compare answer is still read as its commit list", async () => {
+        const spy = answerWith({ commits: [{ sha: "a" }] });
+        try {
+            expect(await githubGet(COMPARE, "t")).toEqual([{ sha: "a" }]);
+        } finally {
+            spy.mockRestore();
+        }
+    });
+
+    test("a compare answer without a commits array throws", async () => {
+        for (const body of [[{ sha: "a" }], { items: [] }, {}, { commits: "x" }]) {
+            const spy = answerWith(body);
+            try {
+                await expect(githubGet(COMPARE, "t")).rejects.toThrow("unexpected answer shape");
+            } finally {
+                spy.mockRestore();
+            }
+        }
+    });
+
+    test("the activity endpoint keeps its array shape and rejects any other body", async () => {
+        const push = [{ after: "h1", activity_type: "push", actor: { login: "budi-dev" } }];
+        let spy = answerWith(push);
+        try {
+            expect(await githubGet(ACTIVITY, "t")).toEqual(push);
+            expect(await resolvePusher("o/r", "feature/x", "h1", "t", githubGet)).toBe("budi-dev");
+        } finally {
+            spy.mockRestore();
+        }
+        spy = answerWith({ items: push });
+        try {
+            await expect(githubGet(ACTIVITY, "t")).rejects.toThrow("unexpected answer shape");
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 

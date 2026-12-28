@@ -142,8 +142,16 @@ describe("Terima Fisik with Tidak ada nomor SJ: a refusal focuses its first fiel
     await focused(() => dialog().getByRole("button", { name: /^Pilih file\s*Tambah file Packing List$/ }));
   });
 
-  it("AC93: an empty Nomor internal takes the focus before the box line", async () => {
+  it("BR66: the missing Surat Jalan file takes the focus before an empty Nomor internal", async () => {
     show({ delivery_note_number: null, delivery_note_date: null, attachments: [PACKING_LIST] });
+    await markSjAbsent();
+    save();
+    await focused(() => dialog().getByRole("button", { name: /^Pilih file\s*Tambah file Surat Jalan$/ }));
+    expect(receiveMock).not.toHaveBeenCalled();
+  });
+
+  it("AC93: an empty Nomor internal takes the focus before the box line", async () => {
+    show({ delivery_note_number: null, delivery_note_date: null });
     await markSjAbsent();
     save();
     await focused(numberField);
@@ -154,7 +162,7 @@ describe("Terima Fisik with Tidak ada nomor SJ: a refusal focuses its first fiel
     refuse(400, "Nomor SJ-2612-IMP-004 sudah dipakai", {
       code: "QC_INTERNAL_BATCH_TAKEN", details: [{ path: ["internal_batch_number"], message: "Nomor SJ-2612-IMP-004 sudah dipakai" }],
     });
-    show({ delivery_note_number: null, delivery_note_date: null, attachments: [PACKING_LIST] });
+    show({ delivery_note_number: null, delivery_note_date: null });
     await markSjAbsent();
     typeNumber("SJ-2612-IMP-004");
     enterBoxes();

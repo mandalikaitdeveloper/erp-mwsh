@@ -32,7 +32,7 @@ export function poItemFixture(prefix: string) {
         });
     }
 
-    /** An APPROVED General item Work Order in a released unit, ready for a PO allocation. */
+    /** An APPROVED General item Work Order in a released legacy unit (`releaseUnitsOf` writes the legacy row, BR20), ready for a PO allocation. */
     async function createWorkOrder(itemId: string, month: number, year: number, quantity: number) {
         const order = await prisma.rMWorkOrder.create({
             data: { item_id: itemId, item_type: "RM", month, year, quantity, status: "APPROVED", approved_by: PO_ITEM_ACTOR, approved_at: new Date(), created_by: PO_ITEM_ACTOR },

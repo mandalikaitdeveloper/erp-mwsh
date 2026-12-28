@@ -3,6 +3,7 @@ import { useStore } from "jotai";
 import type { QCSamplingPlanPurposeDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
+import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import { qcIssueKeys } from "../issue/issue.queries";
 import { qcPenyerahanKeys } from "../penyerahan/penyerahan.queries";
 import type { DecisionCommand } from "./incoming-decision-forms";
@@ -43,6 +44,8 @@ export function useIncomingDecide(slug: string) {
     onCommit: (client) => {
       void invalidateItemStockCaches(client);
       for (const queryKey of INCOMING_PURCHASE_KEYS) void client.invalidateQueries({ queryKey });
+      // A decision changes the received and rejected quantity of the PO, so a Recommendation unit (BR16, BR22).
+      void invalidateRecommendationReads(client);
       // The lists and each Goods Issue detail: a sort result blocks the reversal of a Goods Issue of its lot (full-inspection AC23, LOT_SORTED).
       void client.invalidateQueries({ queryKey: qcIssueKeys.all });
       void client.invalidateQueries({ queryKey: qcPenyerahanKeys.all });

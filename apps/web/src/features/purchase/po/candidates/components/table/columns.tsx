@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { cn, formatIdr } from "@/lib/utils";
 import type { ResponseExchangeRateDTO } from "@erp/shared/master/exchange-rate/exchange-rate.schema";
 import type { ResponsePurchaseRmCandidateBucketDTO } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { candidateRowSourceLabel, candidateUnitName } from "@/features/purchase/po/candidates/candidates.source";
+import { LEGACY_ROW_HINT, candidateRowSourceLabel, candidateUnitName, isLegacyFlowRow } from "@/features/purchase/po/candidates/candidates.source";
 import { lineItemName, lineSku } from "@/features/purchase/po/po-item-display";
 import { PoItemTypeChip } from "@/features/purchase/po/components/po-item-type-chip";
 import {
@@ -11,6 +11,7 @@ import {
     formatCandidateAmount,
     formatCandidateUnitPrice,
     formatRateSourceLabel,
+    hasVisiblePrice,
     lockStatusLabel,
     rateForRow,
 } from "@/features/purchase/po/candidates/candidates.totals";
@@ -20,12 +21,19 @@ type Row = ResponsePurchaseRmCandidateBucketDTO;
 interface Props {
     rateSnapshot: ResponseExchangeRateDTO | undefined;
     showDetail: boolean;
+    /**
+     * Why a legacy row has no Detail button (the PO read key is missing, R37). The column shows this text for a legacy row
+     * instead of the button, so the user meets the reason where the old action would be (P1-R1-F5).
+     */
+    detailReason?: string;
     /** By Work Order id: one RM can have a General, a Prodev, and a Discontinue bucket in the same month. */
     onDetail: (workOrderId: number) => void;
     /** Item ids that have a Prodev or Discontinue bucket in the list. Only they show a source label, under the "Sumber" column (BR11). */
     sourcedItems: ReadonlySet<string>;
     /** Failure note of the last bulk WO approval by Work Order id (wo-single-approval AC25), shown under Status WO. */
     approvalFailures?: ReadonlyMap<number, string>;
+    /** The list holds a new-flow row: add the totals columns (approved, allocated, remaining; BR21, A19, AC49). */
+    showTotals?: boolean;
 }
 
 const header = (label: string) => () => <span className="text-[9px] font-black uppercase">{label}</span>;
@@ -37,7 +45,13 @@ const rowName = (row: Row, sourcedItems: ReadonlySet<string>): string => {
     return source === null ? lineItemName(row) : `${lineItemName(row)} · ${source}`;
 };
 
-export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourcedItems, approvalFailures }: Props): ColumnDef<Row>[] => [
+const totalCell = (value: number | undefined, row: Row) => (
+    <span className="block text-right font-mono text-sm font-bold tabular-nums text-foreground">
+        {value === undefined ? "-" : `${formatQty(value)} ${candidateUnitName(row)}`}
+    </span>
+);
+
+export const RmCandidateColumns = ({ rateSnapshot, showDetail, detailReason, onDetail, sourcedItems, approvalFailures, showTotals = false }: Props): ColumnDef<Row>[] => [
     {
         id: "sku",
         header: header("SKU"),
@@ -91,6 +105,13 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
             </div>
         ),
     },
+    ...(showTotals
+        ? [
+            { id: "approved_qty", meta: { label: "Disetujui" }, header: header("Disetujui"), cell: ({ row }) => totalCell(row.original.approved_qty, row.original) },
+            { id: "allocated_qty", meta: { label: "Teralokasi" }, header: header("Teralokasi"), cell: ({ row }) => totalCell(row.original.allocated_qty, row.original) },
+            { id: "remaining_qty", meta: { label: "Sisa" }, header: header("Sisa"), cell: ({ row }) => totalCell(row.original.remaining_qty, row.original) },
+        ] satisfies ColumnDef<Row>[]
+        : []),
     {
         id: "min_buy",
         meta: { label: "Min. Order" },
@@ -107,7 +128,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
         header: header("Harga/Unit"),
         cell: ({ row }) => (
             <span className="block text-right font-mono text-sm tabular-nums text-foreground">
-                {formatCandidateUnitPrice(row.original.unit_price, row.original.currency)}
+                {hasVisiblePrice(row.original) ? formatCandidateUnitPrice(row.original.unit_price, row.original.currency) : "-"}
             </span>
         ),
     },
@@ -117,6 +138,11 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
         header: header("Estimasi"),
         cell: ({ row }) => {
             const lineTotal = candidateLineTotal(row.original);
+            const { currency } = row.original;
+            // A hidden price (null unit_price and currency) shows the standard empty value, like Min. Order.
+            if (lineTotal === null || currency === null) {
+                return <span className="block text-right font-mono text-sm tabular-nums text-foreground">-</span>;
+            }
             const rowRate = rateForRow(row.original, rateSnapshot);
             // No rate number: still say whether the row is locked, so "belum terkunci" never disappears.
             const sub = rowRate
@@ -125,7 +151,7 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
             return (
                 <div className="flex flex-col text-right">
                     <span className="font-mono text-sm font-bold tabular-nums text-foreground">
-                        {formatCandidateAmount(lineTotal, row.original.currency)}
+                        {formatCandidateAmount(lineTotal, currency)}
                     </span>
                     {sub && <span className="text-[9px] text-muted-foreground">{sub}</span>}
                 </div>
@@ -155,21 +181,30 @@ export const RmCandidateColumns = ({ rateSnapshot, showDetail, onDetail, sourced
             );
         },
     },
-    ...(showDetail
+    ...(showDetail || detailReason !== undefined
         ? [{
             id: "actions",
             meta: { label: "Aksi" },
             header: header("Aksi"),
             enableHiding: false,
-            cell: ({ row }) => (
-                <Button
-                    variant="outline"
-                    size="sm"
-                    aria-label={`Detail ${rowName(row.original, sourcedItems)}`}
-                    onClick={() => onDetail(row.original.work_order_id)}
-                >
-                    Detail
-                </Button>
+            // A new-flow row is a totals row: no detail sheet, so no WO approve, correction, or "Tambah ke PO" (BR21).
+            cell: ({ row }) => !isLegacyFlowRow(row.original) ? null : !showDetail ? (
+                <span className="whitespace-normal text-xs text-muted-foreground">{detailReason}</span>
+            ) : (
+                <div className="flex flex-col items-start gap-1">
+                    <Button
+                        variant="outline"
+                        size="sm"
+                        aria-label={`Detail ${rowName(row.original, sourcedItems)}`}
+                        onClick={() => onDetail(row.original.work_order_id)}
+                    >
+                        Detail
+                    </Button>
+                    {/* A list with a new-flow row has no list-wide hint, so the DRAFT legacy row carries it (P1-R2-F7). */}
+                    {showTotals && row.original.work_order_status === "DRAFT" && (
+                        <span className="max-w-48 whitespace-normal text-[10px] text-muted-foreground">{LEGACY_ROW_HINT}</span>
+                    )}
+                </div>
             ),
         } satisfies ColumnDef<Row>]
         : []),

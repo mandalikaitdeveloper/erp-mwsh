@@ -186,6 +186,18 @@ test("forecastRm permission keys are registered", () => {
   for (const key of keys) expect(isValidPermissionKey(key)).toBe(true);
 });
 
+test("registers the Recommendation approval keys with the read dependency and their levels (recommendation-approval api.md → Keys)", () => {
+  expect(PERMISSIONS.forecastRm.submit).toBe("forecast:rm:submit");
+  expect(PERMISSIONS.forecastRm.approve).toBe("forecast:rm:approve");
+  for (const key of ["forecast:rm:submit", "forecast:rm:approve"]) {
+    expect(isValidPermissionKey(key)).toBe(true);
+    // Every screen guard needs the read key, so it is part of the grant (api.md → Provisioning).
+    expect(permissionPrerequisites(key)).toEqual(["forecast:rm:read"]);
+  }
+  expect(permissionLevel("forecast:rm:submit")).toBe("manage");
+  expect(permissionLevel("forecast:rm:approve")).toBe("full");
+});
+
 test("registers the Forecast FG horizon permission with its read dependency", () => {
   expect(PERMISSIONS.forecast.horizonSettings).toBe("forecast:horizon-settings");
   expect(isValidPermissionKey("forecast:horizon-settings")).toBe(true);

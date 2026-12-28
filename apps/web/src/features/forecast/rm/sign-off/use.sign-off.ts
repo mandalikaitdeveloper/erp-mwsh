@@ -8,10 +8,12 @@ import type {
 } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import type { ApiClientError } from "@/lib/api";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import { errorAtom, notificationAtom } from "@/shared/store";
+import { useRefreshAfterLegacyClosed } from "../use.recommendation-work-order";
 import { RM_SIGN_OFF_KEY, rmSignOffQueries } from "./sign-off.queries";
 import * as signOffService from "./sign-off.service";
-import { isSignOffStale, signOffErrorMessage } from "./sign-off.errors";
+import { isLegacyClosed, isSignOffStale, signOffErrorMessage } from "./sign-off.errors";
 
 // 1. READ — a null input gates the query (skipToken).
 export const useRmSignOff = (params: QueryRmSignOffDTO | null) => useQuery(rmSignOffQueries.view(params));
@@ -28,20 +30,25 @@ export function useActionSignOffMutation<TRequest>(
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const qc = useQueryClient();
+    const refreshAfterLegacyClosed = useRefreshAfterLegacyClosed();
 
     return useMutation<ResponseSignOffDTO, ApiClientError, TRequest>({
         mutationFn,
         onSuccess: () => {
             setNotif({ title: "Tanda Tangan", message: successMessage });
             void qc.invalidateQueries({ queryKey: [rootKey], type: "all" });
-            // A stage change shows or hides Work Orders and the unit rows of the candidates (BR24).
+            // A stage change shows or hides Work Orders and the unit rows of the candidates (BR24), and moves the stage
+            // and the blockers of the Recommendation unit (T19, PD1).
             void qc.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+            void invalidateRecommendationReads(qc);
         },
         onError: (error) => {
             if (isSignOffStale(error)) return;
             setError({ message: signOffErrorMessage(error) });
             void qc.invalidateQueries({ queryKey: [rootKey], type: "all" });
             void qc.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
+            // A legacy unit that finished after the screen loaded (BR27): read again what the token may open, no retry (T91).
+            if (isLegacyClosed(error)) refreshAfterLegacyClosed();
         },
     });
 }

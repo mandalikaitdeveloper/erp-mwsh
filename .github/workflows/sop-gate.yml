@@ -201,7 +201,7 @@ jobs:
 
       - name: Monorepo SOP gate (BE/FE conventions, architecture, types, logic and shared tests)
         # The API typecheck alone uses about 5.6 GB of heap (1.9 M types). Each package has its own
-        # 7 GB runner, so the API typecheck no longer shares memory with another package (L386, L425).
+        # 7 GB runner, so the API typecheck no longer shares memory with another package (L385, L425).
         run: bunx turbo run gate --filter=${{ matrix.package }}
         env:
           NODE_OPTIONS: --max-old-space-size=6144

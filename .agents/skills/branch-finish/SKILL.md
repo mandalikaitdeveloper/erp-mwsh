@@ -58,7 +58,7 @@ the refusal of `docs/team.md` → Position guard, even when the user insists.
       the user (ADR 0018). The repo has no Git hooks (flow §8.2), so this step is the check.
 - [ ] Every changed golden fixture case has a new reason and approval date, and no case was
       removed: `bun run check:golden` exits 0 (rule T13, ADR 0019).
-- [ ] After merging the PR base, rename an unreleased migration that sorts before the base's newest migration (L138).
+- [ ] After merging the PR base, rename an unreleased migration that sorts before the base's newest migration (L138). Before a rename, a rehearsal, or a release PR, compare production `_prisma_migrations` names with the folder. A deployed name never changes (L657).
 
 A failed item stops here. Go back to `feature-execute` or `bug-fix`.
 

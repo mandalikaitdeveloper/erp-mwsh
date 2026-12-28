@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Decimal18x2Schema } from "../forecast/rm/rm-forecast.numeric.js";
+import { WorkOrderQuantitySchema } from "../forecast/rm/rm-forecast.numeric.js";
 import { MAX_PRODEV_ROWS, prodevItemId, prodevMonth, prodevVersion, prodevYear } from "./prodev.fields.js";
 
 const workOrderId = z.number().int().positive();
@@ -10,7 +10,7 @@ const UpsertRowSchema = z.object({
   item_id: prodevItemId,
   month: prodevMonth,
   year: prodevYear,
-  quantity: Decimal18x2Schema.gt(0, "Kuantitas harus lebih dari 0"),
+  quantity: WorkOrderQuantitySchema.gt(0, "Kuantitas harus lebih dari 0"),
   expected_work_order_id: workOrderId.nullable(),
   expected_version: prodevVersion.nullable(),
 }).strict().superRefine((row, ctx) => {

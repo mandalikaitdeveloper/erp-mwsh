@@ -61,6 +61,58 @@ describe("RecommendationWorkOrderPanel correction form", () => {
     });
 });
 
+// T91 (BR27, FD05, R37): a legacy unit that finished after the screen loaded answers 409 RECOMMENDATION_LEGACY_CLOSED.
+describe("RecommendationWorkOrderPanel answers 409 RECOMMENDATION_LEGACY_CLOSED (T91)", () => {
+    const TEXT = "Unit lama sudah selesai. Tidak ada aksi lagi.";
+    const closed = () => new ApiClientError(409, "server text", { code: "RECOMMENDATION_LEGACY_CLOSED" });
+
+    test("approve shows the text and sends one approve request", async () => {
+        getDefaultStore().set(errorAtom, { message: "" });
+        granted = new Set([PERMISSIONS.purchase.importCandidateApprove]);
+        apiFetchMock.mockRejectedValueOnce(closed());
+        render(panel, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: /Setujui WO/ }));
+
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toBe(TEXT));
+        expect(apiFetchMock.mock.calls.map(([path]) => path)).toEqual([`/forecast/rm/workorder/${ITEM}/approve`]);
+    });
+
+    test("a correction save shows the text and sends one save request", async () => {
+        getDefaultStore().set(errorAtom, { message: "" });
+        apiFetchMock.mockRejectedValueOnce(closed());
+        render(panel, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: /Simpan koreksi/ }));
+
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toBe(TEXT));
+        expect(apiFetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("a correction delete shows the text and sends one delete request", async () => {
+        getDefaultStore().set(errorAtom, { message: "" });
+        apiFetchMock.mockRejectedValueOnce(closed());
+        render(panel, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: /Hapus koreksi/ }));
+        fireEvent.click(screen.getByRole("button", { name: "Hapus" }));
+
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toBe(TEXT));
+        expect(apiFetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    test("a 409 with another code keeps the generic conflict text", async () => {
+        getDefaultStore().set(errorAtom, { message: "" });
+        granted = new Set([PERMISSIONS.purchase.importCandidateApprove]);
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "konflik", { code: "RECOMMENDATION_FLOW_UNIT" }));
+        render(panel, { wrapper });
+
+        fireEvent.click(screen.getByRole("button", { name: /Setujui WO/ }));
+
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toBe("Data berubah oleh proses lain. Muat ulang Rekomendasi lalu coba lagi"));
+    });
+});
+
 describe("RecommendationWorkOrderPanel delete confirmation", () => {
     test("opens a ConfirmDialog with the SKU, the period, and the current quantity", () => {
         render(panel, { wrapper });

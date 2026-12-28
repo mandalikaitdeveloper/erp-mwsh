@@ -26,6 +26,7 @@ import { RM_SIGN_OFF_KEY } from "@/features/forecast/rm/sign-off/sign-off.querie
 import { DISCONTINUE_SIGN_OFF_KEY } from "@/features/forecast/discontinue/sign-off/sign-off.queries";
 import { PRODEV_SIGN_OFF_KEY } from "@/features/prodev/sign-off/sign-off.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
+import { expectRecommendationReadsFetchedAgain, observeRecommendationReads } from "@/test/forecast/recommendation/recommendation-reads";
 import { useActionRmApproverSignOff, useActionRmApproverRevokeSignOff } from "@/features/forecast/rm/sign-off/use.sign-off";
 import { useActionDiscontinueApproverSignOff, useActionDiscontinueApproverRevokeSignOff } from "@/features/forecast/discontinue/sign-off/use.sign-off";
 import { useActionProdevApproverSignOff, useActionProdevApproverRevokeSignOff } from "@/features/prodev/sign-off/use.sign-off";
@@ -131,5 +132,36 @@ describe("approver sign-off action hooks", () => {
 
         expect(store.get(errorAtom).message).toBe("Semua WO harus disetujui dulu");
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [RM_SIGN_OFF_KEY], type: "all" });
+    });
+});
+
+// The legacy approver sign of RM, Discontinue, and Prodev moves the unit stage and blockers (BR24, PD1).
+describe("legacy approver sign-off refreshes the Recommendation reads (T19)", () => {
+    type Wrapper = ReturnType<typeof makeWrapper>["wrapper"];
+    it.each([
+        ["RM", async (wrapper: Wrapper) => {
+            vi.mocked(rmService.signRmApprover).mockResolvedValueOnce(view);
+            const { result } = renderHook(() => useActionRmApproverSignOff(), { wrapper });
+            await act(async () => { await result.current.mutateAsync({ ...rmUnit, fingerprint: FINGERPRINT }); });
+        }],
+        ["Discontinue", async (wrapper: Wrapper) => {
+            vi.mocked(discontinueService.signDiscontinueApprover).mockResolvedValueOnce(view);
+            const { result } = renderHook(() => useActionDiscontinueApproverSignOff(), { wrapper });
+            await act(async () => { await result.current.mutateAsync({ ...period, fingerprint: FINGERPRINT }); });
+        }],
+        ["Prodev", async (wrapper: Wrapper) => {
+            vi.mocked(prodevService.signApprover).mockResolvedValueOnce(view);
+            const { result } = renderHook(() => useActionProdevApproverSignOff("12"), { wrapper });
+            await act(async () => { await result.current.mutateAsync({ ...period, fingerprint: FINGERPRINT }); });
+        }],
+    ] as const)("a %s approver sign fetches the unit, history, Sheet list, and totals again", async (_name, sign) => {
+        const { wrapper, qc } = makeWrapper();
+        const reads = observeRecommendationReads(qc);
+        await reads.ready();
+
+        await sign(wrapper);
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
     });
 });

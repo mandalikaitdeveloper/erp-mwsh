@@ -15,6 +15,14 @@ import * as recipeService from "@/features/production/recipe/recipe.service";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import type { RequestUpdateFgItemDTO } from "@erp/shared/item/item.schema";
 import { itemRow } from "../fixtures";
+import {
+    expectConfirmedEmptyBefore,
+    expectRecommendationReadsFetchedAgain,
+    expectRecommendationReadsNotFetchedAgain,
+    expectRestoredUnitDraft,
+    observeRecommendationReads,
+    restoreIntoConfirmedEmpty,
+} from "@/test/forecast/recommendation/recommendation-reads";
 
 vi.mock("@/features/item/fg/fg.service", () => ({
     list: vi.fn(),
@@ -54,7 +62,7 @@ function setup<T>(useHook: () => T) {
     const wrapper = ({ children }: { children: ReactNode }) => (
         <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>
     );
-    return { ...renderHook(useHook, { wrapper }), store, invalidate };
+    return { ...renderHook(useHook, { wrapper }), client, store, invalidate };
 }
 
 // Every FG write refreshes the FG root and the category lookup (find-or-create may add a category).
@@ -565,6 +573,79 @@ describe("useActionFgPlanPurchase (BR10 bulk Rencanakan Pembelian)", () => {
         });
 
         expect(store.get(errorAtom)).toMatchObject({ message: "Rencanakan Pembelian belum diubah. Coba lagi." });
+    });
+});
+
+describe("FG writers refresh the Recommendation reads (T19, BR14b, BR22)", () => {
+    const trashArgs = { id: ITEM_ID, sku: "GOR-30" };
+    const trashWithRecipeArgs = { id: ITEM_ID, sku: "GOR-30", recipe: { version: 3 } };
+
+    it.each([
+        ["Trash", trashArgs],
+        ["Trash with the recipe delete", trashWithRecipeArgs],
+    ] as const)("a successful FG %s fetches the unit with its fingerprint, the totals, and the Sheet list again", async (_name, args) => {
+        vi.mocked(fgService.trash).mockResolvedValueOnce(itemRow());
+        const { result, client } = setup(() => useActionFgItem());
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await result.current.trash.mutateAsync(args); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a successful FG restore fetches the unit with its fingerprint, the totals, and the Sheet list again", async () => {
+        vi.mocked(fgService.restore).mockResolvedValueOnce(itemRow());
+        const { result, client } = setup(() => useActionFgItem());
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await result.current.restore.mutateAsync(trashArgs); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("a successful FG plan_purchase bulk change fetches the Recommendation reads again", async () => {
+        vi.mocked(fgService.bulkPlanPurchase).mockResolvedValueOnce({ count: 1 });
+        const { result, client } = setup(() => useActionFgPlanPurchase());
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await result.current.bulkPlanPurchase.mutateAsync({ ids: [ITEM_ID], plan_purchase: true }); });
+
+        await expectRecommendationReadsFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it.each([
+        ["Trash", () => vi.mocked(fgService.trash), (hook: ReturnType<typeof useActionFgItem>) => hook.trash.mutateAsync(trashArgs)],
+        ["Trash with the recipe delete", () => vi.mocked(fgService.trash), (hook: ReturnType<typeof useActionFgItem>) => hook.trash.mutateAsync(trashWithRecipeArgs)],
+        ["restore", () => vi.mocked(fgService.restore), (hook: ReturnType<typeof useActionFgItem>) => hook.restore.mutateAsync(trashArgs)],
+    ] as const)("a failed FG %s fetches no Recommendation read again", async (_name, service, run) => {
+        service().mockRejectedValueOnce(new ApiClientError(409, "Konflik", { success: false, code: "CONFLICT" }));
+        const { result, client } = setup(() => useActionFgItem());
+        const reads = observeRecommendationReads(client);
+        await reads.ready();
+
+        await act(async () => { await expect(run(result.current)).rejects.toThrow(); });
+
+        expectRecommendationReadsNotFetchedAgain(reads);
+        reads.stop();
+    });
+
+    it("an FG restore that brings back a WO above 0 turns a CONFIRMED_EMPTY unit into DRAFT, with done one lower (P1-R6-F3)", async () => {
+        vi.mocked(fgService.restore).mockResolvedValueOnce(itemRow());
+        const { result, client } = setup(() => useActionFgItem());
+        const reads = observeRecommendationReads(client, restoreIntoConfirmedEmpty);
+        await reads.ready();
+        await expectConfirmedEmptyBefore(reads);
+
+        await act(async () => { await result.current.restore.mutateAsync(trashArgs); });
+
+        await expectRestoredUnitDraft(reads);
+        reads.stop();
     });
 });
 

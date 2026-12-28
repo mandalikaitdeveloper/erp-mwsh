@@ -3,13 +3,13 @@ import { ResponseForecastRmPrintReportSchema } from "@erp/shared/forecast/rm/rm-
 import { QueryForecastRmSchema, type QueryForecastRmDTO, type ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { RmPlanningColumnSchema, type RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import type { PrintReportIdentity } from "@/lib/utils/print-report";
-import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { formatRmEngineNeedPurchase, renderMaterialForecastPrint, renderRecommendationPrint, type PrintReportCell } from "../components/forecast-print";
+import { formatRmEngineNeedPurchase, renderMaterialForecastPrint, renderRecommendationPrint, type PrintReportCell, type PrintSignOffSource } from "../components/forecast-print";
 import { formatForecastModelLabel } from "../model-label";
 import { formatForecastPeriod } from "../components/period-label";
 import { deriveOpenPoPeriods } from "./open-po-periods";
 import { isMasterRmColumn } from "./master-columns";
 import { planningNeedCells } from "./recommendation-state";
+import { PRIORITY_LABELS, PRIORITY_OPTIONS } from "./components/priority-labels";
 
 const printNumberFormatter = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
 const formatPrintQuantity = (value: number): string => printNumberFormatter.format(Math.round(value));
@@ -35,7 +35,7 @@ const labels: Record<RmPlanningColumnDTO, string> = {
     recipe_safety_stock_avg: "Recipe Safety Stock", add_ss_ratio: "% Safety", total_need: "Total Need", recommendation: "Rekomendasi", recommendation_correction: "Koreksi Rekomendasi",
     workorder: "Workorder", current_stock: "Stok", net_stock: "Net Stock", current_stock_open_po: "Stok + Open PO",
     open_po_monthly: "Open PO / Bulan", total_po: "Total PO", supplier_group: "Grup Supplier", source: "Sumber", total_need_two_months: "Total Need 2 Bulan",
-    note: "Catatan",
+    note: "Catatan", work_order_priority: "Priority",
 };
 
 type RmReportColumn = {
@@ -61,6 +61,8 @@ function valueFor(row: ResponseForecastRmDTO, id: RmPlanningColumnDTO, recommend
         case "total_po": return row.open_po_quantity;
         // rm-notes A1: the note of the read month; the print helper escapes the text.
         case "note": return row.note?.text ?? "—";
+        // The WO Priority of the read month; a row with no WO shows a dash, like the "workorder" column.
+        case "work_order_priority": return row.work_order_priority ? PRIORITY_LABELS[row.work_order_priority] : "—";
         case "sales-history": case "forecast-values": case "open_po_monthly": return undefined;
         default: return row[id];
     }
@@ -132,8 +134,8 @@ export function renderRmPlanningReport(rows: ResponseForecastRmDTO[], query: Que
 }
 
 /** Render server-projected cells without rebuilding planning calculations. */
-/** `partial`: the table holds only part of the unit, so the print adds the partial note. `signOff` is the fresh sign-off view of the group; only a group print (the Recommendation) shows it. */
-export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity, signOff?: ResponseSignOffDTO, partial = false): string {
+/** `partial`: the table holds only part of the unit, so the print adds the partial note. `signOff` is the fresh read of the group (the unit of the new flow, or the sign-off view of a legacy unit); only a group print (the Recommendation) shows it. */
+export function renderRmPlanningTableReport(input: ResponseTableReportDTO, preparedBy?: PrintReportIdentity, signOff?: PrintSignOffSource, partial = false): string {
     const report = ResponseForecastRmPrintReportSchema.parse(input);
     const tones: Record<string, string> = { name: "name", sku: "code", total_forecast: "total-forecast", safety_stock: "safety", recipe_safety_stock_avg: "safety", total_demand: "demand", total_need: "reference", recommendation: "quantity", net_stock: "stock", current_stock: "stock", current_stock_open_po: "stock", total_po: "openpo", need_produce: "rm-need" };
     const tone = (key: string): string => key.startsWith("sales-history:") ? "sales" : key.startsWith("forecast-values:") ? "forecast" : key.startsWith("open_po_monthly:") ? "openpo" : tones[key] ?? "";
@@ -144,7 +146,9 @@ export function renderRmPlanningTableReport(input: ResponseTableReportDTO, prepa
     const cells = report.rows.map((row, rowIndex) => columns.map((column): PrintReportCell => {
         const raw = row[column.key];
         const presentation = report.presentation?.[rowIndex];
-        const value = typeof raw === "number" ? `${formatPrintQuantity(raw)}${column.key === "mape" || column.key === "add_ss_ratio" ? "%" : ""}` : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—";
+        // The Print PDF shows the Priority label, like the table; the CSV keeps the enum code (m1-R1-F4).
+        const priorityLabel = column.key === "work_order_priority" ? PRIORITY_OPTIONS.find((option) => option.value === raw)?.label : undefined;
+        const value = priorityLabel ?? (typeof raw === "number" ? `${formatPrintQuantity(raw)}${column.key === "mape" || column.key === "add_ss_ratio" ? "%" : ""}` : typeof raw === "boolean" ? raw ? "Ya" : "Tidak" : raw ?? "—");
         if (column.key === "name") {
             const model = formatForecastModelLabel(row.model_used);
             if (report.group || model) {

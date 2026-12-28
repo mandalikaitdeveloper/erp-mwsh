@@ -27,6 +27,7 @@ import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-
 import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoDraftRequirements } from "./po-draft-requirements";
 import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
+import { PurchaseOrderCancelledSources } from "./po-cancelled-sources";
 import { PurchaseOrderDetailActions } from "./po-detail-actions";
 import { PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
 import { PoRejectFollowups } from "./po-reject-followups";
@@ -36,7 +37,7 @@ import { printFailureMessage } from "@/lib/utils/print-host";
 import { usePageTitle } from "@/components/providers/page-title";
 import { PoTrackingLink } from "./po-tracking-link";
 import { formatPoNumberLabel } from "../po-number-label";
-import { useActionPurchaseOrder, useFormPurchaseOrder, usePurchaseSettings } from "../use.po";
+import { useActionPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
@@ -45,7 +46,9 @@ import type { PurchaseOrderPaymentResponseDTO, PurchaseOrderPaymentTermResponseD
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import type { PurchaseOrderCommand, PurchaseOrderCommandSlot, PurchaseOrderCommandTarget } from "../use.po-command";
 
-type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void };
+type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void;
+  /** Set by the page while a background read of the PO failed (not a refused read): the cancel dialog shows it with a retry (R3-F1, R4-F1). */
+  readFailure?: boolean };
 
 /** Starts the PO print in the click task; a print that cannot start shows its message inline (AC47). */
 function printDocument(po: ResponsePurchaseOrderDTO, setPrintError: (message: string | null) => void): void {
@@ -89,6 +92,7 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
           ))}
         </CardContent>
       </Card>
+      <PurchaseOrderCancelledSources po={po} />
       {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {printError}
@@ -103,17 +107,14 @@ const WIZARD_STEP_OF_SECTION: Record<"general" | "items", "supplier" | "material
   general: "supplier", items: "material",
 };
 
-function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult }: { po: ResponsePurchaseOrderDTO } & Required<Pick<CommandProps, "slot">> & CommandProps) {
+type EditorChange = NonNullable<CommandProps["onEditorChange"]>;
+
+function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult, readFailure }: { po: ResponsePurchaseOrderDTO; onEditorChange: EditorChange } & Required<Pick<CommandProps, "slot">> & CommandProps) {
   const navigate = useNavigate();
   const [requestCorrectionOpen, setRequestCorrectionOpen] = useState(false);
-  const [localEditor, setLocalEditor] = useState<PurchaseOrderCommand["kind"] | null>(null);
-  const activeEditor = onEditorChange ? editor ?? null : localEditor;
-  const setEditor = onEditorChange ?? setLocalEditor;
-  const closeEditor = (kind: PurchaseOrderCommand["kind"]) => {
-    if (onEditorChange) onEditorChange(null, kind);
-    else setLocalEditor((current) => current === kind ? null : current);
-  };
-  const [cancelOpen, setCancelOpen] = useState(false);
+  const activeEditor = editor ?? null;
+  const setEditor = (kind: PurchaseOrderCommand["kind"]) => onEditorChange(kind);
+  const closeEditor = (kind: PurchaseOrderCommand["kind"]) => onEditorChange(null, kind);
   const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
   // BR29: page state of this visit. A reload or a new visit does not show the banner.
   const [paymentSaved, setPaymentSaved] = useState(false);
@@ -125,7 +126,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
     item: PurchaseOrderReceiptItemDTO;
   } | null>(null);
   const { has, hasAll } = usePermissions();
-  const { remove } = useFormPurchaseOrder();
   const settings = usePurchaseSettings(po.status === "DRAFT");
   const { refreshAfterConflict } = useActionPurchaseOrder();
 
@@ -147,12 +147,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   const showApprovalControls = pendingApproval && canApprove && po.viewer_can_decide === true;
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
-  const deleteDraft = () => {
-    remove.mutate(
-      { slug: po.slug, expected_version: po.version },
-      { onSuccess: () => void navigate({ to: listRoute }) },
-    );
-  };
   // The wizard replaces the editor drawer: each old section opens the step that now owns it.
   // Anchors only to sections that have content for this PO.
   const sections: PoDetailSectionLink[] = [
@@ -201,9 +195,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             onApprove={() => setEditor("approve")}
             onRequestCorrection={() => setRequestCorrectionOpen(true)}
             onAmend={() => setEditor("amend")}
-            onCancel={() => setCancelOpen(true)}
-            onDeleteDraft={deleteDraft}
-            isDeletePending={remove.isPending}
+            onCancel={() => setEditor("cancel")}
+            onDeleted={() => void navigate({ to: listRoute })}
             attemptKind={slot.attempt?.target.kind ?? null}
           />
         }
@@ -221,11 +214,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       <PoDraftRequirements po={po} canEdit={canEdit} onOpenFinancials={() => setFinancialsMode("edit")} />
 
       <PurchaseOrderDetailSummary po={po} />
-      {remove.error && (
-        <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {remove.error.message}
-        </p>
-      )}
       {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
           {printError}
@@ -260,6 +248,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             charges={po.charges ?? []}
             corrected={corrected}
             itemExtras={po.item_extras}
+            recommendationLines={po.recommendation_lines}
           />
         </CardContent>
       </Card>
@@ -332,7 +321,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         po={po}
       />
       {activeEditor === "amend" && <AmendDrawer open onOpenChange={(open) => open ? setEditor("amend") : closeEditor("amend")} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
-      <CancelDialog open={cancelOpen} onOpenChange={setCancelOpen} po={po} />
+      {activeEditor === "cancel" && <CancelDialog open onOpenChange={(open) => open ? setEditor("cancel") : closeEditor("cancel")} po={po} slot={slot} onRefreshResult={onRefreshResult} readFailure={readFailure} />}
       <RecordPaymentDialog open={recordPaymentOpen} onOpenChange={setRecordPaymentOpen} po={po} onRefreshResult={onRefreshResult} onRecorded={() => setPaymentSaved(true)} />
       {cancelPaymentTarget && <CancelPaymentDialog open onOpenChange={(open) => { if (!open) setCancelPaymentTarget(null); }} po={po} payment={cancelPaymentTarget} onRefreshResult={onRefreshResult} />}
       {documentTarget && <TermDocumentUploadDialog open onOpenChange={(open) => { if (!open) setDocumentTarget(null); }} poSlug={po.slug} term={documentTarget} index={(po.payment_terms ?? []).findIndex((row) => row.slug === documentTarget.slug)} />}
@@ -352,9 +341,16 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   );
 }
 
-export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorChange, onRefreshResult }: { po: ResponsePurchaseOrderDTO } & CommandProps) {
+export function PurchaseOrderDetail({ po, slot: suppliedSlot, editor, onEditorChange, onRefreshResult, readFailure }: { po: ResponsePurchaseOrderDTO } & CommandProps) {
   usePageTitle("Pesanan Pembelian (PO)");
   const localSlot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
   const slot = suppliedSlot ?? localSlot;
-  return po.status === "CANCELLED" && slot.attempt === null ? <PurchaseOrderCancelledSummary po={po} /> : <PurchaseOrderActiveDetail po={po} slot={slot} editor={editor} onEditorChange={onEditorChange} onRefreshResult={onRefreshResult} />;
+  // Without a page owner the editor lives here, above the swap to the summary, so an open cancel dialog survives it.
+  const [localEditor, setLocalEditor] = useState<PurchaseOrderCommand["kind"] | null>(null);
+  const activeEditor = onEditorChange ? editor ?? null : localEditor;
+  const changeEditor: EditorChange = onEditorChange ?? ((next, closing) => setLocalEditor((current) => next !== null ? next : closing === undefined || current === closing ? null : current));
+  // AC34: the cancel dialog keeps the active detail while it is open, also when the reloaded PO is CANCELLED.
+  return po.status === "CANCELLED" && slot.attempt === null && activeEditor !== "cancel"
+    ? <PurchaseOrderCancelledSummary po={po} />
+    : <PurchaseOrderActiveDetail po={po} slot={slot} editor={activeEditor} onEditorChange={changeEditor} onRefreshResult={onRefreshResult} readFailure={readFailure} />;
 }

@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
-import { rejectedByCount } from "@erp/shared/qc/incoming/final-decision-calculation";
 import type { ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
-import { formatNumber, formatQuantity } from "@/lib/utils";
+import { formatNumber, formatQuantity, formatSignedQuantity } from "@/lib/utils";
 import { CHECK_OUTCOME } from "@/features/qc/components/qc-labels";
 import { formatAuditTime, qty } from "@/features/qc/qc-format";
 import { round2 } from "@/features/qc/qc-form";
@@ -55,7 +54,8 @@ function CountCheck({ count, uom }: { count: Count; uom: string | null }) {
           boxes={columns && count.opened_box_count !== null ? Math.max(0, count.opened_box_count - columns.reject_boxes) : columns?.good_boxes} quantity={qty(count.actual_qty, uom)}>
           {columns && <GoodRows rows={columns.good_rows} unit={uom} unopened={count.opened_box_count === null ? 0 : count.box_lines.reduce((sum, line) => sum + line.box_count, 0) - count.opened_box_count} />}
         </CountColumn>
-        <CountColumn title="Issue" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes} quantity={qty(rejectedByCount(count.expected_qty, count.actual_qty), uom)}>
+        <CountColumn title="Issue" className="border-destructive/30 bg-destructive/5" boxes={columns?.reject_boxes}
+          quantity={columns ? qty(columns.reject_content_qty, uom) : undefined} difference={formatSignedQuantity(difference, uom)}>
           {rejects.length > 0 && (
             <ul aria-label="Rincian issue" className="flex flex-col gap-0.5 text-xs tabular-nums text-muted-foreground">
               {/* The stored rows never change. */}

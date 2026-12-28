@@ -1,4 +1,5 @@
 import type { PurchaseOrderCategoryDTO } from "@erp/shared";
+import { isLegacyFlowRow } from "./candidates.source";
 import type {
     RequestPurchaseRmCandidateBulkApproveDTO,
     ResponsePurchaseRmCandidateBulkApproveDTO,
@@ -98,9 +99,11 @@ export function isBulkReviewCurrent(confirmed: readonly BulkApproveReviewRow[], 
 
 /** Purchase Draft row: eligible while the Work Order is DRAFT with no open correction (same rule as Recommendation). */
 export function candidateBulkCandidate(
-    row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_id" | "work_order_version" | "work_order_status" | "correction">,
+    row: Pick<ResponsePurchaseRmCandidateBucketDTO, "work_order_id" | "work_order_version" | "work_order_status" | "correction" | "work_order_flow">,
     category: PurchaseOrderCategoryDTO,
 ): BulkApproveCandidate | null {
+    // A new-flow WO is approved on the Recommendation screen, never here (BR21).
+    if (!isLegacyFlowRow(row)) return null;
     if (row.work_order_status !== "DRAFT" || row.correction?.quantity != null) return null;
     return { key: candidateRowKey(row), workOrderId: row.work_order_id, version: row.work_order_version, category };
 }
