@@ -236,6 +236,13 @@ describe("tab Riwayat (AC17, AC32, AC41, AC47, AC48, AC48b)", () => {
         expect(await screen.findByText("Draft PO dpo-005 digabung ke dpo-001")).toBeTruthy();
     });
 
+    test("BR16: a merge row names the main draft once and does not repeat its note", async () => {
+        history = historyPage([{ event: "DRAFT_PO_MERGED", po_slug: "dpo-005", po_number: null, note: "Digabung ke dpo-001" }]);
+        await openHistory();
+        const row = (await screen.findByText("Draft PO dpo-005 digabung ke dpo-001")).closest("tr") as HTMLElement;
+        expect(row.textContent).not.toContain("Digabung ke");
+    });
+
     test("BR16: a merge row without the main draft in its note still names the removed draft", async () => {
         history = historyPage([{ event: "DRAFT_PO_MERGED", po_slug: "dpo-005", po_number: null, note: null }]);
         await openHistory();
