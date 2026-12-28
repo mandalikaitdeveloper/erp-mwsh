@@ -3,7 +3,7 @@
 Date: 2026-12-28 · Branch: `feature/purchase-payment` · Plan: [2026-12-28-purchase-payment](../plans/2026-12-28-purchase-payment.md)
 Modules: [purchase/payment](../modules/purchase/payment/README.md); deltas in [notification](../modules/notification/README.md) and [purchase/termin-tracking](../modules/purchase/termin-tracking/README.md)
 Head commit: `556a4ec351` (the last code commit is `618c30eb39`, the QA Q2 fix; the last test commit is `fe23f745fc`, QA final r1; base `48672f3d06`) · Team mode: team · QA holder: Mikael
-Result: PASS · Sign-off: pending (QA final review)
+Result: PASS · Sign-off: QA final review APPROVED (r2); the QA holder signs at the end stop
 
 ## Environment
 
@@ -161,4 +161,4 @@ CODE review (another model family): `codex:gpt-6-luna` high, whole-branch round 
 - [x] No high or medium finding is open. Q2 (medium) is fixed and its delta passed CODE review round 2.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending (QA final review).
+QA final review: r1 REVISE (2 medium, 3 low, all fixed), r2 APPROVED (`docs/reviews/2026-12-28-purchase-payment-qa-final-r2.md`). QA sign-off: ready; the QA holder (Mikael) signs at the end stop.
