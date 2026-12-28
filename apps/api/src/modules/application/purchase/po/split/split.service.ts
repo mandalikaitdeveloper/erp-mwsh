@@ -271,38 +271,21 @@ const checkSaveRules = async (tx: Prisma.TransactionClient, draft: { id: string;
     const months = po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)));
     assertPurchaseOrderDateAllowed(months, po.po_date);
     if (draft.source === "MANUAL") return [];
-    const checked = po.items.filter((item) => item.item_id !== null && item.allocations.every((allocation) => allocation.recommendation_sign_off_id === null));
-    const itemIds = checked.flatMap((item) => (item.item_id === null ? [] : [item.item_id]));
+    const itemIds = po.items.flatMap((item) => (item.item_id !== null && item.allocations.every((allocation) => allocation.recommendation_sign_off_id === null) ? [item.item_id] : []));
     try {
         await assertNoActivePoLineForItem(tx, itemIds, po.po_date, draft.id);
         return [];
     } catch (error) {
         if (!(error instanceof ValidationError)) throw error;
+        // ARC keys: the S4-1 helper reports the first conflict only, so the row is one row with `message` (it names the item and the PO).
+        return [{ blocker: poActionBlocker("ONE_ACTIVE_PO_PER_MONTH", { details: { message: error.message } }), message: error.message }];
     }
-    // The rule names one item per throw. A refusal is rare, so each item runs alone to name every item at once (BR20).
-    const results = await Promise.all([...new Set(itemIds)].map(async (itemId): Promise<Refusal | null> => {
-        try {
-            await assertNoActivePoLineForItem(tx, [itemId], po.po_date, draft.id);
-            return null;
-        } catch (error) {
-            if (!(error instanceof ValidationError)) throw error;
-            const lines = checked.filter((item) => item.item_id === itemId);
-            return {
-                blocker: poActionBlocker("ONE_ACTIVE_PO_PER_MONTH", { itemSlugs: lines.map((line) => line.slug), details: { item_name: lines[0]!.rm_name_snapshot, message: error.message } }),
-                message: error.message,
-            };
-        }
-    }));
-    return results.flatMap((result) => (result === null ? [] : [result]));
 };
 
-/** One row per item over all resulting drafts: the same item can fail in the origin and in a new draft. */
+/** One row over all resulting drafts: the first refusal wins (the origin comes first). */
 const assertSaveRules = async (tx: Prisma.TransactionClient, drafts: ReadonlyArray<{ id: string; source: string }>): Promise<void> => {
-    const refusals = (await Promise.all(drafts.map((draft) => checkSaveRules(tx, draft)))).flat();
-    // The first row of an item wins: the origin comes first, and its line slugs stay after the rollback (a new line slug does not).
-    const unique = new Map<unknown, Refusal>();
-    for (const refusal of refusals) if (!unique.has(refusal.blocker.details?.item_name)) unique.set(refusal.blocker.details?.item_name, refusal);
-    if (unique.size > 0) throw poActionBlocked([...unique.values()].map((refusal) => refusal.blocker), refusals[0]!.message);
+    const [first] = (await Promise.all(drafts.map((draft) => checkSaveRules(tx, draft)))).flat();
+    if (first) throw poActionBlocked([first.blocker], first.message);
 };
 
 const lineCountsOf = async (tx: Prisma.TransactionClient, poIds: readonly string[]): Promise<Map<string, number>> => {

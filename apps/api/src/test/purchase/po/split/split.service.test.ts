@@ -377,15 +377,14 @@ describe("the save rules of every resulting draft (BR19; AC29)", () => {
         // Plain assertions: one asymmetric matcher on two properties of one string would replace the received value (L536).
         const error = (await refused.catch((caught: unknown) => caught)) as {
             statusCode: number; code: string; message: string;
-            details: { blockers: Array<{ cause: string; action: string; item_slugs: string[]; details: { item_name: string; message: string } }> };
+            details: { blockers: Array<{ cause: string; action: string; details: { message: string } }> };
         };
         expect([error.statusCode, error.code]).toEqual([422, "PO_ACTION_BLOCKED"]);
         expect(error.message).toContain("sudah masuk PO aktif");
-        // ARC keys: one row per item, with item_name and the S4-1 BR11 text. Label fails in the origin and in the new draft: one row.
+        // ARC keys: one row with `message` (the S4-1 BR11 text) only; the origin and the new draft both fail, still one row.
         expect(error.details.blockers).toHaveLength(1);
         const [row] = error.details.blockers;
-        expect([row!.cause, row!.action, row!.item_slugs, row!.details.item_name]).toEqual(["ONE_ACTIVE_PO_PER_MONTH", "MOVE_MANUAL_LINES", [itemOf(origin, 0)], (await itemFacts(label.id)).name]);
-        expect(row!.details.message).toBe(error.message);
+        expect([row!.cause, row!.action, row!.details]).toEqual(["ONE_ACTIVE_PO_PER_MONTH", "MOVE_MANUAL_LINES", { message: error.message }]);
         expect(await snapshotOf(origin.poId)).toEqual(before);
         expect(await purchaseOrderCount(supplier.id)).toBe(1);
 
