@@ -426,6 +426,8 @@ fe-basis, T17). `app.routes.ts` and `permission-scopes.ts` are not touched (no n
   white box: BR1–BR27)
 - Base commit: `7ea862b74a` (feature branch after the approval and GitHub block; contains `origin/staging` `a26f39deb5`, fetched 2026-12-29)
 - Contract SHA: `1a4119ea32` (merge of the contract track `63d9cc23b0`, 2026-12-29)
+- Fork SHA: `d98af10130` (merges of the reviewed be-basis `b7e63c8ea9` and fe-basis `23b9727465`, 2026-12-29). The nine track
+  worktrees start here; each BE track uses its own S1 segment file `apps/api/src/test/arch/s1-edges.pu2-<track>.ts`
 - Fork SHA (the nine track worktrees start here): `PENDING` (T21)
 - Readiness (O3): claude:sonnet on orca passed the worker probe on 2026-12-28 with the same versions (Claude 2.1.352, Orca
   1.4.322; wave 1 dispatch `ctx_ff107b97238e`); codex gpt-6-luna read-only cli row ran the DESIGN and PLAN rounds of this plan.
@@ -513,3 +515,5 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | fix | be-basis r1 | claude:opus (orchestrator) | → `b7e63c8ea9` | docs only | – | the security record names the green full suite and N-3 closed |
 | review-CODE | be-basis r2 | codex:gpt-6-luna high (cli) | `b7e63c8ea9` | delta | APPROVED | reviewed be-basis SHA `b7e63c8ea9` |
 | hand-off | T14 | claude:opus (orchestrator, BE) | `b7e63c8ea9` | – | – | reviewed be-basis SHA `b7e63c8ea9`; next ARC for the fork (T21) |
+| merge | T21 | claude:opus (orchestrator, ARC) | `ab1077a2fe` → `9e0707a7e1` → `d98af10130` | `git merge --no-ff b7e63c8ea9`, `git merge --no-ff 23b9727465`; `merge-base --is-ancestor` both; `bun run --cwd apps/api build`; `turbo run typecheck --filter=@erp/api --filter=@erp/web` | 0 | Fork SHA `d98af10130`; build exit 0; typecheck 3 of 3 tasks |
+| launch | tracks | claude:opus (orchestrator) | `d98af10130` | `mkwt.sh` per track (slots of the Environment table) | 0 | nine worktrees built; first units: be-supplier T22 (task_5b3cd606f4e6), be-merge T27 (task_49c0721acc57), be-split T32 (task_8893a3d6476e), be-read T36 (task_2621ab43a927), be-mark T39 (task_e418fc4cdb33), fe-supplier T42 (task_4554414d333c), fe-merge T45 (task_c0ca15d7c4e4), fe-split T49 (task_c2e2e1fae214), fe-marks T52 (task_3d92d5b8a843) |
