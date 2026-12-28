@@ -238,7 +238,7 @@ Batal @muted | Terima @primary
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Facts | FG, quantity, date | – | `…:accept` | AC26 |
-| List "Stok permintaan lain berkurang" | For each request that loses stock: number, date, item SKU, quantity with unit. It is hidden when no request loses stock | load → (ARC) when the dialog opens | `…:accept` | AC59 |
+| List "Stok permintaan lain berkurang" | For each request that loses stock: number, date, item SKU, quantity with unit. It is hidden when no request loses stock | load → (ARC) when the dialog opens | `…:accept` | AC59, AC70 |
 | Shortage line | "Bahan kurang: bisa dibuat 191 dari 300." Shows when the request has the mark | – | `…:accept` | AC26 |
 | "Terima" | as in the document | accept (ARC) | `…:accept` | AC26, AC27, AC59 |
 
@@ -352,7 +352,7 @@ A change of the tab, of a filter, or of `take` goes back to page 1.
 | Date moved | toast | "Tanggal produksi dipindah" |
 | New quantity asked, accepted, returned, withdrawn | toast | "Perubahan jumlah diajukan", "Jumlah baru diterima", "Perubahan jumlah dikembalikan", "Perubahan jumlah ditarik" |
 | GM is not set | `Alert` (warning) above the table | "Gudang Utama RM belum diatur. Pemeriksaan hanya memakai stok Gudang Produksi." |
-| Helper text of "Jatah Stok" | below the table title | "Stok di Gudang Produksi untuk permintaan ini. Tanggal produksi terdekat didahulukan. Bibit dihitung hanya jika diminta untuk tanggal ini." |
+| Helper text of "Jatah Stok" | below the table title | "Stok di Gudang Produksi untuk permintaan ini. Tanggal produksi terdekat didahulukan. Di tanggal yang sama, rework paling akhir. Bibit dihitung hanya jika diminta untuk tanggal ini." |
 | Lewat jadwal | `Alert` (warning) on the document | "Tanggal produksi sudah lewat. Stoknya bisa dipakai permintaan lain. Pindahkan tanggal atau batalkan permintaan." A request that still holds oil also shows: "Bibitnya harus kembali ke Gudang Manukan." |
 | Kembalikan | `ConfirmDialog` with "Alasan" | "Kembalikan PP-202612-00001?" "Pembuat memperbaiki permintaan ini, lalu menyimpannya lagi." [Batal] [Kembalikan] |
 | Terima Jumlah Baru | `ConfirmDialog` | "Ubah jumlah PP-202612-00001 dari 300 menjadi 191?" "Pesanan stok mengikuti jumlah baru." [Batal] [Terima Jumlah Baru] |

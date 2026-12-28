@@ -9,6 +9,7 @@ This file needs the recipe rules BR56–BR77 (P0b). They are on the branch `feat
 It also needs the mark and the return of oil from the material request (P2). They are on the branch `feature/production-material-request`, in `docs/modules/production/material-request/README.md`. "P2 BRn" below points to them.
 The start of production, the result, and the BA for a replacement belong to P3. They are on the branch `feature/production-result`, in `docs/modules/production/result/README.md`. "P3 BRn" below points to them.
 The source pieces of a rework, their test, and the pages for many reworks belong to the rework file. It is on the branch `feature/production-rework`, in `docs/modules/production/rework/README.md`. "Rework BRn" below points to it.
+The opname of returned goods is on the branch `feature/stock-opname-return`, in `docs/modules/warehouse/stock-opname-return/README.md`. "Opname Return BRn" below points to it.
 
 ## Purpose
 
@@ -217,7 +218,7 @@ Out of scope:
 | BR27 | The acceptance calculates the lines from the recipe of that moment and copies them into the request. A later change of the recipe does not change an accepted request. Only an approved Bahan pengganti changes its lines (P3 BR35). A Sisa racik also keeps the oil, its ml per piece, and its ratio, without a Kebutuhan (P3 BR50) | recipe BR9; ERPNext practice | service | planned |
 | BR28 | The acceptance is refused when the recipe result differs from what the acceptor saw. The page then shows the new lines | D12; coverage C6 | service | planned |
 | BR29 | The acceptance puts the request into the Urutan stok. Each tracked item reserves the smaller of its Kebutuhan and its Jatah GP. All items of all changed requests are saved in one step, or nothing | user 2026-12-23 (Q8); ADR 0025 (changed: partial) | service | planned |
-| BR30 | The Urutan stok is the production date, the nearest first. On one date, the request with the earlier first acceptance comes first. An accepted request never lacks an item at GP while an accepted request behind it, without a start of production, holds that item. A started request keeps its reservation (P3 BR5). From its test on, a Rework keeps its source pieces (Rework BR17). This holds after each acceptance, new date, new quantity, cancel, and change of the stock at GP. It also holds after an undo of the start, a finish, a reopening, and an approved Bahan pengganti (P3). For a daily-return item, it holds only between requests of one date (BR54) | user 2026-12-23 (Q13, Q17) and 2026-12-24 (Q19); ASSUMPTION A15 | service | planned |
+| BR30 | The Urutan stok is the production date, the nearest first. On one date, a Rework comes after each other Jenis. Then the request with the earlier first acceptance comes first. An accepted request never lacks an item at GP while an accepted request behind it, without a start of production, holds that item. A started request keeps its reservation (P3 BR5). From its test on, a Rework keeps its source pieces (Rework BR17). This holds after each acceptance, new date, new quantity, cancel, and change of the stock at GP. It also holds after an undo of the start, a finish, a reopening, and an approved Bahan pengganti (P3). For a daily-return item, it holds only between requests of one date (BR54) | user 2026-12-23 (Q13, Q17), 2026-12-24 (Q19), and 2026-12-28 (Q21); ASSUMPTION A15 | service | planned |
 | BR31 | The acceptor can return a waiting request with a reason. It gets the status "Dikembalikan" | stock-opname BR18, BR19; derived from Q1 | service | planned |
 | BR32 | Before the acceptance, a maker can change every field except the number. A save sets the status to "Menunggu Diterima" | derived from Q1, Q4 | service | planned |
 | BR33 | After the acceptance, a maker can change only the date and the quantity, each with a reason. The start of production ends this (P3 BR2). A Bahan pengganti changes the materials, with an approved BA (P3 BR32 to BR36) | user 2026-12-23 (Q4, A10) | service, form | planned |
@@ -228,8 +229,8 @@ Out of scope:
 | BR38 | An acceptor can return a new quantity with a reason. The request shows "Perubahan jumlah dikembalikan" until a maker asks again or withdraws it. The old quantity stays | derived from Q7 | service | planned |
 | BR39 | A maker can cancel a request with a reason until the start of production (P3 BR2). The cancel is final, releases the whole reservation, and ends a waiting quantity | item-stock BR52; user 2026-12-23 (A7) | service | planned |
 | BR40 | An accepted request with a past date and no start of production shows "Lewat jadwal". It ranks behind each request of today or later in the Urutan stok, until a maker gives it a new date. Among such requests, the oldest date comes first | derived from Q13; ASSUMPTION A17 | service, page | planned |
-| BR41 | During an active opname at GP, each acceptance that raises a reservation is refused. No reservation moves from one request to another. Every other action of a request passes. BR30, BR34, and BR54 hold again after the opname | item-stock BR8 | service | planned |
-| BR42 | When an opname lowers the stock at GP, BR30 uses the new stock. The last request in the Urutan stok loses first. The reservations of other documents stay, and requests share only the rest. For a daily-return item, see BR55 | derived from BR30; ASSUMPTION A18; differs from item-stock BR61 (For `ARC`) | service | planned |
+| BR41 | During an active opname at GP, each acceptance that raises a reservation is refused. No reservation moves from one request to another. Every other action of this file passes, but no production can start (P3 BR38). BR30, BR34, and BR54 hold again after the opname | item-stock BR8 | service | planned |
+| BR42 | An opname can lower the stock at GP below its reservations. The requests then keep theirs first. When the stock does not cover them, the last request in the Urutan stok loses first. The reservation of a transfer stays, and the transfer is held until its maker lowers it (item-stock BR61). For a daily-return item, see BR55 | user 2026-12-28 (Q20); item-stock BR61 (For `ARC`) | service | planned |
 | BR43 | No other document can take the stock that a request has reserved. There are two exceptions. One is the return of a daily-return item (P2 BR27). The other is a production that uses more than it reserved (P3 BR22). A request never takes the reservation of a transfer or a BA | item-stock BR53; user 2026-12-23 (Q17) and 2026-12-24 (Q19) | service | planned |
 | BR44 | The tab "Semua" is paged with 25 requests per page. It has a search on number and FG, and filters for status, Jenis, date, GP, and "Bahan kurang" | user 2026-12-23 (Q10); filters derived | service, page | planned |
 | BR45 | The first tab "Perlu Tindakan Saya" holds each request or new quantity that the user may accept now. It also holds each returned request, returned new quantity, and request "Lewat jadwal" that the user created. P3 BR43 adds the rows of the production, and Rework BR31 the rows of the QC tester. The menu item shows its count as a badge. Count 0 shows no badge | user 2026-12-23 (Q10); ux-flow BR16, BR17; user 2026-12-23 (A8); ASSUMPTION A17 | service, page | planned |
@@ -355,8 +356,10 @@ Recipes per piece ("size" means that "Hitung per ukuran" is on):
 | AC66 | BR34, BR53, BR54, BR51 | Given R1, when S1 opens a new date for R1 and enters 28 December, then the page says that R1 loses 11,550 `FO-GOR`. After the save, R1 has 0 `FO-GOR` and keeps 191 `DP-GGMFK`. Its history names the oil and the new date. Given 12,000 `FO-GOR` at GP for 28 December, R1 gets 11,550 of them | request | service test + QA black box |
 | AC67 | BR43, BR51 | Given R1, when GP returns 4,000 `FO-GOR` of 22 December to GM (P2 BR27), then R1 has 10,100, because only 2,550 were free. The history of R1 names 1,450 `FO-GOR` and the return | request | service test + QA black box |
 | AC68 | BR55 | Given R1 and R2, with 5,000 `FO-GOR` at GP for 23 December, then GP has 19,100, and 2,550 and 1,150 are free. When an opname posts 14,000 on 22 December, then R1 keeps 11,550, R2 has 2,450, and no oil is free. When it posts 19,600 instead, both requests keep their oil, and the 500 more count for 22 December | request | service test |
+| AC69 | BR42 | Given AC59 with 400 `SPRY-GMFK` at GP, and a transfer out of GP that has reserved 50 of them. When an opname posts 360, then R1 keeps 300 and R2 keeps 50. The transfer keeps 50 and is held with Kurang 40. When its maker lowers it to 10, it can go on. When the opname posts 320 instead, then R1 has 300 and R2 has 20, and the transfer is held with Kurang 50 | – | service test |
+| AC70 | BR30, BR53 | Given GP has 100 `PHB120E-SIG`, and an accepted Rework of 51 `PP120E-SIG` for 23 December has reserved 51 of them. When A2 accepts a Produksi biasa of 100 `PP120E-SIG` for the same date, then the confirmation names the Rework with 51 `PHB120E-SIG`. After it, the Produksi biasa has 100, and the Rework has 0. When the Produksi biasa is for 24 December instead, then the Rework keeps 51, and the Produksi biasa has 49 | request | service test + QA black box |
 
-QA scope: report needed: black box AC1–AC68, white box BR1–BR55.
+QA scope: report needed: black box AC1–AC70, white box BR1–BR55.
 
 ## Abuse cases
 
@@ -381,7 +384,7 @@ QA scope: report needed: black box AC1–AC68, white box BR1–BR55.
 | C1 | Problem and outcome | Clear | Problem and impact; workbook 2026-12-22; user Q3 |
 | C2 | Actors, permissions, scope | Clear | user Q1; access-scope. The key names are for `ARC` |
 | C3 | Scope and non-goals | Clear | user Q3, Q5, Q6; "Where each part of the sheet goes" |
-| C4 | Rules and examples | Clear | BR1–BR55, AC1–AC68 |
+| C4 | Rules and examples | Clear | BR1–BR55, AC1–AC70 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR27, BR39: a request is never deleted, only cancelled |
 | C6 | States and transitions | Clear | States; BR28 for a recipe change before the acceptance |
 | C7 | UX flow and list mode | Clear | user Q10 (paged, 25 per page, with "Jadwal"). The screens stand in [ui.md](ui.md) |
@@ -390,7 +393,7 @@ QA scope: report needed: black box AC1–AC68, white box BR1–BR55.
 | C10 | Non-functional, privacy, compliance | Clear | 2 to 13 requests per day. S02 activity log on each write. No personal data |
 | C11 | Impact on modules and the contract | Clear | Problem and impact; For `ARC` |
 | C12 | Terminology | Clear | Terms. `docs/product-context.md` needs an update before the code (For `ARC`) |
-| C13 | Completion signal | Clear | AC1–AC68; the parallel run |
+| C13 | Completion signal | Clear | AC1–AC70; the parallel run |
 
 ## Clarifications
 
@@ -423,6 +426,11 @@ Settled in P0b and used here: the merged recipe list, one option per piece and p
 - Q18: Can a part of the pieces use another option of the recipe after the acceptance? → A: yes, with a BA that another person approves (user, P3 Q13) → BR13, BR16, BR27, BR33. This changes A10. The choice before the acceptance still needs no BA (Q5)
 - Q19: Can a request lose its stock after the start of production? → A: not to an acceptance, a new date, or a new quantity of another request. Only a production that uses more than it reserved can take it, after the free stock (user, P3 Q14 and Q18) → BR30, BR34, BR43
 
+### Session 2026-12-28 (decisions of the opname of Gudang Return)
+
+- Q20: An opname at GP finds less than is reserved. Who keeps the stock first, a production request or a transfer? → A: the production request (user, Opname Return Q9) → BR42. This turns A18 around
+- Q21: The materials at GP do not cover a new production and a rework of the same date. Who gets them first? → A: the new production (user, Opname Return Q10) → BR30. A Sisa racik counts like a new production here. Otherwise the order of three requests of one date could contradict itself (`SA`)
+
 Confirmed by the user on 2026-12-23 (they were assumptions before the Ready stop):
 - A1: the maker chooses GP in the request, because no mark for a production Warehouse exists. The form fills it in when the user has one Warehouse only.
 - A4: a production date is never in the past. A leftover request that is added after the mixing gets the date of that day.
@@ -443,7 +451,6 @@ Assumptions that still apply:
 - ASSUMPTION A15: ERP moves stock between accepted requests by itself, without a new acceptance of the request that loses it. The start of production ends this for a request, except for P3 BR22 (Q19). (Recommendation of `SA`, Q13)
 - ASSUMPTION A16: P1 has no print. (Recommendation of `SA`, Q15)
 - ASSUMPTION A17: a request "Lewat jadwal" ranks last, so a forgotten request does not lock stock. (Recommendation of `SA`, Q13)
-- ASSUMPTION A18: after an opname, production requests give way before transfers and BAs. Today each reservation stays after an opname (item-stock BR61). (Recommendation of `SA`, Q13)
 - ASSUMPTION A19: an opname counts the oil of all days together, so BR55 decides which day loses or gets the difference. The user has not confirmed it yet. (Recommendation of `SA`, Q17)
 
 ## Ready
@@ -468,9 +475,14 @@ Change after the Ready (2026-12-25, approved by the user with the Ready of the r
 - The examples stand in the rework file: Rework AC1 (BR7), AC5 and AC6 (BR52), AC37 (BR30), and AC38 (BR45).
 - In `ui.md`, the list gets the buttons "Buat Rework" and "Rework per Hari", and a Rework gets the field "Asal".
 
+Change after the Ready (2026-12-28, approved by the user with the Ready of the opname of Gudang Return): the order of the stock.
+- Changed rules: BR30, BR41, and BR42. Q20 takes the place of A18.
+- New: AC69 (BR42), AC70 (BR30), Q20, and Q21. No other example changed.
+- In `ui.md`, the helper text of "Jatah Stok" names the place of a rework.
+
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
-- **Self-review SA:** pass, repeated after the changes of Q17 to Q19. 55 rules, 68 examples, and 11 abuse cases. Each user answer (Q1–Q19) is in the docs. Each AC with a screen of this feature stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
-- **What is new for ERP:** a reservation that moves from one document to another (BR30), a partial reservation (BR29), and requests that give way after an opname (BR42, A18). The three need one decision record. The stock of a daily-return item also belongs to a production date (BR54), which the stock balance does not know.
+- **Self-review SA:** pass, repeated after the changes of Q17 to Q21. 55 rules, 70 examples, and 11 abuse cases. Each user answer (Q1–Q21) is in the docs. Each AC with a screen of this feature stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
+- **What is new for ERP:** a reservation that moves from one document to another (BR30), and a partial reservation (BR29). The reservation of a request can also shrink after an opname (BR42). The three need one decision record. The stock of a daily-return item also belongs to a production date (BR54), which the stock balance does not know.
 - **Risk 1, the go-live:** P1 alone locks stock, because only P3 uses up a reservation (W4). It goes live only together with P2, P3, P4, and the rework part of P12.
 - **Risk 2, the empty atomizer:** without an own SKU, the need of six 10 ml products has no atomizer (W10, OQ4). The choice must come before the item release.
 - **Risk 3, the marks:** "Gudang Utama RM" and "Gudang Utama FG" must be set before go-live. Without them, each item that GP lacks shows "Kurang" (BR22).
@@ -490,10 +502,10 @@ For `ARC`:
 - **Release order.** Merge P0b first: BR10, BR13, BR14, and BR17 need it. Do not release P1 without P2, P3, and P4 (W4).
 - **The SKU of the empty atomizer** (OQ4). Change the `PAIR` rows of the mapping file before the release. A later split must also divide the stock.
 - **The partial reservation of BR29** differs from ADR 0025, which reserves all or nothing. It needs a decision record.
-- **How BR30 holds.** Stock at GP changes through many flows (transfer, BA, opname, cancel, and the start, finish, and reopening of P3), and at midnight a request can become "Lewat jadwal". Decide if each of them moves the reservations, or if the share of each request is calculated from the order when someone reads it. AC34, AC38, AC45, AC47, AC59 to AC61, and AC64 to AC68 must hold in both cases.
+- **How BR30 holds.** Stock at GP changes through many flows (transfer, BA, opname, cancel, and the start, finish, and reopening of P3), and at midnight a request can become "Lewat jadwal". Decide if each of them moves the reservations, or if the share of each request is calculated from the order when someone reads it. AC34, AC38, AC45, AC47, AC59 to AC61, and AC64 to AC70 must hold in both cases.
 - **Oil per date (BR54).** The stock balance has no production date. The receipts and returns of P2 and the use of P3 give the oil per date. BR54 reads the mark of P2 BR29, so it needs that part of P2 in the build.
 - **BR30 and P2.** The Kekurangan of a request can change after P2 asked GM for it. P2 asks per item and production day (P2 BR1, BR3). Packaging that GM sends for one day can still go to a nearer date. Oil stays with its day.
-- **BR42 differs from item-stock BR61 and ADR 0025 (decision 5).** There, reservations stay after an opname, and each transfer of the item is held. Here, requests give way first, so they never hold a transfer. It needs the same decision record as BR29.
+- **BR42 and ADR 0025 (decision 5).** A transfer is held after an opname, as there. New is that the reservations of requests shrink when the stock does not cover them. It needs the same decision record as BR29.
 - **The link from a reservation to its request.** The balance holds one sum per item (`reserved_qty`). BR30, BR37, BR39, and BR51 need the quantity per request and item.
 - **"Kurangi reservasi"** (item-stock BR54) stays for transfers only. BR42 makes it unnecessary for a request.
 - **P0b BR75** refuses "Tidak dilacak stok" while a reservation names the item. A request is such a reservation.
