@@ -4,7 +4,7 @@ Scope: apps/api/src/modules/application/purchase/po/po.service.ts (draft core: e
 Skill: backend-security-review
 Findings: 1 low, 0 must fix (F1 below); fixed
 Remediation: F1 fixed in commit 3a8f3bad16, with one RED-first test in `po.draft-history.test.ts`.
-Re-review: bun run check:security -- --base 1cec274f52 --head HEAD → see the Check output section, run on the commit of this file
+Re-review: bun run check:security -- --base 1cec274f52 --head HEAD → security-quality: PASS (17 changed files, 1 security scope(s)); output in the Check output section
 Status: PASS
 
 ## Backend Security Review — be-draft (apps/api)
@@ -80,4 +80,10 @@ Every draft write now creates a `purchase_order_changes` row, and the FK to the 
 
 ## Check output
 
-`bun run check:security -- --base 1cec274f52 --head HEAD` is run from the repo root after this file is committed. The result is recorded in the be-draft ledger row and in the worker report.
+```
+$ bun run check:security -- --base 1cec274f52 --head HEAD
+$ bun scripts/check-security-quality.ts --base "1cec274f52" --head HEAD
+security-quality: PASS (17 changed files, 1 security scope(s))
+```
+
+Run from the repo root on the commit that added this file (exit 0).
