@@ -94,6 +94,7 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
           ))}
         </CardContent>
       </Card>
+      <PoSupplierChangesSection changes={po.supplier_changes} currency={po.currency} />
       <PurchaseOrderCancelledSources po={po} />
       {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">

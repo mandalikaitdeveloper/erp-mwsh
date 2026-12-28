@@ -1136,6 +1136,20 @@ describe("PurchaseOrderDetail draft-flexibility (PU2 T52)", () => {
         expect(section.compareDocumentPosition(lines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    test("AC31: a CANCELLED PO with a supplier change shows the section with its rows", () => {
+        const cancelled = { ...po, status: "CANCELLED" as const, cancelled_at: new Date("2026-12-29T00:00:00.000Z"), supplier_changes: [supplierChange] };
+        render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
+        expect(screen.getByRole("heading", { name: "Perubahan Supplier" })).toBeDefined();
+        expect(screen.getByText("HELICONIA → SINAR")).toBeDefined();
+        expect(screen.getByText("Botol 30 ml Rp1.500 → Rp1.400")).toBeDefined();
+    });
+
+    test("a CANCELLED PO without a supplier change shows no section", () => {
+        const cancelled = { ...po, status: "CANCELLED" as const, cancelled_at: new Date("2026-12-29T00:00:00.000Z"), supplier_changes: [] };
+        render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
+        expect(screen.queryByText("Perubahan Supplier")).toBeNull();
+    });
+
     test("a PO without a supplier change shows no section", () => {
         render(<PurchaseOrderDetail po={{ ...po, supplier_changes: [] }} />, { wrapper });
         expect(screen.queryByText("Perubahan Supplier")).toBeNull();
