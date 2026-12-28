@@ -31,6 +31,16 @@ import {
     type ResponsePurchaseOrderDTO,
     type ResponsePurchaseOrderLineDTO,
 } from "@erp/shared/purchase/po/po.schema";
+import {
+    ResponsePurchaseOrderBulkSubmitSchema,
+    ResponsePurchaseOrderHistorySchema,
+    type QueryPurchaseOrderHistoryDTO,
+    type RequestPurchaseOrderBulkSubmitDTO,
+    type RequestPurchaseOrderDraftCreateDTO,
+    type RequestPurchaseOrderDraftReplaceDTO,
+    type ResponsePurchaseOrderBulkSubmitDTO,
+    type ResponsePurchaseOrderHistoryDTO,
+} from "@erp/shared/purchase/po/po-draft.schema";
 import type {
     RequestPurchaseOrderApproveDTO,
     RequestPurchaseOrderCorrectionDTO,
@@ -86,10 +96,12 @@ export const prodevSources = (slugs: readonly string[]): Promise<ResponsePurchas
 
 type QueryParams = Record<string, string | number | boolean | null | undefined>;
 const toParams = (query: QueryPurchaseOrderDTO): QueryParams => {
-    const parsed = QueryPurchaseOrderSchema.parse(query);
+    // BR2: the server refuses `scope` together with `tab`, so a tab replaces the scope (an old link maps to a tab in the route).
+    const { scope: _scope, ...withoutScope } = query;
+    const parsed = QueryPurchaseOrderSchema.parse(query.tab === undefined ? query : withoutScope);
     return {
         search: parsed.search,
-        scope: parsed.scope,
+        ...(parsed.tab === undefined ? { scope: parsed.scope } : { tab: parsed.tab }),
         ...(parsed.status === undefined ? {} : { status: parsed.status }),
         category: parsed.category,
         supplier_slug: parsed.supplier_slug,
@@ -184,13 +196,32 @@ export const detail = (slug: string): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`)
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const createDraft = (body: RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
+/**
+ * The draft create sends lines without quantity or price, and a manual line Priority (BR8, BR19). It has no `change_reason`.
+ * The `RequestPurchaseOrderDTO` member is transitional: the wizard payload of `po-editor.tsx` (fe-object T41 replaces it)
+ * still has that type. T41 removes the member.
+ */
+export const createDraft = (body: RequestPurchaseOrderDraftCreateDTO | RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(BASE, { method: "POST", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const replaceDraft = (slug: string, body: RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
+/** The draft replace carries `expected_version` and the optional `change_reason` of the history row (BR13). Transitional member as above. */
+export const replaceDraft = (slug: string, body: RequestPurchaseOrderDraftReplaceDTO | RequestPurchaseOrderDTO): Promise<ResponsePurchaseOrderDTO> =>
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}`, { method: "PUT", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
+
+/** All change rows of a PO, newest first (BR13). The detail section "Riwayat" reads it. */
+export const history = (slug: string, query: QueryPurchaseOrderHistoryDTO): Promise<ResponsePurchaseOrderHistoryDTO> =>
+    apiFetch<unknown>(`${BASE}/${encodeURIComponent(slug)}/history`, { searchParams: { page: query.page, take: query.take } })
+        .then((response) => ResponsePurchaseOrderHistorySchema.parse(response));
+
+/**
+ * Submits 1 to 100 drafts; one result per draft (BR12). An S11 write: the key makes a resend safe, so a lost answer
+ * must reach the dialog (DS-M07).
+ */
+export const bulkSubmit = (body: RequestPurchaseOrderBulkSubmitDTO, isCurrent?: () => boolean): Promise<ResponsePurchaseOrderBulkSubmitDTO> =>
+    apiFetch<unknown>(`${BASE}/bulk-submit`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
+        .then((response) => ResponsePurchaseOrderBulkSubmitSchema.parse(response));
 
 export const updateDraftFinancials = (
     slug: string,

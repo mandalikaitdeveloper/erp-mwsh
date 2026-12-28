@@ -1,10 +1,32 @@
-import type { PurchaseOrderCategoryDTO, PurchaseOrderStatusDTO } from "@erp/shared";
+import type { PurchaseOrderCategoryDTO, PurchaseOrderSourceDTO, PurchaseOrderStatusDTO } from "@erp/shared";
 import type { RM_WORK_ORDER_PRIORITY } from "@erp/shared/enums";
+import type { PurchaseOrderPrioritySummaryDTO } from "@erp/shared/purchase/po/po.schema";
 
 /** The Priority of a Work Order, as the PO line "Sumber" shows its stored snapshot (BR22, AC15c). The type is the shared enum, so a new value breaks the build. */
 export const RM_WORK_ORDER_PRIORITY_LABELS: Record<(typeof RM_WORK_ORDER_PRIORITY)[number], string> = {
     PRIORITY: "Priority",
     NON_PRIORITY: "Non-Priority",
+};
+
+/** BR3: a PO with any WO allocation (`FORECAST_WORK_ORDER`, `MIXED`) reads "Work Order"; the badge set stays open for a later source. */
+export const PURCHASE_ORDER_SOURCE_LABELS: Record<PurchaseOrderSourceDTO, string> = {
+    MANUAL: "Manual",
+    FORECAST_WORK_ORDER: "Work Order",
+    MIXED: "Work Order",
+};
+
+/** BR4: the Priority of all lines of a PO. */
+export const PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS: Record<PurchaseOrderPrioritySummaryDTO, string> = {
+    PRIORITY: "Priority",
+    NON_PRIORITY: "Non-Priority",
+    MIXED: "Mixed Priority",
+};
+
+// DS-C08: the warning pair marks Priority, muted marks Non-Priority, a warning outline marks Mixed (ui.md → Decisions).
+export const PURCHASE_ORDER_PRIORITY_SUMMARY_STYLES: Record<PurchaseOrderPrioritySummaryDTO, string> = {
+    PRIORITY: "border-warning/25 bg-warning/10 text-warning",
+    NON_PRIORITY: "border-border bg-muted text-muted-foreground",
+    MIXED: "border-warning bg-transparent text-warning",
 };
 
 export const PURCHASE_ORDER_CATEGORY_LABELS: Record<PurchaseOrderCategoryDTO, string> = {
