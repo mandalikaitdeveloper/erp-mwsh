@@ -1,6 +1,6 @@
 # Responsive RM Recommendation — UI
 
-Planned · [V2 option A](README.md#selection-decision) · [Implementation plan](../../../plans/2026-12-28-recommendation-responsive.md)
+Implemented · [V2 option A](README.md#selection-decision) · [Implementation plan](../../../plans/2026-12-28-recommendation-responsive.md)
 Use the original V2 HTML identified in the README. Compare the same role, stage, data, scroll position and width.
 The example combines permissions to show interactions. Production uses each user's actual grants.
 

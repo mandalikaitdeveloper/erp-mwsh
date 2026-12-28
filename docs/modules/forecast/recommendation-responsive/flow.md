@@ -1,6 +1,6 @@
 # Responsive RM Recommendation — interaction delta
 
-Planned. The [existing approval flow](../recommendation-approval/flow.md) remains authoritative.
+Implemented in the frontend. The [existing approval flow](../recommendation-approval/flow.md) remains authoritative.
 
 ## Selection lifecycle
 

@@ -1,6 +1,6 @@
 # Existing sources for responsive RM Recommendation
 
-Planned presentation only. Keep all DTOs, guards, routes and server calculations. No migration, endpoint, new grant or deletion policy.
+Frontend presentation only. Keep all DTOs, guards, routes and server calculations. No migration, endpoint, new grant or deletion policy.
 Paths in [UI](ui.md#elements) use `/api/app`. Source paths below start at `apps/web/src/features/forecast`.
 
 | UI | Source and command | Boundary |

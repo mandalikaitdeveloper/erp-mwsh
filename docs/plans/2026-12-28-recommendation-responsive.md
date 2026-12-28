@@ -200,3 +200,5 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | self-review FE | T17 | codex:gpt-6 | 03d516a77 | frontend-security-review | PASS | FS01, FS03, FS09–12, behavior tests and responsive fixture checks. No open security findings. |
 | hand-off fe | T18 | codex:gpt-6 | 2894a3580 | local FE to ARC | PASS | Source 03d516a77. Security scan passed twice. No push. |
 | ARC | T19 | codex:gpt-6 | 2894a3580 | built | PASS | Integrated inline. No merge needed. |
+| self-review FE | F003 | codex:gpt-6 | 184fd7929 | frontend-verify | PASS | Extracted commands and dialog state after the gate warning. Conventions returned to seven unrelated warnings. Repeated security scan passed. |
+| self-review ARC | T20 | codex:gpt-6 | 184fd7929 | module-documentation | PASS | Integrated the frontend delta, design exceptions, approval pointer and PRD status. No API change. |

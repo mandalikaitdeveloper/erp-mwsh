@@ -918,6 +918,8 @@ jangan menambah yang baru.
 
 | Aturan | Lokasi |
 | --- | --- |
+| DS-B01 | [RM Recommendation](modules/forecast/recommendation-responsive/ui.md), FFO, FP Import, FP Local and Kertas Tester only. Selection mode keeps both Aksi and eligible Ajukan Rekomendasi solid blue. |
+| DS-B02 | [RM Recommendation](modules/forecast/recommendation-responsive/ui.md), FFO, FP Import, FP Local and Kertas Tester only. Unduh groups CSV and Print PDF before Pengaturan at every width. |
 | DS-N02 native `type="date"` | `features/outlet/view/components/view-filters.tsx` |
 | DS-N02 native `type="radio"` (butuh `RadioGroup`) | `features/purchase/po/components/po-status-radio.tsx`, `features/inventory/fg/builder/components/supplier-form-section.tsx`, `features/inventory/rm/components/rm-supplier-table.tsx` |
 | DS-N02 `<progress>` | `features/forecast/recipe/import/components/sections/execute-section.tsx` |

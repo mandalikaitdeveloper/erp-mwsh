@@ -1,8 +1,9 @@
 # Responsive RM Recommendation
 
-- Status: planned · Standard · option A accepted, 2026-12-28
+- Status: implemented locally · Standard · option A accepted, 2026-12-28
 - Owner: Forecast FE in `apps/web/src/features/forecast/{rm,recommendation}`
-- Baseline: `origin/staging` at `e9a3cf334f0a8a61f8ad16cb8c590a3223528efd`
+- Implementation baseline: `origin/staging` at `a26f39deb`. Integrated locally in `85a83e68b`.
+- Design baseline: `origin/staging` at `e9a3cf334f0a8a61f8ad16cb8c590a3223528efd`
 - Previous reference: `Rekomendasi-Responsif-V1/Rekomendasi-Responsif.html`, SHA-256 `1cf309ff7b7ff22fabaec9dc8ba09c4ce8819fa0683a834fefc97a3237922c4d`.
 
 - Selected V2 reference: `Rekomendasi-Responsif-V2/Rekomendasi-Responsif-V2.html`, SHA-256 `70dc544ac34d57e871966476fbf0e566613e4473d6a64170a42401951268fa0c`.
@@ -76,16 +77,16 @@ Stop for iteration when the reference and actual data, authorization, workflow o
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
-| BR1 | Restrict the change to the agreed RM group views. | Sidebar and route above | Route consumer | Proposed |
-| BR2 | Preserve one query, selection, edit context and pending operation through every breakpoint. | V2, DS-L07, FD04 | Page state | Proposed |
+| BR1 | Restrict the change to the agreed RM group views. | Sidebar and route above | Route consumer | Implemented |
+| BR2 | Preserve one query, selection, edit context and pending operation through every breakpoint. | V2, DS-L07, FD04 | Page state | Implemented |
 | BR3 | Offer direct Priority changes only for authorized, versioned WOs in an editable unit. | Priority gate above | FE and existing API | Existing eligibility |
-| BR4 | Distinguish selected materials, eligible WOs and skipped selections before any bulk write. | Selection above, DS-G05 | Toolbar | Proposed |
-| BR5 | Preserve all applicable columns, values, units, edits and explanations across the three views. | Column definitions above, V2 | List and detail | Proposed |
-| BR6 | Keep identity and actions reachable. Move monthly series as complete groups. Provide equivalent pin, reorder and reset actions without dragging. | V2, WCAG 2.5.7 | Table | Proposed |
-| BR7 | Group CSV and Print PDF under Unduh at every width. Preserve filters, selected IDs and report fields. | Report helpers above, DS-B02 | Report controls | Proposed |
+| BR4 | Distinguish selected materials, eligible WOs and skipped selections before any bulk write. | Selection above, DS-G05 | Toolbar | Implemented |
+| BR5 | Preserve all applicable columns, values, units, edits and explanations across the three views. | Column definitions above, V2 | List and detail | Implemented |
+| BR6 | Keep identity and actions reachable. Move monthly series as complete groups. Provide equivalent pin, reorder and reset actions without dragging. | V2, WCAG 2.5.7 | Table | Implemented |
+| BR7 | Group CSV and Print PDF under Unduh at every width. Preserve filters, selected IDs and report fields. | Report helpers above, DS-B02 | Report controls | Implemented |
 | BR8 | Keep list, unit and monthly approval scopes distinct. Enforce actual sign-off and legacy behavior. | Approval module | Existing unit controls | Existing |
 | BR9 | Preserve independent grants, period settings and conditional actions. Prevent duplicate writes during resize and retries. | `R/index.tsx:227–291`, FS01, FD05 | Page and dialogs | Existing |
-| BR10 | Show accurate loading, empty, failure and recovery states without inventing counts. | FU04, allocation reads above | List and panel | Proposed |
+| BR10 | Show accurate loading, empty, failure and recovery states without inventing counts. | FU04, allocation reads above | List and panel | Implemented |
 | BR11 | Keep Total Pembelian within its unit. Preserve grant checks and the approved-or-allocated WO population. | PU1 and shared recommendation schema lines 521–541 | Panel and existing API | Existing |
 
 ## Acceptance criteria
