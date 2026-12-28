@@ -245,13 +245,16 @@ export function RecommendationUnitPanel({ responsive, unit, renderLegacy, render
             <>
                 {finished ? <RecommendationBlockerStrip blockers={view.blockers.filter((blocker) => blocker.cause === "LEGACY_FINISHED")} rejectNote={null} /> : null}
                 {renderLegacy(finished)}
+                {responsive && unit.kind === "RM_GROUP" && (
+                    <RecommendationUnitTabs key={recommendationUnitKey(unit)} responsive historyOnly unit={unit} />
+                )}
             </>
         );
     }
     return (
         <NewFlowPanel
             responsive={responsive} view={view} unit={unit} slots={slots} lastOpened={lastOpened} readStale={readStale}
-            onReload={() => void query.refetch()} renderDialog={renderDialog}
+            onReload={() => query.refetch()} renderDialog={renderDialog}
         />
     );
 }

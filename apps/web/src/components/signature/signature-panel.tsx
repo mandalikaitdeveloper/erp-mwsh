@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { ApproverSignOffDTO, ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -6,6 +7,8 @@ import { useSignatureImageRetry } from "@/features/me/signature/use.signature";
 import { StagePill } from "./stage-pill";
 import { NOT_ALL_APPROVED_HINT, signatureActions } from "./unit-stage";
 import { ACKNOWLEDGER_CAPTION, ACKNOWLEDGER_TITLE, APPROVER_TITLE, DIRECTOR_CAPTION, SIGNER_TITLE, STALE_NOTE, UNSIGNED_NOTE, formatSignatureDate, safeSignatureSrc, type SignerSource } from "@/lib/utils/print-signature";
+
+type ImageRefetch = () => void | Promise<unknown>;
 
 interface SignatureBoxProps {
     title: string;
@@ -16,19 +19,28 @@ interface SignatureBoxProps {
     imageKey: string;
     note?: string;
     withTime?: boolean;
-    onImageRefetch: () => void;
+    onImageRefetch: ImageRefetch;
 }
 
 /** One box: title, image, name, time. A failed image refetches once, then shows a text (use.signature.ts). */
 function SignatureBox({ title, name, at, imageUrl, imageKey, note, withTime, onImageRefetch }: SignatureBoxProps) {
-    const { imageFailed, onImageError, resetImageRetry } = useSignatureImageRetry(imageKey, onImageRefetch);
     const src = safeSignatureSrc(imageUrl);
+    const [unavailable, setUnavailable] = useState<{ imageKey: string; src: string }>();
+    const { imageFailed, onImageError, resetImageRetry } = useSignatureImageRetry(imageKey, () => {
+        // An unchanged URL does not fire a second image error after the read finishes.
+        const refresh = onImageRefetch();
+        if (refresh && src) {
+            const markUnavailable = () => setUnavailable({ imageKey, src });
+            void refresh.then(markUnavailable, markUnavailable);
+        }
+    });
+    const failed = imageFailed || (unavailable?.imageKey === imageKey && unavailable.src === src);
 
     return (
         <div className="flex flex-col items-center gap-1 rounded-md border border-border bg-card p-3 text-center">
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{title}</p>
             <div className="flex h-12 items-center justify-center">
-                {src && !imageFailed ? (
+                {src && !failed ? (
                     <img src={src} alt={`Tanda tangan ${name ?? ""}`.trim()} onError={onImageError} onLoad={resetImageRetry} className="max-h-12 max-w-full object-contain" />
                 ) : src ? (
                     <p className="text-xs text-muted-foreground">TTD tidak dapat dimuat</p>
@@ -43,7 +55,7 @@ function SignatureBox({ title, name, at, imageUrl, imageKey, note, withTime, onI
 
 interface MakerBoxProps {
     view: SignerSource & { signer_email?: string | null };
-    onImageRefetch: () => void;
+    onImageRefetch: ImageRefetch;
 }
 
 /** "Dibuat Oleh": the sign-off of the unit (name, image, time), or the unsigned or stale text. Shared by the Recommendation panel and the candidates card. */
@@ -67,7 +79,7 @@ export function MakerBox({ view, onImageRefetch }: MakerBoxProps) {
 interface ApproverBoxesProps {
     /** The approver sign-off of the unit (BR15, BR26); null shows the role caption. */
     approverSignOff: ApproverSignOffDTO | null;
-    onImageRefetch: () => void;
+    onImageRefetch: ImageRefetch;
 }
 
 /** "Diketahui Oleh" (the approver sign-off) and "Disetujui Oleh" (fixed text). The candidates card uses this part alone. */
@@ -96,7 +108,7 @@ export interface SignaturePanelProps {
     view: ResponseSignOffDTO | undefined;
     isLoading: boolean;
     isError: boolean;
-    onRetry: () => void;
+    onRetry: ImageRefetch;
     /** The user holds the sign key of the unit (UX only; the backend decides). */
     canSign: boolean;
     onSignClick: () => void;

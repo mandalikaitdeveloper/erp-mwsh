@@ -13,14 +13,15 @@ import { RecommendationPurchaseTotalsTab } from "./recommendation-purchase-total
  * The tabs of the unit panel. Radix mounts the open tab only, so "Riwayat" and "Total Pembelian" read nothing until they open.
  * "Total Pembelian" shows for a holder of `forecast:rm:submit` or `forecast:rm:approve` (BR18, FS01: UX only, the API decides).
  */
-export function RecommendationUnitTabs({ unit, responsive }: { unit: QueryRecommendationUnitDTO; responsive?: boolean }) {
+export function RecommendationUnitTabs({ unit, responsive, historyOnly }: { unit: QueryRecommendationUnitDTO; responsive?: boolean; historyOnly?: boolean }) {
     const { hasAny } = usePermissions();
     const canSeeTotals = hasAny([PERMISSIONS.forecastRm.submit, PERMISSIONS.forecastRm.approve]);
     const [active,setActive] = useState<string>();
     if (responsive) {
-        const sections = [
+        const history = { name: "Riwayat", icon: History, body: <RecommendationHistoryTab unit={unit} /> };
+        const sections = historyOnly ? [history] : [
             {name:"Draft PO per WO", icon:FileText, body:<RecommendationDraftPoTab unit={unit}/>},
-            {name:"Riwayat", icon:History, body:<RecommendationHistoryTab unit={unit}/>},
+            history,
             ...(canSeeTotals ? [{name:"Total Pembelian", icon:ShoppingCart, body:<RecommendationPurchaseTotalsTab unit={unit}/>}]:[]),
         ];
         return <div className="min-w-0 border-t">
