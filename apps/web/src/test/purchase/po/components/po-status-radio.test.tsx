@@ -16,4 +16,19 @@ describe("PurchaseOrderStatusRadio", () => {
         fireEvent.click(received);
         expect(onStatusChange).toHaveBeenCalledWith("RECEIVED");
     });
+
+    test("allLabel adds a first option without a status (tab Ordered, AC20)", () => {
+        const onStatusChange = vi.fn();
+        render(<PurchaseOrderStatusRadio status={undefined} statuses={["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"]} allLabel="Semua" onStatusChange={onStatusChange} />);
+        const radios = screen.getAllByRole("radio");
+        expect(radios.map((radio) => radio.parentElement?.textContent)).toEqual(["Semua", "Dipesan", "Sebagian Diterima", "Diterima"]);
+        expect((screen.getByRole("radio", { name: "Semua" }) as HTMLInputElement).checked).toBe(true);
+        fireEvent.click(screen.getByRole("radio", { name: "Diterima" }));
+        expect(onStatusChange).toHaveBeenLastCalledWith("RECEIVED");
+    });
+
+    test("without allLabel there is no all option", () => {
+        render(<PurchaseOrderStatusRadio status="ORDERED" onStatusChange={vi.fn()} />);
+        expect(screen.queryByRole("radio", { name: "Semua" })).toBeNull();
+    });
 });

@@ -1,10 +1,13 @@
-import { type ReactNode, useMemo, useRef } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
+import type { RowSelectionState } from "@tanstack/react-table";
+import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submit-dialog";
 import { LoadMoreStatus, type LoadMoreState } from "@/components/ui/table/load-more-status";
 import { useLoadMoreSentinel } from "@/components/ui/table/use-load-more-sentinel";
 import { purchaseOrderStatusLabel } from "../po.labels";
 import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { toPurchaseOrderLineQuery, usePurchaseOrderInfinite, usePurchaseOrderLinesInfinite } from "../use.po";
-import { PurchaseOrderEmptyState, PurchaseOrderListError, PurchaseOrderListSkeleton } from "./po-list-states";
+import { Button } from "@/components/ui/button";
+import { PO_LIST_NO_MATCH_TITLE, PurchaseOrderEmptyState, PurchaseOrderListError, PurchaseOrderListSkeleton } from "./po-list-states";
 import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
 import { PurchaseOrderItemViewTable } from "./po-item-view-table";
@@ -36,9 +39,18 @@ type PurchaseOrderInfiniteDocumentListProps = {
     renderToolbar?: (settings: ReactNode) => ReactNode;
     query: Omit<QueryPurchaseOrderDTO, "page" | "take">;
     emptyTitle: string;
+    /** Shown in the empty state of a tab without filters (the tab Draft offers "Buat PO"). */
+    emptyAction?: ReactNode;
+    /** A search or filter is active: an empty result says "Tidak ada PO yang cocok" with "Reset filter". */
+    filterActive?: boolean;
+    onResetFilters?: () => void;
+    /** Tabs Draft and Revision only (BR12). */
+    selectable?: boolean;
 };
 
-export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, renderToolbar }: PurchaseOrderInfiniteDocumentListProps) {
+export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyAction, filterActive = false, onResetFilters, selectable = false, renderToolbar }: PurchaseOrderInfiniteDocumentListProps) {
+    // The tab Ordered shows the estimate. The old `scope=open` query form shows it too (BR14).
+    const showEstimate = query.tab === "ordered" || query.scope === "open";
 
     const {
         data,
@@ -52,13 +64,25 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, renderToo
 
     const rows = useMemo(() => data?.pages.flatMap((page) => page.items) ?? [], [data]);
     const total = data?.pages[0]?.total ?? 0;
+    // One selection for the table and the cards. The page keys this list by its query, so a new tab, search, or filter starts empty.
+    const [selection, setSelection] = useState<RowSelectionState>({});
+    const selectedRows = useMemo(() => rows.filter((row) => selection[row.slug] === true), [rows, selection]);
 
     const loadMore = { total, hasNextPage, isFetchingNextPage, onLoadMore: () => void fetchNextPage() };
 
     if (isLoading && rows.length === 0) return <PurchaseOrderListSkeleton />;
     if (isError) return <PurchaseOrderListError onRetry={refetch} />;
     if (rows.length === 0) {
-        return <PurchaseOrderEmptyState title={emptyTitle} hint="Buat draft PO baru atau sesuaikan filter." />;
+        if (filterActive) {
+            return (
+                <PurchaseOrderEmptyState
+                    title={PO_LIST_NO_MATCH_TITLE}
+                    hint={null}
+                    action={onResetFilters && <Button type="button" variant="outline" size="sm" onClick={onResetFilters}>Reset filter</Button>}
+                />
+            );
+        }
+        return <PurchaseOrderEmptyState title={emptyTitle} hint={null} action={emptyAction} />;
     }
 
     return (
@@ -67,7 +91,10 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, renderToo
                 <PurchaseOrderListTable
                     rows={rows}
                     renderToolbar={renderToolbar}
-                    showEstimate={query.scope === "open"}
+                    selectable={selectable}
+                    selection={selection}
+                    onSelectionChange={setSelection}
+                    showEstimate={showEstimate}
                     total={rows.length}
                     page={1}
                     pageSize={rows.length || 25}
@@ -77,8 +104,26 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, renderToo
                 />
             </div>
             <div className="grid gap-3 lg:hidden">
+                {selectable && selectedRows.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 rounded-md border border-border bg-card p-2">
+                        <span className="text-xs font-semibold tabular-nums text-primary">{`${selectedRows.length} terpilih`}</span>
+                        <PurchaseOrderBulkSubmitAction
+                            rows={selectedRows}
+                            onClear={() => setSelection({})}
+                            onResolved={(response) => setSelection((current) => withoutSubmitted(current, response))}
+                        />
+                    </div>
+                )}
                 {rows.map((po) => (
-                    <PurchaseOrderListCard key={po.slug} po={po} showEstimate={query.scope === "open"} />
+                    <PurchaseOrderListCard
+                        key={po.slug}
+                        po={po}
+                        showEstimate={showEstimate}
+                        selected={selection[po.slug] === true}
+                        onSelectedChange={selectable ? (checked) => setSelection((current) => checked
+                            ? { ...current, [po.slug]: true }
+                            : Object.fromEntries(Object.entries(current).filter(([slug]) => slug !== po.slug))) : undefined}
+                    />
                 ))}
                 <CardListLoadMore loadMore={loadMore} loaded={rows.length} />
             </div>

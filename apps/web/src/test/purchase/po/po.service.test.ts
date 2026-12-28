@@ -572,7 +572,7 @@ describe("draft PO core (draft-po-management BR2, BR12, BR13)", () => {
 
     test("bulkSubmit() POSTs the drafts with the key, the identity guard, and lost-answer handling (BR12)", async () => {
         const answer = {
-            results: [{ slug: "po-a", po_number: null, outcome: "SUBMITTED", status: "PENDING_APPROVAL", code: null, missing: [] }],
+            results: [{ slug: "po-a", po_number: null, outcome: "SUBMITTED", status: "PENDING_APPROVAL", code: null, missing: [], message: null }],
             submitted_count: 1, published_count: 0, failed_count: 0, replayed: false,
         };
         apiFetchMock.mockResolvedValue(answer as never);

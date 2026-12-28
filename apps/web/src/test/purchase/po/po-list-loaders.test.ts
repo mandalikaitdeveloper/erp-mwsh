@@ -63,14 +63,20 @@ describe("PO list route loaders do not wait for their list (BR1, BR4)", () => {
         expect(queryClient.infiniteQueries[0]?.staleTime).toBe("static");
     });
 
-    it("PO list keeps its early returns: no user, and the Kebutuhan WO tab start no feed", async () => {
+    it("PO list keeps its early return: no user starts no feed", async () => {
         const noUser = setup({ category: "LOCAL", status: "DRAFT" }, false);
         expect(loaderOf(PurchaseOrderListRoute as LoaderRoute)(noUser.input)).toBeUndefined();
         expect(noUser.queryClient.infiniteQueries).toEqual([]);
+    });
 
-        const woTab = setup({ category: "LOCAL" });
-        expect(loaderOf(PurchaseOrderListRoute as LoaderRoute)(woTab.input)).toBeUndefined();
-        expect(woTab.queryClient.infiniteQueries).toEqual([]);
+    it("PO list starts the Draft feed for a URL without a tab, and the Ordered feed for an old scope=all link (BR2, AC21)", async () => {
+        const noTab = setup({ category: "LOCAL" });
+        loaderOf(PurchaseOrderListRoute as LoaderRoute)(noTab.input);
+        expect(noTab.queryClient.infiniteQueries.map((entry) => entry.queryKey)).toEqual([poQueries.feed(purchaseOrderFeedQuery({ category: "LOCAL", tab: "draft" })).queryKey]);
+
+        const oldAll = setup({ category: "LOCAL", scope: "all" });
+        loaderOf(PurchaseOrderListRoute as LoaderRoute)(oldAll.input);
+        expect(oldAll.queryClient.infiniteQueries.map((entry) => entry.queryKey)).toEqual([poQueries.feed(purchaseOrderFeedQuery({ category: "LOCAL", tab: "ordered" })).queryKey]);
     });
 
     it("no PO list route keeps a dead pendingComponent, and each keeps its errorComponent (D4)", () => {

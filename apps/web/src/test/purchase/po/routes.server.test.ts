@@ -26,6 +26,10 @@ describe("purchase PO server-safe redirect helper", () => {
         expect(firstReadablePurchaseOrderCategory({ permissions: [], isSuperAdmin: false })).toBeNull();
     });
 
+    it("a Forecast key gives no readable category: the PO list has no Forecast-key bypass (BR1)", () => {
+        expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.forecastRm.submit, PERMISSIONS.forecastRm.approve], isSuperAdmin: false })).toBeNull();
+    });
+
     it.each([
         ["FRAGRANCE", FragranceCandidatesRoute],
         ["IMPORT", ImportCandidatesRoute],
