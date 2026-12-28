@@ -44,7 +44,7 @@ Use affected tests only until push. Work inline on the existing local branch. No
 
 ## Execution Context
 
-- Execution mode: PENDING
+- Execution mode: 1 (inline). User approved full inline delivery through local QA without pauses on 2026-12-28. Only affected tests before push.
 - Transport: inline. Reviews use Orca.
 - Orchestrator: none
 - Doc author: codex:gpt-6
