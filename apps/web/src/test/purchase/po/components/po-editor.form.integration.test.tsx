@@ -167,7 +167,7 @@ describe("PurchaseOrderEditor as one page", () => {
 describe("stale version (409)", () => {
     const conflict = async () => {
         fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang" }));
     };
 
     test("keeps the unsaved edits in view and applies them on request", async () => {
@@ -213,7 +213,7 @@ describe("stale version (409)", () => {
         expect((screen.getByLabelText("Catatan") as HTMLTextAreaElement).value).toBe("Catatan saya");
         // The retry reads again (not a cached answer) and recovers.
         detailMock.mockResolvedValue(draft({ version: 2, notes: "Dari pengguna lain" }));
-        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
         const review = await screen.findByRole("region", { name: "Perubahan Anda yang belum tersimpan" });
         expect(review.textContent).toContain("Anda: Catatan saya");
         expect(detailMock).toHaveBeenCalledTimes(2);

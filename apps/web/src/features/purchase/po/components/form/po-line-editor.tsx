@@ -277,8 +277,8 @@ export function PoLineEditor({
             <header className="flex items-center justify-between gap-2">
                 <h3 id={`po-line-${index + 1}`} className="text-sm font-bold text-foreground">Baris {index + 1}</h3>
                 {onRemove && (
-                    <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Hapus baris ${index + 1}`}>
-                        Hapus
+                    <Button type="button" variant="ghost" size="sm" onClick={onRemove} aria-label={`Keluarkan baris ${index + 1}`}>
+                        Keluarkan
                     </Button>
                 )}
             </header>

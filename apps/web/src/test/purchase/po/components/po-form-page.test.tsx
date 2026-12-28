@@ -137,7 +137,8 @@ describe("PurchaseOrderFormPage create mode", () => {
         createDraftMock.mockResolvedValue(manualDraft({ items: [], version: 1 }));
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
         await chooseSupplier();
-        fireEvent.click(screen.getByRole("button", { name: /hapus baris 1/i }));
+        // (the row button of an unsaved line is "Keluarkan", ui.md → Item Bahan Baku)
+        fireEvent.click(screen.getByRole("button", { name: /keluarkan baris 1/i }));
         expect(screen.queryByRole("combobox", { name: /^item baris 1$/i })).toBeNull();
 
         fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
@@ -152,7 +153,7 @@ describe("PurchaseOrderFormPage create mode", () => {
     test("AC10: a 400 on supplier_slug keeps the notes Urgent", async () => {
         createDraftMock.mockRejectedValue(apiError(400, { message: "Validasi gagal", details: [{ path: ["supplier_slug"], message: "Supplier wajib diisi" }] }));
         render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
-        fireEvent.click(screen.getByRole("button", { name: /hapus baris 1/i }));
+        fireEvent.click(screen.getByRole("button", { name: /keluarkan baris 1/i }));
         fireEvent.change(screen.getByLabelText(/^catatan$/i), { target: { value: "Urgent" } });
 
         fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));

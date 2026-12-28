@@ -303,7 +303,7 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
                     <PoFormSummary currency={displayCurrency} scopes={chargePreview} vat={vatPreview} showReason={savedPo !== undefined} />
                 </PoFormSection>
 
-                {conflict && <PoConflictNotice reloading={reloading} failed={reloadFailed} onReload={reloadAfterConflict} />}
+                {conflict && <PoConflictNotice draft reloading={reloading} failed={reloadFailed} onReload={reloadAfterConflict} />}
 
                 {unsaved && (
                     <PoUnsavedReview

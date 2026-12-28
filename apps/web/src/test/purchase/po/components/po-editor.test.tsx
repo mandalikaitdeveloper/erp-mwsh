@@ -958,7 +958,8 @@ describe("PurchaseOrderEditor", () => {
 
         expect(screen.getByRole("combobox", { name: "Item baris 1" })).toBeDefined();
         expect(screen.getByRole("combobox", { name: "Item baris 2" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Hapus baris 2" })).toBeDefined();
+        // PU1 T45 (ui.md → Item Bahan Baku): the row action of an unsaved line is "Keluarkan".
+        expect(screen.getByRole("button", { name: "Keluarkan baris 2" })).toBeDefined();
         expect(screen.queryByText(/selected rm:/i)).toBeNull();
     });
 
@@ -1347,7 +1348,7 @@ describe("PurchaseOrderEditor", () => {
         await chooseCombobox(/^supplier$/i, /Supplier B/i);
 
         await waitFor(() => expect(resolveSupplierB).toBeDefined());
-        fireEvent.click(screen.getByRole("button", { name: "Hapus baris 2" }));
+        fireEvent.click(screen.getByRole("button", { name: "Keluarkan baris 2" }));
         resolveSupplierB?.({
             items: [rmItem("rm-a")],
             total: 1,
@@ -1615,7 +1616,7 @@ describe("PurchaseOrderEditor", () => {
             fireEvent.change(screen.getAllByLabelText(/^qty pesan$/i)[index]!, { target: { value: qty } });
             fireEvent.change(screen.getAllByLabelText(/^harga(?: satuan| \/ kg)$/i)[index]!, { target: { value: "1000" } });
         }
-        fireEvent.click(screen.getAllByRole("button", { name: /^hapus baris \d+$/i })[1]!);
+        fireEvent.click(screen.getAllByRole("button", { name: /^keluarkan baris \d+$/i })[1]!);
 
         expect(screen.getAllByLabelText(/^qty pesan$/i).map((input) => (input as HTMLInputElement).value)).toEqual(["10", "30"]);
         expect(screen.queryByLabelText(/^manual qty$/i)).toBeNull();
@@ -1689,8 +1690,10 @@ describe("PurchaseOrderEditor", () => {
         await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
         expect(await screen.findByRole("alert")).toBeDefined();
         expect((screen.getByRole("button", { name: "Simpan Draf" }) as HTMLButtonElement).disabled).toBe(true);
+        // PU1 T45 (ui.md → Manual PO page, Messages): the words of the stale-version Alert.
+        expect(screen.getByText("Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru.")).toBeDefined();
 
-        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang Data" }));
+        fireEvent.click(screen.getByRole("button", { name: "Muat Ulang" }));
         await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-edit"));
         await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
         expect((screen.getByRole("button", { name: "Simpan Draf" }) as HTMLButtonElement).disabled).toBe(false);
@@ -1767,7 +1770,7 @@ describe("PurchaseOrderEditor", () => {
         const { unmount } = render(<PurchaseOrderEditor initial={initial} />, { wrapper });
 
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang" }));
         unmount();
         latest.resolve({ ...initial, version: 4 });
         await latest.promise;
@@ -1819,8 +1822,8 @@ describe("PurchaseOrderEditor", () => {
         fireEvent.click(screen.getByRole("button", { name: "Buat Draf" }));
 
         await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: toast }));
-        expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
-        expect(screen.queryByText(/Versi PO ini sudah berubah/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeNull();
+        expect(screen.queryByText(/Draft sudah diubah orang lain/)).toBeNull();
         expect((screen.getByRole("button", { name: "Buat Draf" }) as HTMLButtonElement).disabled).toBe(false);
     });
 
@@ -2108,7 +2111,7 @@ describe("PurchaseOrderEditor", () => {
         render(<PurchaseOrderEditor initial={initial} />, { wrapper });
         await waitFor(() => expect(getRatesMock).toHaveBeenCalled());
         fireEvent.click(screen.getByRole("button", { name: "Simpan Draf" }));
-        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang Data" }));
+        fireEvent.click(await screen.findByRole("button", { name: "Muat Ulang" }));
         const rateInput = await screen.findByRole("spinbutton", { name: /kurs kesepakatan/i });
         await screen.findByText((_, element) => element?.tagName === "P" && /^Kurs master: 1 USD/.test(element.textContent ?? ""));
         expect((rateInput as HTMLInputElement).value).toBe("15800");
