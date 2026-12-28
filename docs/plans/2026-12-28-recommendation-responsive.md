@@ -208,3 +208,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | review-CODE | r2 | claude:opus high | 25760fe3d | delta | REVISE, 1 medium | [Round 2](../reviews/2026-12-28-recommendation-responsive-code-branch-r2.md). R2-F1 concerns saved pins. |
 | User decision | R2-F1 | codex:gpt-6 | 25760fe3d | Standard cap | PASS | User authorized one additional fix-only check by Claude Opus high. Preserve staging order for all other columns. |
 | self-review FE | R2-F1 | codex:gpt-6 | 06a10b4d8 | Report projection | PASS | RED six full-order mismatches. GREEN ten pin and order cases. Permissions, allowlist and transport unchanged. |
+| review-CODE | fix-only | claude:opus high | 81ff36753 | R2-F1 only | APPROVED, 0 high, 0 medium, 1 low | [Authorized fix check](../reviews/2026-12-28-recommendation-responsive-code-branch-r3.md). Optional pins follow display order within each edge. Other fields keep staging order. |
