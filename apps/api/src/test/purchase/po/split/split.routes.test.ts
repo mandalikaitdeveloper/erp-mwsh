@@ -116,7 +116,7 @@ describe("the request cells (BR11, S22; AC18, AB2)", () => {
         expect(await stateOf(draft)).toEqual(before);
     });
 
-    test("BR11: a fractional quantity on an FG line passes the schema, the service refuses it (422), and nothing changes", async () => {
+    const seedFgDraft = async (): Promise<Draft> => {
         const tag = crypto.randomUUID().slice(0, 8);
         const supplier = await fixture.createSupplier(tag);
         const fg = await fixture.createFg({ sku: `${PREFIX}${tag}-fg` });
@@ -133,13 +133,28 @@ describe("the request cells (BR11, S22; AC18, AB2)", () => {
                 rm_code_snapshot: fg.sku, rm_name_snapshot: `FG ${tag}`, rm_uom_snapshot: "PCS", ordered_qty: 10, manual_qty: 10, manual_reason: "MOQ", unit_price: 1000,
             },
         });
-        const draft: Draft = { poId: po.id, slug: po.slug, lineSlug: line.slug };
+        return { poId: po.id, slug: po.slug, lineSlug: line.slug };
+    };
+
+    test("BR11, AC18: a fractional part quantity on an FG line answers 400 on that cell and nothing changes", async () => {
+        const draft = await seedFgDraft();
         const before = await stateOf(draft);
 
-        const res = await post(`/${draft.slug}/split`, splitBody(draft, [part(draft, 4.5)], 5.5), token);
+        const res = await post(`/${draft.slug}/split`, splitBody(draft, [part(draft, 4.5)], 5), token);
 
-        expect(res.status).toBe(422);
-        expect(((await res.json()) as { message: string }).message).toContain("bilangan bulat");
+        expect(res.status).toBe(400);
+        expect(await issuePaths(res)).toContain("parts.0.lines.0.quantity");
+        expect(await stateOf(draft)).toEqual(before);
+    });
+
+    test("BR11, AC18: a keep quantity that is not whole on an FG line answers 400 on the keep cell and nothing changes", async () => {
+        const draft = await seedFgDraft();
+        const before = await stateOf(draft);
+
+        const res = await post(`/${draft.slug}/split`, splitBody(draft, [part(draft, 5)], 5.5), token);
+
+        expect(res.status).toBe(400);
+        expect(await issuePaths(res)).toContain("keep.0.quantity");
         expect(await stateOf(draft)).toEqual(before);
     });
 

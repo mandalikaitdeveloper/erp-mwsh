@@ -253,7 +253,7 @@ describe("the quantity rules (BR11, BR12; AC17, AC20, AB1)", () => {
         expect(error.details.blockers.map((row) => row.cause).sort()).toEqual(["QUANTITY_MISMATCH", "UNALLOCATED_QUANTITY"]);
     });
 
-    test("a quantity finer than the item unit answers 422 and writes nothing (BR11)", async () => {
+    test("a quantity finer than the item unit answers 400 and writes nothing (BR11)", async () => {
         const { supplier, items } = await setup();
         // 1 line unit = 1/3 item unit: 1 line unit is 0.333… of the item unit, which has more than 2 decimals.
         const origin = await seedDraft(supplier.id, [{ itemId: items[0]!.id, unitId: items[0]!.unitId, ordered: 3, ratio: [1, 3] }]);
@@ -261,7 +261,7 @@ describe("the quantity rules (BR11, BR12; AC17, AC20, AB1)", () => {
 
         await expect(splitDraft(origin.slug, bodyOf({
             kind: "LINES", keep: [lineQty(itemOf(origin, 0), 1)], parts: [{ lines: [lineQty(itemOf(origin, 0), 2)] }],
-        }), ACTOR_USER, ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+        }), ACTOR_USER, ACTOR)).rejects.toMatchObject({ statusCode: 400 });
         expect(await snapshotOf(origin.poId)).toEqual(before);
     });
 
@@ -499,7 +499,7 @@ describe("the key (BR18, S11; T08)", () => {
 });
 
 describe("the FG precision (BR11, S22)", () => {
-    test("an FG line refuses a part that is not whole in the item unit (422) and writes nothing; whole parts pass", async () => {
+    test("an FG line refuses a part that is not whole in the item unit (400) and writes nothing; whole parts pass", async () => {
         const tag = crypto.randomUUID().slice(0, 8);
         const supplier = await fixture.createSupplier(tag);
         const fg = await fixture.createFg({ sku: `${PREFIX}${tag}-fg` });
@@ -509,8 +509,8 @@ describe("the FG precision (BR11, S22)", () => {
         const before = await snapshotOf(origin.poId);
 
         await expect(splitDraft(origin.slug, bodyOf({
-            kind: "LINES", keep: [lineQty(itemOf(origin, 0), 3)], parts: [{ lines: [lineQty(itemOf(origin, 0), 1)] }],
-        }), ACTOR_USER, ACTOR)).rejects.toMatchObject({ statusCode: 422, message: expect.stringContaining("bilangan bulat") });
+            kind: "LINES", keep: [lineQty(itemOf(origin, 0), 2)], parts: [{ lines: [lineQty(itemOf(origin, 0), 1)] }],
+        }), ACTOR_USER, ACTOR)).rejects.toMatchObject({ statusCode: 400, message: expect.stringContaining("bilangan bulat"), details: [{ path: ["parts", 0, "lines", 0, "quantity"] }] });
         expect(await snapshotOf(origin.poId)).toEqual(before);
         expect(await purchaseOrderCount(supplier.id)).toBe(1);
 

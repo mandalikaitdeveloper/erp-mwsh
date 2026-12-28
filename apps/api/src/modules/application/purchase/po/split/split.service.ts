@@ -78,9 +78,15 @@ const formatQuantity = (value: Prisma.Decimal): string => {
 };
 
 /** BR11: a quantity in the item unit is whole for an FG item and has at most 2 decimals for an RM item. Nothing is rounded. */
-const assertUnitPrecision = (line: LoadedLine, quantity: Prisma.Decimal): void => {
+const assertUnitPrecision = (line: LoadedLine, quantity: Prisma.Decimal, cell: Array<string | number>): void => {
     if (line.itemType === null || line.itemUnitName === null || line.ratio === null) return;
-    itemUnitQuantity({ type: line.itemType, unit: { name: line.itemUnitName } }, quantity.toFixed(), line.ratio, line.lineUnitName ?? line.itemUnitName, ["parts"]);
+    try {
+        itemUnitQuantity({ type: line.itemType, unit: { name: line.itemUnitName } }, quantity.toFixed(), line.ratio, line.lineUnitName ?? line.itemUnitName, cell);
+    } catch (error) {
+        // AC18: a precision refusal answers 400 on its own cell, the same shape as the request validator. Nothing is written.
+        if (error instanceof ValidationError) throw new ValidationError(error.message, [{ path: cell, message: error.message }], 400);
+        throw error;
+    }
 };
 
 /* --------------------------------- planning --------------------------------- */
@@ -99,7 +105,10 @@ const planByPriority = (lines: readonly LoadedLine[]): SplitPlan => {
     return { segments: lines.map((line, index) => wholeSegment(line, priorities[index] === "NON_PRIORITY" ? 0 : ORIGIN)), draftCount: 1, refusals: [] };
 };
 
-type NamedLine = { keep: Prisma.Decimal | null; parts: Array<{ part: number; qty: Prisma.Decimal }> };
+type NamedLine = {
+    keep: Prisma.Decimal | null; keepIndex: number;
+    parts: Array<{ part: number; lineIndex: number; qty: Prisma.Decimal }>;
+};
 
 /** Groups the request by line. A slug that the draft does not hold, or a divided line without `keep`, answers 400. */
 const namedLinesOf = (lines: readonly LoadedLine[], body: SplitPreviewBody): Map<string, NamedLine> => {
@@ -107,14 +116,18 @@ const namedLinesOf = (lines: readonly LoadedLine[], body: SplitPreviewBody): Map
     const named = new Map<string, NamedLine>();
     const entryOf = (slug: string): NamedLine => {
         if (!known.has(slug)) throw new ValidationError("Baris tidak ada di draft ini", [{ path: ["parts"], message: `Baris ${slug} tidak ada di draft ini` }], 400);
-        const entry = named.get(slug) ?? { keep: null, parts: [] };
+        const entry = named.get(slug) ?? { keep: null, keepIndex: 0, parts: [] };
         named.set(slug, entry);
         return entry;
     };
     (body.parts ?? []).forEach((part, partIndex) => {
-        for (const line of part.lines) entryOf(line.line_slug).parts.push({ part: partIndex, qty: new Prisma.Decimal(line.quantity) });
+        part.lines.forEach((line, lineIndex) => entryOf(line.line_slug).parts.push({ part: partIndex, lineIndex, qty: new Prisma.Decimal(line.quantity) }));
     });
-    for (const keep of body.keep ?? []) entryOf(keep.line_slug).keep = new Prisma.Decimal(keep.quantity);
+    (body.keep ?? []).forEach((keep, keepIndex) => {
+        const entry = entryOf(keep.line_slug);
+        entry.keep = new Prisma.Decimal(keep.quantity);
+        entry.keepIndex = keepIndex;
+    });
     for (const [slug, entry] of named) {
         if (entry.keep === null) throw new ValidationError("Setiap baris yang dibagi harus memiliki sisa", [{ path: ["keep"], message: `Sisa baris ${slug} wajib diisi (boleh 0)` }], 400);
     }
@@ -123,7 +136,8 @@ const namedLinesOf = (lines: readonly LoadedLine[], body: SplitPreviewBody): Map
 
 /** BR11, BR12: the parts of a divided line, with the origin quantity, add up to the line quantity. */
 const planDividedLine = (line: LoadedLine, entry: NamedLine & { keep: Prisma.Decimal }): { segments: Segment[]; refusal?: Refusal } => {
-    for (const qty of [entry.keep, ...entry.parts.map((part) => part.qty)]) assertUnitPrecision(line, qty);
+    assertUnitPrecision(line, entry.keep, ["keep", entry.keepIndex, "quantity"]);
+    for (const part of entry.parts) assertUnitPrecision(line, part.qty, ["parts", part.part, "lines", part.lineIndex, "quantity"]);
     const total = entry.parts.reduce((sum, part) => sum.plus(part.qty), entry.keep);
     const unit = line.lineUnitName ?? line.itemUnitName ?? "";
     if (total.lessThan(line.ordered_qty)) {
