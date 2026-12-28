@@ -205,3 +205,6 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | hand-off ARC | T21 | codex:gpt-6 | 882fb146a | ARC to QA | PASS | PRD qa. Scope and documentation links checked. Local QA starts. |
 | review-CODE | r1 | claude:opus high | b3ae5545b | whole branch | REVISE, 1 high, 4 medium, 4 low | [Round 1](../reviews/2026-12-28-recommendation-responsive-code-branch-r1.md). Reproduced settings failure in Chrome. |
 | self-review FE | CODE fixes | codex:gpt-6 | b3ae5545b → ccfd143e1 | Web | PASS | F1–F9 and monthly tab wrapping. RED settings, note retry, reset, report order and supplier warning. GREEN typecheck, 1113 logic and 1566 UI. Chrome settings checks passed at 390 and 1440 px. |
+| review-CODE | r2 | claude:opus high | 25760fe3d | delta | REVISE, 1 medium | [Round 2](../reviews/2026-12-28-recommendation-responsive-code-branch-r2.md). R2-F1 concerns saved pins. |
+| User decision | R2-F1 | codex:gpt-6 | 25760fe3d | Standard cap | PASS | User authorized one additional fix-only check by Claude Opus high. Preserve staging order for all other columns. |
+| self-review FE | R2-F1 | codex:gpt-6 | 06a10b4d8 | Report projection | PASS | RED six full-order mismatches. GREEN ten pin and order cases. Permissions, allowlist and transport unchanged. |
