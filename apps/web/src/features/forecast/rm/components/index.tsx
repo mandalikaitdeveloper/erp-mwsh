@@ -38,7 +38,6 @@ import { RmSignOff } from "./rm-sign-off";
 import { isLegacyApprovalOpen, isUnitLocked } from "@/components/signature/unit-stage";
 import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
 import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
-import { RecommendationMonthSheet } from "@/features/forecast/recommendation/components/recommendation-sheet";
 import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
@@ -47,7 +46,7 @@ import { RmRecommendationCards, useCardLayout } from "./rm-recommendation-cards"
 import { RmRecommendationDetail, useForecastRmDialogs, useRmNoteHost } from "./rm-recommendation-detail";
 import { RmSelectionReview } from "./rm-selection-review";
 import { RecommendationActions, RecommendationDownloads, RmPeriodActions, rmCommands, PlanningToolbar } from "./planning-toolbar";
-import { RmFilterRow, RmPeriod, RmSearch, RmSettings } from "./rm-filter-row";
+import { RmFilterRow, RmPeriodToolbar, RmSearch, RmSettings } from "./rm-filter-row";
 import { PriorityContext, useRmPriority } from "./priority-controls";
 import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
 import { BulkApproveDialog } from "@/features/purchase/po/candidates/components/bulk-approve-dialog";
@@ -271,14 +270,7 @@ export function ForecastRmList() {
                     {view && <RecommendationStagePill stage={view.stage}/>}
                     {!fgForecastActive && <BufferChip/>}
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                    <RecommendationMonthSheet readMonth={{month:table.start_month,year:table.start_year}}
-                        renderTrigger={(trigger, fallback) => <>
-                            <RmPeriod table={table} triggerRef={fallback}>{narrow && trigger}</RmPeriod>
-                            {periodActions}
-                            {!narrow && trigger}
-                        </>}/>
-                </div>
+                <RmPeriodToolbar table={table} narrow={narrow}>{periodActions}</RmPeriodToolbar>
             </div> : (
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div className="min-w-0 space-y-1">

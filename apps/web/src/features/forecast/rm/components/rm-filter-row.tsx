@@ -11,6 +11,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { FORECAST_MONTH_NAMES, YEAR_OPTIONS } from "@/features/forecast/components/period-label";
+import { RecommendationMonthSheet } from "@/features/forecast/recommendation/components/recommendation-sheet";
 import type { useForecastRmTableState } from "../use.rm";
 import { RecommendationHorizonFilters } from "./recommendation-horizon-filters";
 import { RmCategoryFilter } from "./rm-category-filter";
@@ -87,7 +88,18 @@ export function RmFilterRow({ table }: RmFilterRowProps) {
     );
 }
 
-export function RmPeriod({table, children, triggerRef}: RmFilterRowProps & {children?: ReactNode; triggerRef: Ref<HTMLButtonElement>}) {
+export function RmPeriodToolbar({table, narrow, children}: RmFilterRowProps & {narrow: boolean; children: ReactNode}) {
+    return <div className="flex flex-wrap items-center gap-2">
+        <RecommendationMonthSheet readMonth={{month:table.start_month,year:table.start_year}}
+            renderTrigger={(trigger, fallback) => <>
+                <RmPeriod table={table} triggerRef={fallback}>{narrow && trigger}</RmPeriod>
+                {children}
+                {!narrow && trigger}
+            </>}/>
+    </div>;
+}
+
+function RmPeriod({table, children, triggerRef}: RmFilterRowProps & {children?: ReactNode; triggerRef: Ref<HTMLButtonElement>}) {
     return <Popover>
         <PopoverTrigger asChild><Button ref={triggerRef} variant="outline" size="sm" className="h-11 gap-1 border-0 bg-transparent px-1 text-xs lg:h-9 lg:border lg:bg-card lg:px-3">
             <CalendarDays/>{new Date(table.start_year,table.start_month - 1,1).toLocaleDateString("id-ID",{month:"long",year:"numeric"})}<ChevronDown/>
