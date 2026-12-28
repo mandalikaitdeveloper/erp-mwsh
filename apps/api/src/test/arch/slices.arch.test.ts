@@ -42,7 +42,17 @@ test("S1 base list keeps the from and to pair of each edge E1 to E6", () => {
 });
 
 test("S1 segments: one per backend track, and every edge id is unique and well formed", () => {
-    expect(S1_EDGE_SEGMENTS.map((segment) => segment.track)).toEqual(["be-core", "be-approve", "be-legacy"]);
+    expect(S1_EDGE_SEGMENTS.map((segment) => segment.track)).toEqual([
+        "be-core",
+        "be-approve",
+        "be-legacy",
+        "pu2-be-basis",
+        "pu2-be-supplier",
+        "pu2-be-merge",
+        "pu2-be-split",
+        "pu2-be-read",
+        "pu2-be-mark",
+    ]);
     const ids = [...S1_BASE_EDGES, ...S1_EDGE_SEGMENTS.flatMap((segment) => segment.edges)].map(edgeId);
     for (const id of ids) expect(id).toMatch(/^E\d+$/);
     expect(new Set(ids).size).toBe(ids.length);
