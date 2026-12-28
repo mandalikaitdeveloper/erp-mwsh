@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { getDefaultStore } from "jotai";
+import { PURCHASE_APPROVAL_POLICY_CONFLICT_CODE } from "@erp/shared/purchase/po/settings.schema";
 import { errorAtom } from "@/shared/store";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { buildPurchaseOrder, rmItemOption, rmLineSeed } from "../fixtures";
@@ -25,11 +26,13 @@ const detailMock = vi.fn();
 const listSuppliersMock = vi.fn();
 const itemOptionsMock = vi.fn();
 const getRatesMock = vi.fn();
+const policyMock = vi.fn();
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     createDraft: (...args: unknown[]) => createDraftMock(...args),
     replaceDraft: (...args: unknown[]) => replaceDraftMock(...args),
     submitPurchaseOrder: (...args: unknown[]) => submitMock(...args),
+    getApprovalPolicy: (...args: unknown[]) => policyMock(...args),
     detail: (...args: unknown[]) => detailMock(...args),
     listSupplierOptions: vi.fn(),
     itemOptions: (...args: unknown[]) => itemOptionsMock(...args),
@@ -90,7 +93,8 @@ const woDraft = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchase
 };
 
 beforeEach(() => {
-    for (const mock of [navigateMock, createDraftMock, replaceDraftMock, submitMock, detailMock, listSuppliersMock, itemOptionsMock, getRatesMock, printHostMock]) mock.mockReset();
+    for (const mock of [navigateMock, createDraftMock, replaceDraftMock, submitMock, detailMock, listSuppliersMock, itemOptionsMock, getRatesMock, printHostMock, policyMock]) mock.mockReset();
+    policyMock.mockResolvedValue({ po_approval_enabled: true, revision: "persisted:3" });
     listSuppliersMock.mockResolvedValue({
         items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A", source: "LOCAL", currency: "IDR" }],
         total: 1, page: 1, take: 100,
@@ -335,6 +339,46 @@ describe("PurchaseOrderFormPage lost answer of Ajukan Persetujuan (FS12, DS-M07)
 
         await waitFor(() => expect(navigateMock).toHaveBeenCalledWith(expect.objectContaining({ to: "/purchase/po/$slug", params: { slug: "po-draft-1" } })));
         expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+    });
+
+    // The backend refuses a submit without the revision once a policy is saved (assertPolicyRevision): the form sends the observed one.
+    test("the submit body holds the observed policy revision (ui.md → Contracts: Submit form and detail)", async () => {
+        submitMock.mockResolvedValue(manualDraft({ version: 5, status: "PENDING_APPROVAL" }));
+        await openAndSubmit();
+
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+        expect(submitMock.mock.calls[0]![1]).toMatchObject({ expected_version: 4, expected_policy_revision: "persisted:3" });
+    });
+
+    test("a stale-policy refusal shows its message, refetches the policy, and is no version conflict", async () => {
+        submitMock.mockRejectedValue(apiError(409, { code: PURCHASE_APPROVAL_POLICY_CONFLICT_CODE, message: "Kebijakan persetujuan PO telah berubah. Muat ulang halaman." }));
+        await openAndSubmit();
+
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toBe("Kebijakan persetujuan PO telah berubah. Muat ulang halaman."));
+        await waitFor(() => expect(policyMock.mock.calls.length).toBeGreaterThanOrEqual(2));
+        expect(screen.queryByText(/Draft sudah diubah orang lain/)).toBeNull();
+        expect(screen.queryByText("Status penyimpanan belum pasti")).toBeNull();
+    });
+
+    test("Kirim Ulang resends the same policy revision even when the policy changed meanwhile", async () => {
+        submitMock.mockRejectedValueOnce(lostAnswer()).mockResolvedValue(manualDraft({ version: 5, status: "PENDING_APPROVAL" }));
+        await openAndSubmit();
+        const resend = await screen.findByRole("button", { name: "Kirim Ulang" });
+        policyMock.mockResolvedValue({ po_approval_enabled: true, revision: "persisted:4" });
+        fireEvent.click(resend);
+
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
+        expect(submitMock.mock.calls[1]![1]).toEqual(submitMock.mock.calls[0]![1]);
+        expect(submitMock.mock.calls[1]![1]).toMatchObject({ expected_policy_revision: "persisted:3" });
+    });
+
+    test("without a loaded policy the submit does not save or send, and says so", async () => {
+        policyMock.mockRejectedValue(new Error("offline"));
+        await openAndSubmit();
+
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message).toMatch(/Pengaturan persetujuan PO belum dimuat/));
+        expect(replaceDraftMock).not.toHaveBeenCalled();
+        expect(submitMock).not.toHaveBeenCalled();
     });
 
     test("a resend refused with a post-replay code ends as a confirmed failure with its blockers", async () => {

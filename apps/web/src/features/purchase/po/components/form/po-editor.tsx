@@ -13,6 +13,9 @@ import { errorAtom, notificationAtom } from "@/shared/store";
 import { handleApiFormError } from "@/lib/utils/error";
 import { formatCurrencyAmount } from "@/lib/utils";
 import { flushSync } from "react-dom";
+import { useQueryClient } from "@tanstack/react-query";
+import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { isApprovalPolicyConflict } from "@/features/purchase/po/po-approval-policy";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -75,6 +78,7 @@ const toReplaceBody = (body: PurchaseOrderDraftBody, version: number): RequestPu
 export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel, onPreview, onSaved, onSubmitted }: PurchaseOrderEditorProps) {
     const { create, replace } = useFormPurchaseOrder();
     const { refreshAfterConflict } = useActionPurchaseOrder();
+    const queryClient = useQueryClient();
     // "Ajukan Persetujuan" runs on the outcome layer (FS12, DS-M07). The slug is empty until the first save of create mode.
     const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
     const [submitSlug, setSubmitSlug] = useState(initial?.slug ?? "");
@@ -238,6 +242,15 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
 
     /** "Ajukan Persetujuan": the save of the mode first, then the submit with the saved version (ui.md → Manual PO page). */
     const onSubmitApproval = async (values: PurchaseOrderFormValues) => {
+        // The server refuses a submit without the policy revision once a policy is saved (BR18, BR19). The revision is read fresh
+        // (staleTime 0, as the submit dialog's source) before the save, so a missing policy stops the whole action.
+        let policyRevision: string;
+        try {
+            policyRevision = (await queryClient.query(poQueries.approvalPolicy())).revision;
+        } catch {
+            setError({ message: "Pengaturan persetujuan PO belum dimuat. Coba lagi." });
+            return;
+        }
         const result = await persist(values);
         if (result === null) return;
         const { saved, created } = result;
@@ -246,7 +259,7 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
         createdBySubmit.current = created ? saved : null;
         // The outcome layer owns the key: one per payload, kept while the outcome is uncertain (FS12).
         try {
-            const sent = await submitRef.current({ kind: "submit", body: { expected_version: saved.version } });
+            const sent = await submitRef.current({ kind: "submit", body: { expected_version: saved.version, expected_policy_revision: policyRevision } });
             if (sent.sent) finishSubmit(sent.response);
         } catch {
             // The slot holds the outcome: a refusal comes back through `rejection`, a lost answer shows the uncertain state.
@@ -280,6 +293,11 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
             markIncomplete(incomplete);
             void refreshAfterConflict(slug).then((fresh) => setBlockers(fresh.blockers)).catch(() => undefined);
             // The strip keeps the blockers of the save when the reload fails; the field notes still name the keys.
+        } else if (isApprovalPolicyConflict(error)) {
+            // The mode changed after the revision was read: read the new policy, then the buyer asks again (BR19).
+            void queryClient.query(poQueries.approvalPolicy()).catch(() => undefined);
+            void queryClient.invalidateQueries({ queryKey: purchasePoKeys.settings() });
+            setError({ message: error.message });
         } else if (error.status === 409) setConflict(true);
         else setError({ message: error.message || "Gagal mengajukan PO" });
         command.acknowledge(rejection.key);
