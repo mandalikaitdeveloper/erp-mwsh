@@ -332,6 +332,8 @@ Aturan:
   For sticky toolbars inside the padded main, compensate for its padding with `-top-4 md:-top-6`.
   Use an opaque background in search and selection modes. Scroll the page at phone and desktop widths.
   Check that no rows appear between the app header and the toolbar ([L676](lessons/L676-sticky-toolbar-scroll-padding.md)).
+  Give full-width notices padding on the parent. Keep header actions in normal flow.
+  Check that each notice stays inside its card and clear of the actions ([L677](lessons/L677-responsive-card-action-spacing.md)).
 
 ## Elevation & Depth
 

@@ -328,6 +328,38 @@ describe("the panel host owns the attempt slot and the dialog state (T18, ui.md:
     });
 });
 
+describe("responsive RM unit cards", () => {
+    test("the submit action reserves a header cell above the draft message", async () => {
+        unitResponse = newFlowUnit({ blockers: [blocker({ cause: "NOT_SUBMITTED", owners: ["PPIC"], action: "SUBMIT" })] });
+        wrap(<RecommendationUnitPanel responsive unit={RM_UNIT} renderLegacy={() => null} />);
+        const panel = within(await loaded());
+        const submit = panel.getByRole("button", { name: "Ajukan Rekomendasi" });
+        const message = panel.getByRole("alert");
+        expect(message.textContent).toContain("Belum diajukan PPIC");
+        expect(submit.closest(".lg\\:absolute")).toBeNull();
+        expect(submit.closest(".lg\\:row-start-1")).toBeTruthy();
+        expect(message.closest(".col-span-full")).toBeTruthy();
+    });
+
+    test.each(["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const)("shows the complete legacy %s summary and authorized sections without new commands", async (key) => {
+        const unit = { ...RM_UNIT, kind: "RM_GROUP" as const, key };
+        unitResponse = legacyUnit(false, { unit, label: `${key} Januari 2027` });
+        wrap(<RecommendationUnitPanel responsive unit={unit} renderLegacy={() => <p>Kontrol tanda tangan</p>} />);
+        const panel = within(await loaded());
+        expect(panel.getByText(`${key} Januari 2027`)).toBeTruthy();
+        expect(panel.getByText("Diajukan")).toBeTruthy();
+        expect(panel.getByText("8 WO")).toBeTruthy();
+        expect(panel.getByText("Priority 3")).toBeTruthy();
+        expect(panel.getByText("Non-Priority 5")).toBeTruthy();
+        expect(panel.getByText("Kontrol tanda tangan")).toBeTruthy();
+        for (const name of ["Draft PO per WO", "Riwayat", "Total Pembelian"]) {
+            expect(panel.getByRole("button", { name }).getAttribute("aria-expanded")).toBe("false");
+        }
+        expect(button("Ajukan Rekomendasi")).toBeNull();
+        expect(api.apiFetch).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe("the legacy flow keeps the old panel (BR20, ui.md:37)", () => {
     test.each([false, true])("responsive legacy RM reads signature history on demand (finished=%s)", async (finished) => {
         unitResponse = legacyUnit(finished);
@@ -335,7 +367,7 @@ describe("the legacy flow keeps the old panel (BR20, ui.md:37)", () => {
         wrap(<RecommendationUnitPanel responsive unit={RM_UNIT} renderLegacy={() => <p>Tanda tangan</p>} />);
         await screen.findByText("Tanda tangan");
         expect(api.apiFetch).toHaveBeenCalledTimes(1);
-        expect(button("Draft PO per WO")).toBeNull();
+        expect(screen.getByRole("button", { name: "Draft PO per WO" }).getAttribute("aria-expanded")).toBe("false");
         expect(button("Total Pembelian")).toBeNull();
         const toggle = screen.getByRole("button", { name: "Riwayat" });
         api.apiFetch.mockResolvedValueOnce(historyPage([{ event: "SUBMITTED" }]));

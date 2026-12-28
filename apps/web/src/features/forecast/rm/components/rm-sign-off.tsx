@@ -34,6 +34,7 @@ export function RmSignOff({ group, month, year, legacyFinished = false }: RmSign
 
     return (
         <SignOffSection
+            embedded
             view={view.data}
             isLoading={view.isLoading}
             isError={view.isError}

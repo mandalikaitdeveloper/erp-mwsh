@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
-import { recommendationUnitKey, type QueryRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
-import { ApproverBoxes, MakerBox } from "@/components/signature/signature-panel";
+import { recommendationUnitKey, type QueryRecommendationUnitDTO, type ResponseRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { StagePill } from "@/components/signature/stage-pill";
+import { ApproverBoxes, MakerBox, SignatureCardActions, SignatureGrid } from "@/components/signature/signature-panel";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
@@ -115,6 +116,44 @@ function AttemptNotice({ attempt, unitKey, unit, onOpen }: { attempt: Recommenda
     return <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => onOpen(attempt.target.kind, unitKey)} />;
 }
 
+interface UnitLayoutProps {
+    view: ResponseRecommendationUnitDTO;
+    unit: QueryRecommendationUnitDTO;
+    responsive?: boolean;
+    readStale: boolean;
+    onReload: () => void;
+    notices?: ReactNode;
+    children: ReactNode;
+}
+
+function UnitLayout({ view, unit, responsive, readStale, onReload, notices, children }: UnitLayoutProps) {
+    return (
+        <section aria-label="Rekomendasi unit" className={responsive ? "min-w-0 rounded-md border bg-card" : "flex flex-col gap-3"}>
+            <div className={responsive ? "grid min-w-0 grid-cols-1 items-center gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_auto]" : "contents"}>
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{view.label}</h3>
+                    {view.flow === "LEGACY" ? <StagePill stage={view.stage} /> : <RecommendationStagePill stage={view.stage} />}
+                </div>
+                <div className={responsive ? "col-span-full grid min-w-0 grid-cols-1 gap-2 [overflow-wrap:anywhere]" : "contents"}>
+                    {readStale && (
+                        <MutationOutcomeNotice title="Data terbaru gagal dimuat" description="Angka dan tombol di bawah memakai data lama." actionLabel="Coba Lagi" onAction={onReload} />
+                    )}
+                    {notices}
+                    <RecommendationBlockerStrip blockers={view.blockers} rejectNote={view.reject_note} />
+                    <div className={responsive ? "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" : "flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground"}>
+                        <span className="font-medium text-foreground">{view.totals.work_order_count} WO</span>
+                        <span>Priority {view.totals.priority_count}</span>
+                        <span>Non-Priority {view.totals.non_priority_count}</span>
+                        {readStale && <span className="text-xs">(data lama)</span>}
+                    </div>
+                </div>
+                {children}
+            </div>
+            <RecommendationUnitTabs key={responsive ? recommendationUnitKey(unit) : undefined} responsive={responsive} unit={unit} />
+        </section>
+    );
+}
+
 interface NewFlowPanelProps {
     responsive?: boolean;
     view: NewFlowUnitView;
@@ -161,55 +200,38 @@ function NewFlowPanel({ responsive, view, unit, slots, lastOpened, readStale, on
     };
     const dialogSlot = slots.slotFor(opened ? recommendationUnitKey(opened.view.unit) : unitKey);
 
+    const controls = buttons.map((button) => (
+        <PanelButton key={button.action} button={responsive && button.action === "submit" ? { ...button, label: "Ajukan Rekomendasi" } : button} onOpen={openAction} />
+    ));
+
     return (
-        <section aria-label="Rekomendasi unit" className={responsive
-            ? "relative flex min-w-0 flex-col gap-2 rounded-md border bg-card pt-4 [&>div:not(:last-child)]:mx-4"
-            : "flex flex-col gap-3"}>
-            <div className={responsive ? "flex flex-wrap items-center gap-2 lg:pr-64" : "flex flex-wrap items-center gap-2"}>
-                <h3 className="text-sm font-semibold text-foreground">{view.label}</h3>
-                <RecommendationStagePill stage={view.stage} />
-            </div>
-            {readStale && (
-                <MutationOutcomeNotice title="Data terbaru gagal dimuat" description="Angka dan tombol di bawah memakai data lama." actionLabel="Coba Lagi" onAction={onReload} />
-            )}
-            {opened === null && slots.held().map(({ unitKey: heldKey, attempt }) => <AttemptNotice key={heldKey} attempt={attempt} unitKey={heldKey} unit={view.unit} onOpen={reopen} />)}
-            <RecommendationBlockerStrip blockers={view.blockers} rejectNote={view.reject_note} />
-            <div className={responsive ? "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground lg:pr-64" : "flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground"}>
-                <span className="font-medium text-foreground">{view.totals.work_order_count} WO</span>
-                <span>Priority {view.totals.priority_count}</span>
-                <span>Non-Priority {view.totals.non_priority_count}</span>
-                {readStale && <span className="text-xs">(data lama)</span>}
-            </div>
-            <div className={responsive
-                ? "grid divide-y rounded bg-muted/50 sm:grid-cols-3 sm:divide-x sm:divide-y-0 [&>div]:min-w-0 [&>div]:items-start [&>div]:rounded-none [&>div]:border-0 [&>div]:bg-transparent [&>div]:p-2 [&>div]:text-left [&>div>div:empty]:hidden [&_p]:not-italic [&_p]:[overflow-wrap:anywhere]"
-                : "grid gap-3 sm:grid-cols-3"}>
-                <MakerBox
-                    view={maker
-                        ? { status: "VALID", signer_name: maker.signer_name, signer_email: maker.signer_email, signature_url: maker.signature_url, signed_at: maker.signed_at }
-                        : { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null }}
-                    onImageRefetch={onReload}
-                />
-                <ApproverBoxes
-                    approverSignOff={approver ? { signer_name: approver.signer_name, signature_url: approver.signature_url, signed_at: approver.signed_at } : null}
-                    onImageRefetch={onReload}
-                />
-            </div>
-            {approver?.is_empty_confirmation ? <p className="text-xs font-medium text-muted-foreground">Kosong dikonfirmasi</p> : null}
-            {buttons.length > 0 ? (
-                <div className={responsive
-                    ? buttons.length === 1 && !buttons[0]?.reason
-                        ? "order-last mb-3 lg:absolute lg:right-0 lg:top-4 max-lg:[&_button]:h-11 max-lg:[&_button]:w-full"
-                        : "order-last mb-3 flex flex-col gap-2 lg:order-none lg:flex-row lg:justify-end max-lg:[&_button]:h-11 max-lg:[&_button]:w-full"
-                    : "flex flex-wrap items-start gap-2"}>
-                    {buttons.map((button) => <PanelButton key={button.action} button={responsive && button.action === "submit" ? {...button,label:"Ajukan Rekomendasi"} : button} onOpen={openAction} />)}
-                </div>
-            ) : null}
-            <RecommendationUnitTabs responsive={responsive} unit={unit} />
+        <>
+            <UnitLayout view={view} unit={unit} responsive={responsive} readStale={readStale} onReload={onReload}
+                notices={opened === null && slots.held().map(({ unitKey: heldKey, attempt }) => (
+                    <AttemptNotice key={heldKey} attempt={attempt} unitKey={heldKey} unit={view.unit} onOpen={reopen} />
+                ))}>
+                <SignatureGrid compact={responsive}>
+                    <MakerBox
+                        view={maker
+                            ? { status: "VALID", signer_name: maker.signer_name, signer_email: maker.signer_email, signature_url: maker.signature_url, signed_at: maker.signed_at }
+                            : { status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null }}
+                        onImageRefetch={onReload}
+                    />
+                    <ApproverBoxes
+                        approverSignOff={approver ? { signer_name: approver.signer_name, signature_url: approver.signature_url, signed_at: approver.signed_at } : null}
+                        onImageRefetch={onReload}
+                    />
+                </SignatureGrid>
+                {approver?.is_empty_confirmation ? <p className="col-span-full text-xs font-medium text-muted-foreground">Kosong dikonfirmasi</p> : null}
+                {buttons.length > 0 && (responsive
+                    ? <SignatureCardActions header={buttons.length === 1 && !buttons[0]?.reason}>{controls}</SignatureCardActions>
+                    : <div className="flex flex-wrap items-start gap-2">{controls}</div>)}
+            </UnitLayout>
             {renderDialog?.({
                 action: opened?.action ?? null, view: opened?.view ?? view, slot: dialogSlot, onClose: () => setOpened(null), onReload: reloadDialogUnit,
                 refreshQueryKeys: [dialogUnitKey],
             })}
-        </section>
+        </>
     );
 }
 
@@ -241,13 +263,17 @@ export function RecommendationUnitPanel({ responsive, unit, renderLegacy, render
     if (!view) return <PanelSkeleton />;
     if (view.flow === "LEGACY") {
         const finished = view.legacy_finished;
+        if (responsive && unit.kind === "RM_GROUP") {
+            return (
+                <UnitLayout view={view} unit={unit} responsive readStale={readStale} onReload={() => query.refetch()}>
+                    {renderLegacy(finished)}
+                </UnitLayout>
+            );
+        }
         return (
             <>
                 {finished ? <RecommendationBlockerStrip blockers={view.blockers.filter((blocker) => blocker.cause === "LEGACY_FINISHED")} rejectNote={null} /> : null}
                 {renderLegacy(finished)}
-                {responsive && unit.kind === "RM_GROUP" && (
-                    <RecommendationUnitTabs key={recommendationUnitKey(unit)} responsive historyOnly unit={unit} />
-                )}
             </>
         );
     }

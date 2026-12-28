@@ -43,7 +43,7 @@ vi.mock("@/features/forecast/recommendation/use.recommendation", async (importOr
         const read = () => params && planningMocks.editable ? newFlowUnit(planningMocks.refreshed ? {totals:{work_order_count:8,priority_count:4,non_priority_count:4}} : {}) : params && planningMocks.confirmedEmpty ? confirmedEmptyUnitRead({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 })
             : params && planningMocks.waitingApproval
                 ? newFlowUnit({ stage: "WAITING_APPROVAL", unit: { kind: "RM_GROUP", key: "FFO", month: 1, year: 2026 }, label: "FFO Januari 2026", ...withMaker("Rina PPIC") })
-            : params && planningMocks.stage ? { flow: "LEGACY", legacy_finished: planningMocks.legacyFinished, blockers: [], stage: planningMocks.stage } : undefined;
+            : params && planningMocks.stage ? legacyUnit(planningMocks.legacyFinished, { stage: planningMocks.stage, unit: params }) : undefined;
         // T61 r3 (S2-R3-F5): with `live`, the unit is a real query, so an invalidation after a 409 reads it again and the screen follows.
         const live = useQuery({ queryKey: ["forecast.recommendation", "unit", params ?? "none"], queryFn: async () => read() ?? null, enabled: planningMocks.live && Boolean(params), staleTime: 0 });
         if (planningMocks.live) return { data: live.data ?? undefined, isLoading: live.isLoading, isError: false, isFetching: live.isFetching, refetch: live.refetch };
@@ -133,7 +133,7 @@ import { getGlobalSettings } from "@/features/forecast/settings/settings.service
 import * as rmService from "@/features/forecast/rm/rm.service";
 import * as planningService from "@/features/forecast/rm/planning.service";
 import { confirmedEmptyUnitRead } from "@/test/forecast/recommendation/print-unit.fixtures";
-import { newFlowUnit, withMaker } from "@/test/forecast/recommendation/unit-panel.fixtures";
+import { legacyUnit, newFlowUnit, withMaker } from "@/test/forecast/recommendation/unit-panel.fixtures";
 
 function renderList() {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

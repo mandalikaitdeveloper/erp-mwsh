@@ -106,17 +106,21 @@ Halaman 2 · 3 RM | Aktif
 
 ### S4 · Unit panel and monthly sheet
 
+Apply one card to FFO, FP Import, FP Local and Kertas Tester. Show the stage and messages returned for the selected group and month.
+Reserve the desktop header row for a single enabled action. Keep the notice inside the padded card body.
+On narrow screens, place full-width actions after the signatures. Keep all three disclosures below the actions, subject to permissions.
+
 ```wireframe
-FP Local · November 2026 | Draf
-8 WO | 3 Priority | 5 Non-Priority | Total Pembelian
+FP Local · November 2026 | Draf                 Ajukan Rekomendasi @primary
+Belum diajukan PPIC
+8 WO | Priority 3 | Non-Priority 5
 Dibuat | Diketahui | Disetujui
-Draft PO per WO | Riwayat
-Ajukan Rekomendasi @primary
+Draft PO per WO | Riwayat | Total Pembelian
 ```
 
 | Element | Data and behavior | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| E14 · Unit | Server stage, WO totals, signature roles and real signers. Selection never narrows submission. Preserve legacy rendering. | GET A/unit. Existing signed dialogs → POST A/submit or A/revise | Read, submit for changes | 4, 14–17 |
+| E14 · Unit | Server stage, WO totals, signature roles and real signers. Selection never narrows submission. Use the same card for both flows. Keep legacy signing and revocation controls. | GET A/unit. Use existing signed dialogs and commands for the current flow. | Existing read and action guards | 4, 14–17 |
 | E15 · Disclosure | Expand Draft PO per WO, Riwayat or Total Pembelian inline. Keep separate pages and error states. | GET A/unit/draft-pos, GET A/unit/history, GET A/unit/purchase-totals | Existing section guards. Totals require submit or approve. | 19, 21–22 |
 | E16 · Persetujuan Bulan | Desktop header or mobile period menu. Preserve month selection, filters, multi-unit actions, navigation and blockers. | GET A/units. Retain signed commands and purchase preview in the source map. | Approve | 15, 17, 26 |
 
