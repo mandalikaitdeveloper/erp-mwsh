@@ -54,6 +54,7 @@ Modules: [Forecast RM](../modules/forecast/recommendation-responsive/README.md)
 | task | T3 | codex:gpt-6 | 6535f6309c → f26366152b | `bun run check:security` from the staging merge base | 0 | 51 changed files, one security scope. No open findings. |
 | verify | T3 | codex:gpt-6 | 6535f6309c | `bun run --cwd apps/web gate`, `check`, `test:ui --maxWorkers=2` | 0 | 8,031 logic tests, 13 architecture tests and 7,701 UI tests passed before the T2 correction. |
 | task | T2 correction | codex:gpt-6 | 1cf1b485ed → 715aa9100d | `bun run --cwd apps/web test:logic src/test/components/table/use-column-pinning.test.ts` | 0 | The hook previously marked stale pins ready when defaults arrived. [L675](../lessons/L675-mounted-table-default-pins.md). All 18 hook tests and 452 targeted UI tests passed. |
+| verify | T2 correction | codex:gpt-6 | 715aa9100d → 5969224f2e | Web gate, full UI suite, strict parity, position checks and security scan | 0 | 8,032 logic, 13 architecture and 7,701 UI tests passed. Security passed for 54 files. |
 
 ## Record
 
@@ -80,3 +81,4 @@ The December 28 screenshots showed Qty WO and Priority without right pins. The a
 The regression test reproduced an empty saved list when a mounted table gained defaults. Readiness now includes the default configuration.
 The existing empty preference cannot distinguish a stale write from an intentional release. We restored only the two requested pins in this browser.
 The live page retained both right pins, Detail and the custom middle order after reload. No table reset or business write ran.
+The final UI suite passed 523 files with two workers in 1,095.53 seconds. The starting one-minute host load was 15.44.
