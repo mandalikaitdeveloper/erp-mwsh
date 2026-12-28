@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { getPinOffsets, isPinPreference, normalizePinning } from "@/components/ui/table/column-pinning";
+import { fitColumnPins, getPinOffsets, isPinPreference, normalizePinning } from "@/components/ui/table/column-pinning";
 
 describe("column pinning state", () => {
     test.each([null, [], { left: "code", right: [] }, { left: [1], right: [] }, { left: [] }])("rejects malformed preferences %j", (value) => {
@@ -38,4 +38,13 @@ describe("measured pin offsets", () => {
         expect(offsets.get("code")?.offset).toBe(280);
         expect(offsets.get("actions")?.offset).toBe(100);
     });
+});
+
+test("keeps a 200px center, pins whole series and restores extra pins without changing saved preferences", () => {
+    const saved = {left:["sku","needs"],right:["po","qty"]};
+    const anchors = {left:["sku"],right:["qty"]};
+    const widths = new Map([["sku",100],["qty",100],["needs",300],["po",200]]);
+    expect(fitColumnPins(saved,anchors,widths,699)).toEqual({left:["sku"],right:["po","qty"]});
+    expect(fitColumnPins(saved,anchors,widths,900)).toEqual(saved);
+    expect(fitColumnPins({left:[],right:[]},anchors,widths,900)).toEqual(anchors);
 });

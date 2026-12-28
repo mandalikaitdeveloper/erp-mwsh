@@ -1,4 +1,6 @@
 import { listPageCount } from "@erp/shared/lib/boundary";
+import { Button } from "@/components/ui/button";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef, useState, useMemo } from "react";
 import {
     type ColumnDef,
@@ -19,8 +21,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 
 import { ColumnSettings } from "./column-settings";
 import { DataTableGrid } from "./data-table-grid";
-import { normalizePinning, type PinPreference } from "./column-pinning";
-import { useColumnPinning, usePinnedColumnLayout } from "./use-column-pinning";
+import { fitColumnPins, type MoveColumn, normalizePinning, type PinPreference } from "./column-pinning";
+import { useCenterMeasurements, useColumnPinning, usePinnedColumnLayout } from "./use-column-pinning";
 import { DataTablePagination } from "./data-table-pagination";
 import { LoadMoreStatus, type LoadMoreState } from "./load-more-status";
 import { useLoadMoreSentinel } from "./use-load-more-sentinel";
@@ -56,6 +58,8 @@ interface DataTableProps<TData, TValue> {
     enableReorder?: boolean;
     persistState?: boolean;
     /** Pins of a browser without saved pins, and of "Reset ke Default". Pass a module constant. */
+    centerPins?: PinPreference;
+    alternateBody?: React.ReactNode;
     defaultPinning?: PinPreference;
     selectedCount?: number;
     renderSelectedActions?: (selectedRows: TData[]) => React.ReactNode;
@@ -121,7 +125,7 @@ function DataTableView<TData, TValue>({
     renderToolbar,
     enableReorder = true,
     persistState = true,
-    defaultPinning,
+    centerPins, alternateBody, defaultPinning,
     renderSelectedActions,
     selectedCount,
     renderSubComponent,
@@ -242,7 +246,7 @@ function DataTableView<TData, TValue>({
         pageCount: totalPages,
         state: {
             pagination: { pageIndex: page - 1, pageSize },
-            columnVisibility,
+            columnVisibility: centerPins ? {...columnVisibility, ...Object.fromEntries([...centerPins.left, ...centerPins.right].map(id => [id,true]))} : columnVisibility,
             columnOrder,
             columnPinning: pinning,
             rowSelection,
@@ -286,7 +290,32 @@ function DataTableView<TData, TValue>({
     });
 
     const normalizedPinning = normalizePinning(pinning, table.getAllLeafColumns().map((column) => column.id), enableMultiSelect);
-    table.setOptions((options) => ({ ...options, state: { ...options.state, columnPinning: normalizedPinning } }));
+    const size = useCenterMeasurements(containerRef, !!centerPins && !alternateBody,
+        JSON.stringify([columnOrder, columnVisibility, normalizedPinning]), data);
+    const pins = centerPins ? fitColumnPins(normalizedPinning, centerPins, size.widths, size.width) : normalizedPinning;
+    table.setOptions((options) => ({ ...options, state: { ...options.state, columnPinning: pins } }));
+    const [warning, setWarning] = useState("");
+    const move: MoveColumn | undefined = centerPins ? (id, side, target) => {
+        const order = table.getAllLeafColumns().map(column => column.id);
+        const fixed = [...centerPins.left, ...centerPins.right];
+        if (fixed.includes(id)) return;
+        const siblings = table.getVisibleLeafColumns().filter(column => !fixed.includes(column.id) && column.getIsPinned() === side);
+        const neighbor = typeof target === "number" ? siblings[siblings.findIndex(col => col.id === id) + target]?.id : target;
+        if (typeof target === "number" && !neighbor) return;
+        const next = order.filter(key => key !== id);
+        next.splice(neighbor ? order.indexOf(neighbor) : side === "right" ? 0 : next.length, 0, id);
+        const proposed = {left: pinning.left.filter(key => key !== id), right: pinning.right.filter(key => key !== id)};
+        if (side) proposed[side].push(id);
+        const fit = fitColumnPins(normalizePinning(proposed, next, enableMultiSelect), centerPins, size.widths, size.width);
+        const remaining = [...fit.left, ...fit.right];
+        if (side && (!remaining.includes(id) || [...pins.left, ...pins.right].some(key => !remaining.includes(key)))) {
+            setWarning("Ruang tengah minimal 200 px. Lepas pin lain terlebih dahulu.");
+            return;
+        }
+        setWarning("");
+        if (neighbor) updateColumnOrder(next);
+        setPinning(proposed);
+    } : undefined;
     const pinSignature = JSON.stringify(normalizedPinning);
     // Persist the normalized pins, keeping saved pins of columns not rendered yet.
     useEffect(() => {
@@ -322,13 +351,13 @@ function DataTableView<TData, TValue>({
     } : undefined;
     // Pin offsets are written per cell, so newly rendered virtual rows need a re-measure.
     const virtualRange = isVirtual ? `${virtualItems[0]?.index ?? 0}-${virtualItems.at(-1)?.index ?? 0}` : "";
-    const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page, virtualRange]);
+    const layoutRevision = JSON.stringify([columnOrder, columnVisibility, page, virtualRange, !!alternateBody]);
     const visibleColumnIds = table.getHeaderGroups().at(-1)?.headers.map((header) => header.column.id) ?? [];
     const visibleColumnSignature = visibleColumnIds.join("|");
     useEffect(() => {
         onVisibleColumnIdsChange?.(visibleColumnIds);
     }, [visibleColumnSignature, onVisibleColumnIdsChange]);
-    usePinnedColumnLayout(containerRef, normalizedPinning, layoutRevision, data);
+    usePinnedColumnLayout(containerRef, pins, layoutRevision, data);
     useLoadMoreSentinel({
         sentinelRef,
         rootRef: containerRef,
@@ -355,9 +384,12 @@ function DataTableView<TData, TValue>({
     const columnSettings = (
         <ColumnSettings table={table} columnOrder={columnOrder} enableReorder={enableReorder}
             compactTrigger={Boolean(renderToolbar)}
-            onOrderChange={updateColumnOrder} onResetPinning={resetPinning} />
+            onOrderChange={updateColumnOrder} onResetPinning={() => {
+                if (centerPins) { updateColumnOrder([]); setWarning(""); }
+                resetPinning();
+            }} />
     );
-    const scrollHint = isOverflowing && (
+    const scrollHint = !centerPins && isOverflowing && (
         <div className="flex items-center gap-2 lg:hidden">
             <div className="flex items-center justify-center bg-primary/10 text-primary rounded p-1 animate-pulse">
                 <SwipeIcon size={12} />
@@ -382,7 +414,8 @@ function DataTableView<TData, TValue>({
                 </div>
             )}
 
-            {/* MAIN TABLE CONTAINER */}
+            {warning && <p role="status" className="text-sm text-warning">{warning}</p>}
+            {alternateBody ?? (
             <div className="relative isolate overflow-hidden rounded border border-border bg-card shadow-sm">
                 {/* Floating Selection toolbar */}
                 {renderSelectedActions && effectiveSelectedCount > 0 && (
@@ -408,9 +441,9 @@ function DataTableView<TData, TValue>({
                 <div
                     ref={containerRef}
                     // Short or landscape viewports: cap the box below the visible height so the footer and pagination stay reachable.
-                    className={`overflow-auto max-h-[min(600px,calc(100dvh-14rem))] ${fitContent ? "" : "min-h-56"} scrollbar-thin scrollbar-thumb-border`}
+                    className={`overflow-auto max-h-[min(600px,calc(100dvh-14rem))] ${fitContent ? "" : "min-h-56"} ${centerPins ? "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "scrollbar-thin scrollbar-thumb-border"}`}
                 >
-                    <DataTableGrid table={table} columnOrder={columnOrder} enableReorder={enableReorder}
+                    <DataTableGrid move={move} table={table} columnOrder={columnOrder} enableReorder={enableReorder}
                         setColumnOrder={updateColumnOrder} renderSubComponent={renderSubComponent}
                         showFooter={showFooter} stickyFirstColumn={stickyFirstColumn} virtualRows={virtualRows} />
                     {loadMore && (
@@ -418,7 +451,8 @@ function DataTableView<TData, TValue>({
                             className="sticky left-0 w-full border-t border-border bg-card" />
                     )}
                 </div>
-            </div>
+                {centerPins && size.overflow > 0 && <CenterRail box={containerRef} pins={pins} size={size}/>}
+            </div>)}
 
             {showPagination && (
                 <DataTablePagination
@@ -433,4 +467,45 @@ function DataTableView<TData, TValue>({
             )}
         </div>
     );
+}
+
+function CenterRail({ box, pins, size }: {
+    box: React.RefObject<HTMLDivElement | null>; pins: PinPreference; size: ReturnType<typeof useCenterMeasurements>;
+}) {
+    const [offset, setOffset] = useState(0);
+    useEffect(() => {
+        const el = box.current;
+        if (!el) return;
+        const sync = () => setOffset(el.scrollLeft);
+        sync();
+        el.addEventListener("scroll", sync);
+        return () => el.removeEventListener("scroll", sync);
+    }, [box, size]);
+    const sum = (keys: string[]) => keys.reduce((w, key) => w + (size.widths.get(key) ?? 0), 0);
+    const marginLeft = sum(pins.left);
+    const marginRight = sum(pins.right);
+    const width = size.width - marginLeft - marginRight;
+    const thumb = Math.min(.9, Math.max(.1, width / (width + size.overflow)));
+    const scroll = (value: number) => { if (box.current) box.current.scrollLeft = Math.max(0, Math.min(size.overflow, value)); };
+    const seek = (event: React.PointerEvent<HTMLDivElement>) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        scroll(((event.clientX - rect.left) / rect.width - thumb / 2) * size.overflow / (1 - thumb));
+    };
+    return <div style={{marginLeft, marginRight}} className="flex items-center gap-1 px-2">
+        <Button size="icon" variant="ghost" className="size-7" aria-label="Gulir ke kiri" onClick={() => scroll(offset - 160)}><ChevronLeft/></Button>
+        <div tabIndex={0} role="scrollbar" aria-label="Gulir kolom tengah" aria-orientation="horizontal"
+            aria-valuenow={Math.round(offset)} aria-valuemin={0} aria-valuemax={size.overflow}
+            className="flex h-7 flex-1 touch-none cursor-pointer items-center focus-visible:ring-2 focus-visible:ring-ring"
+            onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); seek(e); }}
+            onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) seek(e); }}
+            onKeyDown={event => {
+                const keys: Record<string, number> = {Home: 0, End: size.overflow, ArrowLeft: offset - 80, ArrowRight: offset + 80, PageUp: offset - width, PageDown: offset + width};
+                if (event.key in keys) { event.preventDefault(); scroll(keys[event.key]); }
+            }}>
+            <div className="h-1.5 w-full rounded-full bg-border">
+                <div className="h-full rounded-full bg-primary" style={{ width: `${100 * thumb}%`, marginLeft: `${100 * (1 - thumb) * offset / size.overflow}%` }}/>
+            </div>
+        </div>
+        <Button size="icon" variant="ghost" className="size-7" aria-label="Gulir ke kanan" onClick={() => scroll(offset + 160)}><ChevronRight/></Button>
+    </div>;
 }

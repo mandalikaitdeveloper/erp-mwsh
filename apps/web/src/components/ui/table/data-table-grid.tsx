@@ -1,4 +1,5 @@
-import { Fragment, memo, useId, type ReactNode } from "react";
+import type { MoveColumn } from "./column-pinning";
+import { useRef, Fragment, memo, useId, type ReactNode } from "react";
 import { flexRender, type Cell, type ColumnDef, type ColumnOrderState, type Header, type Row, type RowData, type Table, type Updater } from "@tanstack/react-table";
 import type { VirtualItem } from "@tanstack/react-virtual";
 import { ArrowUp, ArrowDown, Inbox } from "lucide-react";
@@ -105,7 +106,8 @@ const BodyRow = memo(function BodyRow<TData>({ row, measureElement, renderSubCom
     );
 }) as <TData>(props: BodyRowProps<TData>) => ReactNode;
 
-function ColumnHeader({ pinned, value, drag, children, ...props }: {
+function ColumnHeader({ nativeDrag, pinned, value, drag, children, ...props }: {
+    nativeDrag?: React.ThHTMLAttributes<HTMLTableCellElement>;
     pinned: boolean;
     value: string;
     drag: false | "x";
@@ -118,10 +120,11 @@ function ColumnHeader({ pinned, value, drag, children, ...props }: {
     rowSpan?: number;
     children: ReactNode;
 }) {
-    return pinned ? <th {...props}>{children}</th> : <Reorder.Item as="th" value={value} drag={drag} {...props}>{children}</Reorder.Item>;
+    return pinned ? <th {...props} {...nativeDrag}>{children}</th> : <Reorder.Item as="th" value={value} drag={drag} {...props}>{children}</Reorder.Item>;
 }
 
-export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setColumnOrder, renderSubComponent, showFooter = false, stickyFirstColumn = false, virtualRows }: {
+export function DataTableGrid<TData>({ move, table, columnOrder, enableReorder, setColumnOrder, renderSubComponent, showFooter = false, stickyFirstColumn = false, virtualRows }: {
+    move?: MoveColumn;
     table: Table<TData>;
     columnOrder: ColumnOrderState;
     enableReorder: boolean;
@@ -131,6 +134,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
     stickyFirstColumn?: boolean;
     virtualRows?: VirtualRows;
 }) {
+    const source = useRef<string | null>(null);
     const headerId = useId();
     const rows = table.getRowModel().rows;
     const renderedRows = virtualRows ? virtualRows.items.map((item) => rows[item.index]) : rows;
@@ -200,10 +204,27 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                     >
                         {headerRow.cells.map(({ header, rowSpan }, index) => {
                             const pin = headerPin(header);
-                            const canDrag = draggable.has(header.id);
+                            const movable = header.column.getCanPin() && header.column.id !== "select";
+                            const canDrag = !move && draggable.has(header.id);
+                            const id = header.column.id;
                             return (
                             <ColumnHeader
                                 key={header.id}
+                                nativeDrag={move ? {
+                                    draggable: movable,
+                                    onDragStart: event => {
+                                        if (!movable) return;
+                                        source.current = id;
+                                        event.dataTransfer?.setData("text/plain", id);
+                                    },
+                                    onDragOver: event => { if (source.current) event.preventDefault(); },
+                                    onDragEnd: () => { source.current = null; },
+                                    onDrop: event => {
+                                        event.preventDefault();
+                                        if (source.current && source.current !== id) move(source.current, pin.side, movable ? id : undefined);
+                                        source.current = null;
+                                    },
+                                } : undefined}
                                 value={header.id}
                                 pinned={!canDrag}
                                 drag={canDrag ? "x" : false}
@@ -218,7 +239,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                     headerDepth === 1 && "sticky top-0",
                                     "border-b border-r border-border bg-muted text-muted-foreground",
                                     "transition-colors duration-200",
-                                    canDrag && "cursor-grab active:cursor-grabbing",
+                                    (canDrag || (move && movable)) && "cursor-grab active:cursor-grabbing",
                                     header.column.id === "select" ?
                                         "w-10 px-2 text-center bg-muted" :
                                         "z-1",
@@ -253,7 +274,7 @@ export function DataTableGrid<TData>({ table, columnOrder, enableReorder, setCol
                                             }[header.column.getIsSorted() as string] ??
                                                 null}
                                         </div>
-                                        {header.column.id !== "select" && header.column.columns.length === 0 && header.column.getCanPin() && <ColumnPinControl column={header.column} />}
+                                        {header.column.id !== "select" && header.column.columns.length === 0 && header.column.getCanPin() && <ColumnPinControl move={move} column={header.column} />}
                                     </div>
                                 )}
                             </ColumnHeader>

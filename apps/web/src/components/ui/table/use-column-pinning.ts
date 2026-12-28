@@ -158,3 +158,26 @@ export function usePinnedColumnLayout<TData>(containerRef: RefObject<HTMLDivElem
         };
     }, [containerRef, left, right, revision, data]);
 }
+
+export function useCenterMeasurements(ref: RefObject<HTMLDivElement | null>, enabled: boolean, layout: string, data: unknown) {
+    const [size, setSize] = useState({width: 0, overflow: 0, widths: new Map<string, number>()});
+    useLayoutEffect(() => {
+        const box = ref.current;
+        if (!enabled || !box) return;
+        const cells = Array.from(box.querySelectorAll<HTMLElement>("thead th[data-column-id]"));
+        const measure = () => {
+            const widths = new Map(cells.map(cell => [cell.dataset.columnId!, cell.getBoundingClientRect().width]));
+            const width = box.clientWidth;
+            const overflow = Math.max(0, box.scrollWidth - width);
+            setSize(old => old.width === width && old.overflow === overflow && widths.size === old.widths.size
+                && [...widths].every(([id, value]) => value === old.widths.get(id)) ? old : {width, overflow, widths});
+        };
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(box);
+        cells.forEach(cell => observer.observe(cell));
+        return () => observer.disconnect();
+    }, [enabled, layout, data, ref]);
+    return size;
+}

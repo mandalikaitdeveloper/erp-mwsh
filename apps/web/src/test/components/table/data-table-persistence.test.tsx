@@ -65,3 +65,17 @@ describe("DataTable preference persistence", () => {
         expect(stored("two-order")).toEqual(["qty", "code", "name"]);
     });
 });
+
+test("moves a center header onto either fixed edge and releases the whole leaf", () => {
+    render(<DataTable tableId="edges" centerPins={{left:["code"],right:["qty"]}} columns={columns} data={data}
+        page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+    const header = (name: string) => screen.getByText(name).closest("th")!;
+    for (const [edge, side] of [["Kode","left"],["Qty","right"]]) {
+        fireEvent.dragStart(header("Nama"));
+        fireEvent.drop(header(edge));
+        expect(header("Nama").dataset.pinSide).toBe(side);
+    }
+    fireEvent.click(screen.getByRole("button",{name:"Atur pin Nama"}));
+    fireEvent.click(screen.getByRole("button",{name:"Lepas pin Nama"}));
+    expect(header("Nama").dataset.pinSide).toBeUndefined();
+});
