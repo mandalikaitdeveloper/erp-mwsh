@@ -171,6 +171,24 @@ The screen computes "Selisih" = `work_order_quantity` − `po_quantity`. Source:
 `drafts` sorted by slug, parts in request order, an absent optional field and `null` hashed the same (L464). A parallel first
 request with the same key waits on the unique index, then gets P2002, rolls back, and re-reads the row by scope and key (L393).
 
+## Activity log
+
+Each write POST writes one activity log row (S02, R002). The controller calls `logActivity` after the commit and only when
+`replayed` is false, so a replay writes no second row (the pattern of `po.controller.ts:38-45`). A refusal writes no row.
+`logActivity` adds the act-as prefix and cuts the text at 255 characters (`activity-logger.ts`). The full values (note,
+reason, lines, quantities, slugs) stay in the history rows and unit events of the same transaction ([data.md](data.md)); the
+activity log is operational, not the audit (S17).
+
+| Write | `activity` | Description text (Indonesian) | Fields |
+|---|---|---|---|
+| `POST /:slug/supplier-change` | `UPDATE` | "Supplier Purchase Order draft diganti <origin slug>: <old supplier slug> → <new supplier slug>, <n> baris" and, for a line move, " ke <target slug>" | origin slug, old and new supplier slug, moved line count, target slug (new or existing draft) or none |
+| `POST /merge` | `UPDATE` | "Purchase Order draft digabung ke <main slug>: <removed slug>, <removed slug>, …" | main slug, removed draft slugs in request order |
+| `POST /:slug/split` | `UPDATE` | "Purchase Order draft dipisah <origin slug> (<PRIORITY or LINES>): <created slug>, <created slug>, …" | origin slug, split kind, created draft slugs |
+
+The three preview POSTs write no activity log (D16). Each preview handler is named `previewHandler`, the name that the R002
+checker exempts (`apps/api/scripts/conventions/r002-log-activity.ts:23-25`), as the Recommendation approve preview does
+(`recommendation-approval.route.ts:14-22`).
+
 ## Error cases
 
 | Status | `code` | When | Status |

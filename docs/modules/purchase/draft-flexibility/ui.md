@@ -23,7 +23,7 @@ base screens are PU1 ([draft-po-management ui.md](../draft-po-management/ui.md))
 | U9 | Blockers | The PU1 `Alert` strip (shared component in `components/ui/`) above the footer. A refusing cause is a row with cause, owners, action. A warning ("Harga supplier belum tersedia", "Currency membutuhkan penyesuaian") is a second strip with the `warning` tone that does not block | One mixed list | README BR5, BR20; PU1 ui.md D "Blockers"; DS-M01 |
 | U10 | Uncertain outcome | Each action page adopts DS-M07: one `idempotency_key` per page open, renewed only after a changed input that follows a refusal; a lost answer makes the page read-only with "Kirim Ulang" | Error toast | DS-M07; FS10, FS12; README BR18 |
 | U11 | Approver flag | Approval inbox row: a badge "Supplier diubah". PO detail: a section "Perubahan Supplier" above the lines, one row per supplier change, shown for every status while the PO has such a row | A dialog before approve | README BR21; DS-M01 (status of a page → section) |
-| U12 | WO mark on the RM Recommendation | A `warning` outline chip "WO belum dibelikan" at the start of the Open PO cell of the row, before the month cells. A `Tooltip` lists one line per WO month: "<Bulan Tahun> · WO <n> · PO <n> · Selisih <n>" | A chip in the name cell; a new column; a list filter | README BR26; user correction after Q8 ("di column rekomendasi PO Open ... yang kurang tanda"); the "≠ WO" chip pattern of the same cell (`recommendation-columns.tsx:197-207`); DS-A05 (text, not color only) |
+| U12 | WO mark on the RM Recommendation | A `warning` outline chip "WO belum dibelikan" in the Open PO column of the RM row, before the month entries. The chip belongs to no month (README BR26). A `Tooltip` lists one line per WO month: "<Bulan Tahun> · WO <n> · PO <n> · Selisih <n>" | A chip in the name cell; a new column; a list filter | README BR26; user correction after Q8 ("di column rekomendasi PO Open ... yang kurang tanda"); the "≠ WO" chip pattern of the same cell (`recommendation-columns.tsx:197-207`); DS-A05 (text, not color only) |
 | U13 | Draft picker of the merge page | `Combobox` with server search over `GET /api/app/purchase/po?tab=draft&supplier_slug=<supplier>` (existing list read, 25 per page). Drafts in another currency show as disabled options with "Currency berbeda" | A new candidates endpoint | Reuse (Coding guideline 3); README BR7 |
 | U14 | Supplier picker | `Combobox` of `GET /:slug/supplier-options`: the preferred supplier of the moved RM first, then the other linked suppliers by name. Each option shows the name, category, currency, and "Mendukung <n> dari <m> RM" | Free supplier search | README BR3 |
 | U15 | UI text | Indonesian, DS-W01–W05. Request terms stay: "Gabung Priority", "Pisah Priority", "Draft gabungan" (README C12). Cause texts are in [api.md](api.md#blockers) | – | `AGENTS.md` → Language |
@@ -77,7 +77,7 @@ flowchart LR
 | `/purchase/po/$slug/split` (`app/(application)/purchase/po/$slug/split.tsx`, new) | Split a draft by lines and quantity, or by Priority | `purchase:po:<category>:read`; the page checks `:write` | Pisahkan (`:write`) | planned |
 | `/purchase/po/approvals` (existing) | Badge "Supplier diubah" on a row | `purchase:po:<category>:approve` (existing) | none new | planned |
 | `/purchase/po/deleted-drafts` (existing, "Draft Logs") | A draft removed by a merge shows the reason "Digabung ke <draft utama>" | existing | none new | planned (no UI change: the existing reason column shows the text) |
-| `/forecast/rm?group=<group>` (existing, RM Recommendation) | Chip "WO belum dibelikan" with its tooltip in the Open PO cell | `forecast:rm:read` (existing) | none | planned |
+| `/forecast/rm?group=<group>` (existing, RM Recommendation) | Chip "WO belum dibelikan" with its tooltip in the Open PO column of the RM row, before the month entries | `forecast:rm:read` (existing) | none | planned |
 | Recommendation unit panel, tab "Riwayat" (existing) | New event texts | existing | none | planned |
 
 Route order: `/purchase/po/merge` is a static route beside `/purchase/po/$slug`; TanStack Router prefers the static segment.
@@ -239,7 +239,7 @@ Floorplan: worklist (existing).
 
 ### RM Recommendation `/forecast/rm?group=<group>` (delta)
 
-Floorplan: list report (existing). The chip is part of the Open PO cell of the recommendation view (`recommendation-columns.tsx`).
+Floorplan: list report (existing). The chip sits in the Open PO column of the RM row, before the month entries, and belongs to no month (U12, README BR26; `recommendation-columns.tsx`).
 
 ```wireframe
 Botol 30 ml | ... | Open PO: [WO belum dibelikan] Des 26 0 | Jan 27 500 | Feb 27 0 @warning
