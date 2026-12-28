@@ -20,13 +20,13 @@ function RowStage({ row }: { row: SheetRow }) {
 }
 
 /** The popover that lists every line of every cause with its owner and action (BR24). */
-function BlockerDetailPopover({ blockers, label }: { blockers: SheetRow["blockers"]; label: string }) {
+function BlockerDetailPopover({ responsive, blockers, label }: { responsive?: boolean; blockers: SheetRow["blockers"]; label: string }) {
     return (
         <Popover>
             <PopoverTrigger asChild>
                 <Button type="button" variant="outline" size="sm" className="h-6 px-2 text-xs">{label}</Button>
             </PopoverTrigger>
-            <PopoverContent aria-label="Semua penghambat" className="max-h-[min(70dvh,var(--radix-popover-content-available-height))] w-[min(20rem,92vw)] overflow-auto [overflow-wrap:anywhere]">
+            <PopoverContent aria-label="Semua penghambat" className={responsive ? "max-h-[min(70dvh,var(--radix-popover-content-available-height))] w-[min(20rem,92vw)] overflow-auto [overflow-wrap:anywhere]" : "w-80"}>
                 <ul className="flex flex-col gap-2 text-sm">
                     {blockers.map((blocker, index) => (
                         <li key={`${blocker.cause}-${index}`} className="flex flex-col gap-0.5">
@@ -45,7 +45,7 @@ function BlockerDetailPopover({ blockers, label }: { blockers: SheetRow["blocker
  * The cell "Penghambat": the first cause and a badge "+n" that opens every cause with its owner and action (BR24). One cause
  * that renders several lines (a PO with several lines) shows its headline and a "Rincian" button with the other lines (D3).
  */
-function BlockerCell({ row }: { row: SheetRow }) {
+function BlockerCell({ row, responsive }: { row: SheetRow; responsive?: boolean }) {
     const [first, ...rest] = row.blockers;
     if (!first) return <span className="text-muted-foreground">–</span>;
     // One blocker has no badge, so its owner and action show under its cause (R3-R1-F11, BR24).
@@ -54,7 +54,7 @@ function BlockerCell({ row }: { row: SheetRow }) {
             <div className="flex flex-col">
                 <div className="flex items-center gap-2">
                     <span className="text-sm">{blockerLines(first, null)[0]}</span>
-                    {blockerLines(first, null).length > 1 && <BlockerDetailPopover blockers={row.blockers} label="Rincian" />}
+                    {blockerLines(first, null).length > 1 && <BlockerDetailPopover responsive={responsive} blockers={row.blockers} label="Rincian" />}
                 </div>
                 <span className="text-xs text-muted-foreground">Pemilik: {ownersText(first.owners)}. Aksi: {BLOCKER_ACTION_TEXT[first.action]}.</span>
             </div>
@@ -63,7 +63,7 @@ function BlockerCell({ row }: { row: SheetRow }) {
     return (
         <div className="flex items-center gap-2">
             <span className="text-sm">{blockerLines(first, null)[0]}</span>
-            <BlockerDetailPopover blockers={row.blockers} label={`+${rest.length}`} />
+            <BlockerDetailPopover responsive={responsive} blockers={row.blockers} label={`+${rest.length}`} />
         </div>
     );
 }
@@ -158,7 +158,7 @@ export function RecommendationSheetTable({ responsive, rows, selectedKeys, onTog
                                 <TableCell className="tabular-nums">{row.priority_count}</TableCell>
                                 <TableCell className="tabular-nums">{row.non_priority_count}</TableCell>
                             </>}
-                            <TableCell className={responsive ? "max-md:col-start-2 max-md:col-end-4 [&_.text-sm]:text-xs [&>div]:gap-1" : undefined}><BlockerCell row={row} /></TableCell>
+                            <TableCell className={responsive ? "max-md:col-start-2 max-md:col-end-4 [&_.text-sm]:text-xs [&>div]:gap-1" : undefined}><BlockerCell row={row} responsive={responsive} /></TableCell>
                             <TableCell className={responsive ? "max-md:col-start-2 max-md:col-end-4" : undefined}>
                                 {responsive && <span className="text-muted-foreground md:hidden">Dibuat oleh </span>}
                                 {row.maker ? (

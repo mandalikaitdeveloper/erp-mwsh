@@ -311,10 +311,10 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
     const listError = units.isError && !units.isFetchNextPageError;
     const reason = pointed === null ? null : bulk[pointed].reason;
 
-    const selectionActions = <>
+    const selectionActions = <div className={renderTrigger ? "mr-auto flex gap-2 max-sm:w-full max-sm:[&>button]:flex-1" : "contents"}>
         <BulkButton label="Konfirmasi Kosong" state={bulk.confirmEmpty} variant="outline" onPress={press.confirmEmpty} onPoint={() => setPointed("confirmEmpty")} />
         <BulkButton label="Tolak" state={bulk.reject} variant="destructive" onPress={press.reject} onPoint={() => setPointed("reject")} />
-    </>;
+    </div>;
     const trigger = <Button ref={button} type="button" variant="outline" size="sm" onClick={() => changeOpen(true)}>Persetujuan Bulan</Button>;
     return (
         <>
@@ -386,12 +386,11 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
                         </Tabs>
                     </div>
                     <SheetFooter role={renderTrigger ? "group" : undefined} aria-label={renderTrigger ? "Aksi unit terpilih" : undefined}
-                        className={cn("flex-row justify-end gap-2", renderTrigger && "shrink-0 flex-wrap items-center border-t py-3 max-sm:[&>button]:min-h-11 max-sm:[&>button]:px-2",
-                            renderTrigger && import.meta.env.DEV && "pr-18")}>
+                        className={cn("flex-row justify-end gap-2", renderTrigger && "shrink-0 flex-wrap items-center border-t py-3 max-sm:px-3 max-sm:[&_button]:min-h-11 max-sm:[&_button]:px-1.5 max-sm:[&_button]:flex-1 max-sm:[&_button]:whitespace-normal",
+                            renderTrigger && import.meta.env.DEV && "pr-18 max-sm:pr-16")}>
                         {renderTrigger && <>
                             {reason && <p role="status" className="w-full text-xs text-muted-foreground">{reason}</p>}
                             {selectionActions}
-                            <span className="mr-auto max-sm:hidden"/>
                         </>}
                         <Button type="button" variant="ghost" onClick={() => changeOpen(false)}>Tutup</Button>
                         <BulkButton label="Setujui" state={bulk.approve} variant="success" onPress={press.approve} onPoint={() => setPointed("approve")} />
