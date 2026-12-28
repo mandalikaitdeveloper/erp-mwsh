@@ -74,3 +74,5 @@ Use affected tests only until push. Work inline on the existing local branch. No
 | security | T6, T8 | codex:gpt-6 | d24d1e977a | check:security from 1e432c81ec | 0 | [Both scopes passed](../reviews/2026-12-28-rm-revocation-security.md). |
 | CODE | T9 | claude:sonnet-5-6 | d24d1e977a → b01ef4a408 | [Approved](../reviews/2026-12-28-rm-revocation-code-r1.md) | 0 | Added the requested Prodev exclusion test. All 27 route tests passed. |
 | records ARC | T9 | codex:gpt-6 | b01ef4a408 | Local hand-off | 0 | Standalone records for both roles. Same holder continues to QA under the approved inline mode. |
+| QA | T10 | codex:gpt-6 | b01ef4a408 | [QA report](../qa/2026-12-28-rm-signature-history.md) | 0 | All 128 affected tests passed. Checked both widths in Chrome and all seven local records. |
+| Type checks | T10 | codex:gpt-6 | b01ef4a408 | Web typecheck, affected API and shared files | 0 | Full API typecheck stopped under memory pressure (143). Changed files passed with their package configs. Full verification remains due before push. |
