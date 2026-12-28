@@ -101,7 +101,7 @@ export function ForecastRmList() {
     const [needTarget, setNeedTarget] = useState<{ row: ResponseForecastRmDTO; period: { month: number; year: number } } | null>(null);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
     const [reviewItemId, setReviewItemId] = useState<string | null>(null);
-    const { data: forecasts, meta, isLoading, isError, refetch } = useForecastRmQuery(table.queryParams);
+    const { data: forecasts, meta, isLoading, isFetching, isError, refetch } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
     const showModel = !table.queryParams.is_others && canShowForecastModel(settings);
@@ -126,7 +126,7 @@ export function ForecastRmList() {
     const [bulkRows, setBulkRows] = useState<ResponseForecastRmDTO[] | null>(null);
     const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
     const selectedIds = reportSelection.selectedIds;
-    const selectedRows = (forecasts ?? []).filter((r) => rowSelection[r.item_id]);
+
     const narrow = useCardLayout();
     const {dialogs: noteDialogs, setTarget: setNote} = useRmNoteHost({month:table.start_month,year:table.start_year});
     const [detailId, setDetailId] = useState<string>();
@@ -136,19 +136,24 @@ export function ForecastRmList() {
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const responsive = isRecommendationGroup(table.group);
 
+    const unavailable = responsive && (isLoading || isFetching || isError);
+    const selectedRows = unavailable ? [] : (forecasts ?? []).filter(row => rowSelection[row.item_id]);
+    const filtered = responsive && (table.search || table.status || table.priority || table.workOrderReview ||
+        table.visibility === "HIDDEN" || table.categorySlugs.length > 0);
+
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
     // The unit read serves both flows: the new stages and the legacy stages (ui.md:31).
     const unit = table.group ? { kind: "RM_GROUP" as const, key: table.group, month: table.start_month, year: table.start_year } : null;
     const unitQuery = useRecommendationUnit(unit);
     const unitRead = unitQuery.data;
-    const priority = useRmPriority(responsive ? unit : null, unitRead, JSON.stringify([user?.id, unit]), async () => {
+    const priority = useRmPriority(responsive ? unit : null, unavailable || unitQuery.isError ? undefined : unitRead, JSON.stringify([user?.id, unit]), async () => {
         const results = await Promise.all([refetch(), unitQuery.refetch()]);
         return results.every(result => result?.isSuccess);
     });
     // The old approval and correction controls open only for a legacy unit that has not finished (BR21, BR27, AC59).
     const legacyApprovalOpen = isLegacyApprovalOpen(unitRead);
 
-    const selection = selectPlanningRows(forecasts ?? [], rowSelection);
+    const selection = selectPlanningRows(unavailable ? [] : forecasts ?? [], rowSelection);
     const selectionKey = JSON.stringify([user?.id,table.priority,planningSelectionKey(table.queryParams, fgForecastActive)]);
     useEffect(() => {
         setNote(undefined); setDetailId(undefined); setBulkAction(null); setBulkRows(null);
@@ -259,7 +264,7 @@ export function ForecastRmList() {
                             </Can>}
     </>;
     const materialActions = <>
-                        {(table.group || !fgForecastActive) && <div className="flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
+                        {(table.group || !fgForecastActive) && <div className={responsive ? "grid gap-2" : "flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between"}>
                             {table.group && <Button size="sm" variant="ghost" className="h-9 self-start px-2 text-xs font-semibold" onClick={() => table.setVisibility(table.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN")}>
                                 {table.visibility === "HIDDEN" ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
                                 {table.visibility === "HIDDEN" ? "Kembali ke rekomendasi" : "Lihat RM tersembunyi"}
@@ -287,7 +292,7 @@ export function ForecastRmList() {
         print={!isError && !isLoading && ((ready && selectedIds.length) || (printable && (!forecasts?.length || ready))) ? () => void report.printPdf({...printReportOptions,...scope}) : undefined}/>;
     const toolbar = <div className={`sticky top-0 z-40 flex flex-wrap items-center gap-1 py-1 lg:gap-2 lg:px-3 lg:py-2 ${selectedIds.length ? "bg-muted" : "bg-card"}`}>
         <div className="mr-auto flex w-full flex-wrap items-center gap-2 text-xs max-lg:order-last max-lg:pt-2 lg:w-auto">
-            <h2 className="text-sm font-bold">Bahan Baku <span className="font-medium text-muted-foreground">({meta?.total ?? 0})</span></h2>
+            <h2 className="text-sm font-bold">Bahan Baku <span className="font-medium text-muted-foreground">({meta?.total ?? "—"})</span></h2>
             {view && <div className="flex items-center gap-2 text-[11px]">
                 <strong>{view.totals.work_order_count} WO</strong>
                 <span className="font-semibold text-warning">{view.totals.priority_count} Priority</span>
@@ -295,10 +300,10 @@ export function ForecastRmList() {
             </div>}
         </div>
         {selectedIds.length ? <>
-            <RmSelectionReview selection={reportSelection} rows={isLoading || isError ? undefined : forecasts} page={table.queryParams.page ?? 1}
+            <RmSelectionReview selection={reportSelection} rows={unavailable ? undefined : forecasts} invalidated={!!isFetching && !isLoading} page={table.queryParams.page ?? 1}
                 order={JSON.stringify([table.sortBy,table.sortOrder,table.queryParams.take])} jump={table.setPage}/>
             {downloads}
-            <RecommendationActions key={JSON.stringify([selectionKey,selectedIds,priorityTargets])}
+            <RecommendationActions key={JSON.stringify([selectionKey,selectedIds,priorityTargets,selection,legacyApprovalOpen,priority.reason])}
                 priority={priority} targets={priorityTargets} count={selectedRows.length} elsewhere={selectedIds.length-selectedRows.length}
                 hideCount={selection.hideItemIds.length} unhideCount={selection.unhideItemIds.length}
                 onSuccess={() => reportSelection.clearSelectionIfCurrent(rowSelection)}
@@ -317,8 +322,8 @@ export function ForecastRmList() {
     </div>;
     return (
         <PriorityContext.Provider value={responsive ? priority : undefined}>
-        <div id="forecast-rm-list" data-detail-id={detailId} data-compact={responsive ? compact : undefined} data-rm-group={responsive ? table.group : undefined} className="flex min-w-0 w-full flex-col gap-5">
-            {responsive ? <div className="flex flex-wrap items-center justify-between gap-x-3">
+        <div id={responsive ? "forecast-rm-list" : undefined} data-compact={responsive ? compact : undefined} data-rm-group={responsive ? table.group : undefined} className="flex min-w-0 w-full flex-col gap-5">
+            {responsive ? <div className="flex flex-wrap items-center justify-between gap-x-3 max-lg:-mb-3">
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-lg font-bold tracking-tight text-primary lg:text-2xl">{table.group ? `Rekomendasi ${table.group === "FP_IMPORT" ? "FP Import" : table.group === "FP_LOCAL" ? "FP Local" : table.group === "TESTER" ? "Kertas Tester" : "FFO"}` : "Master RM"}</h1>
                     {view && <RecommendationStagePill stage={view.stage}/>}
@@ -369,7 +374,8 @@ export function ForecastRmList() {
                     ) : !forecasts || forecasts.length === 0 ? (
                         <div className="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/30 py-12 text-center">
                             <Search className="h-6 w-6 text-muted-foreground" />
-                            <p className="text-sm font-bold text-foreground">Tidak ada data forecast RM</p>
+                            <p className="text-sm font-bold text-foreground">{filtered ? "Tidak ada RM yang sesuai filter" : "Tidak ada data forecast RM"}</p>
+                            {filtered && <Button variant="outline" size="sm" onClick={table.resetFilters}>Reset Semua</Button>}
                             <p className="text-xs text-muted-foreground">Sesuaikan periode mulai, horizon, atau filter pencarian.</p>
                         </div>
                     ) : (
@@ -414,7 +420,7 @@ export function ForecastRmList() {
             </Card>
 
             {responsive && detail && <RmRecommendationDetail row={detail} columns={columns} periods={periods} openPoPeriods={openPoPeriods}
-                unit={unitRead} onClose={() => setDetailId(undefined)} onReset={setWorkOrderRow}/>}
+                unit={unitRead} onNeed={setNeedTarget} showModel={showModel} onClose={() => setDetailId(undefined)} onReset={setWorkOrderRow}/>}
             {responsive && noteDialogs}
             {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} item_id={runRow?.item_id} sku={runRow?.sku} name={runRow?.name} />}
             <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
@@ -429,7 +435,7 @@ export function ForecastRmList() {
             {bulkAction && bulkAction !== "reset"
                 ? <BulkHorizonMaterialDialog action={bulkAction} query={table.queryParams} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />
                 : <BulkMaterialDialog action={bulkAction} rows={forecasts ?? []} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />}
-            {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={open => { setBulkResetOpen(open); if (!open) setBulkRows(null); }} rows={(bulkRows ?? selectedRows).map((r) => ({ item_id: r.item_id, sku: r.sku }))} month={table.start_month} year={table.start_year} onSuccess={() => { if (!bulkRows) setRowSelection({}); setBulkRows(null); }} />}
+            {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={open => { setBulkResetOpen(open); if (!open) setBulkRows(null); }} rows={(bulkRows ?? selectedRows).map((r) => ({ item_id: r.item_id, sku: r.sku }))} month={table.start_month} year={table.start_year} onSuccess={() => { if (!bulkRows) reportSelection.clearSelectionIfCurrent(rowSelection); setBulkRows(null); }} />}
             <WorkOrderDialog
                 row={workOrderRow}
                 month={table.start_month}

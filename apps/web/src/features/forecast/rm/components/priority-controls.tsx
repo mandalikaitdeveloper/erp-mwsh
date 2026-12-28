@@ -271,7 +271,7 @@ export function DirectPriority({action: supplied, subject, priority, targets}: {
     const action = supplied ?? inherited;
     if (!action?.allowed) return <PriorityCell priority={priority} />;
     const reason = priorityReason(action, targets.length);
-    return <DropdownMenu open={opened === snapshot} onOpenChange={show => setOpened(show ? snapshot : undefined)}>
+    return <><DropdownMenu open={!reason && !action.pending && opened === snapshot} onOpenChange={show => setOpened(show ? snapshot : undefined)}>
         <DropdownMenuTrigger asChild>
             <Button type="button" size="sm" variant="outline" aria-label={`Priority ${subject}`}
                 disabled={!!reason || action.pending}
@@ -284,5 +284,6 @@ export function DirectPriority({action: supplied, subject, priority, targets}: {
             {PRIORITY_OPTIONS.map(option => <DropdownMenuItem key={option.value}
                 onSelect={() => action.apply(targets,option.value)}>{option.label}</DropdownMenuItem>)}
         </DropdownMenuContent>
-    </DropdownMenu>;
+    </DropdownMenu>
+    {reason && <span className="block max-w-32 whitespace-normal text-[10px] text-muted-foreground">{reason}</span>}</>;
 }

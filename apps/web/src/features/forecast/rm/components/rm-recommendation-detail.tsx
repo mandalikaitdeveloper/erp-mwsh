@@ -9,6 +9,7 @@ import { PERMISSIONS } from "@/shared/permissions";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import { RmNoteDialog } from "../note/components/rm-note-dialog";
 import { RmNoteHistoryDialog } from "../note/components/rm-note-history-dialog";
+import { ForecastModelSummary } from "@/features/forecast/components/forecast-model-summary";
 import { formatRmQuantity, planningNeedCells } from "../recommendation-state";
 import { workOrderWriteReason } from "./priority-controls";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
@@ -27,8 +28,9 @@ export function useRmNoteHost(period: Period) {
     return {dialogs, setTarget};
 }
 
-export function RmRecommendationDetail({row, columns, periods, openPoPeriods, unit, onClose, onReset}: {
+export function RmRecommendationDetail({row, columns, periods, openPoPeriods, unit, onClose, onReset, onNeed, showModel}: {
     row: Material; columns: ColumnDef<Material>[]; periods: Period[]; openPoPeriods: Period[];
+    onNeed: (target:{row: Material; period: Period}) => void; showModel: boolean;
     unit?: ResponseRecommendationUnitDTO; onClose: () => void; onReset: (row:Material) => void;
 }) {
     // Reuse the same cell renderers and permission checks, including columns hidden in the grid.
@@ -69,13 +71,23 @@ export function RmRecommendationDetail({row, columns, periods, openPoPeriods, un
                 <div className="border-t pt-3">{field("note")}</div>
                 <section className="space-y-2 border-t pt-3">
                     <h3 className="text-sm font-bold">Needs Buy</h3>
+                    <ForecastModelSummary showModel={showModel && planning?.source === "RM_ENGINE"} months={row.monthly_data}>
+                    <div className="grid gap-2">
+                    {!needs && <p>Planning tidak tersedia</p>}
                     {needs?.map(cell => <div key={cell.year+"-"+cell.month} className="rounded border p-2">
-                        <p className="font-semibold">{formatForecastPeriod(cell.month,cell.year)} · {cell.amount == null ? "—" : formatRmQuantity(cell.amount)}</p>
+                        <div className="flex items-center justify-between">
+                            <strong>{formatForecastPeriod(cell.month,cell.year)} · {cell.amount == null ? "—" : formatRmQuantity(cell.amount)}</strong>
+                            <Can perm={PERMISSIONS.forecastRm.adjust}>
+                                <Button size="sm" variant="outline" disabled={cell.locked || cell.amount == null}
+                                    aria-label={`Ubah kebutuhan ${row.name} ${formatForecastPeriod(cell.month,cell.year)}`}
+                                    onClick={() => onNeed({row,period:{month:cell.month,year:cell.year}})}>Ubah</Button>
+                            </Can>
+                        </div>
                         <p>Kebutuhan sumber {cell.source == null ? "tidak tersedia" : formatRmQuantity(cell.source)} · {cell.overridden ? "Override manual" : "Mengikuti sumber"}</p>
                         <p>{cell.inHorizon ? "Termasuk dalam horizon" : "Di luar horizon"}{cell.locked ? " · Periode terkunci" : ""}</p>
                         {cell.insufficient && <p className="text-destructive">Kebutuhan kumulatif melebihi Net Stock.</p>}
                     </div>)}
-                    <div className="overflow-x-auto [&>div]:w-max">{field("forecast-values")}</div>
+                    </div></ForecastModelSummary>
                     {field("total_need")}
                     {planning && <p>Pembanding 2 bulan pertama · {formatRmQuantity(planning.total_need_two_months)}</p>}
                 </section>

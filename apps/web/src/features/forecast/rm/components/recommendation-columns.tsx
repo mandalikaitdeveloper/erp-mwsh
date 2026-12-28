@@ -156,9 +156,9 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const columns: ColumnDef<ResponseForecastRmDTO>[] = [
         // ui.md: "SKU" is the first data column (DS-G02); "Nama" carries the FG or RM chip (BR19).
-        { id: "sku", enableHiding: false, meta: { label: "SKU" }, header: () => <SortableHeader label="SKU" sortKey="sku" activeSortBy={options.sortBy} activeSortOrder={options.sortOrder} onSort={options.onSort ?? (() => {})} />, cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.sku}</span> },
+        { id: "sku", enableHiding: false, meta: { label: "SKU" }, header: () => <SortableHeader label="SKU" sortKey="sku" activeSortBy={options.sortBy} activeSortOrder={options.sortOrder} onSort={options.onSort ?? (() => {})} />, cell: ({ row }) => <span className={options.responsive ? "block max-w-24 whitespace-normal text-xs font-bold text-foreground [overflow-wrap:anywhere]" : "font-mono text-sm font-bold text-foreground"}>{row.original.sku}</span> },
         { id: "name", enableHiding: false, meta: { label: "Nama" }, header: "Nama", size: 220, cell: ({ row }) => <div className="flex flex-col gap-0.5">
-            {options.responsive ? <div className="w-36 whitespace-normal [overflow-wrap:anywhere] xl:w-48">
+            {options.responsive ? <div className="w-28 whitespace-normal [overflow-wrap:anywhere] xl:w-48">
                 <strong className="text-xs text-foreground">{row.original.name}</strong>
                 <p className="text-[10px] text-muted-foreground">{[row.original.item_type,row.original.uom].filter(Boolean).join(" · ")}</p>
             </div> : <ItemNameCell row={row.original} />}
@@ -224,7 +224,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             return options.responsive && work_order_id != null && work_order_version != null
                 ? <DirectPriority subject={sku} priority={work_order_priority}
                     targets={[{ work_order_id, expected_version: work_order_version }]} />
-                : <PriorityCell priority={work_order_priority} />;
+                : options.responsive && work_order_id == null ? <span>Tanpa WO</span> : <PriorityCell priority={work_order_priority} />;
         } },
         { id: "workorder", header: "Qty WO", cell: ({ row }) => {
             const { work_order_status: status, work_order_quantity: quantity } = row.original;

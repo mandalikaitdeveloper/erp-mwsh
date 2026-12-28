@@ -197,9 +197,11 @@ function NewFlowPanel({ responsive, view, unit, slots, lastOpened, readStale, on
             {approver?.is_empty_confirmation ? <p className="text-xs font-medium text-muted-foreground">Kosong dikonfirmasi</p> : null}
             {buttons.length > 0 ? (
                 <div className={responsive
-                    ? "order-last mb-3 flex flex-col gap-2 lg:order-none lg:flex-row lg:justify-end max-lg:[&_button]:h-11 max-lg:[&_button]:w-full"
+                    ? buttons.length === 1 && !buttons[0]?.reason
+                        ? "order-last mb-3 lg:absolute lg:right-0 lg:top-4 max-lg:[&_button]:h-11 max-lg:[&_button]:w-full"
+                        : "order-last mb-3 flex flex-col gap-2 lg:order-none lg:flex-row lg:justify-end max-lg:[&_button]:h-11 max-lg:[&_button]:w-full"
                     : "flex flex-wrap items-start gap-2"}>
-                    {buttons.map((button) => <PanelButton key={button.action} button={button} onOpen={openAction} />)}
+                    {buttons.map((button) => <PanelButton key={button.action} button={responsive && button.action === "submit" ? {...button,label:"Ajukan Rekomendasi"} : button} onOpen={openAction} />)}
                 </div>
             ) : null}
             <RecommendationUnitTabs responsive={responsive} unit={unit} />

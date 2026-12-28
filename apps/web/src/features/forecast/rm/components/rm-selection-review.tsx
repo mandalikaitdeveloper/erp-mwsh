@@ -8,16 +8,17 @@ import type { useTableReportSelection } from "@/hooks/use-table-report-selection
 import { reviewRows, type SelectedMaterial } from "../planning-state";
 import { PRIORITY_LABELS } from "./priority-labels";
 
-export function RmSelectionReview({ selection, rows, page, order, jump }: {
+export function RmSelectionReview({ selection, rows, page, order, jump, invalidated }: {
     selection: ReturnType<typeof useTableReportSelection>;
     rows?: ResponseForecastRmDTO[];
+    invalidated: boolean;
     page: number;
     order: string;
     jump: (page: number) => void;
 }) {
     const [open, setOpen] = useState(false);
     const previous = useRef<{order: string; items: SelectedMaterial[]}>({order, items: []});
-    const items = reviewRows(previous.current.items, selection.selectedIds, rows ?? [], rows ? page : undefined, previous.current.order === order);
+    const items = reviewRows(previous.current.items, selection.selectedIds, rows ?? [], rows ? page : undefined, !invalidated && previous.current.order === order);
     useLayoutEffect(() => { previous.current = {items, order}; });
     const groups = new Map<number, SelectedMaterial[]>();
     for (const item of items) {
@@ -31,9 +32,9 @@ export function RmSelectionReview({ selection, rows, page, order, jump }: {
         <Tooltip><TooltipTrigger asChild>
             <Button aria-label="Batal pilih" className="size-11 shrink-0" variant="ghost" size="icon" onClick={selection.clearSelection}><X/></Button>
         </TooltipTrigger><TooltipContent>Batal pilih</TooltipContent></Tooltip>
-        <Button variant="ghost" className="mr-auto h-12 min-w-0 gap-1 px-0 text-left lg:mr-1" onClick={() => setOpen(true)}>
+        <Button variant="ghost" className="mr-auto h-12 min-w-0 gap-1 max-lg:flex-1 max-lg:justify-start px-0 text-left lg:mr-1" onClick={() => setOpen(true)}>
             <span className="flex flex-col text-xs font-semibold text-foreground">{items.length} dipilih
-                <span className="whitespace-normal text-[10px] font-medium text-muted-foreground">
+                <span className="whitespace-normal text-[10px] leading-tight font-medium text-muted-foreground">
                     {rows ? `${here} di sini · ${items.length - here} di hlm. lain` : "Menunggu data halaman"}
                 </span>
             </span><ChevronDown className="size-3"/>

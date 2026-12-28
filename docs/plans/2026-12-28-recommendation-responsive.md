@@ -195,3 +195,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | FE | T12 | codex:gpt-6 | e2ba08450 → 5181bf4f6 | Web | PASS | RED settings. 1078 logic, typecheck, 1314 UI including Reports. Isolated navigation spy and reran all three category cases green. No lesson. |
 | FE | T13 | codex:gpt-6 | 5181bf4f6 → 064ca4083 | Web | PASS | RED ordering. GREEN 1113 logic, 1385 UI with Grid and Reports, typecheck. Inspected 1024 px. No lesson. |
 | FE | T14 | codex:gpt-6 | 064ca4083 → 09fbe35d2 | Web | PASS | RED card boundary. GREEN 1078 logic, 1308 UI, typecheck. Reused list fixtures for note integration. Old unit tabs overflow at 320 px, T15. No lesson. |
+| FE | T15 | codex:gpt-6 | 09fbe35d2 → 2db31d241 | Web | PASS | RED eager allocation. GREEN 1078 logic, 1465 UI including Prodev, typecheck. Verified 320 and 390 px without document overflow. No lesson. |

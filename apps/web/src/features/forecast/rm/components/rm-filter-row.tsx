@@ -90,7 +90,7 @@ export function RmFilterRow({ table }: RmFilterRowProps) {
 export function RmPeriod({table, children}: RmFilterRowProps & {children?: ReactNode}) {
     return <Popover>
         <PopoverTrigger asChild><Button variant="outline" size="sm" className="h-11 gap-1 border-0 bg-transparent px-1 text-xs lg:h-9 lg:border lg:bg-card lg:px-3">
-            <CalendarDays/>{FORECAST_MONTH_NAMES[table.start_month - 1]} {table.start_year}<ChevronDown/>
+            <CalendarDays/>{new Date(table.start_year,table.start_month - 1,1).toLocaleDateString("id-ID",{month:"long",year:"numeric"})}<ChevronDown/>
         </Button></PopoverTrigger>
         <PopoverContent className="grid w-64 gap-3" align="end" aria-label="Periode mulai">
             <div className="flex gap-1">
@@ -159,7 +159,7 @@ export function RmSearch({table}: RmFilterRowProps) {
     return <>
         <InputGroup className="h-11 min-w-0 flex-1 bg-card lg:h-9 lg:max-w-xs">
             <InputGroupAddon><Search className="size-4"/></InputGroupAddon>
-            <InputGroupInput aria-label="Cari Forecast RM" placeholder="Cari SKU / nama" value={table.search}
+            <InputGroupInput aria-label="Cari Forecast RM" placeholder="SKU / nama" value={table.search}
                 className="min-w-0 text-xs" onChange={event => table.setSearch(event.target.value)}/>
         </InputGroup>
         <RmMenu name="Filter" count={count}>{close => <DraftFilters table={table} close={close}/>}</RmMenu>
