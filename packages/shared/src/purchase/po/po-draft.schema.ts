@@ -138,6 +138,10 @@ export const ResponsePurchaseOrderBulkSubmitSchema = z.object({
     missing: z.array(z.string()),
     // The user-facing message of the refusal for SUBMIT_REJECTED, else null.
     message: z.string().nullable(),
+  }).superRefine((row, ctx) => {
+    if (row.message !== null && !(row.outcome === "FAILED" && row.code === "SUBMIT_REJECTED")) {
+      ctx.addIssue({ code: "custom", path: ["message"], message: "message is set only for a FAILED row with the code SUBMIT_REJECTED" });
+    }
   })),
   submitted_count: z.number().int().nonnegative(),
   published_count: z.number().int().nonnegative(),

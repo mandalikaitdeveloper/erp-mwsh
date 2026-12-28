@@ -141,6 +141,20 @@ describe("bulk submit (api.md → Bulk submit)", () => {
     expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap(withoutMessage))).toBe(false);
   });
 
+  test("a message is a string only on a FAILED row with the code SUBMIT_REJECTED (BR12)", () => {
+    const wrap = (r: object) => ({ results: [r], submitted_count: 0, published_count: 0, failed_count: 1, replayed: false });
+    const base = { slug: "po-e", po_number: null, missing: [] };
+    // Allowed: a message on the rejected row; null on every other row.
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap({ ...base, outcome: "FAILED", status: "DRAFT", code: "SUBMIT_REJECTED", message: "Total melebihi batas" }))).toBe(true);
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap({ ...base, outcome: "FAILED", status: "DRAFT", code: "PO_INCOMPLETE", message: null }))).toBe(true);
+    // Refused: a message on a SUBMITTED row, a PUBLISHED row, and a FAILED row with another code.
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap({ ...base, outcome: "SUBMITTED", status: "PENDING_APPROVAL", code: null, message: "unexpected" }))).toBe(false);
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap({ ...base, outcome: "PUBLISHED", status: "ORDERED", po_number: "POL-1", code: null, message: "unexpected" }))).toBe(false);
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap({ ...base, outcome: "FAILED", status: "DRAFT", code: "NOT_FOUND", message: "unexpected" }))).toBe(false);
+    // A SUBMIT_REJECTED code on a row that is not FAILED never holds a message either.
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap({ ...base, outcome: "SUBMITTED", status: "PENDING_APPROVAL", code: "SUBMIT_REJECTED", message: "unexpected" }))).toBe(false);
+  });
+
   test("the draft write error code", () => {
     expect(PURCHASE_ORDER_DRAFT_ERROR_CODE.PO_LINE_PRIORITY_LOCKED).toBe("PO_LINE_PRIORITY_LOCKED");
   });
