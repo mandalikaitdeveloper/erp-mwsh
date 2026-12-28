@@ -149,6 +149,16 @@ describe("POST /purchase/po/bulk-submit", () => {
         expect(description).toContain("1 draf");
     });
 
+    test("E03: a slug with a NUL character answers 400 before the claim, not a 500, and changes no draft", async () => {
+        const ok = await fixture.draft("L", true);
+
+        const res = await post(bodyOf([{ slug: "po-nul\u0000slug", version: 1 }, ok]), orderToken);
+
+        expect(res.status).toBe(400);
+        expect(await fixture.stateOf(ok.slug)).toEqual({ status: "DRAFT", version: ok.version, decisions: 0 });
+        expect(await bulkRows()).toBe(0);
+    });
+
     test("S11: a replay returns the stored result with replayed true and writes no second activity log", async () => {
         const draft = await fixture.draft("L", true);
         const body = bodyOf([draft]);

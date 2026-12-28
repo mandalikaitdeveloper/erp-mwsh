@@ -358,6 +358,8 @@ export const bulkSubmitPurchaseOrders = async (
     actor: RequestUser,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderBulkSubmitDTO> => {
+    // E03: Postgres stores no NUL character in a query value or in the jsonb result, so a slug with one is a 400 before the claim, never a 500 after it.
+    if (body.items.some((item) => item.slug.includes("\u0000"))) throw new BadRequestError("Slug Purchase Order tidak valid", "VALIDATION_ERROR");
     const claim = await claimBulkRequest(prisma, bulkRequestScope(actor), body.idempotency_key, bulkRequestHash(body));
     if (claim.row.response !== null) return { ...claim.row.response, replayed: true };
     const results: BulkResultRow[] = [];
