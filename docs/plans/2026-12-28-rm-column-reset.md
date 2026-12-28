@@ -36,6 +36,7 @@ Modules: [Forecast RM](../modules/forecast/recommendation-responsive/README.md)
 - Code reviewer: none
 - Review cap: 2
 - Finish: stop before push
+- GitHub tracking: no
 - Team mode: team
 - Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=n/a
 
@@ -43,9 +44,18 @@ Modules: [Forecast RM](../modules/forecast/recommendation-responsive/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | codex:gpt-6 | 2caeb087b0 → fdcbcdb586 | `bun run --cwd apps/web test:ui src/test/forecast/rm src/test/components/table` | 0 | 445 tests in 43 files. The new cases first failed on the fixed WO pins. |
+| self-review FE | T1 | codex:gpt-6 | fdcbcdb586 | Inspect the grid, toolbar, saved layouts and reports. Run Chrome on the local seed. | PASS, 0 high or medium | The seven-month series fits after both releases. Keyboard reset restores the grid. |
+| security | T2 | codex:gpt-6 | fdcbcdb586 | frontend-security-review | PASS, 0 high or medium | [Review and coverage](../reviews/2026-12-28-rm-column-reset-fe-security.md) |
 
 ## Record
 
-Baseline at 642c4dbb4a passed all 443 tests in 43 RM and table files. Local browser checks may use the PR environment.
+Baseline at 642c4dbb4a passed all 443 tests in 43 RM and table files. The original frontend passed the architecture, type and logic checks.
+
+Chrome used an isolated profile and a seeded local API. The test supplied a seven-month FFO horizon and blocked business writes.
+The grid measured 1,230 px. Needs Buy measured 650 px. The 200 px center guard rejected the extra pin with all defaults present.
+Releasing Qty WO and Priority allowed the pin. Reset cleared the warning and restored MOQ, column order, pins and horizontal position.
+The page stayed within the viewport at 320, 390, 767, 768, 1023, 1024 and 1536 px.
+Local screenshots are in `.design-board/qa/rm-column-reset/`. No screenshot or seed credential enters Git.
 
 QA report: n/a — Fast frontend change.
