@@ -89,7 +89,7 @@ export const PurchaseOrderSource = ["FORECAST_WORK_ORDER", "MANUAL", "MIXED"] as
 // Wire-only authorization category derived from the current Supplier. This is
 // intentionally not a Prisma enum or PurchaseOrder column.
 export const PurchaseOrderCategory = ["FRAGRANCE", "IMPORT", "LOCAL"] as const;
-export const PurchaseOrderChangeType = ["SUBMITTED", "APPROVED", "CORRECTION_REQUESTED", "ORDERED", "AMENDED", "REMAINDER_CANCELLED", "PAYMENT_TERMS_AMENDED", "PAYMENT_TERM_PAID", "PAYMENT_TERM_UNPAID", "PAYMENT_TERM_DOCUMENT_ADDED", "PAYMENT_TERM_DOCUMENT_REMOVED", "PAYMENT_RECORDED", "PAYMENT_CANCELLED", "DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED"] as const;
+export const PurchaseOrderChangeType = ["SUBMITTED", "APPROVED", "CORRECTION_REQUESTED", "ORDERED", "AMENDED", "REMAINDER_CANCELLED", "PAYMENT_TERMS_AMENDED", "PAYMENT_TERM_PAID", "PAYMENT_TERM_UNPAID", "PAYMENT_TERM_DOCUMENT_ADDED", "PAYMENT_TERM_DOCUMENT_REMOVED", "PAYMENT_RECORDED", "PAYMENT_CANCELLED", "DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED", "SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT"] as const;
 export const PurchaseOrderTermDocumentType = ["SUPPLIER_INVOICE", "PAYMENT_PROOF", "OTHER"] as const;
 export const PurchaseOrderChargeType = ["PERCENT", "FIXED"] as const;
 export const PurchaseChargeTreatment = ["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE", "DISCOUNT"] as const;
@@ -420,4 +420,4 @@ export const RECOMMENDATION_SIGN_OFF_ROLE = ["MAKER", "APPROVER"] as const;
 // Prisma enum RMWorkOrderPriority (recommendation-approval BR2).
 export const RM_WORK_ORDER_PRIORITY = ["PRIORITY", "NON_PRIORITY"] as const;
 // Prisma enum RecommendationUnitEventType (recommendation-approval BR22, A25).
-export const RECOMMENDATION_UNIT_EVENT_TYPE = ["DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN"] as const;
+export const RECOMMENDATION_UNIT_EVENT_TYPE = ["DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN", "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT"] as const;

@@ -118,13 +118,20 @@ export type PurchaseOrderPrioritySummaryDTO = (typeof PURCHASE_ORDER_PRIORITY_SU
 export const PURCHASE_ORDER_BLOCKER_CAUSE = [
   "SUPPLIER_INACTIVE", "LINES_INCOMPLETE", "ITEM_INACTIVE", "WO_QTY_NOTE_MISSING",
   "EXCHANGE_RATE_INVALID", "ETA_MISSING", "PAYMENT_TERMS_INVALID", "IN_APPROVAL",
+  // PU2 (draft-flexibility api.md → Blockers): only the previews and PO_ACTION_BLOCKED return these; the PO detail does not.
+  "SUPPLIER_NOT_LINKED", "SUPPLIER_PRICE_MISSING", "CURRENCY_ADJUSTMENT_NEEDED", "INCOMPATIBLE_SUPPLIER",
+  "CURRENCY_MISMATCH", "PAID_TERM", "LEGACY_LINE", "RESULT_OVER_LIMIT", "SAME_ITEM_OTHER_MONTH_WO",
+  "SAME_ITEM_OTHER_WO", "UNALLOCATED_QUANTITY", "QUANTITY_MISMATCH", "NOT_MIXED_PRIORITY", "ONE_ACTIVE_PO_PER_MONTH",
 ] as const;
 export type PurchaseOrderBlockerCauseDTO = (typeof PURCHASE_ORDER_BLOCKER_CAUSE)[number];
-export const PURCHASE_ORDER_BLOCKER_OWNER = ["PURCHASE_STAFF", "PO_APPROVER"] as const;
+export const PURCHASE_ORDER_BLOCKER_OWNER = ["PURCHASE_STAFF", "PO_APPROVER", "PPIC"] as const;
 export type PurchaseOrderBlockerOwnerDTO = (typeof PURCHASE_ORDER_BLOCKER_OWNER)[number];
 export const PURCHASE_ORDER_BLOCKER_ACTION = [
   "CHANGE_SUPPLIER", "COMPLETE_LINES", "REPLACE_ITEM", "FILL_WO_QTY_NOTE",
   "UPDATE_RATE", "FILL_ETA", "SET_PAYMENT_TERMS", "VIEW_APPROVAL",
+  "PICK_ACTIVE_SUPPLIER", "ADD_SUPPLIER_LINK", "FILL_PRICE", "FILL_PRICE_IN_DRAFT_CURRENCY", "PICK_SAME_SUPPLIER",
+  "PICK_SAME_CURRENCY", "REMOVE_DRAFT_FROM_SELECTION", "REDUCE_DRAFTS", "PPIC_REVISION", "SPLIT_PER_WO",
+  "ALLOCATE_ALL_QUANTITY", "MATCH_ORIGINAL_QUANTITY", "USE_LINE_SPLIT", "MOVE_MANUAL_LINES",
 ] as const;
 export type PurchaseOrderBlockerActionDTO = (typeof PURCHASE_ORDER_BLOCKER_ACTION)[number];
 export const PURCHASE_ORDER_BULK_OUTCOME = ["SUBMITTED", "PUBLISHED", "FAILED"] as const;
@@ -301,7 +308,10 @@ export const PURCHASE_ORDER_ERROR_CODE = {
   // po-number-format BR6: 409 when no sequence value from the last automatic value plus 1 to 999 is free.
   PURCHASE_ORDER_NUMBER_EXHAUSTED: "PURCHASE_ORDER_NUMBER_EXHAUSTED",
   // po-number-format BR8: 409 when a FRAGRANCE PO needs a number and the deployment has no fragrance prefix.
-  PURCHASE_FRAGRANCE_PREFIX_NOT_SET: "PURCHASE_FRAGRANCE_PREFIX_NOT_SET",} as const;
+  PURCHASE_FRAGRANCE_PREFIX_NOT_SET: "PURCHASE_FRAGRANCE_PREFIX_NOT_SET",
+  // draft-flexibility (api.md → Error cases): 422 with `details.blockers` for the supplier change, merge, and split.
+  PO_ACTION_BLOCKED: "PO_ACTION_BLOCKED",
+} as const;
 export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof typeof PURCHASE_ORDER_ERROR_CODE];
 
 export const RequestPurchaseOrderDeleteSchema = z.object({
@@ -785,6 +795,26 @@ export const ResponsePurchaseOrderSchema = z.object({
     allocated_qty: z.number().nonnegative().nullable(),
     above_allocation: z.boolean(),
   })).nullable().optional(),
+  // draft-flexibility (api.md → Response fields), additive (H06, L034). Detail: the SUPPLIER_CHANGED history rows, oldest
+  // first; [] when none (BR21). The approvals rows use this schema too.
+  supplier_changes: z.array(z.object({
+    created_at: zDate,
+    actor: z.string(),
+    actor_name: z.string().nullable(),
+    from_supplier: z.object({ slug: z.string(), name: z.string() }),
+    to_supplier: z.object({ slug: z.string(), name: z.string() }),
+    note: z.string(),
+    moved_from: z.string().nullable(),
+    moved_to: z.string().nullable(),
+    lines: z.array(z.object({
+      line_slug: z.string(),
+      item_name: z.string(),
+      unit_price_before: z.number().nonnegative(),
+      unit_price_after: z.number().nonnegative().nullable(),
+    })),
+  })).optional(),
+  // Approval inbox row: true when the PO has at least one SUPPLIER_CHANGED row (BR21).
+  supplier_changed: z.boolean().optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema
