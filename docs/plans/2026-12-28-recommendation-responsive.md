@@ -185,3 +185,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | self-review ARC | – | codex:gpt-6 | 8485c44cd → plan | feature-plan checklist | PASS | Ownership, dependencies, existing API consumers, layout inventory, permission guards, named checks and QA mapping. |
 | SA revision | r1 | codex:gpt-6 | 24aa48b1d → UI revision | feature-design | PASS | F3–F5, F7–F9. Scoped defaults, stable drafts, row selection, styling decision, display mode and touch details. |
 | review-PLAN | r1 | claude:opus high | 24aa48b1d | DESIGN+PLAN | REVISE, 0 high, 7 medium | [Round 1](../reviews/2026-12-28-recommendation-responsive-plan-r1.md). See F1–F10 dispositions. |
+| review-PLAN | r2 | claude:opus high | 52de7fd58 | DESIGN+PLAN | APPROVED, 0 high, 0 medium | [Round 2 and T10–T16 execution checks](../reviews/2026-12-28-recommendation-responsive-plan-r2.md#accepted-risks). Carry F11–F13 into T7. Resolve F7 at approval. |
