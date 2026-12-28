@@ -600,4 +600,18 @@ describe("PurchaseOrderDetailActions menu Lainnya (PU2)", () => {
         await openMenu();
         for (const name of ["Ganti Supplier", "Gabung Draft", "Pisah Draft", "Pisah Priority"]) expect(screen.queryByRole("menuitem", { name })).toBeNull();
     });
+
+    test("AC21: a DRAFT whose only applicable items are the draft actions still shows the menu with them", async () => {
+        render(
+            <PurchaseOrderDetailActions
+                po={draftPo({ priority_summary: "MIXED" })} canEdit canDelete={false} canOrder={false} canPublish={false} approvalEnabled settingsReady settingsError={false}
+                onRetrySettings={vi.fn()} canAmend={false} canApprove={false} showApprovalControls={false} onPrint={vi.fn()} onOpenEditor={vi.fn()}
+                onOrder={vi.fn()} onApprove={vi.fn()} onRequestCorrection={vi.fn()} onAmend={vi.fn()} onCancel={vi.fn()} onDeleted={vi.fn()}
+            />,
+            { wrapper },
+        );
+        await openMenu();
+        expect(itemNames()).toEqual(expect.arrayContaining(["Gabung Draft", "Pisah Draft", "Pisah Priority"]));
+        expect(screen.queryByRole("menuitem", { name: "Hapus Draf" })).toBeNull();
+    });
 });

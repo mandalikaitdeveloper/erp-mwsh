@@ -107,7 +107,7 @@ export function PurchaseOrderDetailActions({
     const showMoreSplit = isDraft && canEdit && (po.items ?? []).length > 0;
     const showMorePriority = isDraft && canEdit && po.priority_summary === "MIXED";
 
-    const hasMore = showMorePrint || showMoreCancel || showMoreDelete || showMoreSupplier;
+    const hasMore = showMorePrint || showMoreCancel || showMoreDelete || showMoreSupplier || showMoreMerge || showMoreSplit || showMorePriority;
 
     return (
         <div className="flex flex-wrap items-center gap-2 md:justify-end">
