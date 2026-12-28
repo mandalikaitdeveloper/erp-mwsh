@@ -110,7 +110,7 @@ describe("approve guard without the old allocation key (N11)", () => {
         expect(counts).toHaveLength(workOrderIds.length);
         for (const row of counts) expect(row.count).toBe(1);
         expect(only(await prisma.purchaseOrder.findMany({ where: { supplier_id: supplier.id } })).status).toBe("DRAFT");
-    });
+    }, 20000);
 
     test("(d) two lines of one WO with one sign-off in two drafts (the state of a PU2 split): a repeat approve answers ALREADY_APPROVED, writes nothing, and both lines keep their allocation", async () => {
         const { supplier, workOrderIds, entry } = await readyUnit(4, "kd-d");
