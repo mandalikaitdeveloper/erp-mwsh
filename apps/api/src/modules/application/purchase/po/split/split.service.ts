@@ -297,14 +297,17 @@ const checkSaveRules = async (tx: Prisma.TransactionClient, draft: { id: string;
 };
 
 /**
- * One row over all resulting drafts: the first refusal wins (the origin comes first). The drafts are checked one after the other:
- * a transaction holds one connection, so parallel queries on it queue up and `pg` warns about them. At most 11 drafts (D09 bound).
+ * BR20: the first refusal of each resulting draft, all in one answer (the origin comes first; the message is the first one). The drafts
+ * are checked one after the other: a transaction holds one connection, so parallel queries on it queue up and `pg` warns about them.
+ * At most 11 drafts (D09 bound). The plan refusals (BR11 sums) throw earlier, before any write, so they never meet these rows.
  */
 const assertSaveRules = async (tx: Prisma.TransactionClient, drafts: ReadonlyArray<{ id: string; source: string }>): Promise<void> => {
+    const refusals: Array<{ blocker: ReturnType<typeof poActionBlocker>; message: string }> = [];
     for (const draft of drafts) {
         const [first] = await checkSaveRules(tx, draft);
-        if (first) throw poActionBlocked([first.blocker], first.message);
+        if (first) refusals.push(first);
     }
+    if (refusals.length > 0) throw poActionBlocked(refusals.map((refusal) => refusal.blocker), refusals[0]!.message);
 };
 
 const lineCountsOf = async (tx: Prisma.TransactionClient, poIds: readonly string[]): Promise<Map<string, number>> => {

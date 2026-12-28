@@ -381,8 +381,8 @@ describe("the save rules of every resulting draft (BR19; AC29)", () => {
         };
         expect([error.statusCode, error.code]).toEqual([422, "PO_ACTION_BLOCKED"]);
         expect(error.message).toContain("sudah masuk PO aktif");
-        // ARC keys: one row with `message` (the S4-1 BR11 text) only; the origin and the new draft both fail, still one row.
-        expect(error.details.blockers).toHaveLength(1);
+        // ARC keys: each row holds `message` (the S4-1 BR11 text) only. The origin and the new draft both fail: two rows (BR20); the first sets the message.
+        expect(error.details.blockers).toHaveLength(2);
         const [row] = error.details.blockers;
         expect([row!.cause, row!.action, row!.details]).toEqual(["ONE_ACTIVE_PO_PER_MONTH", "MOVE_MANUAL_LINES", { message: error.message }]);
         expect(await snapshotOf(origin.poId)).toEqual(before);
@@ -396,6 +396,39 @@ describe("the save rules of every resulting draft (BR19; AC29)", () => {
         expect(created.source).toBe("MANUAL");
         expect(created.items.map((line) => [line.slug, line.ordered_qty.toString()])).toEqual([[itemOf(origin, 0), "10000"]]);
         expect(moved.origin.line_count).toBe(2);
+    });
+
+    test("BR20: the origin and a new draft both fail a save rule; one 422 carries both blockers and nothing is written", async () => {
+        const { supplier, items } = await setup(3);
+        const [label, bottle, cap] = items as [typeof items[number], typeof items[number], typeof items[number]];
+        const signBottle = await createSignOff();
+        const signCap = await createSignOff();
+        const now = new Date();
+        const period = { month: now.getUTCMonth() + 1, year: now.getUTCFullYear() };
+        const woBottle = await createWorkOrder(bottle.id, 5_000, period);
+        const woCap = await createWorkOrder(cap.id, 5_000, period);
+        const poDate = new Date(Date.UTC(period.year, period.month - 1, 1));
+        const origin = await seedDraft(supplier.id, [
+            { itemId: label.id, unitId: label.unitId, ordered: 10_000 },
+            { itemId: bottle.id, unitId: bottle.unitId, ordered: 5_000, allocations: [{ woId: woBottle.id, qty: 5_000, signOffId: signBottle.id, priority: "PRIORITY" }] },
+            { itemId: cap.id, unitId: cap.unitId, ordered: 5_000, allocations: [{ woId: woCap.id, qty: 5_000, signOffId: signCap.id, priority: "NON_PRIORITY" }] },
+        ], { poDate, source: "MIXED" });
+        const before = await snapshotOf(origin.poId);
+
+        const refused = splitDraft(origin.slug, bodyOf({
+            kind: "LINES",
+            keep: [lineQty(itemOf(origin, 0), 6_000), lineQty(itemOf(origin, 2), 0)],
+            parts: [{ lines: [lineQty(itemOf(origin, 0), 4_000), lineQty(itemOf(origin, 2), 5_000)] }],
+        }), ACTOR_USER, ACTOR);
+
+        const error = (await refused.catch((caught: unknown) => caught)) as {
+            statusCode: number; code: string; details: { blockers: Array<{ cause: string }> };
+        };
+        expect([error.statusCode, error.code]).toEqual([422, "PO_ACTION_BLOCKED"]);
+        // The origin (label 6,000) and the new draft (label 4,000) each hold the label item with no sign-off: two causes, two rows.
+        expect(error.details.blockers.map((row) => row.cause)).toEqual(["ONE_ACTIVE_PO_PER_MONTH", "ONE_ACTIVE_PO_PER_MONTH"]);
+        expect(await snapshotOf(origin.poId)).toEqual(before);
+        expect(await purchaseOrderCount(supplier.id)).toBe(1);
     });
 });
 
