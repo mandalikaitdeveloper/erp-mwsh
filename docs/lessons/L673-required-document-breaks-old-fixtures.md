@@ -1,4 +1,4 @@
-# L669 — A new required document breaks old test fixtures
+# L673 — A new required document breaks old test fixtures
 
 Date: 2026-12-28 · Area: backend · Source: verify · Status: active
 Keywords: required document, fixture, packing list, full suite, BR10

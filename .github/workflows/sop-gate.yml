@@ -18,8 +18,8 @@ name: SOP Gate
 #   backend-integration:  apps/api's real test suite against a live Postgres + Redis,
 #                         since `gate` above does not run it and no local machine is
 #                         assumed to always have both services up for every push.
-#                         4 shards (`--shard=n/4`), each with its own Postgres and Redis services.
-#   frontend-ui:          existing component integration tests, separate from logic; 2 shards.
+#                         6 shards (`--shard=n/6`), each with its own Postgres and Redis services.
+#   frontend-ui:          existing component integration tests, separate from logic; 3 shards.
 #   backend-migration:    migration contracts and query plans on a disposable DB.
 # Every job runs on a GitHub-hosted runner (ubuntu-24.04). The independent jobs and shard legs run at the same time.
 # `ci-ok` reads one result per job; a matrix job is `success` only when every leg passed.
@@ -242,12 +242,12 @@ jobs:
     needs: changes
     if: needs.changes.outputs.api == 'true'
     runs-on: ubuntu-24.04
-    # test:serial runs each file in its own module registry (--isolate); 4 shards split the files.
+    # test:serial runs each file in its own module registry (--isolate); 6 shards split the files.
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6]
     env:
       NODE_ENV: test
       DATABASE_URL: postgresql://Flamboyan@localhost:5432/flamboyan_test?schema=public
@@ -302,18 +302,18 @@ jobs:
         working-directory: apps/api
 
       - name: Backend integration tests
-        run: bun run test:serial --shard=${{ matrix.shard }}/4
+        run: bun run test:serial --shard=${{ matrix.shard }}/6
         working-directory: apps/api
 
   frontend-ui:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -325,7 +325,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Frontend component integration tests
-        run: bun run test:ui --shard=${{ matrix.shard }}/2
+        run: bun run test:ui --shard=${{ matrix.shard }}/3
         working-directory: apps/web
 
   backend-migration:
