@@ -111,3 +111,28 @@ export function RmRecommendationDetail({row, columns, periods, openPoPeriods, un
         </SheetContent>
     </Sheet>;
 }
+
+export function useForecastRmDialogs() {
+    const [runOpen, setRunOpen] = useState(false);
+    const [runRow, setRunRow] = useState<ResponseForecastRmDTO | null>(null);
+    const [finalizeOpen, setFinalizeOpen] = useState(false);
+    const [unfinalizeOpen, setUnfinalizeOpen] = useState(false);
+    const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastRmDTO | null>(null);
+    const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
+    const [bulkResetOpen, setBulkResetOpen] = useState(false);
+    const [workOrderRow, setWorkOrderRow] = useState<ResponseForecastRmDTO | null>(null);
+    const [historyRow, setHistoryRow] = useState<ResponseForecastRmDTO | null>(null);
+    const [modelHistoryRow, setModelHistoryRow] = useState<ResponseForecastRmDTO | null>(null);
+
+    return {
+        runOpen, setRunOpen, runRow, setRunRow,
+        finalizeOpen, setFinalizeOpen,
+        unfinalizeOpen, setUnfinalizeOpen,
+        safetyRatioRow, setSafetyRatioRow,
+        resetRow, setResetRow,
+        bulkResetOpen, setBulkResetOpen,
+        workOrderRow, setWorkOrderRow,
+        historyRow, setHistoryRow,
+        modelHistoryRow, setModelHistoryRow,
+    };
+}

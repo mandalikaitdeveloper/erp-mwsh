@@ -1,3 +1,7 @@
+import type { useForecastRmTableState } from "../use.rm";
+import type { RmBulkAction } from "./bulk-material-dialog";
+import { UnitLockHint } from "@/components/signature/unit-lock-hint";
+import type { UnitStage } from "@/components/signature/unit-stage";
 import { Can } from "@/components/auth/can";
 import { Button } from "@/components/ui/button";
 import { PERMISSIONS } from "@/shared/permissions";
@@ -5,7 +9,7 @@ import { RmMenu } from "./rm-filter-row";
 import { PRIORITY_OPTIONS } from "./priority-labels";
 import { priorityReason, type PriorityTarget, type RmPriority } from "./priority-controls";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ChevronDown, Download, Printer, Flag } from "lucide-react";
+import { ChevronDown, Download, Printer, Flag, Play, Lock, LockOpen, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 export function PlanningToolbar({ selectedCount, actionCount = selectedCount, reportActions, approvalAction, priorityAction, hideCount, unhideCount, onHorizon, onVisibility, onClear, onReset, resetLocked = false, isPending = false, planningActions = true }: {
@@ -85,4 +89,54 @@ export function RecommendationActions({priority, targets, count, elsewhere, hide
             </div>}
         </PopoverContent>
     </Popover>;
+}
+
+/** The same guarded commands appear in the Master header or the recommendation settings. */
+export function rmCommands({table, fgForecastActive, responsive, unitLocked, unitStage, setBulkAction,
+    onRun, onFinalize, onUnfinalize, unavailable, pending, empty}: {
+    table: ReturnType<typeof useForecastRmTableState>;
+    fgForecastActive: boolean; responsive: boolean; unitLocked: boolean; unitStage?: UnitStage;
+    setBulkAction: (action: RmBulkAction) => void;
+    onRun: () => void; onFinalize: () => void; onUnfinalize: () => void;
+    unavailable: boolean; pending: boolean; empty: boolean;
+}) {
+    const periodActions = <>
+            <Can perm={PERMISSIONS.forecastRm.finalize}>
+                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={() => onFinalize()}>
+                    <Lock className="h-4 w-4 mr-2" /> Finalize Periode
+                </Button>
+            </Can>
+            <Can perm={PERMISSIONS.forecastRm.unfinalize}>
+                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={() => onUnfinalize()}>
+                    <LockOpen className="h-4 w-4 mr-2" /> Unfinalize Periode
+                </Button>
+            </Can>
+            {!fgForecastActive && <Can perm={PERMISSIONS.forecastRm.run}>
+                <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={onRun}>
+                    <Play className="h-4 w-4 mr-2" /> Run Forecast
+                </Button>
+            </Can>}
+    </>;
+    const materialActions = <>
+        {(table.group || !fgForecastActive) && <div className={responsive ? "grid gap-2" : "flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between"}>
+            {table.group && <Button size="sm" variant="ghost" className="h-9 self-start px-2 text-xs font-semibold" onClick={() => table.setVisibility(table.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN")}>
+                {table.visibility === "HIDDEN" ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
+                {table.visibility === "HIDDEN" ? "Kembali ke rekomendasi" : "Lihat RM tersembunyi"}
+            </Button>}
+            <div role="group" aria-label="Aksi bulk RM" className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
+                <Can perm={PERMISSIONS.forecastRm.adjust}>
+                    {table.group && <>
+                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={unavailable || empty} onClick={() => setBulkAction("horizon")}><CalendarRange className="size-4" aria-hidden />Bulk horizon</Button>
+                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={unavailable || pending} onClick={() => setBulkAction(table.visibility === "HIDDEN" ? "show" : "hide")}>
+                            {table.visibility === "HIDDEN" ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
+                            {table.visibility === "HIDDEN" ? "Tampilkan RM" : "Hide RM"}
+                        </Button>
+                    </>}
+                    {!fgForecastActive && <Button size="sm" variant="outline" className="h-9 border-destructive/25 bg-card text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={unitLocked || unavailable || empty} onClick={() => setBulkAction("reset")}><RotateCcw className="size-4" aria-hidden />Bulk Reset</Button>}
+                    {!fgForecastActive && <UnitLockHint locked={unitLocked} stage={unitStage} />}
+                </Can>
+            </div>
+        </div>}
+    </>;
+    return {periodActions, materialActions};
 }

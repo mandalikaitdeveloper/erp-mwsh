@@ -1,16 +1,14 @@
 import { canShowForecastModel } from "@erp/shared/forecast/model-label";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
-// apps/web/src/features/forecast/rm/components/index.tsx
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUp, Search, Play, Lock, LockOpen, Download, Printer, CalendarRange, Eye, EyeOff, RotateCcw } from "lucide-react";
+import { ArrowUp, Search, Download, Printer } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { TableLoadError } from "@/components/table-load-error";
-import { Can } from "@/components/auth/can";
 import { PERMISSIONS } from "@/shared/permissions";
 import { useActionUnfinalizeForecastRm, useForecastRmQuery, useForecastRmTableState } from "../use.rm";
 import { UnfinalizeForecastDialog } from "@/features/forecast/components/unfinalize-dialog";
@@ -37,7 +35,6 @@ import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanni
 import { isRecommendationGroup, planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { RmSignOff } from "./rm-sign-off";
-import { UnitLockHint } from "@/components/signature/unit-lock-hint";
 import { isLegacyApprovalOpen, isUnitLocked } from "@/components/signature/unit-stage";
 import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
 import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
@@ -48,9 +45,9 @@ import { visibleRmPlanningColumns } from "../planning-report";
 import { createPortal } from "react-dom";
 import { RecommendationStagePill } from "@/features/forecast/recommendation/components/recommendation-stage-pill";
 import { RmRecommendationCards, useCardLayout } from "./rm-recommendation-cards";
-import { RmRecommendationDetail, useRmNoteHost } from "./rm-recommendation-detail";
+import { RmRecommendationDetail, useForecastRmDialogs, useRmNoteHost } from "./rm-recommendation-detail";
 import { RmSelectionReview } from "./rm-selection-review";
-import { RecommendationActions, RecommendationDownloads, PlanningToolbar } from "./planning-toolbar";
+import { RecommendationActions, RecommendationDownloads, rmCommands, PlanningToolbar } from "./planning-toolbar";
 import { RmFilterRow, RmPeriod, RmSearch, RmSettings } from "./rm-filter-row";
 import { PriorityContext, useRmPriority } from "./priority-controls";
 import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
@@ -59,31 +56,6 @@ import { BulkMaterialDialog, type RmBulkAction } from "./bulk-material-dialog";
 import { NeedOverrideDialog } from "./need-override-dialog";
 import { BulkHorizonDialog } from "./bulk-horizon-dialog";
 import { BulkHorizonMaterialDialog } from "./bulk-horizon-material-dialog";
-
-function useForecastRmDialogs() {
-    const [runOpen, setRunOpen] = useState(false);
-    const [runRow, setRunRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [finalizeOpen, setFinalizeOpen] = useState(false);
-    const [unfinalizeOpen, setUnfinalizeOpen] = useState(false);
-    const [safetyRatioRow, setSafetyRatioRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [resetRow, setResetRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [bulkResetOpen, setBulkResetOpen] = useState(false);
-    const [workOrderRow, setWorkOrderRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [historyRow, setHistoryRow] = useState<ResponseForecastRmDTO | null>(null);
-    const [modelHistoryRow, setModelHistoryRow] = useState<ResponseForecastRmDTO | null>(null);
-
-    return {
-        runOpen, setRunOpen, runRow, setRunRow,
-        finalizeOpen, setFinalizeOpen,
-        unfinalizeOpen, setUnfinalizeOpen,
-        safetyRatioRow, setSafetyRatioRow,
-        resetRow, setResetRow,
-        bulkResetOpen, setBulkResetOpen,
-        workOrderRow, setWorkOrderRow,
-        historyRow, setHistoryRow,
-        modelHistoryRow, setModelHistoryRow,
-    };
-}
 
 export function ForecastRmList() {
     usePageTitle("Forecast RM");
@@ -126,7 +98,6 @@ export function ForecastRmList() {
     const [bulkRows, setBulkRows] = useState<ResponseForecastRmDTO[] | null>(null);
     const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
     const selectedIds = reportSelection.selectedIds;
-
     const narrow = useCardLayout();
     const {dialogs: noteDialogs, setTarget: setNote} = useRmNoteHost({month:table.start_month,year:table.start_year});
     const [detailId, setDetailId] = useState<string>();
@@ -135,14 +106,10 @@ export function ForecastRmList() {
     const [monthAnchor, setMonthAnchor] = useState<HTMLDivElement | null>(null);
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const responsive = isRecommendationGroup(table.group);
-
     const unavailable = responsive && (isLoading || isFetching || isError);
     const selectedRows = unavailable ? [] : (forecasts ?? []).filter(row => rowSelection[row.item_id]);
     const filtered = responsive && (table.search || table.status || table.priority || table.workOrderReview ||
         table.visibility === "HIDDEN" || table.categorySlugs.length > 0);
-
-    // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
-    // The unit read serves both flows: the new stages and the legacy stages (ui.md:31).
     const unit = table.group ? { kind: "RM_GROUP" as const, key: table.group, month: table.start_month, year: table.start_year } : null;
     const unitQuery = useRecommendationUnit(unit);
     const unitRead = unitQuery.data;
@@ -165,7 +132,6 @@ export function ForecastRmList() {
     // Bulk WO approval of the selected rows of this page (wo-single-approval AC24); the key drops results of an old view.
     const approvalViewKey = JSON.stringify([user?.id, selectionKey]);
     const bulkApprove = useRecommendationBulkApprove(table.group ? selectedRows : [], approvalViewKey, { month: table.start_month, year: table.start_year });
-    // "Atur Priority" of the selection menu: the selected rows that have a WO, at most 500 (ui.md:142).
     const priorityTargets = selectedRows.flatMap((row) =>
         row.work_order_id != null && row.work_order_version != null ? [{ work_order_id: row.work_order_id, expected_version: row.work_order_version }] : []);
     const changeVisibility = (hidden: boolean) => {
@@ -201,7 +167,6 @@ export function ForecastRmList() {
     );
 
     const showProdevReservation = hasProdevReservation(forecasts);
-
     const columns = useMemo(
         () => {
           const options: Parameters<typeof getForecastRmColumns>[0] = {
@@ -246,44 +211,12 @@ export function ForecastRmList() {
         // The Recommendation print reads a fresh sign-off of the group and the read month (BR17).
         signOffUnit: table.group ? { group: table.group, month: table.start_month, year: table.start_year } : null,
     };
-    const periodActions = <>
-                            <Can perm={PERMISSIONS.forecastRm.finalize}>
-                                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={() => setFinalizeOpen(true)}>
-                                    <Lock className="h-4 w-4 mr-2" /> Finalize Periode
-                                </Button>
-                            </Can>
-                            <Can perm={PERMISSIONS.forecastRm.unfinalize}>
-                                <Button size="sm" variant="outline" className="font-bold shadow-none text-warning hover:bg-warning/10 border-warning/25" onClick={() => setUnfinalizeOpen(true)}>
-                                    <LockOpen className="h-4 w-4 mr-2" /> Unfinalize Periode
-                                </Button>
-                            </Can>
-                            {!fgForecastActive && <Can perm={PERMISSIONS.forecastRm.run}>
-                                <Button size="sm" className="font-bold bg-primary hover:bg-primary/90 text-primary-foreground shadow-none" onClick={() => { setRunRow(null); setRunOpen(true); }}>
-                                    <Play className="h-4 w-4 mr-2" /> Run Forecast
-                                </Button>
-                            </Can>}
-    </>;
-    const materialActions = <>
-                        {(table.group || !fgForecastActive) && <div className={responsive ? "grid gap-2" : "flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between"}>
-                            {table.group && <Button size="sm" variant="ghost" className="h-9 self-start px-2 text-xs font-semibold" onClick={() => table.setVisibility(table.visibility === "HIDDEN" ? "VISIBLE" : "HIDDEN")}>
-                                {table.visibility === "HIDDEN" ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
-                                {table.visibility === "HIDDEN" ? "Kembali ke rekomendasi" : "Lihat RM tersembunyi"}
-                            </Button>}
-                            <div role="group" aria-label="Aksi bulk RM" className="flex flex-wrap items-center gap-2 sm:ml-auto sm:justify-end">
-                                <Can perm={PERMISSIONS.forecastRm.adjust}>
-                                    {table.group && <>
-                                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={isLoading || isError || !forecasts?.length} onClick={() => setBulkAction("horizon")}><CalendarRange className="size-4" aria-hidden />Bulk horizon</Button>
-                                        <Button size="sm" variant="outline" className="h-9 bg-card text-xs font-bold" disabled={isLoading || isError || visibilityMutation.isPending} onClick={() => setBulkAction(table.visibility === "HIDDEN" ? "show" : "hide")}>
-                                            {table.visibility === "HIDDEN" ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
-                                            {table.visibility === "HIDDEN" ? "Tampilkan RM" : "Hide RM"}
-                                        </Button>
-                                    </>}
-                                    {!fgForecastActive && <Button size="sm" variant="outline" className="h-9 border-destructive/25 bg-card text-xs font-bold text-destructive hover:bg-destructive/10 hover:text-destructive" disabled={unitLocked || isLoading || isError || !forecasts?.length} onClick={() => setBulkAction("reset")}><RotateCcw className="size-4" aria-hidden />Bulk Reset</Button>}
-                                    {!fgForecastActive && <UnitLockHint locked={unitLocked} stage={unitStage} />}
-                                </Can>
-                            </div>
-                        </div>}
-    </>;
+    const {periodActions, materialActions} = rmCommands({
+        table, fgForecastActive, responsive, unitLocked, unitStage, setBulkAction,
+        onRun: () => { setRunRow(null); setRunOpen(true); },
+        onFinalize: () => setFinalizeOpen(true), onUnfinalize: () => setUnfinalizeOpen(true),
+        pending: visibilityMutation.isPending, unavailable: isLoading || isError, empty: !forecasts?.length,
+    });
     const view = unitRead?.flow === "RECOMMENDATION" ? unitRead : undefined;
     const scope = selectedIds.length ? {scope:"SELECTED" as const, selectedItemIds:selectedIds} : {};
     const ready = !isLoading && !isError && Boolean(visibleColumnIds);
@@ -350,7 +283,6 @@ export function ForecastRmList() {
                             <Button size="sm" variant="outline" className="font-bold shadow-none" disabled={report.isPending || isLoading || isError || !printable || (Boolean(forecasts?.length) && !visibleColumnIds)} onClick={() => void report.printPdf(printReportOptions)}>
                                 <Printer className="h-4 w-4 mr-2" /> Print PDF
                             </Button>
-
                             {periodActions}
                         </div>
             </div>)}
@@ -379,7 +311,6 @@ export function ForecastRmList() {
                             <p className="text-xs text-muted-foreground">Sesuaikan periode mulai, horizon, atau filter pencarian.</p>
                         </div>
                     ) : (
-                        <>
                             <DataTable
                                 key={table.group ? "recommendation" : "master"}
                                 tableId={table.group ? "rm-recommendation-table-v1" : "forecast-rm-table-v2"}
@@ -401,7 +332,6 @@ export function ForecastRmList() {
                                 onRowSelectionChange={setRowSelection}
                                 selectedCount={reportSelection.selectedCount}
                             />
-                        </>
                     )}
                     {responsive && !!forecasts?.length && <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                         {!narrow && <span className="text-muted-foreground">Angka merah pada Needs Buy berarti kebutuhan kumulatif melebihi Net Stock. * Kebutuhan diubah manual.</span>}
