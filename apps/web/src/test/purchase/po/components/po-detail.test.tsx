@@ -1154,6 +1154,30 @@ describe("PurchaseOrderDetail draft-flexibility (PU2 T52)", () => {
                 "item-2": { priority: "PRIORITY" as const, source_units: [{ label: "FP_LOCAL Desember 2026", work_order_ids: [701] }, { label: "FP_LOCAL Januari 2027", work_order_ids: [803] }] },
             },
         };
+        const allocation = (work_order_id: number, month: number, year: number) => ({ work_order_id, month, year, approved_qty: 10, allocated_qty: 10, cancelled_qty: 0, active_qty: 10 });
+        const first = po.items![0]!;
+        draft.items = [
+            { ...first, allocations: [allocation(802, 1, 2027)] },
+            { ...first, slug: "item-2", allocations: [allocation(701, 12, 2026), allocation(803, 1, 2027)] },
+        ];
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        expect(screen.getByText("Periode: Desember 2026, Januari 2027")).toBeDefined();
+    });
+
+    test("T52 follow-up: a source unit label without a month name still shows the period from the allocations", () => {
+        const allocation = (work_order_id: number, month: number, year: number) => ({ work_order_id, month, year, approved_qty: 10, allocated_qty: 10, cancelled_qty: 0, active_qty: 10 });
+        const first = po.items![0]!;
+        const draft = {
+            ...po,
+            status: "DRAFT" as const,
+            po_number: null,
+            has_recommendation_lines: true,
+            recommendation_lines: { "item-1": { priority: "PRIORITY" as const, source_units: [{ label: "Unit tanpa bulan", work_order_ids: [803] }] } },
+            items: [
+                { ...first, allocations: [allocation(803, 1, 2027), allocation(701, 12, 2026)] },
+                { ...first, slug: "item-2", allocations: [allocation(802, 1, 2027)] },
+            ],
+        };
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
         expect(screen.getByText("Periode: Desember 2026, Januari 2027")).toBeDefined();
     });

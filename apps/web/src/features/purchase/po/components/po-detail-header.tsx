@@ -5,6 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Link } from "@tanstack/react-router";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { ObjectPageBackLink, ObjectPageHeader, ObjectPageSection, type ObjectPageSectionLink } from "@/components/layout/object-page";
+import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderPaymentStatusBadge } from "./po-payment-status-badge";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
@@ -22,30 +23,22 @@ type PoDetailHeaderProps = {
     onEditNumber?: () => void;
 };
 
-const MONTH_NAMES = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"] as const;
-const PERIOD_AT_END = new RegExp(`(${MONTH_NAMES.join("|")}) (\\d{4})$`);
-
 /**
- * Every Recommendation period of the lines, each once, oldest first: "Desember 2026, Januari 2027" (BR23, AC34).
- * The period is the month and year at the end of a source unit label ("FP_LOCAL Desember 2026"). Null when no line has one.
+ * Every period of the line allocations, each once, oldest first: "Desember 2026, Januari 2027" (BR23, AC34).
+ * The period comes from the structured month and year of each allocation, never from a label. Null when no line has one.
  */
-function periodsText(lines: ResponsePurchaseOrderDTO["recommendation_lines"]): string | null {
-    const periods = new Map<number, string>();
-    for (const source of Object.values(lines ?? {})) {
-        for (const unit of source.source_units) {
-            const found = PERIOD_AT_END.exec(unit.label);
-            const month = found?.[1];
-            const year = found?.[2];
-            if (month === undefined || year === undefined) continue;
-            periods.set(Number(year) * 12 + MONTH_NAMES.findIndex((name) => name === month), `${month} ${year}`);
-        }
+function periodsText(items: ResponsePurchaseOrderDTO["items"]): string | null {
+    const periods = new Map<number, { month: number; year: number }>();
+    for (const item of items ?? []) {
+        for (const { month, year } of item.allocations) periods.set(year * 12 + month, { month, year });
     }
-    return periods.size === 0 ? null : [...periods.entries()].sort((left, right) => left[0] - right[0]).map(([, text]) => text).join(", ");
+    if (periods.size === 0) return null;
+    return [...periods.entries()].sort((left, right) => left[0] - right[0]).map(([, { month, year }]) => formatSignOffPeriod(month, year)).join(", ");
 }
 
 /** PO-specific data for the shared object page header. */
 export function PoDetailHeader({ po, listRoute, actions, sections = [], onEditNumber }: PoDetailHeaderProps) {
-    const periods = periodsText(po.recommendation_lines);
+    const periods = periodsText(po.items);
     return (
         <ObjectPageHeader
             backLink={<Link to={listRoute}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>}
