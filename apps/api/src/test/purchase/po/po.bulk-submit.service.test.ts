@@ -38,7 +38,7 @@ describe("bulkSubmitPurchaseOrders", () => {
         for (const index of [0, 2, 4]) expect(result.results[index]).toMatchObject({ status: "PENDING_APPROVAL", code: null, missing: [], po_number: null });
         for (const index of [1, 3]) {
             expect(result.results[index]).toMatchObject({ status: "DRAFT", code: "PO_INCOMPLETE" });
-            expect(result.results[index]?.missing.length).toBeGreaterThan(0);
+            expect(result.results[index]?.missing).toEqual(["expected_delivery_date", "payment_terms"]);
         }
         expect((await fixture.stateOf(drafts[1]!.slug)).status).toBe("DRAFT");
         expect((await fixture.stateOf(drafts[0]!.slug)).status).toBe("PENDING_APPROVAL");

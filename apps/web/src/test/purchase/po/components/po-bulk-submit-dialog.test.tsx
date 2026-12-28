@@ -163,6 +163,22 @@ describe("Ajukan dialog (BR12, AC14)", () => {
         expect(store.get(notificationAtom).message).toBe("");
     });
 
+    test("AC14: the Hasil dialog names the cause of each failed PO from its missing keys", async () => {
+        const incomplete = (slug: string) => ({ ...failed(slug), missing: ["expected_delivery_date", "payment_terms"] });
+        service.bulkSubmit.mockResolvedValueOnce({ results: [ok("po-1"), incomplete("po-2"), incomplete("po-3")], submitted_count: 1, published_count: 0, failed_count: 2, replayed: false });
+        openDialog(3);
+        confirm();
+        const dialog = await screen.findByRole("dialog", { name: "Hasil Ajukan Persetujuan" });
+        expect(screen.getByText("po-2")).toBeDefined();
+        expect(screen.getByText("po-3")).toBeDefined();
+        expect(screen.getAllByText("PO belum lengkap")).toHaveLength(2);
+        expect(dialog.querySelectorAll("tbody tr")).toHaveLength(2);
+        for (const row of Array.from(dialog.querySelectorAll("tbody tr"))) {
+            const causes = Array.from(row.querySelectorAll("li")).map((item) => item.textContent);
+            expect(causes).toEqual(["ETA belum diisi", "Termin pembayaran kosong atau tidak sama dengan total supplier"]);
+        }
+    });
+
     test("Tutup of the Hasil dialog refetches the PO list and keeps only the failed PO selected", async () => {
         service.bulkSubmit.mockResolvedValueOnce({ results: [ok("po-1"), failed("po-2")], submitted_count: 1, published_count: 0, failed_count: 1, replayed: false });
         const invalidate = vi.spyOn(client, "invalidateQueries");
