@@ -184,6 +184,18 @@ describe("tab Riwayat (AC17, AC32, AC41, AC47, AC48, AC48b)", () => {
         expect(callsTo("history")[0]?.[1]).toEqual({ searchParams: { ...RM_UNIT, page: 1, take: 20 } });
     });
 
+    test.each([
+        ["MAKER_REVOKED", "Tanda tangan dibatalkan (Dibuat oleh)"],
+        ["APPROVER_REVOKED", "Tanda tangan dibatalkan (Diketahui oleh)"],
+    ])("%s shows the role, end time and recorded revoker email even with a display name", async (event, label) => {
+        history = historyPage([{ event, actor_email: "revoker@example.com", actor_name: "Nama Akun", occurred_at: "2026-12-23T03:15:00.000Z" }]);
+        await openHistory();
+        const row = (await screen.findByText(label)).closest("tr");
+        expect(row?.textContent).toContain("revoker@example.com");
+        expect(row?.textContent).toContain("10.15 WIB");
+        expect(row?.textContent).not.toContain("Nama Akun");
+    });
+
     test("an actor with no name shows the email", async () => {
         history = historyPage([{ actor_name: null, actor_email: "ppic@example.com" }]);
         await openHistory();

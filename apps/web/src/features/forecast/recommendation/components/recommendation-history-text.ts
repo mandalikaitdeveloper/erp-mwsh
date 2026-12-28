@@ -6,6 +6,8 @@ import { formatQuantity } from "@/lib/utils";
 export const HISTORY_EVENT_LABELS: Record<RecommendationHistoryEventDTO, string> = {
     SUBMITTED: "Diajukan",
     APPROVED: "Disetujui",
+    MAKER_REVOKED: "Tanda tangan dibatalkan (Dibuat oleh)",
+    APPROVER_REVOKED: "Tanda tangan dibatalkan (Diketahui oleh)",
     REJECTED: "Ditolak",
     REVISED: "Revisi dimulai",
     EMPTY_CONFIRMED: "Kosong dikonfirmasi",

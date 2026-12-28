@@ -52,11 +52,12 @@ export function RecommendationHistoryTab({ unit }: { unit: QueryRecommendationUn
                 <TableBody>
                     {query.data.items.map((row) => {
                         const reference = historyReference(row);
+                        const revoked = row.event === "MAKER_REVOKED" || row.event === "APPROVER_REVOKED";
                         return (
                             <TableRow key={row.id}>
                                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatWib(row.occurred_at)}</TableCell>
                                 <TableCell className="font-medium">{HISTORY_EVENT_LABELS[row.event]}</TableCell>
-                                <TableCell>{row.actor_name ?? row.actor_email}</TableCell>
+                                <TableCell>{revoked ? row.actor_email : row.actor_name ?? row.actor_email}</TableCell>
                                 <TableCell>
                                     <div className="flex flex-col gap-0.5 text-sm">
                                         {reference ? <span>{reference}</span> : null}
