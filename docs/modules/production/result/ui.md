@@ -147,7 +147,7 @@ Riwayat | waktu, pengguna, perubahan, alasan @table
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| "Mulai Produksi" | Version, idempotency key | `ConfirmDialog` → start (ARC), then open the result form | `…:write` | AC1, AC2, AC4, AC5 |
+| "Mulai Produksi" | Version, idempotency key. During an opname at GP, a text with the number of the opname stands in its place | `ConfirmDialog` → start (ARC), then open the result form | `…:write` | AC1, AC2, AC4, AC5, AC41 |
 | "Isi Hasil" | – | open → the result form | `…:write` | AC1 |
 | "Pindah Tanggal", "Ubah Jumlah", "Batalkan Permintaan" (P1) | Hidden from the start on. They show again after "Urungkan Mulai Produksi" | – | `production:request:write` | AC3, AC7 |
 | "Terima Jumlah Baru", "Terima", "Pindah Tanggal" (P1) | Their list "Stok permintaan lain berkurang" never names a started request | – | P1 | AC6 |
@@ -251,8 +251,8 @@ Racikan Terpakai: 260 ml, Ubah
 | "Pcs dengan {SKU pengganti}" | Below the replaced line, for each approved BA: a field with "maksimal 109 pcs". Starts empty | type → calculate both lines | `…:write` | AC37 |
 | "Catatan" | Optional text per line | type | `…:write` | AC9 |
 | "Ganti Bahan" | – | open → the side panel | `…:write` | AC34 |
-| "Simpan" | All entries and the version. Empty fields are allowed | save → `PUT` (ARC). The page stays open | `…:write` | AC1, AC14, AC41 |
-| "Selesai Produksi" | All entries of the page, the version, and an idempotency key | `ConfirmDialog` → finish (ARC), then open the request | `…:write` | AC17, AC18, AC19, AC20, AC21, AC22, AC23, AC32, AC38, AC41, AC42 |
+| "Simpan" | All entries and the version. Empty fields are allowed | save → `PUT` (ARC). The page stays open | `…:write` | AC1, AC14 |
+| "Selesai Produksi" | All entries of the page, the version, and an idempotency key | `ConfirmDialog` → finish (ARC), then open the request | `…:write` | AC17, AC18, AC19, AC20, AC21, AC22, AC23, AC32, AC38, AC41, AC42, AC68 |
 | "Urungkan Mulai Produksi" | Reason (required), version. Refused while another request names this one as its source, and after a part of its leftover was thrown away | `ConfirmDialog` → undo (ARC), then open the request | `…:write` | AC7, AC66 |
 
 An item with "Tidak dilacak stok" has no line (AC16). The form of a Produksi biasa and of a Sisa racik has no field for a rejected finished product (AC11).
@@ -443,7 +443,7 @@ The leftover tab uses the keys of the P1 list: `view` = `leftover_mix`, `search`
 | Ganti Bahan | at the field | "Pilih bahan yang diganti.", "Pilih bahan pengganti.", "Isi 1 sampai 300 pcs.", "Alasan wajib diisi." |
 | An oil or an item without a stock record | at "Bahan Pengganti" | "Bibit, alkohol, dan barang yang tidak dilacak stok tidak bisa jadi pengganti." |
 | Jumlah Dihitung | at the field | "Isi jumlah yang dihitung.", "Isi bilangan bulat, minimal 0." |
-| Opname at GP | `Alert` above the form | "Gudang Produksi sedang opname (SO-202612-00001). Isian tetap bisa disimpan. Selesaikan produksi setelah opname." |
+| Opname at GP | text in place of "Mulai Produksi", and `Alert` in the dialog "Buka Lagi" | "Gudang Produksi sedang stock opname SO-202612-00001. Produksi bisa dimulai setelah opname selesai." In the dialog: "Gudang Produksi sedang stock opname SO-202612-00001. Hasil bisa dibuka lagi setelah opname selesai." |
 | Opname at Gudang FG | `Alert` above the receive form | "Gudang FG sedang opname (SO-202612-00001). Terima hasil setelah opname selesai." |
 | Old version | `Alert` | "Hasil produksi berubah. Muat ulang, lalu periksa lagi." |
 | Lost answer of a save | `Alert` (warning), DS-M07 | "Status penyimpanan belum pasti", with "Kirim Ulang" and "Periksa Data" |
