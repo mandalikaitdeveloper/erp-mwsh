@@ -26,6 +26,8 @@ import {
     RequestUpdateStockOpnameSchema,
     QueryStockOpnameCorrectionSchema,
     QueryStockOpnameItemOptionSchema,
+    STOCK_OPNAME_ITEM_SORT_KEYS,
+    StockOpnameSummarySchema,
     ResponseAddStockOpnameItemSchema,
     ResponseStockOpnameCorrectionListSchema,
     ResponseStockOpnameCorrectionsSchema,
@@ -173,6 +175,7 @@ describe("QueryStockOpnameItemSchema", () => {
         expect(QueryStockOpnameItemSchema.parse({})).toEqual({
             uncounted_only: false,
             outside_only: false,
+            extreme_only: false,
             page: 1,
             take: 100,
             sortOrder: "asc",
@@ -716,5 +719,97 @@ describe("S7c2 ResponseStockOpnameCountsPreviewSchema: ITEM branch", () => {
         ).toBe(true);
         expect(ok(ResponseStockOpnameCountsPreviewSchema, { valid: [{ counted_qty: 3 }], valid_count: 1, rejected: [] })).toBe(false);
         expect(ok(ResponseStockOpnameCountsPreviewSchema, { valid: [], valid_count: 0, rejected: [{ line: 1, reason: "x" }] })).toBe(false);
+    });
+});
+
+describe("Revision 2026-12-28 contract lock: upload review and extreme differences (BR28, BR31, BR32)", () => {
+    const summary = { item_count: 10, counted_count: 10, outside_count: 2, accuracy_pct: 80 };
+    const blindItem = {
+        id: ITEM_A,
+        item_id: ITEM_B,
+        item_type: "FG",
+        sku: "ALP-30",
+        name: "Alpha 30",
+        counted_qty: 3,
+        counted_at: "2026-12-05T01:00:00.000Z",
+        system_qty: null,
+        difference: null,
+        difference_pct: null,
+        within_tolerance: null,
+    };
+
+    test("summary accepts extreme_count as a non-negative integer or null, and still accepts an old payload", () => {
+        expect(ok(StockOpnameSummarySchema, summary)).toBe(true);
+        expect(StockOpnameSummarySchema.parse({ ...summary, extreme_count: 3 }).extreme_count).toBe(3);
+        expect(StockOpnameSummarySchema.parse({ ...summary, extreme_count: 0 }).extreme_count).toBe(0);
+        expect(StockOpnameSummarySchema.parse({ ...summary, extreme_count: null }).extreme_count).toBeNull();
+        expect(ok(StockOpnameSummarySchema, { ...summary, extreme_count: -1 })).toBe(false);
+        expect(ok(StockOpnameSummarySchema, { ...summary, extreme_count: 1.5 })).toBe(false);
+        expect(ok(StockOpnameSummarySchema, { ...summary, extreme_count: "3" })).toBe(false);
+    });
+
+    test("item row accepts is_extreme as boolean or null, and still accepts an old payload", () => {
+        expect(ok(ResponseStockOpnameItemSchema, blindItem)).toBe(true);
+        expect(ResponseStockOpnameItemSchema.parse({ ...blindItem, is_extreme: true }).is_extreme).toBe(true);
+        expect(ResponseStockOpnameItemSchema.parse({ ...blindItem, is_extreme: false }).is_extreme).toBe(false);
+        expect(ResponseStockOpnameItemSchema.parse({ ...blindItem, is_extreme: null }).is_extreme).toBeNull();
+        expect(ok(ResponseStockOpnameItemSchema, { ...blindItem, is_extreme: "yes" })).toBe(false);
+        expect(ok(ResponseStockOpnameItemSchema, { ...blindItem, is_extreme: 1 })).toBe(false);
+    });
+
+    test("item query accepts extreme_only (default false) and the sort key abs_difference", () => {
+        expect(QueryStockOpnameItemSchema.parse({}).extreme_only).toBe(false);
+        expect(QueryStockOpnameItemSchema.parse({ extreme_only: "true" }).extreme_only).toBe(true);
+        expect(QueryStockOpnameItemSchema.parse({ extreme_only: "false" }).extreme_only).toBe(false);
+        expect(ok(QueryStockOpnameItemSchema, { extreme_only: "maybe" })).toBe(false);
+        expect(STOCK_OPNAME_ITEM_SORT_KEYS).toContain("abs_difference");
+        expect(ok(QueryStockOpnameItemSchema, { sortBy: "abs_difference", sortOrder: "desc" })).toBe(true);
+    });
+
+    test("an ITEM preview valid row keeps line, name, system_qty, difference, and is_extreme", () => {
+        const row = { line_id: LINE_A, sku: "ALP-30", counted_qty: 3 };
+        const visible = { ...row, line: 4, name: "Alpha 30", system_qty: 1, difference: 2, is_extreme: true };
+        const parsed = ResponseStockOpnameCountsPreviewSchema.parse({ valid: [visible], valid_count: 1, rejected: [] });
+        expect(parsed.valid[0]).toEqual(visible);
+        // A negative difference is valid; the hidden shape (round 1) carries only line and name.
+        const negative = { ...row, line: 5, name: "Alpha 30", system_qty: 5, difference: -2, is_extreme: false };
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, { valid: [negative], valid_count: 1, rejected: [] })).toBe(true);
+        const hidden = { ...row, line: 4, name: "Alpha 30" };
+        expect(ResponseStockOpnameCountsPreviewSchema.parse({ valid: [hidden], valid_count: 1, rejected: [] }).valid[0]).toEqual(hidden);
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, { valid: [row], valid_count: 1, rejected: [] })).toBe(true);
+    });
+
+    test("a LEGACY preview valid row keeps the same optional fields", () => {
+        const row = { item_id: ITEM_A, entity_type: "FG" as const, code: "FG-001", counted_qty: 3 };
+        const visible = { ...row, line: 2, name: "Alpha", system_qty: 4, difference: -1, is_extreme: false };
+        expect(ResponseStockOpnameCountsPreviewSchema.parse({ valid: [visible], valid_count: 1, rejected: [] }).valid[0]).toEqual(visible);
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, { valid: [row], valid_count: 1, rejected: [] })).toBe(true);
+    });
+
+    test("a preview valid row refuses wrong types of the new fields", () => {
+        const row = { line_id: LINE_A, sku: "ALP-30", counted_qty: 3 };
+        const preview = (extra: Record<string, unknown>) => ({ valid: [{ ...row, ...extra }], valid_count: 1, rejected: [] });
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, preview({ line: 0 }))).toBe(false);
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, preview({ line: 1.5 }))).toBe(false);
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, preview({ name: 5 }))).toBe(false);
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, preview({ system_qty: "1" }))).toBe(false);
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, preview({ difference: "1" }))).toBe(false);
+        expect(ok(ResponseStockOpnameCountsPreviewSchema, preview({ is_extreme: "true" }))).toBe(false);
+    });
+
+    test("approve accepts extreme_confirmed_count as a non-negative integer and stays a strict object", () => {
+        expect(ok(RequestApproveStockOpnameSchema, { idempotency_key: KEY })).toBe(true);
+        expect(RequestApproveStockOpnameSchema.parse({ idempotency_key: KEY, extreme_confirmed_count: 0 }).extreme_confirmed_count).toBe(0);
+        expect(RequestApproveStockOpnameSchema.parse({ idempotency_key: KEY, extreme_confirmed_count: 4 }).extreme_confirmed_count).toBe(4);
+        expect(ok(RequestApproveStockOpnameSchema, { idempotency_key: KEY, extreme_confirmed_count: -1 })).toBe(false);
+        expect(ok(RequestApproveStockOpnameSchema, { idempotency_key: KEY, extreme_confirmed_count: 1.5 })).toBe(false);
+        expect(ok(RequestApproveStockOpnameSchema, { idempotency_key: KEY, extreme_confirmed_count: "2" })).toBe(false);
+        expect(ok(RequestApproveStockOpnameSchema, { idempotency_key: KEY, extreme_confirmed_count: null })).toBe(false);
+        expect(ok(RequestApproveStockOpnameSchema, { idempotency_key: KEY, extreme_confirmed_count: 1, tolerance_pct: 100 })).toBe(false);
+        expect(ok(RequestApproveStockOpnameSchema, { extreme_confirmed_count: 1 })).toBe(false);
+    });
+
+    test("post stays a strict object without the new field", () => {
+        expect(ok(RequestPostStockOpnameSchema, { idempotency_key: KEY, extreme_confirmed_count: 1 })).toBe(false);
     });
 });

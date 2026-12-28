@@ -1,11 +1,11 @@
 import prisma from "../../../../../config/prisma.js";
-import { AppError, ForbiddenError } from "../../../../../lib/errors.js";
+import { AppError, ForbiddenError, ValidationError } from "../../../../../lib/errors.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import { lockItemStockItems, lockItemStockWarehouse, postItemStockOpname, type ItemStockOpnameEntry } from "../../../../../lib/item-stock-ledger.js";
 import { stockRequestHash } from "../../../../../lib/stock-lock.js";
 import type { WarehouseScope } from "../../warehouse.shared.js";
 import {
-    OPNAME_APPROVE_KEY, OPNAME_WRITE_KEY, assertPic, hasKey, idempotencyConflict, isActiveStatus, loadDetail, lockOpname,
+    OPNAME_APPROVE_KEY, OPNAME_WRITE_KEY, assertPic, hasKey, idempotencyConflict, isActiveStatus, isExtremeDifference, loadDetail, lockOpname,
     statusConflict,
     type OpnameActor, type OpnameClient,
 } from "../stock-opname.shared.js";
@@ -41,8 +41,21 @@ function assertCanApprove(authority: OpnameActor): void {
     if (!hasKey(authority, OPNAME_APPROVE_KEY)) throw new ForbiddenError(`Permission required: ${OPNAME_APPROVE_KEY}`);
 }
 
-const requestHashOf = (slug: string, kind: PostKind, actor: OpnameActor): string =>
-    stockRequestHash({ slug, action: kind, actor_id: actor.id });
+// S11: an approve with another confirmed count is another payload. A missing count and 0 mean the same, and neither changes the
+// hash, so the key of an approve stored before BR32 still replays.
+const requestHashOf = (slug: string, kind: PostKind, actor: OpnameActor, confirmedCount = 0): string =>
+    stockRequestHash({ slug, action: kind, actor_id: actor.id, ...(kind === "approve" && confirmedCount > 0 ? { extreme_confirmed_count: confirmedCount } : {}) });
+
+const extremeUnconfirmed = (extremeCount: number) =>
+    new ValidationError(
+        `Konfirmasi item selisih ekstrem tidak cocok. Muat ulang dan periksa ${extremeCount} item.`, undefined, 422, "STOCK_OPNAME_EXTREME_UNCONFIRMED",
+    );
+
+// BR29, BR30, BR32: the extreme items of the locked opname, counted again from the lines inside the transaction.
+async function countExtremeItems(tx: OpnameClient, opnameId: string): Promise<number> {
+    const lines = await tx.stockOpnameItem.findMany({ where: { stock_opname_id: opnameId }, select: { system_qty: true, counted_qty: true } });
+    return lines.filter((line) => isExtremeDifference(line.system_qty, line.counted_qty)).length;
+}
 
 // BR20, BR58, BR61 (item-stock flow.md → S7c2 Opname post). The counted quantity minus the line's system quantity, as GOOD entries of
 // one call. A zero difference writes nothing, and the post never changes a reservation. The opname id is the posting group (the ledger).
@@ -77,8 +90,9 @@ async function postOpname(
     kind: PostKind,
     actor: OpnameActor,
     scope: WarehouseScope,
+    confirmedCount = 0,
 ): Promise<ResponsePostStockOpnameDTO> {
-    const requestHash = requestHashOf(slug, kind, actor);
+    const requestHash = requestHashOf(slug, kind, actor, confirmedCount);
     try {
         const outcome = await prisma.$transaction(async (tx) => {
             const opname = await lockOpname(tx, slug, scope);
@@ -99,6 +113,12 @@ async function postOpname(
             }
             const taken = await tx.stockOpname.findFirst({ where: { post_idempotency_key: key, id: { not: opname.id } }, select: { id: true } });
             if (taken) throw idempotencyConflict();
+
+            // BR30, BR32 (N3): the extreme count is read after the lock and the status check. A post never carries an extreme item;
+            // an approve carries only the number the approver confirmed.
+            const extremeCount = await countExtremeItems(tx, opname.id);
+            if (kind === "post" && extremeCount > 0) throw statusConflict("Stock opname memiliki item selisih ekstrem dan harus disetujui penyetuju");
+            if (kind === "approve" && extremeCount !== confirmedCount) throw extremeUnconfirmed(extremeCount);
 
             // An ITEM post uses the opname id as the posting group, so the movements and the header name the same group (the ledger).
             const postingGroupId = opname.id;
@@ -127,7 +147,7 @@ export const post = (slug: string, data: RequestPostStockOpnameDTO, actor: Opnam
     postOpname(slug, data.idempotency_key, "post", actor, scope);
 
 export const approve = (slug: string, data: RequestApproveStockOpnameDTO, actor: OpnameActor, scope: WarehouseScope): Promise<ResponsePostStockOpnameDTO> =>
-    postOpname(slug, data.idempotency_key, "approve", actor, scope);
+    postOpname(slug, data.idempotency_key, "approve", actor, scope, data.extreme_confirmed_count ?? 0);
 
 // BR19: back to counting with a note; the freeze stays and the PJ counts again.
 export const returnToCounting = async (slug: string, data: RequestReturnStockOpnameDTO, actor: OpnameActor, scope: WarehouseScope): Promise<ResponseStockOpnameDTO> => {

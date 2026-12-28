@@ -292,3 +292,78 @@ describe("StockOpnameUploadDialog", () => {
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
     });
 });
+
+describe("StockOpnameUploadDialog valid rows review (BR28, BR31)", () => {
+    const LINE_A = "11111111-1111-4111-8111-111111111111";
+    const LINE_B = "22222222-2222-4222-8222-222222222222";
+    const round1 = {
+        valid: [
+            { line_id: LINE_A, sku: "HTMEX-IRR", line: 2, name: "Htmex Irresistible", counted_qty: 2100 },
+            { line_id: LINE_B, sku: "PB2E-GOR", line: 3, name: "PB2E Gorgeous", counted_qty: 12995 },
+        ],
+        valid_count: 2,
+        rejected: [],
+    };
+
+    async function openPreview(preview: unknown) {
+        previewMock.mockResolvedValue(preview);
+        render(<StockOpnameUploadDialog slug="so-1" open onOpenChange={vi.fn()} onApplied={vi.fn()} />);
+        fireEvent.change(screen.getByLabelText("Pilih file CSV"), { target: { files: [new File(["a"], "a.csv")] } });
+        await screen.findByText(/2 baris valid|1 baris valid/);
+    }
+
+    it("AC41 lists line, SKU, name, and counted quantity of every valid row in round 1, with no system columns", async () => {
+        await openPreview(round1);
+        const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+        expect(headers).toEqual(["Baris", "SKU", "Nama", "Dihitung"]);
+        const rows = screen.getAllByRole("row").slice(1).map((row) => Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent));
+        expect(rows).toEqual([
+            ["2", "HTMEX-IRR", "Htmex Irresistible", "2.100"],
+            ["3", "PB2E-GOR", "PB2E Gorgeous", "12.995"],
+        ]);
+        expect(screen.queryByText("Sistem")).toBeNull();
+        expect(screen.queryByText("Selisih")).toBeNull();
+        expect(screen.queryByText("Ekstrem")).toBeNull();
+    });
+
+    it("AC42 search PB2E leaves one row, and Terapkan still saves both valid rows", async () => {
+        saveCountsMock.mockResolvedValue({});
+        await openPreview(round1);
+        fireEvent.change(screen.getByLabelText("Cari SKU atau nama"), { target: { value: "PB2E" } });
+        expect(screen.queryByText("HTMEX-IRR")).toBeNull();
+        expect(screen.getByText("PB2E-GOR")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Terapkan" }));
+        await waitFor(() => expect(saveCountsMock).toHaveBeenCalledWith({
+            slug: "so-1",
+            body: { items: [{ line_id: LINE_A, counted_qty: 2100 }, { line_id: LINE_B, counted_qty: 12995 }] },
+        }));
+    });
+
+    it("AC42 searches the name too, ignoring case, and shows an empty message when nothing matches", async () => {
+        await openPreview(round1);
+        fireEvent.change(screen.getByLabelText("Cari SKU atau nama"), { target: { value: "irresist" } });
+        expect(screen.getByText("HTMEX-IRR")).toBeDefined();
+        expect(screen.queryByText("PB2E-GOR")).toBeNull();
+        fireEvent.change(screen.getByLabelText("Cari SKU atau nama"), { target: { value: "zzz" } });
+        expect(screen.getByText("Tidak ada baris yang cocok.")).toBeDefined();
+    });
+
+    it("AC46 shows system quantity, difference, and the Ekstrem badge in round 2", async () => {
+        roundMock.mockReturnValue(2);
+        await openPreview({
+            valid: [
+                { line_id: LINE_A, sku: "HTMEX-IRR", line: 2, name: "Htmex Irresistible", counted_qty: 12995, system_qty: 0, difference: 12995, is_extreme: true },
+                { line_id: LINE_B, sku: "PB2E-GOR", line: 3, name: "PB2E Gorgeous", counted_qty: 10, system_qty: 12, difference: -2, is_extreme: false },
+            ],
+            valid_count: 2,
+            rejected: [],
+        });
+        const headers = screen.getAllByRole("columnheader").map((cell) => cell.textContent);
+        expect(headers).toEqual(["Baris", "SKU", "Nama", "Dihitung", "Sistem", "Selisih", "Ekstrem"]);
+        const rows = screen.getAllByRole("row").slice(1).map((row) => Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent));
+        expect(rows).toEqual([
+            ["2", "HTMEX-IRR", "Htmex Irresistible", "12.995", "0", "12.995", "Ekstrem"],
+            ["3", "PB2E-GOR", "PB2E Gorgeous", "10", "12", "−2", ""],
+        ]);
+    });
+});

@@ -15,7 +15,7 @@ const SBY = `${P}gfg-sby`;
 const SKU = `${P}GOR-30`;
 const all: WarehouseScope = { all: true };
 const itemQuery = (): QueryStockOpnameItemDTO =>
-    ({ page: 1, take: 100, sortOrder: "asc", uncounted_only: false, outside_only: false });
+    ({ page: 1, take: 100, sortOrder: "asc", uncounted_only: false, outside_only: false, extreme_only: false });
 
 async function cleanup() {
     await cleanupOpnames(P);

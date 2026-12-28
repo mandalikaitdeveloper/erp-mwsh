@@ -3,6 +3,7 @@ import type { CellContext, ColumnDef } from "@tanstack/react-table";
 import { Input } from "@/components/ui/input";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { cn, formatNumber, formatQuantity } from "@/lib/utils";
+import { ExtremeBadge } from "./extreme-parts";
 import type {
     QueryStockOpnameItemDTO,
     ResponseStockOpnameItemDTO,
@@ -257,6 +258,12 @@ export function getStockOpnameItemColumns({
                         </span>
                     );
                 },
+            },
+            {
+                id: "is_extreme",
+                header: "Ekstrem",
+                meta: { label: "Ekstrem" },
+                cell: ({ row }) => (row.original.is_extreme ? <ExtremeBadge /> : null),
             },
         );
     }
