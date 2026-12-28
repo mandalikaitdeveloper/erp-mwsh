@@ -24,6 +24,8 @@ export function StockOpnameDetailSummary({
     showResults,
     summary,
 }: Props) {
+    // The server sends extreme_count only once the result is visible (BR10); an older payload without it shows no card.
+    const showExtreme = showResults && summary.extreme_count != null;
     return (
         <>
             {showReturnAlert && latestReturnDecision && (
@@ -57,7 +59,7 @@ export function StockOpnameDetailSummary({
             )}
 
             {isStarted && (
-                <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+                <div className={showExtreme ? "grid grid-cols-2 gap-4 md:grid-cols-5" : "grid grid-cols-2 gap-4 md:grid-cols-4"}>
                     <Card className="rounded-md border-border shadow-none">
                         <CardContent className="p-4">
                             <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
@@ -102,6 +104,18 @@ export function StockOpnameDetailSummary({
                                     </p>
                                 </CardContent>
                             </Card>
+                            {showExtreme && (
+                                <Card className="rounded-md border-border shadow-none">
+                                    <CardContent className="p-4">
+                                        <p className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
+                                            Selisih ekstrem
+                                        </p>
+                                        <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-destructive">
+                                            {formatNumber(summary.extreme_count)}
+                                        </p>
+                                    </CardContent>
+                                </Card>
+                            )}
                         </>
                     )}
                 </div>

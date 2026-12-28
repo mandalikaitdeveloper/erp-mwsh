@@ -137,7 +137,12 @@ export type RequestStockOpnameCorrectionsDTO = z.infer<typeof RequestStockOpname
 // Post and approve: one key per dialog open (S11).
 export const RequestPostStockOpnameSchema = z.strictObject({ idempotency_key: StockOpnameIdempotencyKeySchema });
 export type RequestPostStockOpnameDTO = z.infer<typeof RequestPostStockOpnameSchema>;
-export const RequestApproveStockOpnameSchema = z.strictObject({ idempotency_key: StockOpnameIdempotencyKeySchema });
+// `extreme_confirmed_count` (BR32, 2026-12-28): the number of extreme items the approver confirmed. Optional in the
+// lock (L212); the server treats a missing value as 0 and answers 422 when it differs from its own count.
+export const RequestApproveStockOpnameSchema = z.strictObject({
+  idempotency_key: StockOpnameIdempotencyKeySchema,
+  extreme_confirmed_count: z.number("Jumlah item ekstrem harus angka").int("Jumlah item ekstrem harus bilangan bulat").min(0, "Jumlah item ekstrem minimal 0").optional(),
+});
 export type RequestApproveStockOpnameDTO = z.infer<typeof RequestApproveStockOpnameSchema>;
 
 export const RequestReturnStockOpnameSchema = z.strictObject({ note: stockOpnameNote });
@@ -186,7 +191,8 @@ export const QueryStockOpnamePicOptionSchema = z.object({
 export type QueryStockOpnamePicOptionDTO = z.infer<typeof QueryStockOpnamePicOptionSchema>;
 
 // `code` is the LEGACY order; `group` and `sku` serve ITEM lines (S7c2, api.md → Request fields).
-export const STOCK_OPNAME_ITEM_SORT_KEYS = ["code", "name", "difference_pct", "group", "sku"] as const;
+// `abs_difference` (2026-12-28) sorts by the absolute difference; it works only after the first finish.
+export const STOCK_OPNAME_ITEM_SORT_KEYS = ["code", "name", "difference_pct", "group", "sku", "abs_difference"] as const;
 
 // `sortBy` has no schema default: the schema cannot know the domain, and the default depends on it. The service uses
 // `group` for an ITEM opname and `code` for a LEGACY opname (ARC decision 4).
@@ -194,6 +200,8 @@ export const QueryStockOpnameItemSchema = withListWindow(z.object({
   search: searchText(100),
   uncounted_only: zQueryBool.default(false),
   outside_only: zQueryBool.default(false),
+  // 2026-12-28 (BR32): only the extreme items; ignored while the result is hidden, like `outside_only`.
+  extreme_only: zQueryBool.default(false),
   page: zQueryNumber.pipe(z.number().int().min(1, "Halaman minimal 1")).default(1),
   take: zQueryNumber.pipe(z.number().int().min(1, "Jumlah per halaman minimal 1").max(100, "Jumlah per halaman maksimal 100")).default(100),
   sortBy: z.enum(STOCK_OPNAME_ITEM_SORT_KEYS).optional(),
@@ -274,6 +282,8 @@ export const StockOpnameSummarySchema = z.object({
   counted_count: z.number().int().min(0),
   outside_count: z.number().int().min(0).nullable(),
   accuracy_pct: accuracyPctField,
+  // 2026-12-28 (BR29, BR32): number of extreme items; null while the result is hidden. Optional in the lock (L212).
+  extreme_count: z.number().int().min(0).nullable().optional(),
 });
 export type StockOpnameSummaryDTO = z.infer<typeof StockOpnameSummarySchema>;
 
@@ -307,21 +317,34 @@ export const ResponseStockOpnameItemSchema = z.object({
   within_tolerance: z.boolean().nullable(),
   // Set once at the first finish (BR59); null until then, while hidden, and on a LEGACY line.
   initial_counted_qty: RMStockBalanceQuantitySchema.nullable().optional(),
+  // 2026-12-28 (BR29): the extreme mark; null while the result is hidden. Optional in the lock (L212).
+  is_extreme: z.boolean().nullable().optional(),
 });
 export type ResponseStockOpnameItemDTO = z.infer<typeof ResponseStockOpnameItemSchema>;
 
 // Counts preview: writes nothing. A LEGACY valid row carries entity_type so the save body is built from it. An ITEM
 // valid row carries `line_id` and `sku` (S7c2, api.md → Response fields).
+// 2026-12-28 (BR28, BR31): `line` and `name` always; `system_qty`, `difference`, and `is_extreme` only when the result
+// is visible (absent in COUNTING round 1, BR10). All optional in the lock (L212). `difference` may be negative.
+const previewReviewFields = {
+  line: z.number().int().min(1).optional(),
+  name: z.string().optional(),
+  system_qty: RMStockBalanceQuantitySchema.optional(),
+  difference: z.number().finite().optional(),
+  is_extreme: z.boolean().optional(),
+};
 const legacyPreviewValidRow = z.object({
   item_id: z.uuid(),
   entity_type: MovementEntityTypeEnumSchema,
   code: z.string(),
   counted_qty: RMStockNonnegativeQuantitySchema,
+  ...previewReviewFields,
 });
 const itemPreviewValidRow = z.object({
   line_id: z.uuid(),
   sku: z.string(),
   counted_qty: RMStockNonnegativeQuantitySchema,
+  ...previewReviewFields,
 });
 const legacyPreviewRejectedRow = z.object({ line: z.number().int().min(1), code: z.string(), reason: z.string() });
 const itemPreviewRejectedRow = z.object({ line: z.number().int().min(1), sku: z.string(), reason: z.string() });

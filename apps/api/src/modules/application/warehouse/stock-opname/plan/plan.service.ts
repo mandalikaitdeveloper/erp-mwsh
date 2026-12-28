@@ -165,7 +165,7 @@ const likeEscape = (value: string): string => value.replace(/[\\%_]/g, (char) =>
 
 // The list needs the computed result for `outside_only` and the percent sort, unless the result is hidden (BR10): then both are ignored.
 const needsResult = (query: QueryStockOpnameItemDTO, hidden: boolean): boolean =>
-    !hidden && (query.outside_only === true || query.sortBy === "difference_pct");
+    !hidden && (query.outside_only === true || query.extreme_only === true || query.sortBy === "difference_pct");
 
 // Percent order: an undefined percent (system 0, or no count) counts as the largest, so it comes last on asc and first on desc.
 const percentOrder = (order: "asc" | "desc"): Prisma.Sql => (order === "desc" ? Prisma.sql`result.pct DESC NULLS FIRST` : Prisma.sql`result.pct ASC NULLS LAST`);
@@ -187,7 +187,11 @@ const ITEM_LINE_ORDER: Record<ItemLineSort, (order: "asc" | "desc") => Prisma.Sq
 const itemLineSort = (sortBy: QueryStockOpnameItemDTO["sortBy"]): ItemLineSort =>
     sortBy === "sku" || sortBy === "name" ? sortBy : sortBy === "code" ? "sku" : "group";
 
-const ITEM_LINE_COLUMNS = Prisma.sql`
+// Absolute difference order: an uncounted line has none and comes last in both directions; ties follow the SKU, then the id.
+const absDifferenceOrder = (order: "asc" | "desc"): Prisma.Sql =>
+    Prisma.sql`ABS(line.counted_qty - line.system_qty) ${itemDirection(order)} NULLS LAST, i.sku ASC, i.id ASC`;
+
+const ITEM_LINE_COLUMNS =Prisma.sql`
     line.id, line.item_id, line.item_type, i.sku, i.name, line.system_qty, line.counted_qty, line.initial_counted_qty, line.counted_at`;
 
 // One statement joins the lines, the items, and the group joins; the item identity is read here and never copied (data.md).
@@ -203,6 +207,7 @@ const itemLineFrom = (opnameId: string, query: QueryStockOpnameItemDTO, ranked: 
           ${needle === null ? Prisma.empty : Prisma.sql`AND (i.sku ILIKE ${needle} OR i.name ILIKE ${needle})`}
           ${query.uncounted_only ? Prisma.sql`AND line.counted_qty IS NULL` : Prisma.empty}
           ${ranked && query.outside_only ? Prisma.sql`AND result.outside` : Prisma.empty}
+          ${ranked && query.extreme_only ? Prisma.sql`AND result.extreme` : Prisma.empty}
     `;
 };
 
@@ -212,9 +217,12 @@ async function listItemLinesPage(opnameId: string, query: QueryStockOpnameItemDT
     const { skip, take } = GetPagination(query.page, query.take);
     const ranked = needsResult(query, hidden);
     const from = itemLineFrom(opnameId, query, ranked, tolerancePct);
+    // `abs_difference` reads the line columns only; while the result is hidden it falls back to the group order (BR10).
     const order = ranked && query.sortBy === "difference_pct"
         ? Prisma.sql`${percentOrder(query.sortOrder)}, ${ITEM_LINE_ORDER.group("asc")}`
-        : ITEM_LINE_ORDER[itemLineSort(query.sortBy)](query.sortOrder);
+        : !hidden && query.sortBy === "abs_difference"
+            ? absDifferenceOrder(query.sortOrder)
+            : ITEM_LINE_ORDER[itemLineSort(query.sortBy)](query.sortOrder);
     const rows = await prisma.$queryRaw<ItemLinePageRow[]>`
         SELECT ${ITEM_LINE_COLUMNS}, (COUNT(*) OVER ())::int AS total
         ${from}
