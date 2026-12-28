@@ -6,7 +6,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatExchangeRate, formatWib } from "@/lib/utils";
-import { formatUnitPrice } from "@/lib/utils/currency";
+import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import { RM_WORK_ORDER_PRIORITY_LABELS } from "../po.labels";
 import { usePurchaseOrderHistory } from "../use.po";
 import { PO_HISTORY_TYPE_LABELS } from "./po-timeline";
@@ -43,11 +43,55 @@ const LINE_FIELD_LABELS: Record<string, string> = {
 
 const DAY = /^\d{4}-\d{2}-\d{2}/;
 
+const dayText = (value: string): string => format(parseISO(value.slice(0, 10)), "dd MMM yyyy", { locale: id });
+
+/** The wire sends an array or an object as JSON text (api.md → History read). Text that is not JSON stays as it is. */
+function readJson(value: Value): unknown {
+    if (typeof value !== "string") return value;
+    try {
+        return JSON.parse(value);
+    } catch {
+        return value;
+    }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A value with nothing to show: null, empty text, or an empty array (also as JSON text). */
+function isEmptyValue(value: Value): boolean {
+    if (value === null || value === "") return true;
+    const parsed = readJson(value);
+    return Array.isArray(parsed) && parsed.length === 0;
+}
+
+function chargeText(charge: Record<string, unknown>, currency: Currency): string {
+    const label = String(charge.label ?? "");
+    if (charge.charge_type === "PERCENT" && charge.percent_value != null) return `${label} ${Number(charge.percent_value).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
+    return `${label} ${formatCurrencyAmount(Number(charge.amount), currency)}`;
+}
+
+function termText(term: Record<string, unknown>): string {
+    const percent = `${Number(term.percent_of_total).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
+    return typeof term.due_date === "string" && DAY.test(term.due_date) ? `${percent} jatuh tempo ${dayText(term.due_date)}` : percent;
+}
+
+/** `item`, `charges`, and `payment_terms` come as JSON text: show readable text, never JSON. Null when the field has no such shape. */
+function formatStructured(field: string, value: Value, currency: Currency): string | null {
+    const parsed = readJson(value);
+    if (field === "item" && isRecord(parsed)) return [parsed.sku, parsed.name].filter((part) => typeof part === "string" && part !== "").join(" · ") || "—";
+    if ((field === "charges" || field === "payment_terms") && Array.isArray(parsed)) {
+        return parsed.filter(isRecord).map((entry) => (field === "charges" ? chargeText(entry, currency) : termText(entry))).join(", ");
+    }
+    return null;
+}
+
 function formatValue(field: string, value: Value, currency: Currency): string {
-    if (value === null || value === "") return "—";
+    if (isEmptyValue(value)) return "—";
+    const structured = formatStructured(field, value, currency);
+    if (structured !== null) return structured;
     if (typeof value === "boolean") return value ? "Ya" : "Tidak";
     if (field === "manual_priority" && (value === "PRIORITY" || value === "NON_PRIORITY")) return RM_WORK_ORDER_PRIORITY_LABELS[value];
-    if (typeof value === "string" && field.endsWith("_date") && DAY.test(value)) return format(parseISO(value.slice(0, 10)), "dd MMM yyyy", { locale: id });
+    if (typeof value === "string" && field.endsWith("_date") && DAY.test(value)) return dayText(value);
     const amount = typeof value === "number" ? value : Number(value);
     if (Number.isNaN(amount)) return String(value);
     if (field === "unit_price") return formatUnitPrice(amount, currency);
@@ -63,6 +107,8 @@ function changeText(change: Change, currency: Currency, lineLabels: Record<strin
 }
 
 function HistoryRow({ row, currency, lineLabels }: { row: ResponsePurchaseOrderHistoryRowDTO; currency: Currency; lineLabels: Record<string, string> | undefined }) {
+    // A change with no value on either side is no change to show (also for an old row that stored empty values).
+    const shown = row.changes.filter((change) => !(isEmptyValue(change.before) && isEmptyValue(change.after)));
     return (
         <li className="rounded-md border border-border p-3">
             <div className="flex items-center justify-between gap-2">
@@ -75,9 +121,9 @@ function HistoryRow({ row, currency, lineLabels }: { row: ResponsePurchaseOrderH
                     {[row.approver_name ? `Disetujui oleh ${row.approver_name}` : null, row.unit_label ? `Unit ${row.unit_label}` : null].filter(Boolean).join(" · ")}
                 </p>
             )}
-            {row.changes.length > 0 && (
+            {shown.length > 0 && (
                 <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
-                    {row.changes.map((change, index) => <p key={`${change.line_slug ?? "po"}-${change.field}-${index}`}>{changeText(change, currency, lineLabels)}</p>)}
+                    {shown.map((change, index) => <p key={`${change.line_slug ?? "po"}-${change.field}-${index}`}>{changeText(change, currency, lineLabels)}</p>)}
                 </div>
             )}
             {row.reason ? <p className="mt-1 text-xs text-muted-foreground">{`Alasan: ${row.reason}`}</p> : null}
