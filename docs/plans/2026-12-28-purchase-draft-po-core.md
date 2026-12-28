@@ -376,9 +376,8 @@ fe-legacy, T47). `app.routes.ts` and `permission-scopes.ts` are not touched (no 
 - Roster source: user 2026-12-27 (wave 1 roster) and user 2026-12-27 reviewer effort change medium → high
 - QA report: `docs/qa/<YYYY-MM-DD>-purchase-draft-po-core.md` (black box: AC1–AC37 and AB1–AB11; white box: BR1–BR21)
 - Base commit: `6649d73614` (`origin/staging`, merge base of the branch; no new migration on `staging` after `20261230000100`; start bundle 2026-12-28)
-- Fork SHA (the seven track worktrees start here): `PENDING`
+- Fork SHA (the seven track worktrees start here): `1cec274f52` (T18: merges of the reviewed be-basis `c59090f3ba` and fe-basis `d85af59c30`, 2026-12-28)
 - Contract SHA: `5343d81fb2` (T7 merge of `feature/purchase-draft-po-core-contract` at `77668fcd43`, 2026-12-28)
-- Fork SHA: `1cec274f52` (T18: merges of the reviewed be-basis `c59090f3ba` and fe-basis `d85af59c30`, 2026-12-28; every track worktree starts here)
 - Environment per track (orchestrator O3, 2026-12-28; local Postgres on localhost:5432; one Redis server per slot,
   `--save '' --appendonly no`; dev `REDIS_DB` 15, test 14; the full suites, gates, typechecks, and builds run one at a time
   on the machine (flow §6.4 → Heavy gates); the full parallel suite uses the shared test Redis 6380 with its lock):
