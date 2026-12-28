@@ -366,6 +366,22 @@ describe("Ganti Supplier page: leaving", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Buang" }));
         await waitFor(() => expect(navigateMock).toHaveBeenCalledTimes(1));
     });
+
+    test("Batal while the answer is lost asks before it drops the key (FS12)", async () => {
+        changeMock.mockRejectedValueOnce(lost());
+        view();
+        await pickSupplier();
+        await screen.findByText("Rp1.500 → Rp1.400");
+        typeNote("Harga lebih murah");
+        fireEvent.click(primary());
+        await screen.findByText("Status Ganti Supplier belum pasti");
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Tutup tanpa memastikan status?")).toBeTruthy();
+        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }));
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledTimes(1));
+    });
 });
 
 async function pickSupplierOpenOnly() {

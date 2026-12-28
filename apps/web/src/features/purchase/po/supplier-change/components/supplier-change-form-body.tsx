@@ -143,7 +143,12 @@ export function SupplierChangeFormBody({ po, initialLines }: SupplierChangeFormB
         setServerAlert(null);
         void detail.refetch();
     };
-    const requestCancel = () => (isDirty ? setDiscardOpen(true) : openDetail(po.slug));
+    // A lost answer keeps its key in this page only (FS12): leaving asks first, then drops the attempt. A send that runs cannot be dropped.
+    const requestCancel = () => (isDirty || uncertain ? setDiscardOpen(true) : openDetail(po.slug));
+    const confirmLeave = () => {
+        if (uncertain && !change.discard()) return setDiscardOpen(false);
+        openDetail(po.slug);
+    };
 
     const previewData = preview.data;
     const receiving = partial ? previewData?.drafts.find((draft) => draft.slug !== po.slug) ?? previewData?.drafts[0] : previewData?.drafts[0];
@@ -213,8 +218,10 @@ export function SupplierChangeFormBody({ po, initialLines }: SupplierChangeFormB
                 <Button type="button" variant="ghost" size="sm" disabled={change.isSaving} onClick={requestCancel}>Batal</Button>
             </div>
             <ConfirmDialog
-                open={discardOpen} onOpenChange={setDiscardOpen} title="Buang perubahan?" description="Perubahan yang belum disimpan akan hilang."
-                confirmLabel="Buang" onConfirm={() => openDetail(po.slug)}
+                open={discardOpen} onOpenChange={setDiscardOpen}
+                title={uncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"}
+                description={uncertain ? "Periksa detail PO sebelum mengganti supplier lagi agar tidak ganda." : "Perubahan yang belum disimpan akan hilang."}
+                confirmLabel={uncertain ? "Tutup" : "Buang"} onConfirm={confirmLeave}
             />
         </Form>
     );
