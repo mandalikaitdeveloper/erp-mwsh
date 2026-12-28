@@ -202,3 +202,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | ARC | T19 | codex:gpt-6 | 2894a3580 | built | PASS | Integrated inline. No merge needed. |
 | self-review FE | F003 | codex:gpt-6 | 184fd7929 | frontend-verify | PASS | Extracted commands and dialog state after the gate warning. Conventions returned to seven unrelated warnings. Repeated security scan passed. |
 | self-review ARC | T20 | codex:gpt-6 | 184fd7929 | module-documentation | PASS | Integrated the frontend delta, design exceptions, approval pointer and PRD status. No API change. |
+| hand-off ARC | T21 | codex:gpt-6 | 882fb146a | ARC to QA | PASS | PRD qa. Scope and documentation links checked. Local QA starts. |
