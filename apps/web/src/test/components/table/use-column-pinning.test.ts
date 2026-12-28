@@ -60,6 +60,24 @@ describe("table default pins", () => {
         expect(result.current.pinning).toEqual(defaults);
         expect(JSON.parse(localStorage.getItem("fresh-pinning")!)).toEqual(defaults);
     });
+    test("applies WO defaults when an open table gains them and remembers later releases", () => {
+        const right = ["workorder", "work_order_priority"];
+        const woPins = { left: [], right };
+        const key = "rm-recommendation-table-v1";
+        const mounted = renderHook((enabled: boolean) => useColumnPinning(key, true, enabled ? woPins : undefined),
+            { initialProps: false });
+        act(() => mounted.result.current.setPinning({ left: ["moq"], right: [] }));
+        mounted.rerender(true);
+        expect(mounted.result.current.pinning).toEqual({ left: ["moq"], right });
+        mounted.unmount();
+
+        const afterReload = renderHook(() => useColumnPinning(key, true, woPins));
+        expect(afterReload.result.current.pinning.right).toEqual(right);
+        act(() => afterReload.result.current.setPinning({ left: ["moq"], right: [] }));
+        afterReload.unmount();
+        const released = renderHook(() => useColumnPinning(key, true, woPins));
+        expect(released.result.current.pinning).toEqual({ left: ["moq"], right: [] });
+    });
     test("merge once into pins saved before the table had a default", () => {
         localStorage.setItem("legacy-pinning", '{"left":[],"right":["actions"]}');
         const first = renderHook(() => useColumnPinning("legacy", true, defaults));
