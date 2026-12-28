@@ -184,6 +184,21 @@ describe("refusals (AC18, AC29, BR20)", () => {
         expect(acknowledgeMock).toHaveBeenCalledWith("k1");
     });
 
+    test("AC18: a 400 on keep.0.quantity shows at the Draft asal cell of the right row, not of the first form row", async () => {
+        const { again } = renderPage();
+        // Only the "Tutup" row (form row 1) is named, so the request keep[0] is that row.
+        type("Draft asal TUTUP · Tutup Botol", 6000);
+        type("Bagian 1 TUTUP · Tutup Botol", 4000);
+        await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
+        const failure = rejection(new ApiClientError(400, "Validasi gagal", { success: false, code: "VALIDATION_ERROR", details: [{ path: ["keep", 0, "quantity"], message: "Jumlah asal ditolak server" }] }));
+        outcome = { ...idleOutcome(), status: "failure", firstSendFailure: failure };
+        again();
+        expect(await screen.findByText("Jumlah asal ditolak server")).toBeTruthy();
+        await waitFor(() => expect(screen.getByLabelText("Draft asal TUTUP · Tutup Botol").getAttribute("aria-invalid")).toBe("true"));
+        expect(screen.getByLabelText("Draft asal BOTOL · Botol 30 ml").getAttribute("aria-invalid")).not.toBe("true");
+        expect((screen.getByLabelText("Draft asal TUTUP · Tutup Botol") as HTMLInputElement).value).toBe("6000");
+    });
+
     test("AC29: a 422 shows the S4-1 BR11 cause with its owner and action, and keeps the input", async () => {
         const { again } = renderPage();
         await fill();

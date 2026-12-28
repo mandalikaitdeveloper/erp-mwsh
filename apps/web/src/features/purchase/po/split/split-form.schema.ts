@@ -122,6 +122,12 @@ export function sentCellPath(form: SplitFormValues, partIndex: number, lineInPar
     return hit === undefined ? null : `lines.${hit}.parts.${column}`;
 }
 
+/** The form field of a server path `keep.<k>.quantity`: the request keeps only the lines that a part names, in table order. */
+export function sentKeepPath(form: SplitFormValues, keepIndex: number): `lines.${number}.keep` | null {
+    const hit = form.lines.flatMap((line, index) => (isNamed(line) ? [index] : []))[keepIndex];
+    return hit === undefined ? null : `lines.${hit}.keep`;
+}
+
 /** The input of the preview; `null` while a LINES split names no line yet (the preview waits). The reason is not part of it. */
 export function toSplitPreviewRequest(form: SplitFormValues): RequestSplitPreviewDTO | null {
     if (form.kind === "PRIORITY") return { expected_version: form.expected_version, kind: "PRIORITY" };

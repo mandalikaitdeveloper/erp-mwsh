@@ -24,6 +24,7 @@ import {
     SplitFormSchema,
     buildSplitFormDefaults,
     sentCellPath,
+    sentKeepPath,
     toSplitPreviewRequest,
     toSplitRequest,
     unallocatedText,
@@ -77,8 +78,14 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
         else {
             const handled = handleApiFormError<SplitFormValues>(error, form.setError, {
                 // The request dropped the empty columns and the unnamed lines: map its index back to the cell (AC18).
-                mapPath: (path) => (Array.isArray(path) && path[0] === "parts" && path[2] === "lines" && typeof path[1] === "number" && typeof path[3] === "number"
-                    ? sentCellPath(form.getValues(), path[1], path[3]) : null),
+                mapPath: (path) => {
+                    if (!Array.isArray(path)) return null;
+                    if (path[0] === "parts" && path[2] === "lines" && typeof path[1] === "number" && typeof path[3] === "number") {
+                        return sentCellPath(form.getValues(), path[1], path[3]);
+                    }
+                    if (path[0] === "keep" && typeof path[1] === "number") return sentKeepPath(form.getValues(), path[1]);
+                    return null;
+                },
                 onUnmappedIssue: (message) => setRefusal(refusalOf(message)),
             });
             if (!handled) setRefusal(refusalOf(error.message));
