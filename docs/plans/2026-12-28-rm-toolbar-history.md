@@ -44,3 +44,13 @@ Module: [Forecast RM](../modules/forecast/recommendation-responsive/ui.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| task | T1 | codex:gpt-6 | 7d04b9e96d → a20905f273 | `bun run --cwd apps/web test:ui src/test/forecast/rm/components/index.test.tsx` | 0 | The padding test failed with top-0. All 83 passed after the fix. See [L676](../lessons/L676-sticky-toolbar-scroll-padding.md) and DS-L07. |
+| task | T2 | codex:gpt-6 | a20905f273 → 84c495d98a | Web test:ui for recommendation-unit-panel, recommendation-unit-tabs, rm-sign-off, signature-panel and sign-off-section | 0 | 110 passed. Both legacy history cases and the unchanged image URL failed before the fix. A later signature can retry the same URL. |
+| browser | T1–T2 | codex:gpt-6 | 84c495d98a | Isolated local Chrome with synthetic legacy responses and 24 materials | 0 | Zero gap and page overflow at 390, 768 and 1536 px in both modes. One history GET on expand. Checked fallback, name and timestamp. |
+| review | T3 | codex:gpt-6 | 84c495d98a | [Frontend security review](../reviews/2026-12-28-rm-toolbar-history-fe-security.md) | 0 | No new business writes or permissions. Defer full verification to push as requested. |
+
+## Handoff
+
+The original V2 HTML was unavailable locally. Verification used E14–E15, the supplied screenshots and the existing disclosure component.
+Correction to the design note above: the history API returns submission and approval events but omits legacy `REVOKED` events.
+See [History events](../modules/forecast/recommendation-approval/api.md#history-events). The UI displays the returned events without inventing cancellation records.
