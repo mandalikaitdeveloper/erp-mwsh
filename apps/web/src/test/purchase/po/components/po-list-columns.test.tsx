@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import type { ReactNode } from "react";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import { PurchaseOrderListTable } from "@/features/purchase/po/components/po-list-table";
+import { PurchaseOrderListCard } from "@/features/purchase/po/components/po-list-card";
+import { buildLedgerPurchaseOrder } from "../fixtures";
+
+vi.mock("@tanstack/react-router", () => ({ Link: ({ children, to }: { children: ReactNode; to?: string }) => <a data-to={to}>{children}</a> }));
+vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
+vi.mock("@/features/purchase/po/components/po-items-dialog", () => ({ PurchaseOrderItemsDialog: () => null }));
+
+afterEach(cleanup);
+
+const po = (slug: string, overrides: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => ({
+    ...buildLedgerPurchaseOrder({ terms: [{ amount: 1000 }] }),
+    slug,
+    po_number: `PO-${slug}`,
+    ...overrides,
+});
+
+const renderTable = (rows: ResponsePurchaseOrderDTO[], selectable?: boolean) =>
+    render(<PurchaseOrderListTable rows={rows} total={rows.length} page={1} pageSize={25} onPageChange={() => {}} onPageSizeChange={() => {}} selectable={selectable} />);
+const headers = () => screen.getAllByRole("columnheader").map((header) => header.textContent);
+const bodyRow = (slug: string) => screen.getByText(`PO-${slug}`).closest("tr")!;
+
+describe("PO list columns: Sumber and Priority (BR3, BR4, L525)", () => {
+    test("the headers Sumber and Priority exist, after the identifier", () => {
+        renderTable([po("a")]);
+        const list = headers();
+        expect(list).toContain("Sumber");
+        expect(list).toContain("Priority");
+        expect(list.indexOf("Sumber")).toBeGreaterThan(list.indexOf("Nomor"));
+    });
+
+    // AC3, AC22 (badge), AC4
+    test.each([
+        ["FORECAST_WORK_ORDER", "Work Order"],
+        ["MIXED", "Work Order"],
+        ["MANUAL", "Manual"],
+    ] as const)("the source %s shows the badge %s", (source, text) => {
+        renderTable([po("a", { source })]);
+        expect(within(bodyRow("a")).getByText(text)).toBeDefined();
+    });
+
+    test.each([
+        ["PRIORITY", "Priority"],
+        ["NON_PRIORITY", "Non-Priority"],
+        ["MIXED", "Mixed Priority"],
+    ] as const)("the Priority summary %s shows the badge %s", (priority_summary, text) => {
+        renderTable([po("a", { priority_summary })]);
+        expect(within(bodyRow("a")).getByText(text)).toBeDefined();
+    });
+
+    test("a PO with 0 lines (null summary) shows no Priority badge", () => {
+        renderTable([po("a", { priority_summary: null })]);
+        for (const text of ["Priority", "Non-Priority", "Mixed Priority"]) expect(within(bodyRow("a")).queryByText(text)).toBeNull();
+    });
+});
+
+describe("PO list row state below the identifier (BR10, ui.md)", () => {
+    test("a draft with a correction request shows Revisi diminta", () => {
+        renderTable([po("a", { status: "DRAFT", correction_requested: true })]);
+        const cell = bodyRow("a").querySelector("td")!;
+        expect(within(bodyRow("a")).getByLabelText("PO perlu koreksi").textContent).toContain("Revisi diminta");
+        expect(cell.textContent).toContain("Revisi diminta");
+    });
+
+    test("a draft with 3 blockers shows 3 persyaratan belum terpenuhi", () => {
+        renderTable([po("a", { status: "DRAFT", blocker_count: 3 })]);
+        expect(within(bodyRow("a")).getByText("3 persyaratan belum terpenuhi")).toBeDefined();
+    });
+
+    test("a draft without blockers and without a correction request shows no state", () => {
+        renderTable([po("a", { status: "DRAFT", blocker_count: 0 })]);
+        expect(within(bodyRow("a")).queryByText(/persyaratan belum terpenuhi/)).toBeNull();
+        expect(within(bodyRow("a")).queryByText("Revisi diminta")).toBeNull();
+    });
+
+    test("a PO after the draft (null blocker count) shows no blocker state", () => {
+        renderTable([po("a", { status: "ORDERED", blocker_count: null })]);
+        expect(within(bodyRow("a")).queryByText(/persyaratan belum terpenuhi/)).toBeNull();
+    });
+
+    test("a revision row shows the revision state only", () => {
+        renderTable([po("a", { status: "DRAFT", correction_requested: true, blocker_count: 2 })]);
+        expect(within(bodyRow("a")).getByText("Revisi diminta")).toBeDefined();
+        expect(within(bodyRow("a")).queryByText(/persyaratan belum terpenuhi/)).toBeNull();
+    });
+});
+
+describe("PO list selection column (BR12, ui.md)", () => {
+    test("a selectable table (tabs Draft and Revision) has a row checkbox", () => {
+        renderTable([po("a", { status: "DRAFT" })], true);
+        expect(within(bodyRow("a")).getByRole("checkbox", { name: "Select row" })).toBeDefined();
+        expect(screen.getByRole("checkbox", { name: "Select all" })).toBeDefined();
+    });
+
+    test("every other tab has no selection column", () => {
+        renderTable([po("a")]);
+        expect(screen.queryByRole("checkbox")).toBeNull();
+    });
+});
+
+describe("PO list card shows the same badges and states", () => {
+    test("source, Priority, and the revision state", () => {
+        render(<PurchaseOrderListCard po={po("a", { source: "MIXED", priority_summary: "MIXED", status: "DRAFT", correction_requested: true })} />);
+        expect(screen.getByText("Work Order")).toBeDefined();
+        expect(screen.getByText("Mixed Priority")).toBeDefined();
+        expect(screen.getByLabelText("PO perlu koreksi").textContent).toContain("Revisi diminta");
+    });
+
+    test("a manual draft with blockers", () => {
+        render(<PurchaseOrderListCard po={po("a", { source: "MANUAL", status: "DRAFT", blocker_count: 3 })} />);
+        expect(screen.getByText("Manual")).toBeDefined();
+        expect(screen.getByText("3 persyaratan belum terpenuhi")).toBeDefined();
+    });
+});

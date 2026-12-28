@@ -39,6 +39,17 @@ describe("PurchaseOrderInfiniteDocumentList", () => {
         expect(estimateFlags.at(-1)).toBe(false);
     });
 
+    test("BR14: shows the Estimasi Selesai column on the tab Ordered only", () => {
+        render(<PurchaseOrderInfiniteDocumentList query={{ tab: "ordered" }} emptyTitle="Kosong" />);
+        expect(estimateFlags.at(-1)).toBe(true);
+        cleanup();
+        for (const tab of ["draft", "waiting_approval", "revision", "cancelled"] as const) {
+            render(<PurchaseOrderInfiniteDocumentList query={{ tab }} emptyTitle="Kosong" />);
+            expect(estimateFlags.at(-1)).toBe(false);
+            cleanup();
+        }
+    });
+
     test("keeps the same rows array while the loaded pages do not change", () => {
         const view = render(<PurchaseOrderInfiniteDocumentList query={{}} emptyTitle="Kosong" />);
         view.rerender(<PurchaseOrderInfiniteDocumentList query={{}} emptyTitle="Kosong" />);

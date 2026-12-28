@@ -1,16 +1,18 @@
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, Eye } from "lucide-react";
+import { Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { CURRENCY_SYMBOL, formatCalendarDate, formatCurrencyAmount, formatIdr, formatQuantity } from "@/lib/utils";
 import { PurchaseOrderStatusBadge } from "./po-status-badge";
+import { PoSourceBadge } from "./po-source-badge";
+import { PoPriorityBadge } from "./po-priority-badge";
+import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
-/** `showEstimate`: tab `Terbuka` only (BR14). */
+/** `showEstimate`: tab `Ordered` only (BR14). */
 export function PurchaseOrderListCard({ po, showEstimate = false }: { po: ResponsePurchaseOrderDTO; showEstimate?: boolean }) {
     const { hasAll } = usePermissions();
     const canRead = hasAll(purchaseCapabilityPermissions(po.category, "read"));
@@ -29,20 +31,13 @@ export function PurchaseOrderListCard({ po, showEstimate = false }: { po: Respon
                         {CURRENCY_SYMBOL[po.currency]}
                     </span>
                 </div>
-                <div className="flex flex-col items-end gap-1.5">
-                    <PurchaseOrderStatusBadge status={po.status} />
-                    {po.correction_requested && (
-                        <Badge
-                            variant="outline"
-                            aria-label="PO perlu koreksi"
-                            className="border-warning bg-warning px-2.5 py-1 text-[11px] font-black text-warning-foreground shadow-sm"
-                        >
-                            <AlertTriangle aria-hidden />
-                            Perlu Koreksi
-                        </Badge>
-                    )}
-                </div>
+                <PurchaseOrderStatusBadge status={po.status} />
             </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <PoSourceBadge source={po.source} />
+                <PoPriorityBadge summary={po.priority_summary} />
+            </div>
+            <div className="mt-1.5 empty:hidden"><PurchaseOrderRowState po={po} /></div>
             <p className="mt-1 text-sm font-bold text-foreground">{po.supplier.name}</p>
             {po.supplier.code && (
                 <p className="text-[9px] text-muted-foreground">{po.supplier.code}</p>
