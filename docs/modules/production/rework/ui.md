@@ -222,7 +222,7 @@ Batal @muted | Simpan Tes @primary
 | "Foto (opsional)" | Files by the rules of the shared upload | pick | `production:rework:test` | AC17 |
 | "Simpan Tes" | The fields, the version, and an idempotency key | save → test (ARC). The panel closes | `production:rework:test` | AC17, AC18 |
 
-"Tes Ulang" opens the same panel with the saved numbers. It shows until the start. The condition document of the test has no "Balik Dokumen" (AC37).
+"Tes Ulang" opens the same panel with the saved numbers. It shows until the start. After an opname at GP, the panel shows the warning of Opname Return BR25. The condition document of the test has no "Balik Dokumen" (AC37).
 
 ### Material request form (P2)
 

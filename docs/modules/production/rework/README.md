@@ -5,12 +5,13 @@ Owner modules: backend `apps/api/src/modules/application/production/`, contract 
 Base path: `/api/app/production/request` and `/api/app/production/result` of P1 and P3 (`ARC` confirms)
 Plans: none yet
 
-This file needs four documents that are not in `staging` yet:
+This file needs five documents that are not in `staging` yet:
 
 - P1, the production request: branch `feature/production-request`, `docs/modules/production/request/README.md`. "P1 BRn" below points to it.
 - P2, the material request: branch `feature/production-material-request`, `docs/modules/production/material-request/README.md`. "P2 BRn" points to it.
 - P3, the production result: branch `feature/production-result`, `docs/modules/production/result/README.md`. "P3 BRn" points to it.
 - P8, the stock adjustment (BA): branch `feature/stock-adjustment-ba`, `docs/modules/warehouse/stock-adjustment/README.md`. "P8 BRn" points to it.
+- The opname of returned goods: branch `feature/stock-opname-return`, `docs/modules/warehouse/stock-opname-return/README.md`. "Opname Return BRn" points to it.
 
 "Item-stock BRn" points to [item-stock](../../warehouse/item-stock/README.md), which is in `staging`.
 
@@ -84,18 +85,19 @@ Half-made goods go the same way: they wait in "Gudang Return" of GP, and a rewor
 
 ## Weak points of the request
 
-1. **W1. RETURN needs an opname.** Today the opname counts GOOD only, so a lost piece stays in the book. The user wants RETURN counted too (Q15). No document can correct a wrong RETURN number today, because the adjust and the BA change GOOD only. So the opname of RETURN needs a slice of its own, together with this file (A17).
+1. **W1. RETURN needs an opname.** Today the opname counts GOOD only, so a lost piece stays in the book. The user wants RETURN counted too (Q15). No document can correct a wrong RETURN number today, because the adjust and the BA change GOOD only. The opname of returned goods closes this gap (Opname Return BR1).
 2. **W2. The test is before the packing.** QC tests goods from outlets and marketplaces before the rework (Q13). Nobody tests the packed product. The ASEAN guideline asks for an extra test of a reprocessed product. A rework with new oil is the critical case.
 3. **W3. The schedule does not show this work.** A rework has no planned minutes. The user confirmed it: a rework is extra work between the planned runs, not a routine (Q16).
 4. **W4. Another SKU needs two documents.** A change of the SKU first needs a BA with a photo and a second person (BR7). Then the rework follows. For 18 December, this is 1,880 of 4,509 pieces, but only 2 of 70 runs.
 5. **W5. A wrong SKU is not visible.** When Admin Produksi forgets the BA, the rework gives good stock of the old SKU. Only the test, or the count at Gudang FG, can find it.
-6. **W6. A started request can still cross an opname.** Its used materials leave the stock at the finish only. So finish it first, with its half-made pieces, before an opname at GP (BR27).
+6. **W6. A started request blocks an opname.** Its used materials leave the stock at the finish only. So an opname at GP cannot start before the request is finished, with its half-made pieces, and counted (Opname Return BR16).
 7. **W7. The origin costs a change in finished code.** "Gudang Return" is already built with one balance (item-stock S7e, S7f). BR2 and BR4 change its transfers and condition documents.
 8. **W8. Returns in another Warehouse are not in the list.** An outlet returns goods to the Warehouse that supplies it (item-stock BR78). When this is not Gudang FG, the goods first need a transfer. The page "Buat Rework" does not show them.
 9. **W9. Sealed returns also cost a material.** An outlet can send goods back only as RETURN, also when they are only too many. They need a rework with at least one material before they are good stock again (Q9).
 10. **W10. The forecast does not see half-made goods.** It reads GOOD only (item-stock BR10). So prepared goods do not lower the need, and the team can plan too much. Admin Produksi must look at the page "Buat Rework" first.
 11. **W11. The origin is only as true as the shelf.** ERP keeps a number per origin, but the pieces look the same. Without separate or labelled shelves at Gudang FG and GP, a piece from an outlet can go out as "Rusak di Gudang". It then skips the test.
 12. **W12. Half-made pieces of one FG can differ.** Some miss the box, others also the sticker. They share one number, and BR12 proposes the ticks of the newest result only.
+13. **W13. A rework gets the materials last on its date.** Each other request of the same date comes first (P1 BR30). So a rework often shows "Bahan kurang" for its packaging. A material request can close it (P2).
 
 ## Terms
 
@@ -154,7 +156,7 @@ Out of scope:
 - How goods get into "Gudang Return". Item-stock has this already.
 - A direct way from "Gudang Return" to good stock without production, and a rework without a material (Q9).
 - A test of the packed product, and test results as measured values.
-- The opname of RETURN and REJECT. It is a slice of its own (Q15, A17).
+- The opname of RETURN and REJECT. It has its own file (Opname Return; Q15, A17).
 - The materials that come out of a failed piece.
 - A claim to a vendor (P10), and planned minutes of a rework (P1 BR47).
 
@@ -164,7 +166,7 @@ Out of scope:
 |---|---|---|---|---|
 | BR1 | A rework turns RETURN pieces of an FG into GOOD pieces of the same FG. No other action turns RETURN into GOOD, except the reversal of a condition document (item-stock BR68) | user 2026-12-24 (Q2); item-stock Follow-up 4 | service | planned |
 | BR2 | Each quantity of RETURN has one origin. RETURN of an item at a Warehouse or an outlet is the sum of its origins | user 2026-12-25 (Q12) | DB constraint, service | planned |
-| BR3 | RETURN at an outlet has the origin of the outlet type, and keeps it in the transfer to a Warehouse. Half-made pieces get theirs at the finish. In a move from GOOD to RETURN at a Warehouse, the user chooses "Rusak di Gudang" or "Produksi baru". Nobody can change an origin later | user 2026-12-25 (Q12); user 2026-12-25 (A13) | service, form | planned |
+| BR3 | RETURN at an outlet has the origin of the outlet type, and keeps it in the transfer to a Warehouse. Half-made pieces get theirs at the finish. In a move from GOOD to RETURN at a Warehouse, the user chooses "Rusak di Gudang" or "Produksi baru". Later, only an opname can change an origin, with a second person (Opname Return BR4, BR12) | user 2026-12-25 (Q12); user 2026-12-25 (A13); user 2026-12-28 (Opname Return) | service, form | planned |
 | BR4 | Each document that takes RETURN out names the origin: a rework, a transfer, a move to REJECT, and a BA. More than the free quantity of this origin is refused. The pieces keep their origin in the next Warehouse and after a change of the SKU. A reversal puts back the same origin | user 2026-12-25 (Q12); item-stock BR72 | service, form | planned |
 | BR5 | Each rework request has one source line: its own FG, with the condition RETURN and one origin, 1 per piece. The maker chooses the origin. The system adds the line, and nobody can remove it. It does not count as the ticked line that P1 BR7 needs, so each rework uses at least one material. It cannot be replaced with a Bahan pengganti (P3 BR32) | user 2026-12-24 (Q1, Q2, Q9); Dynamics 365 practice; user 2026-12-25 (A14) | service, form | planned |
 | BR6 | P1 treats the source line as each other line: the check, the reservation at GP, the Urutan stok, and a shortage that never blocks. It reads RETURN of this origin in place of GOOD, and Gudang FG in place of GM (P1 BR52) | derived from Q1; P1 BR18, BR29, BR30 | service, page | planned |
@@ -177,11 +179,11 @@ Out of scope:
 | BR13 | The page shows the RETURN quantity of Gudang FG to a maker without access to that Warehouse. It shows no other stock of it. The source line of a request shows the status only (P1 BR24) | derived from Q6; as P2 BR10 | service | planned |
 | BR14 | A rework with the origin Outlet or Marketplace needs a test of all its source pieces at GP before "Mulai Produksi". Without it, the start is refused. For another origin the test is optional | user 2026-12-25 (Q13) | service, page | planned |
 | BR15 | In the test, QC enters the pieces that pass ("Lulus") and that do not ("Tidak lulus"). Together they are the source pieces that GP has for the request. A piece that does not pass needs a reason. A photo is optional | user 2026-12-25 (Q13); user 2026-12-25 (A15) | service, form | planned |
-| BR16 | The save of the test moves the pieces that do not pass from RETURN to REJECT at GP. The Kebutuhan of the source line falls by them, so P2 proposes no replacement. Until the start, QC can open the test again, and these pieces go back. That is refused when they are no longer free in REJECT. Nothing else can reverse this move | derived from Q13; item-stock BR67, BR68 | service | planned |
+| BR16 | The save of the test moves the pieces that do not pass from RETURN to REJECT at GP. The Kebutuhan of the source line falls by them, so P2 proposes no replacement. Until the start, QC can open the test again, and these pieces go back. That is refused when they are no longer free in REJECT. After an opname at GP, the form shows a warning (Opname Return BR25). Nothing else can reverse this move | derived from Q13; item-stock BR67, BR68 | service | planned |
 | BR17 | From the save of the test on, no other request takes the source pieces of this request, as after a start (P3 BR5). A user who saved the test cannot save or finish the result of that request | derived from Q13; P1 BR30; S14; user 2026-12-25 (A15) | service | planned |
 | BR18 | The result form of a rework has the field "Gagal". It is a whole number of 0 or more, and empty counts as 0. Output plus failed is at most the pieces that GP has for the request. When a test is needed, only the pieces that passed count. The form shows the pieces that are not worked | user 2026-12-24 (Q3); user 2026-12-25 (A5) | service, form | planned |
 | BR19 | In a rework, the system fills in the Terpakai of each ticked packaging line: (output + failed) × recipe quantity + rejects. The recorder can change it without a reason. An oil stays typed | user 2026-12-25 (Q14); workbook (5 to 11 December); changes P3 BR30 | service, form | planned |
-| BR20 | "Selesai Produksi" (P3 BR20) also takes the output plus the failed pieces out of RETURN at GP. In the same step, REJECT of this FG at GP rises by the failed pieces. The recorder types no Terpakai for the source line. The finish is refused when GP has less usable RETURN. The output becomes GOOD at Gudang FG after the count of P3 BR25. This is the source that P3 BR30 needs | user 2026-12-24 (Q1, Q3); P3 BR21 | service, page | planned |
+| BR20 | "Selesai Produksi" (P3 BR20) also takes the output plus the failed pieces out of RETURN at GP. In the same step, REJECT of this FG at GP rises by the failed pieces. The recorder types no Terpakai for the source line. The finish is refused when GP has less usable RETURN, by the rule of P3 BR21. The output becomes GOOD at Gudang FG after the count of P3 BR25. This is the source that P3 BR30 needs | user 2026-12-24 (Q1, Q3); P3 BR21 | service, page | planned |
 | BR21 | Source pieces at GP that are not worked stay RETURN there, and their reservation ends. The same holds after a cancel. The next rework of this FG and origin uses them first (P1 BR18), or a normal transfer brings them back to Gudang FG | user 2026-12-24 (Q3); item-stock BR71; user 2026-12-25 (A6) | service | planned |
 | BR22 | In a rework, "Buat Permintaan untuk Sisanya" (P3 BR31) offers the pieces that are not worked. With 0 it is not offered | derived from BR18 | service, page | planned |
 | BR23 | Until the request has "Selesai", its failed pieces are reserved in REJECT, and no other document can take them. A reopening (P3 BR28) takes them out of REJECT and puts all used pieces back into RETURN. After a different count (P3 BR26), the recorder types a broken piece as failed | user 2026-12-24 (Q3); item-stock BR72; user 2026-12-25 (A7) | service, page | planned |
@@ -189,7 +191,7 @@ Out of scope:
 | BR25 | A rework can have a ticked oil line. The rules of P3 for an oil then hold: ml or a calculation, and only the oil of its production day (P3 BR14, BR16, BR21, BR46). As for each line of a rework, 0 is allowed (P3 BR19). A rework has no leftover fields and uses no Racikan lama | workbook (4 and 12 December); user 2026-12-25 (A8) | service, form | planned |
 | BR26 | The result form of a Produksi biasa and of a Sisa racik has the optional field "Setengah jadi", a whole number. Empty counts as 0. Output plus half-made is at most the quantity of the request. When it is above 0, the recorder ticks each packaging line that the half-made pieces already have, at least one. The Terpakai of such a line counts them too. The oil is typed as before | user 2026-12-25 (Q11); changes P3 BR10, BR31; user 2026-12-25 (A18) | service, form | planned |
 | BR27 | At the finish, the used materials leave GP, and the half-made pieces become RETURN at GP with the origin Setengah jadi. Nobody can sell them. A rework with this origin finishes all of them or a part | user 2026-12-25 (Q11) | service | planned |
-| BR28 | Until the request has "Selesai", its half-made pieces are reserved, so a reopening finds them. With the output 0, the request has "Selesai" at once. The recorder can then open it again as long as all its half-made pieces are free | derived from Q11; changes P3 BR24, BR29; user 2026-12-25 (A19) | service, page | planned |
+| BR28 | Until the request has "Selesai", its half-made pieces are reserved, so a reopening finds them. With the output 0, the request has "Selesai" at once. The recorder can then open it again as long as all its half-made pieces are free. After an opname at GP, the dialog shows a warning (Opname Return BR25) | derived from Q11; changes P3 BR24, BR29; user 2026-12-25 (A19) | service, page | planned |
 | BR29 | The day table shows all rework requests of one GP and one production date. It has one table for each step: Terima, Tes QC, Mulai, and Hasil. Gudang FG has the table Hitung. It holds the rework outputs of all days that wait for its count, without materials. Each table has one row per request whose step is open for this user | user 2026-12-25 (Q14); user 2026-12-25 (A16) | service, page | planned |
 | BR30 | One save in a day table does the step for all ticked rows, at most 25, or for none. The message names each row with a problem. Each request keeps its own number, stock posting, second person, and history. Each step can also be done on the page of one request | user 2026-12-25 (Q14); user 2026-12-25 (A16) | service, page | planned |
 | BR31 | In the request list of P1, the tab "Perlu Tindakan Saya" also has rows for a tester. They are the reworks that need a test and have untested source pieces at GP. The badge counts them | derived from Q13; P1 BR45; ux-flow BR16, BR17 | service, page | planned |
@@ -228,7 +230,7 @@ Request RA is a rework of 51 `PP120E-SIG` with the origin Outlet for 22 December
 |---|---|---|---|---|
 | AC1 | BR1, BR5 | Given S1 creates RA, then it has the source line `PP120E-SIG` "Return, Outlet" 51 beside the three ticked lines. The form has no action to remove it. Without a ticked line, the save is refused. "Ganti Bahan" does not offer the source line. A Produksi biasa has no source line | request form (P1) | service test + QA black box |
 | AC2 | BR2 | Given the table above, then the stock page shows 60 RETURN `PP120E-SIG` at WFG: Outlet 51 and Rusak di Gudang 9 | stock pages (item-stock) | service test + QA black box |
-| AC3 | BR3 | Given WFG receives 5 RETURN `PP120E-SIG` from an outlet of the type RETAIL, then Outlet is 56. From an outlet of the type ONLINE, Marketplace is 5. When a user moves 3 GOOD to RETURN without an origin, then it is refused. With "Produksi baru" it is saved. No page changes an origin later | condition form (item-stock) | service test + QA black box |
+| AC3 | BR3 | Given WFG receives 5 RETURN `PP120E-SIG` from an outlet of the type RETAIL, then Outlet is 56. From an outlet of the type ONLINE, Marketplace is 5. When a user moves 3 GOOD to RETURN without an origin, then it is refused. With "Produksi baru" it is saved. No page changes an origin later, except an opname | condition form (item-stock) | service test + QA black box |
 | AC4 | BR4 | Given 9 `PP120E-SIG` have the origin Rusak di Gudang. When a user moves 10 of this origin to REJECT, then it is refused, although 60 are there. When the 9 go to another Warehouse, they keep the origin. The reversal of a move to REJECT puts back the same origin | condition form, transfer (item-stock) | service test |
 | AC5 | BR6 | Given RA before its acceptance, then the source line shows "Perlu dari Gudang FG". With the quantity 52, it shows "Kurang" and the mark "Bahan kurang", and the save passes | request form (P1) | service test + QA black box |
 | AC6 | BR6 | Given GP has 30 RETURN `PP120E-SIG` of Outlet, then RA reserves 30. An accepted rework of 20 of Outlet for 23 December reserves 0. A rework with the origin Rusak di Gudang gets none of them | request (P1) | service test |
@@ -360,7 +362,7 @@ They do not block the design. The numbers in brackets are the numbers in the que
 ## Changes to other slices
 
 The changes of P1, P2, P3, and P8 are done on their branches since 2026-12-25, with the approval of the user.
-Item-stock and stock-opname are in `staging` already. BR2 to BR4 are built with this file. The opname needs its own discovery first.
+Item-stock and stock-opname are in `staging` already. BR2 to BR4 are built with this file. The opname of returned goods is Ready since 2026-12-28, in its own file (Opname Return).
 
 - **P3 BR7, BR8, BR10, BR31, and form.** The field "Setengah jadi" with its ticks (BR26). The rest is the quantity minus the output minus the half-made pieces.
 - **P3 BR54, and the terms Standar and Sisa Racikan.** They also count the half-made pieces.
@@ -378,8 +380,8 @@ Item-stock and stock-opname are in `staging` already. BR2 to BR4 are built with 
 - **P2 BR3, BR5, BR8, BR9, and BR20.** A material request from Gudang FG can have RETURN lines with an origin (BR8, BR9).
 - **P8 BR3, BR7, and BR16.** A TC BA can work on RETURN, once per pair and origin (BR7).
 - **Item-stock BR65 to BR80.** Each RETURN quantity gets an origin (BR2 to BR4), also at outlets and in transfers. Follow-up 4 is done by this file, after the release.
-- **Stock-opname (item-stock Follow-up 6), a new slice.** It counts RETURN per origin and REJECT. Before the count at GP starts, it names each production that is started, because its used materials still stand as stock (W6).
-- **P13, the cutover.** A20 is a step of the go-live. "Saldo Awal" posts GOOD only today, so it needs a way to type in RETURN with an origin.
+- **Stock-opname (item-stock Follow-up 6).** The file Opname Return owns this change. It counts RETURN per origin and REJECT. It cannot start while a production is started or its output waits for the count (W6).
+- **P13, the cutover.** A20 is a step of the go-live. The first opname after "Saldo Awal" brings in RETURN with its origin (Opname Return BR21). "Saldo Awal" does not change.
 
 ## For `ARC`
 
@@ -401,12 +403,17 @@ Item-stock and stock-opname are in `staging` already. BR2 to BR4 are built with 
 
 Ready: 2026-12-25, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7).
 
+Change after the Ready (2026-12-28, approved by the user with the Ready of the opname of Gudang Return): the opname has its own file.
+- Changed: BR3, BR16, BR20, BR28, W1, W6, AC3, one line of the scope, "Changes to other slices", and Risk 2. New: W13. No rule or example is new.
+- P1 BR30 now puts a rework behind each other request of the same date (Opname Return Q10).
+- The lesson L655 of this branch is L669 now, because `staging` used L655 for another lesson. Its rule also covers a reversal and a late entry.
+
 SA hand-off (2026-12-25, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 32 rules, 38 examples, and 8 abuse cases. Each user answer (Q1–Q16, A1–A20) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
 - **What is new for ERP:** a balance of RETURN per origin (BR2). A way from RETURN to GOOD (BR1). A finish that puts half-made pieces into RETURN (BR27). One save for a step of many requests (BR30). One new key, `production:rework:test`.
-- **Read first:** the changes to P3. They touch its finish, its reopening, and its status "Selesai". P3 without them counts the materials of half-made goods twice when an opname comes in between (W6, lesson L655).
+- **Read first:** the changes to P3. They touch its finish, its reopening, and its status "Selesai". P3 without them counts the materials of half-made goods twice when an opname comes in between (W6, lesson L669).
 - **Risk 1, finished code:** the origin changes the balance, the transfers, and the condition documents of item-stock, which are in `staging` (W7).
-- **Risk 2, the opname:** RETURN and REJECT need a slice in stock-opname that has no document yet (W1, A17). The go-live waits for it.
+- **Risk 2, the opname:** the go-live also needs the opname of returned goods (W1, A17). It is Ready since 2026-12-28, on `feature/stock-opname-return`.
 - **Risk 3, the shelves:** the test depends on the origin, and the origin depends on separate shelves (W11).
 - **Not blocking the design:** OQ1 to OQ6. OQ6 decides if the origin Marketplace can be filled in by ERP.
 - **Open for `ARC`:** the list "For `ARC`" above, the endpoints with the mark "(ARC)" in `ui.md`, the route, folder, and key names, and the tier.
