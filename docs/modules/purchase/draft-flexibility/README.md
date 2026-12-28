@@ -1,6 +1,6 @@
 # Purchase — Draft PO flexibility (slice PU2)
 
-Status: Discovery (Ready stop approved by the user 2026-12-29 with one new requirement; round 2 open for that requirement only). Tier: Full. No design, no plan yet.
+Status: Ready (2026-12-29). Tier: Full. No design, no plan yet.
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Source: user request 2026-12-27 "Purchase — Scope Revisi dan Pengembangan" (cited as request §n). Slice split approved by the user on 2026-12-27.
@@ -262,9 +262,9 @@ Rules after round 1 (user 2026-12-28). Every row is `proposed` until the design 
 | BR22 | Two lines with the same RM and unit that hold allocations of different WOs never become one line. A merge or a regroup into a compatible draft (BR2) that would put them in one draft is refused; the regroup offer marks such a draft with the cause. For WOs of different months the cause is "RM sama dari WO bulan berbeda", with the RM and both months, and the text "Penggabungan kebutuhan ke bulan berikutnya diputuskan PPIC melalui revisi Rekomendasi". For WOs of one month (for example a General WO and a Prodev WO of one item) the cause is "RM sama dari WO berbeda". | user 2026-12-28 (Q5, free text; ASSUMPTION-Q5); recommendation BR9, BR11; `schema.prisma:2344` | service + UI | proposed |
 | BR23 | A merge of drafts of different Recommendation periods is allowed when BR22 holds. Each line keeps its WO, unit, period, and Priority. View Source shows the period per line (PU1 BR14), and the draft header shows every period of its lines. | P04; user 2026-12-28 (Q2); recommendation BR9; `po-date-rule.ts:25-37` | API + UI | proposed |
 | BR24 | A line without allocation (manual) and a line with the same RM and unit in another draft become one line on a merge. A manual line joins a WO line as manual quantity (PU1 BR6: the note is required at submit). Two manual lines add their quantities. The merged line takes the unit price, the note, and the manual Priority of the line in the main draft; when the main draft has no such line, it takes them from the WO line, else from the line of the first selected draft. The line Priority of a WO line stays its snapshot (PU1 BR19). The preview shows each price and Priority difference. | user 2026-12-28 (Q4, Q5 option 1 part); PU1 BR6, BR19; `schema.prisma:2344` | service + UI | proposed |
-| BR25 | A WO is "belum dibelikan" (not bought yet) when all hold: it is an item General WO (`prodev_projection_id` is null) with status `APPROVED`; its period is before the current business month (Asia/Jakarta, `period-month.ts:34`) and inside the 24-month Open PO history window; its ordered quantity is below its quantity. The ordered quantity is Σ(allocated − cancelled) of its allocations on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`. The open quantity is the quantity minus the ordered quantity. It splits into the draft quantity, Σ(allocated − cancelled) on a PO with status `DRAFT` or `PENDING_APPROVAL`, and the unallocated quantity, the open quantity minus the draft quantity (not below 0). An allocation on a `CANCELLED` PO counts as unallocated. | user 2026-12-29 (Ready stop, new requirement); forecast README "Work Order PO gap" (statuses); `rm-open-po.shared.ts:264-300`; round 2 Q9 | read (API) | proposed |
-| BR26 | The RM Recommendation row of an item with one or more BR25 WOs shows the mark "WO belum dibelikan". The tooltip lists each such WO month: WO quantity, ordered quantity, draft quantity, and unallocated quantity. The mark sits on the row, not on an Open PO month cell: a past month without an Open PO has no cell (`open-po-periods.ts`). The Recommendation unit panel tab "Total Pembelian" splits the allocated quantity of each WO into "Sudah PO" (ordered) and "Draft", and its summary counts the BR25 WOs of the unit. The mark is a derived read: no new table, no job, no stored flag. The existing "≠ WO" mark does not change. | user 2026-12-29 ("tanda bahwa wo bulan lalu belum dibelikan ... terkirim ke ppic rekomendasi", "solusi yang mudah"); PU1 BR18; round 2 Q8 | read (API) + contract + UI | proposed |
-| BR27 | The mark never changes data. A WO keeps its quantity, status, and allocations; nothing becomes 0 automatically. The mark goes away only when the data changes: the WO is fully on ordered POs, PPIC revises the WO (PU3, request items 13 and 14), or the WO month leaves the 24-month window. | user 2026-12-29 ("otomatis jadi 0 karena tidak jadi dibelikan" as a side idea); recommendation BR15, BR16 (PPIC owns the WO); round 2 Q10 | read (API) | proposed |
+| BR25 | A WO is "belum dibelikan" (not bought yet) when all hold: it is an item General WO (`prodev_projection_id` is null) with status `APPROVED`; its period is before the current business month (Asia/Jakarta, `period-month.ts:34`) and inside the 24-month Open PO history window; its ordered quantity is below its quantity. The ordered quantity is Σ(allocated − cancelled) of its allocations on a PO with status `ORDERED`, `PARTIALLY_RECEIVED`, or `RECEIVED`. The open quantity is the quantity minus the ordered quantity. It splits into the draft quantity, Σ(allocated − cancelled) on a PO with status `DRAFT` or `PENDING_APPROVAL`, and the unallocated quantity, the open quantity minus the draft quantity (not below 0). An allocation on a `CANCELLED` PO counts as unallocated. A Prodev WO never gets the mark. | user 2026-12-29 (Ready stop, new requirement; round 2 Q9: `PENDING_APPROVAL` is draft, Q11: General WO only); forecast README "Work Order PO gap" (statuses, General WO); `rm-open-po.shared.ts:264-300` | read (API) | proposed |
+| BR26 | The RM Recommendation row of an item with one or more BR25 WOs shows the mark "WO belum dibelikan". The tooltip lists each such WO month: WO quantity, ordered quantity, draft quantity, and unallocated quantity. The mark sits on the row, not on an Open PO month cell: a past month without an Open PO has no cell (`open-po-periods.ts`). The Recommendation unit panel tab "Total Pembelian" splits the allocated quantity of each WO into "Sudah PO" (ordered) and "Draft", and its summary counts the BR25 WOs of the unit. The mark is a derived read: no new table, no job, no stored flag. The existing "≠ WO" mark does not change. | user 2026-12-29 ("tanda bahwa wo bulan lalu belum dibelikan ... terkirim ke ppic rekomendasi", "solusi yang mudah"); PU1 BR18; round 2 Q8 (option A) | read (API) + contract + UI | proposed |
+| BR27 | Decision: no automatic zero. The mark never changes data: a WO keeps its quantity, status, and allocations, in PU2 and in later slices. The idea "otomatis jadi 0" is rejected, because the mark and the PO status already tell PPIC the state, and a zero would lose the history. The mark goes away only when the data changes: the WO is fully on ordered POs, its status is no longer `APPROVED`, or its month leaves the 24-month window. | user 2026-12-29 (round 2 Q10: "gak usah deh, kan sudah ada tanda tadi tinggal main status saja toh dan jika jadi 0 historynya akan hilang") | read (API) | proposed |
 
 ### Rule changes of other modules
 
@@ -369,7 +369,7 @@ QA scope: report needed — black box AC1–AC46 except AC22, white box BR1–BR
 | C1 | Problem and outcome | Clear | request §1, §5.1, §7–§10; user 2026-12-27 |
 | C2 | Actors, permissions, scope | Clear | `:write` per category (request §23, S05); category change BR6; approver sees the flag, no extra approval (user 2026-12-28 Q1, BR21); the BR26 mark uses the existing read keys (`forecast:rm:read` for the row, `forecast:rm:submit` or `:approve` for the tab), no new key; it shows only quantities, which PPIC already sees in the tab "Draft PO per WO" |
 | C3 | Scope and non-goals | Clear | SCOPES (user 2026-12-27); split after Ordered in PU3 (user 2026-12-28 Q7); split by delivery schedule out (user 2026-12-29 correction) |
-| C4 | Rules and examples | Partial | BR1–BR24 with AC1–AC38 (AC22 removed), negative cases included (AC2, AC7, AC8, AC9, AC11–AC14, AC17, AC18, AC20, AC26, AC27, AC29, AC30, AC35, AC36); Q2, Q4, Q5, Q6 answered (user 2026-12-28). BR25–BR27 with AC39–AC46 (negative: AC40, AC41, AC43, AC44) wait for round 2 Q8–Q10 |
+| C4 | Rules and examples | Clear | BR1–BR24 with AC1–AC38 (AC22 removed), negative cases included (AC2, AC7, AC8, AC9, AC11–AC14, AC17, AC18, AC20, AC26, AC27, AC29, AC30, AC35, AC36); Q2, Q4, Q5, Q6 answered (user 2026-12-28). BR25–BR27 with AC39–AC46 (negative: AC40, AC41, AC43, AC44); Q8–Q11 answered (user 2026-12-29) |
 | C5 | Data, lifecycle, delete strategy | Clear | merged drafts: hard delete with audit and note (user 2026-12-28 Q3, BR8; D11 unchanged); history and unit events append-only (BR15, BR16) |
 | C6 | States and transitions | Clear | only `DRAFT` (`po.service.ts:2600`); a `PENDING_APPROVAL` draft is refused (PU1 BR11) |
 | C7 | UX flow and list mode | Clear | preview and live quantity (request §9.3, §10.3; BR9, BR11); merge, split, and supplier change open from the PO list and detail; the screens come in `ui.md` at design; the PO list keeps its infinite mode (PU1 C7); no new list screen |
@@ -473,9 +473,22 @@ Answers (user 2026-12-28, via the orchestrator; Q5 is free text):
   jadi dibelikan atau misal masih draft intinya saya ingin ada tanda bahwa wo bulan lalu belum dibelikan dan tanda tersebut terkirim
   ke ppic rekomendasi, cari solusi yang mudah untuk fitur ini, karena di rekomendasi sekrng hanya ada tanda ketika selisih saja".
   Reading: the core need is a mark on the Recommendation screen when a WO of an earlier month is not bought yet. "Otomatis jadi 0"
-  is a side idea; PU2 proposes no automatic change (BR27). Applied: BR25, BR26, BR27; AC39–AC46; round 2 below.
+  is a side idea; the user rejected it in round 2 Q10 (BR27). Applied: BR25, BR26, BR27; AC39–AC46; round 2 below.
 
-### Session 2026-12-29 (round 2, open: mark "WO belum dibelikan")
+### Session 2026-12-29 (round 2, answered: mark "WO belum dibelikan")
+
+Answers (user 2026-12-29):
+- Q8 → A: option A — the mark "WO belum dibelikan" on the RM Recommendation row with a tooltip per month (WO quantity, ordered,
+  draft, unallocated); the tab "Total Pembelian" splits "Sudah PO" and "Draft". Derived read only: no table, job, or migration.
+  Applied: BR26, AC39, AC45; C9.
+- Q9 → A: free text "ya sama saja kan intinya belum jadi open atau ordered berarti belum jadi toh" = option 1. A PO in
+  `PENDING_APPROVAL` counts as draft quantity (not bought). Applied: BR25, AC42.
+- Q10 → A: free text "gak usah deh, kan sudah ada tanda tadi tinggal main status saja toh dan jika jadi 0 historynya akan hilang".
+  No automatic zero at all: not in PU2 and not later. The mark and the PO status are enough; a zero would lose the history.
+  Applied: BR27 (a decision, not a PU3 dependency), AC46.
+- Q11 → A: option 1 — General WO only, as the "≠ WO" rule; a Prodev WO gets no mark. Applied: BR25, AC44.
+
+The record below is the round as it was asked.
 
 Codebase findings:
 - Exists: the "≠ WO" mark. `fetchItemWorkOrderPoGapMap` (`rm-open-po.shared.ts:264-300`) reads approved General WOs of the Open
@@ -508,9 +521,12 @@ Questions:
   through the revision of PU3, because PPIC owns the WO (recommendation BR15, BR16) and an automatic change hides the decision;
   2 no, PU2 sets the remaining quantity of an unbought WO to 0 at month start (a job and a WO write).
 
+- Q11 (asked by the orchestrator from the default below): Do only General WOs get the mark? Options: 1 (recommended) yes, as
+  the "≠ WO" rule; 2 Prodev WOs too.
+
 Defaults (each follows an existing rule; no question):
-- Only General WOs get the mark; Prodev WOs do not. Rule: the "≠ WO" mark reads General WOs only (forecast README:57), and Prodev
-  supply has its own read (`fetchProdevSupplyMap`). AC44.
+- Only General WOs get the mark; Prodev WOs do not (confirmed as Q11). Rule: the "≠ WO" mark reads General WOs only (forecast
+  README:57), and Prodev supply has its own read (`fetchProdevSupplyMap`). AC44.
 - "Bulan lalu" means every earlier month inside the 24-month Open PO history window, not only the month just before. Rule: the
   window of `fetchItemWorkOrderPoGapMap`. BR25.
 - The current month uses the business time zone Asia/Jakarta (`period-month.ts:11`, `:34`), not the start month of the screen.
@@ -545,9 +561,9 @@ Defaults of round 1. Each one follows an existing rule; no question was needed:
 
 | ID | Assumption | Where | Reason |
 |---|---|---|---|
-| ASSUMPTION-1 | A divided WO line gives its allocated quantity to the parts first and its manual quantity to the last parts; the note copies to each part with manual quantity | BR14, AC23 | the request does not divide allocation and manual quantity; this keeps each part's allocation at or below the WO need |
-| ASSUMPTION-2 | "Pisah Priority" keeps the PRIORITY lines in the origin draft | BR13, AC21 | the request does not say which side keeps the origin; the Priority goods usually go out first |
-| ASSUMPTION-3 | The design sets the bound of drafts per merge and of new drafts per split (S22) | BR7, BR10 | no source gives a number; 100 lines per draft bounds the work |
+| ASSUMPTION-1 | A divided WO line gives its allocated quantity to the parts first and its manual quantity to the last parts; the note copies to each part with manual quantity | BR14, AC23 | the request does not divide allocation and manual quantity; this keeps each part's allocation at or below the WO need; accepted by the user 2026-12-29 |
+| ASSUMPTION-2 | "Pisah Priority" keeps the PRIORITY lines in the origin draft | BR13, AC21 | the request does not say which side keeps the origin; the Priority goods usually go out first; accepted by the user 2026-12-29 |
+| ASSUMPTION-3 | The design sets the bound of drafts per merge and of new drafts per split (S22) | BR7, BR10 | no source gives a number; 100 lines per draft bounds the work; accepted by the user 2026-12-29; the numbers are design D-rows |
 | ASSUMPTION-Q5 | The Q5 free text means: the same RM and unit from WOs of different months never join in one line or one merge (blocker "RM sama dari WO bulan berbeda" that points to PPIC); a move of the December need into January is a PPIC revision (PU3), not a PU2 action | BR22, AC35, AC38 | confirmed by the user at the Ready stop, 2026-12-29 ("oke sudah bener kok"); the new mark requirement of that answer is BR25–BR27 |
 
 ASSUMPTION-1, ASSUMPTION-2, and ASSUMPTION-3 were accepted by the user at the Ready stop (2026-12-29).
@@ -566,16 +582,16 @@ ASSUMPTION-1, ASSUMPTION-2, and ASSUMPTION-3 were accepted by the user at the Re
 - Recommendation module (not a slice): BR11, BR22, BR28, and data.md:188 change as listed in Rule changes; the design writes the deltas.
 - Forecast RM module (not a slice): the BR26 mark changes the RM row read and contract and the forecast README "Work Order PO gap"
   rule; PU1 BR18 gains the "Sudah PO" and "Draft" split. The design writes these deltas.
-- PU3: the WO revision that lowers or closes an unbought WO (request items 13, 14) is the action that removes the BR26 mark (BR27).
+- PU3: no dependency for the mark. The user rejected an automatic zero (BR27); a later WO revision only changes the data that
+  the mark reads.
 
 ## Ready
 
-Ready stop approved for BR1–BR24 (user 2026-12-29). BR25–BR27 are not ready: C4 is Partial until round 2 (Q8–Q10) is answered.
-Every other category is Clear or N/A, every BR has an AC, each default names its rule, and the abuse cases exist. After round 2
-the BR25–BR27 rows are updated and the design starts.
+Ready (2026-12-29). The user approved the Ready stop (BR1–BR24) and answered round 2 (Q8–Q11) for BR25–BR27. Every category is
+Clear or N/A, every BR has an AC, each default names its rule, ASSUMPTION-1, -2, -3 are accepted, ASSUMPTION-Q5 is confirmed, and
+the abuse cases exist. The design starts.
 
 ## Open questions
 
-- Round 2 Q8, Q9, Q10 (mark "WO belum dibelikan") — owner: user; blocks: BR25–BR27 in the design.
-- Development data counts (drafts per supplier, drafts with the same item in several drafts, drafts with `PAID` terms) — owner: agent
-  at design, on a production clone (read-only).
+- Production data counts (drafts per supplier, drafts with the same item in several drafts, drafts with `PAID` terms) — owner: agent
+  at plan (T-rehearsal), on a production clone (read-only). No business rule waits for them.
