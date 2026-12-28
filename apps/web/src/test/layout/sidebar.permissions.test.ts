@@ -177,7 +177,7 @@ describe("sidebar permission filtering", () => {
             "Data master": ["Finish Goods", "Raw Material", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Sementara", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
-            Purchasing: ["Approval PO", "Pesanan Pembelian", "PO Tracking", "PO Delivery", "Draft Logs"],
+            Purchasing: ["Approval PO", "Pesanan Pembelian", "Kandidat WO Lama", "PO Tracking", "PO Delivery", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan", "Standar Sampling"],
             Inventory: ["Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],
@@ -752,6 +752,17 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Pesanan Pembelian")).toBe(true);
         expect(titles.has("Purchase Draft")).toBe(false);
         expect(titles.has("Purchase Order")).toBe(false);
+    });
+
+    it("shows Kandidat WO Lama only with a candidate key (T47, BR17)", () => {
+        const withKey = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.importCandidateCorrection]));
+        const entry = groupNamed(withKey, "Purchasing")?.items.find((item) => item.title === "Kandidat WO Lama");
+        expect(entry).toEqual(expect.objectContaining({ url: "/purchase/candidates" }));
+
+        for (const keys of [[PERMISSIONS.purchase.localRead], [PERMISSIONS.forecastRm.submit], [PERMISSIONS.purchase.localWrite]]) {
+            const without = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(keys));
+            expect(titlesOf(without).has("Kandidat WO Lama")).toBe(false);
+        }
     });
 
     it("hides Purchase navigation for a forecast-only user", () => {
