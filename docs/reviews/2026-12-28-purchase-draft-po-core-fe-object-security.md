@@ -3,7 +3,7 @@
 Scope: 1cec274f52..HEAD — apps/web/src/features/purchase/po (components/form, po-form-page, po-detail*, po-lines-table, po-history-section, po-timeline, po-print, po-wizard-search, po.service, use.po), apps/web/src/app/(application)/purchase/po/new, apps/web/src/app/(application)/purchase/po/$slug/edit
 Skill: frontend-security-review
 Findings:
-1. `apps/web/src/features/purchase/po/components/form/po-editor.tsx:243` (`onSubmitApproval`, catch block) with `po.service.ts` (`submitPurchaseOrder` sets `throwOnUnknownOutcome`) — FS12, FS06 (severity: low). A lost answer of the
+1. `apps/web/src/features/purchase/po/components/form/po-editor.tsx:256` (`onSubmitApproval`, catch block) with `po.service.ts` (`submitPurchaseOrder` sets `throwOnUnknownOutcome`) — FS12, FS06 (severity: low). A lost answer of the
    submit throws `ApiOutcomeUnknownError`. The catch block took it as an ordinary `Error` and showed `error.message` in the error toast:
    the internal English text "Mutation outcome is unknown". The page then read as a failed submit, although the server may have
    committed it. No key leaks and nothing double-submits: the submit key stays per saved version, so a resend replays safely.
@@ -15,7 +15,7 @@ Remediation:
    Disposition: accepted and fixed (commit of this file; test `po-form-page.test.tsx` "a lost answer of the submit shows the uncertain outcome, never the internal English text").
    RED: the test failed on the first run before the fix; with the branch disabled again the test fails (break check), and passes with the fix.
 2. Disposition: rejected with evidence. The backend is the authority (FS01). The existing detail uses the same `canOrder` gate, so the form adds no new exposure.
-Re-review: `test:ui src/test/purchase/po` 93 files, 1197 tests green after the fix (new test included); the scan output follows below.
+Re-review: `test:ui src/test/purchase/po` 93 files, 1197 tests green after the fix (new test included); the scan `bun run check:security -- --base 1cec274f52 --head HEAD` prints `security-quality: PASS (44 changed files, 1 security scope(s))`.
 Section result: Authorization — routes `new/index.tsx` and `$slug/edit.tsx` keep a `beforeLoad` guard (`requireManualDraftCategory`, `requireAnyPurchaseOrderCapability`) and the page checks the draft capability by the PO category. Write controls (Simpan Draf, Buat Draf, Ajukan, Pratinjau) read the `purchase:po:<category>:write` or `:order` key from `PERMISSIONS`-based helpers (`poPermission`), no raw string. The sidebar item is unchanged. Backend `requirePerm` keys: verify after merge against api.md.
 Section result: Tokens and session — no Web Storage, no token, no cookie, no `import.meta.env`, no server-side store write in the diff.
 Section result: Transport — every call goes through `apiFetch` in `po.service.ts` (FA02). No new `fetch`, no per-component refresh. The history read uses `encodeURIComponent(slug)` and the paging params only.
