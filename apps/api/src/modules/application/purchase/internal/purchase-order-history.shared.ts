@@ -34,6 +34,8 @@ const stableText = (value: unknown): string => {
     return JSON.stringify(value ?? null);
 };
 const sameValue = (left: unknown, right: unknown): boolean => stableText(left) === stableText(right);
+/** No value: null, undefined, empty text, or an empty array. A create stores no key for it (data.md: every non-empty value). */
+const isEmpty = (value: unknown): boolean => value === null || value === undefined || value === "" || (Array.isArray(value) && value.length === 0);
 
 /** A line value by its own key only: a slug such as `constructor` never reads an inherited value (F1). */
 const ownLine = (lines: Record<string, Values>, slug: string): Values | undefined => (Object.hasOwn(lines, slug) ? lines[slug] : undefined);
@@ -47,7 +49,7 @@ function changedValues(before: Values, after: Values, keys: readonly string[]): 
     const result = { before: {} as Values, after: {} as Values };
     let changed = false;
     for (const key of keys) {
-        if (sameValue(before[key], after[key])) continue;
+        if ((isEmpty(before[key]) && isEmpty(after[key])) || sameValue(before[key], after[key])) continue;
         result.before[key] = before[key] ?? null;
         result.after[key] = after[key] ?? null;
         changed = true;
@@ -56,7 +58,7 @@ function changedValues(before: Values, after: Values, keys: readonly string[]): 
 }
 
 const onlyClosed = (values: Values, keys: readonly string[]): Values =>
-    Object.fromEntries(keys.filter((key) => key in values).map((key) => [key, values[key] ?? null]));
+    Object.fromEntries(keys.filter((key) => key in values && !isEmpty(values[key])).map((key) => [key, values[key]]));
 
 /**
  * The diff of two draft states. `null` when no closed-list value changed: a save with no change writes no row (flow.md).

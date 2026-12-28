@@ -64,6 +64,16 @@ describe("BR13: a manual create", () => {
         expect(after.lines[await lineSlug(draft.slug)]).toMatchObject({ ordered_qty: "5.00", unit_price: "1500.0000", manual_priority: "NON_PRIORITY" });
     });
 
+    test("the stored after leaves out every empty value (no null, empty text, or empty array)", async () => {
+        const draft = await create();
+
+        const after = (await rows(draft.slug))[0]?.after as { header: Record<string, unknown>; lines: Record<string, Record<string, unknown>> };
+        const values = [...Object.values(after.header), ...Object.values(after.lines).flatMap((stored) => Object.values(stored))];
+        expect(values.filter((value) => value === null || value === "" || (Array.isArray(value) && value.length === 0))).toEqual([]);
+        expect(after.header).not.toHaveProperty("charges");
+        expect(after.header).not.toHaveProperty("payment_terms");
+    });
+
     test("a draft with 0 lines still writes its row", async () => {
         const draft = await create([]);
 

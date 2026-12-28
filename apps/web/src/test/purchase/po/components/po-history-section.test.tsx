@@ -73,6 +73,55 @@ describe("PoHistorySection", () => {
         expect(item.textContent).toContain("FP_LOCAL Desember 2026");
     });
 
+    test("a change with no value on either side shows no row (null, empty text, empty array, JSON empty array)", async () => {
+        historyMock.mockResolvedValue(page([row({
+            type: "DRAFT_CREATED",
+            changes: [
+                { field: "manual_reason", line_slug: "poi-1", before: null, after: null },
+                { field: "notes", line_slug: "poi-1", before: null, after: "" },
+                { field: "charges", line_slug: null, before: null, after: "[]" },
+                { field: "payment_terms", line_slug: null, before: null, after: "[]" },
+                { field: "currency", line_slug: null, before: null, after: "IDR" },
+            ],
+        })]));
+        renderSection();
+        const item = (await screen.findByText("Draft dibuat")).closest("li")!;
+        expect(item.querySelectorAll("p")).toHaveLength(2);
+        expect(item.textContent).toContain("Mata Uang: — → IDR");
+        expect(item.textContent).not.toContain("Alasan Priority");
+        expect(item.textContent).not.toContain("Biaya Tambahan");
+        expect(item.textContent).not.toContain("[]");
+    });
+
+    test("an item shows as 'SKU · name', never JSON", async () => {
+        const stored = JSON.stringify({ id: "28b4", sku: "QA-1", name: "KERTAS A" });
+        historyMock.mockResolvedValue(page([row({ type: "DRAFT_UPDATED", changes: [{ field: "item", line_slug: "poi-1", before: null, after: stored }] })]));
+        renderSection();
+        const item = (await screen.findByText("Draft diubah")).closest("li")!;
+        expect(item.textContent).toContain("Item: — → QA-1 · KERTAS A");
+        expect(item.textContent).not.toContain("{");
+    });
+
+    test("charges and payment terms show as readable text", async () => {
+        const charges = JSON.stringify([{ label: "Ongkir", charge_type: "FIXED", percent_value: null, amount: "250000.00" }, { label: "Diskon", charge_type: "PERCENT", percent_value: "5.00", amount: "50000.00" }]);
+        const terms = JSON.stringify([{ percent_of_total: "50.00", due_date: "2027-01-10" }, { percent_of_total: "50.00", due_date: "2027-02-10" }]);
+        historyMock.mockResolvedValue(page([row({ type: "DRAFT_CREATED", changes: [
+            { field: "charges", line_slug: null, before: null, after: charges },
+            { field: "payment_terms", line_slug: null, before: null, after: terms },
+        ] })]));
+        renderSection();
+        const item = (await screen.findByText("Draft dibuat")).closest("li")!;
+        expect(item.textContent).toContain("Biaya Tambahan: — → Ongkir Rp250.000, Diskon 5%");
+        expect(item.textContent).toContain("Termin Pembayaran: — → 50% jatuh tempo 10 Jan 2027, 50% jatuh tempo 10 Feb 2027");
+        expect(item.textContent).not.toContain("[");
+    });
+
+    test("a supplier slug stays as stored", async () => {
+        historyMock.mockResolvedValue(page([row({ type: "DRAFT_CREATED", changes: [{ field: "supplier", line_slug: null, before: null, after: "pt-jjx-tech-indonesia" }] })]));
+        renderSection();
+        expect((await screen.findByText("Draft dibuat")).closest("li")!.textContent).toContain("Supplier: — → pt-jjx-tech-indonesia");
+    });
+
     test("'Muat lebih banyak' loads page 2 and hides itself on the last page", async () => {
         historyMock
             .mockResolvedValueOnce(page([row({ id: "h1", type: "DRAFT_CREATED" })], 25, 1))
