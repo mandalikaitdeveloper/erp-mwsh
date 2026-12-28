@@ -9,7 +9,9 @@ import { createStore, Provider } from "jotai";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
 import type { ResponseMergePreviewDTO } from "@erp/shared/purchase/po/merge/merge.schema";
-import { ApiClientError } from "@/lib/api";
+import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
+import type { ResponseMergeDTO } from "@erp/shared/purchase/po/merge/merge.schema";
 import { WO_SINGLE_APPROVAL_FIELDS, buildItemLine } from "../fixtures";
 
 const detailMock = vi.fn();
@@ -89,8 +91,9 @@ const blocker = (cause: PoActionBlockerDTO["cause"], action: PoActionBlockerDTO[
 });
 
 let client: QueryClient;
+let store: ReturnType<typeof createStore>;
 function renderPage(drafts: string[], main: string | null = drafts[0] ?? null) {
-    const store = createStore();
+    store = createStore();
     return render(
         <Provider store={store}><QueryClientProvider client={client}><MergePage drafts={drafts} main={main} /></QueryClientProvider></Provider>,
     );
@@ -445,5 +448,141 @@ describe("the states of the URL", () => {
         expect(screen.getByRole("combobox", { name: "Tambah draft" })).toBeTruthy();
         expect(previewMock).not.toHaveBeenCalled();
         expect(screen.queryByRole("table", { name: "Draft yang digabung" })).toBeNull();
+    });
+});
+
+// T46: the confirmation and the write (BR8, BR17, BR18; AC10, AC26, AC28).
+describe("Gabungkan: confirm and submit", () => {
+    const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+    const MERGED: ResponseMergeDTO = {
+        main: { slug: "po-1", version: 4, line_count: 3 },
+        removed: [{ slug: "po-2", po_label: "DPO-002" }, { slug: "po-3", po_label: "DPO-003" }],
+        replayed: false,
+    };
+    const rejection = (status: number, code: string, message: string, details?: unknown) =>
+        new ApiClientError(status, message, { success: false, code, ...(details === undefined ? {} : { details }) });
+    const lost = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+    const keyOf = (call: number): unknown => (mergeMock.mock.calls[call]?.[0] as { idempotency_key?: string } | undefined)?.idempotency_key;
+
+    async function openDialog() {
+        renderPage(["po-1", "po-2", "po-3"]);
+        await screen.findByRole("table", { name: "Draft yang digabung" });
+        await waitFor(() => expect((screen.getByRole("button", { name: "Gabungkan" }) as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.change(screen.getByLabelText("Alasan (opsional)"), { target: { value: "Satu supplier" } });
+        fireEvent.click(screen.getByRole("button", { name: "Gabungkan" }));
+        return await screen.findByRole("dialog");
+    }
+    const confirm = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Gabungkan" }));
+
+    test("AC10: the dialog names the count, the main draft, and the removed drafts, and nothing is sent yet", async () => {
+        const dialog = await openDialog();
+        expect(within(dialog).getByRole("heading", { name: "Gabungkan 3 draft ke DPO-001?" })).toBeTruthy();
+        expect(within(dialog).getByText(/DPO-002 dan DPO-003 dihapus dan tercatat di Draft Logs dengan catatan "Digabung ke DPO-001"/)).toBeTruthy();
+        expect(mergeMock).not.toHaveBeenCalled();
+    });
+
+    test("the dialog follows the main draft of the URL", async () => {
+        renderPage(["po-1", "po-2", "po-3"], "po-3");
+        await screen.findByRole("table", { name: "Draft yang digabung" });
+        await waitFor(() => expect((screen.getByRole("button", { name: "Gabungkan" }) as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Gabungkan" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByRole("heading", { name: "Gabungkan 3 draft ke DPO-003?" })).toBeTruthy();
+    });
+
+    test("AC10: Gabungkan sends every draft with its version, the main draft, the reason, and one key; it shows Menggabungkan... while it runs", async () => {
+        let finish: (value: ResponseMergeDTO) => void = () => undefined;
+        mergeMock.mockReturnValue(new Promise<ResponseMergeDTO>((resolve) => { finish = resolve; }));
+        const dialog = await openDialog();
+        confirm(dialog);
+        const busy = await within(dialog).findByRole("button", { name: "Menggabungkan..." });
+        expect((busy as HTMLButtonElement).disabled).toBe(true);
+        expect(mergeMock).toHaveBeenCalledTimes(1);
+        expect(mergeMock.mock.calls[0]![0]).toEqual({
+            drafts: [{ slug: "po-1", expected_version: 3 }, { slug: "po-2", expected_version: 3 }, { slug: "po-3", expected_version: 3 }],
+            main_slug: "po-1",
+            reason: "Satu supplier",
+            idempotency_key: expect.stringMatching(UUID),
+        });
+        finish(MERGED);
+        await waitFor(() => expect(navigateMock).toHaveBeenCalled());
+    });
+
+    test("an empty reason is sent as null", async () => {
+        mergeMock.mockResolvedValue(MERGED);
+        renderPage(["po-1", "po-2", "po-3"]);
+        await screen.findByRole("table", { name: "Draft yang digabung" });
+        await waitFor(() => expect((screen.getByRole("button", { name: "Gabungkan" }) as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(screen.getByRole("button", { name: "Gabungkan" }));
+        confirm(await screen.findByRole("dialog"));
+        await waitFor(() => expect(mergeMock).toHaveBeenCalled());
+        expect(mergeMock.mock.calls[0]![0]).toMatchObject({ reason: null });
+    });
+
+    test("AC10: success opens the detail of the main draft with the toast", async () => {
+        mergeMock.mockResolvedValue(MERGED);
+        confirm(await openDialog());
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-1" } }));
+        expect(store.get(notificationAtom).message).toBe("3 draft digabung ke DPO-001");
+    });
+
+    test("AC26: a stale answer shows the page Alert with Muat Ulang, keeps the reason, and Muat Ulang reads the drafts again", async () => {
+        mergeMock.mockRejectedValue(rejection(409, "STALE_PURCHASE_ORDER_VERSION", "Versi berubah"));
+        confirm(await openDialog());
+        const text = await screen.findByText("Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru.");
+        expect(screen.queryByRole("dialog")).toBeNull();
+        expect((screen.getByLabelText("Alasan (opsional)") as HTMLTextAreaElement).value).toBe("Satu supplier");
+        const reads = detailMock.mock.calls.length;
+        fireEvent.click(within(text.closest("[role=alert]") as HTMLElement).getByRole("button", { name: "Muat Ulang" }));
+        await waitFor(() => expect(detailMock.mock.calls.length).toBeGreaterThan(reads));
+        await waitFor(() => expect(screen.queryByText("Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru.")).toBeNull());
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+
+    test("409 RECOMMENDATION_ALLOCATION_LOCKED shows its message in the page Alert, and an unchanged retry keeps the key", async () => {
+        mergeMock.mockRejectedValueOnce(rejection(409, "RECOMMENDATION_ALLOCATION_LOCKED", "Alokasi Rekomendasi sedang dikunci"));
+        confirm(await openDialog());
+        expect(await screen.findByText("Alokasi Rekomendasi sedang dikunci")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeNull();
+        expect((screen.getByLabelText("Alasan (opsional)") as HTMLTextAreaElement).value).toBe("Satu supplier");
+        mergeMock.mockResolvedValueOnce(MERGED);
+        fireEvent.click(screen.getByRole("button", { name: "Gabungkan" }));
+        confirm(await screen.findByRole("dialog"));
+        await waitFor(() => expect(mergeMock).toHaveBeenCalledTimes(2));
+        expect(keyOf(1)).toBe(keyOf(0));
+    });
+
+    test("422 PO_ACTION_BLOCKED shows the blocker strip of the answer", async () => {
+        mergeMock.mockRejectedValue(rejection(422, "PO_ACTION_BLOCKED", "Penggabungan diblokir", { blockers: [blocker("INCOMPATIBLE_SUPPLIER", "PICK_SAME_SUPPLIER")] }));
+        confirm(await openDialog());
+        expect(await screen.findByText("Incompatible Supplier")).toBeTruthy();
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    test("AC28: a lost answer shows the strip, and Kirim Ulang sends the same key and body", async () => {
+        mergeMock.mockRejectedValueOnce(lost());
+        const dialog = await openDialog();
+        confirm(dialog);
+        expect(await within(dialog).findByText("Status penyimpanan belum pasti")).toBeTruthy();
+        expect(within(dialog).queryByRole("button", { name: "Gabungkan" })).toBeNull();
+        expect((screen.getByLabelText("Alasan (opsional)", { selector: "textarea" }) as HTMLTextAreaElement).disabled).toBe(true);
+        mergeMock.mockResolvedValueOnce({ ...MERGED, replayed: true });
+        fireEvent.click(within(dialog).getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-1" } }));
+        expect(mergeMock).toHaveBeenCalledTimes(2);
+        expect(keyOf(1)).toBe(keyOf(0));
+        expect(mergeMock.mock.calls[1]![0]).toEqual(mergeMock.mock.calls[0]![0]);
+        expect(store.get(notificationAtom).message).toBe("3 draft digabung ke DPO-001");
+    });
+
+    test("AC28: a resend answered with a stale version shows the page Alert", async () => {
+        mergeMock.mockRejectedValueOnce(lost());
+        const dialog = await openDialog();
+        confirm(dialog);
+        await within(dialog).findByText("Status penyimpanan belum pasti");
+        mergeMock.mockRejectedValueOnce(rejection(409, "STALE_PURCHASE_ORDER_VERSION", "Versi berubah"));
+        fireEvent.click(within(dialog).getByRole("button", { name: "Kirim Ulang" }));
+        expect(await screen.findByText("Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru.")).toBeTruthy();
+        expect(screen.queryByRole("dialog")).toBeNull();
     });
 });

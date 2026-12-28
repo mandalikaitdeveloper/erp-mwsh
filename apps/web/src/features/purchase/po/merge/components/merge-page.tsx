@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { useSetAtom } from "jotai";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { RequestMergePreviewDTO } from "@erp/shared/purchase/po/merge/merge.schema";
+import type { RequestMergePreviewDTO, ResponseMergeDTO } from "@erp/shared/purchase/po/merge/merge.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BlockerStrip } from "@/components/ui/blocker-strip";
 import { Button } from "@/components/ui/button";
@@ -9,9 +11,14 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { DraftActionFrame } from "@/features/purchase/po/draft-action/components/draft-action-frame";
 import { DraftActionFooter, DraftActionPreviewRegion } from "@/features/purchase/po/draft-action/components/draft-action-footer";
-import { draftActionAlertOf } from "@/features/purchase/po/draft-action/draft-action-errors";
+import { draftActionAlertOf, type DraftActionAlert } from "@/features/purchase/po/draft-action/draft-action-errors";
+import { poOutcomeDescription } from "@/features/purchase/po/po-command-outcome";
+import { purchasePoKeys } from "@/features/purchase/po/po.queries";
+import { ApiClientError } from "@/lib/api";
+import { notificationAtom } from "@/shared/store";
 import { mergeDraftsParam } from "../merge-search";
-import { useMergePreview } from "../use.merge";
+import { useActionMergeDrafts, useMergePreview, type MergeBody } from "../use.merge";
+import { MergeConfirmDialog } from "./merge-confirm-dialog";
 import { MergeDraftPicker } from "./merge-draft-picker";
 import { MERGE_DRAFTS_MIN, MergeDraftTable } from "./merge-draft-table";
 import { MergeDifferences, MergeResult } from "./merge-preview-sections";
@@ -33,10 +40,30 @@ interface MergeBodyProps {
     slugs: readonly string[];
 }
 
+/** What the page shows for a refused write: the mapped alert, or the message of any other confirmed refusal (400, 404, 409 key). */
+function refusalOf(error: unknown, category: string): DraftActionAlert {
+    return draftActionAlertOf(error, { category })
+        ?? { kind: "message", text: error instanceof ApiClientError ? error.message : "Penggabungan gagal. Coba lagi.", reload: false, blockers: [] };
+}
+
 function MergeBody({ po, slugs }: MergeBodyProps) {
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const notify = useSetAtom(notificationAtom);
     const read = useMergeDrafts(slugs);
     const [reason, setReason] = useState("");
+    const merge = useActionMergeDrafts();
+    const [confirmOpen, setConfirmOpen] = useState(false);
+    const [refusal, setRefusal] = useState<DraftActionAlert | null>(null);
+
+    // A confirmed refusal (the first send, or a resend with a listed code) goes to the page; the dialog closes and the reason stays.
+    const rejection = merge.postReplayRejection ?? merge.firstSendFailure;
+    useEffect(() => {
+        if (!rejection) return;
+        setRefusal(refusalOf(rejection.error, po.category));
+        setConfirmOpen(false);
+        merge.acknowledge(rejection.key);
+    }, [rejection?.key]);
 
     const valid = read.drafts;
     const validSlugs = valid.map((draft) => draft.slug);
@@ -61,13 +88,49 @@ function MergeBody({ po, slugs }: MergeBodyProps) {
     const mainLineName = (lineSlug: string) => mainItems.find((line) => line.slug === lineSlug)?.item.name;
     const answer = preview.data;
     const previewError = preview.error === null ? null : (draftActionAlertOf(preview.error, { category: po.category })?.text ?? "Pratinjau penggabungan gagal dimuat");
-    const blockers = answer === undefined ? [] : mergeBlockerItems(answer.blockers, {
-        drafts: answer.drafts,
-        currencyOf: (slug) => valid.find((draft) => draft.slug === slug)?.currency,
-    });
+    const blockerContext = {
+        drafts: answer?.drafts ?? [],
+        currencyOf: (slug: string) => valid.find((draft) => draft.slug === slug)?.currency,
+    };
+    const blockers = answer === undefined ? [] : mergeBlockerItems(answer.blockers, blockerContext);
+    const uncertain = merge.status === "uncertain" || merge.resending;
     const disabledReason = !ready ? `Minimal ${MERGE_DRAFTS_MIN} draft diperlukan`
         : answer === undefined ? "Pratinjau belum tersedia"
-            : blockers.length > 0 ? `Ada ${blockers.length} penyebab yang harus diselesaikan` : null;
+            : blockers.length > 0 ? `Ada ${blockers.length} penyebab yang harus diselesaikan`
+                : uncertain ? "Status penyimpanan belum pasti" : null;
+
+    const mainLabel = answer?.drafts.find((draft) => draft.slug === mainSlug)?.label ?? mainSlug;
+    const removedLabels = answer?.drafts.filter((draft) => draft.slug !== mainSlug).map((draft) => draft.label) ?? [];
+    const finish = (response: ResponseMergeDTO) => {
+        setConfirmOpen(false);
+        notify({ title: "Purchase Order", message: `${response.removed.length + 1} draft digabung ke ${mainLabel}` });
+        void navigate({ to: "/purchase/po/$slug", params: { slug: response.main.slug } });
+    };
+    const submit = async () => {
+        if (input === null) return;
+        setRefusal(null);
+        // The reason stays as typed; a blank reason is none (BR15). The key comes from the outcome layer: one per page open.
+        const body: MergeBody = { drafts: input.drafts, main_slug: input.main_slug, reason: reason.trim() === "" ? null : reason };
+        try {
+            const result = await merge.submit(body);
+            if (result.sent) finish(result.response);
+        } catch {
+            // The outcome layer holds the result: a refusal reaches the page through `rejection`, a lost answer stays in the dialog.
+        }
+    };
+    const resend = async () => {
+        try {
+            const result = await merge.resend();
+            if (result.sent) finish(result.response);
+        } catch {
+            // As above.
+        }
+    };
+    // "Muat Ulang": read the drafts again. A new version makes a new preview input, and so a new attempt key.
+    const reload = () => {
+        setRefusal(null);
+        for (const slug of validSlugs) void queryClient.invalidateQueries({ queryKey: purchasePoKeys.detail(slug) });
+    };
 
     return (
         <div className="flex flex-col gap-5">
@@ -99,6 +162,15 @@ function MergeBody({ po, slugs }: MergeBodyProps) {
                 </DraftActionPreviewRegion>
             )}
             <BlockerStrip items={blockers} />
+            {refusal?.kind === "blockers" && <BlockerStrip items={mergeBlockerItems(refusal.blockers, blockerContext)} />}
+            {refusal?.kind === "message" && (
+                <Alert variant="destructive">
+                    <AlertDescription className="flex flex-wrap items-center gap-3">
+                        {refusal.text}
+                        {refusal.reload && <Button type="button" size="sm" variant="outline" onClick={reload}>Muat Ulang</Button>}
+                    </AlertDescription>
+                </Alert>
+            )}
             <DraftActionFooter
                 blockers={[]}
                 warnings={[]}
@@ -107,12 +179,27 @@ function MergeBody({ po, slugs }: MergeBodyProps) {
                 reasonSlot={(
                     <div className="flex flex-col gap-1.5">
                         <Label htmlFor="merge-reason">Alasan (opsional)</Label>
-                        <Textarea id="merge-reason" value={reason} maxLength={REASON_MAX} onChange={(event) => setReason(event.target.value)} />
+                        <Textarea id="merge-reason" value={reason} maxLength={REASON_MAX} disabled={uncertain || merge.isSaving} onChange={(event) => setReason(event.target.value)} />
                     </div>
                 )}
-                // The confirmation dialog and the write come with the next task (T46); the reason state stays here.
-                primary={{ label: "Gabungkan", pendingLabel: "Menggabungkan...", onClick: () => undefined }}
+                primary={{ label: "Gabungkan", pendingLabel: "Menggabungkan...", onClick: () => { setRefusal(null); setConfirmOpen(true); }, pending: merge.isSaving }}
             />
+            {answer !== undefined && (
+                <MergeConfirmDialog
+                    open={confirmOpen}
+                    onOpenChange={setConfirmOpen}
+                    mainLabel={mainLabel}
+                    removedLabels={removedLabels}
+                    saving={merge.isSaving}
+                    uncertain={uncertain}
+                    uncertainText={poOutcomeDescription(merge.reloadError, merge.error, "Draft tidak akan digabung dua kali.")}
+                    canResend={merge.canResend}
+                    onConfirm={() => void submit()}
+                    onResend={() => void resend()}
+                    onCheckData={() => void merge.checkData()}
+                    onDiscard={merge.discard}
+                />
+            )}
         </div>
     );
 }
