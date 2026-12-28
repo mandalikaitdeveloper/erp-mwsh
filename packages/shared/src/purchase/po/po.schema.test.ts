@@ -1691,11 +1691,18 @@ describe("PU1 contract lock (draft-po-management api.md)", () => {
     expect([...PURCHASE_ORDER_BLOCKER_CAUSE]).toEqual([
       "SUPPLIER_INACTIVE", "LINES_INCOMPLETE", "ITEM_INACTIVE", "WO_QTY_NOTE_MISSING",
       "EXCHANGE_RATE_INVALID", "ETA_MISSING", "PAYMENT_TERMS_INVALID", "IN_APPROVAL",
+      // PU2 (draft-flexibility api.md → Blockers)
+      "SUPPLIER_NOT_LINKED", "SUPPLIER_PRICE_MISSING", "CURRENCY_ADJUSTMENT_NEEDED", "INCOMPATIBLE_SUPPLIER",
+      "CURRENCY_MISMATCH", "PAID_TERM", "LEGACY_LINE", "RESULT_OVER_LIMIT", "SAME_ITEM_OTHER_MONTH_WO",
+      "SAME_ITEM_OTHER_WO", "UNALLOCATED_QUANTITY", "QUANTITY_MISMATCH", "NOT_MIXED_PRIORITY", "ONE_ACTIVE_PO_PER_MONTH",
     ]);
-    expect([...PURCHASE_ORDER_BLOCKER_OWNER]).toEqual(["PURCHASE_STAFF", "PO_APPROVER"]);
+    expect([...PURCHASE_ORDER_BLOCKER_OWNER]).toEqual(["PURCHASE_STAFF", "PO_APPROVER", "PPIC"]);
     expect([...PURCHASE_ORDER_BLOCKER_ACTION]).toEqual([
       "CHANGE_SUPPLIER", "COMPLETE_LINES", "REPLACE_ITEM", "FILL_WO_QTY_NOTE",
       "UPDATE_RATE", "FILL_ETA", "SET_PAYMENT_TERMS", "VIEW_APPROVAL",
+      "PICK_ACTIVE_SUPPLIER", "ADD_SUPPLIER_LINK", "FILL_PRICE", "FILL_PRICE_IN_DRAFT_CURRENCY", "PICK_SAME_SUPPLIER",
+      "PICK_SAME_CURRENCY", "REMOVE_DRAFT_FROM_SELECTION", "REDUCE_DRAFTS", "PPIC_REVISION", "SPLIT_PER_WO",
+      "ALLOCATE_ALL_QUANTITY", "MATCH_ORIGINAL_QUANTITY", "USE_LINE_SPLIT", "MOVE_MANUAL_LINES",
     ]);
     expect([...PURCHASE_ORDER_BULK_OUTCOME]).toEqual(["SUBMITTED", "PUBLISHED", "FAILED"]);
   });
@@ -1704,6 +1711,30 @@ describe("PU1 contract lock (draft-po-management api.md)", () => {
     for (const type of ["DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED"]) {
       expect(PurchaseOrderChangeTypeEnumSchema.safeParse(type).success).toBe(true);
     }
+  });
+
+  test("the three PU2 change types exist (D06)", () => {
+    for (const type of ["SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT"]) {
+      expect(PurchaseOrderChangeTypeEnumSchema.safeParse(type).success).toBe(true);
+    }
+  });
+
+  test("PU2: the PO response keeps supplier_changes and supplier_changed optional (H06)", () => {
+    const shape = ResponsePurchaseOrderSchema.shape;
+    expect(shape.supplier_changes).toBeDefined();
+    expect(shape.supplier_changes.safeParse(undefined).success).toBe(true);
+    expect(shape.supplier_changes.safeParse([]).success).toBe(true);
+    expect(shape.supplier_changed.safeParse(undefined).success).toBe(true);
+    expect(shape.supplier_changed.safeParse(true).success).toBe(true);
+    expect(shape.supplier_changed.safeParse("yes").success).toBe(false);
+    const row = {
+      created_at: "2026-12-29T01:00:00.000Z", actor: "a@b.co", actor_name: null,
+      from_supplier: { slug: "pt-a", name: "PT A" }, to_supplier: { slug: "pt-b", name: "PT B" },
+      note: "Harga lebih baik", moved_from: null, moved_to: "dpo-9",
+      lines: [{ line_slug: "l-1", item_name: "Botol 30 ml", unit_price_before: 1500, unit_price_after: null }],
+    };
+    expect(shape.supplier_changes.safeParse([row]).success).toBe(true);
+    expect(shape.supplier_changes.safeParse([{ ...row, note: undefined }]).success).toBe(false);
   });
 
   test("the response keys are additive and optional (H06)", () => {
