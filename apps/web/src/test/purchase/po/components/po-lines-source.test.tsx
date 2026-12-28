@@ -60,9 +60,20 @@ describe("PurchaseOrderLinesTable: column Sumber (BR22, AC15c, AC29)", () => {
         expect(within(sourceCell("SHR-11")).getByText("Lokal Februari 2027")).toBeTruthy();
     });
 
-    test("Given a manual line that the map does not list, then its Sumber cell shows a dash", () => {
+    test("Given a manual line that the map does not list, then its Sumber cell shows 'Manual' (ui.md)", () => {
         renderTable(po(), LINES);
-        expect(sourceCell("SHR-12").textContent).toBe("-");
+        expect(sourceCell("SHR-12").textContent).toBe("Manual");
+    });
+
+    test("ui.md Sumber: Given two lines, one with a recommendation_lines entry and one without, then the second Sumber cell shows 'Manual' and no dash", () => {
+        const detail = buildPurchaseOrder({
+            status: "DRAFT",
+            itemLines: [{ slug: "poi-a", sku: "SHR-10", qty: 3, price: 1000 }, { slug: "poi-c", sku: "SHR-12", qty: 1, price: 1000 }],
+        });
+        renderTable(detail, { "poi-a": LINES["poi-a"]! });
+        expect(sourceCell("SHR-10").textContent).not.toContain("Manual");
+        expect(sourceCell("SHR-12").textContent).toBe("Manual");
+        expect(sourceCell("SHR-12").textContent).not.toContain("-");
     });
 
     test("Given a foreign-currency PO, then the Sumber cell still sits under its own header", () => {

@@ -151,7 +151,7 @@ export function PurchaseOrderLinesTable({
                             </td>
                             {showSource && (
                                 <TableCell className="px-3 py-3 align-top text-xs whitespace-normal">
-                                    {source === undefined ? "-" : (
+                                    {source === undefined ? <span className="text-muted-foreground">Manual</span> : (
                                         <>
                                             {source.source_units.map((unit) => <span key={unit.label} className="block font-semibold text-foreground">{unit.label}</span>)}
                                             <span className="block text-[10px] text-muted-foreground">{RM_WORK_ORDER_PRIORITY_LABELS[source.priority]}</span>
