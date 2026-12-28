@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
+import { insertInitialPoEta } from "../../../modules/application/purchase/internal/purchase-order-eta.shared.js";
 import { createDraft, detail, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
 import { approvePurchaseOrderData as approvePurchaseOrder, requestCorrectionData as requestPurchaseOrderCorrection, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import type { QueryPurchaseOrderApprovalDTO } from "@erp/shared/purchase/po/po.schema";
@@ -222,14 +223,33 @@ describe("Purchase Order approval numbering", () => {
             .toEqual(["2027-01-10", "2027-01-10", 1, approverEmail]);
     });
 
-    test("writes no PO ETA row when the PO has no ETA", async () => {
+    // PU1 BR6: approve runs the completeness gate again, so a PO without an ETA is refused before the ETA writer runs.
+    test("approve of a PO without an ETA answers 422 PO_INCOMPLETE and writes no PO ETA row", async () => {
         const slug = await seedPendingPo("LOCAL");
-        // The gate fills an ETA before submit; a direct write clears it to reach the null branch of the writer.
+        // The gate fills an ETA before submit; a direct write clears it.
         await prisma.purchaseOrder.update({ where: { slug }, data: { expected_delivery_date: null } });
 
-        await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, approveActor, approverEmail);
+        await expect(
+            approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, approveActor, approverEmail),
+        ).rejects.toMatchObject({
+            statusCode: 422,
+            code: "PO_INCOMPLETE",
+            details: { missing: expect.arrayContaining(["expected_delivery_date"]) },
+        });
 
         expect(await prisma.purchaseTrackingPoEta.count({ where: { po: { slug } } })).toBe(0);
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { status: true } });
+        expect(po.status).toBe("PENDING_APPROVAL");
+    });
+
+    // PU4 T12, BR19: the writer itself writes nothing for a null ETA.
+    test("insertInitialPoEta writes nothing for a null ETA", async () => {
+        const slug = await seedPendingPo("LOCAL");
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { id: true } });
+
+        await prisma.$transaction((tx) => insertInitialPoEta(tx, po.id, null, approverEmail));
+
+        expect(await prisma.purchaseTrackingPoEta.count({ where: { po_id: po.id } })).toBe(0);
     });
 
     test("keeps a PO ETA row that exists already (ON CONFLICT DO NOTHING)", async () => {
