@@ -11,6 +11,9 @@ import { ARRIVAL_DOCUMENT_KINDS, validateArrivalFile, type ArrivalDocument, type
 type AreaProps = {
   area: ArrivalFileArea;
   title: string;
+  // The required mark after the title, and a note such as "(min. 1 file)" after the mark.
+  required?: boolean;
+  titleNote?: string;
   hint: string;
   files: readonly QCFileSelection[];
   // The files of the other area count toward the same limits.
@@ -25,7 +28,7 @@ type AreaProps = {
 
 // One upload area. It checks each file when chosen (UX only; the server checks again), keeps the accepted files,
 // and shows the first refusal under the area.
-export function ArrivalFileAreaField({ area, title, hint, files, otherFiles = [], onChange, error, disabled, renderFileControl }: AreaProps) {
+export function ArrivalFileAreaField({ area, title, required, titleNote, hint, files, otherFiles = [], onChange, error, disabled, renderFileControl }: AreaProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const errorId = useId();
@@ -54,7 +57,11 @@ export function ArrivalFileAreaField({ area, title, hint, files, otherFiles = []
 
   return (
     <div role="group" aria-labelledby={titleId} className="flex flex-col gap-1.5">
-      <p id={titleId} className="text-[10px] font-extrabold uppercase text-muted-foreground">{title}</p>
+      <p id={titleId} className="text-[10px] font-extrabold uppercase text-muted-foreground">
+        {title}
+        {required && <span className="text-destructive ml-1">*</span>}
+        {titleNote && <span className="ml-1 font-normal normal-case">{titleNote}</span>}
+      </p>
       <Card
         onDragOver={(event) => {
           event.preventDefault();

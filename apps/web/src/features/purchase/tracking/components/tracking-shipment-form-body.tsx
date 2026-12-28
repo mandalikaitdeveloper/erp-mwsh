@@ -48,7 +48,8 @@ import { formatTrackingDay } from "../tracking-format";
 import { TrackingShipmentUncertainFooter, TrackingShipmentUncertainNotice, trackingShipmentFailureMessage, trackingShipmentOutcomeDescription, trackingShipmentSavedMessage as savedMessage } from "./tracking-shipment-outcome";
 import { TrackingShipmentCloseDialog } from "./tracking-shipment-close-dialog";
 
-export const RECEIVED_NOTE = "Sudah diterima QC. Hanya Metode, Referensi, dan Catatan yang dapat diubah.";
+export const RECEIVED_NOTE = "Sudah diterima QC. Hanya Metode, No. Referensi / BL, dan Catatan yang dapat diubah.";
+const REFERENCE_HINT = "Isi nomor BL bila ada. Nomor ini bisa dicari di PO Tracking dan PO Delivery.";
 
 export type Loaded = { detail: ResponsePurchaseTrackingDetailDTO; shipment: ResponsePurchaseTrackingShipmentDTO | null };
 
@@ -337,7 +338,7 @@ export function TrackingShipmentFormBody({ poSlug, shipmentSlug, prefillItemSlug
                         <div className="grid gap-3 sm:grid-cols-2">
                             <SelectForm control={form.control} name="transport_choice" label="Metode" required disabled={locked} options={TRACKING_TRANSPORT_OPTIONS.map((option) => ({ ...option }))} error={form.formState.errors.transport_choice} />
                             {watched.transport_choice === "OTHER" && <InputForm control={form.control} name="other_transport_method" label="Metode lainnya" required disabled={locked} maxLength={30} error={form.formState.errors.other_transport_method} />}
-                            <InputForm control={form.control} name="reference" label="Referensi" maxLength={100} error={form.formState.errors.reference} />
+                            <InputForm control={form.control} name="reference" label="No. Referensi / BL" description={REFERENCE_HINT} maxLength={100} error={form.formState.errors.reference} />
                             {/* BR39: a date picker until `Terima Fisik`. Old data without a ship date stays text. */}
                             <TrackingShipmentDateField
                                 control={form.control}

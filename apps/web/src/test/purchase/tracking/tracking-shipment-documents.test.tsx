@@ -103,7 +103,12 @@ describe("documents group access (AC5)", () => {
 describe("Packing List as the only document of the form", () => {
     test("the area is titled Packing List with the minimum of 1 file (PU4 BR10)", () => {
         view();
-        expect(screen.getAllByText("Packing List (min. 1 file)").length).toBeGreaterThan(0);
+        const group = screen.getByRole("group", { name: /Packing List/ });
+        const title = document.getElementById(group.getAttribute("aria-labelledby") ?? "") as HTMLElement;
+        expect(title.firstChild?.textContent).toBe("Packing List");
+        // The required mark is the same destructive asterisk as the form wrappers.
+        expect(title.querySelector("span.text-destructive")?.textContent).toBe("*");
+        expect(title.textContent).toContain("(min. 1 file)");
     });
 });
 

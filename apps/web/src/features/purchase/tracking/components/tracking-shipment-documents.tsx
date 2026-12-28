@@ -131,7 +131,9 @@ export function TrackingShipmentDocuments({ form, category, saved, warehouses, l
                 <>
                     <ArrivalFileAreaField
                         area="packing_list"
-                        title="Packing List (min. 1 file)"
+                        title="Packing List"
+                        required
+                        titleNote="(min. 1 file)"
                         hint="PDF, JPG, PNG, atau WebP. Maks. 50 MB per file, 5 file, total 100 MB."
                         files={documents.map((entry) => entry.selection)}
                         onChange={(files) => setDocuments(files.map((selection) => ({ selection, kind: "PACKING_LIST" as const })))}
