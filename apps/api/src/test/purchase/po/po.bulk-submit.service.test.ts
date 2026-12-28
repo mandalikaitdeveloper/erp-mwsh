@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as policyShared from "../../../modules/application/purchase/internal/purchase-approval-policy.shared.js";
+import { ServiceUnavailableError } from "../../../lib/errors.js";
 import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import { bulkSubmitPurchaseOrders, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
@@ -141,6 +143,21 @@ describe("bulkSubmitPurchaseOrders", () => {
         ]);
         expect([result.submitted_count, result.published_count, result.failed_count]).toEqual([1, 0, 2]);
         expect((await fixture.stateOf(rejected.slug)).decisions).toBe(0);
+    });
+
+    test("a server failure (AppError 5xx) stops the request, stores no result, and a resend with the same key runs the draft again", async () => {
+        const actor = fixture.actor();
+        const draft = await fixture.draft("L", true);
+        const body = bodyOf([draft]);
+        const spy = spyOn(policyShared, "readEffectiveApprovalPolicy").mockRejectedValueOnce(new ServiceUnavailableError());
+
+        await expect(bulkSubmitPurchaseOrders(body, actor, BULK_ACTOR_EMAIL)).rejects.toMatchObject({ statusCode: 503 });
+        spy.mockRestore();
+
+        // A transient failure is not a verdict of the draft: the claim keeps `response` null, so the resend decides.
+        expect((await prisma.purchaseOrderBulkRequest.findFirstOrThrow({ where: { idempotency_key: body.idempotency_key } })).response).toBeNull();
+        const resend = await bulkSubmitPurchaseOrders(body, actor, BULK_ACTOR_EMAIL);
+        expect(resend).toMatchObject({ replayed: false, submitted_count: 1, failed_count: 0 });
     });
 
     test("a stale policy revision fails each draft with STALE_PURCHASE_APPROVAL_POLICY_REVISION", async () => {

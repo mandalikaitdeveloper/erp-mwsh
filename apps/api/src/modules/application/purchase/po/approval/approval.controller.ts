@@ -2,6 +2,7 @@ import type { Context } from "hono";
 import { sendSuccess } from "../../../../../lib/api.response.js";
 import { getValidated } from "../../../../../lib/validator.js";
 import { logActivity } from "../../../../../lib/activity-logger.js";
+import { withoutControlChars } from "../../../../../lib/log-text.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type { ParamPurchaseOrderDTO } from "../po.schema.js";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderBulkSubmitDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO, ResponsePurchaseOrderBulkSubmitDTO } from "./approval.schema.js";
@@ -30,7 +31,8 @@ const LOG_SLUGS_MAX = 10;
  */
 const bulkSubmitDescription = (result: ResponsePurchaseOrderBulkSubmitDTO): string => {
     const head = `PO diajukan massal: ${result.results.length} draf (diajukan ${result.submitted_count}, terbit ${result.published_count}, gagal ${result.failed_count})`;
-    const slugs = result.results.map((row) => row.slug);
+    // S26 (L139): a slug comes from the request body, also when no PO has it, so control characters leave first.
+    const slugs = result.results.map((row) => withoutControlChars(row.slug));
     for (let shown = Math.min(LOG_SLUGS_MAX, slugs.length); shown > 0; shown -= 1) {
         const rest = slugs.length - shown;
         const text = `${head}: ${slugs.slice(0, shown).join(", ")}${rest > 0 ? ` dan ${rest} lainnya` : ""}`;

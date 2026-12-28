@@ -337,8 +337,9 @@ async function bulkSubmitOneDraft(
         );
         return { slug: item.slug, po_number: data.po_number, outcome: data.status === "ORDERED" ? "PUBLISHED" : "SUBMITTED", status: data.status, code: null, missing: [], message: null };
     } catch (error) {
-        // A non-AppError (infrastructure) stops the request. Every AppError becomes a result row of its draft (BR12).
-        if (!(error instanceof AppError)) throw error;
+        // A non-AppError and a server failure (5xx) stop the request: they are no verdict of the draft, and the stored result
+        // would freeze them for every replay. Every other AppError becomes a result row of its draft (BR12).
+        if (!(error instanceof AppError) || error.statusCode >= 500) throw error;
         const code: PurchaseOrderBulkCodeDTO = BULK_CODES.has(error.code) ? (error.code as PurchaseOrderBulkCodeDTO) : "SUBMIT_REJECTED";
         if (code === "NOT_FOUND") return failedBulkRow(item.slug, null, code);
         // The status after the run: another request may have changed the draft while this one waited on its lock.

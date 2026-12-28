@@ -142,6 +142,13 @@ describe("POST /purchase/po/bulk-submit", () => {
         expect(description).toMatch(/dan \d+ lainnya$/);
     });
 
+    test("S26: control characters of a requested slug never reach the activity log", async () => {
+        const description = await loggedDescriptionOf([{ slug: "po-a\nINFO forged line\tpo-b\u001f", expected_version: 1 }]);
+
+        expect(description).not.toMatch(/[\u0000-\u001f\u007f]/u);
+        expect(description).toContain("1 draf");
+    });
+
     test("S11: a replay returns the stored result with replayed true and writes no second activity log", async () => {
         const draft = await fixture.draft("L", true);
         const body = bodyOf([draft]);
