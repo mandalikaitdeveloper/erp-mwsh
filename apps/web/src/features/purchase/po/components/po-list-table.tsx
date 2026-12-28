@@ -13,6 +13,7 @@ import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submit-dialog";
+import { PurchaseOrderMergeAction } from "./po-list-header";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
 import { formatPoListNumberLabel } from "../po-number-label";
@@ -197,7 +198,10 @@ export function PurchaseOrderListTable({
             rowSelection={selectable ? rowSelection : undefined}
             onRowSelectionChange={selectable ? setRowSelection : undefined}
             renderSelectedActions={selectable ? (selectedRows) => (
-                <PurchaseOrderBulkSubmitAction rows={selectedRows} onClear={() => setRowSelection({})} onResolved={pruneSubmitted} />
+                <>
+                    <PurchaseOrderBulkSubmitAction rows={selectedRows} onClear={() => setRowSelection({})} onResolved={pruneSubmitted} />
+                    <PurchaseOrderMergeAction rows={selectedRows} />
+                </>
             ) : undefined}
             getRowId={(row) => row.slug}
             renderToolbar={renderToolbar}

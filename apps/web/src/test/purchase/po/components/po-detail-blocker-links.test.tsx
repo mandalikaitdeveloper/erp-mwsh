@@ -27,8 +27,8 @@ vi.mock("@/features/qc/incoming/incoming.service", async (importOriginal) => ({
 }));
 vi.mock("@/features/warehouse/warehouse.service", () => ({ list: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, take: 100 }) }));
 vi.mock("@tanstack/react-router", () => ({
-    Link: ({ children, to, search }: { children: ReactNode; to?: string; search?: Record<string, unknown> }) => (
-        <a href={to} data-to={to} data-search={JSON.stringify(search ?? {})}>{children}</a>
+    Link: ({ children, to, search, params }: { children: ReactNode; to?: string; search?: Record<string, unknown>; params?: Record<string, unknown> }) => (
+        <a href={to} data-to={to} data-search={JSON.stringify(search ?? {})} data-params={JSON.stringify(params ?? {})}>{children}</a>
     ),
     useNavigate: () => vi.fn(),
 }));
@@ -76,10 +76,20 @@ describe("PO detail blocker action links", () => {
         expect(searchOf(screen.getByRole("link", { name: "Lengkapi qty dan harga baris" }))).toEqual({ focus: "COMPLETE_LINES", line: "poi-rm-a" });
     });
 
-    test("CHANGE_SUPPLIER stays plain text", () => {
+    // PU2 T17 (ui.md → PO detail, AC7): the action of SUPPLIER_INACTIVE is the link to the Ganti Supplier page.
+    test("CHANGE_SUPPLIER shows 'Ganti Supplier' as a link to the supplier page of the draft", () => {
         render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "SUPPLIER_INACTIVE", owners: ["PURCHASE_STAFF"], action: "CHANGE_SUPPLIER", item_slugs: [] }] })} />, { wrapper });
-        expect(screen.queryByRole("link", { name: /Hapus draft dan buat PO/ })).toBeNull();
-        expect(screen.getByText(/Aksi: Hapus draft dan buat PO dengan supplier aktif/)).toBeDefined();
+        const link = screen.getByRole("link", { name: "Ganti Supplier" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/po/$slug/supplier");
+        expect(JSON.parse(link.getAttribute("data-params")!)).toEqual({ slug: "po-a" });
+        expect(screen.queryByText(/Hapus draft dan buat PO/)).toBeNull();
+    });
+
+    test("without the write right CHANGE_SUPPLIER stays text", () => {
+        heldPermissions.delete("purchase:po:local:write");
+        render(<PurchaseOrderDetail po={draft({ blockers: [{ cause: "SUPPLIER_INACTIVE", owners: ["PURCHASE_STAFF"], action: "CHANGE_SUPPLIER", item_slugs: [] }] })} />, { wrapper });
+        expect(screen.queryByRole("link", { name: "Ganti Supplier" })).toBeNull();
+        expect(screen.getByText(/Aksi: Ganti Supplier/)).toBeDefined();
     });
 
     test("without the edit right the action stays text", () => {
