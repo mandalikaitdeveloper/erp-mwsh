@@ -424,11 +424,25 @@ fe-basis, T17). `app.routes.ts` and `permission-scopes.ts` are not touched (no n
 - Roster source: orchestrator brief (user choices 2026-12-28 and wave 1 practice)
 - QA report: `docs/qa/<YYYY-MM-DD>-purchase-draft-flexibility.md` (black box: AC1–AC46 without AC22 and AC45, and AB1–AB9;
   white box: BR1–BR27)
-- Base commit: `PENDING` (T5)
+- Base commit: `7ea862b74a` (feature branch after the approval and GitHub block; contains `origin/staging` `a26f39deb5`, fetched 2026-12-29)
 - Contract SHA: `PENDING` (T7)
 - Fork SHA (the nine track worktrees start here): `PENDING` (T21)
-- Environment per track: `PENDING` (orchestrator O3: development database, test database, Redis port and index, API port,
-  Vite port; L563)
+- Readiness (O3): claude:sonnet on orca passed the worker probe on 2026-12-28 with the same versions (Claude 2.1.352, Orca
+  1.4.322; wave 1 dispatch `ctx_ff107b97238e`); codex gpt-6-luna read-only cli row ran the DESIGN and PLAN rounds of this plan.
+  Test Redis 6380 (parallel suite) running. Helpers: `.design-board/purchase-revision/PU2/bin/` (mkwt.sh, setenv.py).
+- Environment per track (one slot per owner; dev `REDIS_DB` 15, test `REDIS_DB` 14, each on its own Redis port; never index 2):
+
+  | Owner | Worktree | Dev database | Test database | Redis port | API port |
+  |---|---|---|---|---|---|
+  | contract | `../ERP-FLAMBOYAN-pu2-draft-flex-contract` | `flamboyan_pu2flx_ctr` | `flamboyan_pu2flx_ctr_test` | 6460 | 3260 |
+  | be-basis | `../ERP-FLAMBOYAN-pu2-draft-flex-be-basis` | `flamboyan_pu2flx_basis` | `flamboyan_pu2flx_basis_test` | 6462 | 3262 |
+  | be-supplier | `…-be-supplier` | `flamboyan_pu2flx_sup` | `flamboyan_pu2flx_sup_test` | 6464 | 3264 |
+  | be-merge | `…-be-merge` | `flamboyan_pu2flx_mrg` | `flamboyan_pu2flx_mrg_test` | 6466 | 3266 |
+  | be-split | `…-be-split` | `flamboyan_pu2flx_spl` | `flamboyan_pu2flx_spl_test` | 6468 | 3268 |
+  | be-read | `…-be-read` | `flamboyan_pu2flx_read` | `flamboyan_pu2flx_read_test` | 6470 | 3270 |
+  | be-mark | `…-be-mark` | `flamboyan_pu2flx_mark` | `flamboyan_pu2flx_mark_test` | 6472 | 3272 |
+  | integration, O7 (feature worktree) | `../ERP-FLAMBOYAN-pu2-draft-flex` | `flamboyan_pu2flx_int` | `flamboyan_pu2flx_int_test` | 6474 | 3274 |
+  | fe tracks | `…-fe-<track>` | none (Vitest) | none | none | Vite 3281+ for browser QA only |
 
 ## GitHub
 
