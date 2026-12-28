@@ -6,6 +6,7 @@ import type { RequestUser } from "../../../../types/index.js";
 import type {
     QueryRecommendationDraftPosDTO,
     QueryRecommendationHistoryDTO,
+    QueryRecommendationPurchaseTotalsDTO,
     QueryRecommendationUnitDTO,
     QueryRecommendationUnitsDTO,
     RequestRecommendationConfirmEmptyDTO,
@@ -35,7 +36,12 @@ export const draftPosHandler = async (c: Context) => {
     return sendSuccess(c, await recommendationService.listUnitDraftPos(c.get("user") as RequestUser, query), 200);
 };
 
-export const historyHandler = async (c: Context) => {
+export const purchaseTotalsHandler = async (c: Context) => {
+    const query = getValidated<QueryRecommendationPurchaseTotalsDTO>(c, "query");
+    return sendSuccess(c, await recommendationService.listUnitPurchaseTotals(c.get("user") as RequestUser, query), 200);
+};
+
+export const historyHandler =async (c: Context) => {
     const query = getValidated<QueryRecommendationHistoryDTO>(c, "query");
     return sendSuccess(c, await recommendationService.getUnitHistory(c.get("user") as RequestUser, query), 200);
 };
