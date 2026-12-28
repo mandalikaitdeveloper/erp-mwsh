@@ -1,0 +1,216 @@
+# Purchase — Draft PO flexibility — API
+
+After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/purchase/po/`,
+`packages/shared/src/forecast/rm/`) and the route files in `apps/api/src/modules/application/purchase/po/` and
+`apps/api/src/modules/application/forecast/rm/`. This file lists endpoints, permissions, and error cases. It does not copy Zod
+fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. Base path: `/api/app/purchase/po`.
+
+Status of every row: `planned (plan TBD)`. Screens: [ui.md](ui.md). Rules: [README](README.md). Fields: [data.md](data.md).
+Flows: [flow.md](flow.md). PU1 contract: [draft-po-management api.md](../draft-po-management/api.md).
+
+## Endpoints
+
+The union of the `Elements` endpoint cells of [ui.md](ui.md). Writes stay on the PO resource that owns the invariant (D12–D14,
+S10). `<category>` is the key category of a PO (`fragrance`, `import`, `local`), derived from its supplier
+(`purchase-order.shared.ts:138-152`). Every new route is allowed under act-as (README Actors), as `PUT /:slug`.
+
+| Method | Path | Purpose | Permission | Success | Errors | Status |
+|---|---|---|---|---|---|---|
+| GET | `/api/app/purchase/po/:slug/supplier-options?line_slugs` | Supplier picker: active suppliers linked to at least one named line ([Supplier options](#supplier-options)) | `requireAnyPerm(purchase:po:<category>:write …)`; the service checks `:write` of the PO category | 200 | 400, 401, 403, 404 | planned |
+| POST | `/api/app/purchase/po/:slug/supplier-change/preview` | Preview of a supplier change; writes nothing | as above | 200 | 400, 401, 403, 404 | planned |
+| POST | `/api/app/purchase/po/:slug/supplier-change` | Change the supplier of the whole draft (BR1) or move lines to another supplier (BR2) | as above; the service also checks `:write` of the new supplier category (BR6) | 200 | 400, 401, 403, 404, 409, 422 | planned |
+| POST | `/api/app/purchase/po/merge/preview` | Preview of a merge; writes nothing | `requireAnyPerm(write keys)`; the service checks `:write` of each draft category | 200 | 400, 401, 403, 404 | planned |
+| POST | `/api/app/purchase/po/merge` | Merge 2–10 drafts into the main draft (BR7, BR8, BR13, BR22–BR24) | as above | 200 | 400, 401, 403, 404, 409, 422 | planned |
+| POST | `/api/app/purchase/po/:slug/split/preview` | Preview of a split; writes nothing | `requireAnyPerm(write keys)`; the service checks `:write` of the PO category | 200 | 400, 401, 403, 404 | planned |
+| POST | `/api/app/purchase/po/:slug/split` | Split a draft by lines and quantity, or by Priority (BR10, BR11, BR13, BR14) | as above | 200 | 400, 401, 403, 404, 409, 422 | planned |
+| GET | `/api/app/purchase/po/:slug` (existing) | Detail gains `supplier_changes[]` ([Response fields](#response-fields-additive)) | existing | 200 | existing | planned |
+| GET | `/api/app/purchase/po/approvals` (existing) | Rows gain `supplier_changed` | existing | 200 | existing | planned |
+| GET | `/api/app/purchase/po/:slug/history` (existing) | Rows of the new types `SUPPLIER_CHANGED`, `DRAFT_MERGED`, `DRAFT_SPLIT` ([History](#history-rows)) | existing | 200 | existing | planned |
+| GET | `/api/app/forecast/rm?…` (existing, forecast module) | RM rows gain `work_order_unbought[]` ([RM row field](#rm-row-field-work_order_unbought)) | existing | 200 | existing | planned |
+| GET | `/api/app/forecast/recommendation/unit/history` (existing, recommendation module) | Rows of the new event types | existing | 200 | existing | planned |
+
+Route order: `POST /merge` and `POST /merge/preview` mount in a PU2 sub-router before the `/:slug` handlers, as the PU1
+sub-routers (`po.route.ts:79-92`). No other route matches `/merge`. The `/:slug/...` paths are new suffixes.
+
+## Request rules
+
+Every request schema is `.strict()`: an unknown key answers 400 (AB2: the client never sends `recommendation_sign_off_id`,
+`work_order_priority`, a line Priority, a price, or a total). The server reads the stored values (S10).
+
+### Supplier change (`POST /:slug/supplier-change`, preview without `note` and `idempotency_key`)
+
+| Field | JSON form of "empty" | Rule |
+|---|---|---|
+| `expected_version` | – (required) | integer ≥ 1; another value than the stored version answers 409 `STALE_PURCHASE_ORDER_VERSION` (BR17) |
+| `supplier_slug` | missing key, `null`, or `""` → 400 | the new supplier; the same supplier as now answers 400 on `supplier_slug` ("Pilih supplier lain") |
+| `line_slugs` | `null` or missing key → the whole draft (BR1) | 1–100 unique line slugs of this draft; every line named → a whole-draft change. An unknown slug answers 400 on `line_slugs` |
+| `target` | missing key → `{ "kind": "NEW" }` | `{ "kind": "NEW" }` or `{ "kind": "EXISTING", "slug", "expected_version" }`. Only with a part of the lines (BR2). The target is a `DRAFT` of the new supplier with the same currency and the BR7 rules; else 422 `PO_ACTION_BLOCKED` |
+| `note` | missing key, `null`, or text empty after the trim and control-character strip → 400 on `note` | 1–500 characters (BR21, AC30); stored as the history `reason` |
+| `idempotency_key` | – (required) | UUID, lowercased before the lookup, the hash, and the stored row (L469) |
+
+### Merge (`POST /merge`, preview without `reason` and `idempotency_key`)
+
+| Field | JSON form of "empty" | Rule |
+|---|---|---|
+| `drafts` | `[]` or one item → 400 | 2–10 items of `{ slug, expected_version }`, unique `slug` (S22, data.md → Bounds) |
+| `main_slug` | – (required) | one of `drafts[].slug`; else 400 |
+| `reason` | missing key, `null`, or empty after the strip → `null` | at most 500 characters (BR15: optional) |
+| `idempotency_key` | – (required) | UUID, lowercased |
+
+### Split (`POST /:slug/split`, preview without `reason` and `idempotency_key`)
+
+| Field | JSON form of "empty" | Rule |
+|---|---|---|
+| `expected_version` | – (required) | as the supplier change |
+| `kind` | – (required) | `PRIORITY` or `LINES` |
+| `parts` | `kind = PRIORITY`: must be missing or `[]`; else 400 | `kind = LINES`: 1–10 parts. A part is `{ lines: [{ line_slug, quantity }] }` with 1–100 unique lines. `quantity` > 0 in the precision of the line unit (whole for FG, 2 decimals for RM); 0, a negative, or a finer value answers 400 on that cell (AC18) |
+| `keep` | `kind = PRIORITY`: must be missing or `[]` | `kind = LINES`: one `{ line_slug, quantity ≥ 0 }` per line that a part names. For each such line, `keep.quantity` + Σ part quantities = the line `ordered_qty`; else 422 `PO_ACTION_BLOCKED` with `UNALLOCATED_QUANTITY` (sum below) or `QUANTITY_MISMATCH` (sum above) (BR11, AC17, AC20). A line that no part names stays whole in the origin. `keep.quantity` = 0 moves the whole line |
+| `reason` | as the merge | as the merge |
+| `idempotency_key` | – (required) | UUID, lowercased |
+
+`kind = PRIORITY` needs `priority_summary` = `MIXED`; else 422 `PO_ACTION_BLOCKED` with `NOT_MIXED_PRIORITY`. A `LINES` split
+that would leave the origin with 0 lines is allowed only when a part takes the rest; the origin then keeps 0 lines and stays a
+draft (PU1 BR8 allows a draft with 0 lines).
+
+## Responses
+
+### Supplier options
+
+`GET /:slug/supplier-options?line_slugs=<slug>,<slug>` (missing → every line). Response: `{ line_count, suppliers[] }`.
+`suppliers[]` holds the active suppliers (`deleted_at` null) with an `item_suppliers` link to at least one named line item,
+except the current supplier. Order: the preferred supplier of a named line first, then by name. One row: `slug`, `name`,
+`category`, `currency`, `covered_line_count`, `is_preferred_for[]` (line slugs), and `links[]` per covered line: `line_slug`,
+`unit_price` (the link price, or `null` when 0 or missing), `currency`. Bound: at most 5 links per item
+(`item-supplier.schema.ts:8`) × 100 lines.
+
+### Preview responses
+
+Each preview answers 200 with the result it would write and writes nothing:
+
+| Preview | Fields |
+|---|---|
+| supplier change | `drafts[]` per touched draft (`slug` or `null` for a new draft, `label`, `version`, `total_before`, `total_after`, `category_before`, `category_after`, `currency_after`), `lines[]` per moved line (`line_slug`, `item_name`, `ordered_qty`, `unit_price_before`, `unit_price_after` or `null`, `line_total_after`, `work_order_ids[]`, `priority`), `targets[]` (only for a part of the lines: `slug`, `label`, `version`, `blocked_cause` or `null`), `blockers[]`, `warnings[]` |
+| merge | `drafts[]` (`slug`, `label`, `version`, `priority_summary`, `item_count`, `total_amount`, `periods[]`, `work_order_ids[]`), `differences[]` (`field`, `line_slug` or `null`, `values[]` of `{ slug, value }`, `result`), `result` (`lines[]` with `item_name`, `unit`, `ordered_qty`, `allocated_qty`, `manual_qty`, `origin_slugs[]`, `work_order_ids[]`, `priority`; `total_amount`, `supplier_payable_amount`, `payment_terms[]` of `{ percent_of_total, due_date, amount }`, `priority_summary`, `periods[]`), `blockers[]` |
+| split | `drafts[]` per resulting draft (`slug` or `null`, `label` "Draft baru <n>" for a new one, `item_count`, `total_amount`, `priority_summary`, `source`), `blockers[]` |
+
+`blockers[]` and `warnings[]` use the PU1 shape (`cause`, `owners[]`, `action`, `item_slugs[]`; PU1 api.md → Blockers) plus
+`details` (an object or `null`) for the values that a cause text names (currencies, months, counts). A preview with blockers
+still answers 200; the write answers 422 with the same `blockers[]`.
+
+### Write responses
+
+| Write | Response `200` |
+|---|---|
+| supplier change | `{ origin: { slug, version, line_count }, target: { slug, version, created } or null, replayed }`. `target` is `null` for a whole-draft change |
+| merge | `{ main: { slug, version, line_count }, removed: [{ slug, po_label }], replayed }` |
+| split | `{ origin: { slug, version, line_count }, created: [{ slug, version, line_count }], replayed }` |
+
+A replay returns the stored first result with `replayed: true`. The response holds slugs and counts only; the screen reads the
+detail with the read key (L648).
+
+## Blockers
+
+New `cause` values of the PU1 enum (`packages/shared/src/purchase/po/`). New `owner` value: `PPIC`. Screen texts:
+
+| `cause` | Refuses the write | `owners` | Screen text (cause / action) | Rule |
+|---|---|---|---|---|
+| `SUPPLIER_INACTIVE` (existing) | yes | `PURCHASE_STAFF` | "Supplier tidak aktif" / "Pilih supplier aktif" | BR5, AC7 |
+| `SUPPLIER_NOT_LINKED` | yes | `PURCHASE_STAFF` | "Supplier tidak mendukung RM: <item>" / "Tambahkan supplier di master item" | BR3, BR5, AC2 |
+| `SUPPLIER_PRICE_MISSING` | no (warning) | `PURCHASE_STAFF` | "Harga supplier belum tersedia: <item>" / "Isi harga sebelum diajukan" | BR3, BR5 |
+| `CURRENCY_ADJUSTMENT_NEEDED` | no (warning) | `PURCHASE_STAFF` | "Currency membutuhkan penyesuaian: <item> (<link currency>)" / "Isi harga dalam <draft currency>" | BR3, AC3 |
+| `IN_APPROVAL` (existing) | yes | `PO_APPROVER` | "PO sedang dalam proses Approval" / "Lihat persetujuan" | PU1 BR11, AC8 |
+| `INCOMPATIBLE_SUPPLIER` | yes | `PURCHASE_STAFF` | "Incompatible Supplier" / "Pilih draft dari satu supplier" | BR7, AC12 |
+| `CURRENCY_MISMATCH` | yes | `PURCHASE_STAFF` | "Draft PO tidak dapat digabung" with "<draft> menggunakan currency <c>" per draft / "Pilih draft dengan currency sama" | BR7, AC11 |
+| `PAID_TERM` | yes | `PURCHASE_STAFF` | "Draft memiliki termin yang sudah dibayar: <draft>" / "Keluarkan draft ini" | BR7 (`po.service.ts:58-71`) |
+| `LEGACY_LINE` | yes | `PURCHASE_STAFF` | "Draft memiliki baris RM lama: <draft>" / "Keluarkan draft ini" | BR7 (po-qc-items BR3, L671) |
+| `RESULT_OVER_LIMIT` | yes | `PURCHASE_STAFF` | "Hasil lebih dari 100 baris (<n>)" / "Kurangi draft" | BR7, AC14 |
+| `SAME_ITEM_OTHER_MONTH_WO` | yes | `PURCHASE_STAFF`, `PPIC` | "RM sama dari WO bulan berbeda: <item> (<bulan>, <bulan>)" / "Penggabungan kebutuhan ke bulan berikutnya diputuskan PPIC melalui revisi Rekomendasi" | BR22, AC35, AC38 |
+| `SAME_ITEM_OTHER_WO` | yes | `PURCHASE_STAFF`, `PPIC` | "RM sama dari WO berbeda: <item>" / "Pisahkan draft per WO" | BR22, AC36 |
+| `UNALLOCATED_QUANTITY` | yes | `PURCHASE_STAFF` | "Unallocated Quantity: sisa <n> <unit> (<item>)" / "Bagi seluruh qty" | BR11, AC17 |
+| `QUANTITY_MISMATCH` | yes | `PURCHASE_STAFF` | "Quantity Mismatch: <n> dari <m> <unit> (<item>)" / "Samakan total dengan qty awal" | BR11, BR12, AC20 |
+| `NOT_MIXED_PRIORITY` | yes | `PURCHASE_STAFF` | "Draft bukan Mixed Priority" / "Gunakan Pisah Draft" | BR13 |
+| `ONE_ACTIVE_PO_PER_MONTH` | yes | `PURCHASE_STAFF` | the S4-1 BR11 message of `po.service.ts:1788-1820` / "Pindahkan seluruh baris manual" | BR19, AC29 |
+
+A legacy WO allocation that would meet a Recommendation allocation is not a blocker row: it answers 409
+`RECOMMENDATION_ALLOCATION_LOCKED` (existing code, AB8, AC13).
+
+## Response fields (additive)
+
+`ResponsePurchaseOrderSchema` and the approval row schema are not `.strict()`, so a new optional key is additive (H06, L034).
+
+| Field | Where | JSON form | Source |
+|---|---|---|---|
+| `supplier_changes` | detail | an array, oldest first; `[]` when the PO has no `SUPPLIER_CHANGED` row. One row: `created_at`, `actor`, `actor_name` (or `null`), `from_supplier` (`{ slug, name }`), `to_supplier`, `note`, `moved_from` (slug or `null`), `moved_to` (slug or `null`), `lines[]` (`line_slug`, `item_name`, `unit_price_before`, `unit_price_after` or `null`) | the `SUPPLIER_CHANGED` history rows of the PO ([data.md](data.md#history-row-shape)); BR21 |
+| `supplier_changed` | approval inbox row | `true` when the PO has at least one `SUPPLIER_CHANGED` row, else `false` | same; BR21 |
+
+## History rows
+
+`GET /:slug/history` returns the new types with the existing row shape (PU1 api.md → History read). `changes[]` gains the
+fields of [data.md](data.md#history-row-shape): `supplier` (existing header key), `moved_lines`, `merged_from`, `split_to`,
+`split_from`, and per line `ordered_qty`, `unit_price`, `origin_slug`. The `timeline` of the detail leaves out the new types, as
+PU1 does for the `DRAFT_*` types, so a deployed web build never meets them (H06).
+
+## RM row field `work_order_unbought`
+
+`GET /api/app/forecast/rm` rows (`ResponseForecastRmSchema`) gain an optional `work_order_unbought`: an array of at most 24
+entries `{ year, month, work_order_quantity, po_quantity }`, oldest first; missing or `[]` when no WO of the item matches
+BR25. `po_quantity` is the ordered quantity of BR25 in the item unit; `work_order_quantity` > `po_quantity` ≥ 0 always holds.
+The screen computes "Selisih" = `work_order_quantity` − `po_quantity`. Source: one statement per page beside
+`fetchItemWorkOrderPoGapMap` (`rm-open-po.shared.ts:264-300`, D09). CSV and print reports do not include it.
+
+## Idempotency and resend
+
+| Write | Identity of the first attempt | Resend |
+|---|---|---|
+| `POST /:slug/supplier-change` | `purchase_order_action_requests` (scope `po-supplier-change:<actor id>`, key, `request_hash`, `response`), written first in the action transaction ([data.md](data.md#models)) | same key and body → the stored result, `replayed: true`; other body → 409 `IDEMPOTENCY_CONFLICT`. The lookup runs before every state check, outside and again inside the lock (L232, L578) |
+| `POST /merge` | same table, scope `po-merge:<actor id>` | as above. A replay after the drafts changed still returns the first result (S11) |
+| `POST /:slug/split` | same table, scope `po-split:<actor id>` | as above |
+| previews | none (no write) | – |
+
+`request_hash` is the SHA-256 of the canonical JSON of the request without `idempotency_key`: keys sorted, `line_slugs` and
+`drafts` sorted by slug, parts in request order, an absent optional field and `null` hashed the same (L464). A parallel first
+request with the same key waits on the unique index, then gets P2002, rolls back, and re-reads the row by scope and key (L393).
+
+## Error cases
+
+| Status | `code` | When | Status |
+|---|---|---|---|
+| 400 | `VALIDATION_ERROR` | strict schema; empty `note`; bounds of `drafts`, `parts`, `line_slugs`; `main_slug` not in `drafts`; a quantity of 0, negative, or too fine; the same supplier; `parts` with `kind = PRIORITY` | planned |
+| 403 | `FORBIDDEN` | no `:write` of the route; no `:write` of the PO category or of the new supplier category (BR6, AB3) | planned |
+| 404 | `NOT_FOUND` | unknown slug; a draft of a category the actor cannot read (AB4, S05); an unknown target draft; an unknown supplier | planned |
+| 409 | `STALE_PURCHASE_ORDER_VERSION` | an `expected_version` differs (BR17, AC26); `details.slugs` names the stale drafts | planned (existing code) |
+| 409 | `IDEMPOTENCY_CONFLICT` | same key, other body (BR18, AC28) | planned (existing code) |
+| 409 | `RECOMMENDATION_ALLOCATION_LOCKED` | a legacy WO allocation would meet a Recommendation allocation in one draft (AB8, AC13) | planned (existing code) |
+| 409 | `STALE_RM_WORK_ORDER` | a WO of a touched draft moved to another unit between the first read and the locks ([flow.md](flow.md#lock-order)) | planned (existing code) |
+| 422 | `PO_ACTION_BLOCKED` (new) | one or more refusing causes of [Blockers](#blockers); `details.blockers` lists every cause at once (BR20) | planned |
+| 422 | existing "Hanya draft yang dapat diganti" | a touched PO is `ORDERED` or later, or `CANCELLED`, under the lock (BR17, AC27). `PENDING_APPROVAL` answers `PO_ACTION_BLOCKED` with `IN_APPROVAL` (AC8) | planned (existing text) |
+
+## Consumers
+
+| Endpoint | Consumers |
+|---|---|
+| `GET /:slug/supplier-options` | Ganti Supplier page, supplier picker |
+| `POST /:slug/supplier-change/preview`, `POST /:slug/supplier-change` | Ganti Supplier page |
+| `POST /merge/preview`, `POST /merge` | Gabung Draft page, Gabungkan dialog |
+| `POST /:slug/split/preview`, `POST /:slug/split` | Pisah Draft page |
+| `GET /:slug` (`supplier_changes`) | PO detail section "Perubahan Supplier" |
+| `GET /approvals` (`supplier_changed`) | Approval inbox badge |
+| `GET /api/app/forecast/rm` (`work_order_unbought`) | RM Recommendation chip "WO belum dibelikan" |
+| `GET unit/history` (new event types) | Recommendation unit panel tab "Riwayat" |
+
+## Contract compatibility
+
+| Change | Breaking (H06) | Note |
+|---|---|---|
+| New routes | no | |
+| `supplier_changes`, `supplier_changed`, `work_order_unbought` | no (optional keys on non-strict objects) | `ResponseForecastRmSchema` keeps `work_order_po_gaps` unchanged |
+| New `PurchaseOrderChangeType` values | no on the wire: `timeline` leaves them out; the history read already maps every type | enum parity (D06) |
+| New `RecommendationUnitEventType` values | yes for a deployed web build that parses the unit history with a closed enum: deploy API and web together | `ResponseRecommendationHistoryRowSchema` (`recommendation.schema.ts:353`) |
+| New blocker `cause` and `owner` values | yes for a deployed web build that parses `blockers[]` with a closed enum: the detail never returns the PU2 causes (only the previews and `PO_ACTION_BLOCKED` do), so the detail stays safe | PU1 enums in `packages/shared/src/purchase/po/` |
+| Removal of `po_work_order_allocations_work_order_sign_off_key` | no on the wire | [data.md](data.md#migrations) |
+
+## Contract changes
+
+| Date | Change | Breaking (H06) | Plan |
+|---|---|---|---|
+| 2026-12-29 | Design of PU2: supplier options, supplier change, merge, split (each with a preview), `supplier_changes`, `supplier_changed`, `work_order_unbought`, `PO_ACTION_BLOCKED`, new blocker causes, history types, unit event types | yes for the unit history event enum: deploy API and web together | plan TBD |
