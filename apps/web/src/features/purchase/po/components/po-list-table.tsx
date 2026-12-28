@@ -15,7 +15,7 @@ import type { ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po
 import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submit-dialog";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { formatPoNumberLabel } from "../po-number-label";
+import { formatPoListNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 type Row = ResponsePurchaseOrderDTO;
@@ -67,7 +67,7 @@ export function PurchaseOrderListTable({
                         params={{ slug: row.original.slug }}
                         className="font-mono text-sm font-bold text-info hover:underline"
                     >
-                        {formatPoNumberLabel(row.original)}
+                        {formatPoListNumberLabel(row.original)}
                     </Link> : null}
                     <PurchaseOrderRowState po={row.original} />
                 </div>
