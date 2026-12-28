@@ -29,3 +29,9 @@ Kujangga, FE. The [plan](../plans/2026-12-28-rm-period-actions.md) changes contr
 
 The RM suite passed 380 tests. The table suite passed 72 tests. Browser checks used a separate local seed and blocked business writes.
 Both dialogs opened and returned keyboard focus. Drag cancellation, pinning, reset and reduced motion passed in Chrome.
+
+### T2 correction at 715aa9100d
+
+Rechecked the shared pin hook and its tests. The readiness check uses the table key and default column IDs in memory.
+The browser still stores only column preferences under the same keys. No new request, credential, logging, rendering or permission path exists.
+The correction has no open security findings.
