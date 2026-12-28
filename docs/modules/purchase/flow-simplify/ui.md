@@ -27,7 +27,7 @@ Paths below omit the `/api/app` prefix. Read category permissions before showing
 
 ### Pesanan Pembelian
 
-**Change by PU1** (planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`), [draft-po-management ui.md](../draft-po-management/ui.md)): the tabs become
+**Change by PU1** (implemented (`docs/plans/2026-12-28-purchase-draft-po-core.md`), [draft-po-management ui.md](../draft-po-management/ui.md)): the tabs become
 "Draft", "Waiting Approval", "Revision", "Ordered", "Cancelled" (default "Draft"). The tab "Kebutuhan WO", the menu "Buat PO
 dari WO", and the tabs "Terbuka", "Selesai", and "Semua" are removed. "Buat PO" opens the manual PO only. The list gains the
 source and Priority badges and the bulk "Ajukan Persetujuan". **Superseded by PU1:** the target list is
@@ -60,7 +60,7 @@ The document list keeps infinite loading. Keep the per-item view for supported l
 
 ### Kebutuhan dari WO
 
-**Change by PU1** (planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`), [draft-po-management BR1, BR17](../draft-po-management/README.md)): this card
+**Change by PU1** (implemented (`docs/plans/2026-12-28-purchase-draft-po-core.md`), [draft-po-management BR1, BR17](../draft-po-management/README.md)): this card
 leaves `/purchase/po`. It moves to the page "Kandidat WO Lama" (`/purchase/candidates`) for unfinished legacy units only.
 Old `/purchase/candidates/*` links open that page. **Superseded by PU1:** the target page is
 [draft-po-management ui.md → Kandidat WO Lama](../draft-po-management/ui.md#kandidat-wo-lama-purchasecandidates). The
@@ -78,7 +78,7 @@ text and rows below are historical for `/purchase/po`.
 
 ### Formulir Draf PO
 
-**Change by PU1** (planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`), [draft-po-management BR7](../draft-po-management/README.md)): the wizard and the
+**Change by PU1** (implemented (`docs/plans/2026-12-28-purchase-draft-po-core.md`), [draft-po-management BR7](../draft-po-management/README.md)): the wizard and the
 financials side panel are replaced by one object page with five sections (Informasi Supplier, Item Bahan Baku, Harga dan
 Pajak, Pembayaran dan Pengiriman, Ringkasan) and the actions "Buat Draf" (before the first save) or "Simpan Draf" (after
 it), "Pratinjau PO", and "Ajukan Persetujuan". This replaces Q15 (request §6.3 is newer). **Superseded by PU1:** the

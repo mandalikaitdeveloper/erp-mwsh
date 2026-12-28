@@ -3,7 +3,7 @@
 Source of truth after migration: `apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/`. This file shows the
 model and the decisions, not every column type. Global ERD: `apps/api/docs/DATABASE.md`.
 
-Status of every new item: `planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`)`. The production database is never reset: every migration below is
+Status of every item: `implemented` (plan `docs/plans/2026-12-28-purchase-draft-po-core.md`, records T63). Migrations: `20261230000200_po_change_draft_types` and `20261230000300_po_draft_core`; `PurchaseOrderBulkRequest` at `schema.prisma:2252`, `manual_priority` at `:2309`. The production database is never reset: every migration below is
 data-preserving and runs with `prisma migrate deploy`.
 
 ## Model
@@ -48,9 +48,9 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `PurchaseOrderItem` (`purchase_order_items`) | A PO line. New nullable column `manual_priority` (`RMWorkOrderPriority`) | `purchase_order_items_quantity_check` widened: `ordered_qty >= 0` (was `> 0`); every other clause unchanged | existing | implemented; column and CHECK change planned |
-| `PurchaseOrderChange` (`purchase_order_changes`) | Domain history of a PO (S17: append-only). New types `DRAFT_CREATED`, `DRAFT_GENERATED`, `DRAFT_UPDATED` | new CHECK `purchase_order_changes_draft_row_check`: `type NOT IN ('DRAFT_CREATED','DRAFT_GENERATED','DRAFT_UPDATED') OR po_item_id IS NULL` | existing `@@index([po_id, created_at])` serves the history read | implemented; types and CHECK planned |
-| `PurchaseOrderBulkRequest` (`purchase_order_bulk_requests`, new) | Idempotency of a bulk submit: the claim of the key before any draft effect, then the whole result of the first complete run | `@@unique([idempotency_scope, idempotency_key])`; CHECK `purchase_order_bulk_requests_hash_check`: `char_length(request_hash) = 64` | the unique index | planned |
+| `PurchaseOrderItem` (`purchase_order_items`) | A PO line. New nullable column `manual_priority` (`RMWorkOrderPriority`) | `purchase_order_items_quantity_check` widened: `ordered_qty >= 0` (was `> 0`); every other clause unchanged | existing | implemented |
+| `PurchaseOrderChange` (`purchase_order_changes`) | Domain history of a PO (S17: append-only). New types `DRAFT_CREATED`, `DRAFT_GENERATED`, `DRAFT_UPDATED` | new CHECK `purchase_order_changes_draft_row_check`: `type NOT IN ('DRAFT_CREATED','DRAFT_GENERATED','DRAFT_UPDATED') OR po_item_id IS NULL` | existing `@@index([po_id, created_at])` serves the history read | implemented |
+| `PurchaseOrderBulkRequest` (`purchase_order_bulk_requests`, new) | Idempotency of a bulk submit: the claim of the key before any draft effect, then the whole result of the first complete run | `@@unique([idempotency_scope, idempotency_key])`; CHECK `purchase_order_bulk_requests_hash_check`: `char_length(request_hash) = 64` | the unique index | implemented |
 | `PurchaseOrderDecisionRequest` (`purchase_order_decision_requests`) | Existing submit and approve idempotency. A bulk submit writes one row per submitted draft (scope `po:<po id>:submit:<actor id>`, the bulk key) | existing `@@unique([idempotency_scope, idempotency_key])` (`schema.prisma:2239`) | existing | implemented |
 | `POWorkOrderAllocation` (`po_work_order_allocations`) | WO part of a line; the Priority snapshot | existing (`po_work_order_allocations_recommendation_pair_check`) | existing | implemented, unchanged |
 | `PurchaseApproval` (`purchase_approvals`) | Submissions and decisions; the latest decision gives the tab "Revision" | existing `@@unique([purchase_order_id, submission_no])` serves the latest-decision lookup | existing | implemented, unchanged |
@@ -71,9 +71,9 @@ null state is a valid state, and the conditional update is the only writer of `r
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `PurchaseOrderChangeType` | `PurchaseOrderChangeType` in `packages/shared/src/enums.ts` | existing values plus `DRAFT_CREATED`, `DRAFT_GENERATED`, `DRAFT_UPDATED` | planned |
+| `PurchaseOrderChangeType` | `PurchaseOrderChangeType` in `packages/shared/src/enums.ts` | existing values plus `DRAFT_CREATED`, `DRAFT_GENERATED`, `DRAFT_UPDATED` | implemented |
 | `RMWorkOrderPriority` (reused for `manual_priority`) | `RM_WORK_ORDER_PRIORITY` (`enums.ts:421`) | `PRIORITY`, `NON_PRIORITY` (unchanged) | implemented |
-| – (wire only, no column) | new in `packages/shared/src/purchase/po/`: list tab, Priority summary, blocker cause, owner, action, bulk outcome | see [api.md](api.md) | planned |
+| – (wire only, no column) | new in `packages/shared/src/purchase/po/`: list tab, Priority summary, blocker cause, owner, action, bulk outcome | see [api.md](api.md) | implemented |
 
 `bun scripts/check-parity.ts --strict` fails when a Prisma enum and its `@erp/shared` list differ (D06).
 

@@ -1,6 +1,6 @@
 # Purchase — Draft PO management — Flows
 
-Status of every new item: `planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`)`. Rules: [README](README.md). Endpoints: [api.md](api.md). Fields:
+Status of every item: `implemented` (plan `docs/plans/2026-12-28-purchase-draft-po-core.md`, records T63). Bulk submit: `approval.service.ts:323-367`. Rules: [README](README.md). Endpoints: [api.md](api.md). Fields:
 [data.md](data.md).
 
 ## Status lifecycle
@@ -28,12 +28,12 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| none → DRAFT (manual) | Staff Purchase | `:write` of the supplier category; supplier required; lines may be incomplete (BR8) | `DRAFT_CREATED` row; activity log | implemented; incomplete lines and row planned |
-| none → DRAFT (Recommendation approve) | system actor, started by Manager SC | recommendation BR10 | `DRAFT_GENERATED` row per created PO (BR20); recommendation history rows (existing) | implemented; row planned |
-| DRAFT → DRAFT (replace, financials) | Staff Purchase | `:write`; `expected_version` (D12); status `DRAFT`; allocation lock (BR5); line Priority lock (BR19) | `DRAFT_UPDATED` row when a value changed; activity log | implemented; row and Priority lock planned |
-| DRAFT → PENDING_APPROVAL or ORDERED (submit) | Staff Purchase, not under act-as | `:order`; `expected_version`; gate ([Submit gate](#submit-gate)); policy revision | `SUBMITTED` row (existing); approval row; number when published | implemented; gate change planned |
-| DRAFT → PENDING_APPROVAL or ORDERED (bulk) | Staff Purchase, not under act-as | per draft: the single submit guards ([Bulk submit](#bulk-submit)) | per draft: as single submit; one bulk request row | planned |
-| PENDING_APPROVAL → ORDERED (approve) | Approver PO, not the creator or submitter | `:approve`; the same gate (README D5) | `APPROVED` row; PO number (existing) | implemented; gate change planned |
+| none → DRAFT (manual) | Staff Purchase | `:write` of the supplier category; supplier required; lines may be incomplete (BR8) | `DRAFT_CREATED` row; activity log | implemented |
+| none → DRAFT (Recommendation approve) | system actor, started by Manager SC | recommendation BR10 | `DRAFT_GENERATED` row per created PO (BR20); recommendation history rows (existing) | implemented |
+| DRAFT → DRAFT (replace, financials) | Staff Purchase | `:write`; `expected_version` (D12); status `DRAFT`; allocation lock (BR5); line Priority lock (BR19) | `DRAFT_UPDATED` row when a value changed; activity log | implemented |
+| DRAFT → PENDING_APPROVAL or ORDERED (submit) | Staff Purchase, not under act-as | `:order`; `expected_version`; gate ([Submit gate](#submit-gate)); policy revision | `SUBMITTED` row (existing); approval row; number when published | implemented |
+| DRAFT → PENDING_APPROVAL or ORDERED (bulk) | Staff Purchase, not under act-as | per draft: the single submit guards ([Bulk submit](#bulk-submit)) | per draft: as single submit; one bulk request row | implemented |
+| PENDING_APPROVAL → ORDERED (approve) | Approver PO, not the creator or submitter | `:approve`; the same gate (README D5) | `APPROVED` row; PO number (existing) | implemented |
 | PENDING_APPROVAL → DRAFT (correction) | Approver PO | `:approve` (existing) | `CORRECTION_REQUESTED` row; the draft shows in "Revision" until it is resubmitted or deleted | implemented |
 | DRAFT → deleted | Staff Purchase | `:delete`; reason for a Recommendation draft (recommendation BR17) | deletion audit with the change rows (existing) | implemented |
 
@@ -137,10 +137,10 @@ sequenceDiagram
 
 | Writer | Type | Actor (`created_by`) | Reason | Status |
 |---|---|---|---|---|
-| Manual create (`POST /`) | `DRAFT_CREATED` | actor email | null | planned |
-| Recommendation approve (draft core write step, `writeDraftPos`) | `DRAFT_GENERATED` | system actor (recommendation BR10); `after.approver` = Manager SC; `after.unit_label` | null | planned |
-| Replace (`PUT /:slug`) and financials (`PATCH /:slug/financials`) | `DRAFT_UPDATED`, only when a value changed | actor email | `change_reason` or null (financials: null) | planned |
-| Legacy "Tambah ke PO" (`.../add-to-draft`) | `DRAFT_CREATED` for a new draft, `DRAFT_UPDATED` for an existing draft | actor email | null | planned |
+| Manual create (`POST /`) | `DRAFT_CREATED` | actor email | null | implemented |
+| Recommendation approve (draft core write step, `writeDraftPos`) | `DRAFT_GENERATED` | system actor (recommendation BR10); `after.approver` = Manager SC; `after.unit_label` | null | implemented |
+| Replace (`PUT /:slug`) and financials (`PATCH /:slug/financials`) | `DRAFT_UPDATED`, only when a value changed | actor email | `change_reason` or null (financials: null) | implemented |
+| Legacy "Tambah ke PO" (`.../add-to-draft`) | `DRAFT_CREATED` for a new draft, `DRAFT_UPDATED` for an existing draft | actor email | null | implemented |
 | Submit, bulk submit | `SUBMITTED` (existing shape) | actor email | null | implemented |
 
 The draft core gains an origin option (`MANUAL`, `RECOMMENDATION`, `LEGACY_CANDIDATE`) that picks the type and the extra
@@ -155,14 +155,14 @@ new edge is needed.
 
 | Caller → callee | Call | Rule | Status |
 |---|---|---|---|
-| `forecast/recommendation` approve → `purchase/po` draft core | `prepareDraftPos`, `writeDraftPos` with origin `RECOMMENDATION` → `DRAFT_GENERATED` row | BR20 | implemented; origin option planned |
-| `forecast/recommendation` unit panel → its own read of `po_work_order_allocations` and `rm_work_orders` | `GET unit/purchase-totals` (recommendation module, same read style as `unit/draft-pos`) | BR18 | planned |
-| `purchase/po/candidates` add-to-draft → draft core | origin `LEGACY_CANDIDATE` → `DRAFT_CREATED` or `DRAFT_UPDATED` row | BR13, BR17 | planned |
-| `purchase/po` detail and list → `forecast` legacy guard | none: the PO list no longer reads Kandidat WO | BR1 | planned (removal of the tab) |
+| `forecast/recommendation` approve → `purchase/po` draft core | `prepareDraftPos`, `writeDraftPos` with origin `RECOMMENDATION` → `DRAFT_GENERATED` row | BR20 | implemented |
+| `forecast/recommendation` unit panel → its own read of `po_work_order_allocations` and `rm_work_orders` | `GET unit/purchase-totals` (recommendation module, same read style as `unit/draft-pos`) | BR18 | implemented |
+| `purchase/po/candidates` add-to-draft → draft core | origin `LEGACY_CANDIDATE` → `DRAFT_CREATED` or `DRAFT_UPDATED` row | BR13, BR17 | implemented |
+| `purchase/po` detail and list → `forecast` legacy guard | none: the PO list no longer reads Kandidat WO | BR1 | implemented (the tab is removed) |
 
 ## Deploy checks
 
-Run each query read-only on a fresh production dump before release; the plan records the counts.
+Run each query read-only on a fresh production dump before release; the plan records the counts. The counts of the T62 rehearsal are in the [README release note](README.md#release-note).
 
 1. `PENDING_APPROVAL` PO without `expected_delivery_date` or without payment terms. After deploy, their approve answers 422
    `PO_INCOMPLETE` until the approver requests a correction (README D5).

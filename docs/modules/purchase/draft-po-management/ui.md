@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po
 `apps/web/src/features/forecast/recommendation/` (unit panel tab). Routes: `apps/web/src/app/(application)/purchase/po/`,
 `apps/web/src/app/(application)/purchase/candidates/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-purchase-draft-po-core.md`.
 
-Status of every item in this file: `planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`)`, unless a row says `implemented`. Rules and examples: [README](README.md).
+Status of every item in this file: `implemented` (plan `docs/plans/2026-12-28-purchase-draft-po-core.md`, records T63). Rules and examples: [README](README.md).
 Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow.md](flow.md).
 
 ## Screen design decisions
@@ -76,13 +76,13 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po` (`app/(application)/purchase/po/index.tsx`) | PO list by stage, source and Priority badges, bulk submit | `purchase:po:<category>:read` | Buat PO (`:write`), Ajukan Persetujuan (n) (`:order`, not under act-as) | implemented; tabs, badges, row state, bulk planned |
-| `/purchase/po/new` (`app/(application)/purchase/po/new/index.tsx`) | Manual PO, create mode | `purchase:po:<category>:write` | Buat Draf (`:write`), Pratinjau PO (`:write`), Ajukan Persetujuan (`:order`) | implemented as a wizard; single page planned |
-| `/purchase/po/$slug/edit` (`app/(application)/purchase/po/$slug/edit.tsx`) | Draft PO, edit mode (manual and Recommendation drafts) | `purchase:po:<category>:read`; the page checks `:write` on the real category | Simpan Draf (`:write`), Pratinjau PO (`:write`), Ajukan Persetujuan (`:order`) | implemented as a wizard; single page planned |
-| `/purchase/po/$slug` (`app/(application)/purchase/po/$slug/index.tsx`) | PO detail: badges, blockers, View Source, Riwayat, Cetak PDF | `purchase:po:<category>:read` | Ajukan Persetujuan (`:order`), Ubah (`:write`), Hapus Draft (`:delete`), Cetak PDF (read) | implemented; badges, blockers, history read planned |
-| `/purchase/candidates` (`app/(application)/purchase/candidates/index.tsx`, new) | Kandidat WO Lama: unfinished legacy units | a candidate key of a category plus `purchase:po:<category>:read` | Setujui WO (`:candidate-approve`), Koreksi (`:candidate-correction`), Tambah ke PO (`:read` and `:write`) | planned (moves the existing tab) |
-| `/purchase/candidates/fragrance`, `/general-local`, `/general-import` (existing) | Old links | – | redirect to `/purchase/candidates?category=<FRAGRANCE\|LOCAL\|IMPORT>` (was: `/purchase/po` tab "Kebutuhan WO") | implemented; new target planned |
-| Recommendation unit panel (recommendation ui.md) | Tab "Total Pembelian" | `forecast:rm:submit` or `forecast:rm:approve` | none | planned (neighbor delta) |
+| `/purchase/po` (`app/(application)/purchase/po/index.tsx`) | PO list by stage, source and Priority badges, bulk submit | `purchase:po:<category>:read` | Buat PO (`:write`), Ajukan Persetujuan (n) (`:order`, not under act-as) | implemented |
+| `/purchase/po/new` (`app/(application)/purchase/po/new/index.tsx`) | Manual PO, create mode | `purchase:po:<category>:write` | Buat Draf (`:write`), Pratinjau PO (`:write`), Ajukan Persetujuan (`:order`) | implemented (single page) |
+| `/purchase/po/$slug/edit` (`app/(application)/purchase/po/$slug/edit.tsx`) | Draft PO, edit mode (manual and Recommendation drafts) | `purchase:po:<category>:read`; the page checks `:write` on the real category | Simpan Draf (`:write`), Pratinjau PO (`:write`), Ajukan Persetujuan (`:order`) | implemented (single page) |
+| `/purchase/po/$slug` (`app/(application)/purchase/po/$slug/index.tsx`) | PO detail: badges, blockers, View Source, Riwayat, Cetak PDF | `purchase:po:<category>:read` | Ajukan Persetujuan (`:order`), Ubah (`:write`), Hapus Draft (`:delete`), Cetak PDF (read) | implemented |
+| `/purchase/candidates` (`app/(application)/purchase/candidates/index.tsx`, new) | Kandidat WO Lama: unfinished legacy units | a candidate key of a category plus `purchase:po:<category>:read` | Setujui WO (`:candidate-approve`), Koreksi (`:candidate-correction`), Tambah ke PO (`:read` and `:write`) | implemented (moves the existing tab) |
+| `/purchase/candidates/fragrance`, `/general-local`, `/general-import` (existing) | Old links | – | redirect to `/purchase/candidates?category=<FRAGRANCE\|LOCAL\|IMPORT>` (was: `/purchase/po` tab "Kebutuhan WO") | implemented |
+| Recommendation unit panel (recommendation ui.md) | Tab "Total Pembelian" | `forecast:rm:submit` or `forecast:rm:approve` | none | implemented (neighbor delta: the tab replaces "Kandidat WO" / "Kebutuhan WO", BR18; refetched after an approve or a revise, test `recommendation-cross-track.test.tsx` AC53 case) |
 
 ## Elements
 
@@ -301,10 +301,11 @@ The selection is not in the URL. A change of tab, search, filter, or sort clears
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Manual PO create | `supplier_slug`, `po_date`, `currency`, `exchange_rate`, `exchange_rate_date`, `notes`, `expected_delivery_date`, `items[]` (`item_id`, `unit_id`, `ordered_qty` nullable, `manual_qty`, `unit_price` nullable, `priority`, `manual_reason`, `override_reason`, `notes`, `expected_delivery_date`, `sync_master_price`), `charges[]`, `payment_terms[]`, `no_additional_charges`, `vat_exempt`, `idempotency_key` | 400 → field (`supplier_slug`, `items.<n>.*`); 409 `IDEMPOTENCY_CONFLICT` → page `Alert` | planned |
-| Draft edit | the create fields without `idempotency_key`, plus `expected_version`, `change_reason`; `allocations` of a WO line are sent unchanged | 400 → field; 409 `RECOMMENDATION_ALLOCATION_LOCKED`, `PO_LINE_PRIORITY_LOCKED` → line cell; 409 `STALE_PURCHASE_ORDER_VERSION` → page `Alert`; 422 "Hanya draft yang dapat diubah" → page `Alert` | planned |
-| Submit (form and detail) | `expected_version`, `expected_policy_revision`, `idempotency_key` | 422 `PO_INCOMPLETE` → blocker strip; 409 → page `Alert` (existing) | implemented; blocker strip planned |
-| Bulk submit | `items[]` (`slug`, `expected_version`), `expected_policy_revision`, `idempotency_key` | 400 (more than 100, empty) → dialog `Alert`; 403 act-as → dialog `Alert`; per-draft causes → Hasil dialog | planned |
+| Manual PO create | `supplier_slug`, `po_date`, `currency`, `exchange_rate`, `exchange_rate_date`, `notes`, `expected_delivery_date`, `items[]` (`item_id`, `unit_id`, `ordered_qty` nullable, `manual_qty`, `unit_price` nullable, `priority`, `manual_reason`, `override_reason`, `notes`, `expected_delivery_date`, `sync_master_price`), `charges[]`, `payment_terms[]`, `no_additional_charges`, `vat_exempt`, `idempotency_key` | 400 → field (`supplier_slug`, `items.<n>.*`); 409 `IDEMPOTENCY_CONFLICT` → page `Alert` | implemented |
+| Draft edit | the create fields without `idempotency_key`, plus `expected_version`, `change_reason`; `allocations` of a WO line are sent unchanged | 400 → field; 409 `RECOMMENDATION_ALLOCATION_LOCKED`, `PO_LINE_PRIORITY_LOCKED` → line cell; 409 `STALE_PURCHASE_ORDER_VERSION` → page `Alert`; 422 "Hanya draft yang dapat diubah" → page `Alert` | implemented |
+| Submit (form and detail) | `expected_version`, `expected_policy_revision`, `idempotency_key` | 422 `PO_INCOMPLETE` → blocker strip; 409 → page `Alert` (existing) | implemented |
+| Draft form "Ajukan Persetujuan" | `expected_version` of the just-saved draft, `expected_policy_revision` (`po-editor.tsx:262`), a key per payload (FS12) | a lost answer shows the uncertain state: the form is read-only (DS-M07) and offers "Periksa Data" and "Kirim Ulang", which resends the same key (`po-editor.tsx:305`, `:408`) | implemented |
+| Bulk submit | `items[]` (`slug`, `expected_version`), `expected_policy_revision`, `idempotency_key` | 400 (more than 100, empty) → dialog `Alert`; 403 act-as → dialog `Alert`; per-draft causes → Hasil dialog (the `message` of a `SUBMIT_REJECTED` row shows as its cause, `po-bulk-result-dialog.tsx:25`); a lost answer → "Kirim Ulang" (`po-bulk-submit-dialog.tsx:103`) | implemented |
 
 ## States
 

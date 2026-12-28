@@ -5,7 +5,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 `apps/api/src/modules/application/forecast/recommendation/`. This file lists endpoints, permissions, and error cases. It does
 not copy Zod fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. Base path: `/api/app/purchase/po`.
 
-Status of every row: `planned (`docs/plans/2026-12-28-purchase-draft-po-core.md`)`, unless the row says `implemented`. Screens: [ui.md](ui.md). Rules: [README](README.md).
+Status of every row: `implemented` (plan `docs/plans/2026-12-28-purchase-draft-po-core.md`, records T63, 2026-12-28). Routes: `po.route.ts:76-96`, `approval.route.ts:20`, `history.route.ts:15`, `recommendation.route.ts:47`. Screens: [ui.md](ui.md). Rules: [README](README.md).
 
 ## Endpoints
 
@@ -15,19 +15,19 @@ the supplier (`purchase-order.shared.ts:135-147`).
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/purchase/po?tab&status&scope&category&search&supplier_slug&item_id&po_month&po_year&payment_status&sort_by&sort_order&page&take` | PO list. New optional `tab`. Rows gain `priority_summary` and `blocker_count` | `requireAnyPerm(purchase:po:<category>:read …)`; the service scopes rows to the read categories (S05) | 200 | 400, 401, 403 | implemented; `tab`, row fields planned |
-| GET | `/api/app/purchase/po/:slug` | PO detail. Gains `priority_summary`, `blockers[]`, `line_details`. `timeline` leaves out the new change types | `requireAnyPerm(read keys)`; the service checks the PO category | 200 | 400, 401, 403, 404 | implemented; fields planned |
-| GET | `/api/app/purchase/po/:slug/history?page&take` | All change rows of the PO, newest first ([History read](#history-read)) | `requireAnyPerm(read keys)`; the service checks the PO category | 200 | 400, 401, 403, 404 | planned |
-| POST | `/api/app/purchase/po` | Create a manual draft: incomplete lines allowed, manual line Priority, `DRAFT_CREATED` history row | `requireAnyPerm(purchase:po:<category>:write …)`; the service checks the supplier category | 201 | 400, 401, 403, 404, 409 | implemented; changes planned |
-| PUT | `/api/app/purchase/po/:slug` | Replace a draft: same rules, optional `change_reason`, `DRAFT_UPDATED` history row | `requireAnyPerm(write keys)`; the service checks the PO category | 200 | 400, 401, 403, 404, 409, 422 | implemented; changes planned |
-| PATCH | `/api/app/purchase/po/:slug/financials` | Kept for deployed web builds. Writes a `DRAFT_UPDATED` history row. The new form does not call it | `requireAnyPerm(write keys)` | 200 | 400, 401, 403, 404, 409, 422 | implemented; history row planned |
-| POST | `/api/app/purchase/po/:slug/submit` | Submit one draft. The gate requires Payment Terms, ETA, and the WO quantity note above the allocation (BR6, BR9) | `requireAnyPerm(purchase:po:<category>:order …)`, `forbidActAs` | 200 | 400, 401, 403, 404, 409, 422 | implemented; gate change planned |
-| POST | `/api/app/purchase/po/:slug/approve` | Approve one PO. Runs the same gate (README D5) | `requireAnyPerm(purchase:po:<category>:approve …)`, `forbidActAs` | 200 | 400, 401, 403, 404, 409, 422 | implemented; gate change planned |
-| POST | `/api/app/purchase/po/bulk-submit` | Submit 1–100 drafts, one result per draft ([Bulk submit](#bulk-submit)) | `requireAnyPerm(purchase:po:<category>:order …)`, `forbidActAs`; the service checks the key of each draft | 200 | 400, 401, 403, 409 | planned |
+| GET | `/api/app/purchase/po?tab&status&scope&category&search&supplier_slug&item_id&po_month&po_year&payment_status&sort_by&sort_order&page&take` | PO list. New optional `tab`. Rows gain `priority_summary` and `blocker_count` | `requireAnyPerm(purchase:po:<category>:read …)`; the service scopes rows to the read categories (S05) | 200 | 400, 401, 403 | implemented |
+| GET | `/api/app/purchase/po/:slug` | PO detail. Gains `priority_summary`, `blockers[]`, `line_details`. `timeline` leaves out the new change types | `requireAnyPerm(read keys)`; the service checks the PO category | 200 | 400, 401, 403, 404 | implemented |
+| GET | `/api/app/purchase/po/:slug/history?page&take` | All change rows of the PO, newest first ([History read](#history-read)) | `requireAnyPerm(read keys)`; the service checks the PO category | 200 | 400, 401, 403, 404 | implemented |
+| POST | `/api/app/purchase/po` | Create a manual draft: incomplete lines allowed, manual line Priority, `DRAFT_CREATED` history row | `requireAnyPerm(purchase:po:<category>:write …)`; the service checks the supplier category | 201 | 400, 401, 403, 404, 409 | implemented. The strict shared schema also accepts and ignores three old keys ([Write rules](#create-and-replace-post--put-slug)) |
+| PUT | `/api/app/purchase/po/:slug` | Replace a draft: same rules, optional `change_reason`, `DRAFT_UPDATED` history row | `requireAnyPerm(write keys)`; the service checks the PO category | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| PATCH | `/api/app/purchase/po/:slug/financials` | Kept for deployed web builds. Writes a `DRAFT_UPDATED` history row. The new form does not call it | `requireAnyPerm(write keys)` | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/purchase/po/:slug/submit` | Submit one draft. The gate requires Payment Terms, ETA, and the WO quantity note above the allocation (BR6, BR9) | `requireAnyPerm(purchase:po:<category>:order …)`, `forbidActAs` | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/purchase/po/:slug/approve` | Approve one PO. Runs the same gate (README D5) | `requireAnyPerm(purchase:po:<category>:approve …)`, `forbidActAs` | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/purchase/po/bulk-submit` | Submit 1–100 drafts, one result per draft ([Bulk submit](#bulk-submit)) | `requireAnyPerm(purchase:po:<category>:order …)`, `forbidActAs`; the service checks the key of each draft | 200 | 400, 401, 403, 409 | implemented |
 | DELETE | `/api/app/purchase/po/:slug` | Delete a draft (existing; copies the change rows to the deletion audit) | `requireAnyPerm(purchase:po:<category>:delete …)` | 200 | 400, 401, 403, 404, 409 | implemented |
 | GET | `/api/app/purchase/po/candidates/<fragrance\|general/local\|general/import>` | Kandidat WO Lama rows (existing, unchanged) | existing (`candidates.route.ts:57,64,71`) | 200 | 400, 401, 403 | implemented |
-| POST, PUT, DELETE | `/api/app/purchase/po/candidates/<category>/…` (approve, approve-bulk, correction, add-to-draft) | Legacy actions (existing). `add-to-draft` writes a `DRAFT_CREATED` or `DRAFT_UPDATED` history row (BR13) | existing | existing | existing | implemented; history row planned |
-| GET | `/api/app/forecast/recommendation/unit/purchase-totals?kind&key&month&year&page&take` | Purchase totals per WO of one unit ([Purchase totals](#purchase-totals)) | `requireAnyPerm(forecast:rm:submit, forecast:rm:approve)`; the service checks the unit scope as `GET unit` | 200 | 400, 401, 403, 404 | planned (recommendation module) |
+| POST, PUT, DELETE | `/api/app/purchase/po/candidates/<category>/…` (approve, approve-bulk, correction, add-to-draft) | Legacy actions (existing). `add-to-draft` writes a `DRAFT_CREATED` or `DRAFT_UPDATED` history row (BR13) | existing | existing | existing | implemented |
+| GET | `/api/app/forecast/recommendation/unit/purchase-totals?kind&key&month&year&page&take` | Purchase totals per WO of one unit ([Purchase totals](#purchase-totals)) | `requireAnyPerm(forecast:rm:submit, forecast:rm:approve)`; the service checks the unit scope as `GET unit` | 200 | 400, 401, 403, 404 | implemented (recommendation module) |
 
 Route order: `POST /bulk-submit` and `GET /:slug/history` mount in the PO route group before the `/:slug` handlers, as the
 existing sub-routers (`po.route.ts:91-100`, plan N2). `GET /purchase-totals` mounts beside `GET unit/draft-pos`.
@@ -99,6 +99,7 @@ owner, and action enums live in `packages/shared/src/purchase/po/` (G12), apart 
 | `items[].sync_master_price` | `true` with an empty or 0 price | 400 on that row's `unit_price`: an empty price never reaches the supplier master |
 | `items[].priority` (new, optional) | missing key or `null` | a line without allocation stores `NON_PRIORITY` (BR19). A line with an allocation accepts the key only when it equals the read Priority of the line ([data.md](data.md#line-priority)); another value answers 409 `PO_LINE_PRIORITY_LOCKED` and nothing changes (BR5, AC34, AB1). The value of a line with an allocation is never stored |
 | `items[].allocations` | – | existing rules (`RECOMMENDATION_ALLOCATION_LOCKED`, `po.service.ts:1585-1600`) |
+| `destination_warehouse_slug`, `idempotency_key` on `PUT`, `total_amount`, `supplier_payable_amount`, `po_number` | any value | accepted and ignored: the server never reads them (T21 decision: older modules still send them). Every other unknown key answers 400 (strict schema, AB1, AB10). Unknown keys inside a line row are stripped by the shared row schema |
 | `change_reason` (new, `PUT` only, optional) | missing key, `null`, or text that is empty after the control-character strip | the history row stores `reason = null` (BR13, AC31). Otherwise trimmed, at most 500 characters, control characters removed as `RequestPurchaseOrderDeleteSchema` does (S26) |
 
 The draft line schema is a new request schema with the real shape difference (nullable quantity and price, `priority`),
@@ -133,7 +134,9 @@ the others (BR12). The `request_hash` of the bulk row is the SHA-256 of the cano
 Response `200`: `{ results[], submitted_count, published_count, failed_count, replayed }`. One result per requested slug, in
 request order: `slug`, `po_number` (`null` unless published), `outcome` (`SUBMITTED`, `PUBLISHED`, or `FAILED`), `status`
 after the run (`null` when not found), `code` (`null` unless `FAILED`), `missing` (the gate keys for `PO_INCOMPLETE`, else
-`[]`), `message` (the user-facing refusal text for `SUBMIT_REJECTED`, else `null`).
+`[]`), `message` (a string only on a `FAILED` row with the code `SUBMIT_REJECTED`; `null` on every other row; the shared `superRefine` of
+`ResponsePurchaseOrderBulkSubmitSchema` enforces it, commit `e1855c6546`). The activity log of one bulk submit pairs each slug
+with its outcome and code, failed rows first, and a long list ends with "+n lainnya" (`approval.controller.ts:32-51`, commit `6a694be8a2`).
 
 | `code` of a failed draft | When |
 |---|---|
@@ -171,14 +174,14 @@ paged envelope. A legacy unit answers the same rows (the totals do not depend on
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `VALIDATION_ERROR` | no supplier; a line without item or unit; `sync_master_price` with an empty price; bulk with 0 or more than 100 items or a repeated slug; `tab` with `scope`, or with a `status` outside the "ordered" set | planned |
-| 403 | `FORBIDDEN` | no key of the route; bulk under act-as; a PO of a category the actor cannot read | implemented (route); bulk planned |
-| 404 | `NOT_FOUND` | unknown slug (detail, history, replace, submit) | implemented; history planned |
-| 409 | `PO_LINE_PRIORITY_LOCKED` | a replace or create sends a Priority on a line with an allocation that differs from its read Priority | planned |
+| 400 | `VALIDATION_ERROR` | no supplier; a line without item or unit; `sync_master_price` with an empty price; bulk with 0 or more than 100 items or a repeated slug; `tab` with `scope`, or with a `status` outside the "ordered" set | implemented |
+| 403 | `FORBIDDEN` | no key of the route; bulk under act-as; a PO of a category the actor cannot read | implemented |
+| 404 | `NOT_FOUND` | unknown slug (detail, history, replace, submit) | implemented |
+| 409 | `PO_LINE_PRIORITY_LOCKED` | a replace or create sends a Priority on a line with an allocation that differs from its read Priority (`po.service.ts:1198`) | implemented |
 | 409 | `RECOMMENDATION_ALLOCATION_LOCKED` | a replace changes a Recommendation allocation | implemented |
 | 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs (replace, financials, submit) | implemented |
-| 409 | `IDEMPOTENCY_CONFLICT` | same key, other body (create, submit, approve, bulk) | implemented; bulk planned |
-| 422 | `PO_INCOMPLETE` | submit or approve with missing keys; `details` lists every key (BR9) | implemented; new required keys planned |
+| 409 | `IDEMPOTENCY_CONFLICT` | same key, other body (create, submit, approve, bulk) | implemented |
+| 422 | `PO_INCOMPLETE` | submit or approve with missing keys; `details` lists every key (BR9) | implemented (new required keys included) |
 | 422 | existing "Hanya draft yang dapat diubah" | replace or financials on a PO that is not `DRAFT` (AB6) | implemented |
 
 ## Consumers
@@ -212,4 +215,5 @@ paged envelope. A legacy unit answers the same rows (the totals do not depend on
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
+| 2026-12-28 | Records T63: the implementation matches the design. Create and replace accept and ignore three old keys (T21 decision). The bulk result `message` is set only for `FAILED` with `SUBMIT_REJECTED` | no (additive tolerance) | `docs/plans/2026-12-28-purchase-draft-po-core.md` |
 | 2026-12-27 | Design of PU1: list `tab`, row and detail fields, history read, bulk submit, incomplete draft lines, manual line Priority, `change_reason`, gate keys, purchase totals read | yes in effect (line `ordered_qty` bound, gate keys): deploy API and web together | `docs/plans/2026-12-28-purchase-draft-po-core.md` |
