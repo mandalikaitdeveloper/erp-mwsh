@@ -1,6 +1,6 @@
 # Purchase — Draft PO flexibility (slice PU2)
 
-Status: Discovery (round 1 open, 2026-12-28). Tier: Full. No design, no plan yet.
+Status: Discovery (round 1 answered by the user 2026-12-28; no round 2; waiting for the Ready stop). Tier: Full. No design, no plan yet.
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`
 Source: user request 2026-12-27 "Purchase — Scope Revisi dan Pengembangan" (cited as request §n). Slice split approved by the user on 2026-12-27.
@@ -33,7 +33,8 @@ merge or separate Priority, while the approved quantity of each WO stays the sam
   one "Mixed Priority" draft, and splits 10,000 pcs into 6,000 and 4,000, with no draft delete and with the WO totals of the
   unit panel unchanged.
 - Non-goals (other slices): draft cancellation with WO return to PPIC, approval levels, CSCO document, PO revision after
-  Ordered (PU3; P05 is open, Q7). Tracking (PU4). Payment (PU5). Purchase Request (PU6). A change of the total, the Priority,
+  Ordered, also split after Ordered (PU3; P05, user 2026-12-28 Q7). Combining a WO need into the next month (a PPIC
+  revision, Q5). Tracking (PU4). Payment (PU5). Purchase Request (PU6). A change of the total, the Priority,
   or the origin of a WO need (request §7.1: WO ❌) stays with PPIC (recommendation BR15, BR16; PU3).
 - Affected modules: `purchase/po` (draft core, replace, delete audit, detail, list, blockers, history), `purchase/po/recommendation-approval`
   (allocation rules), `forecast/recommendation` (unit history events, unit panel totals), `item` (supplier links, read only).
@@ -114,7 +115,7 @@ Reuse:
   the history row per action (PU1 BR13, data.md → History row shape), the Priority and source derivation (PU1 BR3, BR4, BR19).
 - Reuse: `lockPurchaseOrderSupplierFirst` for the supplier change (`purchase-order.shared.ts:938`); `lockDraftResourceSet`
   for many suppliers and items in one ordered lock set (`po.service.ts:1533`); the WO cap (`po.service.ts:1727`).
-- Reuse: the deletion audit for drafts that a merge removes (if Q3 option 1), and the key table pattern of PU1 bulk submit.
+- Reuse: the deletion audit for drafts that a merge removes (user 2026-12-28 Q3, BR8), and the key table pattern of PU1 bulk submit.
 
 Affected:
 - Affected: recommendation BR28 and PU1 BR5 (allocation lock), the recommendation data rule "one allocation per WO per APPROVER row"
@@ -184,13 +185,17 @@ Recommendation:
 9. A merge across Recommendation periods (P04): the code already allows a draft with WOs of several months (recommendation BR9;
    `po-date-rule.ts:25-37`). → Q2.
 
+Round 1 closed points 2–4 and 6–9 (user 2026-12-28). The Q5 answer is free text; the rule BR22 records its reading, and
+ASSUMPTION-Q5 shows it at the Ready stop. No answer conflicts with another: Q2 allows a merge across periods, and Q5 refuses only
+the same RM and unit from WOs of different months, so a merge across periods works when the RMs differ (AC31, AC34).
+
 ## Actors and permissions
 
 | Actor | Can | Permission key | Scope (S05) | Status |
 |---|---|---|---|---|
 | Purchase staff | Change the supplier of a draft or of lines, merge drafts, split a draft, merge or separate Priority | `purchase:po:<fragrance\|import\|local>:write` | PO category from the supplier; a category change needs `:write` of the old and the new category (BR6) | proposed |
 | Purchase staff | Read the preview, the compatible drafts, and the history | `purchase:po:<category>:read` | PO category | proposed |
-| PO approver | Sees the supplier change marker and the history at approve (Q1) | `purchase:po:<category>:approve` | PO category | proposed (P03, Q1) |
+| PO approver | Sees the flag "Supplier diubah" with the supplier and price before and after and the change note (BR21); no extra approval step | `purchase:po:<category>:approve` | PO category | proposed (P03, user 2026-12-28 Q1) |
 | PPIC, Manager SC | Read the unit history events and the WO totals on the unit panel | `forecast:rm:submit` or `forecast:rm:approve` with `forecast:rm:read` | every unit | proposed (BR16) |
 
 No new permission key is proposed: request §23 gives Change Supplier and Merge/Split to Purchase. A merge removes drafts, but no WO
@@ -205,7 +210,8 @@ In scope:
   impact preview (request §8.1).
 - Automatic regrouping of moved lines into a new draft, or into a compatible draft that the preview offers (request §8.2).
 - Merge Draft PO with rules, preview, and blockers (request §9).
-- Split Draft PO by Priority, RM, quantity, supplier, and delivery schedule, with the live quantity check (request §10.1–§10.3).
+- Split Draft PO by Priority, RM, quantity, and supplier, with the live quantity check (request §10.1–§10.3; delivery schedule:
+  out of scope, user 2026-12-29).
 - Merge Priority and Separate Priority on drafts (request §5.1, item 11).
 - Quantity allocation validation: the total per WO stays equal; no negative part; no duplicate need (request §7.1, §10.4, §21.4).
 - The blocker rows of request §21.1 for these actions: Incompatible Supplier, Unallocated Quantity, Quantity Mismatch; and the §8.4
@@ -213,8 +219,14 @@ In scope:
 - History rows of these actions on the PO and on the Recommendation unit (request §22; recommendation BR22).
 
 Out of scope:
-- Split or merge after Ordered: P05 (Q7); default owner PU3 (request §11.3).
+- Split or merge after Ordered: PU3, with PO Revision after Ordered, its approval, and its versions (P05, user 2026-12-28 Q7;
+  request §10.4, §11.3).
+- Split by delivery schedule (request §10.1 "Split berdasarkan jadwal pengiriman"): after Ordered, one PO already holds several
+  shipments, each with its own ETA and quantity per PO line (`PurchaseTrackingShipment`, `PurchaseTrackingShipmentItem`,
+  `schema.prisma:2686-2740`), and supplier production batches per PO line (`PurchaseTrackingProductionBatch`, `schema.prisma:2653-2680`).
+  So partial delivery and production batches (PU4, tracking) serve it on one PO, not two drafts (user 2026-12-29 correction).
 - Change of the total, Priority, or origin of a WO need (request §7.1 WO ❌): PPIC revision (recommendation BR15, BR16; PU3).
+  This covers a move of a December need into January: PPIC decides it through a Recommendation revision (user 2026-12-28 Q5).
 - Draft cancellation and WO return to PPIC (PU3, P06). Approval levels (PU3, P01).
 - Merge or split of a PO with an old `rm_id` line: such a PO never shows or changes (po-qc-items BR3, `purchase-order.shared.ts:41`, L671).
 - A change of `item_suppliers` (preferred flag or price) by these actions (request §8.3).
@@ -222,30 +234,34 @@ Out of scope:
 
 ## Business rules
 
-Draft rules of round 1. Every row is `proposed`. A row that depends on an open question names it.
+Rules after round 1 (user 2026-12-28). Every row is `proposed` until the design and plan are approved.
 
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | Purchase changes the supplier of a whole Draft PO while it is `DRAFT`. The draft keeps its slug, lines, quantities, WO allocations, Priority snapshots, manual Priority, and history. Its currency becomes the currency of the new supplier. Each line price follows BR3. | request §8.1, §8.3; `purchase-order.shared.ts:930-957`; `po.service.ts:2131` | service + contract | proposed |
 | BR2 | Purchase moves one or more lines of a draft to another supplier. The moved lines leave the draft and go to a new Draft PO of the new supplier, or to a compatible draft of that supplier that the user picks in the preview (same supplier, currency, `DRAFT`, BR7 rules). A move of every line is a BR1 change. | request §8.2 ("membentuk Draft PO terpisah atau menawarkan penggabungan"); recommendation BR10 (no silent append) | service + UI | proposed |
-| BR3 | The supplier picker lists the preferred supplier of the RM first, then its other linked suppliers, with the link price and currency. A line takes the link price of the new supplier when the link currency equals the draft currency and the price is above 0. Else the price is empty (0) and the preview shows "Harga supplier belum tersedia" or "Currency membutuhkan penyesuaian". The old price never carries over. Suppliers without a link: Q6. | request §8.1, §8.3, §8.4; `schema.prisma:5277-5301`; `item-supplier.schema.ts:8`; Practice (price determined again) | service + UI | proposed (Q6) |
+| BR3 | The supplier picker lists the preferred supplier of the RM first, then its other linked suppliers, with the link price and currency. A line takes the link price of the new supplier when the link currency equals the draft currency and the price is above 0. Else the price is empty (0) and the preview shows "Harga supplier belum tersedia" or "Currency membutuhkan penyesuaian". The old price never carries over. Only active suppliers that hold a link to the RM can be chosen; another supplier is refused with "Supplier tidak mendukung RM", and the user adds the link in the item master first. | request §8.1, §8.3, §8.4; user 2026-12-28 (Q6); `schema.prisma:5277-5301`; `item-supplier.schema.ts:8`; Practice (price determined again) | service + UI | proposed |
 | BR4 | A supplier change, a merge, and a split never change `item_suppliers`: not the preferred flag, not the price. | request §8.3 | service | proposed |
-| BR5 | A supplier change is refused, with every cause at once, when the new supplier is inactive, when the draft is not `DRAFT`, when the actor lacks a key of BR6, or when Q6 refuses an unlinked supplier. A missing supplier price or a currency mismatch does not refuse the change; the submit gate refuses a price of 0 (PU1 BR9). | request §8.4, §21.5; PU1 BR9, BR10, BR11 | service + UI | proposed |
+| BR5 | A supplier change is refused, with every cause at once, when the new supplier is inactive, when the draft is not `DRAFT`, when the actor lacks a key of BR6, when the new supplier has no link to a moved RM (BR3), or when the change note is empty (BR21). A missing supplier price or a currency mismatch does not refuse the change; the submit gate refuses a price of 0 (PU1 BR9). | request §8.4, §21.5; PU1 BR9, BR10, BR11 | service + UI | proposed |
 | BR6 | When the new supplier has another category (FRAGRANCE, IMPORT, LOCAL), the actor needs `:write` of the old and the new category. After the change, the PO keys and the PO number series follow the new supplier. | S05; `purchase-order.shared.ts:138-152`; `approval.service.ts:82` | service | proposed |
-| BR7 | A merge takes 2 or more drafts. Every draft is `DRAFT`, has the same supplier and the same currency, has no `PAID` term, and holds only item lines. A legacy WO allocation and a Recommendation allocation never meet in one draft. The result holds at most 100 lines. The same item and unit in two drafts: Q5. A Recommendation period difference: Q2. | request §9.1, §9.4; recommendation BR28; `po.service.ts:58-71`; `po-draft.schema.ts:50`; `purchase-order.shared.ts:41` | service + UI | proposed (Q2, Q5) |
-| BR8 | The merged draft holds every line of the selected drafts with its quantity, WO allocation, Priority, manual quantity, and note. Its header values follow Q4. The other drafts follow Q3. The source and Priority badges are derived again (PU1 BR3, BR4): Priority + Non-Priority gives "Mixed Priority". | request §9.2, §5.4; PU1 BR3, BR4; recommendation BR11 | service | proposed (Q3, Q4) |
+| BR7 | A merge takes 2 or more drafts. Every draft is `DRAFT`, has the same supplier and the same currency, has no `PAID` term, and holds only item lines. A legacy WO allocation and a Recommendation allocation never meet in one draft. The result holds at most 100 lines. Drafts of different Recommendation periods can merge (BR23). The same RM and unit in two drafts follows BR22. | request §9.1, §9.4; user 2026-12-28 (Q2, Q5); recommendation BR28; `po.service.ts:58-71`; `po-draft.schema.ts:50`; `purchase-order.shared.ts:41` | service + UI | proposed |
+| BR8 | The user picks one selected draft as the main draft. The main draft keeps its slug and history and receives every line of the other drafts with its quantity, WO allocation, Priority, manual quantity, and note. The currency must be equal (BR7). Every other header value follows the main draft: exchange rate, PO date, ETA, Payment Terms (percent and due dates), charges and discounts, VAT choice, and notes. The charges and discounts of the other drafts are not carried. The term amounts are computed again from the new supplier payable. The other drafts are deleted as a draft delete: their snapshot goes to "Draft Logs" with the note "Digabung ke <draft utama>". The history of the main draft records the origin draft of each line. The source and Priority badges are derived again (PU1 BR3, BR4): Priority + Non-Priority gives "Mixed Priority". | request §9.2, §9.3, §5.4; user 2026-12-28 (Q3, Q4); PU1 BR3, BR4, BR21; recommendation BR11; `purchase-order.shared.ts:815` | service | proposed |
 | BR9 | Before a merge, the preview shows the selected drafts, the supplier, the RM count, the quantity per RM and unit, the total value, the Priority, the WO references, each header difference, and the result. The preview writes nothing. | request §9.3 | API + UI | proposed |
-| BR10 | A split makes one or more new drafts from one draft, by Priority, by RM (whole lines move), by quantity (a line is divided), by delivery schedule (a line is divided and each new draft has its own ETA), or by supplier (BR2). The origin draft keeps the rest. The new drafts copy the origin header (Q4 does not apply). | request §10.1, §10.2 | service + UI | proposed |
+| BR10 | A split makes one or more new drafts from one draft, by Priority, by RM (whole lines move), by quantity (a line is divided), or by supplier (BR2). The origin draft keeps the rest. The new drafts copy the origin header (Q4 does not apply). There is no split by delivery schedule (Out of scope). | request §10.1, §10.2; user 2026-12-29 (correction) | service + UI | proposed |
 | BR11 | For each divided line, the parts add up to the original quantity. A part is above 0, in the precision of the item unit (whole for FG, 2 decimals for RM). The screen shows Original, each part, and Remaining live; "Konfirmasi" stays disabled while Remaining is not 0, with the cause "Unallocated Quantity". The server refuses a request whose parts do not add up (422) and writes nothing. | request §10.3, §10.4, §21.1; S4-1 BR15 (unit precision) | service + UI | proposed |
 | BR12 | An allocation of a WO moves between drafts only through BR1, BR2, a merge, or a split. For each WO, Σ(allocated − cancelled) over all PO lines is the same before and after the action. Each line holds at most one Recommendation allocation; one WO may hold lines in several drafts. A moved allocation keeps its `recommendation_sign_off_id` and `work_order_priority`. No legacy WO allocation joins a draft with a Recommendation allocation. These actions never change the total, the Priority, or the origin of a WO need. | request §7.1, §7.2, §10.4, §21.4; recommendation BR11, BR28 (changed, see Rule changes) | service + DB | proposed |
 | BR13 | "Gabung Priority" is a merge (BR7, BR8) of a Priority draft and a Non-Priority draft of one supplier. "Pisah Priority" is a split by Priority of a "Mixed Priority" draft: the origin keeps the PRIORITY lines and one new draft takes the NON_PRIORITY lines. A line Priority never changes. | request §5.1, §5.4; recommendation BR9, BR11; PU1 BR5, BR19 | service + UI | proposed |
 | BR14 | A divided WO line that also holds manual quantity (PU1 BR6) gives its allocated quantity to the parts first, in part order, and its manual quantity to the last parts. Each part with manual quantity copies the line note (`manual_reason`). | default, ASSUMPTION-1; PU1 BR6 | service | proposed |
-| BR15 | Each action writes one PO history row per affected draft, in the transaction of the action, with the actor, the time, the type, before and after values, the reason, and the related draft slugs: supplier change, merge (on the merged draft and in the audit of each removed draft), split (on the origin and on each new draft). The reason is optional, except for a supplier change (Q1). | request §22; PU1 BR13; S02, S13 | service | proposed (Q1) |
+| BR15 | Each action writes one PO history row per affected draft, in the transaction of the action, with the actor, the time, the type, before and after values, the reason, and the related draft slugs: supplier change, merge (on the merged draft and in the audit of each removed draft), split (on the origin and on each new draft). The reason is optional for a merge and a split, and required for a supplier change (BR21). | request §22; user 2026-12-28 (Q1); PU1 BR13; S02, S13 | service | proposed |
 | BR16 | Each action that moves a Recommendation allocation or changes the supplier of a draft with one writes one unit event per affected unit: supplier changed, draft merged, draft split, and `DRAFT_PO_CREATED` for each new draft. Earlier events never change. | recommendation BR22; `schema.prisma:1256-1281`, `:3353-3359` | service | proposed |
 | BR17 | Each action names every draft it touches with the `expected_version` the user saw. It runs in one transaction with the existing lock order (shared `SUPPLIER_CATEGORY` lock, unit locks, then PO rows in one fixed order, then item, link, and WO rows). It checks the status and the version under the lock. A stale version answers 409 `STALE_PURCHASE_ORDER_VERSION`; a draft that is no longer `DRAFT` answers with the existing "Hanya draft yang dapat diganti" refusal. Nothing is written in either case. | D12, D14; `po.service.ts:2588-2605`; Practice (optimistic concurrency, lock order) | service | proposed |
 | BR18 | Each action request carries an `idempotency_key` made once per dialog open. The scope holds the action and the actor id. The key, the request hash, and the first result are stored in the transaction of the action, in a table with no FK to a draft. The same key and hash returns the first result; the same key with another hash answers 409 `IDEMPOTENCY_CONFLICT`. | S11; L363, L452, L455; PU1 BR12 key table; po-draft-idempotency BR9 (a cascade removes the key with a deleted draft) | service + DB unique | proposed |
 | BR19 | Every resulting draft passes the existing save rules: S4-1 BR11 (one active PO per item per month, with the BR26 skip of Recommendation lines), the PO date rule, the WO cap, and the discount bound. A refusal names the rule and the draft, and nothing is written. | `po.service.ts:1788-1820`, `:1727-1747`; `po-date-rule.ts:25-37`; po-discount BR3 | service | proposed |
-| BR20 | Blockers of these actions use the PU1 shape (cause, owners, action), show all at once, and keep the user input. New causes: "Supplier tidak aktif", "Supplier tidak mendukung RM" (Q6), "Harga supplier belum tersedia", "Currency membutuhkan penyesuaian", "Incompatible Supplier", "Currency berbeda", "Unallocated Quantity", "Quantity Mismatch", "Hasil lebih dari 100 baris". The owner is "Staff Purchase". | request §8.4, §9.4, §21.1, §21.5; PU1 BR10 | API + UI | proposed |
+| BR20 | Blockers of these actions use the PU1 shape (cause, owners, action), show all at once, and keep the user input. New causes: "Supplier tidak aktif", "Supplier tidak mendukung RM", "Harga supplier belum tersedia", "Currency membutuhkan penyesuaian", "Incompatible Supplier", "Currency berbeda", "Unallocated Quantity", "Quantity Mismatch", "Hasil lebih dari 100 baris", "RM sama dari WO bulan berbeda", "RM sama dari WO berbeda". The owner is "Staff Purchase"; the two "RM sama" causes add the owner "PPIC" (BR22). | request §8.4, §9.4, §21.1, §21.5; PU1 BR10; user 2026-12-28 (Q5, Q6) | API + UI | proposed |
+| BR21 | A supplier change (BR1, BR2) needs a change note (1–500 characters). There is no extra approval: the existing PO approval checks the new supplier. While the PO waits for approval, the approver sees the flag "Supplier diubah" with each change: the supplier and the line prices before and after, the note, the actor, and the time. A draft that a regroup creates (BR2) shows the flag too. | request §22; P03; user 2026-12-28 (Q1); Practice (re-approval only after approval) | service + contract + UI | proposed |
+| BR22 | Two lines with the same RM and unit that hold allocations of different WOs never become one line. A merge or a regroup into a compatible draft (BR2) that would put them in one draft is refused; the regroup offer marks such a draft with the cause. For WOs of different months the cause is "RM sama dari WO bulan berbeda", with the RM and both months, and the text "Penggabungan kebutuhan ke bulan berikutnya diputuskan PPIC melalui revisi Rekomendasi". For WOs of one month (for example a General WO and a Prodev WO of one item) the cause is "RM sama dari WO berbeda". | user 2026-12-28 (Q5, free text; ASSUMPTION-Q5); recommendation BR9, BR11; `schema.prisma:2344` | service + UI | proposed |
+| BR23 | A merge of drafts of different Recommendation periods is allowed when BR22 holds. Each line keeps its WO, unit, period, and Priority. View Source shows the period per line (PU1 BR14), and the draft header shows every period of its lines. | P04; user 2026-12-28 (Q2); recommendation BR9; `po-date-rule.ts:25-37` | API + UI | proposed |
+| BR24 | A line without allocation (manual) and a line with the same RM and unit in another draft become one line on a merge. A manual line joins a WO line as manual quantity (PU1 BR6: the note is required at submit). Two manual lines add their quantities. The merged line takes the unit price, the note, and the manual Priority of the line in the main draft; when the main draft has no such line, it takes them from the WO line, else from the line of the first selected draft. The line Priority of a WO line stays its snapshot (PU1 BR19). The preview shows each price and Priority difference. | user 2026-12-28 (Q4, Q5 option 1 part); PU1 BR6, BR19; `schema.prisma:2344` | service + UI | proposed |
 
 ### Rule changes of other modules
 
@@ -276,16 +292,16 @@ Draft examples. Numbers follow the rules above. Prices are per pcs in IDR unless
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1, BR3 | Given DPO-A of supplier HELICONIA (LOCAL, IDR) with 1 line Botol 30 ml 10,000 pcs at Rp1,500, allocated to WO 412 (10,000, PRIORITY), and a SINAR (LOCAL, IDR) link for Botol 30 ml at Rp1,400, when Purchase changes the supplier of DPO-A to SINAR, then DPO-A keeps its slug, the allocation 10,000, and PRIORITY; the price is Rp1,400 and the line total Rp14,000,000. | `/purchase/po/$slug` | service test |
-| AC2 | BR3, BR5 | Given DPO-A of AC1 and supplier MEKAR with no link for Botol 30 ml, when Purchase changes the supplier to MEKAR, then (Q6 option 1) the change is refused with "Supplier tidak mendukung RM: Botol 30 ml" and DPO-A does not change. | `/purchase/po/$slug` | service test |
+| AC1 | BR1, BR3 | Given DPO-A of supplier HELICONIA (LOCAL, IDR) with 1 line Botol 30 ml 10,000 pcs at Rp1,500, allocated to WO 412 (10,000, PRIORITY), and a SINAR (LOCAL, IDR) link for Botol 30 ml at Rp1,400, when Purchase changes the supplier of DPO-A to SINAR with the note "Harga lebih murah", then DPO-A keeps its slug, the allocation 10,000, and PRIORITY; the price is Rp1,400 and the line total Rp14,000,000. | `/purchase/po/$slug` | service test |
+| AC2 | BR3, BR5 | Given DPO-A of AC1 and supplier MEKAR with no link for Botol 30 ml, when Purchase changes the supplier to MEKAR with a note, then the change is refused with "Supplier tidak mendukung RM: Botol 30 ml" and DPO-A does not change. | `/purchase/po/$slug` | service test |
 | AC3 | BR1, BR3 | Given supplier SURYA (IDR) with a Botol 30 ml link in USD at 0.0900, when Purchase changes DPO-A to SURYA, then the draft currency is IDR, the Botol 30 ml price is empty, the preview shows "Currency membutuhkan penyesuaian", and a later submit lists `items` (PU1 BR9). | `/purchase/po/$slug` | service test |
 | AC4 | BR2 | Given DPO-001 of HELICONIA with Botol, Tutup Botol, and Label (10,000 pcs each) and no SINAR draft, when Purchase moves Label to SINAR, then DPO-001 keeps Botol and Tutup Botol, and a new SINAR draft holds Label 10,000 pcs with its WO allocation and Priority. | `/purchase/po/$slug` | service test |
 | AC5 | BR2 | Given SINAR draft DPO-009 (IDR, `DRAFT`), when Purchase moves Label of DPO-001 to SINAR, then the preview offers "Gabungkan ke DPO-009" and "Buat Draft PO baru"; with "Gabungkan ke DPO-009", DPO-009 gains Label 10,000 pcs and no new draft exists. | `/purchase/po/$slug` | service test |
 | AC6 | BR4 | Given AC1 is done, when the item master of Botol 30 ml loads, then HELICONIA is still preferred and the SINAR link price is still Rp1,400. | item master | service test |
 | AC7 | BR5 | Given supplier SINAR is deleted (`deleted_at` set), when Purchase changes DPO-A to SINAR, then the change is refused with "Supplier tidak aktif" and DPO-A does not change. | `/purchase/po/$slug` | service test |
 | AC8 | BR5 | Given DPO-A in `PENDING_APPROVAL`, when Purchase changes its supplier, then the change is refused with "PO sedang dalam proses Approval" (PU1 BR11) and nothing changes. | `/purchase/po/$slug` | service test |
-| AC9 | BR6 | Given a buyer with only `purchase:po:local:write` and `purchase:po:local:read`, and supplier OCEAN (IMPORT), when the buyer changes DPO-A to OCEAN, then 403 and nothing changes; given the buyer also holds `purchase:po:import:write`, then the change works and DPO-A shows under the IMPORT category. | `/purchase/po/$slug` | route test |
-| AC10 | BR7, BR8, BR13 | Given three drafts of supplier A in IDR: DPO-001 (Botol 1,000 pcs, WO 501, PRIORITY), DPO-002 (Tutup Botol 2,000 pcs, WO 502, NON_PRIORITY), DPO-003 (Label 3,000 pcs, WO 503, NON_PRIORITY), when Purchase merges them into DPO-001, then DPO-001 holds 3 lines with 6,000 pcs in total, its badge is "Mixed Priority", and each line keeps its own Priority and WO. | `/purchase/po` | service test |
+| AC9 | BR6 | Given a buyer with only `purchase:po:local:write` and `purchase:po:local:read`, and supplier OCEAN (IMPORT, linked to Botol 30 ml), when the buyer changes DPO-A to OCEAN with a note, then 403 and nothing changes; given the buyer also holds `purchase:po:import:write`, then the change works and DPO-A shows under the IMPORT category. | `/purchase/po/$slug` | route test |
+| AC10 | BR7, BR8, BR13 | Given three drafts of supplier A in IDR: DPO-001 (Botol 1,000 pcs, WO 501, PRIORITY), DPO-002 (Tutup Botol 2,000 pcs, WO 502, NON_PRIORITY), DPO-003 (Label 3,000 pcs, WO 503, NON_PRIORITY), when Purchase merges them with DPO-001 as the main draft, then DPO-001 holds 3 lines with 6,000 pcs in total, its badge is "Mixed Priority", each line keeps its own Priority and WO, and "Draft Logs" lists DPO-002 and DPO-003 with the note "Digabung ke DPO-001". | `/purchase/po` | service test |
 | AC11 | BR7, BR20 | Given DPO-001 in IDR and DPO-005 of the same supplier in USD, when Purchase merges them, then the merge is refused with "Draft PO tidak dapat digabung", the lines "DPO-001 menggunakan currency IDR" and "DPO-005 menggunakan currency USD", and nothing changes. | Merge dialog | service test + UI test |
 | AC12 | BR7 | Given DPO-001 of supplier A and DPO-006 of supplier B, when Purchase merges them, then the merge is refused with "Incompatible Supplier" and nothing changes. | Merge dialog | service test |
 | AC13 | BR7, BR12 | Given DPO-007 with a legacy WO allocation and DPO-001 with a Recommendation allocation, same supplier and currency, when Purchase merges them, then 409 `RECOMMENDATION_ALLOCATION_LOCKED` and nothing changes. | Merge dialog | service test |
@@ -297,7 +313,6 @@ Draft examples. Numbers follow the rules above. Prices are per pcs in IDR unless
 | AC19 | BR12 | Given DPO-020 with a Recommendation line Botol allocated to WO 412 (10,000, PRIORITY) of unit FP_LOCAL December 2026, when Purchase splits it into 6,000 and 4,000, then two lines exist, each with one allocation of WO 412 (6,000 and 4,000), both PRIORITY with the same sign-off id, and the unit tab "Total Pembelian" still shows WO 412 allocated 10,000. | Split dialog, unit panel | service test |
 | AC20 | BR12 | Given DPO-020 of AC19, when a request sends the parts 6,000 and 5,000, then 422 and nothing changes (11,000 is not 10,000). | - | service test |
 | AC21 | BR13 | Given DPO-030 "Mixed Priority" with Botol PRIORITY and Label NON_PRIORITY, when Purchase runs "Pisah Priority", then DPO-030 keeps Botol with badge "Priority" and a new draft holds Label with badge "Non-Priority". | `/purchase/po/$slug` | service test |
-| AC22 | BR10 | Given DPO-010 with Botol 10,000 pcs and ETA 10 Jan 2027, when Purchase splits by delivery schedule into 6,000 (ETA 10 Jan 2027) and 4,000 (ETA 24 Jan 2027), then DPO-010 holds 6,000 with ETA 10 Jan 2027 and the new draft holds 4,000 with ETA 24 Jan 2027. | Split dialog | service test |
 | AC23 | BR14 | Given a Recommendation line with allocation 10,000 pcs, manual quantity 2,000 pcs (12,000 pcs), and the note "MOQ", when Purchase splits it into 7,000 and 5,000, then part 1 holds 7,000 allocated, and part 2 holds 3,000 allocated plus 2,000 manual with the note "MOQ". | Split dialog | service test |
 | AC24 | BR15 | Given AC16 is done, when Purchase opens View History of DPO-010, then one row shows the split with before 10,000 and after 6,000 per RM and the new draft slug; the first row of the new draft shows "Dipisah dari DPO-010". | `/purchase/po/$slug` | service test |
 | AC25 | BR16 | Given AC19 is done, when PPIC opens the history of unit FP_LOCAL December 2026, then one row shows the split of DPO-020 with both draft slugs, and the earlier `DRAFT_PO_CREATED` row is unchanged. | Recommendation unit panel | service test |
@@ -305,8 +320,19 @@ Draft examples. Numbers follow the rules above. Prices are per pcs in IDR unless
 | AC27 | BR17 | Given user B opened the split of DPO-010 and user A then submits DPO-010 (`PENDING_APPROVAL`), when B confirms the split, then it is refused and DPO-010 does not change. | Split dialog | service test |
 | AC28 | BR18 | Given one merge request sent twice with one `idempotency_key`, when the second arrives, then no second merge runs and the answer is the first result; the same key with other drafts answers 409 `IDEMPOTENCY_CONFLICT`. | Merge dialog | service test |
 | AC29 | BR19 | Given DPO-040 (Work Order source, PO date December 2026) with a manual line Label 10,000 pcs and the Recommendation lines Botol (WO 601) and Tutup Botol (WO 602), when Purchase splits Label into 6,000 (stays) and 4,000 and moves Tutup Botol with the 4,000 to a new draft, then the split is refused with the S4-1 BR11 message and nothing changes; when Purchase moves the whole Label line to a new draft, then it works (the new draft is `MANUAL`). | Split dialog | service test |
+| AC30 | BR21 | Given DPO-A of AC1, when Purchase changes the supplier to SINAR with an empty note, then 400 on the note field and DPO-A does not change. | `/purchase/po/$slug` | route test |
+| AC31 | BR21 | Given AC1 is done and DPO-A is submitted (`PENDING_APPROVAL`), when the approver opens DPO-A, then the flag "Supplier diubah" shows HELICONIA → SINAR, Botol 30 ml Rp1,500 → Rp1,400, the note "Harga lebih murah", the actor, and the time, and the approve needs no other step. | Approval PO, `/purchase/po/$slug` | UI test + service test |
+| AC32 | BR8 | Given DPO-001 (main: Botol 1,000 pcs at Rp1,500, ETA 10 Jan 2027, terms 30% and 70%, supplier freight Rp100,000, no VAT choice) and DPO-002 (Tutup Botol 2,000 pcs at Rp500, ETA 20 Jan 2027, discount Rp50,000), same supplier and IDR, when Purchase merges them, then DPO-001 holds both lines, the ETA is 10 Jan 2027, the charges are only the freight Rp100,000, the supplier payable is Rp2,600,000, and the terms are Rp780,000 and Rp1,820,000; the preview showed the ETA and discount differences before the confirmation. | Merge dialog | service test |
+| AC33 | BR8, BR15 | Given AC10 is done, when Purchase opens View History of DPO-001, then the merge row lists Tutup Botol from DPO-002 and Label from DPO-003. | `/purchase/po/$slug` | service test |
+| AC34 | BR23 | Given DPO-060 (Botol 30 ml, WO 701, FP_LOCAL December 2026) and DPO-061 (Label, WO 802, FP_LOCAL January 2027), same supplier and IDR, when Purchase merges them with DPO-060 as the main draft, then the merge works, the header shows "Desember 2026, Januari 2027", and View Source shows each line with its own period. | Merge dialog, `/purchase/po/$slug` | service test |
+| AC35 | BR22 | Given DPO-050 (Botol 30 ml, WO 701, FP_LOCAL December 2026) and DPO-051 (Botol 30 ml, WO 801, FP_LOCAL January 2027), same supplier and IDR, when Purchase merges them, then the merge is refused with "RM sama dari WO bulan berbeda: Botol 30 ml (Desember 2026, Januari 2027)", the text that PPIC decides a move to the next month, the owners "Staff Purchase" and "PPIC", and nothing changes. | Merge dialog | service test + UI test |
+| AC36 | BR22 | Given DPO-052 (Botol 30 ml, General WO 702, December 2026) and DPO-053 (Botol 30 ml, Prodev WO 905, December 2026), same supplier and IDR, when Purchase merges them, then the merge is refused with "RM sama dari WO berbeda: Botol 30 ml" and nothing changes. | Merge dialog | service test |
+| AC37 | BR24 | Given DPO-054 (manual line Botol 30 ml 500 pcs at Rp1,500, manual Priority PRIORITY) and DPO-055 (main: Botol 30 ml 10,000 pcs at Rp1,450, WO 703, NON_PRIORITY), same supplier and IDR, when Purchase merges them, then DPO-055 holds one Botol line of 10,500 pcs (allocation 10,000, manual 500) at Rp1,450, line total Rp15,225,000, Priority NON_PRIORITY; the preview showed the price and Priority differences; a submit without a note lists `items[<slug>].manual_reason` (PU1 BR6). | Merge dialog | service test |
+| AC38 | BR2, BR22 | Given SINAR draft DPO-009 holds Botol 30 ml of WO 801 (January 2027), when Purchase moves Botol 30 ml of WO 701 (December 2026) from DPO-001 to SINAR, then the preview marks DPO-009 with "RM sama dari WO bulan berbeda" and offers only "Buat Draft PO baru". | `/purchase/po/$slug` | service test + UI test |
 
-QA scope: report needed — black box AC1–AC29, white box BR1–BR20 (money, WO quantity, permissions, and concurrency change; `docs/qa/README.md`).
+AC22 (split by delivery schedule) was removed by the user correction of 2026-12-29; the other ids keep their numbers.
+
+QA scope: report needed — black box AC1–AC38 except AC22, white box BR1–BR24 (money, WO quantity, permissions, and concurrency change; `docs/qa/README.md`).
 
 ## Abuse cases
 
@@ -318,7 +344,7 @@ QA scope: report needed — black box AC1–AC29, white box BR1–BR20 (money, W
 | AB4 | Cross-scope merge | A buyer with only LOCAL keys names an IMPORT draft slug in a merge | 404 for that draft; nothing changes | S05, S09 | route test | proposed |
 | AB5 | Double merge | The same merge twice or in parallel | one effect; the replay returns the first result | BR18, S11 | race test | proposed |
 | AB6 | Merge during submit | A merge and a submit of the same draft at the same time | one wins; the other is refused; no draft is both submitted and merged | BR17, D12, D14 | race test | proposed |
-| AB7 | Related-party supplier swap | A buyer moves a draft to a supplier with a higher price just before submit | the change needs a reason and the approver sees the marker "Supplier diubah" with before and after (Q1 option 1) | BR15, Q1 | service test + UI test | proposed (Q1) |
+| AB7 | Related-party supplier swap | A buyer moves a draft to a supplier with a higher price just before submit | the change needs a note and the approver sees the flag "Supplier diubah" with the supplier and prices before and after (AC30, AC31) | BR21 | service test + UI test | proposed |
 | AB8 | Legacy WO into a Recommendation draft | A move or merge puts a legacy WO allocation into a draft with a Recommendation allocation | 409 `RECOMMENDATION_ALLOCATION_LOCKED`; nothing changes | BR12, recommendation BR28 | service test | proposed |
 | AB9 | Oversized request | A merge with 101 drafts or a result above 100 lines | 400 or 422; nothing changes | BR7, S22 | route test | proposed |
 
@@ -327,22 +353,22 @@ QA scope: report needed — black box AC1–AC29, white box BR1–BR20 (money, W
 | # | Category | Status | Source |
 |---|---|---|---|
 | C1 | Problem and outcome | Clear | request §1, §5.1, §7–§10; user 2026-12-27 |
-| C2 | Actors, permissions, scope | Partial | `:write` per category (request §23, S05); category change BR6; approver role in a supplier change → Q1 (P03) |
-| C3 | Scope and non-goals | Partial | SCOPES (user 2026-12-27); split after Ordered → Q7 (P05) |
-| C4 | Rules and examples | Partial | BR1–BR20 with AC1–AC29; open: Q2, Q4, Q5, Q6 |
-| C5 | Data, lifecycle, delete strategy | Missing | drafts removed by a merge → Q3; history and unit events BR15, BR16 |
+| C2 | Actors, permissions, scope | Clear | `:write` per category (request §23, S05); category change BR6; approver sees the flag, no extra approval (user 2026-12-28 Q1, BR21) |
+| C3 | Scope and non-goals | Clear | SCOPES (user 2026-12-27); split after Ordered in PU3 (user 2026-12-28 Q7); split by delivery schedule out (user 2026-12-29 correction) |
+| C4 | Rules and examples | Clear | BR1–BR24 with AC1–AC38 (AC22 removed), negative cases included (AC2, AC7, AC8, AC9, AC11–AC14, AC17, AC18, AC20, AC26, AC27, AC29, AC30, AC35, AC36); Q2, Q4, Q5, Q6 answered (user 2026-12-28) |
+| C5 | Data, lifecycle, delete strategy | Clear | merged drafts: hard delete with audit and note (user 2026-12-28 Q3, BR8; D11 unchanged); history and unit events append-only (BR15, BR16) |
 | C6 | States and transitions | Clear | only `DRAFT` (`po.service.ts:2600`); a `PENDING_APPROVAL` draft is refused (PU1 BR11) |
-| C7 | UX flow and list mode | Partial | preview and live quantity (request §9.3, §10.3); screens come in `ui.md` at design; the PO list keeps its infinite mode (PU1 C7) |
+| C7 | UX flow and list mode | Clear | preview and live quantity (request §9.3, §10.3; BR9, BR11); merge, split, and supplier change open from the PO list and detail; the screens come in `ui.md` at design; the PO list keeps its infinite mode (PU1 C7); no new list screen |
 | C8 | Edge, failure, abuse | Clear | BR17, BR18, BR19; AB1–AB9 |
 | C9 | Integrations and background work | N/A | no queue, sheet, or storage change; each action is one synchronous transaction (bounded by 100 lines and BR7) |
 | C10 | Non-functional, privacy, compliance | Clear | audit before and after (S02) BR15, BR16; bounds 100 lines (`po-draft.schema.ts:50`) |
 | C11 | Impact on modules and contract | Clear | recommendation BR11, BR22, BR28, data.md:188; PU1 BR5; see Rule changes |
 | C12 | Terminology | Clear | "Gabung Priority", "Pisah Priority", "Draft gabungan" are request terms (§5.1, §9.2); `docs/product-context.md` gets them in a plan task (L366) |
-| C13 | Completion signal | Clear | AC1–AC29, each a service, route, race, or UI test, or QA black box |
+| C13 | Completion signal | Clear | AC1–AC38 (AC22 removed), each a service, route, race, or UI test, or QA black box |
 
 ## Clarifications
 
-### Session 2026-12-28 (round 1, open)
+### Session 2026-12-28 (round 1, answered)
 
 Pending items of request §26 that touch PU2: P03 → Q1, P04 → Q2, P05 → Q7. P01 (approval levels, PU3) limits Q1 option 3.
 P06 (cancel of a draft with several WOs, PU3) gets more cases from a merge (dependency, no question). P02, P07–P12 do not
@@ -390,6 +416,54 @@ Kenapa penting: request §10.4 berkata split setelah Ordered memerlukan mekanism
 2. PU2 menambah split setelah Ordered sekarang, memakai amend yang ada (versi + 1, tanpa approval) — lebih cepat, tetapi sebelum aturan approval PU3 (P01, P07) dikunci.
 3. Tidak didukung: Purchase membatalkan sisa PO (remainder cancel) lalu membuat PO baru — tanpa fitur baru, tetapi tautan dokumen sebelum dan sesudah tidak tercatat.
 
+Answers (user 2026-12-28, via the orchestrator; Q5 is free text):
+
+- Q1 (P03): extra approval for a supplier change → A: option 1 — no extra approval. A change note is required on a supplier
+  change. The PO approver sees the flag "Supplier diubah" with the supplier and price before and after. The existing PO approval
+  checks the new supplier (user 2026-12-28). Applied: BR5, BR15, BR21; AC1, AC30, AC31; AB7.
+- Q2 (P04): merge across Recommendation periods → A: option 1 — allowed. Each line keeps its WO, unit, period, and Priority.
+  View Source shows the period per line; the header shows every period (user 2026-12-28). Applied: BR7, BR23; AC34.
+- Q3: the other drafts after a merge → A: option 1 — the user picks the main draft; it keeps its slug and history. The other
+  drafts are deleted like a draft delete: snapshot in "Draft Logs" with the note "Digabung ke <draft utama>". The main draft
+  history records the origin of each line (user 2026-12-28). Applied: BR8, BR15; AC10, AC33.
+- Q4: header values of the merged draft → A: option 1 — currency must match (blocker). Other header fields follow the main
+  draft. The preview shows every difference. Charges and discount of the other drafts are not carried. Terms (percent) are
+  recomputed from the new total (user 2026-12-28). Applied: BR7, BR8, BR9, BR24; AC11, AC32, AC37.
+- Q5: same RM and unit in two drafts → A (free text, verbatim): "harusnya WO desember diproses ya desember kalau januari ya
+  dijanuari, semisal ada case keterlambatan dari purchase buying harusnya tetap satu persatu atau konfirmasi dulu ke ppic apakah
+  dijadikan 1 di bulan depannya sehingga PO desember jadi kosong/tidak jadi" (user 2026-12-28). Reading (ASSUMPTION-Q5): the
+  same RM and unit from WOs of different months never join in one PO line, and a merge never combines them; the December need
+  stays on its own line, the January need on its own. Combining the December need into the next month is a PPIC decision (a WO
+  revision through Recommendation, PU3), not a Purchase action; PU2 only shows the blocker text that points to PPIC. Applied:
+  BR20, BR22; AC35, AC38; Scope (out).
+- Q6: suppliers for a change → A: option 1 — only active suppliers linked to the RM (preferred first, then candidates). Other
+  suppliers are refused with "Supplier tidak mendukung RM"; the user adds the link in the item master first (user 2026-12-28).
+  Applied: BR3, BR5; AC2.
+- Q7 (P05): owner of split after Ordered → A: option 1 — PU3, with PO Revision after Ordered (approval and versions). PU2
+  touches drafts only (user 2026-12-28). Applied: Problem and impact (non-goals), Scope (out), Dependencies.
+
+### Session 2026-12-29 (user correction after round 1)
+
+- Correction: drop "split by delivery schedule" from PU2. Verbatim: "untuk per jadwal kirim bukanya sudah ada fitur split ya
+  disaat mau kirim karena bisa partial? Oiya dan pastinya di production suppliers pun bisa split atau partial juga dan nanti
+  dibedakan batch produksinya" (user 2026-12-29). Facts: one PO holds several shipments with their own ETA and quantity per line
+  (`schema.prisma:2686-2740`) and supplier production batches per line (`schema.prisma:2653-2680`). Applied: BR10 keeps split by
+  Priority, RM, quantity, and supplier; AC22 removed; Scope (out); Dependencies (PU4).
+
+### Session 2026-12-28 (coverage check after round 1, defaults)
+
+Each default below follows an answer or an existing rule; no round 2 question was needed:
+- Same RM and unit from two WOs of the same month (for example a General WO and a Prodev WO) → refused like Q5, cause "RM sama
+  dari WO berbeda". Rule: the Recommendation approve already puts the same item from two WOs into different drafts
+  (recommendation BR9, BR11), and one PO holds one line per item and unit (`schema.prisma:2344`). BR22, AC36.
+- A manual line of the same RM and unit → joins the WO line as manual quantity, or adds to another manual line. Rule: PU1 BR6
+  already lets a WO line carry manual quantity (note required at submit), PU1 BR19 keeps the WO snapshot Priority on such a line,
+  and Q4 makes the main draft win with every difference in the preview. No conflict with Q5: a manual line holds no WO month.
+  BR24, AC37.
+- Regroup into a compatible draft that holds the same RM of another WO → that draft is marked with the BR22 cause and only "Buat
+  Draft PO baru" stays (Q5 and request §8.2). BR2, BR22, AC38.
+- The change note of Q1 applies to a whole-draft change and to a per-line move (both are a supplier change, request §8.1). BR21.
+
 Defaults of round 1. Each one follows an existing rule; no question was needed:
 - Regroup target → the preview offers a compatible draft or a new draft; the user picks (request §8.2 "menawarkan"; recommendation BR10 never appends silently). BR2, AC5.
 - A manual draft merged with a Recommendation draft → allowed; the badge becomes "Work Order" (recommendation BR28 already allows a manual line in a Recommendation draft; PU1 BR3). BR7, BR8.
@@ -398,7 +472,6 @@ Defaults of round 1. Each one follows an existing rule; no question was needed:
 - Merge or split under act-as → allowed, as the draft replace (`po.route.ts:95`). Actors.
 - S4-1 BR11 on split parts → kept; the conflict exists only when both parts land in drafts that are not `MANUAL` (`po.service.ts:1788-1820`). BR19, AC29.
 - Split header → the new drafts copy the origin header; terms are percent, so they fit the new totals (`purchase-order.shared.ts:815`). BR10.
-- Delivery schedule split → each new draft has its own ETA; shipments stay with PU4. BR10, AC22.
 - Separate Priority → the origin keeps the PRIORITY lines (ASSUMPTION-2). BR13, AC21.
 
 ### Assumptions
@@ -408,25 +481,29 @@ Defaults of round 1. Each one follows an existing rule; no question was needed:
 | ASSUMPTION-1 | A divided WO line gives its allocated quantity to the parts first and its manual quantity to the last parts; the note copies to each part with manual quantity | BR14, AC23 | the request does not divide allocation and manual quantity; this keeps each part's allocation at or below the WO need |
 | ASSUMPTION-2 | "Pisah Priority" keeps the PRIORITY lines in the origin draft | BR13, AC21 | the request does not say which side keeps the origin; the Priority goods usually go out first |
 | ASSUMPTION-3 | The design sets the bound of drafts per merge and of new drafts per split (S22) | BR7, BR10 | no source gives a number; 100 lines per draft bounds the work |
+| ASSUMPTION-Q5 | The Q5 free text means: the same RM and unit from WOs of different months never join in one line or one merge (blocker "RM sama dari WO bulan berbeda" that points to PPIC); a move of the December need into January is a PPIC revision (PU3), not a PU2 action | BR22, AC35, AC38 | orchestrator reading of the user answer of 2026-12-28; the user confirms it at the Ready stop |
 
 ## Dependencies on other slices
 
 - PU1 (implemented): reuses BR3, BR4, BR19 (badges), BR9 (submit gate), BR10 (blocker shape), BR11 (`PENDING_APPROVAL` blocker), BR12
   (result shape), BR13 (history rows). PU2 changes PU1 BR5 (allocation lock). PU1 BR6 (manual quantity above the WO need) shapes BR14.
-- PU3: owns split and revision after Ordered unless Q7 moves P05 here; approval levels (P01) limit Q1 option 3; draft cancellation
-  (P06) must handle drafts with several WOs that a merge creates; the tab "Cancelled" stays PU3 (affects Q3 option 2).
-- PU4: a split by delivery schedule sets only the ETA of each draft; shipments and partial delivery stay PU4.
+- PU3: owns split and revision after Ordered (Q7); owns the PPIC revision that moves a WO need to the next month and the draft
+  cancellation after it (Q5, request items 13, 14); draft cancellation (P06) must handle drafts with several WOs that a merge
+  creates; approval levels (P01) may later show the BR21 flag per level.
+- PU4: delivery schedules after Ordered are shipments (partial delivery) and supplier production batches on one PO; PU2 adds no
+  split by delivery schedule (user 2026-12-29).
 - PU5: terms are recomputed from the new supplier payable after a merge, split, or supplier change; PU5 reads the terms after submit.
 - PU6: a Purchase Request source joins these actions later ("Sesuai Approval PR", request §7.1); no rule now.
 - Recommendation module (not a slice): BR11, BR22, BR28, and data.md:188 change as listed in Rule changes; the design writes the deltas.
 
 ## Ready
 
-Not ready. Round 1 waits for the user answers to Q1–Q7.
+Not ready yet. The Definition of Ready holds: every category is Clear or N/A, every BR has an AC, Q1–Q7 are answered, each default
+names its rule, and the abuse cases exist. The Ready stop question goes to the user with ASSUMPTION-1, -2, -3, and -Q5.
 
 ## Open questions
 
-- Q1–Q7 — owner: user; blocks: BR3, BR5, BR7, BR8, BR15, Scope, and the design.
-- ASSUMPTION-1 to ASSUMPTION-3 — owner: user, shown at the Ready stop.
+- Ready stop — owner: user; blocks: the design.
+- ASSUMPTION-1, ASSUMPTION-2, ASSUMPTION-3, ASSUMPTION-Q5 — owner: user, shown at the Ready stop.
 - Development data counts (drafts per supplier, drafts with the same item in several drafts, drafts with `PAID` terms) — owner: agent
   at design, on a production clone (read-only).
