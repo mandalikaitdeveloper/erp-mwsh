@@ -1,4 +1,4 @@
-# L669 — Restore a production dump clone as the Prisma user
+# L672 — Restore a production dump clone as the Prisma user
 
 Date: 2026-12-28 · Area: backend · Source: verify · Status: active
 Keywords: pg_restore, createdb, owner, sequence, rehearsal, migrate deploy, clone, 25P02
