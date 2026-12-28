@@ -8,6 +8,7 @@ import { recommendationBodyLimit } from "./recommendation.limits.shared.js";
 import {
     QueryRecommendationDraftPosSchema,
     QueryRecommendationHistorySchema,
+    QueryRecommendationPurchaseTotalsSchema,
     QueryRecommendationUnitSchema,
     QueryRecommendationUnitsSchema,
     RequestRecommendationConfirmEmptySchema,
@@ -17,7 +18,7 @@ import {
     RequestRecommendationWorkOrderPrioritySchema,
 } from "./recommendation.schema.js";
 import {
-    confirmEmptyHandler, draftPosHandler, historyHandler, priorityHandler, rejectHandler, requireReleased, reviseHandler, submitHandler, unitHandler, unitsHandler,
+    confirmEmptyHandler, draftPosHandler, historyHandler, priorityHandler, purchaseTotalsHandler, rejectHandler, requireReleased, reviseHandler, submitHandler, unitHandler, unitsHandler,
 } from "./recommendation.controller.js";
 
 // Mounted at /recommendation in forecast.route.ts, before /:item_id. Each route runs the key, then the 503 guard (N9), then
@@ -40,6 +41,14 @@ recommendationRoute.get(
     requireReleased,
     validate("query", QueryRecommendationDraftPosSchema, 400),
     draftPosHandler,
+);
+// The purchase totals (BR18) need a Purchase-facing key: `forecast:rm:read` alone gets 403. The service checks the scope as `GET unit`.
+recommendationRoute.get(
+    "/unit/purchase-totals",
+    requireAnyPerm(PERMISSIONS.forecastRm.submit, PERMISSIONS.forecastRm.approve),
+    requireReleased,
+    validate("query", QueryRecommendationPurchaseTotalsSchema, 400),
+    purchaseTotalsHandler,
 );
 recommendationRoute.get(
     "/unit/history",
