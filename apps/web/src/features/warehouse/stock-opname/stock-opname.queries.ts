@@ -42,6 +42,22 @@ export const stockOpnameQueries = {
             maxPages: STOCK_OPNAME_ITEMS_MAX_PAGES,
             staleTime: options?.staleTime ?? 30_000,
         }),
+    // Approve dialog list (BR32, N4): no maxPages, so every loaded page stays and the count matches the checkbox.
+    extremeItems: (slug: string) =>
+        infiniteQueryOptions({
+            queryKey: [STOCK_OPNAME_KEY, "extreme-items", slug],
+            initialPageParam: 1,
+            queryFn: ({ pageParam }) =>
+                stockOpnameService.items(slug, {
+                    extreme_only: true,
+                    sortBy: "abs_difference",
+                    sortOrder: "desc",
+                    page: pageParam,
+                    take: STOCK_OPNAME_ITEMS_TAKE,
+                }),
+            getNextPageParam: (lastPage) => nextListPage(lastPage),
+            staleTime: 0,
+        }),
     corrections: (slug: string, params: Partial<QueryStockOpnameCorrectionDTO> = {}) => {
         const query = { page: 1, ...params, take: 25 };
         return queryOptions({ queryKey: [STOCK_OPNAME_KEY, "corrections", slug, query], queryFn: () => stockOpnameService.corrections(slug, query), staleTime: 30_000 });

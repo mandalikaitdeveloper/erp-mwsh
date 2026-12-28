@@ -10871,6 +10871,12 @@
                     {
                       "key": "sortOrder",
                       "value": "asc"
+                    },
+                    {
+                      "key": "extreme_only",
+                      "value": "false",
+                      "disabled": true,
+                      "description": "Only extreme differences (BR29); ignored while the result is hidden"
                     }
                   ]
                 },
@@ -11278,7 +11284,7 @@
                 },
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\"\n}"
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"extreme_confirmed_count\": 0\n}"
                 },
                 "description": "warehouse:opname:approve, not the PJ (BR18). Posts. S11."
               }
