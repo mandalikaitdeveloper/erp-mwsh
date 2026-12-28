@@ -15,8 +15,6 @@ import { PurchaseOrderCorrectionsTable } from "./po-corrections-table";
 import { PoCorrectionOutcomes } from "./po-correction-outcomes";
 import { correctedAnchors, getPreviousOutcomes } from "../po-corrections";
 import { SubmitDialog } from "./actions/submit-dialog";
-import { PoFinancialsSheet } from "./actions/financials-sheet";
-import { needsFinancialsForm } from "./form/po-financials";
 import { ApproveDialog } from "./actions/approve-dialog";
 import { RequestCorrectionDialog } from "./actions/request-correction-dialog";
 import { AmendDrawer } from "./actions/amend-drawer";
@@ -24,7 +22,6 @@ import { CancelDialog } from "./actions/cancel-dialog";
 import { RecordPaymentDialog } from "./payment/record-payment-dialog";
 import { CancelPaymentDialog } from "./payment/cancel-payment-dialog";
 import { TermDocumentUploadDialog } from "./term-documents/term-document-upload-dialog";
-import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoDraftRequirements } from "./po-draft-requirements";
 import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
 import { PurchaseOrderCancelledSources } from "./po-cancelled-sources";
@@ -102,11 +99,6 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
   );
 }
 
-// The wizard has no step for charges and terms: those sections open the financials sheet (BR3, BR5).
-const WIZARD_STEP_OF_SECTION: Record<"general" | "items", "supplier" | "material"> = {
-  general: "supplier", items: "material",
-};
-
 type EditorChange = NonNullable<CommandProps["onEditorChange"]>;
 
 function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefreshResult, readFailure }: { po: ResponsePurchaseOrderDTO; onEditorChange: EditorChange } & Required<Pick<CommandProps, "slot">> & CommandProps) {
@@ -147,7 +139,6 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   const showApprovalControls = pendingApproval && canApprove && po.viewer_can_decide === true;
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
-  // The wizard replaces the editor drawer: each old section opens the step that now owns it.
   // Anchors only to sections that have content for this PO.
   const sections: PoDetailSectionLink[] = [
     { id: "po-lines", label: "Baris PO" },
@@ -156,16 +147,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
     ...((po.approvals ?? []).length > 0 ? [{ id: "po-approval", label: "Persetujuan" }] : []),
     { id: "po-history", label: "Riwayat" },
   ];
-  const [financialsMode, setFinancialsMode] = useState<"submit" | "edit" | null>(null);
-  // The draft that the financials save returned. The recap submits with its version, not with the version of a later refetch (review F4).
-  const [recapPo, setRecapPo] = useState<ResponsePurchaseOrderDTO | null>(null);
-  const openEditorWithSection = (section: PurchaseOrderEditorSection = "general") => {
-    if (section === "charges" || section === "terms") {
-      setFinancialsMode("edit");
-      return;
-    }
-    void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug }, search: { step: WIZARD_STEP_OF_SECTION[section] } });
-  };
+  // The edit page holds all five sections, charges and terms included (BR7, N7): the detail has no financials sheet.
+  const openEditor = () => void navigate({ to: "/purchase/po/$slug/edit", params: { slug: po.slug }, replace: true });
 
   return (
     <div className="flex flex-col gap-5">
@@ -189,9 +172,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             canApprove={canApprove}
             showApprovalControls={showApprovalControls}
             onPrint={() => printDocument(po, setPrintError)}
-            onOpenEditor={openEditorWithSection}
-            // A buyer without the draft write keys cannot save financials (the server refuses the PATCH), so the recap opens at once.
-            onOrder={() => (canEdit && needsFinancialsForm(po) ? setFinancialsMode("submit") : setEditor("submit"))}
+            onOpenEditor={openEditor}
+            onOrder={() => setEditor("submit")}
             onApprove={() => setEditor("approve")}
             onRequestCorrection={() => setRequestCorrectionOpen(true)}
             onAmend={() => setEditor("amend")}
@@ -202,7 +184,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         }
       />
 
-      {pendingApproval && (
+      {/* An old read without `blockers` keeps the plain note; otherwise the strip below names the cause (BR11, DS-M01). */}
+      {pendingApproval && po.blockers === undefined && (
         <Alert variant="default" className="border-warning/50 bg-warning/10 text-warning">
           <AlertCircle className="size-4" />
           <AlertDescription className="text-sm font-medium">
@@ -211,7 +194,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         </Alert>
       )}
 
-      <PoDraftRequirements po={po} canEdit={canEdit} onOpenFinancials={() => setFinancialsMode("edit")} />
+      <PoDraftRequirements po={po} canEdit={canEdit} />
 
       <PurchaseOrderDetailSummary po={po} />
       {printError && (
@@ -249,6 +232,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             corrected={corrected}
             itemExtras={po.item_extras}
             recommendationLines={po.recommendation_lines}
+            lineDetails={po.line_details}
           />
         </CardContent>
       </Card>
@@ -299,16 +283,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
       </Card>
       </PoDetailSection>
 
-      {po.status === "DRAFT" && canEdit && (
-        <PoFinancialsSheet
-          open={financialsMode !== null}
-          onOpenChange={(open) => { if (!open) setFinancialsMode(null); }}
-          po={po}
-          mode={financialsMode ?? "edit"}
-          onSaved={(saved) => { if (financialsMode === "submit") { setRecapPo(saved); setEditor("submit"); } }}
-        />
-      )}
-      {activeEditor === "submit" && <SubmitDialog open onOpenChange={(open) => { if (open) setEditor("submit"); else { setRecapPo(null); closeEditor("submit"); } }} po={recapPo !== null && recapPo.version >= po.version ? recapPo : po} slot={slot} onRefreshResult={onRefreshResult} />}
+      {activeEditor === "submit" && <SubmitDialog open onOpenChange={(open) => { if (open) setEditor("submit"); else closeEditor("submit"); }} po={po} slot={slot} onRefreshResult={onRefreshResult} />}
       {activeEditor === "approve" && <ApproveDialog
         open
         onOpenChange={(open) => open ? setEditor("approve") : closeEditor("approve")}

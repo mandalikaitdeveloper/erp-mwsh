@@ -1,7 +1,6 @@
 import { useState } from "react";
 import {
     Ban,
-    Calculator,
     MoreHorizontal,
     Printer,
     Send,
@@ -15,7 +14,6 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoTrackingLink } from "./po-tracking-link";
 import { PoDeleteDraftDialog } from "./po-delete-draft-dialog";
 
@@ -37,7 +35,8 @@ export interface PurchaseOrderDetailActionsProps {
     canApprove: boolean;
     showApprovalControls: boolean;
     onPrint: () => void;
-    onOpenEditor: (section?: PurchaseOrderEditorSection) => void;
+    /** Opens the edit page of the draft (the charges and terms are sections of that page, N7). */
+    onOpenEditor: () => void;
     onOrder: () => void;
     onApprove: () => void;
     onRequestCorrection: () => void;
@@ -83,24 +82,30 @@ export function PurchaseOrderDetailActions({
     const showDraftOrder = isDraft && canOrder && (!publishing || canPublish) && (attemptKind === null || attemptKind === "submit");
     const showPublishNote = isDraft && canOrder && publishing && !canPublish;
     const showDraftEdit = isDraft && canEdit;
+    // BR11: an edit is closed while the PO waits for approval. The strip of the page names the cause.
+    const showPendingEdit = isPendingApproval && canEdit;
+    // BR10: a draft with a submit cause cannot go forward; the count shows beside the action (AC12). IN_APPROVAL is no submit cause.
+    const submitBlockerCount = isDraft ? (po.blockers ?? []).filter((blocker) => blocker.cause !== "IN_APPROVAL").length : 0;
     const showApprove = isPendingApproval && showApprovalControls && (attemptKind === null || attemptKind === "approve");
     const showRequestCorrection = isPendingApproval && showApprovalControls;
     const showAmend = isOrderedOrPartiallyReceived && canAmend && (attemptKind === null || attemptKind === "amend");
 
     const showMorePrint = !showPrimaryPrint;
-    const showMoreFinancials = isDraft && canEdit;
     const showMoreCancel = !isDraft && canOrder && (po.items ?? []).some((item) => item.open_qty > 0) && (attemptKind === null || attemptKind === "cancel");
     const showMoreDelete = isDraft && canDelete;
 
-    const hasMore = showMorePrint || showMoreFinancials || showMoreCancel || showMoreDelete;
+    const hasMore = showMorePrint || showMoreCancel || showMoreDelete;
 
     return (
         <div className="flex flex-wrap items-center gap-2 md:justify-end">
             {showDraftOrder && (
-                <Button size="sm" disabled={!settingsReady} onClick={onOrder}>
+                <Button size="sm" disabled={!settingsReady || submitBlockerCount > 0} onClick={onOrder}>
                     <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                     {publishing ? "Terbitkan PO" : "Ajukan Persetujuan"}
                 </Button>
+            )}
+            {showDraftOrder && submitBlockerCount > 0 && (
+                <p className="text-xs text-muted-foreground">{submitBlockerCount} persyaratan belum terpenuhi</p>
             )}
             {showPublishNote && <p className="text-xs text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
             {showDraftOrder && settingsError && !settingsReady && (
@@ -112,8 +117,13 @@ export function PurchaseOrderDetailActions({
                 </>
             )}
             {showDraftEdit && (
-                <Button size="sm" variant="outline" onClick={() => onOpenEditor("general")}>
+                <Button size="sm" variant="outline" onClick={onOpenEditor}>
                     Ubah Draf
+                </Button>
+            )}
+            {showPendingEdit && (
+                <Button size="sm" variant="outline" disabled>
+                    Ubah
                 </Button>
             )}
 
@@ -155,12 +165,6 @@ export function PurchaseOrderDetailActions({
                             <DropdownMenuItem onSelect={onPrint}>
                                 <Printer className="mr-2 size-4" />
                                 Cetak PDF
-                            </DropdownMenuItem>
-                        )}
-                        {showMoreFinancials && (
-                            <DropdownMenuItem onSelect={() => onOpenEditor("charges")}>
-                                <Calculator className="mr-2 size-4" />
-                                Kelola Biaya dan Termin
                             </DropdownMenuItem>
                         )}
                         {showMoreCancel && (

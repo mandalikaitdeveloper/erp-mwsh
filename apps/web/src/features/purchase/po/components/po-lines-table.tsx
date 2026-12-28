@@ -32,12 +32,26 @@ type PurchaseOrderLinesTableProps = {
     itemExtras?: ResponsePurchaseOrderDTO["item_extras"];
     /** Source unit and Priority snapshot per line slug (BR22). The column "Sumber" shows only when the map holds a line. */
     recommendationLines?: ResponsePurchaseOrderDTO["recommendation_lines"];
+    /** Priority, its origin, the allocated quantity, and the above-allocation flag per line slug (BR3, BR4, BR6, BR19). */
+    lineDetails?: ResponsePurchaseOrderDTO["line_details"];
+};
+
+type LineDetail = NonNullable<ResponsePurchaseOrderDTO["line_details"]>[string];
+
+/** The Priority of a line, with its origin when a Work Order sets it (BR4); a manual line shows its own marker instead. */
+const priorityText = (detail: LineDetail): string =>
+    detail.priority_origin === "WORK_ORDER" ? `${RM_WORK_ORDER_PRIORITY_LABELS[detail.priority]} · Work Order` : RM_WORK_ORDER_PRIORITY_LABELS[detail.priority];
+
+/** BR3: "Manual" on a line without allocation, "Manual <qty>" on a WO line that holds a manual quantity. */
+const manualMarker = (detail: LineDetail, manualQty: number): string | null => {
+    if (detail.allocated_qty === null) return "Manual";
+    return manualQty > 0 ? `Manual ${formatQuantity(manualQty)}` : null;
 };
 
 export function PurchaseOrderLinesTable({
     items,
     currency,
-    totals, charges = [], corrected, itemExtras, recommendationLines,
+    totals, charges = [], corrected, itemExtras, recommendationLines, lineDetails,
 }: PurchaseOrderLinesTableProps) {
     const showSource = recommendationLines !== undefined && Object.keys(recommendationLines).length > 0;
     // One cell after the last column of a footer row keeps the footer under the same columns.
@@ -91,11 +105,19 @@ export function PurchaseOrderLinesTable({
                         const missingQty = item.missing_qty;
                         const extraReason = itemExtras?.[item.slug]?.manual_reason;
                         const source = recommendationLines?.[item.slug];
+                        const detail = lineDetails?.[item.slug];
+                        const marker = detail === undefined ? null : manualMarker(detail, item.manual_qty);
 
                         return <tr key={item.slug} className="border-b border-border/60 last:border-b-0">
                             <td className="px-3 py-3 align-top font-mono text-xs font-bold">{lineSku(item)}</td>
                             <td className="px-3 py-3 align-top">
                                 <span className="text-sm font-bold text-foreground">{lineItemName(item)}</span><PoItemTypeChip type={item.item?.type} />{corrected?.lineSlugs.includes(item.slug) && <span className="ml-2 rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Dikoreksi</span>}
+                                {detail !== undefined && (
+                                    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+                                        <span className="font-semibold text-foreground">{priorityText(detail)}</span>
+                                        {marker !== null && <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-semibold">{marker}</span>}
+                                    </span>
+                                )}
                                 <PurchaseOrderProdevNote projections={prodevSources.get(item.slug)} />
                             </td>
                             <td className="px-3 py-3 align-top text-xs">{lineUnitName(item)}</td>
@@ -103,6 +125,8 @@ export function PurchaseOrderLinesTable({
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">
                                 <span>{formatQuantity(item.ordered_qty)}</span>
                                 {itemUnitEquivalent(item) && <span className="block text-[10px] text-muted-foreground">{itemUnitEquivalent(item)}</span>}
+                                {/* BR6, AC28: a warning from the read, not a blocker (DS-M06). */}
+                                {detail?.above_allocation && <span role="status" className="block text-[10px] font-medium text-warning">Qty melebihi kebutuhan WO</span>}
                             </td>
                             <td className="px-3 py-3 text-right align-top font-mono text-xs tabular-nums">{formatQuantity(item.net_received_qty)}</td>
                             <td className={`px-3 py-3 text-right align-top font-mono text-xs tabular-nums${missingQty > 0 ? " font-semibold text-warning" : " text-muted-foreground"}`}>{formatQuantity(missingQty)}</td>
