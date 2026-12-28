@@ -117,6 +117,17 @@ describe("AC16, AC31, BR13: a replace", () => {
         expect((await rows(draft.slug))[1]?.reason).toBe("Harga baru dari supplier");
     });
 
+    test("S26 (T22 F1): a change_reason above 500 characters answers 400 on change_reason at the service too, and nothing changes", async () => {
+        const draft = await create();
+
+        const error = await replace(draft.slug, draft.version, [line({ unit_price: 1400 })], { change_reason: "a".repeat(501) }).then(() => null, (thrown: unknown) => thrown);
+
+        expect(error).toMatchObject({ statusCode: 400 });
+        expect(JSON.stringify((error as { details?: unknown }).details)).toContain("change_reason");
+        expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).version).toBe(1);
+        expect((await rows(draft.slug)).map((row) => row.type)).toEqual(["DRAFT_CREATED"]);
+    });
+
     test("a save with no change writes no row but keeps the version rule", async () => {
         const draft = await create();
 

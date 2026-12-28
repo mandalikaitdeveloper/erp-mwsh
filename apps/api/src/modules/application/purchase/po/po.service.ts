@@ -2458,6 +2458,11 @@ export const replaceDraft = async (
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
     assertDraftLineIdentity(body.items);
+    // S26 (T22 F1): the history column is VarChar(500). The route schema bounds it; a direct caller gets the same 400, not a database error.
+    if ((body.change_reason ?? "").length > 500) {
+        const message = "Catatan perubahan maksimal 500 karakter";
+        throw new ValidationError(message, [{ path: ["change_reason"], message }], 400);
+    }
     return prisma
         .$transaction(async (tx) => {
             // First statement (BR18), before the PO and Supplier row lock: the same order as the supplier writers.
