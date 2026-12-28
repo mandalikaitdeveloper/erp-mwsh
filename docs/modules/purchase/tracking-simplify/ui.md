@@ -262,7 +262,7 @@ Tanggal Kirim * | Lama Pengiriman (hari) | ETA (dihitung)
 Item @muted
 Item PO | Kuantitas * | Satuan | Sisa dapat dikirim | Tujuan @table
 Packing List * (min. 1 file) @primary
-[ Tarik file ke sini atau Pilih file ] @muted
+[ (format hint) · Pilih file ] (dashed drop zone: drag a file here, or press Pilih file) @muted
 packing-list.pdf (x)
 Tersimpan: sj-0099.pdf · Surat Jalan (data lama) (lihat)
 Gudang tujuan *
