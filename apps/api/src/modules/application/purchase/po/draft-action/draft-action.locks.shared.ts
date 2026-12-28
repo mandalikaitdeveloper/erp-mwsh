@@ -57,6 +57,8 @@ export type LockedDraftAction = {
     workOrderSums: WorkOrderSums;
 };
 
+/** A merge of 10 drafts, or a line move with its target draft, never needs more than this many drafts. */
+const DRAFTS_MAX = 11;
 const STALE_WORK_ORDER_MESSAGE = "Rekomendasi berubah. Muat ulang, lalu coba lagi.";
 const NOT_DRAFT_MESSAGE = "Hanya draft yang dapat diganti";
 const SUM_MISMATCH_MESSAGE = "Total quantity Work Order berubah oleh aksi ini. Aksi dibatalkan.";
@@ -118,6 +120,8 @@ const assertDraftsOpen = (rows: readonly LockedPurchaseOrderRow[], drafts: reado
 export const lockDraftActionResources = async (tx: Prisma.TransactionClient, input: DraftActionLockInput): Promise<LockedDraftAction> => {
     const { actor, drafts, onStep } = input;
     const slugs = [...new Set(drafts.map((draft) => draft.slug))];
+    // S22, D09: steps 1 and 4 run one statement group per draft, so the helper bounds the set itself (a merge holds 10 drafts at most).
+    if (slugs.length > DRAFTS_MAX) throw new ValidationError(`Jumlah draft melebihi batas ${DRAFTS_MAX}`, undefined, 400);
     const step = async (number: DraftActionLockStep): Promise<void> => { await onStep?.(number); };
 
     // 1. The shared domain lock is the first statement; the category permission comes before any read of allocations and any unit lock.

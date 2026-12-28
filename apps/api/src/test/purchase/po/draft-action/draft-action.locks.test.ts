@@ -171,6 +171,15 @@ describe("the status and the version under the lock (BR17)", () => {
             .rejects.toMatchObject({ statusCode: 404 });
     });
 
+    test("more drafts than the bound of a merge plus its main draft answer 400 before any statement (S22, D09)", async () => {
+        const steps: DraftActionLockStep[] = [];
+        const drafts = Array.from({ length: 12 }, (_, index) => ({ slug: `no-such-draft-${index}`, expectedVersion: 1 }));
+
+        await expect(inTransaction((tx) => lockDraftActionResources(tx, { actor: SYSTEM_ACTOR, drafts, onStep: (step: DraftActionLockStep) => { steps.push(step); } })))
+            .rejects.toMatchObject({ statusCode: 400 });
+        expect(steps).toEqual([]);
+    });
+
     test("a token of another category answers 403 before any unit lock (S05)", async () => {
         const seeded = await seedDraft({ legacy: true });
         const outsider: RequestUser = { id: "x", role: "staff", perms: [], email: ACTOR, is_system: false };

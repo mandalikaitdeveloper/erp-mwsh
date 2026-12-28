@@ -250,40 +250,60 @@ export const removeDraftInTransaction = async (
     const collected = merging && options.snapshot ? options.snapshot : await collectDeletedDraftSnapshot(tx, po.id);
     const reason = merging ? `${MERGE_REASON_PREFIX}${options.main.label}`.slice(0, MERGE_REASON_MAX) : input.reason;
     const snapshot = merging ? { ...collected, merged_into: { po_id: options.main.po_id, slug: options.main.slug } } : collected;
-    if (!merging && deletedUnits.length > 0) {
-        await tx.recommendationUnitEvent.createMany({
-            data: deletedUnits.map(({ signOff }) => ({
-                scope: signOff.scope, planning_group: signOff.planning_group, prodev_projection_id: signOff.prodev_projection_id,
-                month: signOff.month, year: signOff.year, event_type: "DRAFT_PO_DELETED" as const, actor_email: actorEmail,
-                sign_off_id: signOff.id, po_slug: po.slug, po_number: po.po_number, supplier_name: collected.supplier_name.slice(0, 100),
-                note: reason,
-            })),
-        });
-    }
+    if (!merging && deletedUnits.length > 0) await writeDeletedEvents(tx, { po, units: deletedUnits, actorEmail, supplierName: collected.supplier_name, note: reason });
+    await writeDeletionAudit(tx, { po, actor, actorEmail, reason, snapshot });
+    await deleteDraftRows(tx, po.id);
+    return { units: deletedUnits, reason };
+};
+
+/** One `DRAFT_PO_DELETED` row per unit of the deleted draft (BR22). */
+const writeDeletedEvents = async (
+    tx: Prisma.TransactionClient,
+    input: { po: { slug: string; po_number: string | null }; units: readonly DeletedDraftUnit[]; actorEmail: string; supplierName: string; note: string | null },
+): Promise<void> => {
+    await tx.recommendationUnitEvent.createMany({
+        data: input.units.map(({ signOff }) => ({
+            scope: signOff.scope, planning_group: signOff.planning_group, prodev_projection_id: signOff.prodev_projection_id,
+            month: signOff.month, year: signOff.year, event_type: "DRAFT_PO_DELETED" as const, actor_email: input.actorEmail,
+            sign_off_id: signOff.id, po_slug: input.po.slug, po_number: input.po.po_number, supplier_name: input.supplierName.slice(0, 100),
+            note: input.note,
+        })),
+    });
+};
+
+const writeDeletionAudit = async (
+    tx: Prisma.TransactionClient,
+    input: {
+        po: { id: string; slug: string; po_number: string | null; supplier_id: number; version: number };
+        actor: RequestUser;
+        actorEmail: string;
+        reason: string | null;
+        snapshot: Prisma.InputJsonValue;
+    },
+): Promise<void> => {
     await tx.purchaseOrderDeletionAudit.create({
         data: {
-            purchase_order_id: po.id,
-            po_slug: po.slug,
-            po_number: po.po_number,
-            supplier_id: po.supplier_id,
-            po_version: po.version,
-            actor_id: actor.id,
-            actor_email: actorEmail,
-            reason,
-            snapshot,
+            purchase_order_id: input.po.id,
+            po_slug: input.po.slug,
+            po_number: input.po.po_number,
+            supplier_id: input.po.supplier_id,
+            po_version: input.po.version,
+            actor_id: input.actor.id,
+            actor_email: input.actorEmail,
+            reason: input.reason,
+            snapshot: input.snapshot,
         },
     });
-    await tx.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: po.id } } });
-    await tx.purchaseApproval.deleteMany({ where: { purchase_order_id: po.id } });
-    await tx.purchaseOrderChange.deleteMany({ where: { po_id: po.id } });
-    await tx.pOWorkOrderAllocation.deleteMany({
-        where: { po_item: { po_id: po.id } },
-    });
-    await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
-    // The locked PO exists for the duration of this transaction; its
-    // dependent rows are removed first, so P2025/P2003 are not reachable.
-    await tx.purchaseOrder.delete({ where: { id: po.id } });
-    return { units: deletedUnits, reason };
+};
+
+/** The draft and its dependent rows, children first, so P2025/P2003 are not reachable under the PO lock. */
+const deleteDraftRows = async (tx: Prisma.TransactionClient, poId: string): Promise<void> => {
+    await tx.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: poId } } });
+    await tx.purchaseApproval.deleteMany({ where: { purchase_order_id: poId } });
+    await tx.purchaseOrderChange.deleteMany({ where: { po_id: poId } });
+    await tx.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: poId } } });
+    await tx.purchaseOrderItem.deleteMany({ where: { po_id: poId } });
+    await tx.purchaseOrder.delete({ where: { id: poId } });
 };
 
 /**
