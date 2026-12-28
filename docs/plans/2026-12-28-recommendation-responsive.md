@@ -220,3 +220,5 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | QA trace | T1–T3 | codex:gpt-6 | 725b28495 → d670a7d86 | Discovery, SA review and hand-off | PASS | See the SA self-review and Ready record above. |
 | QA trace | T4–T6 | codex:gpt-6 | 8485c44cd → 586387524 | Design, plan and ARC review | PASS | See the ARC self-review and both DESIGN+PLAN rounds above. |
 | QA trace | T8 | codex:gpt-6 | 2a6039151 | ARC to FE | PASS | Approval preceded T9 on the refreshed staging baseline. |
+| QA verify | T25 | codex:gpt-6 | bba202a03 | frontend-verify | PASS | 13 architecture, 8031 logic and 7692 UI tests. Typecheck passed. Seven unrelated warnings. UI-inclusive verification greps clean. No route, config or dependency change. |
+| hand-off QA | T25 | codex:gpt-6 | c0458b9b6 | branch-finish | PASS | [QA PASS](../qa/2026-12-28-recommendation-responsive.md). team:queue reports qa-passed. Local hand-off to USER. No push, PR, issue or milestone. |
