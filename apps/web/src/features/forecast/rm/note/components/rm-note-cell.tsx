@@ -18,6 +18,7 @@ interface Props {
     period: { month: number; year: number } | undefined;
     note: ResponseRmNoteDTO | null | undefined;
     readOnly?: boolean;
+    onOpenNote?: (history:boolean) => void;
 }
 
 function RmNotePreview({ name, text }: { name: string; text: string }) {
@@ -75,7 +76,7 @@ function RmNotePreview({ name, text }: { name: string; text: string }) {
     );
 }
 
-export function RmNoteCell({ itemId, sku, name, period, note, readOnly = false }: Props) {
+export function RmNoteCell({ itemId, sku, name, period, note, readOnly = false, onOpenNote }: Props) {
     const [editOpen, setEditOpen] = useState(false);
     const [historyOpen, setHistoryOpen] = useState(false);
     if (!period) return <span className="text-xs text-muted-foreground">—</span>;
@@ -92,7 +93,7 @@ export function RmNoteCell({ itemId, sku, name, period, note, readOnly = false }
             <Can perm={PERMISSIONS.forecastRm.adjust}>
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <Button type="button" size="icon" variant="ghost" aria-label={editLabel} onClick={() => setEditOpen(true)} className="size-7 shrink-0">
+                        <Button type="button" size="icon" variant="ghost" aria-label={editLabel} onClick={() => onOpenNote ? onOpenNote(false) : setEditOpen(true)} className="size-7 shrink-0">
                             {current ? <PencilLine aria-hidden="true" className="size-3.5" /> : <Plus aria-hidden="true" className="size-3.5" />}
                         </Button>
                     </TooltipTrigger>
@@ -102,7 +103,7 @@ export function RmNoteCell({ itemId, sku, name, period, note, readOnly = false }
         )}
         <Tooltip>
             <TooltipTrigger asChild>
-                <Button type="button" size="icon" variant="ghost" aria-label="Riwayat catatan" onClick={() => setHistoryOpen(true)} className="size-7 shrink-0">
+                <Button type="button" size="icon" variant="ghost" aria-label="Riwayat catatan" onClick={() => onOpenNote ? onOpenNote(true) : setHistoryOpen(true)} className="size-7 shrink-0">
                     <History aria-hidden="true" className="size-3.5" />
                 </Button>
             </TooltipTrigger>

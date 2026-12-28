@@ -93,7 +93,7 @@ const REVIEW_STRIP: Partial<Record<WorkOrderReviewState, string>> = {
 };
 
 // Approval and correction run in the Purchase candidate dialog, gated by the permission of the RM's purchase category.
-function WorkOrderReviewCell({ row, readOnly, onReview }: { row: ResponseForecastRmDTO; readOnly?: boolean; onReview?: (row: ResponseForecastRmDTO) => void }) {
+export function WorkOrderReviewCell({ row, readOnly, onReview }: { row: ResponseForecastRmDTO; readOnly?: boolean; onReview?: (row: ResponseForecastRmDTO) => void }) {
     const state = workOrderReviewState(row);
     const category = row.planning?.purchase_category ?? null;
     const pill = <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", REVIEW_PILL[state])}>{REVIEW_LABELS[state]}</span>;
@@ -140,6 +140,7 @@ export const RM_PINS = {left:["select","sku","name"],right:["workorder","work_or
 
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
     responsive?: boolean;
+    onNote?: (target:{row: ResponseForecastRmDTO; history:boolean}) => void;
     onDetail?: (id: string) => void;
     onEditHorizon: (row: ResponseForecastRmDTO) => void;
     onReviewWorkOrder?: (row: ResponseForecastRmDTO) => void;
@@ -214,7 +215,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         })}</div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
         // rm-notes: the note of the read month (periods[0], plan N8).
-        { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
+        { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell onOpenNote={options.onNote ? history => options.onNote?.({row:row.original,history}) : undefined} itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
     ];
     const workOrderColumns: ColumnDef<ResponseForecastRmDTO>[] = [
         // The id is the report key of the Discontinue material list too (BR2); a row with no WO shows "–".

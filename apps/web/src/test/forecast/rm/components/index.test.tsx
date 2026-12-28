@@ -179,6 +179,33 @@ describe("ForecastRmList", () => {
         fireEvent.click(within(dialog).getByRole("button", { name: "Lanjut" }));
         expect(planningMocks.visibility).toHaveBeenCalledWith({ item_ids: [KAIN_ID], month: 1, year: 2026, hidden: true });
     });
+    test("keeps detail and unsaved note through the card and table boundaries", async () => {
+        planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
+        const resize = (width: number) => {
+            vi.stubGlobal("innerWidth",width);
+            fireEvent(window,new Event("resize"));
+        };
+        try {
+            resize(390);
+            renderList();
+            const source = await screen.findByRole("button",{name:"Lihat rincian RM-001"});
+            expect(screen.queryByRole("table")).toBeNull();
+            fireEvent.click(screen.getByRole("checkbox",{name:"Pilih RM-001"}));
+            expect(screen.queryByRole("dialog")).toBeNull();
+            fireEvent.click(source);
+            const sheet = screen.getByRole("dialog",{name:/Rincian RM/});
+            expect(within(sheet).getByText(/Kebutuhan sumber 100/)).toBeTruthy();
+            fireEvent.click(within(sheet).getByRole("button",{name:"Tambah catatan"}));
+            const text = await screen.findByRole("textbox");
+            fireEvent.change(text,{target:{value:"Belum disimpan"}});
+            for (const width of [767,768,1023,1024,1023,768,767]) {
+                resize(width);
+                expect(screen.getByRole("textbox")).toBe(text);
+                expect((text as HTMLTextAreaElement).value).toBe("Belum disimpan");
+                expect(Boolean(document.querySelector("table"))).toBe(width >= 1024);
+            }
+        } finally { vi.unstubAllGlobals(); }
+    });
     test("switches display, then removes a selected material without changing the report scope", async () => {
         planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
         renderList();

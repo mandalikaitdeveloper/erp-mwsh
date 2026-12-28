@@ -193,3 +193,4 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | FE | T10 | codex:gpt-6 | aaf3cf93a → 7135d2bc0 | Web | PASS | RED host Priority. GREEN 1078 logic, 1461 UI with Prodev, typecheck. No lesson. |
 | FE | T11 | codex:gpt-6 | 7135d2bc0 → e2ba08450 | Web | PASS | RED width projection. GREEN 1113 logic, 1374 UI with Grid, typecheck. No lesson. |
 | FE | T12 | codex:gpt-6 | e2ba08450 → 5181bf4f6 | Web | PASS | RED settings. 1078 logic, typecheck, 1314 UI including Reports. Isolated navigation spy and reran all three category cases green. No lesson. |
+| FE | T13 | codex:gpt-6 | 5181bf4f6 → 064ca4083 | Web | PASS | RED ordering. GREEN 1113 logic, 1385 UI with Grid and Reports, typecheck. Inspected 1024 px. No lesson. |

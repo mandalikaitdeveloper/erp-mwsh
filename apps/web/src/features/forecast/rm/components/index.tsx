@@ -47,6 +47,8 @@ import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view"
 import { visibleRmPlanningColumns } from "../planning-report";
 import { createPortal } from "react-dom";
 import { RecommendationStagePill } from "@/features/forecast/recommendation/components/recommendation-stage-pill";
+import { RmRecommendationCards, useCardLayout } from "./rm-recommendation-cards";
+import { RmRecommendationDetail, useRmNoteHost } from "./rm-recommendation-detail";
 import { RmSelectionReview } from "./rm-selection-review";
 import { RecommendationActions, RecommendationDownloads, PlanningToolbar } from "./planning-toolbar";
 import { RmFilterRow, RmPeriod, RmSearch, RmSettings } from "./rm-filter-row";
@@ -125,7 +127,10 @@ export function ForecastRmList() {
     const [openPoTarget, setOpenPoTarget] = useState<OpenPoTarget | null>(null);
     const selectedIds = reportSelection.selectedIds;
     const selectedRows = (forecasts ?? []).filter((r) => rowSelection[r.item_id]);
+    const narrow = useCardLayout();
+    const {dialogs: noteDialogs, setTarget: setNote} = useRmNoteHost({month:table.start_month,year:table.start_year});
     const [detailId, setDetailId] = useState<string>();
+    const detail = forecasts?.find(row => row.item_id === detailId);
     const [compact, setCompact] = useState(false);
     const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
     const responsive = isRecommendationGroup(table.group);
@@ -145,7 +150,7 @@ export function ForecastRmList() {
     const selection = selectPlanningRows(forecasts ?? [], rowSelection);
     const selectionKey = JSON.stringify([user?.id,table.priority,planningSelectionKey(table.queryParams, fgForecastActive)]);
     useEffect(() => {
-        setDetailId(undefined); setBulkAction(null); setBulkRows(null);
+        setNote(undefined); setDetailId(undefined); setBulkAction(null); setBulkRows(null);
         setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
@@ -212,7 +217,7 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ item_id: row.item_id, sku: row.sku, name: row.name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, responsive, onDetail: setDetailId, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: legacyApprovalOpen ? (row) => setReviewItemId(row.item_id) : undefined, showProdevReservation, approvalFailures: bulkApprove.failures, period: { month: table.start_month, year: table.start_year }, onResetWorkOrder: setWorkOrderRow }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, responsive, onDetail: setDetailId, onNote:responsive ? setNote : undefined, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: legacyApprovalOpen ? (row) => setReviewItemId(row.item_id) : undefined, showProdevReservation, approvalFailures: bulkApprove.failures, period: { month: table.start_month, year: table.start_year }, onResetWorkOrder: setWorkOrderRow }) : getForecastRmColumns(options);
         },
         [periods, openPoPeriods, table.start_month, table.start_year, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures, legacyApprovalOpen, responsive],
     );
@@ -370,6 +375,8 @@ export function ForecastRmList() {
                             <DataTable
                                 key={table.group ? "recommendation" : "master"}
                                 tableId={table.group ? "rm-recommendation-table-v1" : "forecast-rm-table-v2"}
+                                alternateBody={responsive && narrow ? <RmRecommendationCards rows={forecasts} selection={reportSelection}
+                                    compact={compact} onDetail={setDetailId} onWorkOrder={setWorkOrderRow}/> : undefined}
                                 centerPins={responsive ? RM_PINS : undefined}
                                 renderToolbar={responsive ? settings => anchor && createPortal(settings,anchor) : undefined}
                                 columns={columns}
@@ -398,6 +405,9 @@ export function ForecastRmList() {
                 </CardContent>
             </Card>
 
+            {responsive && detail && <RmRecommendationDetail row={detail} columns={columns} periods={periods} openPoPeriods={openPoPeriods}
+                unit={unitRead} onClose={() => setDetailId(undefined)} onReset={setWorkOrderRow}/>}
+            {responsive && noteDialogs}
             {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} item_id={runRow?.item_id} sku={runRow?.sku} name={runRow?.name} />}
             <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
             <UnfinalizeForecastDialog
