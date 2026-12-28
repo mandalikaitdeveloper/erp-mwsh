@@ -48,6 +48,7 @@ import { PoFormSection } from "./po-form-section";
 import { PoFormFooter } from "./po-form-footer";
 import { PoFormSummary } from "./po-form-summary";
 import { PoBlockerStrip } from "../po-blocker-strip";
+import type { PoPreviewContext } from "../po-print";
 import { poPermission, type PurchaseOrderCategory } from "@/features/purchase/po/po-permissions";
 
 type PurchaseOrderEditorProps = {
@@ -56,8 +57,8 @@ type PurchaseOrderEditorProps = {
     category?: PurchaseOrderCategory;
     onDirtyChange?: (dirty: boolean) => void;
     onCancel?: () => void;
-    /** "Pratinjau PO" (T42); the button stays disabled without it. */
-    onPreview?: (values: PurchaseOrderFormValues) => void;
+    /** "Pratinjau PO" (T42, BR15): the values on the page plus the names the print needs. The button stays disabled without it. */
+    onPreview?: (values: PurchaseOrderFormValues, context: Omit<PoPreviewContext, "unsaved">) => void;
     /** After each draft save. `created` is true for the first save, which moves the page to the edit route (BR7). */
     onSaved?: (po: ResponsePurchaseOrderDTO, created: boolean) => void;
     /** After "Ajukan Persetujuan" succeeded. */
@@ -330,7 +331,11 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
                     blocked={conflict}
                     canSubmit={canSubmit}
                     onCancel={onCancel ?? (() => undefined)}
-                    onPreview={onPreview ? () => onPreview(form.getValues()) : undefined}
+                    onPreview={onPreview ? () => onPreview(form.getValues(), {
+                        supplier: selectedSupplier ? { code: selectedSupplier.code, name: selectedSupplier.name } : savedPo?.supplier,
+                        itemLabels,
+                        chargeMasters: chargeCategories.bySlug,
+                    }) : undefined}
                     onSubmitApproval={() => void submitApproval()}
                 />
             </PoCorrectionProvider>

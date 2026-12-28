@@ -40,6 +40,11 @@ vi.mock("@tanstack/react-router", () => ({
     useNavigate: () => navigateMock,
     useBlocker: () => ({ status: "idle", proceed: undefined, reset: undefined }),
 }));
+const printHostMock = vi.fn(async (_load: () => Promise<string>) => undefined);
+vi.mock("@/lib/utils/print-host", () => ({
+    printHtmlInHost: (load: () => Promise<string>) => printHostMock(load),
+    printFailureMessage: (error: unknown) => (error instanceof Error ? error.message : "Gagal menyiapkan cetak. Coba lagi."),
+}));
 vi.mock("@/components/providers/page-title", () => ({ usePageTitle: () => undefined }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({ has: () => true, hasAll: () => true }) }));
 vi.mock("@/features/purchase/po/po-capability-guard", () => ({ PurchaseOrderCapabilityGuard: ({ children }: { children: ReactNode }) => <>{children}</> }));
@@ -83,7 +88,7 @@ const woDraft = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchase
 };
 
 beforeEach(() => {
-    for (const mock of [navigateMock, createDraftMock, replaceDraftMock, submitMock, detailMock, listSuppliersMock, itemOptionsMock, getRatesMock]) mock.mockReset();
+    for (const mock of [navigateMock, createDraftMock, replaceDraftMock, submitMock, detailMock, listSuppliersMock, itemOptionsMock, getRatesMock, printHostMock]) mock.mockReset();
     listSuppliersMock.mockResolvedValue({
         items: [{ slug: "sup-a", code: "SUP-A", name: "Supplier A", source: "LOCAL", currency: "IDR" }],
         total: 1, page: 1, take: 100,
@@ -275,5 +280,58 @@ describe("PurchaseOrderFormPage edit mode", () => {
         expect(await screen.findByText("ETA belum diisi")).toBeDefined();
         expect(screen.getByRole("button", { name: "Simpan Draf" })).toBeDefined();
         expect(navigateMock).not.toHaveBeenCalledWith(expect.objectContaining({ to: "/purchase/po/$slug" }));
+    });
+});
+
+describe("PurchaseOrderFormPage Pratinjau PO (BR15, AC18)", () => {
+    const printedHtml = async (): Promise<string> => printHostMock.mock.lastCall?.[0]() ?? "";
+
+    test("AC18: an unsaved form prints Draf, Belum disimpan, and the subtotal, and sends no request", async () => {
+        render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
+        await chooseSupplier();
+        await chooseItem(1, "RM B");
+        fireEvent.change(screen.getByLabelText(/^qty pesan$/i), { target: { value: "5" } });
+        fireEvent.change(screen.getByLabelText(/^harga(?: satuan| \/ kg)$/i), { target: { value: "1000" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Pratinjau PO" }));
+
+        await waitFor(() => expect(printHostMock).toHaveBeenCalledTimes(1));
+        const html = await printedHtml();
+        expect(html).toContain("<small>Draf</small>");
+        expect(html).toContain("Belum disimpan");
+        expect(html).toMatch(/<th scope="row">Subtotal<\/th><td class="num">Rp5\.000<\/td>/);
+        expect(html).toContain("<dt>PO Number</dt><dd></dd>");
+        expect(html).toContain("SUP-A");
+        expect(createDraftMock).not.toHaveBeenCalled();
+        expect(replaceDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("a saved form without changes prints without Belum disimpan, and a change brings the label back", async () => {
+        detailMock.mockResolvedValue(manualDraft());
+        render(<PurchaseOrderFormPage slug="po-draft-1" />, { wrapper });
+        await screen.findByRole("button", { name: "Simpan Draf" });
+
+        fireEvent.click(screen.getByRole("button", { name: "Pratinjau PO" }));
+        await waitFor(() => expect(printHostMock).toHaveBeenCalledTimes(1));
+        expect(await printedHtml()).not.toContain("Belum disimpan");
+
+        fireEvent.change(screen.getByLabelText(/^catatan$/i), { target: { value: "Catatan baru" } });
+        fireEvent.click(screen.getByRole("button", { name: "Pratinjau PO" }));
+        await waitFor(() => expect(printHostMock).toHaveBeenCalledTimes(2));
+        const html = await printedHtml();
+        expect(html).toContain("Belum disimpan");
+        expect(html).toContain("Catatan baru");
+        expect(replaceDraftMock).not.toHaveBeenCalled();
+    });
+
+    test("a blocked print shows the error and keeps every typed value", async () => {
+        printHostMock.mockRejectedValueOnce(new Error("Pop-up diblokir browser."));
+        render(<PurchaseOrderFormPage category="LOCAL" />, { wrapper });
+        fireEvent.change(screen.getByLabelText(/^catatan$/i), { target: { value: "Tetap ada" } });
+
+        fireEvent.click(screen.getByRole("button", { name: "Pratinjau PO" }));
+
+        await waitFor(() => expect(printHostMock).toHaveBeenCalledTimes(1));
+        expect((screen.getByLabelText(/^catatan$/i) as HTMLTextAreaElement).value).toBe("Tetap ada");
     });
 });

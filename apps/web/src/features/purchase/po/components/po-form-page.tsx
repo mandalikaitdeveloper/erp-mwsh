@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useSetAtom } from "jotai";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -14,6 +15,9 @@ import { useUnsavedChangesGuard } from "../use.po-unsaved-guard";
 import { PurchaseOrderEditor } from "./form/po-editor";
 import { PoPriorityBadge } from "./po-priority-badge";
 import { PoSourceBadge } from "./po-source-badge";
+import { printPurchaseOrderPreview } from "./po-print";
+import { printFailureMessage } from "@/lib/utils/print-host";
+import { errorAtom } from "@/shared/store";
 
 /**
  * The manual PO page: one object page for both modes (BR7, DS-F03). `/purchase/po/new` creates a manual draft in `category`;
@@ -86,6 +90,7 @@ function FormBody({ initial, category }: FormBodyProps) {
     const [leaveAsked, setLeaveAsked] = useState(false);
     // The draft as last saved: the header follows it after the first save of create mode.
     const [saved, setSaved] = useState(initial);
+    const setError = useSetAtom(errorAtom);
     const guard = useUnsavedChangesGuard(dirty);
     const decided = useRef(false);
 
@@ -112,6 +117,11 @@ function FormBody({ initial, category }: FormBodyProps) {
                 category={category}
                 onDirtyChange={setDirty}
                 onCancel={() => (dirty ? setLeaveAsked(true) : leave())}
+                onPreview={(values, context) => {
+                    // BR15: the values on the page print as a draft, saved or not; nothing is written. The print opens in the click task.
+                    printPurchaseOrderPreview(values, { ...context, unsaved: dirty || saved === undefined })
+                        .catch((error: unknown) => setError({ message: printFailureMessage(error) }));
+                }}
                 onSaved={(po, created) => {
                     setSaved(po);
                     if (!created) return;
