@@ -198,3 +198,5 @@ QA sign-off moves the queue to USER. The user controls delivery.
 | FE | T15 | codex:gpt-6 | 09fbe35d2 → 2db31d241 | Web | PASS | RED eager allocation. GREEN 1078 logic, 1465 UI including Prodev, typecheck. Verified 320 and 390 px without document overflow. No lesson. |
 | FE | T16 | codex:gpt-6 | 2db31d241 → 03d516a77 | Web | PASS | RED filter miss. GREEN 1113 logic, 1546 UI with Grid, Reports and Hosts, typecheck. Existing list harness covers resize and cold mobile. Fixed 320 px wrap and detail edit access. No lesson. |
 | self-review FE | T17 | codex:gpt-6 | 03d516a77 | frontend-security-review | PASS | FS01, FS03, FS09–12, behavior tests and responsive fixture checks. No open security findings. |
+| hand-off fe | T18 | codex:gpt-6 | 2894a3580 | local FE to ARC | PASS | Source 03d516a77. Security scan passed twice. No push. |
+| ARC | T19 | codex:gpt-6 | 2894a3580 | built | PASS | Integrated inline. No merge needed. |
