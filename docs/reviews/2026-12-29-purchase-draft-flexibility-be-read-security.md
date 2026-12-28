@@ -91,5 +91,5 @@ Notes weighed and closed:
 
 Findings: F-1 (low) fixed.
 Remediation: F-1 test first (RED on the `findMany` SQL, then GREEN with `groupBy`).
-Re-review: the scan output is added in the docs commit after the scan.
+Re-review: `bun run check:security -- --base a26f39deb5 --head HEAD` on commit `4950e4f920`: `security-quality: PASS (122 changed files, 2 security scope(s))`.
 Status: PASS
