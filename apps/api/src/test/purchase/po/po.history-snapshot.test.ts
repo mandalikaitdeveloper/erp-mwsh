@@ -50,6 +50,27 @@ describe("diffDraftSnapshots", () => {
     test("a key outside the closed lists is ignored", () => {
         expect(diffDraftSnapshots(snapshot({ header: { secret: "a" } }), snapshot({ header: { secret: "b" } }))).toBeNull();
     });
+
+    test("a create leaves out every empty value: null, empty text, and an empty array (data.md: every non-empty value)", () => {
+        const empty: DraftSnapshot = { header: {}, lines: {} };
+        const created = snapshot({
+            header: { notes: "", expected_delivery_date: null, charges: [], payment_terms: [], supplier: "pt-a", currency: "IDR" },
+            lines: { "poi-a": line({ manual_reason: null, override_reason: "", notes: null, expected_delivery_date: null }) },
+        });
+
+        const diff = diffDraftSnapshots(empty, created);
+
+        expect(diff?.after.header).toEqual({ supplier: "pt-a", currency: "IDR" });
+        expect(diff?.after.lines).toEqual({ "poi-a": line() });
+    });
+
+    test("an added line leaves out its empty values; a value cleared by an update stays as null", () => {
+        const added = diffDraftSnapshots(snapshot(), snapshot({ lines: { "poi-a": line(), "poi-b": line({ notes: null, manual_reason: "" }) } }));
+        expect(added?.after.lines?.["poi-b"]).toEqual(line());
+
+        const cleared = diffDraftSnapshots(snapshot({ header: { notes: "a" } }), snapshot({ header: { notes: null } }));
+        expect(cleared).toEqual({ before: { header: { notes: "a" } }, after: { header: { notes: null } } });
+    });
 });
 
 // PU1 T12 F1, F2 (security review of the be-basis track).
