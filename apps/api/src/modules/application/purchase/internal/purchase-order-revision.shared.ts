@@ -6,9 +6,10 @@ import { ConflictError, NotFoundError, ValidationError } from "../../../../lib/e
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
 import { isPrismaUniqueViolationOn } from "../../../../lib/prisma-errors.js";
 import { assertLockedWorkOrderUnits, lockUnitsOfWorkOrderIds, type LockedWorkOrderUnits } from "../../forecast/internal/sign-off/recommendation-gate.shared.js";
-// Type only: `draft-action.locks.shared.ts` imports `po.service.ts`, and `po.service.ts` reads the pending revision through this
-// file, so a value import would close a cycle. The callers import `assertWorkOrderSumsUnchanged` from there themselves.
-import type { WorkOrderSums } from "../po/draft-action/draft-action.locks.shared.js";
+// `draft-action.locks.shared.ts` imports `po.service.ts`, and `po.service.ts` reads the pending revision through this file, so
+// this file must not import it. The sum reader sits in `work-order-sums.shared.ts`; the callers import
+// `assertWorkOrderSumsUnchanged` from the draft action locks themselves.
+import { readWorkOrderSums, type WorkOrderSums } from "./work-order-sums.shared.js";
 import {
     PURCHASE_ORDER_PERMISSIONS,
     assertPurchaseOrderPermission,
@@ -69,19 +70,6 @@ const distinctWorkOrderIds = (rows: ReadonlyArray<{ work_order_id: number }>): n
     [...new Set(rows.map((row) => row.work_order_id))].sort((left, right) => left - right);
 const allocationsOf = (tx: Prisma.TransactionClient, where: Prisma.POWorkOrderAllocationWhereInput) =>
     tx.pOWorkOrderAllocation.findMany({ where, select: { work_order_id: true } });
-
-/** Σ(allocated − cancelled) per WO id, read once under the locks. Same rule as `readWorkOrderSums` of the draft actions. */
-const readLockedWorkOrderSums = async (tx: Prisma.TransactionClient, workOrderIds: readonly number[]): Promise<WorkOrderSums> => {
-    const sums: WorkOrderSums = new Map(workOrderIds.map((id) => [id, new Prisma.Decimal(0)]));
-    if (workOrderIds.length === 0) return sums;
-    const rows = await tx.pOWorkOrderAllocation.groupBy({
-        by: ["work_order_id"],
-        where: { work_order_id: { in: [...workOrderIds] } },
-        _sum: { allocated_qty: true, cancelled_qty: true },
-    });
-    for (const row of rows) sums.set(row.work_order_id, (row._sum.allocated_qty ?? new Prisma.Decimal(0)).minus(row._sum.cancelled_qty ?? new Prisma.Decimal(0)));
-    return sums;
-};
 
 /** The item rows `FOR UPDATE` in id order, then the `item_suppliers` rows of those items in item and row order (N6 step 5). */
 const lockItemsAndLinks = async (tx: Prisma.TransactionClient, itemIds: readonly string[]): Promise<void> => {
@@ -150,7 +138,7 @@ export const lockOrderedPurchaseOrders = async (tx: Prisma.TransactionClient, in
     else if (currentWorkOrderIds.length > 0) throw new ConflictError(STALE_WORK_ORDER_MESSAGE, "STALE_RM_WORK_ORDER");
     await step(7);
 
-    return { purchaseOrders, workOrders, units, workOrderSums: await readLockedWorkOrderSums(tx, firstWorkOrderIds) };
+    return { purchaseOrders, workOrders, units, workOrderSums: await readWorkOrderSums(tx, firstWorkOrderIds) };
 };
 
 // ---------------------------------------------------------------------------------------------------------------------------
