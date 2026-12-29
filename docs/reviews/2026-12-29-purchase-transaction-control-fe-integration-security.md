@@ -7,6 +7,7 @@ Remediation: finding 1 fixed by the test `L595: the label and the category keys 
 Re-review: the fix test (commit 1a446b3ec2) and the PASS status were committed, then the scan ran again (security-quality: PASS (409 changed files, 2 security scope(s)))
 Re-review: QA fix rounds 1 and 2 (commits 2c16361c0f..b8ae613c4b) changed UX gates only: the bell shows for a holder of a `purchase:po:<category>:order` key (the API still returns only the rows of the token), the approve and correction actions hide under act-as (the API answers 403 ACT_AS_BLOCKED), the edit page submit follows the blocker state, and the approve dialog renders the 422 `details.missing` keys through fixed label maps as React text (no HTML). No new finding; the scan ran again (security-quality: PASS (420 changed files, 2 security scope(s)))
 Re-review: QA fix item 9 (BB25, commit 1543471981) renders `revision_no` and `signed_document_name` of the timeline as React text in `po-timeline.tsx` (no HTML, no new input path); no new finding; the scan ran again (security-quality: PASS (423 changed files, 2 security scope(s)))
+Re-review: CODE finding q1-s3-F1 (commit f514138074) widens the bell guard to the `purchase:po:<category>:write` keys; it is a pure permission check (UX only), the API still lists only the rows of the token; no new finding; the scan ran again (security-quality: PASS (423 changed files, 2 security scope(s)))
 Status: PASS
 
 ## Entry points reviewed: 6
