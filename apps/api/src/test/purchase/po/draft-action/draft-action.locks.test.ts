@@ -122,6 +122,52 @@ describe("the lock steps run in the order 1–7 (N6, flow.md → Lock order)", (
         expect(held[7]).toEqual({ supplier: true, po: true, item: true, workOrder: true });
     });
 
+    test("the shared domain lock is the first statement, before the slug check reads the drafts (D14)", async () => {
+        const seeded = await seedDraft();
+        const calls: string[] = [];
+
+        await inTransaction(async (tx) => {
+            const spy = new Proxy(tx, {
+                get(target, property, receiver) {
+                    const value = Reflect.get(target, property, receiver) as unknown;
+                    if (property === "$executeRaw" && typeof value === "function") {
+                        return (strings: TemplateStringsArray, ...rest: unknown[]) => {
+                            calls.push(`$executeRaw ${strings.join("?")}`);
+                            return (value as (...args: unknown[]) => unknown).call(target, strings, ...rest);
+                        };
+                    }
+                    if (property === "purchaseOrder") calls.push("purchaseOrder");
+                    return value;
+                },
+            });
+            await lockDraftActionResources(spy, lockInput(seeded));
+        });
+
+        expect(calls[0]).toContain("pg_advisory_xact_lock_shared");
+        expect(calls.indexOf("purchaseOrder")).toBeGreaterThan(0);
+    });
+
+    test("an unknown slug answers 404 after the shared domain lock, not before it", async () => {
+        const calls: string[] = [];
+
+        await expect(inTransaction((tx) => {
+            const spy = new Proxy(tx, {
+                get(target, property, receiver) {
+                    const value = Reflect.get(target, property, receiver) as unknown;
+                    if (property === "$executeRaw" && typeof value === "function") {
+                        return (strings: TemplateStringsArray, ...rest: unknown[]) => {
+                            calls.push(`$executeRaw ${strings.join("?")}`);
+                            return (value as (...args: unknown[]) => unknown).call(target, strings, ...rest);
+                        };
+                    }
+                    return value;
+                },
+            });
+            return lockDraftActionResources(spy, { actor: SYSTEM_ACTOR, drafts: [{ slug: "no-such-draft", expectedVersion: 1 }] });
+        })).rejects.toMatchObject({ statusCode: 404 });
+        expect(calls[0]).toContain("pg_advisory_xact_lock_shared");
+    });
+
     test("the locks release at the end of the transaction", async () => {
         const seeded = await seedDraft({ legacy: true });
         await inTransaction((tx) => lockDraftActionResources(tx, lockInput(seeded)));

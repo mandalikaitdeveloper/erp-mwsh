@@ -122,7 +122,9 @@ export const lockDraftActionResources = async (tx: Prisma.TransactionClient, inp
     // S22, D09: steps 1 and 4 run one statement group per draft, so the helper bounds the set itself (a merge holds 10 drafts at most).
     if (slugs.length > DRAFTS_MAX) throw new ValidationError(`Jumlah draft melebihi batas ${DRAFTS_MAX}`, undefined, 400);
     const existingSlugs = async (): Promise<Set<string>> => new Set((await tx.purchaseOrder.findMany({ where: { slug: { in: slugs } }, select: { slug: true } })).map((row) => row.slug));
-    // BR17: a slug that never existed answers 404 before any lock. A draft that exists now and is gone when its lock comes was
+    // D14: the shared domain lock is the first statement; the slug check reads draft state only after it.
+    await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+    // BR17: a slug that never existed answers 404 before any row lock. A draft that exists now and is gone when its lock comes was
     // removed by a parallel action (a merge, a split or a delete): the user saw an old state, so the answer is the 409 of a stale version.
     const existing = await existingSlugs();
     if (slugs.some((slug) => !existing.has(slug))) throw new NotFoundError("Purchase Order tidak ditemukan");
@@ -142,8 +144,8 @@ const takeDraftActionLocks = async (tx: Prisma.TransactionClient, input: DraftAc
     const slugs = [...new Set(drafts.map((draft) => draft.slug))];
     const step = async (number: DraftActionLockStep): Promise<void> => { await onStep?.(number); };
 
-    // 1. The shared domain lock is the first statement; the category permission comes before any read of allocations and any unit lock.
-    await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+    // 1. The shared domain lock is already held (`lockDraftActionResources` takes it first; a second take in the same transaction is a no-op).
+    //    The category permission comes before any read of allocations and any unit lock.
     for (const slug of slugs) await assertCategoryPermissionBeforeLocks(tx, slug, actor, "write");
     await step(1);
 
