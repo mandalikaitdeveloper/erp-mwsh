@@ -46,6 +46,8 @@ Modules: [Purchase](../modules/purchase/README.md)
 | implementation | T2 | codex:gpt-6 | 3e6fc26f4f → a92fd5fdc9 | bun run --cwd apps/web test:ui po-list po-infinite-lists po-card-selection --maxWorkers=2 | 0 | The initial draft column test failed. All 131 tests passed after the changes. |
 | visual | T2 | codex:gpt-6 | a92fd5fdc9 → 8840d4b739 | Chromium with local fixtures | 0 | Reduced the gap after the first 1280 px capture. All seven drafts now fit without horizontal scrolling at 1280 and 1440 px. |
 | self-review FE | T1–T2 | codex:gpt-6 | 8840d4b739 | bun run --cwd apps/web check | 0 | TypeScript and all 13 architecture tests passed. Seven unrelated warnings. All 131 focused tests passed again. |
+| implementation | T3 | codex:gpt-6 | d23263a9cc → 48f45574b3 | bun run --cwd apps/web test:ui po-list po-infinite-lists po-card-selection po-detail po-items-dialog --maxWorkers=2 | 0 | Four assertions failed before the fix. All 329 related tests passed after the change. |
+| self-review FE | T3 | codex:gpt-6 | 48f45574b3 | Chromium with the list and PoDetailHeader | 0 | Matched the visible and underlying identifiers for draft and numbered records at 320, 390, 768 and 1440 px. |
 
 ## Record
 
@@ -53,7 +55,7 @@ QA report: n/a — Fast frontend change.
 
 Lessons: none — no new project rule.
 
-The full UI suite passed all 8,177 tests across 548 files with two workers.
+Before the identifier follow-up, the full UI suite passed all 8,177 tests across 548 files with two workers.
 The web gate passed with 8,453 logic tests. Six existing conditional amendment tests did not apply to approval or submission.
 After the final CSS change, the web check and 131 focused UI tests passed again. The generated route tree did not change.
 The frontend grep checks passed. The security scan passed against staging. The additional main comparison reports two existing evidence omissions on staging.

@@ -4,13 +4,14 @@ Scope: apps/web/src/features/purchase/po/components, apps/web/src/test/purchase/
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Verified table and card access at 8840d4b739. The limited fixture hides creation. security-quality: PASS (13 changed files, 1 security scope(s))
+Re-review: Checked identifier rendering and link targets at 48f45574b3. security-quality: PASS (17 changed files, 1 security scope(s))
 Status: PASS
 
 The menu and route require a readable category. The route calls `requirePurchaseOrderListCategory`.
 The document list calls `usePurchaseOrderInfinite`, `poQueries.feed` and `poService.list`.
 The API guards the list, lines and detail endpoints with `requireAnyPerm(...readPermissions)`.
 Both presentations check the category read capability before rendering the identifier link, item dialog and detail chevron.
+The table and cards reuse the detail formatter for the PO number or slug. Both fields already belong to the list response.
 The existing draft capability controls creation. Selection, submission and merge use existing permission checks.
 
 ### Coverage (owasp.md)
