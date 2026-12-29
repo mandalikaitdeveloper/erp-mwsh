@@ -77,7 +77,7 @@ function rowCell(row: ResponseRecommendationPurchaseEstimateRowDTO, column: Purc
         case "name":
             return cell(row.name, false);
         case "supplier_name":
-            return row.supplier_name === null ? cell(NO_PRICE_TEXT, false) : cell(row.supplier_name, false);
+            return row.supplier_name === null ? cell(EMPTY_CELL, false) : cell(row.supplier_name, false);
         case "quantity":
             return cell(`${formatQty(row.quantity)} ${row.unit_name}`, numeric);
         case "allocated_qty":
@@ -88,7 +88,7 @@ function rowCell(row: ResponseRecommendationPurchaseEstimateRowDTO, column: Purc
             return cell(row.min_buy === null ? EMPTY_CELL : formatQty(row.min_buy), numeric);
         case "unit_price": {
             const currency = asCurrency(row.currency);
-            return cell(row.unit_price === null || currency === null ? EMPTY_CELL : formatEstimateUnitPrice(row.unit_price, currency), numeric);
+            return cell(row.unit_price === null || currency === null ? NO_PRICE_TEXT : formatEstimateUnitPrice(row.unit_price, currency), numeric);
         }
         case "estimate":
             return cell(row.estimate === null || row.currency === null ? EMPTY_CELL : money(row.estimate, row.currency), numeric);

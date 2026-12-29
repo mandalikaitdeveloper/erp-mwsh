@@ -114,6 +114,20 @@ describe("row cells (BR4)", () => {
         expect(html).toMatch(/<td class="num">-<\/td>/);
     });
 
+    it("puts Belum ada harga in the Harga/Unit cell and a dash in the supplier cell of a row without a price", () => {
+        const html = render(base({ rows: [row({ supplier_name: null, unit_price: null, currency: null, min_buy: null, estimate: null, rate: null, idr_value: null })] }));
+        const headers = [...html.matchAll(/<th[^>]*>([^<]*)<\/th>/g)].map((match) => match[1]);
+        const tbody = html.slice(html.indexOf("<tbody>"), html.indexOf("</tbody>"));
+        const cells = [...tbody.matchAll(/<td[^>]*>(?:<strong>)?([^<]*)/g)].map((match) => match[1]);
+
+        expect(cells).toHaveLength(headers.length);
+        const at = (label: string) => cells[headers.indexOf(label)];
+        expect(at("Supplier Utama")).toBe("-");
+        expect(at("Harga/Unit")).toBe("Belum ada harga");
+        expect(at("Estimasi")).toBe("-");
+        expect(at("Setara IDR")).toBe("-");
+    });
+
     it("prints the rate label under the IDR value of a foreign row", () => {
         const rate = { value: 2200, source: "SNAPSHOT" as const, fetched_at: new Date("2027-01-05T00:00:00.000Z"), stale: false };
         const html = render(base({ rows: [row({ currency: "CNY", unit_price: 12.5, estimate: 100, rate, idr_value: 220000 })] }));
