@@ -11,7 +11,7 @@ import { Prisma, type POWorkOrderAllocation, type RecommendationSignOffScope, ty
 import { loadProdevProjectionLabels } from "../internal/prodev-projection.shared.js";
 import { recommendationUnitLabel } from "./recommendation-approval/recommendation-approval.label.shared.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
-import type { CompletenessInput } from "./approval/completeness.utils.js";
+import type { CompletenessInput, RevisionUnit } from "./approval/completeness.utils.js";
 import { PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
@@ -500,12 +500,13 @@ export async function resolveDetail(
         }),
     ]);
     // The gate function read-only, without locks, for DRAFT and PENDING_APPROVAL (flow.md); submit decides.
-    const completenessMissing = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
-        ? findMissingFields(await readCompletenessInput(db, po, po.items, {
+    const completenessInput = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
+        ? await readCompletenessInput(db, po, po.items, {
             activeRmIds: new Set(po.items.flatMap((item) => (item.item !== null && item.item.deleted_at === null ? [item.item.id] : []))),
             woOpenQty,
-        }))
+        })
         : null;
+    const completenessMissing = completenessInput === null ? null : findMissingFields(completenessInput);
     const destinationWarehouse = po.destination_warehouse === null ? null : { slug: po.destination_warehouse.slug, name: po.destination_warehouse.name };
     // BR3, BR4, BR6, BR19: from the lines already loaded, no extra query (D09). The stored allocation never changes.
     const lineDetails = Object.fromEntries(po.items.map((item) => {
@@ -547,7 +548,7 @@ export async function resolveDetail(
         completeness_missing: completenessMissing,
         priority_summary: prioritySummary(Object.values(lineDetails).map((line) => line.priority)),
         // BR10, BR11: a DRAFT has its submit causes, a PENDING_APPROVAL only IN_APPROVAL, every other status none.
-        blockers: deriveBlockers(po.status, completenessMissing ?? []),
+        blockers: deriveBlockers(po.status, completenessMissing ?? [], completenessInput?.revisionUnits),
         line_details: lineDetails,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
         recommendation_lines: await recommendationLinesOf(db, po.items, po.status),
@@ -1780,10 +1781,58 @@ export function woOpenQtyByItem(
         .plus(quantityById.get(woId) ?? 0)
         .minus(reserved.get(woId) ?? 0), new Prisma.Decimal(0))]));
 }
+type RevisionSignOffRef = { scope: RecommendationSignOffScope; planning_group: RmPlanningGroup | null; prodev_projection_id: string | null; month: number; year: number };
+const revisionUnitKeyOf = (unit: RevisionSignOffRef): string => `${unit.scope}:${unit.planning_group ?? unit.prodev_projection_id ?? ""}:${unit.year}-${String(unit.month).padStart(2, "0")}`;
+
+/**
+ * BR15 (ASSUMPTION-A1): the source units of a Draft PO that are in revision. A unit is in revision when the APPROVER row of an allocation
+ * of the draft has ended and the unit has no active APPROVER row. Each unit lists the WOs of those allocations (ascending) and every
+ * line that holds one. Two queries for the whole PO and one for the active rows of the ended units, never per line (D09). The caller
+ * holds the PO row, so a revise that committed first is visible here (AB6).
+ */
+async function readRevisionUnits(
+    tx: Prisma.TransactionClient,
+    items: ReadonlyArray<{ id: string; slug: string }>,
+): Promise<RevisionUnit[]> {
+    if (items.length === 0) return [];
+    const slugById = new Map(items.map((item) => [item.id, item.slug]));
+    const allocations = (await tx.pOWorkOrderAllocation.findMany({
+        where: { po_item_id: { in: [...slugById.keys()] }, recommendation_sign_off_id: { not: null } },
+        select: {
+            po_item_id: true, work_order_id: true, allocated_qty: true, cancelled_qty: true,
+            recommendation_sign_off: { select: { scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true, ended_at: true } },
+        },
+    })).filter((row) => row.recommendation_sign_off !== null && row.recommendation_sign_off.ended_at !== null && row.allocated_qty.gt(row.cancelled_qty));
+    if (allocations.length === 0) return [];
+    const ended = new Map(allocations.map((row) => [revisionUnitKeyOf(row.recommendation_sign_off!), row.recommendation_sign_off!] as const));
+    const active = await tx.recommendationSignOff.findMany({
+        where: {
+            role: "APPROVER", ended_at: null,
+            OR: [...ended.values()].map((unit) => ({ scope: unit.scope, planning_group: unit.planning_group, prodev_projection_id: unit.prodev_projection_id, month: unit.month, year: unit.year })),
+        },
+        select: { scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true },
+    });
+    const activeKeys = new Set(active.map(revisionUnitKeyOf));
+    const inRevision = [...ended].filter(([key]) => !activeKeys.has(key));
+    if (inRevision.length === 0) return [];
+    const prodevNames = await loadProdevProjectionLabels(tx, inRevision.flatMap(([, unit]) => (unit.prodev_projection_id ? [unit.prodev_projection_id] : [])));
+    return inRevision.sort(([left], [right]) => left.localeCompare(right)).map(([key, unit]) => {
+        const rows = allocations.filter((row) => revisionUnitKeyOf(row.recommendation_sign_off!) === key);
+        return {
+            unitLabel: recommendationUnitLabel({
+                scope: unit.scope, group: unit.planning_group, projectionName: prodevNames.get(unit.prodev_projection_id ?? "")?.name ?? null, month: unit.month, year: unit.year,
+            }, "NAME"),
+            workOrderIds: [...new Set(rows.map((row) => row.work_order_id))].sort((left, right) => left - right),
+            itemSlugs: [...new Set(rows.map((row) => slugById.get(row.po_item_id) as string))].sort(),
+        };
+    });
+}
+
 /** Gate input for a PO from rows read in the caller's transaction; the lock step comes first on publish. */
 export async function readCompletenessInput(
     tx: Prisma.TransactionClient,
-    po: { id: string; supplier_id: number; currency: string; exchange_rate: Prisma.Decimal; expected_delivery_date: Date | null; supplier_payable_amount: Prisma.Decimal },
+    // `status`: only a DRAFT reads the units in revision (BR15); a submitted PO is never stopped by that blocker.
+    po: { id: string; status?: string; supplier_id: number; currency: string; exchange_rate: Prisma.Decimal; expected_delivery_date: Date | null; supplier_payable_amount: Prisma.Decimal },
     items: ReadonlyArray<{ id: string; slug: string; item_id: string | null; unit_id: number | null; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_qty: Prisma.Decimal; manual_reason: string | null }>,
     // `activeRmIds` holds the ids of the active RM rows and of the active items of the lines.
     state: { activeRmIds: ReadonlySet<string>; woOpenQty: ReadonlyMap<string, Prisma.Decimal> },
@@ -1799,6 +1848,8 @@ export async function readCompletenessInput(
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { amount: true } }),
     ]);
     const overrideById = new Map(extras.map((row) => [row.id, row.override_reason]));
+    const revisionUnits = po.status === "DRAFT" ? await readRevisionUnits(tx, items) : [];
+    const revisionSlugs = new Set(revisionUnits.flatMap((unit) => unit.itemSlugs));
     // BR12: an item line has a master price only in the item unit, and only when the currency matches.
     const priceByItem = new Map(itemSuppliers.filter((row) => row.currency === po.currency).map((row) => [row.item_id, row.unit_price]));
     const itemUnitById = new Map(lineItems.map((row) => [row.id, row.unit_id]));
@@ -1816,7 +1867,9 @@ export async function readCompletenessInput(
             masterPrice: item.item_id !== null && item.unit_id === itemUnitById.get(item.item_id) ? priceByItem.get(item.item_id) : undefined,
             overrideReason: overrideById.get(item.id) ?? null, manualReason: item.manual_reason, manualQty: item.manual_qty,
             woOpenQty: state.woOpenQty.get(item.id) ?? null,
+            inRevision: revisionSlugs.has(item.slug),
         })),
+        revisionUnits,
     };
 }
 /** Commitment check after the gate (BR1): every WO is APPROVED and no allocation passes it. */
