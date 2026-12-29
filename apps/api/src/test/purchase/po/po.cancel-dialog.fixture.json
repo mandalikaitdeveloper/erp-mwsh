@@ -307,6 +307,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -528,6 +529,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -743,6 +745,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -1055,6 +1058,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -1276,6 +1280,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -1491,6 +1496,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -1740,6 +1746,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -2064,6 +2071,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -2285,6 +2293,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -2500,6 +2509,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -2811,6 +2821,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -3032,6 +3043,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -3247,6 +3259,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -3510,6 +3523,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -3745,6 +3759,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -3974,6 +3989,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -4285,6 +4301,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -4506,6 +4523,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -4721,6 +4739,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -4984,6 +5003,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -5219,6 +5239,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -5448,6 +5469,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -5759,6 +5781,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -5980,6 +6003,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -6195,6 +6219,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -6458,6 +6483,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -6693,6 +6719,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -6922,6 +6949,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -7276,6 +7304,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -7521,6 +7550,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -7756,6 +7786,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -8163,6 +8194,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -8460,6 +8492,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -8747,6 +8780,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -9154,6 +9188,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -9451,6 +9486,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -9738,6 +9774,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -10166,6 +10203,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -10475,6 +10513,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -10772,6 +10811,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -11088,6 +11128,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -11360,6 +11401,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -11581,6 +11623,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -11796,6 +11839,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -12107,6 +12151,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -12328,6 +12373,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -12543,6 +12589,7 @@
                 "above_allocation": true
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -12917,6 +12964,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -13247,6 +13295,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -13526,6 +13575,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -13799,6 +13849,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -14121,6 +14172,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -14414,6 +14466,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -14701,6 +14754,7 @@
                 "above_allocation": false
               }
             },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
