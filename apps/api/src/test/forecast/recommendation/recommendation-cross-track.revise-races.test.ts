@@ -171,6 +171,7 @@ async function raceOnDraft(writer: (draft: Awaited<ReturnType<typeof makeRecomme
     const unit = discontinueUnit(1, YEAR);
     const draft = await makeRecommendationDraft({ year: YEAR, months: [1], approveToken });
     const approver = await approverOf(unit);
+    const draftAllocated = (await prisma.pOWorkOrderAllocation.findFirstOrThrow({ where: { po_item: { po_id: draft.po.id } }, select: { allocated_qty: true } })).allocated_qty.toNumber();
     const before = await reviseRows();
     const deadlocks = watchDeadlocks();
     const holder = await holdUnit(unit);
@@ -186,7 +187,7 @@ async function raceOnDraft(writer: (draft: Awaited<ReturnType<typeof makeRecomme
     holder.release();
     const reviseRes = await revising;
     const writerRes = await writing;
-    return { unit, draft, before, deadlocks, reviseRes, writerRes };
+    return { unit, draft, draftAllocated, before, deadlocks, reviseRes, writerRes };
 }
 
 /**
@@ -213,36 +214,52 @@ describe("the revise against a draft delete and a draft replace (M75-3, M75-4; B
         expect(await prisma.recommendationUnitEvent.count({ where: { event_type: "DRAFT_PO_DELETED", year: YEAR } })).toBe(1);
     }, 90_000);
 
-    test("M75-4: Given a held connection keeps the unit lock, the revise waits on it, then the draft replace starts and waits, then after the release the revise succeeds and counts the open draft (BR12), and the replace answers 422 on the reset WO and changes nothing; no 40P01", async () => {
-        const race = await raceOnDraft(async (draft) => {
-            const po = await prisma.purchaseOrder.findUniqueOrThrow({
-                where: { id: draft.po.id },
-                include: { supplier: { select: { slug: true } }, items: { include: { allocations: true }, orderBy: { created_at: "asc" } } },
-            });
-            const body = {
-                supplier_slug: po.supplier.slug, po_date: po.po_date.toISOString().slice(0, 10), expected_version: po.version,
-                items: po.items.map((line) => ({
-                    item_id: line.item_id as string, unit_id: line.unit_id as number, ordered_qty: line.ordered_qty.toNumber(), manual_qty: line.manual_qty.toNumber(),
-                    ...(line.manual_reason === null ? {} : { manual_reason: line.manual_reason }), unit_price: line.unit_price.toNumber(),
-                    allocations: line.allocations.map((allocation) => ({ work_order_id: allocation.work_order_id, allocated_qty: allocation.allocated_qty.toNumber() })),
-                })),
-            };
-            return app.request(`/api/app/purchase/po/${draft.po.slug}`, {
-                method: "PUT", headers: { "content-type": "application/json", Authorization: `Bearer ${writeToken}` }, body: JSON.stringify(body),
-            });
+    /** The replace of the draft as the screen sends it: the stored lines, with `raise` added to the allocated quantity of each allocation. */
+    const replaceWriter = (raise: number) => async (draft: Awaited<ReturnType<typeof makeRecommendationDraft>>): Promise<Response> => {
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({
+            where: { id: draft.po.id },
+            include: { supplier: { select: { slug: true } }, items: { include: { allocations: true }, orderBy: { created_at: "asc" } } },
         });
+        const body = {
+            supplier_slug: po.supplier.slug, po_date: po.po_date.toISOString().slice(0, 10), expected_version: po.version,
+            items: po.items.map((line) => ({
+                item_id: line.item_id as string, unit_id: line.unit_id as number, ordered_qty: line.ordered_qty.toNumber() + raise, manual_qty: line.manual_qty.toNumber(),
+                ...(line.manual_reason === null ? {} : { manual_reason: line.manual_reason }), unit_price: line.unit_price.toNumber(),
+                allocations: line.allocations.map((allocation) => ({ work_order_id: allocation.work_order_id, allocated_qty: allocation.allocated_qty.toNumber() + raise })),
+            })),
+        };
+        return app.request(`/api/app/purchase/po/${draft.po.slug}`, {
+            method: "PUT", headers: { "content-type": "application/json", Authorization: `Bearer ${writeToken}` }, body: JSON.stringify(body),
+        });
+    };
+
+    test("M75-4: Given a held connection keeps the unit lock, the revise waits on it, then the unchanged draft replace starts and waits, then after the release the revise succeeds and counts the open draft (BR12), and the replace answers 200, bumps the version once, keeps the draft and its allocation with the sign-off row; no 40P01", async () => {
+        const race = await raceOnDraft(replaceWriter(0));
 
         await expectRevisedWithOpenDraft(race);
-        // BR12: the revise ran first and reset the WO to DRAFT, so the replace that waited behind it meets a WO that is not approved:
-        // 422 (PU2 line check), and the draft stays as it was, with its Recommendation allocation. It was 200 while the revise refused.
-        expect(race.writerRes.status).toBe(422);
+        // BR15, AC21 (T44): the replace sends the same lines and the same allocation, so the kept allocation of the WO in revision passes the allocation gate.
+        expect(race.writerRes.status).toBe(200);
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: race.draft.po.id }, select: { version: true, status: true } });
         expect(after.status).toBe("DRAFT");
-        expect(after.version).toBe(race.draft.po.version);
+        expect(after.version).toBe(race.draft.po.version + 1);
         const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: race.draft.po.id } }, select: { recommendation_sign_off_id: true } });
         expect(allocations).toHaveLength(1);
         // The allocation keeps the APPROVER row that the revise ended (the approve of the revision moves it, BR16).
         expect(allocations[0]!.recommendation_sign_off_id).not.toBeNull();
+    }, 90_000);
+
+    test("M75-4b: the same race with a replace that raises the allocation of the reset WO is refused and changes nothing; no 40P01", async () => {
+        const race = await raceOnDraft(replaceWriter(1));
+
+        await expectRevisedWithOpenDraft(race);
+        // The allocation gate refuses a changed allocation of a WO that is not approved.
+        expect(race.writerRes.status).toBe(409);
+        expect(await errorOf(race.writerRes)).toMatchObject({ code: "RECOMMENDATION_FLOW_UNIT" });
+        const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: race.draft.po.id }, select: { version: true, status: true } });
+        expect(after.status).toBe("DRAFT");
+        expect(after.version).toBe(race.draft.po.version);
+        const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: race.draft.po.id } }, select: { allocated_qty: true } });
+        expect(allocations.map((row) => row.allocated_qty.toNumber())).toEqual([race.draftAllocated]);
     }, 90_000);
 });
 
