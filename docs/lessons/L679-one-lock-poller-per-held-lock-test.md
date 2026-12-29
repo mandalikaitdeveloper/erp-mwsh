@@ -5,17 +5,17 @@ Keywords: held lock, whileHeld, waitUntilBlocked, poller, race, flaky, parallel 
 
 ## Symptom
 
-The PU2 T72 full gate failed `(c) held lock` in `recommendation-approval.approve.key-drop.test.ts` twice in the parallel API run
-(about 5.3 s, `result.status` rejected). The test passed every time alone.
+The PU2 T72 full gate failed `(c) held lock` of `recommendation-approval.approve.key-drop.test.ts` twice.
+Each parallel run failed after about 5.3 s with `result.status` rejected. The test passed every time alone.
 
 ## Cause
 
 The test polled for the blocked approve twice. `whileHeld` releases the lock as soon as its own `waitUntilBlocked` sees the
-wait. The second poller inside `start` could miss that short window under load, so it timed out after 100 × 50 ms and rejected.
+wait. Under load, the second poller in `start` missed that short window. It timed out after 100 × 50 ms and rejected.
 
 ## Rule
 
-In a held-lock test, let whileHeld be the only poller of the blocked wait; read the state while held in the holder's change step.
+In a held-lock test, whileHeld is the only poller; read the held state in the holder's change step.
 
 ## Guard
 
@@ -23,5 +23,5 @@ None yet. Fold candidate: `.agents/skills/backend-testing/` (held-lock pattern: 
 
 ## Evidence
 
-Fix `aaa445d3f4` (test only). A second mistake in the same check: several `bun test` processes on one test database at once
-collide in cleanup; prove a load fix with the parallel runner (`bun run --cwd apps/api test`), which clones one database per worker.
+Fix `aaa445d3f4` (test only). A second mistake came in the same check. Several `bun test` processes on one test database
+collide in cleanup. Prove a load fix with the parallel runner (`bun run --cwd apps/api test`); it clones one database per worker.
