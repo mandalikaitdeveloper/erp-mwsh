@@ -255,12 +255,12 @@ describe("AB10: an amend and an approval that share a work order cannot deadlock
                 items: [{ item_slug: decemberLine, ordered_qty: 30 }],
                 // The supplier payable changes, so the term schedule is sent; the last UNPAID term takes the rest.
                 payment_terms: (orderedA.payment_terms ?? []).map((term) => ({ slug: term.slug, amount: 1, due_date: term.due_date.toISOString().slice(0, 10) })),
-            }).then((result) => [result.data.po_number, result.data.revision_outcome?.status]),
+            }).then((result) => `${result.data.po_number}|${result.data.revision_outcome?.status}`),
         ]);
 
         expect(queued).toBe(true);
         // B takes FOM:2026 and commits; the request of A answers PENDING and changes no number.
-        expect(outcomes).toEqual([{ ok: true, value: "FOM03122026-002" }, { ok: true, value: ["FOM10112026-001", "PENDING"] }]);
+        expect(outcomes).toEqual([{ ok: true, value: "FOM03122026-002" }, { ok: true, value: "FOM10112026-001|PENDING" }]);
         // The number check of the request rolled back to its savepoint: only B moved the sequence (1 → 2).
         expect((await prisma.purchaseOrderNumberSequence.findUniqueOrThrow({ where: { prefix_period_key: { prefix: "FOM", period_key: "2026" } } })).last_value).toBe(2);
     }, 20_000);
