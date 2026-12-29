@@ -89,3 +89,5 @@ None.
 ## Scan output
 
 `bun run check:security -- --base 8bed03f2a6 --head HEAD`: `security-quality: PASS (63 changed files, 1 security scope(s))`. BSEC findings: 0.
+
+Refreshed after CODE review r1: `51fe6f23b0` (t1-s4-F1: a `PO_ALLOCATED` row with the same timestamp as `PO_RETURNED` ends the RETURNED state; the change row id is a uuid, so a tie counts as allocated; test RED then GREEN, `recommendation.reads.transaction-control.test.ts` 12 pass, 0 fail) and `69f4e77b15` (t1-s5a-F1, test only: M75-4 and M75-4b compare the allocation sign-off id with the approver row of the fixture). `bun run --cwd apps/api test ./src/test/forecast/recommendation`: 367 pass, 0 fail. `typecheck:heap` exit 0. `check:conventions`: 0 error, 1 old warn. The last line of `bun run check:security -- --base 8bed03f2a6 --head HEAD`: `security-quality: PASS (63 changed files, 1 security scope(s))`.
