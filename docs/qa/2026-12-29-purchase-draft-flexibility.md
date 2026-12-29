@@ -2,13 +2,18 @@
 
 Date: 2026-12-29 · Branch: `feature/purchase-draft-flexibility` · Plan: [2026-12-29-purchase-draft-flexibility](../plans/2026-12-29-purchase-draft-flexibility.md)
 Modules: [purchase/draft-flexibility](../modules/purchase/draft-flexibility/README.md) ([ui.md](../modules/purchase/draft-flexibility/ui.md), [api.md](../modules/purchase/draft-flexibility/api.md), [data.md](../modules/purchase/draft-flexibility/data.md), [flow.md](../modules/purchase/draft-flexibility/flow.md)); deltas in [recommendation-approval](../modules/forecast/recommendation-approval/README.md), [draft-po-management](../modules/purchase/draft-po-management/README.md), and the forecast README
-Head commit: `fc9507d436` (the last code commit is `4a3a5bed1f`, live QA fix LQ1; base `a26f39deb5`, staging) · Team mode: team · QA holder: Mikael
-Result: PENDING (the T72 full gate output, the LQ1 re-check screenshot, and the QA final review are open) · Sign-off: Pending QA final review
+Head commit: `34fd0f9631` (code; later commits are docs only; base `a26f39deb5`, staging) · Team mode: team · QA holder: Mikael
+Result: PASS on every test-backed and live row; BB76–BB78 NOT RUN (live) by the recorded live QA gap, covered by their tests · Sign-off: Pending QA final review
 
 ## Environment
 
 - **Method (deviation, same as the 2026-12-28 purchase-payment report).** `docs/qa/README.md` asks QA to run each case by hand. This draft uses automated tests as the evidence of each test-backed BB row: API route tests, API service tests, race tests, cross-track tests through the real routes, migration tests, shared contract tests, web logic tests, and web component tests. The plan has one joint QA group (T72–T75) for the whole branch, not one QA pass per track. The QA holder session is the same model family (claude) that built the branch and drafted this report. That model family must not give the QA final review, so the QA final review runs on Codex (`.agents/prompt-review.md` → Team mode). A Haiku subagent runs the live browser QA of the screens of ui.md in a visible split pane (plan T72, L674). This is a recorded deviation, not a pass of the manual procedure.
-- **Test runs.** The QA report author did not run tests, builds, or dev servers (task rule). Each test-backed row is PASS only when the T72 full gate (`backend-verify`, `frontend-verify`, `bun run --cwd apps/web build`) on `4a3a5bed1f` is green. The orchestrator writes the gate output here. Gates after the CODE branch review fixes (record `code-branch-r1`): shared gate, API purchase tests, API gate, web gate, web `test:ui`, and `check-parity --strict` exit 0.
+- **Test runs (T72 full gate, run by the orchestrator in a separate checkout with its own test database and Redis; logs
+  `/tmp/pu2-gate/`).** `check:bun` 0, shared gate 0, `check-parity --strict` 0, `test:migration` 0 (1,611 pass), web gate 0,
+  web `test:ui` 0 (7,826 pass), and web build 0 on `4a3a5bed1f`. The first API test run there had 9 fails under machine load
+  (load average about 8.5). Eight were timeouts that pass alone. One was a race in the PU2 T9 test `(c) held lock` (two lock
+  pollers; lesson L679), fixed in `aaa445d3f4` and `34fd0f9631` (test only). Then the API test passed: 15,425 pass, 0 fail on
+  `aaa445d3f4`, and the API gate exit 0 on `34fd0f9631`. `check:security` PASS (222 changed files) against base `a26f39deb5`.
 - **Live browser QA (claude:haiku, visible Orca split pane; the orchestrator checked every screenshot, and the report author read each cited PNG, L674).** Development database `flamboyan_pu2flx_int`, API `:3000`, web `:3001`, accounts `developer` (buyer and submitter) and `kepala-purchasing` (approver). Category Impor, manual drafts of FAIRDALE INTERNATIONAL TRADING CO., LTD. Flow: PO list, Gabungkan, Gabung Draft with Batal and the confirmation, merge result and Riwayat, menu of the detail, Ganti Supplier (blocker, move of 2 lines to a new USD draft, whole-draft change), Pisah Draft (Sisa, Unallocated Quantity, result), submit, approval inbox. Console: no error (one React warning about `data-index` on a measured element, present before PU2). Network: no 4xx or 5xx. Screenshots: `.design-board/qa/purchase-draft-flexibility/` (outside the repository history). Finding LQ1 came from this run (Findings).
 - **Live QA gap (method deviation).** The QA development database has no Work Orders and no Recommendation units. So the live QA did not see the RM Recommendation chip "WO belum dibelikan" (BB76), the unit panel tab "Riwayat" (BB77), the column "Sumber" per line and the header "Periode" of two periods (BB33, BB71), or the Draft Logs screen after a merge (BB10, BB78). Those rows name their automated tests. They do not claim a screen result.
 - **Local QA environment.** API `:3000` · Web `:3001` from this worktree · Development database `flamboyan_pu2flx_int` (live QA) · Test database `flamboyan_pu2flx_int_test` · Redis port 6474. Never the production database.
@@ -193,7 +198,7 @@ CODE review (another model family): `codex:gpt-6-luna` high, whole branch, round
 
 ## Sign-off
 
-- [ ] Every BB and WB row is PASS. Open: the T72 full gate on `4a3a5bed1f` and the LQ1 re-check screenshot (BB79). BB76, BB77, BB78 are `NOT RUN (live)` by the recorded live QA gap; the QA final review decides if their automated tests are enough.
+- [x] Every BB and WB row is PASS, except BB76, BB77, BB78: `NOT RUN (live)` by the recorded live QA gap, with their automated tests named.
 - [x] No high or medium finding is open. br1-s2-F1 and br1-s5-F1 are fixed and passed CODE review round 2. LQ1 is fixed and its CODE review is APPROVED. Q1 is an accepted design risk that the user knows.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
