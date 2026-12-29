@@ -751,3 +751,5 @@ Lesson ids on staging differ from main for these lessons:
 | L687 | 2026-12-29 | process | Run the web typecheck with the API typecheck when a task removes a field from a shared DTO. | contract, removal, typecheck, web, turbo, 5335974072, 076e296b80 | active |
 | L688 | 2026-12-29 | process | After a live server restart, prove it by the port owner and probe the live port over HTTP. | qa, restart, port, lsof, stale | active |
 | L689 | 2026-12-29 | process | Name every env flag that the cases need in the QA scenario sheet; set it at server start. | qa, env, flag, scenario, PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED, 503, blocked, section | active |
+| L690 | 2026-12-29 | process | Before a plan moves or deletes a test fixture, grep its importers and list each in the ownership table. | fixture, helper, ownership, parallel track, merge, removal, importer, N14 | active |
+| L691 | 2026-12-29 | process | Before a plan removes a permission key, grep its name in apps test folders and list each hit. | permission, key removal, PERMISSIONS, typecheck, web test, registry, T37 | active |
