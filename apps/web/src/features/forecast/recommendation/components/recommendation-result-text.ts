@@ -33,12 +33,15 @@ export interface ResultCount {
 export function resultCounts(input: RecommendationResultInput): ResultCount[] {
     switch (input.action) {
         case "approve": {
-            const { approved_count, already_approved_count, confirmed_empty_count, draft_po_count, skipped_count } = input.response;
+            const { approved_count, already_approved_count, confirmed_empty_count, draft_po_count, skipped_count, results } = input.response;
+            // transaction-control BR16: the Draft POs that the approve adjusted. The count shows only when a revision changed a draft.
+            const adjusted = results.reduce((sum, row) => sum + (row.adjusted_draft_pos?.length ?? 0), 0);
             return [
                 { label: "Disetujui", value: approved_count },
                 { label: "Sudah disetujui", value: already_approved_count },
                 { label: "Kosong dikonfirmasi", value: confirmed_empty_count },
                 { label: "Draft PO dibuat", value: draft_po_count },
+                ...(adjusted > 0 ? [{ label: "Draft PO disesuaikan", value: adjusted }] : []),
                 { label: "Dilewati", value: skipped_count },
             ];
         }

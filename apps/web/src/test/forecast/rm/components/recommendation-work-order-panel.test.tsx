@@ -53,6 +53,14 @@ describe("RecommendationWorkOrderPanel correction form", () => {
         expect(getDefaultStore().get(errorAtom).message).toBe("");
     });
 
+    test("AC20: a 409 WORK_ORDER_LINKED_TO_PO names the PO number and the way out", async () => {
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "konflik", { code: "WORK_ORDER_LINKED_TO_PO", details: { po_numbers: ["PO-0012"] } }));
+        render(panel, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: /Simpan koreksi/ }));
+        await waitFor(() => expect(getDefaultStore().get(errorAtom).message)
+            .toBe("WO terhubung ke PO PO-0012. Minta koreksi PO atau batalkan sisa PO terlebih dahulu"));
+    });
+
     test("keeps the 409 text in the error toast", async () => {
         apiFetchMock.mockRejectedValueOnce(new ApiClientError(409, "konflik"));
         render(panel, { wrapper });
