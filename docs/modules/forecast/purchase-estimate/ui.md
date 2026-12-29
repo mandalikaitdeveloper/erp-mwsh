@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/re
 `apps/web/src/app/(application)/forecast/purchase-estimate.tsx` (new). QA report (black box per AC):
 `docs/qa/<YYYY-MM-DD>-ppic-purchase-estimate.md`.
 
-Status of every item in this file: `planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)`. Rules and examples: [README](README.md). Endpoint:
+Status of every item in this file: `implemented (docs/plans/2026-12-29-ppic-purchase-estimate.md)`. Rules and examples: [README](README.md). Endpoint:
 [api.md](api.md). Fields and migrations: [data.md](data.md). Release step and take-down: [flow.md](flow.md).
 
 ## Screen design decisions
@@ -46,8 +46,8 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/forecast/purchase-estimate` (`app/(application)/forecast/purchase-estimate.tsx`) | Priced purchase estimate of one unit and month, CSV, print | `forecast:rm:purchase-estimate:read` | CSV, Print PDF (same key) | planned |
-| `/forecast/rm` unit panel, legacy branch (`recommendation-unit-panel.tsx:265-278`) | Read-only display of a finished legacy unit | unchanged (`forecast:rm:read`, `prodev:read`) | none (old actions removed) | planned |
+| `/forecast/purchase-estimate` (`app/(application)/forecast/purchase-estimate.tsx`) | Priced purchase estimate of one unit and month, CSV, print | `forecast:rm:purchase-estimate:read` | CSV, Print PDF (same key) | implemented |
+| `/forecast/rm` unit panel, legacy branch (`recommendation-unit-panel.tsx:265-278`) | Read-only display of a finished legacy unit | unchanged (`forecast:rm:read`, `prodev:read`) | none (old actions removed) | implemented |
 | `/purchase/candidates` and its three redirect routes | – | – | – | removed (BR14) |
 
 ## Elements

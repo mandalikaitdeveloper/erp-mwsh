@@ -5,7 +5,7 @@ delta and the decisions. The base model of the units, sign-offs, legacy units, a
 [recommendation-approval data.md](../recommendation-approval/data.md). Rules: [README](README.md). Release step:
 [flow.md](flow.md).
 
-Status of every item: `planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)`. No new table: the estimate is a read of existing rows, and the move
+Status of every item: `implemented (docs/plans/2026-12-29-ppic-purchase-estimate.md)`. No new table: the estimate is a read of existing rows, and the move
 needs one column and two enum values.
 
 ## Model delta
@@ -44,17 +44,17 @@ the move but no schema change.
 
 | Prisma model (table) | Change | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `RecommendationLegacyUnit` (`recommendation_legacy_units`, `schema.prisma:1257-1273`) | New nullable column `moved_at timestamp(3)` (UTC, as `approval_released_at`). Null: the unit is legacy. Set: the release step moved the unit to the new flow (README BR11) | unchanged: three partial unique indexes by scope shape | none new: the table holds a few hundred rows | planned |
-| `RecommendationSignOff` (`recommendation_sign_offs`, `schema.prisma:1206-1252`) | No column. New `end_reason` value `LEGACY_MOVED` | existing `recommendation_sign_offs_end_reason_role_check` allows it for both roles; existing `recommendation_sign_offs_end_note_check` requires `end_note` null for it (`20261230000100_recommendation_approval/migration.sql:51-62`) | unchanged | planned |
-| `RecommendationUnitEvent` (`recommendation_unit_events`, `schema.prisma:1293-1320`) | No column. New `event_type` value `LEGACY_MOVED` | new CHECK `recommendation_unit_events_legacy_move_event_check`; new partial unique indexes (Data rules R3, R4) | the three new partial unique indexes | planned |
+| `RecommendationLegacyUnit` (`recommendation_legacy_units`, `schema.prisma:1257-1273`) | New nullable column `moved_at timestamp(3)` (UTC, as `approval_released_at`). Null: the unit is legacy. Set: the release step moved the unit to the new flow (README BR11) | unchanged: three partial unique indexes by scope shape | none new: the table holds a few hundred rows | implemented |
+| `RecommendationSignOff` (`recommendation_sign_offs`, `schema.prisma:1206-1252`) | No column. New `end_reason` value `LEGACY_MOVED` | existing `recommendation_sign_offs_end_reason_role_check` allows it for both roles; existing `recommendation_sign_offs_end_note_check` requires `end_note` null for it (`20261230000100_recommendation_approval/migration.sql:51-62`) | unchanged | implemented |
+| `RecommendationUnitEvent` (`recommendation_unit_events`, `schema.prisma:1293-1320`) | No column. New `event_type` value `LEGACY_MOVED` | new CHECK `recommendation_unit_events_legacy_move_event_check`; new partial unique indexes (Data rules R3, R4) | the three new partial unique indexes | implemented |
 
 ## Enums
 
 | Prisma enum | `@erp/shared` export | Values added | Status |
 |---|---|---|---|
-| `RecommendationSignOffEndReason` (`schema.prisma:3496-3502`) | `RECOMMENDATION_SIGN_OFF_END_REASON` (`packages/shared/src/enums.ts:427`) | `LEGACY_MOVED` | planned |
-| `RecommendationUnitEventType` (`schema.prisma:3505-3517`) | `RECOMMENDATION_UNIT_EVENT_TYPE` (`enums.ts:433`) | `LEGACY_MOVED` | planned |
-| – (wire only) | `RECOMMENDATION_HISTORY_EVENT` (`packages/shared/src/forecast/recommendation/recommendation.schema.ts:73-81`) | `LEGACY_MOVED` | planned |
+| `RecommendationSignOffEndReason` (`schema.prisma:3496-3502`) | `RECOMMENDATION_SIGN_OFF_END_REASON` (`packages/shared/src/enums.ts:427`) | `LEGACY_MOVED` | implemented |
+| `RecommendationUnitEventType` (`schema.prisma:3505-3517`) | `RECOMMENDATION_UNIT_EVENT_TYPE` (`enums.ts:433`) | `LEGACY_MOVED` | implemented |
+| – (wire only) | `RECOMMENDATION_HISTORY_EVENT` (`packages/shared/src/forecast/recommendation/recommendation.schema.ts:73-81`) | `LEGACY_MOVED` | implemented |
 
 `bun scripts/check-parity.ts --strict` fails when a Prisma enum and its `@erp/shared` list differ.
 

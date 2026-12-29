@@ -385,6 +385,9 @@ Do these before the window. A prerequisite that fails stops the release.
    item of each WO, and that step sets the item key of the WOs.
 5. Run `bun run --cwd apps/api recommendation:legacy-backfill` ([Migration notes](#migration-notes) step 4). It stores the General
    legacy units and `approval_released_at` in one transaction. Exit code 0 with outcome `RELEASED`, or `ALREADY_RELEASED` on a repeat.
+   Then run the move of the Estimasi Pembelian job: `recommendation:legacy-move --actor <email>` (dry run), then `--apply`, then
+   a second run (`NOTHING_TO_MOVE`). It moves every unfinished legacy unit to DRAFT. Order and checks:
+   [purchase-estimate README → Release runbook](../purchase-estimate/README.md#release-runbook).
 6. Run the two post-deploy checks. Both must return 0:
    1. The active sign-off rows whose unit is not in `recommendation_legacy_units`:
 

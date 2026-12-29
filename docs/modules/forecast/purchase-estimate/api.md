@@ -5,7 +5,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 key, the error cases, and the removed endpoints. It does not copy Zod fields. Error envelope:
 `apps/api/docs/ERROR_HANDLING.md`. Rules: [README](README.md). Screen: [ui.md](ui.md).
 
-Status of every item: `planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)`.
+Status of every item: `implemented (docs/plans/2026-12-29-ppic-purchase-estimate.md)`.
 
 ## Owner
 
@@ -37,7 +37,7 @@ read returns a price (AB1). Files of the key (L339): `permissions.ts`, `permissi
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/forecast/recommendation/unit/purchase-estimate?kind&key&month&year` | The priced estimate of one unit and month: unit identity, stage, flow, signatures, all rows, totals, and the unit options of the month. Consumer: the page `/forecast/purchase-estimate` (read, CSV, print) | `requirePerm(forecast:rm:purchase-estimate:read)`, then `requireReleased`, then `validate("query", …, 400)` (the order of `recommendation.route.ts:29-35`) | 200 | 400, 401, 403, 404, 503 | planned |
+| GET | `/api/app/forecast/recommendation/unit/purchase-estimate?kind&key&month&year` | The priced estimate of one unit and month: unit identity, stage, flow, signatures, all rows, totals, and the unit options of the month. Consumer: the page `/forecast/purchase-estimate` (read, CSV, print) | `requirePerm(forecast:rm:purchase-estimate:read)`, then `requireReleased`, then `validate("query", …, 400)` (the order of `recommendation.route.ts:29-35`) | 200 | 400, 401, 403, 404, 503 | implemented |
 
 ### Query
 
@@ -163,9 +163,9 @@ No endpoint lacks a consumer.
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-29 | New `GET unit/purchase-estimate` and its query and response schemas in `@erp/shared` | no (new route) | PENDING |
-| 2026-12-29 | New key `forecast:rm:purchase-estimate:read` | no | PENDING |
-| 2026-12-29 | `RECOMMENDATION_HISTORY_EVENT` (`recommendation.schema.ts:73-81`) gains `LEGACY_MOVED` | yes for a deployed web build that parses the history of a moved unit. Deploy API and web together | PENDING |
-| 2026-12-29 | `RECOMMENDATION_SIGN_OFF_END_REASON` (`enums.ts:427`) and `RECOMMENDATION_UNIT_EVENT_TYPE` (`enums.ts:433`) gain `LEGACY_MOVED` (enum parity, D06) | no on the wire beyond the history event | PENDING |
-| 2026-12-29 | The endpoints of [Removed endpoints](#removed-endpoints) answer 404; the six candidate keys leave the registry | yes: an old web build calls them. Deploy API and web together | PENDING |
-| 2026-12-29 | The request schemas of the removed routes leave `packages/shared/src/purchase/po/candidates/candidates.schema.ts`; the file keeps only what a live importer uses ([flow.md](flow.md#take-down-impact-map)) | yes for the removed routes only | PENDING |
+| 2026-12-29 | New `GET unit/purchase-estimate` and its query and response schemas in `@erp/shared` | no (new route) | docs/plans/2026-12-29-ppic-purchase-estimate.md |
+| 2026-12-29 | New key `forecast:rm:purchase-estimate:read` | no | docs/plans/2026-12-29-ppic-purchase-estimate.md |
+| 2026-12-29 | `RECOMMENDATION_HISTORY_EVENT` (`recommendation.schema.ts:73-81`) gains `LEGACY_MOVED` | yes for a deployed web build that parses the history of a moved unit. Deploy API and web together | docs/plans/2026-12-29-ppic-purchase-estimate.md |
+| 2026-12-29 | `RECOMMENDATION_SIGN_OFF_END_REASON` (`enums.ts:427`) and `RECOMMENDATION_UNIT_EVENT_TYPE` (`enums.ts:433`) gain `LEGACY_MOVED` (enum parity, D06) | no on the wire beyond the history event | docs/plans/2026-12-29-ppic-purchase-estimate.md |
+| 2026-12-29 | The endpoints of [Removed endpoints](#removed-endpoints) answer 404; the six candidate keys leave the registry | yes: an old web build calls them. Deploy API and web together | docs/plans/2026-12-29-ppic-purchase-estimate.md |
+| 2026-12-29 | The request schemas of the removed routes leave `packages/shared/src/purchase/po/candidates/candidates.schema.ts`; the file keeps only what a live importer uses ([flow.md](flow.md#take-down-impact-map)) | yes for the removed routes only | docs/plans/2026-12-29-ppic-purchase-estimate.md |

@@ -43,6 +43,9 @@ Who may do what, per source of WO (Q36, A13):
   id. A user without any of these keys gets 403 for any unit id (AB10).
 - The old Prodev sign-off routes (`prodev/sign-off/sign-off.route.ts:15-16`) keep `prodev:manage` for legacy units.
 - `forecast:rm:finalize` keeps only the period lock. The sign routes of wo-signature keep it for legacy units.
+- **Removed by the Estimasi Pembelian job** ([purchase-estimate README BR15](../purchase-estimate/README.md)): the six keys
+  below leave the registry and every role in one data migration, so the "stay in the registry" text is history. A seventh
+  key, `forecast:rm:purchase-estimate:read`, is new ([purchase-estimate api.md → Keys](../purchase-estimate/api.md#keys)).
 - The six keys `purchase:po:<fragrance|local|import>:candidate-approve` and `:candidate-correction`
   (`permissions.ts:161-162,173-174,188-189`) stay in the registry. They open legacy units only while BR27 holds. A
   later chore removes them (Q38).
@@ -51,7 +54,8 @@ Who may do what, per source of WO (Q36, A13):
   falling back to unknown" fails (`backend-auth` checklist A, step 7).
 - **Provisioning.** A permission lives on a Role, not on a Position. The RBAC seed
   (`apps/api/prisma/seed-data/rbac.ts:79-87`) creates a role with empty permissions and never edits an existing role.
-  The release runbook therefore grants the keys in the RBAC editor: `forecast:rm:submit` (with
+  The release runbook therefore grants the keys in the RBAC editor, and the line gains the new key
+  `forecast:rm:purchase-estimate:read` for the PPIC role and the Manager SC role: `forecast:rm:submit` (with
   `forecast:rm:read`, `forecast:rm:workorder-write` and, for Prodev WOs, `prodev:manage` and `prodev:read`) to the PPIC
   role, and `forecast:rm:approve` with `forecast:rm:read` (and `prodev:read` for the Prodev screen) to the Manager SC
   role. The read key is part of the grant because every screen guard needs it: the RM route requires

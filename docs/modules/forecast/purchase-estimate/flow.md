@@ -4,7 +4,7 @@ Rules: [README](README.md). Endpoint: [api.md](api.md). Columns, enums, migratio
 [ui.md](ui.md). The base flows of units, sign-offs, revise, and approve are in
 [recommendation-approval flow.md](../recommendation-approval/flow.md).
 
-Status of every item: `planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)`.
+Status of every item: `implemented (docs/plans/2026-12-29-ppic-purchase-estimate.md)`.
 
 ## Unit flow after this job
 
@@ -26,9 +26,9 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| LegacyOpen → Draft | release owner, `recommendation:legacy-move --apply` | `approval_released_at` set; the unit is legacy and not finished after the unit lock (README BR11, R7) | active sign-offs end with `LEGACY_MOVED`; APPROVED WOs → DRAFT with one `RESET` row each; allocations kept; one `LEGACY_MOVED` event; `moved_at` set | planned |
+| LegacyOpen → Draft | release owner, `recommendation:legacy-move --apply` | `approval_released_at` set; the unit is legacy and not finished after the unit lock (README BR11, R7) | active sign-offs end with `LEGACY_MOVED`; APPROVED WOs → DRAFT with one `RESET` row each; allocations kept; one `LEGACY_MOVED` event; `moved_at` set | implemented |
 | Draft → … → Approved | PPIC, Manager SC | the existing rules of recommendation BR5–BR16 as changed by PU3 | the approve creates Draft PO lines for the remainder or adjusts draft allocations ([Known effects](#known-effects-of-the-move) E1) | implemented (existing) |
-| LegacyFinished | – | no transition | the estimate shows it with "Alur lama" (README BR7, BR12) | planned |
+| LegacyFinished | – | no transition | the estimate shows it with "Alur lama" (README BR7, BR12) | implemented |
 
 ## Estimate read
 
@@ -101,7 +101,7 @@ Production runs the PU1 cutover and this step in one window. The staging server 
 
 Step 11 needs the running API, so it comes after step 10. Until it is done, the moved units of a finalized period show the existing finalized-period blocker on the Recommendation screen (`recommendation.blockers.shared.ts:71`).
 
-Before the window, run steps 2–8 on a clone of the production database (README BR13; the production database is never
+The ordered runbook with the T45 reference counts is in [README → Release runbook](README.md#release-runbook); its step numbers differ from this table. Before the window, run steps 2–8 on a clone of the production database (README BR13; the production database is never
 reset). Record the dry-run counts, the `--apply` counts, and the check results in the release note. A difference
 between the rehearsal and the window stops the release.
 
