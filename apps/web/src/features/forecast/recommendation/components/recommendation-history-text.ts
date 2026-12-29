@@ -72,6 +72,9 @@ export function historyChangeLines(before: HistoryValues, after: HistoryValues, 
     return lines;
 }
 
+/** The name of a draft without a PO number (BB65): never the raw slug. */
+export const DRAFT_WITHOUT_NUMBER_LABEL = "Draft (belum bernomor)";
+
 const MERGED_NOTE_PREFIX = "Digabung ke ";
 
 /** The merge reference already includes the target draft. Keep the note if the source draft is missing. */
@@ -97,9 +100,9 @@ function draftActionText(row: ResponseRecommendationHistoryRowDTO, draft: string
         case "DRAFT_PO_SUPPLIER_CHANGED":
             return row.supplier_name ? `Supplier Draft PO ${draft} diganti ke ${row.supplier_name}` : `Supplier Draft PO ${draft} diganti`;
         case "DRAFT_PO_WO_RETURNED":
-            return `WO dikembalikan Purchase dari ${draft}`;
+            return `WO dikembalikan Purchase dari ${row.po_number ?? DRAFT_WITHOUT_NUMBER_LABEL}`;
         case "DRAFT_PO_ADJUSTED":
-            return `Draft PO ${draft} disesuaikan setelah revisi disetujui`;
+            return `${row.po_number ? `Draft PO ${row.po_number}` : DRAFT_WITHOUT_NUMBER_LABEL} disesuaikan setelah revisi disetujui`;
         default:
             return null;
     }

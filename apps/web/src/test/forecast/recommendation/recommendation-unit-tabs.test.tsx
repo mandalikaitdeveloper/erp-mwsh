@@ -254,7 +254,7 @@ describe("tab Riwayat (AC17, AC32, AC41, AC47, AC48, AC48b)", () => {
     test("AC26, BR18: a draft adjustment shows the draft and the note", async () => {
         history = historyPage([{ event: "DRAFT_PO_ADJUSTED", po_slug: "dpo-001", po_number: null, note: "Disesuaikan: 2 baris" }]);
         await openHistory();
-        const row = (await screen.findByText("Draft PO dpo-001 disesuaikan setelah revisi disetujui")).closest("tr") as HTMLElement;
+        const row = (await screen.findByText("Draft (belum bernomor) disesuaikan setelah revisi disetujui")).closest("tr") as HTMLElement;
         expect(row.textContent).toContain("Disesuaikan: 2 baris");
     });
 
@@ -406,4 +406,23 @@ test("responsive RM history names the merged draft once and keeps split and supp
     expect(screen.getByText("Dipisah ke 2 draft")).toBeTruthy();
     expect(screen.getByText("Supplier Draft PO dpo-002 diganti ke PT Sinar")).toBeTruthy();
     expect(screen.getByText("Dari PT Wangi")).toBeTruthy();
+});
+
+// BB65 (AC17, BR11): the reason of a WO return shows in the unit history without a click, and a draft without a number gets the draft label.
+test("responsive RM history shows the reason of a WO return and a draft label for a draft without a number", async () => {
+    history = { ...historyPage([
+        { event: "DRAFT_PO_WO_RETURNED", po_slug: "po-ca2b98ef-0bb", po_number: null, supplier_name: "OASE PROJECT", note: "Qty berubah" },
+        { event: "DRAFT_PO_WO_RETURNED", po_slug: "po-aa", po_number: "POL20260510001", note: "Harga berubah" },
+        { event: "DRAFT_PO_ADJUSTED", po_slug: "po-bb", po_number: null, note: "Disesuaikan: 2 baris" },
+    ]), take: 5 };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><RecommendationUnitTabs unit={RM_UNIT} responsive /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Riwayat Perubahan" }));
+    expect(await screen.findByText(/WO dikembalikan Purchase dari Draft \(belum bernomor\)/)).toBeTruthy();
+    expect(screen.queryByText(/po-ca2b98ef-0bb/)).toBeNull();
+    expect(screen.getByText("Qty berubah")).toBeTruthy();
+    expect(screen.getByText(/WO dikembalikan Purchase dari POL20260510001/)).toBeTruthy();
+    expect(screen.getByText("Harga berubah")).toBeTruthy();
+    expect(screen.getByText("Disesuaikan: 2 baris")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Lihat Alasan" })).toBeNull();
 });
