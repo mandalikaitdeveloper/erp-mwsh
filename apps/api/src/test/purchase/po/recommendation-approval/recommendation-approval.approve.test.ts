@@ -487,7 +487,7 @@ describe("AC37 (Purchase clause): the Draft PO of the approve goes through the P
         const approver = purchaseUser("purchase.approver@wosg.test", ["purchase:po:local:approve", "purchase:po:local:read"]);
 
         const submitted = await submitCompleteDraft(po.slug, { expected_version: 1 }, submitter, submitter.email);
-        const ordered = await approvePurchaseOrderData(po.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, approver, approver.email);
+        const ordered = await approvePurchaseOrderData(po.slug, { expected_version: 2 }, approver, approver.email);
 
         expect(submitted.status).toBe("PENDING_APPROVAL");
         expect(ordered.status).toBe("ORDERED");

@@ -63,7 +63,7 @@ describe("PO without destination warehouse (BR7, AC11)", () => {
         expect(draft.destination_warehouse).toBeNull();
         const po = await detail(draft.slug, systemActor);
         const submitted = await submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL);
-        const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, systemActor, "approver@example.test");
+        const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, systemActor, "approver@example.test");
         expect(approved.status).toBe("ORDERED");
         expect(approved.destination_warehouse).toBeNull();
     });

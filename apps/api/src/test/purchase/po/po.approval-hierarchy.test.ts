@@ -106,7 +106,7 @@ async function pendingPo(submitterKey: string, creatorKey = submitterKey): Promi
     return draft.slug;
 }
 
-const approve = (slug: string, actor: RequestUser) => approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, actor, actor.email);
+const approve = (slug: string, actor: RequestUser) => approvePurchaseOrder(slug, { expected_version: 2 }, actor, actor.email);
 const correct = (slug: string, actor: RequestUser) => requestPurchaseOrderCorrection(slug, { expected_version: 2, reason: "Perlu revisi" }, actor, actor.email);
 const unchanged = async (slug: string) => {
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { status: true, version: true, po_number: true } });

@@ -78,7 +78,7 @@ export async function orderedWithTerms() {
     await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: state.warehouseId } });
     await completeDraftForGate(draft.slug);
     const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
-    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
+    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, `${ACTOR}.approver`);
     await clearChargeChoices(draft.slug);
     activeSpies?.putSpy.mockClear();
     activeSpies?.deleteSpy.mockClear();

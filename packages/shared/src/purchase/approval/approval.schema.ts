@@ -41,14 +41,8 @@ export const RequestPurchaseOrderSubmitFormSchema = z.object({
 }).strict();
 export type RequestPurchaseOrderSubmitFormDTO = z.input<typeof RequestPurchaseOrderSubmitFormSchema>;
 
-/**
- * The approve request after the form parse (T79: the old JSON approve schema is gone). The web builds it; the service takes it.
- * `expected_exchange_rate_history_id` is not on the wire (the form is strict) and the service ignores it. Only service-level
- * test calls still pass it, so the type keeps it optional until those calls change.
- */
-export type RequestPurchaseOrderApproveDTO = z.output<typeof RequestPurchaseOrderApproveFormSchema> & {
-  expected_exchange_rate_history_id?: string | null;
-};
+/** The approve request after the form parse (T79: the old JSON approve schema is gone). The web builds it; the service takes it. */
+export type RequestPurchaseOrderApproveDTO = z.output<typeof RequestPurchaseOrderApproveFormSchema>;
 
 // Precision rules mirror po.schema.ts (cannot import it: po.schema imports this file).
 const CorrectionQuantity = z.number().finite().min(0.01).max(1_000_000_000).refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");

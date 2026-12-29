@@ -319,7 +319,7 @@ describe("approval rate lock", () => {
         const slug = await seedPendingPo("IMPORT", { currency: "USD", exchangeRate: 15000 });
         const first = await snapshot(60_000, 16000);
         const newest = await snapshot(120_000, 16100);
-        const po = await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: first.id }, approver, approverEmail);
+        const po = await approvePurchaseOrder(slug, { expected_version: 2 }, approver, approverEmail);
         expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 15000, exchange_rate_history_id: newest.id });
     });
 
@@ -356,7 +356,7 @@ describe("approval rate lock", () => {
         const slug = await seedPendingPo("LOCAL");
         const preview = await previewPurchaseOrderApproval(slug, actor(["purchase:po:local:approve"], approverEmail));
         expect(preview).toMatchObject({ exchange_rate: 1, exchange_rate_history_id: null, stale: false });
-        const po = await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, actor(["purchase:po:local:approve"], approverEmail), approverEmail);
+        const po = await approvePurchaseOrder(slug, { expected_version: 2 }, actor(["purchase:po:local:approve"], approverEmail), approverEmail);
         expect(po).toMatchObject({ status: "ORDERED", exchange_rate: 1, exchange_rate_history_id: null, rate_locked: true });
     });
 
