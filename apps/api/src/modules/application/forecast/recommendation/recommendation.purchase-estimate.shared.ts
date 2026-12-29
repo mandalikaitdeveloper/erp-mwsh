@@ -4,7 +4,7 @@ import type {
     ResponseRecommendationPurchaseEstimateRowDTO,
     ResponseRecommendationPurchaseEstimateTotalsDTO,
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
-import { AppError } from "../../../../lib/errors.js";
+import { AppError, ValidationError } from "../../../../lib/errors.js";
 import { RATE_STALE_MS } from "../../../../lib/exchange-rate.js";
 import { round2 } from "../../../../lib/money.js";
 
@@ -17,6 +17,9 @@ import { round2 } from "../../../../lib/money.js";
  */
 
 type Db = Prisma.TransactionClient;
+
+/** The hard bound of the estimate read (S22, D10): the most WOs of one unit that the read loads (api.md → Limits). */
+export const PURCHASE_ESTIMATE_MAX_ROWS = 2_000;
 
 /** One WO row as the statement returns it. */
 export type EstimateSourceRow = {
@@ -196,7 +199,12 @@ const loadLiveRate = (db: Db): Promise<RateSource | null> =>
 export const loadUnitPurchaseEstimate = async (
     db: Db,
     workOrderIds: readonly number[],
+    maxRows: number = PURCHASE_ESTIMATE_MAX_ROWS,
 ): Promise<{ rows: ResponseRecommendationPurchaseEstimateRowDTO[]; totals: ResponseRecommendationPurchaseEstimateTotalsDTO }> => {
+    // S22, D10: the count is known before any read; above the bound nothing loads.
+    if (workOrderIds.length > maxRows) {
+        throw new ValidationError("Unit ini punya lebih dari 2.000 WO yang disetujui; estimasi tidak dapat dimuat.", undefined, 422, "PURCHASE_ESTIMATE_TOO_LARGE");
+    }
     const source = await loadSourceRows(db, workOrderIds);
     const foreign = source.filter((row) => row.unit_price !== null && row.currency !== null && row.currency !== "IDR");
     const snapshotIds = [...new Set(foreign.flatMap((row) => (row.exchange_rate_history_id === null ? [] : [row.exchange_rate_history_id])))];

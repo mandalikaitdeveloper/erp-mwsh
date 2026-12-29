@@ -9,8 +9,9 @@ import { RATE_STALE_MS } from "../../../lib/exchange-rate.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { getUnitPurchaseEstimate } from "../../../modules/application/forecast/recommendation/recommendation.service.js";
 import {
-  buildPurchaseEstimate, type EstimateSourceRow, type RateSource,
+  PURCHASE_ESTIMATE_MAX_ROWS, buildPurchaseEstimate, loadUnitPurchaseEstimate, type EstimateSourceRow, type RateSource,
 } from "../../../modules/application/forecast/recommendation/recommendation.purchase-estimate.shared.js";
+import { ValidationError } from "../../../lib/errors.js";
 import { statementsOf } from "../../fixtures/statements.js";
 import { cleanupRecommendationStages, markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { cleanupRecommendationFlow } from "../sign-off/recommendation-flow.fixtures.js";
@@ -515,3 +516,44 @@ describe("buildPurchaseEstimate: the rate (D6)", () => {
 });
 
 
+
+describe("the row bound (S22, D10)", () => {
+  const period = { month: 3, year: COUNT_YEAR };
+
+  async function approvedIds(count: number): Promise<number[]> {
+    const ids: number[] = [];
+    // One WO per item and period (the general WO is unique per item).
+    for (let index = 0; index < count; index += 1) {
+      const item = await pricedItem(`PEL${index}`, "FP_IMPORT", { unitPrice: 10, currency: "IDR" });
+      ids.push((await approvedWorkOrder(item.id, 1, period)).id);
+    }
+    return ids;
+  }
+
+  test("the bound is 2,000 rows", () => {
+    expect(PURCHASE_ESTIMATE_MAX_ROWS).toBe(2_000);
+  });
+
+  test("Given one WO above the bound, then the read throws PURCHASE_ESTIMATE_TOO_LARGE (422) and loads nothing", async () => {
+    const ids = await approvedIds(3);
+
+    const error = await prisma
+      .$transaction((tx) => loadUnitPurchaseEstimate(tx, ids, 2))
+      .then(() => null, (thrown: unknown) => thrown);
+
+    expect(error).toBeInstanceOf(ValidationError);
+    expect(error).toMatchObject({
+      statusCode: 422, code: "PURCHASE_ESTIMATE_TOO_LARGE",
+      message: "Unit ini punya lebih dari 2.000 WO yang disetujui; estimasi tidak dapat dimuat.",
+    });
+  });
+
+  test("Given exactly the bound, then the read passes", async () => {
+    const ids = await approvedIds(2);
+
+    const { rows, totals } = await prisma.$transaction((tx) => loadUnitPurchaseEstimate(tx, ids, 2));
+
+    expect(rows).toHaveLength(2);
+    expect(totals.row_count).toBe(2);
+  });
+});
