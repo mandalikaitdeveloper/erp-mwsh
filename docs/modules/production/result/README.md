@@ -30,7 +30,7 @@ It also records the leftover mix ("Sisa Racikan") of a request, and which later 
 - **Problem 5 (P4).** Leftover and spilled mix stands only in free text. A run without oil does not say where its mix came from, and nobody sees how old a leftover is.
 - **Who has it.** The staff of GP, who record. The staff of the FG Warehouse, who receive. Admin Produksi and Purchasing, who read the result and the rejects.
 - **Outcome.** Each finished request has a counted output, the used quantity of each material, and each reject with its cause. The stock of GP and of the FG Warehouse is correct on the same day.
-- **Success signal.** In the parallel run, ERP and the spreadsheet show the same GP stock, output, and reject quantity for each item after each day.
+- **Success signal.** In the rehearsal, ERP and the copy of the spreadsheet show the same GP stock, output, and reject quantity for each item after each day. After the first day, the daily count finds the stock of GP on the shelf. Each difference has a cause. The go-live plan describes both tests (`docs/modules/production/go-live/README.md` BR10 and BR18, on `feature/production-go-live`).
 - **Go-live rule (user, P1).** The spreadsheet closes at once. P1, P2, P3, P4, and the rework part of P12 go live together.
 - **Affected modules and data.** `production`, `rbac`, and `item-stock`. Read only: recipe, `item`, `warehouse`, `warehouse/supply`.
 
@@ -415,7 +415,7 @@ QA scope: report needed: black box AC1–AC68, white box BR1–BR59.
 | C10 | Non-functional, privacy, compliance | Clear | At most 18 requests a day in the workbook; S02 on each write. No personal data |
 | C11 | Impact on modules and the contract | Clear | Changes to other slices; For `ARC` |
 | C12 | Terminology | Clear | Terms. `docs/product-context.md` needs an update before the code (For `ARC`) |
-| C13 | Completion signal | Clear | AC1–AC67; the parallel run |
+| C13 | Completion signal | Clear | AC1–AC68; the rehearsal and the daily count |
 
 ## Clarifications
 
@@ -542,6 +542,9 @@ Change after the Ready (2026-12-28, approved by the user with the Ready of the o
 - Changed: BR5, BR38, AC41, and W5.
 - After an opname, a transfer can hold more stock than is left. A request then still uses its own reservation. Changed: BR21. New: AC68.
 - In `ui.md`: "Mulai Produksi", "Buka Lagi", "Simpan", and the message during an opname at GP.
+
+Change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): a rehearsal and a daily count take the place of the parallel run, because the spreadsheet closes at once.
+- Changed: the success signal and C13. No rule or example changed.
 
 SA hand-off of P3 (2026-12-24, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 47 rules, 54 examples, and 10 abuse cases. Each user answer (Q1–Q18, A10) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
