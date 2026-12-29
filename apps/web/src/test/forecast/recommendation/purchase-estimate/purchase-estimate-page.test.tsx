@@ -1,7 +1,6 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import type { ReactNode } from "react";
 import type { ResponseRecommendationPurchaseEstimateDTO, ResponseRecommendationPurchaseEstimateRowDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { ApiClientError } from "@/lib/api";
 import { estimateResponse } from "./purchase-estimate.fixtures";
@@ -23,25 +22,8 @@ vi.mock("@/features/forecast/recommendation/purchase-estimate/purchase-estimate-
     printPurchaseEstimate: outputs.printPurchaseEstimate,
 }));
 
-// The Radix select has its own tests: a native stand-in keeps the groups, the options, and the change handler.
-vi.mock("@/components/ui/select", async () => {
-    const { createContext, useContext } = await import("react");
-    const Ctx = createContext<(value: string) => void>(() => undefined);
-    return {
-        Select: ({ value, onValueChange, children }: { value: string; onValueChange: (value: string) => void; children: ReactNode }) => (
-            <Ctx.Provider value={onValueChange}><div data-testid="unit-select" data-value={value}>{children}</div></Ctx.Provider>
-        ),
-        SelectTrigger: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-        SelectValue: () => null,
-        SelectContent: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-        SelectGroup: ({ children }: { children: ReactNode }) => <div role="group">{children}</div>,
-        SelectLabel: ({ children }: { children: ReactNode }) => <div data-testid="group-label">{children}</div>,
-        SelectItem: ({ value, children }: { value: string; children: ReactNode }) => {
-            const change = useContext(Ctx);
-            return <button type="button" role="option" aria-selected="false" onClick={() => change(value)}>{children}</button>;
-        },
-    };
-});
+// jsdom has no scrollIntoView; the Radix option list calls it on open.
+Element.prototype.scrollIntoView = vi.fn();
 
 import { PurchaseEstimatePage } from "@/features/forecast/recommendation/purchase-estimate/components/purchase-estimate-page";
 
@@ -235,13 +217,19 @@ describe("PurchaseEstimatePage filters", () => {
     it("lists the unit options in the groups 'Rekomendasi RM', 'Prodev', and 'Discontinue' (U4)", () => {
         renderPage();
 
-        expect(screen.getAllByTestId("group-label").map((label) => label.textContent)).toEqual(["Rekomendasi RM", "Prodev", "Discontinue"]);
-        expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["FFO", "FP Import", "Projection Januari", "Discontinue"]);
+        fireEvent.click(screen.getByRole("combobox", { name: "Unit" }));
+        const listbox = screen.getByRole("listbox");
+
+        for (const label of ["Rekomendasi RM", "Prodev", "Discontinue"]) {
+            expect(within(listbox).getAllByText(label).length).toBeGreaterThan(0);
+        }
+        expect(within(listbox).getAllByRole("option").map((option) => option.textContent)).toEqual(["FFO", "FP Import", "Projection Januari", "Discontinue"]);
     });
 
     it("calls the search callback once for a Unit change", () => {
         renderPage();
 
+        fireEvent.click(screen.getByRole("combobox", { name: "Unit" }));
         fireEvent.click(screen.getByRole("option", { name: "Projection Januari" }));
 
         expect(onSearchChange).toHaveBeenCalledTimes(1);
@@ -292,6 +280,7 @@ describe("PurchaseEstimatePage states", () => {
 
         expect(within(screen.getByRole("alert")).getByText("Projection tidak ditemukan. Pilih unit lain.")).toBeTruthy();
         // The user can still choose another unit.
+        fireEvent.click(screen.getByRole("combobox", { name: "Unit" }));
         expect(screen.getAllByRole("option").length).toBeGreaterThan(0);
     });
 });
