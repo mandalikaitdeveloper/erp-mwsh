@@ -19,9 +19,9 @@ This feature gives each change a Berita Acara (BA) with a type, proof, and the a
 - **Problem 3.** The spreadsheet accepts wrong entries. One BA moved an item to itself, and one item went below zero (Weak points W2 and W3).
 - **Who has it.** Staff of Gudang Produksi (GP) and Gudang Manukan (GM), who write the BA. Purchasing, who needs the PO of a vendor difference.
 - **Outcome.** Each stock change outside the normal flows has one BA with a type, proof, a maker, and an approver.
-- **Success signal.** During the parallel run (P3), each line of the December log fits a BA type or a named other flow (Mapping). ERP and the spreadsheet show the same adjustment quantity per SKU and day.
+- **Success signal.** In the rehearsal before the first day, each adjustment of the copied days fits a BA type or a named other flow (Mapping). ERP and the copy of the spreadsheet show the same adjustment quantity per SKU and day, or the difference has a cause. The go-live plan describes the rehearsal (`docs/modules/production/go-live/README.md` BR9 and BR10, on `feature/production-go-live`). "Go-live BRn" points to that file.
 - **Affected modules and data.** `warehouse/stock` (new document, manual adjust closed at Warehouses). Also `warehouse` (a code per Warehouse), `me/notification` (a new event), `warehouse/my-tasks` (a new count), `rbac` (new keys). Read only: `purchase` (PO), `qc` (lots), `item`.
-- **Deadline.** The feature must be live before the parallel run P3. Without it, the ERP stock of GP drifts from the first day.
+- **Deadline.** The feature must be live before the rehearsal (Go-live G7). GP and GM type their BAs in ERP from the first day on (Go-live BR1). Without the feature, the ERP stock of GP drifts from that day.
 
 ## Codebase findings
 
@@ -119,7 +119,7 @@ lines, reservation, proof, approval, final state. Add the second person, the typ
 5. **W5. A late BA does not repair the past.** The stock changes at the approval, not at the document date. The Kartu Stok of the earlier days stays as it was. After an opname, a late BA can also change the stock a second time. So BR13 warns the maker and the approver.
 6. **W6. "Lain-lain" can become a habit.** In the log it hid four meanings. BR12 asks for a note, and the list shows the type, so the team can follow its share.
 7. **W7. Closing the manual adjust removes a repair tool.** After BR25, a small typing error at a Warehouse also needs a BA and a second person.
-8. **W8. Two numbers look almost the same.** In the parallel run, `BA-PRD-V-26-12-01` is a paper BA and `BA-PRD-V-26-12-001` is an ERP BA. The field "Nomor BA kertas" (BR31) links them.
+8. **W8. Two numbers look almost the same.** `BA-PRD-V-26-12-01` is a paper BA, and `BA-PRD-V-26-12-001` is an ERP BA. The two series do not run side by side, because no BA is typed in two places (Go-live BR1). They can meet in one month after an outage, or after a way back to the spreadsheet (Go-live BR21, BR22). The field "Nomor BA kertas" (BR31) then links them.
 
 ## Terms
 
@@ -178,7 +178,7 @@ Out of scope:
 - **Stock count.** A count difference belongs to stock opname.
 - **Goods of another owner.** ERP has no owner of stock (S09). `FO-MRF` 10,000 ml leaves with type LL and a note.
 - **Outlets.** They keep their own adjust (item-stock BR81).
-- **Import of the December log.** The opening balance of the parallel run covers it.
+- **Import of the December log.** The opening count covers it, and no BA of an old month is typed in ERP (Go-live BR14, BR16).
 
 ## Business rules
 
@@ -328,7 +328,7 @@ QA scope: report needed: black box AC1–AC56, white box BR1–BR37.
 | C10 | Non-functional, privacy, compliance | Clear | About 61 BAs in 19 days. S02 activity log on each write. The recipient name of a sample is the only personal data |
 | C11 | Impact on modules and the contract | Clear | Problem and impact; BR25 removes two requests (H06) |
 | C12 | Terminology | Clear | Terms; user Q11 for the types |
-| C13 | Completion signal | Clear | AC1–AC56; the parallel run of P3 |
+| C13 | Completion signal | Clear | AC1–AC56; the rehearsal |
 
 ## Clarifications
 
@@ -354,7 +354,7 @@ QA scope: report needed: black box AC1–AC56, white box BR1–BR37.
 - Q18: May an item with "Tidak dilacak stok" stand in a BA? → A: "opsional" (user). Read as: not needed in the first version → A8
 - Q19: One or two BAs when the goods are at GP and GM? → A: two BAs (user). Both can have the same "Nomor BA kertas". December had 3 such cases in 19 days: 1 SKU split and 2 vendor differences → BR1, BR31
 - Q20: Which code gets each Warehouse? → A: the proposed codes (user) → BR15
-- Q21: Do the six items of the log that are not in the recipe export exist in ERP? → A: they are in the workbook, and ERP needs them (user). The RM export of 2026-12-22 has `DP-BOMFK` and `PHB110P-LAD` already. The other four are missing → Before the parallel run
+- Q21: Do the six items of the log that are not in the recipe export exist in ERP? → A: they are in the workbook, and ERP needs them (user). The RM export of 2026-12-22 has `DP-BOMFK` and `PHB110P-LAD` already. The other four are missing → Before the rehearsal
 - Q22: Does the list get a tab "Perlu Tindakan Saya" with a badge at the menu item? → A: yes, as Transfer Stok and Stock Opname (user) → BR36
 - Q23: May an approver who uploads or removes a photo of a BA still approve it? → A: no (user) → BR21
 - Q24: May a maker remove a wrong photo before the approval? → A: yes. After the approval the proof is locked (user) → BR30, BR23
@@ -381,6 +381,9 @@ Change after the Ready (2026-12-28, approved by the user with the Ready of the o
 - Changed: BR13, BR24, BR28, AC36, and W5. No rule or example is new. The examples of the two warnings stand in the opname file: Opname Return AC29 and AC39.
 - In `ui.md`: the two warnings, and no BA action waits during an opname any more.
 
+Change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): a rehearsal and an opening count take the place of the parallel run, because the spreadsheet closes at once.
+- Changed: the success signal, the deadline, W8, one line of the scope, C13, OQ2, OQ5, the list of missing materials, and one line of "For `ARC`". No rule or example changed.
+
 SA hand-off (2026-12-22, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 37 rules, 56 examples, and 11 abuse cases. Each user answer (Q1–Q25) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
 - **What changes for existing code:** BR25 removes two requests and their side panel. BR15 adds a required field to the Warehouse, and its form moves to a side panel. BR26 adds a notification without one PO.
@@ -394,15 +397,16 @@ SA hand-off (2026-12-22, holder Epheyy, SA executor Claude Code in this session)
 
 These do not stop the design.
 
-- OQ2: `BA-PRD-QC-26-12-07`: is `DP-GGMFK` the right target? `BA-PRD-QC-26-12-01` moved the same item to `DP-GGMFK`. If yes, `MBMFK-GG` at GP is 472 and not 493, and `DP-GGMFK` is 212 and not 191. — owner: production team, blocks: the opening balance of the parallel run
+- OQ2: `BA-PRD-QC-26-12-07`: is `DP-GGMFK` the right target? `BA-PRD-QC-26-12-01` moved the same item to `DP-GGMFK`. If yes, `MBMFK-GG` at GP is 472 and not 493, and `DP-GGMFK` is 212 and not 191. — owner: production team, blocks: nothing. The opening count of GP corrects the stock (Go-live BR14)
 - OQ3: `FRM-QC-10`: did the goods come from new goods at QC, or from goods that production had rejected? `A10M-ONL` came on 1 December, before its first reject of December (3 December). — owner: production team and QC, blocks: nothing (Mapping)
 - OQ4: `SP120P-ONL`: 1,346 came in at GM and 1,346 left GM on 17 December (`BA-GRM-2026-12-001`). Was it a return to the vendor, an exchange, or a correction? — owner: GM team, blocks: nothing (type LL)
-- OQ5: Do these BAs exist on paper: V-05 (2 or 3 December), V-16 (7 or 8 December), QC-16 (15 or 16 December), and `BA-PRD-26-12-001`, `-002`, and `-004` to `-007`? If yes, their stock can be missing in the sheet. Did the display BAs move to the series `BA-PRD-26-12-NNN` on 18 December (008 and 009 are display BAs)? — owner: production team, blocks: the opening balance of the parallel run
+- OQ5: Do these BAs exist on paper: V-05 (2 or 3 December), V-16 (7 or 8 December), QC-16 (15 or 16 December), and `BA-PRD-26-12-001`, `-002`, and `-004` to `-007`? If yes, their stock can be missing in the sheet. Did the display BAs move to the series `BA-PRD-26-12-NNN` on 18 December (008 and 009 are display BAs)? — owner: production team, blocks: nothing. The opening count corrects the stock (Go-live BR14)
 
-Before the parallel run (not part of this design):
+Before the rehearsal (not part of this design):
 - Add the missing RM items to ERP. The RM export of 2026-12-22 has 353 of the 439 workbook items, so 86 are missing. — owner: user
 - 76 of the 86 have stock, a movement, or a recipe line in December. Four of them are in the log: `DP-MB120V1-BL-D`, `GB-2L`, `MB120V1-BL-D`, and `MBC-120BL-D`. A BA cannot name an item that ERP does not have.
-- 28 of the 76 stand in the merged recipe list of P0b, on 99 lines of 70 products. ERP needs them before that list is loaded, which can be earlier than the parallel run.
+- 28 of the 76 stand in the merged recipe list of P0b, on 99 lines of 70 products. ERP needs them before that list is loaded, which can be earlier than the rehearsal.
+- 36 more materials with a rest in the tab `STOCK DISCONTINUE` are missing too. ERP needs them before the rehearsal (Go-live BR7). Three of them stand in the merged recipe list: `HTME-HOL`, `HTMP-GOR`, and `HTMP-HOL`. — owner: user
 - The other 10 have no stock, no movement, and no recipe line. They stay out until someone needs them.
 - The export leaves out items in Trash. The import preview shows such an item as "RM di trash". — owner: user
 
@@ -410,7 +414,7 @@ For `ARC`:
 - The ledger allows one movement per posting group, item, Warehouse, and condition (`schema.prisma:5092`). AC8 and AC43 repeat an item, so the posting must add the quantities of an item first.
 - Where the link from a movement to its BA stands, and how BR29 reads it.
 - The lookup of BR10: a BA maker has no PO read key. The answer must hold the PO number and no more (AB7).
-- The migration of the Warehouse codes in BR15. A live STANDARD Warehouse outside the list of BR15 needs a code from the user first.
+- The migration of the Warehouse codes in BR15. A live STANDARD Warehouse outside the list of BR15 needs a code from the user first. That list names the Warehouses of the deployment `mandalika`. The deployments `flamboyan` and `performance` run the same release, so their Warehouses need codes too (Go-live G12).
 - The name of GM. The seed file has "Kandangan" and no "Manukan" (`apps/api/prisma/seed-data/warehouses.json`). The parity audit used the slug `grm-manukan` on a local copy (`docs/modules/item/release/parity-audit-mandalika.md:106`). Confirm the live name and slug of GM before the migration gives it `GRM`.
 - BR8 and a line without a PO: the same item twice with "PO tidak diketahui" is a double line. A unique constraint with an empty PO does not catch it.
 - The number of BR14. The sequence table of today has a type and a month only, and its month is UTC (`apps/api/src/lib/stock-document-number.ts:13-30`).
