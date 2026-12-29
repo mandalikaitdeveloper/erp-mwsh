@@ -3,6 +3,7 @@ import { z } from "zod";
 import prisma from "../../../../config/prisma.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { signedFile } from "../../../fixtures/signed-document.js";
+import { actAsTokenFor, cleanupActAsPair, codeOf, createActAsPair, endActAs } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { APPROVER, SUBMITTER, useApproveWorld } from "./approve-with-document.fixture.js";
 
 // T12: POST /:slug/approve with the signed document (AC1–AC4, AC11, AB1, AB2, AB3, AB8, AC37).
@@ -43,6 +44,22 @@ describe("401 and 403 first", () => {
 
     test("404 for an unknown slug", async () => {
         expect((await approve(tokens.approve, "missing-po", { version: 1 })).status).toBe(404);
+    });
+
+    test("AB5: an act-as session that holds the approve key answers 403 ACT_AS_BLOCKED: no row, no object, status unchanged", async () => {
+        const po = await pending();
+        const { actor, target } = await createActAsPair(["purchase:po:local:approve"]);
+        try {
+            const actAsToken = await actAsTokenFor(actor, target, ["purchase:po:local:approve"]);
+            const res = await approve(actAsToken, po.slug, { version: po.version });
+            expect([res.status, await codeOf(res)]).toEqual([403, "ACT_AS_BLOCKED"]);
+            expect(await signedRows(po.id)).toHaveLength(0);
+            expect(putSpy).not.toHaveBeenCalled();
+            expect(await statusOf(po.slug)).toBe("PENDING_APPROVAL");
+        } finally {
+            await endActAs(actor);
+            await cleanupActAsPair();
+        }
     });
 });
 
