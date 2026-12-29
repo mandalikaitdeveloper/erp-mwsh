@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import prisma from "../../../../config/prisma.js";
 import { approveAndClearChoices as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "../po-gate.fixture.js";
-import { cancelPurchaseOrder, createDraft, detail } from "../../../../modules/application/purchase/po/po.service.js";
+import { createDraft, detail } from "../../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../../fixtures/cancel-remainder.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
 import { amendNowForTest } from "../../../fixtures/revision.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
@@ -179,7 +180,7 @@ describe("amend unit change before a shipment (BR24, BR8, AC27)", () => {
 
     test("a line with a cancelled quantity keeps its unit: the cancelled quantity is in the old unit", async () => {
         const po = await ordered([line(shr, shr.roll, 3, 100)]);
-        const cancelled = await cancelPurchaseOrder(po.slug, { expected_version: po.version, reason: "Batal 1", cancellations: [{ item_slug: po.items[0]!.slug, cancel_qty: 1, manual_cancel_qty: 1, allocation_cancellations: [] }] }, system, ACTOR);
+        const cancelled = await cancelRemainderForTest(po.slug, { expected_version: po.version, reason: "Batal 1", cancellations: [{ item_slug: po.items[0]!.slug, cancel_qty: 1, manual_cancel_qty: 1, allocation_cancellations: [] }] }, system, ACTOR);
 
         await expect(amend(po.slug, { expected_version: cancelled.version, reason: "Satuan", items: [{ item_slug: po.items[0]!.slug, unit_id: shr.pcs, ordered_qty: 1500, unit_price: 1 }] }))
             .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "unit_id"] }] });

@@ -2563,19 +2563,16 @@ const planCancelRemainder = async (tx: Prisma.TransactionClient, po: LockedPurch
 };
 
 /**
- * The effect of a cancel of the open quantity (BR23): the room checks, the line and allocation writes, the recomputed totals and
- * status, the version, and the `REMAINDER_CANCELLED` row. The approve of a `CANCEL_REMAINDER` revision runs it on the stored
- * cancellations. The caller holds the locks of `lockOrderedPurchaseOrders` in one transaction and passes the locked PO row.
- * Returns the PO slug.
+ * The writes of a cancel of the open quantity (pass 2): the line and allocation updates, the recomputed charges, totals, and
+ * status, the version, and the `REMAINDER_CANCELLED` row. Private: it runs only inside `applyCancelRemainder`, in the transaction
+ * of its caller, after the room checks of `planCancelRemainder` (R003: the caller's transaction makes the writes atomic).
  */
-export const applyCancelRemainder = async (
+const writeCancelRemainder = async (
     tx: Prisma.TransactionClient,
-    input: { po: LockedPurchaseOrderRow; body: CancelRemainderBody; actorEmail: string },
-): Promise<string> => {
-        const { po, body, actorEmail } = input;
-        assertCancelReason(body.reason);
-        await assertCancelAllowed(tx, po, body);
-        const { items, coverageByItem, itemUpdates, allocationUpdates } = await planCancelRemainder(tx, po, body);
+    input: { po: LockedPurchaseOrderRow; reason: string; actorEmail: string; plan: CancelRemainderPlan },
+): Promise<void> => {
+        const { po, actorEmail } = input;
+        const { items, coverageByItem, itemUpdates, allocationUpdates } = input.plan;
         const newVersion = po.version + 1;
 
         // Pass 2: persist all validated deltas in two batched raw UPDATEs
@@ -2665,14 +2662,29 @@ export const applyCancelRemainder = async (
             data: {
                 po_id: po.id,
                 type: "REMAINDER_CANCELLED",
-                reason: body.reason,
+                reason: input.reason,
                 before: { version: po.version, status: po.status },
                 after: { version: newVersion, status: finalStatus },
                 created_by: actorEmail,
             },
         });
+};
 
-        return po.slug;
+/**
+ * The effect of a cancel of the open quantity (BR23): the room checks, then the writes of `writeCancelRemainder`. The approve of
+ * a `CANCEL_REMAINDER` revision runs it on the stored cancellations. The caller holds the locks of `lockOrderedPurchaseOrders`
+ * in one transaction and passes the locked PO row. Returns the PO slug.
+ */
+export const applyCancelRemainder = async (
+    tx: Prisma.TransactionClient,
+    input: { po: LockedPurchaseOrderRow; body: CancelRemainderBody; actorEmail: string },
+): Promise<string> => {
+    const { po, body, actorEmail } = input;
+    assertCancelReason(body.reason);
+    await assertCancelAllowed(tx, po, body);
+    const plan = await planCancelRemainder(tx, po, body);
+    await writeCancelRemainder(tx, { po, reason: body.reason, actorEmail, plan });
+    return po.slug;
 };
 
 /** S11: the cancel key. The scope is the PO, the action `cancel`, and the actor; the hash covers every field but the key (L452). */

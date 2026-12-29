@@ -129,7 +129,8 @@ describe("replace and cancel ignore idempotency_key", () => {
         expect(await keyRowCount(key)).toBe(0);
     });
 
-    test("PATCH /:slug/cancel with a key cancels the PO and writes no key row", async () => {
+    // T14 (BR23): the cancel is a request. Its key lives in the decision request table, never in the draft key table.
+    test("PATCH /:slug/cancel with a key requests the cancel (PO stays ORDERED) and writes no draft key row", async () => {
         const ordered = await fx.orderedPo();
         const key = randomUUID();
         const item = ordered.items?.[0];
@@ -142,7 +143,7 @@ describe("replace and cancel ignore idempotency_key", () => {
         });
 
         expect(res.status).toBe(200);
-        expect((await parsedData(res)).status).toBe("CANCELLED");
+        expect((await parsedData(res)).status).toBe("ORDERED");
         expect(await keyRowCount(key)).toBe(0);
     });
 });

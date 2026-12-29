@@ -202,7 +202,7 @@ describe("bulk submit with the setting off", () => {
         expect(res.status).toBe(200);
         const body = (await res.json()) as { data: { failed_count: number; results: Array<{ slug: string; outcome: string; status: string; code: string; message: string | null }> } };
         expect(body.data.failed_count).toBe(1);
-        expect(body.data.results[0]).toMatchObject({ slug: po.slug, outcome: "FAILED", status: "DRAFT", message: "Dokumen PO bertanda tangan wajib dilampirkan" });
+        expect(body.data.results[0]).toMatchObject({ slug: po.slug, outcome: "FAILED", status: "DRAFT", code: "SIGNED_DOCUMENT_REQUIRED", missing: [], message: null });
         expect(await statusOf(po.slug)).toBe("DRAFT");
         expect(putSpy).not.toHaveBeenCalled();
     });

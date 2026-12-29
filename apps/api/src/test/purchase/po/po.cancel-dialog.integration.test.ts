@@ -13,6 +13,7 @@ import { fetchReservedByWorkOrder } from "../../../modules/application/purchase/
 import { listWorkOrders } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 import { arriveShipmentOf, countLot, receivePhysical, seedCoverageWarehouse } from "../../qc/incoming/incoming.coverage.fixture.js";
@@ -253,7 +254,7 @@ const normalize = (value: unknown, path: string[] = []): unknown => {
     const key = path[path.length - 1] ?? "";
     if (typeof value === "string") {
         if (TIMESTAMP.test(value)) return "<timestamp>";
-        if (key === "requestId" || isRandomIdentity(path)) return `<${key}>`;
+        if (key === "requestId" || key === "revision_slug" || isRandomIdentity(path)) return `<${key}>`;
         return value;
     }
     if (typeof value === "number" && isClockValue(path)) return "<now>";
@@ -405,7 +406,7 @@ describe("the cases of N17 on the real routes (AC1–AC36)", () => {
                 for (const entry of step.body) expect(entry.cancel_unit).toBe("LINE");
 
                 const sentVersion = (shown.version as number);
-                const response = await patchCancel(seeded.po_slug, { expected_version: sentVersion, reason: REASON, cancellations: step.body });
+                const response = await patchCancel(seeded.po_slug, { expected_version: sentVersion, reason: REASON, cancellations: step.body, idempotency_key: crypto.randomUUID() });
                 expect(response.status).toBe(step.status);
                 const recordedStep: RecordedStep = { ...step, expected_version: sentVersion, before: normalize(shown), kandidat_remaining: [], ordered_covered: [] };
                 if (step.status === 200) {
@@ -419,6 +420,12 @@ describe("the cases of N17 on the real routes (AC1–AC36)", () => {
                     assertRawDetailShape(afterData);
                     expect(agreedValuesOf(afterData)).toEqual(agreedValuesOf(data));
                     recordedStep.detail_after = normalize(afterData);
+                    // T14 (BR23, N11): the PATCH stored a pending request and changed nothing. The core of the approve runs here, so
+                    // the next step and the stored values below start from the applied state (the README values).
+                    expect(data.revision_outcome).toMatchObject({ type: "CANCEL_REMAINDER", status: "PENDING", revision_no: null });
+                    expect(agreedValuesOf(data)).toEqual(agreedValuesOf(currentData));
+                    await cancelRemainderForTest(seeded.po_slug, { expected_version: sentVersion, reason: REASON, cancellations: step.body }, system);
+                    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: seeded.po_id } });
                 } else {
                     if (step.error === undefined) expect(typeof response.body.message).toBe("string");
                     else expect(response.body.message).toBe(step.error.message);
