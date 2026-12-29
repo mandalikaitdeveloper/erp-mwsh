@@ -1,6 +1,9 @@
 import { advisoryLockPrisma, prisma } from "../../../../config/prisma.js";
 import { env } from "../../../../config/env.js";
-import { hashRequest } from "../../../../lib/idempotency.js";
+import { assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
+import { PurchaseOrderRevisionOutcomeSchema, type PurchaseOrderRevisionOutcomeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
+import { lockOrderedPurchaseOrders, writePendingRevision } from "../internal/purchase-order-revision.shared.js";
+import { storeDecisionRequest, type DecisionRequestKey } from "../internal/purchase-request-replay.shared.js";
 import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
 import type { RatioText } from "@erp/shared/lib/unit-ratio";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
@@ -2402,40 +2405,60 @@ export const createManualDraft = async (
         return mapDraftLockTimeout(error, "Draf PO sedang diproses. Tunggu sebentar, lalu simpan lagi.", "PURCHASE_PO_DRAFT_LOCK_TIMEOUT");
     }
 };
-export const cancelPurchaseOrder = async (
-    slug: string,
-    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version" | "reason" | "cancellations">>,
-    actor: RequestUser,
-    actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => {
-    if (!body.reason?.trim())
-        throw new ValidationError("Catatan pembatalan wajib diisi");
+/** The cancel body of the core: the version, the reason, and the cancellations (the request adds the key). */
+type CancelRemainderBody = Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version" | "reason" | "cancellations">>;
+type ItemCancelUpdate = {
+    itemId: string;
+    newCancelledQty: Prisma.Decimal;
+};
+type AllocationCancelUpdate = {
+    allocationId: string;
+    // Item unit (BR1); derived from the line-unit running total (BR2, BR4).
+    newCancelledQty: Prisma.Decimal;
+    newCancelledLineQty: Prisma.Decimal;
+};
+type CancelRemainderPlan = {
+    items: LockedPurchaseOrderItemRow[];
+    coverageByItem: Map<string, SupplierCoverageRow>;
+    itemUpdates: ItemCancelUpdate[];
+    allocationUpdates: AllocationCancelUpdate[];
+};
 
-    const resultSlug = await prisma.$transaction(async (tx) => {
-        // D9 check order (flow.md → Check order of the cancel): PO, category, old PO, marker, version, status; no write before.
-        const po = await lockPurchaseOrder(tx, slug);
-        assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
-        // BR15 (DC5): an old PO with an `rm_id` line gets the answer of resolveDetail, before any write.
-        if (await tx.purchaseOrderItem.findFirst({ where: { po_id: po.id, item_id: null }, select: { id: true } })) {
-            throw new NotFoundError("Purchase Order tidak ditemukan");
-        }
-        // BR16 (DD2, DD4): allocation entries without the marker come from a stale tab of the old dialog (item-unit buckets).
-        if (body.cancellations.some((cancellation) => (cancellation.allocation_cancellations ?? []).length > 0 && cancellation.cancel_unit !== "LINE")) {
-            throw new ValidationError(STALE_CANCEL_TAB_MESSAGE, [{ path: ["root"], message: STALE_CANCEL_TAB_MESSAGE }]);
-        }
-        // BR11 (G4): the version before the status, so a resend after a cancel that ended the PO CANCELLED gets 409.
-        if (po.version !== body.expected_version) {
-            stalePurchaseOrder();
-        }
-        if (!MUTABLE_ORDERED_PO_STATUSES.includes(po.status)) {
-            throw new ValidationError(
-                "Purchase Order tidak dapat dibatalkan pada status ini",
-            );
-        }
+const assertCancelReason = (reason: string | null | undefined): void => {
+    if (!reason?.trim()) throw new ValidationError("Catatan pembatalan wajib diisi");
+};
 
+/**
+ * D9 check order (flow.md → Check order of the cancel), after the PO row lock and the category permission: old PO, marker,
+ * version, status. No write comes before it. The request and the apply run it with the same codes and messages.
+ */
+const assertCancelAllowed = async (tx: Prisma.TransactionClient, po: LockedPurchaseOrderRow, body: CancelRemainderBody): Promise<void> => {
+    // BR15 (DC5): an old PO with an `rm_id` line gets the answer of resolveDetail, before any write.
+    if (await tx.purchaseOrderItem.findFirst({ where: { po_id: po.id, item_id: null }, select: { id: true } })) {
+        throw new NotFoundError("Purchase Order tidak ditemukan");
+    }
+    // BR16 (DD2, DD4): allocation entries without the marker come from a stale tab of the old dialog (item-unit buckets).
+    if (body.cancellations.some((cancellation) => (cancellation.allocation_cancellations ?? []).length > 0 && cancellation.cancel_unit !== "LINE")) {
+        throw new ValidationError(STALE_CANCEL_TAB_MESSAGE, [{ path: ["root"], message: STALE_CANCEL_TAB_MESSAGE }]);
+    }
+    // BR11 (G4): the version before the status, so a resend after a cancel that ended the PO CANCELLED gets 409.
+    if (po.version !== body.expected_version) {
+        stalePurchaseOrder();
+    }
+    if (!MUTABLE_ORDERED_PO_STATUSES.includes(po.status)) {
+        throw new ValidationError(
+            "Purchase Order tidak dapat dibatalkan pada status ini",
+        );
+    }
+};
+
+/**
+ * The room checks of the cancel (pass 1): validates every cancellation and its allocation deltas in request order and
+ * computes the new stored values. It writes nothing, so the request runs it to refuse early and the apply runs it again on the
+ * current data (BR23). The caller holds the PO, item, and WO row locks (BR12, N6).
+ */
+const planCancelRemainder = async (tx: Prisma.TransactionClient, po: LockedPurchaseOrderRow, body: CancelRemainderBody): Promise<CancelRemainderPlan> => {
         const items = await lockPurchaseOrderItems(tx, po.id);
-        // BR12: a cancel releases reservations, so it holds the WO rows like every other writer.
-        await lockAllocatedWorkOrders(tx, po.id);
         const itemsBySlug = new Map(items.map((item) => [item.slug, item]));
         const coverageByItem = new Map((await loadSupplierCoverage(tx, [po.id])).map((row) => [row.po_item_id, row]));
         // BR8: the stable order, so a close charges the same WO first that the detail lists first.
@@ -2450,21 +2473,6 @@ export const cancelPurchaseOrder = async (
             allocationsByItem.set(allocation.po_item_id, list);
         }
 
-        const newVersion = po.version + 1;
-
-        // Pass 1: validate every cancellation and its allocation deltas
-        // in request order (same validation order/error cases as before),
-        // computing the new persisted values without touching the DB yet.
-        type ItemCancelUpdate = {
-            itemId: string;
-            newCancelledQty: Prisma.Decimal;
-        };
-        type AllocationCancelUpdate = {
-            allocationId: string;
-            // Item unit (BR1); derived from the line-unit running total (BR2, BR4).
-            newCancelledQty: Prisma.Decimal;
-            newCancelledLineQty: Prisma.Decimal;
-        };
         const itemUpdates: ItemCancelUpdate[] = [];
         const allocationUpdates: AllocationCancelUpdate[] = [];
 
@@ -2550,6 +2558,25 @@ export const cancelPurchaseOrder = async (
                 });
             }
         }
+
+        return { items, coverageByItem, itemUpdates, allocationUpdates };
+};
+
+/**
+ * The effect of a cancel of the open quantity (BR23): the room checks, the line and allocation writes, the recomputed totals and
+ * status, the version, and the `REMAINDER_CANCELLED` row. The approve of a `CANCEL_REMAINDER` revision runs it on the stored
+ * cancellations. The caller holds the locks of `lockOrderedPurchaseOrders` in one transaction and passes the locked PO row.
+ * Returns the PO slug.
+ */
+export const applyCancelRemainder = async (
+    tx: Prisma.TransactionClient,
+    input: { po: LockedPurchaseOrderRow; body: CancelRemainderBody; actorEmail: string },
+): Promise<string> => {
+        const { po, body, actorEmail } = input;
+        assertCancelReason(body.reason);
+        await assertCancelAllowed(tx, po, body);
+        const { items, coverageByItem, itemUpdates, allocationUpdates } = await planCancelRemainder(tx, po, body);
+        const newVersion = po.version + 1;
 
         // Pass 2: persist all validated deltas in two batched raw UPDATEs
         // (no Prisma await inside the item/allocation loop above).
@@ -2646,8 +2673,70 @@ export const cancelPurchaseOrder = async (
         });
 
         return po.slug;
+};
+
+/** S11: the cancel key. The scope is the PO, the action `cancel`, and the actor; the hash covers every field but the key (L452). */
+const cancelRequestKey = (poId: string, actor: RequestUser, body: CancelRemainderBody & { idempotency_key: string }): DecisionRequestKey => {
+    const { idempotency_key: key, ...request } = body;
+    return { scope: `po:${poId}:cancel:${actor.id}`, key, hash: hashRequest(request) };
+};
+
+export type CancelPurchaseOrderResult = {
+    data: ResponsePurchaseOrderDTO & { revision_outcome: PurchaseOrderRevisionOutcomeDTO };
+    replayed: boolean;
+};
+
+/** The stored first response of the key (the detail and its `revision_outcome`), or `null`; the same key with another body is 409. */
+const findCancelReplay = async (tx: Prisma.TransactionClient, key: DecisionRequestKey): Promise<CancelPurchaseOrderResult["data"] | null> => {
+    const row = await tx.purchaseOrderDecisionRequest.findUnique({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: key.scope, idempotency_key: key.key } },
+        select: { request_hash: true, response: true },
     });
-    return resolveDetail(resultSlug, actor, false);
+    if (!row) return null;
+    assertSameRequest(row.request_hash, key.hash, "IDEMPOTENCY_CONFLICT");
+    const stored = row.response as { revision_outcome?: unknown };
+    return { ...ResponsePurchaseOrderSchema.parse(row.response), revision_outcome: PurchaseOrderRevisionOutcomeSchema.parse(stored.revision_outcome) };
+};
+
+/**
+ * BR23, AC32: the cancel of the open quantity is a request. It stores one `PENDING` `CANCEL_REMAINDER` revision with the
+ * cancellations and the `REVISION_REQUESTED` row; no quantity, allocation, term, or version changes. The lock order is N6; the
+ * check order and the room checks are those of the old cancel, so a refusal comes at request time with its old code.
+ * `applyCancelRemainder` runs at the approve.
+ */
+export const cancelPurchaseOrder = async (
+    slug: string,
+    body: CancelRemainderBody & { idempotency_key: string },
+    actor: RequestUser,
+): Promise<CancelPurchaseOrderResult> => {
+    assertCancelReason(body.reason);
+    return prisma.$transaction(async (tx): Promise<CancelPurchaseOrderResult> => {
+        let locked: Awaited<ReturnType<typeof lockOrderedPurchaseOrders>>;
+        try {
+            locked = await lockOrderedPurchaseOrders(tx, { actor, action: "order", purchaseOrders: [{ slug }] });
+        } catch (error) {
+            // The PO left the cancellable statuses (the helper refuses them after the category permission): a replay of the first
+            // attempt still answers, then the old order gives the version (409) before the status (422).
+            if (!(error instanceof ValidationError)) throw error;
+            const po = await lockPurchaseOrder(tx, slug);
+            const replay = await findCancelReplay(tx, cancelRequestKey(po.id, actor, body));
+            if (replay) return { data: replay, replayed: true };
+            await assertCancelAllowed(tx, po, body);
+            throw error;
+        }
+        const po = locked.purchaseOrders[0]!;
+        // BR17, S11: the replay lookup comes right after the permission check and the PO lock, before any state rule.
+        const key = cancelRequestKey(po.id, actor, body);
+        const replay = await findCancelReplay(tx, key);
+        if (replay) return { data: replay, replayed: true };
+        await assertCancelAllowed(tx, po, body);
+        await planCancelRemainder(tx, po, body);
+        const revision = await writePendingRevision(tx, { type: "CANCEL_REMAINDER", po, actor, reason: body.reason, request: { cancellations: body.cancellations } });
+        const outcome: PurchaseOrderRevisionOutcomeDTO = { revision_slug: revision.slug, type: "CANCEL_REMAINDER", status: "PENDING", revision_no: null };
+        const data = { ...(await resolveDetail(po.slug, actor, false, tx)), revision_outcome: outcome };
+        await storeDecisionRequest(tx, key, po.id, data);
+        return { data, replayed: false };
+    });
 };
 export const replaceDraft = async (
     slug: string,
