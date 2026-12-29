@@ -2,7 +2,8 @@ import { advisoryLockPrisma, prisma } from "../../../../config/prisma.js";
 import { env } from "../../../../config/env.js";
 import { assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
 import { PurchaseOrderRevisionOutcomeSchema, type PurchaseOrderRevisionOutcomeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
-import { lockOrderedPurchaseOrders, writePendingRevision } from "../internal/purchase-order-revision.shared.js";
+import { lockOrderedPurchaseOrders, readSplitFamily, revisionViewerFlags, writePendingRevision } from "../internal/purchase-order-revision.shared.js";
+import { PURCHASE_SIGNED_DOCUMENT_MIME_TYPES } from "@erp/shared/purchase/po/signed-document/signed-document.schema";
 import { storeDecisionRequest, type DecisionRequestKey } from "../internal/purchase-request-replay.shared.js";
 import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
 import type { RatioText } from "@erp/shared/lib/unit-ratio";
@@ -505,7 +506,9 @@ export async function resolveDetail(
             above_allocation: hasAllocation && item.manual_qty.gt(0),
         }];
     }));
+    const transactionControl = await readTransactionControl(db, po, actor);
     const payload: PurchaseOrderDetailPayload = {
+        ...transactionControl,
         po: { ...po, destination_warehouse: destinationWarehouse },
         supplier: po.supplier,
         items: detailItems,
@@ -546,6 +549,76 @@ export async function resolveDetail(
         number_series: purchaseOrderNumberSeries(po.supplier),
     };
     return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: viewerCanDecide(po, actor) };
+}
+const accountName = (user: { first_name: string; last_name: string | null } | null): string | null =>
+    user === null ? null : `${user.first_name} ${user.last_name ?? ""}`.trim();
+
+/**
+ * transaction-control BR4, BR19, BR21, BR26 (api.md → Response fields): the revision number, the active signed document, the
+ * waiting revision with its viewer flags, and the split family. A fixed number of reads, whatever the row counts (D09):
+ * the active document, the waiting row (one query), the family (two), and one account read for both names. The file key
+ * and the hash never leave (H04).
+ */
+async function readTransactionControl(
+    db: Prisma.TransactionClient,
+    po: { id: string; revision_no: number; created_by: string; supplier: Parameters<typeof assertPurchaseOrderPermission>[1] },
+    actor: RequestUser,
+): Promise<Pick<PurchaseOrderDetailPayload, "revision_no" | "signed_document" | "pending_revision" | "split">> {
+    const [documentRow, pendingRow, family] = await Promise.all([
+        db.purchaseOrderSignedDocument.findFirst({
+            where: { po_id: po.id, is_active: true },
+            select: { slug: true, revision_no: true, original_name: true, mime_type: true, size_bytes: true, uploaded_by: true, uploaded_at: true },
+        }),
+        // The supplier is already loaded, so the flags need no join (T11 revisionViewerFlags).
+        db.purchaseOrderRevision.findFirst({
+            where: { po_id: po.id, status: "PENDING" },
+            select: { slug: true, type: true, reason: true, requested_by: true, requested_at: true },
+        }),
+        readSplitFamily(db, po.id),
+    ]);
+    const pending = pendingRow === null ? null : {
+        ...pendingRow,
+        ...revisionViewerFlags(actor, {
+            type: pendingRow.type,
+            requested_by: pendingRow.requested_by,
+            po_created_by: po.created_by,
+            supplier_source: po.supplier.source,
+            supplier_is_fragrance: po.supplier.is_fragrance,
+        }),
+    };
+    const emails = [...new Set([documentRow?.uploaded_by, pending?.requested_by].flatMap((email) => (email === undefined ? [] : [email])))];
+    const accounts = emails.length === 0
+        ? []
+        : await db.account.findMany({ where: { email: { in: emails } }, select: { email: true, user: { select: { first_name: true, last_name: true } } } });
+    const nameByEmail = new Map(accounts.map((account) => [account.email, accountName(account.user)] as const));
+    const mimeType = documentRow === null ? undefined : PURCHASE_SIGNED_DOCUMENT_MIME_TYPES.find((known) => known === documentRow.mime_type);
+    return {
+        revision_no: po.revision_no,
+        signed_document: documentRow === null || mimeType === undefined ? null : {
+            slug: documentRow.slug,
+            revision_no: documentRow.revision_no,
+            original_name: documentRow.original_name,
+            mime_type: mimeType,
+            size_bytes: documentRow.size_bytes,
+            uploaded_by: documentRow.uploaded_by,
+            uploaded_by_name: nameByEmail.get(documentRow.uploaded_by) ?? null,
+            uploaded_at: documentRow.uploaded_at,
+        },
+        pending_revision: pending === null ? null : {
+            slug: pending.slug,
+            type: pending.type,
+            reason: pending.reason,
+            requested_by: pending.requested_by,
+            requested_by_name: nameByEmail.get(pending.requested_by) ?? null,
+            requested_at: pending.requested_at,
+            viewer_can_decide: pending.viewer_can_decide,
+            viewer_can_withdraw: pending.viewer_can_withdraw,
+        },
+        split: family === null ? null : { base_number: family.base_number, suffix: family.suffix, family: family.family.flatMap((member) => {
+            const status = PurchaseOrderStatus.find((known) => known === member.status);
+            return status === undefined ? [] : [{ slug: member.slug, po_number: member.po_number, status }];
+        }) },
+    };
 }
 // F1 (BR11) display flag only, from unlocked reads; the decision endpoints stay the authority.
 function viewerCanDecide(
