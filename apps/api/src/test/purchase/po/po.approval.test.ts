@@ -183,7 +183,7 @@ describe("Purchase Order approval numbering", () => {
         const slug = await seedPendingPo("LOCAL");
         const approved = await approvePurchaseOrder(
             slug,
-            { expected_version: 2, expected_exchange_rate_history_id: null },
+            { expected_version: 2 },
             approveActor,
             approverEmail,
         );
@@ -217,7 +217,7 @@ describe("Purchase Order approval numbering", () => {
         const slug = await seedPendingPo("LOCAL");
         await prisma.purchaseOrder.update({ where: { slug }, data: { expected_delivery_date: new Date("2027-01-10T00:00:00.000Z") } });
 
-        await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, approveActor, approverEmail);
+        await approvePurchaseOrder(slug, { expected_version: 2 }, approveActor, approverEmail);
 
         const row = await prisma.purchaseTrackingPoEta.findFirstOrThrow({ where: { po: { slug } } });
         expect([row.initial_eta_date.toISOString().slice(0, 10), row.eta_date.toISOString().slice(0, 10), row.version, row.updated_by])
@@ -231,7 +231,7 @@ describe("Purchase Order approval numbering", () => {
         await prisma.purchaseOrder.update({ where: { slug }, data: { expected_delivery_date: null } });
 
         await expect(
-            approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, approveActor, approverEmail),
+            approvePurchaseOrder(slug, { expected_version: 2 }, approveActor, approverEmail),
         ).rejects.toMatchObject({
             statusCode: 422,
             code: "PO_INCOMPLETE",
@@ -260,7 +260,7 @@ describe("Purchase Order approval numbering", () => {
             po_id: po.id, initial_eta_date: new Date("2027-01-05T00:00:00.000Z"), eta_date: new Date("2027-01-07T00:00:00.000Z"), version: 3, updated_by: "seed@test.local",
         } });
 
-        await approvePurchaseOrder(slug, { expected_version: 2, expected_exchange_rate_history_id: null }, approveActor, approverEmail);
+        await approvePurchaseOrder(slug, { expected_version: 2 }, approveActor, approverEmail);
 
         const row = await prisma.purchaseTrackingPoEta.findFirstOrThrow({ where: { po_id: po.id } });
         expect([row.initial_eta_date.toISOString().slice(0, 10), row.eta_date.toISOString().slice(0, 10), row.version, row.updated_by])
@@ -293,7 +293,7 @@ describe("Purchase Order approval numbering", () => {
                  VALUES ($1, $2, NULL, NOW(), $3, NOW(), $3)`,
                 [`POL${periodKey}001-A`, other.id, creatorEmail],
             );
-            approving = approvePurchaseOrder(slug, { expected_version: pending.version, expected_exchange_rate_history_id: null }, approveActor, approverEmail)
+            approving = approvePurchaseOrder(slug, { expected_version: pending.version }, approveActor, approverEmail)
                 .then(() => null, (reason: unknown) => reason as { statusCode?: number; code?: string; message?: string; details?: unknown });
             for (let attempt = 0; attempt < 250 && !waited; attempt += 1) {
                 waited = (await seriesGuardWaiters(holder)) >= 1;
@@ -316,7 +316,7 @@ describe("Purchase Order approval numbering", () => {
         expect((await prisma.purchaseOrderNumber.findMany({ where: { series_key: `POL:${periodKey}` }, select: { po_id: true } })).map((row) => row.po_id))
             .toEqual([other.id]);
 
-        const retried = await approvePurchaseOrder(slug, { expected_version: pending.version, expected_exchange_rate_history_id: null }, approveActor, approverEmail);
+        const retried = await approvePurchaseOrder(slug, { expected_version: pending.version }, approveActor, approverEmail);
 
         expect(retried.po_number).toBe(`POL${periodKey}002`);
     });
@@ -337,7 +337,7 @@ describe("Purchase Order approval separation of duties", () => {
         await expect(
             approvePurchaseOrder(
                 submitterSlug,
-                { expected_version: 2, expected_exchange_rate_history_id: null },
+                { expected_version: 2 },
                 actor(["purchase:po:local:approve"], "submitter@example.test"),
                 "submitter@example.test",
             ),
@@ -347,7 +347,7 @@ describe("Purchase Order approval separation of duties", () => {
         await expect(
             approvePurchaseOrder(
                 creatorSlug,
-                { expected_version: 2, expected_exchange_rate_history_id: null },
+                { expected_version: 2 },
                 actor(["purchase:po:local:approve"], "creator@example.TEST"),
                 "creator@example.TEST",
             ),
@@ -358,7 +358,7 @@ describe("Purchase Order approval separation of duties", () => {
         const slug = await seedPendingPo("LOCAL", "other-submitter@example.test");
         const approved = await approvePurchaseOrder(
             slug,
-            { expected_version: 2, expected_exchange_rate_history_id: null },
+            { expected_version: 2 },
             actor(["purchase:po:local:approve"], "third-party@example.test"),
             "third-party@example.test",
         );
@@ -398,7 +398,7 @@ describe("Purchase Order approval timeline parser", () => {
         const slug = await seedPendingPo("LOCAL");
         const approved = await approvePurchaseOrder(
             slug,
-            { expected_version: 2, expected_exchange_rate_history_id: null },
+            { expected_version: 2 },
             actor(["purchase:po:local:approve"]),
             approverEmail,
         );
