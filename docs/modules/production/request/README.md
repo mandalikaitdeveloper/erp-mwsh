@@ -25,7 +25,7 @@ Oil is the exception. It goes back to Gudang Manukan (GM) each day, so it serves
 - **Problem 3.** The spreadsheet counts materials that are not used: all bottles of a 2 ml FG, and the oil of leftover mix and rework.
 - **Who has it.** Admin Produksi, who plans. The staff of GP, who receive the plan. The staff of GM, who get the material requests.
 - **Outcome.** Each production has one request in ERP with a correct material list, a stock status, an acceptor, and a reservation.
-- **Success signal.** In the parallel run, ERP and the spreadsheet show the same FG, quantity, and date for each request. No quantity is reserved twice.
+- **Success signal.** In the rehearsal before the first day, ERP and the copy of the spreadsheet show the same FG and quantity for each request. Each difference has a cause. No quantity is reserved twice. The go-live plan describes the rehearsal (`docs/modules/production/go-live/README.md` BR9 and BR10, on `feature/production-go-live`).
 - **Go-live rule (user).** The spreadsheet closes at once. No work stays in it, because that doubles the work. So this slice goes live only together with P2, P3, P4, and the rework part of P12.
 - **Affected modules and data.** `production` (new document), `rbac` (new keys), and the planned minutes per FG size. `item-stock` gets a new source of reservations. Read only: recipe, `item`, `warehouse`.
 
@@ -183,7 +183,7 @@ Out of scope:
 - **The goods that a rework repairs, their test, and half-made goods.** The rework part of P12, in the rework file.
 - **A capacity limit.** P5.
 - **A forecast that creates requests.** The user types each request.
-- **Import of the old tabs.** The parallel run starts with new requests.
+- **Import of the old tabs.** The first day starts with new requests.
 
 ## Business rules
 
@@ -393,7 +393,7 @@ QA scope: report needed: black box AC1–AC70, white box BR1–BR55.
 | C10 | Non-functional, privacy, compliance | Clear | 2 to 13 requests per day. S02 activity log on each write. No personal data |
 | C11 | Impact on modules and the contract | Clear | Problem and impact; For `ARC` |
 | C12 | Terminology | Clear | Terms. `docs/product-context.md` needs an update before the code (For `ARC`) |
-| C13 | Completion signal | Clear | AC1–AC70; the parallel run |
+| C13 | Completion signal | Clear | AC1–AC70; the rehearsal |
 
 ## Clarifications
 
@@ -479,6 +479,10 @@ Change after the Ready (2026-12-28, approved by the user with the Ready of the o
 - Changed rules: BR30, BR41, and BR42. Q20 takes the place of A18.
 - New: AC69 (BR42), AC70 (BR30), Q20, and Q21. No other example changed.
 - In `ui.md`, the helper text of "Jatah Stok" names the place of a rework.
+
+Change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): a rehearsal takes the place of the parallel run, because the spreadsheet closes at once.
+- Changed: the success signal, one line of "Out of scope", and C13. No rule or example changed.
+- In the rehearsal, a request has the day of the typing as its date. So nobody compares the dates (Go-live BR9).
 
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass, repeated after the changes of Q17 to Q21. 55 rules, 70 examples, and 11 abuse cases. Each user answer (Q1–Q21) is in the docs. Each AC with a screen of this feature stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
