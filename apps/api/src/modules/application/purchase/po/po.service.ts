@@ -145,7 +145,12 @@ function resolvePurchaseExchangeRate(input: {
 type RecommendationLines = NonNullable<ResponsePurchaseOrderDTO["recommendation_lines"]>;
 type RecommendationLineInput = {
     slug: string;
-    allocations: ReadonlyArray<{ work_order_id: number; recommendation_sign_off_id: string | null; work_order_priority: RMWorkOrderPriority | null }>;
+    item_unit_ratio_n: Prisma.Decimal | null;
+    item_unit_ratio_d: Prisma.Decimal | null;
+    allocations: ReadonlyArray<{
+        work_order_id: number; recommendation_sign_off_id: string | null; work_order_priority: RMWorkOrderPriority | null;
+        allocated_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal; cancelled_line_qty: Prisma.Decimal;
+    }>;
 };
 
 /**
@@ -154,7 +159,7 @@ type RecommendationLineInput = {
  * one of its APPROVER row. One read of the APPROVER rows, and one of the Prodev names when a unit is a Prodev unit, for the whole
  * PO (D09). A line without such an allocation is not in the map. The unit label is the one of the approve dialog.
  */
-async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readonly RecommendationLineInput[]): Promise<RecommendationLines> {
+async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readonly RecommendationLineInput[], status: PurchaseOrderStatus): Promise<RecommendationLines> {
     const signOffIds = [...new Set(lines.flatMap((line) => line.allocations.flatMap((allocation) => (allocation.recommendation_sign_off_id ? [allocation.recommendation_sign_off_id] : []))))];
     if (signOffIds.length === 0) return {};
     const signOffs = new Map((await db.recommendationSignOff.findMany({
@@ -170,22 +175,30 @@ async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readon
     }, "NAME");
     const result: RecommendationLines = {};
     for (const line of lines) {
-        const sources = new Map<string, { unit: Unit; ids: number[] }>();
+        const sources = new Map<string, { unit: Unit; ids: number[]; quantities: Map<number, Prisma.Decimal> }>();
+        const ratio = line.item_unit_ratio_n === null || line.item_unit_ratio_d === null ? null : { n: line.item_unit_ratio_n.toFixed(), d: line.item_unit_ratio_d.toFixed() };
         let priority: RMWorkOrderPriority | null = null;
         for (const allocation of line.allocations) {
             const unit = allocation.recommendation_sign_off_id ? signOffs.get(allocation.recommendation_sign_off_id) : undefined;
             if (!unit || !allocation.work_order_priority) continue;
             // One line, one Priority (BR11): a line that mixes the two (a manual add) reads as PRIORITY.
             if (priority !== "PRIORITY") priority = allocation.work_order_priority;
-            const entry = sources.get(keyOf(unit)) ?? { unit, ids: [] };
+            const entry = sources.get(keyOf(unit)) ?? { unit, ids: [], quantities: new Map<number, Prisma.Decimal>() };
             entry.ids.push(allocation.work_order_id);
+            // PU3 BR10, DRAFT only: the line-unit quantity of the allocation, from the rows already loaded (D09). A WO holds one allocation per line.
+            entry.quantities.set(allocation.work_order_id, (entry.quantities.get(allocation.work_order_id) ?? new Prisma.Decimal(0)).plus(deriveActiveLineQty(allocation, ratio)));
             sources.set(keyOf(unit), entry);
         }
         if (priority === null || sources.size === 0) continue;
         result[line.slug] = {
             priority,
             source_units: [...sources.entries()].sort(([left], [right]) => left.localeCompare(right))
-                .map(([, entry]) => ({ label: labelOf(entry.unit), work_order_ids: entry.ids.sort((left, right) => left - right) })),
+                .map(([, entry]) => {
+                    const ids = entry.ids.sort((left, right) => left - right);
+                    const base = { label: labelOf(entry.unit), work_order_ids: ids };
+                    if (status !== "DRAFT") return base;
+                    return { ...base, allocations: [...new Set(ids)].map((id) => ({ work_order_id: id, allocated_qty: decimalString(entry.quantities.get(id) ?? 0, 2) })) };
+                }),
         };
     }
     return result;
@@ -537,7 +550,7 @@ export async function resolveDetail(
         blockers: deriveBlockers(po.status, completenessMissing ?? []),
         line_details: lineDetails,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
-        recommendation_lines: await recommendationLinesOf(db, po.items),
+        recommendation_lines: await recommendationLinesOf(db, po.items, po.status),
         supplier_changes: await readSupplierChanges(db, po.changes, new Map(detailItems.map((line) => [line.slug, line.item.name] as const)), po.currency),
         number_change_block: numberChangeBlock,
         po_date_rule: purchaseOrderDateRule(po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)))),

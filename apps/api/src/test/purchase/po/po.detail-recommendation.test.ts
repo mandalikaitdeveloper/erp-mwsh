@@ -87,16 +87,17 @@ describe("the Recommendation fields of the PO detail (BR18, BR22)", () => {
         expect(detail.recommendation_lines?.[priorityLine.slug]).toEqual({
             priority: "PRIORITY",
             source_units: [
-                { label: "Discontinue Januari 2087", work_order_ids: [priorityLine.allocations[0]!.work_order_id] },
+                // PU3 T41 (BR10): a DRAFT also lists the allocation of each WO, in the line unit.
+                { label: "Discontinue Januari 2087", work_order_ids: [priorityLine.allocations[0]!.work_order_id], allocations: [{ work_order_id: priorityLine.allocations[0]!.work_order_id, allocated_qty: "5.00" }] },
             ],
         });
         expect(detail.recommendation_lines?.[februaryLine.slug]).toEqual({
             priority: "NON_PRIORITY",
-            source_units: [{ label: "Discontinue Februari 2087", work_order_ids: [februaryAllocation.work_order_id] }],
+            source_units: [{ label: "Discontinue Februari 2087", work_order_ids: [februaryAllocation.work_order_id], allocations: [{ work_order_id: februaryAllocation.work_order_id, allocated_qty: "5.00" }] }],
         });
         expect(detail.recommendation_lines?.[plainLine.slug]).toEqual({
             priority: "NON_PRIORITY",
-            source_units: [{ label: "Discontinue Januari 2087", work_order_ids: [plainLine.allocations[0]!.work_order_id] }],
+            source_units: [{ label: "Discontinue Januari 2087", work_order_ids: [plainLine.allocations[0]!.work_order_id], allocations: [{ work_order_id: plainLine.allocations[0]!.work_order_id, allocated_qty: "5.00" }] }],
         });
     });
 

@@ -307,6 +307,8 @@ export const returnWorkOrders = async (slug: string, body: WorkOrderReturnBody, 
 export const previewWorkOrderReturn = async (slug: string, body: WorkOrderReturnPreviewBody, actor: RequestUser): Promise<ResponsePurchaseOrderWorkOrderReturnPreviewDTO> =>
     prisma.$transaction(async (tx) => {
         await assertCategoryPermissionBeforeLocks(tx, slug, actor, "delete");
+        // The write also needs the `:write` key (N6 step 1, ARC decision): the preview answers the same 403 before it shows an impact.
+        await assertCategoryPermissionBeforeLocks(tx, slug, actor, "write");
         const po = await tx.purchaseOrder.findUnique({ where: { slug }, select: { id: true, status: true, version: true } });
         if (!po) throw new NotFoundError("Purchase Order tidak ditemukan");
         if (po.status !== "DRAFT") throw new ConflictError(INVALID_STATUS_MESSAGE, "WORK_ORDER_RETURN_INVALID_STATUS");
