@@ -43,7 +43,6 @@ import {
 } from "../qc.render";
 import {
     expectRecommendationReadsFetchedAgain,
-    expectOnlyCandidatesFetchedAgain,
     expectRecommendationReadsNotFetchedAgain,
     observeRecommendationReads,
 } from "@/test/forecast/recommendation/recommendation-reads";
@@ -256,7 +255,7 @@ describe("Recommendation reads after a QC receipt writer (T20)", () => {
     it.each([
         { name: "an edit", mount: mountEdit, service: incomingService.edit },
         { name: "a cancel", mount: mountCancel, service: incomingService.cancel },
-    ])("$name of an awaiting Incoming fetches no Recommendation read again, only its old Kandidat WO refresh", async ({ mount, service }) => {
+    ])("$name of an awaiting Incoming fetches no Recommendation read again", async ({ mount, service }) => {
         const { client, send } = mount();
         const reads = observeRecommendationReads(client);
         await reads.ready();
@@ -264,7 +263,7 @@ describe("Recommendation reads after a QC receipt writer (T20)", () => {
         await act(async () => { await send(); });
 
         expect(service).toHaveBeenCalledTimes(1);
-        await expectOnlyCandidatesFetchedAgain(reads);
+        expectRecommendationReadsNotFetchedAgain(reads);
         reads.stop();
     });
 

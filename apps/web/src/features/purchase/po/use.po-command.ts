@@ -11,7 +11,6 @@ import { ApiClientError } from "@/lib/api";
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
-import { candidatesKeys } from "./candidates/candidates.queries";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 
@@ -71,7 +70,7 @@ export function useActionPurchaseOrderCommand(options: {
     const readIdentity = useCallback(() => purchaseOrderCommandIdentity(authScopeFromStore(store), options.slug), [store, options.slug]);
     const ownsAttempt = useCallback((attempt: PurchaseOrderCommandAttempt) => attempt.target.slug === options.slug && attempt.target.kind === options.kind, [options.slug, options.kind]);
     const markOtherReadsStale = useCallback(() => {
-        for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]) {
+        for (const queryKey of [purchasePoKeys.all, forecastRmKeys.all]) {
             void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
         }
         void queryClient.invalidateQueries({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" });

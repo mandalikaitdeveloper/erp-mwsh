@@ -8,15 +8,14 @@ import type { ReactNode } from "react";
 import type { ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 
 vi.mock("@/features/forecast/discontinue/sign-off/sign-off.service", () => ({
-    getDiscontinue: vi.fn(), signDiscontinueApprover: vi.fn(), revokeDiscontinueApprover: vi.fn(),
+    getDiscontinue: vi.fn(),
 }));
 
 import * as signOffService from "@/features/forecast/discontinue/sign-off/sign-off.service";
 import { useDiscontinueSignOff } from "@/features/forecast/discontinue/sign-off/use.sign-off";
 import { WORKFLOW_FIELDS } from "@/test/forecast/workflow-fields";
 
-// T29 (D13): the maker sign and revoke hooks are gone. The approver hooks stay for the candidates page until T30;
-// `use.approver-sign-off.test.tsx` covers them.
+// T29, T30 (D13): the maker and approver sign and revoke hooks are gone; only the read stays.
 function makeWrapper() {
     const store = createStore();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });

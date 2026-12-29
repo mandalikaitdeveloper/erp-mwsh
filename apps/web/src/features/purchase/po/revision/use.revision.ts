@@ -8,7 +8,6 @@ import type { CommandAttemptSlot, CommandSlotAttempt } from "@/hooks/use-command
 import { authScopeFromStore, useAuthScope } from "@/features/auth/auth-scope";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
-import { candidatesKeys } from "../candidates/candidates.queries";
 import { purchasePoKeys } from "../po.queries";
 import { revisionKeys } from "./revision.queries";
 import { revisionQueries } from "./revision.queries";
@@ -67,7 +66,7 @@ function useActionRevisionCommand(kind: PurchaseOrderRevisionCommandKind, option
     const ownsAttempt = useCallback((attempt: PurchaseOrderRevisionCommandAttempt) => attempt.target.slug === slug && attempt.target.kind === kind, [slug, kind]);
     // A committed decision changes the PO, its revisions, the approval inbox, the history, and the Recommendation reads (BR21, BR22).
     const markReadsStale = useCallback(() => {
-        for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]) {
+        for (const queryKey of [purchasePoKeys.all, forecastRmKeys.all]) {
             void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
         }
         for (const queryKey of [purchasePoKeys.detail(slug), revisionKeys.list(slug), [...purchasePoKeys.all, "approvals"], purchasePoKeys.history(slug)]) {

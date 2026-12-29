@@ -23,7 +23,6 @@ import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.queries";
 import { PRODEV_KEY } from "@/features/prodev/projection.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { invalidateRecommendationReads, recommendationQueries, type RecommendationPurchaseTotalsUnitQuery, type RecommendationUnitsSheetQuery } from "./recommendation.queries";
 import * as recommendationService from "./recommendation.service";
 
@@ -232,10 +231,8 @@ export function useActionRecommendationCommand<TResponse>(kind: RecommendationCo
     // The units of the save that the server confirmed last. The slot allows one request at a time, so the commit that follows reads them.
     const committedUnits = useRef<readonly RecommendationUnitRefDTO[] | null>(null);
     const onCommit = useCallback(() => {
-        // An approve and a revise change the Kandidat WO totals (ui.md:35, AC53).
-        const candidates = kind === "approve" || kind === "revise" ? [candidatesKeys.all] : [];
-        invalidatePrefixes(queryClient, [...RECOMMENDATION_LIST_PREFIXES, ...RECOMMENDATION_PO_PREFIXES, ...candidates]);
-    }, [kind, queryClient]);
+        invalidatePrefixes(queryClient, [...RECOMMENDATION_LIST_PREFIXES, ...RECOMMENDATION_PO_PREFIXES]);
+    }, [queryClient]);
     const onCommitRefresh = () => {
         const committed = committedUnits.current ?? [];
         options.onCommitted?.(committed);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi, type Mock } from "vitest";
 import { act, render, renderHook, waitFor } from "@testing-library/react";
-import { onlineManager, QueryClient, QueryClientProvider, QueryObserver, type QueryKey } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider, type QueryKey } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import { useLayoutEffect, type ReactNode } from "react";
 import { actAsTokenAtom, currentUserAtom } from "@/features/auth/auth.store";
@@ -16,7 +16,6 @@ import {
 } from "@/features/forecast/recommendation/use.recommendation";
 import type { RecommendationUnitRefDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { LIFECYCLE_ID, UNIT, UNIT_B, unitResponse } from "./fixtures";
 import { RECOMMENDATION_READS_INVALIDATIONS } from "./recommendation-reads";
 
@@ -58,8 +57,6 @@ export interface SignedCommandCase<TBody, TResponse> {
     body: TBody;
     response: TResponse;
     useHook: (options: RecommendationCommandOptions) => SignedCommandHook<TBody, TResponse>;
-    /** True when a commit refreshes the Kandidat WO query (approve, revise; AC53). */
-    refreshesCandidates: boolean;
     /** The stored first result that a resend of the same key answers: `replayed: true` (ui.md:35, S1-R1-F7). */
     replayedResponse: TResponse;
     /** A refusal that the server raises only after its replay check for this action (S1-R1-F3). */
@@ -490,7 +487,6 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             expect(invalidate.mock.calls).toEqual([
                 ...LIST_PREFIX_INVALIDATIONS,
                 ...PO_PREFIX_INVALIDATIONS,
-                ...(config.refreshesCandidates ? [[{ queryKey: candidatesKeys.all, type: "all" }]] : []),
             ]);
         });
 
@@ -501,23 +497,6 @@ export function describeSignedCommand<TBody, TResponse>(config: SignedCommandCas
             const { result } = setup();
             await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY); });
             expect(untouched.map((queryKey) => client.getQueryState(queryKey)?.isInvalidated)).toEqual([false, false, false, false]);
-        });
-
-        test(`with an active Kandidat WO query, a successful commit ${config.refreshesCandidates ? "fetches" : "does not fetch"} it again and a failed one does not`, async () => {
-            const candidates = vi.fn().mockResolvedValue({ items: [] });
-            const active = new QueryObserver(client, { queryKey: [...candidatesKeys.all, "list", "FRAGRANCE", {}], queryFn: candidates });
-            const stop = active.subscribe(() => undefined);
-            await waitFor(() => expect(candidates).toHaveBeenCalledTimes(1));
-
-            service.mockRejectedValueOnce(rejection(409, "SIGN_OFF_STALE")).mockResolvedValueOnce(response);
-            const { result } = setup();
-            await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY).catch(() => undefined); });
-            expect(candidates).toHaveBeenCalledTimes(1);
-            act(() => { result.current.outcome.acknowledge(result.current.outcome.firstSendFailure!.key); });
-            await act(async () => { await result.current.outcome.submit(body, DIALOG_KEY); });
-            if (config.refreshesCandidates) await waitFor(() => expect(candidates).toHaveBeenCalledTimes(2));
-            else expect(candidates).toHaveBeenCalledTimes(1);
-            stop();
         });
     });
 }

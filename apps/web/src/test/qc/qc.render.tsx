@@ -50,7 +50,7 @@ export const FG_STOCK_KEYS: QueryKey[] = [];
 export const RM_STOCK_FILTERS: InvalidateFilter[] = RM_STOCK_KEYS.map((queryKey) => ({ queryKey, type: "all" }));
 
 // INCOMING_PURCHASE_KEYS: the Purchase keys that every Incoming write refreshes, without options (S2-R1-F4).
-export const PURCHASE_KEYS: QueryKey[] = [["purchase-po"], ["purchase-po-candidates"], ["forecast-rm"], ["purchase-tracking"]];
+export const PURCHASE_KEYS: QueryKey[] = [["purchase-po"], ["forecast-rm"], ["purchase-tracking"]];
 // The two calls of `invalidateRecommendationReads` (T20). Only a write that moves the open PO quantity makes them; the
 // Kandidat WO root stays in PURCHASE_KEYS with its old options, so no key is invalidated twice.
 export const RECOMMENDATION_FILTERS: InvalidateFilter[] = [

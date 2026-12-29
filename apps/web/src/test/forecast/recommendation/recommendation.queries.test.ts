@@ -20,7 +20,6 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
     invalidateRecommendationQueries, invalidateRecommendationReads, RECOMMENDATION_KEY, RECOMMENDATION_PURCHASE_TOTALS_PAGE_SIZE, RECOMMENDATION_UNITS_PAGE_SIZE, recommendationKeys, recommendationQueries,
 } from "@/features/forecast/recommendation/recommendation.queries";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { RECOMMENDATION_APPROVAL_KEY, recommendationApprovalQueries } from "@/features/purchase/po/recommendation-approval/recommendation-approval.queries";
 import { UNIT, unitResponse } from "./fixtures";
 
@@ -73,18 +72,17 @@ describe("recommendation query keys", () => {
 });
 
 describe("invalidateRecommendationQueries", () => {
-    it("marks the Recommendation reads, the Setujui preview, and the Kandidat WO totals stale", async () => {
+    it("marks the Recommendation reads and the Setujui preview stale", async () => {
         const client = new QueryClient();
         const invalidate = vi.spyOn(client, "invalidateQueries");
         await invalidateRecommendationQueries(client);
         expect(invalidate.mock.calls).toEqual([
             [{ queryKey: [RECOMMENDATION_KEY], type: "all" }],
             [{ queryKey: [RECOMMENDATION_APPROVAL_KEY] }],
-            [{ queryKey: candidatesKeys.all, type: "all" }],
         ]);
     });
 
-    it("the reads helper leaves the Kandidat WO root to the writer that already lists it (S2-R1-F2, S2-R1-F4)", async () => {
+    it("the reads helper marks the same two reads (S2-R1-F2, S2-R1-F4)", async () => {
         const client = new QueryClient();
         const invalidate = vi.spyOn(client, "invalidateQueries");
         await invalidateRecommendationReads(client);

@@ -4,12 +4,8 @@ import { QueryClient } from "@tanstack/react-query";
 import { createStore } from "jotai";
 import { firstReadablePurchaseOrderCategory } from "@/features/purchase/po/po-permissions";
 import { PERMISSIONS } from "@/shared/permissions";
-import { isRedirect } from "@tanstack/react-router";
 import { Route as PurchaseOrderDetailRoute } from "@/app/(application)/purchase/po/$slug/index";
 import * as purchaseOrderService from "@/features/purchase/po/po.service";
-import { Route as FragranceCandidatesRoute } from "@/app/(application)/purchase/candidates/fragrance/index";
-import { Route as ImportCandidatesRoute } from "@/app/(application)/purchase/candidates/general-import/index";
-import { Route as LocalCandidatesRoute } from "@/app/(application)/purchase/candidates/general-local/index";
 
 vi.mock("@/features/purchase/po/po.service", () => ({
     detail: vi.fn(),
@@ -28,24 +24,6 @@ describe("purchase PO server-safe redirect helper", () => {
 
     it("a Forecast key gives no readable category: the PO list has no Forecast-key bypass (BR1)", () => {
         expect(firstReadablePurchaseOrderCategory({ permissions: [PERMISSIONS.forecastRm.submit, PERMISSIONS.forecastRm.approve], isSuperAdmin: false })).toBeNull();
-    });
-
-    it.each([
-        ["FRAGRANCE", FragranceCandidatesRoute],
-        ["IMPORT", ImportCandidatesRoute],
-        ["LOCAL", LocalCandidatesRoute],
-    ] as const)("redirects the legacy %s candidate route to /purchase/candidates with its category, without status or scope (T47, BR17)", (category, route) => {
-        try {
-            route.options.beforeLoad?.({ search: { search: "wo-1", status: "DRAFT", scope: "all" } } as never);
-            expect.fail("Expected redirect");
-        } catch (error) {
-            expect(isRedirect(error)).toBe(true);
-            expect(error).toMatchObject({ options: { to: "/purchase/candidates", search: { category } } });
-            // The page "Kandidat WO Lama" takes the category only: no status and no scope reach it.
-            const search = (error as { options: { search: Record<string, unknown> } }).options.search;
-            expect(search.status).toBeUndefined();
-            expect(search.scope).toBeUndefined();
-        }
     });
 });
 

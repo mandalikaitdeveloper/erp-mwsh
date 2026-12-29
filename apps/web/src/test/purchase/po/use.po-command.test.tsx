@@ -9,10 +9,9 @@ import type { AuthUser } from "@/features/auth/auth.schema";
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import {
-    expectRecommendationReadsFetchedAgainCandidatesStale,
+    expectRecommendationReadsFetchedAgain,
     expectRecommendationReadsNotFetchedAgain,
     observeRecommendationReads,
     RECOMMENDATION_READS_INVALIDATIONS,
@@ -79,11 +78,10 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
         expect(invalidations).toHaveBeenCalledWith(expect.objectContaining({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" }));
         expect(invalidations.mock.calls).toEqual([
             [{ queryKey: purchasePoKeys.all, type: "all", refetchType: "none" }],
-            [{ queryKey: candidatesKeys.all, type: "all", refetchType: "none" }],
             [{ queryKey: forecastRmKeys.all, type: "all", refetchType: "none" }],
             [{ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" }],
             [{ queryKey: purchasePoKeys.approvalProgress("po-a"), refetchType: "active" }],
-            // S2-R1-F2: the Kandidat WO root keeps refetchType none; the helper adds the Recommendation reads only.
+            // S2-R1-F2: the helper adds the Recommendation reads only.
             ...RECOMMENDATION_READS_INVALIDATIONS,
         ]);
     });
@@ -103,13 +101,13 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
         stop();
     });
 
-    test("fetches the Recommendation stage, blockers, and history again and marks the Kandidat WO totals stale after a confirmed command (T20)", async () => {
+    test("fetches the Recommendation stage, blockers, and history again after a confirmed command (T20)", async () => {
         const reads = observeRecommendationReads(client);
         await reads.ready();
         mock.mockResolvedValueOnce({ slug: "po-a" });
         const { result } = setup();
         await act(async () => { await result.current.outcome.submit(command); });
-        await expectRecommendationReadsFetchedAgainCandidatesStale(reads);
+        await expectRecommendationReadsFetchedAgain(reads);
         reads.stop();
     });
 
@@ -542,7 +540,7 @@ describe("cancel command outcome", () => {
         const { result } = setup();
         await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
         await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
-        await waitFor(() => expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]));
+        await waitFor(() => expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, forecastRmKeys.all]));
         expect(reads).toHaveBeenCalledTimes(1);
         expect(reads).toHaveBeenCalledWith(expect.objectContaining({ queryKey: detailKey, staleTime: 0 }));
         expect(client.getQueryData(detailKey)).toEqual({ slug: "po-a", version: 4, items: itemsOf(0, 2) });
@@ -558,7 +556,7 @@ describe("cancel command outcome", () => {
         const { result } = setup();
         await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
         if (stage === "resend") await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
-        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]);
+        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, forecastRmKeys.all]);
         await expect(result.current.outcome.takeConflictRefresh()).rejects.toThrow("offline");
     });
 
@@ -584,7 +582,7 @@ describe("cancel command outcome", () => {
         await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
         expect(staleReads(invalidations)).toEqual([]);
         await act(async () => { expect(await result.current.outcome.checkData()).toBe(true); });
-        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]);
+        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, forecastRmKeys.all]);
     });
 
     test("Periksa Data marks the other reads stale when only the quantities changed", async () => {
@@ -595,7 +593,7 @@ describe("cancel command outcome", () => {
         const { result } = setup();
         await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
         await act(async () => { await result.current.outcome.checkData(); });
-        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]);
+        expect(staleReads(invalidations)).toEqual([purchasePoKeys.all, forecastRmKeys.all]);
     });
 
     test("Periksa Data leaves the other reads alone when the PO did not change", async () => {

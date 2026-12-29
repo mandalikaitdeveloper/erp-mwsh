@@ -2,26 +2,16 @@ import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSetAtom } from "jotai";
 import type { QueryProdevRecommendationDTO } from "@erp/shared/prodev/recommendation.schema";
-import type { QueryProdevSignOffDTO, RequestProdevRevokeDTO, RequestProdevSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
-import { useActionSignOffMutation } from "@/features/forecast/rm/sign-off/use.sign-off";
+import type { QueryProdevSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { recommendationQueries } from "@/features/forecast/recommendation/recommendation.queries";
 import { printHtmlInHost } from "@/lib/utils/print-host";
 import { errorAtom } from "@/shared/store";
 import { toastMessage } from "../prodev.errors";
 import { projectionQueries } from "../projection.queries";
 import { renderProdevRecommendationPrintHtml } from "../recommendation-print";
-import { PRODEV_SIGN_OFF_KEY, prodevSignOffQueries } from "./sign-off.queries";
-import * as signOffService from "./sign-off.service";
+import { prodevSignOffQueries } from "./sign-off.queries";
 
 export const useProdevSignOff = (id: string | null, params: QueryProdevSignOffDTO | null) => useQuery(prodevSignOffQueries.view(id, params));
-
-// removed in T30 with the candidates feature
-export const useActionProdevApproverSignOff = (id: string) =>
-    useActionSignOffMutation<RequestProdevSignOffDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.signApprover(id, body), "Rekomendasi diketahui");
-
-// removed in T30 with the candidates feature
-export const useActionProdevApproverRevokeSignOff = (id: string) =>
-    useActionSignOffMutation<RequestProdevRevokeDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.revokeApprover(id, body), "Tanda tangan approver dibatalkan");
 
 // PRINT — the shown page of the Recommendation and a fresh sign-off, in the noopener print host (N8, L057).
 // Both load together right before the print opens, so the presigned signature URLs are new.
