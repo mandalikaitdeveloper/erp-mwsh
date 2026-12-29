@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { describe, expect, test, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
+
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { buildPurchaseOrder, rmLineSeed } from "../fixtures";
 
@@ -46,7 +47,7 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 const base = buildPurchaseOrder({ itemLines: [rmLineSeed("rm-b", 10, 5)] });
-const revisionBlocker = { cause: "RECOMMENDATION_IN_REVISION", owners: ["PPIC"], action: "WAIT_RECOMMENDATION_REVISION", item_slugs: ["poi-rm-b"] } as const;
+const revisionBlocker: NonNullable<ResponsePurchaseOrderDTO["blockers"]>[number] = { cause: "RECOMMENDATION_IN_REVISION", owners: ["PPIC"], action: "WAIT_PPIC_REVISION", item_slugs: ["poi-rm-b"] };
 const submitButton = () => screen.getByRole("button", { name: "Ajukan Persetujuan" }) as HTMLButtonElement;
 
 // BB74 (AC21): the edit page follows the same submit blocker state as the detail (IN_APPROVAL is no submit cause).
