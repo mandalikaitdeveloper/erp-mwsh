@@ -8,6 +8,8 @@ import {
 } from "../../internal/purchase-order.shared.js";
 import type { PurchaseOrderView, ViewCharge, ViewLine, ViewTerm } from "./revision.compare.shared.js";
 import type { StoredSplitRequest } from "./revision.classify.shared.js";
+import { BadRequestError } from "../../../../../lib/errors.js";
+import { replanTermsOnPayableChange, type ExistingAmendTerm } from "../amend/amend.utils.js";
 import { planSplitCharges } from "./split-ab.charges.shared.js";
 
 // The state of a PO after a revision, computed in memory for the read (transaction-control flow.md → Compare view; api.md → Revision
@@ -177,6 +179,33 @@ export type SplitProposal = {
 
 const line2 = (value: Prisma.Decimal): string => value.toFixed(2);
 
+/** The stored terms of PO A, with the payments that lock them, and its stored supplier payable in both currencies (the inputs of the approve rule). */
+export type CurrentTermsOfA = { rows: readonly ExistingAmendTerm[]; payable: Prisma.Decimal; payableIdr: Prisma.Decimal };
+
+/**
+ * The terms of PO A after the split, from the same rule as the approve. A re-plan that the approve would refuse (a payable below the paid
+ * terms) keeps the stored terms in the read, so the read never fails where the approve answers its own 400.
+ */
+const replannedTermsOfA = (
+    a: PurchaseOrderView,
+    current: CurrentTermsOfA,
+    next: { payable: Prisma.Decimal; payableIdr: Prisma.Decimal },
+    exchangeRate: Prisma.Decimal,
+): ViewTerm[] => {
+    try {
+        const resolved = replanTermsOnPayableChange({
+            existing: current.rows, current: { payable: current.payable, payableIdr: current.payableIdr }, next, exchangeRate, newSlug: () => "new",
+        });
+        if (resolved === null) return a.terms;
+        return resolved.map((term, index): ViewTerm => ({
+            id: a.terms[index]?.id ?? `new-${index}`, percent_of_total: money(term.percentOfTotal), due_date: term.dueDate.toISOString().slice(0, 10), amount: money(term.amount),
+        }));
+    } catch (error) {
+        if (error instanceof BadRequestError) return a.terms;
+        throw error;
+    }
+};
+
 /**
  * The effect of a stored split request on the state `base` of PO A: the quantities of both POs, the FIXED charge choices through
  * `planSplitCharges` (the function of the approve), both totals, and the terms of PO B. `chargeSlugById` names a charge row; an id
@@ -188,6 +217,8 @@ export const planSplitProposal = (
     request: StoredSplitRequest,
     chargeSlugById: ReadonlyMap<string, string>,
     numbers: { a: string | null; b: string | null },
+    /** The stored terms of PO A and its supplier payable in IDR (a waiting split only). Without it the terms of PO A stay as `base` holds them. */
+    currentTermsA?: CurrentTermsOfA,
 ): SplitProposal => {
     const { a: numberA, b: childNumber } = numbers;
     const movedBySlug = new Map(request.lines.map((row) => [row.line_slug, new Prisma.Decimal(row.quantity)] as const));
@@ -225,6 +256,11 @@ export const planSplitProposal = (
         header: { ...base.header, po_number: numberA },
         lines: base.lines.map((line) => ({ ...line, ordered_qty: new Prisma.Decimal(line.ordered_qty).minus(movedOf(line)).toNumber() })),
     }, inputsA);
+    // QA BB22: the approve re-plans the unpaid terms of PO A on its new payable (`replanTermsOnPayableChange`), so the proposal shows them too.
+    const rateA = new Prisma.Decimal(base.header.exchange_rate);
+    const totalsA = calculatePurchaseOrderTotals(goodsLines(a.lines), rateA, [...inputsA]);
+    const termsA = currentTermsA === undefined ? a.terms : replannedTermsOfA(a, currentTermsA, { payable: totalsA.supplierPayableAmount, payableIdr: totalsA.supplierPayableAmountIdr }, rateA);
+    const aWithTerms: PurchaseOrderView = { ...a, terms: termsA };
     const movedLines = base.lines.filter((line) => movedOf(line).greaterThan(0)).map((line): ViewLine => ({ ...line, ordered_qty: movedOf(line).toNumber(), cancelled_qty: 0 }));
     const b = withTotals({ ...base, header: { ...base.header, po_number: childNumber }, lines: movedLines, charges: [], terms: [] }, inputsB);
 
@@ -245,7 +281,7 @@ export const planSplitProposal = (
     const bWithTerms: PurchaseOrderView = { ...b, terms: termsB.map((term, index) => ({ id: `b-${index}`, percent_of_total: term.percent_of_total, due_date: term.due_date.toISOString().slice(0, 10), amount: term.amount })) };
 
     return {
-        a, b: bWithTerms,
+        a: aWithTerms, b: bWithTerms,
         read: {
             lines: request.lines.flatMap((row) => {
                 const line = base.lines.find((candidate) => candidate.slug === row.line_slug);
