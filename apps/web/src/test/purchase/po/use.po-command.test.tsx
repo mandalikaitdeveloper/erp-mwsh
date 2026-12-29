@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryObserver, QueryClientProvider } from "@tanstack/react-query";
 import { createStore, Provider } from "jotai";
 import type { ReactNode } from "react";
 import { currentUserAtom } from "@/features/auth/auth.store";
@@ -82,9 +82,25 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
             [{ queryKey: candidatesKeys.all, type: "all", refetchType: "none" }],
             [{ queryKey: forecastRmKeys.all, type: "all", refetchType: "none" }],
             [{ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" }],
+            [{ queryKey: purchasePoKeys.approvalProgress("po-a"), refetchType: "active" }],
             // S2-R1-F2: the Kandidat WO root keeps refetchType none; the helper adds the Recommendation reads only.
             ...RECOMMENDATION_READS_INVALIDATIONS,
         ]);
+    });
+
+    // BB15: the root mark above is refetchType none, so the mounted panel "Progres Persetujuan" read nothing after the command.
+    test("fetches the active approval progress of the PO again after a confirmed command (BB15)", async () => {
+        const progress = vi.fn().mockResolvedValue({ steps: [] });
+        const key = purchasePoKeys.approvalProgress("po-a");
+        client.setQueryDefaults(key, { queryFn: progress });
+        const observer = new QueryObserver(client, { queryKey: key, queryFn: progress, staleTime: 0 });
+        const stop = observer.subscribe(() => undefined);
+        await waitFor(() => expect(progress).toHaveBeenCalledTimes(1));
+        mock.mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command); });
+        await waitFor(() => expect(progress).toHaveBeenCalledTimes(2));
+        stop();
     });
 
     test("fetches the Recommendation stage, blockers, and history again and marks the Kandidat WO totals stale after a confirmed command (T20)", async () => {

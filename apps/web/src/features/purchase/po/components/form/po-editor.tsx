@@ -44,7 +44,7 @@ import { previewChargeAmounts, round2, summarizeChargeScopes } from "@/features/
 import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "@/features/purchase/po/po-discount";
 import { POPaymentTermsEditor } from "./po-payment-terms-editor";
 import { PoConflictNotice } from "./po-conflict-notice";
-import { createConflictMessage } from "./po-create-conflict";
+import { createConflictMessage, isVersionConflict } from "./po-create-conflict";
 import { PoCorrectionProvider, itemPatchSetter } from "./po-correction-context";
 import { PoCorrectionPanel } from "./po-correction-panel";
 import { ItemLabelsContext, itemLabel, toLabelMap } from "./po-rm-labels";
@@ -191,8 +191,8 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
                 form.setError(`items.${lineIndex}.priority`, { type: "server", message: "Priority baris Work Order tidak dapat diubah" });
                 return;
             }
-            // The version-conflict notice is true only for replace; a create 409 is a toast (BR11).
-            if (savedPo) setConflict(true);
+            // The version-conflict notice is true only for a replace that answered a version code; every other 409 is a toast (BR11, BB74).
+            if (savedPo && isVersionConflict(error)) setConflict(true);
             else setError({ message: createConflictMessage(error) });
             return;
         }
@@ -319,7 +319,7 @@ export function PurchaseOrderEditor({ initial, category, onDirtyChange, onCancel
             void queryClient.query(poQueries.approvalPolicy()).catch(() => undefined);
             void queryClient.invalidateQueries({ queryKey: purchasePoKeys.settings() });
             setError({ message: error.message });
-        } else if (error.status === 409) setConflict(true);
+        } else if (isVersionConflict(error)) setConflict(true);
         else setError({ message: error.message || "Gagal mengajukan PO" });
         command.acknowledge(rejection.key);
     }, [rejection?.key]);

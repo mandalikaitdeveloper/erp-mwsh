@@ -79,6 +79,8 @@ const open = (po: ResponsePurchaseOrderDTO) => render(<AmendDrawer open onOpenCh
 const price = () => screen.getByLabelText("Harga baru SHR-10 Sachet Shrink 10") as HTMLInputElement;
 const APPLIED_HINT = "Perubahan ini langsung berlaku sebagai Rev 3";
 const PENDING_HINT = "Perubahan ini menunggu persetujuan Approver PO";
+// The date and the numbering controls show only with a number series (the detail sends it for a numbered PO).
+const NUMBERED: Partial<ResponsePurchaseOrderDTO> = { number_series: { prefix: "POL", format: "GENERAL" }, number_change_block: null };
 const WAITING_HINT = "Revisi lain masih menunggu persetujuan. Hanya ETA, catatan, dan termin tanpa perubahan nilai yang dapat diubah";
 
 describe("AmendDrawer outcome hint (U9, BR20)", () => {
@@ -165,6 +167,30 @@ describe("AmendDrawer waiting-revision mode (AC29, AC40)", () => {
         expect((screen.getByLabelText("Catatan perubahan") as HTMLTextAreaElement).disabled).toBe(false);
         expect((screen.getByRole("button", { name: "Perkiraan Pengiriman" }) as HTMLButtonElement).disabled).toBe(false);
         expect((screen.getByLabelText("Jatuh tempo termin 1") as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    // BB35 (ui.md:245): while a revision waits, every field except ETA, notes, and terms is read-only. The server refuses the rest (409 PO_REVISION_PENDING).
+    test("BB35: the PO date, the numbering radios, the charge flags, and every charge control are disabled", () => {
+        open(amendPo({ pending_revision: PENDING, ...NUMBERED }));
+        expect((screen.getByRole("button", { name: /Tanggal PO/ }) as HTMLButtonElement).disabled).toBe(true);
+        const radios = screen.getAllByRole("radio") as HTMLButtonElement[];
+        expect(radios.length).toBeGreaterThan(0);
+        for (const radio of radios) expect(radio.disabled).toBe(true);
+        expect((screen.getByRole("switch", { name: "Non-PPN" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("switch", { name: "Tanpa biaya tambahan" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Tambah biaya" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: "Hapus biaya 1" }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByLabelText("Label biaya 1") as HTMLInputElement).readOnly).toBe(true);
+        expect((screen.getByLabelText("Nilai biaya 1") as HTMLInputElement).readOnly).toBe(true);
+        expect((screen.getByRole("combobox", { name: /Tipe biaya 1/ }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("combobox", { name: /Jenis biaya 1/ }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    test("BB35: without a waiting revision the same controls stay enabled", () => {
+        open(amendPo(NUMBERED));
+        expect((screen.getByRole("button", { name: /Tanggal PO/ }) as HTMLButtonElement).disabled).toBe(false);
+        expect((screen.getByRole("button", { name: "Tambah biaya" }) as HTMLButtonElement).disabled).toBe(false);
+        expect((screen.getByRole("button", { name: "Hapus biaya 1" }) as HTMLButtonElement).disabled).toBe(false);
     });
 
     test("without a waiting revision the hint is absent", () => {

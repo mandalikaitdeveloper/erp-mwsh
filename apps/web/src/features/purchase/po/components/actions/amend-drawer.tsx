@@ -310,7 +310,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                     </Alert>}
                     <fieldset disabled={structureLocked} className="flex min-w-0 flex-col gap-5 border-0 p-0">
                     <AmendPoNumber control={form.control} block={source.number_change_block} rule={source.po_date_rule ? hintForRule(source.po_date_rule) : undefined}
-                        state={state} fieldErrors={fieldErrors} disabled={uncertain || amend.isSaving}
+                        state={state} fieldErrors={fieldErrors} disabled={uncertain || amend.isSaving || structureLocked}
                         onPoDate={(poDate) => editNumber({ poDate }, "po_date", "po_number_change", SEQUENCE_FIELD)}
                         onMode={(numberMode) => editNumber({ numberMode }, "po_number_change", SEQUENCE_FIELD)}
                         onSequence={editSequence} />
@@ -350,8 +350,8 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                             if (next.splitQty !== undefined && slug) setFieldErrors((current) => { const { [`split.${slug}`]: _cleared, ...rest } = current; return rest; });
                         }} />
                     <fieldset disabled={structureLocked} className="flex min-w-0 flex-col gap-5 border-0 p-0">
-                    <PoChargeFlagSwitches idPrefix="amend" flags={state.flags} charges={state.charges} onChange={(flags) => patch({ flags })} />
-                    <AmendCharges charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors}
+                    <PoChargeFlagSwitches idPrefix="amend" disabled={structureLocked} flags={state.flags} charges={state.charges} onChange={(flags) => patch({ flags })} />
+                    <AmendCharges readOnly={structureLocked} charges={state.charges} currencyChanged={currencyChanged} picker={picker} fieldErrors={fieldErrors}
                         currency={state.currency} rowAmounts={chargeRows} inactiveCategoryNotice={hasInactiveChargeCategory(state.charges, masters, !mastersLoading && mastersError === null)} sectionError={chargeError ?? (after.discountExceedsSubtotal ? DISCOUNT_EXCEEDS_MESSAGE : null)}
                         onChange={(charges) => patch({ charges, flags: reconcileChargeFlags(state.flags, charges) })} />
                     </fieldset>
