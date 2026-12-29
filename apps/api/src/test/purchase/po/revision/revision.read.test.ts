@@ -282,6 +282,34 @@ describe("T74 follow-up 1: the proposed charges carry their category", () => {
     });
 });
 
+describe("review f1b-s1-F1: a charge category deleted after an applied split", () => {
+    test("the read of the applied split answers 200 with a null category slug and name and keeps treatment and billed_by from the snapshot", async () => {
+        const po = await seed();
+        const gone = await prisma.purchaseChargeCategory.create({ data: { slug: `revread-gone-${crypto.randomUUID().slice(0, 6)}`, name: "Ongkir hilang", treatment: "LANDED_COST", billed_by: "SUPPLIER" } });
+        const chargeSlug = `revread-charge-gone-${crypto.randomUUID().slice(0, 6)}`;
+        await prisma.purchaseOrderCharge.create({ data: {
+            slug: chargeSlug, po_id: po.po_id, label: "Ongkos hilang", charge_type: "FIXED", percent_value: null, amount: 1_000_000,
+            amount_idr: 1_000_000, sort_order: 0, category_id: gone.id, treatment: "LANDED_COST", billed_by: "SUPPLIER",
+        } });
+        const total = 11_000_000;
+        await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { total_amount: total, total_amount_idr: total, supplier_payable_amount: total, supplier_payable_amount_idr: total } });
+        await prisma.purchaseOrderPaymentTerm.updateMany({ where: { po_id: po.po_id, sort_order: 0 }, data: { amount: 3_300_000, amount_idr: 3_300_000, planned_amount: 3_300_000, planned_amount_idr: 3_300_000 } });
+        await prisma.purchaseOrderPaymentTerm.updateMany({ where: { po_id: po.po_id, sort_order: 1 }, data: { amount: 7_700_000, amount_idr: 7_700_000, planned_amount: 7_700_000, planned_amount_idr: 7_700_000 } });
+        const split = await requestSplit(po, 5000, { split_charges: [{ charge_slug: chargeSlug, mode: "DIVIDE" }] });
+        await approvePurchaseOrderRevision(po.po_slug, split.slug, { document: await pdf(), document_b: await otherPdf(), idempotency_key: key() }, approver, APPROVER);
+        // No current charge uses the category any more (charge-category.service.ts remove allows the delete then).
+        await prisma.purchaseOrderCharge.deleteMany({ where: { category_id: gone.id } });
+        await prisma.purchaseChargeCategory.delete({ where: { id: gone.id } });
+
+        const detail = await read(po, split.slug);
+
+        expect(detail.status).toBe("APPLIED");
+        const rows = detail.split!.proposed_b.charges;
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ label: "Ongkos hilang", category_slug: null, category_name: null, treatment: "LANDED_COST", billed_by: "SUPPLIER" });
+    });
+});
+
 describe("AC34 read, BR25, BR28: a split row", () => {
     test("a waiting split returns the lines, the charges with their modes, the terms of PO B, and the proposed state of PO B", async () => {
         const po = await seed();
