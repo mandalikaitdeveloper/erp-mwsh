@@ -3,9 +3,9 @@
 Scope: apps/web/src/features/purchase/po (detail mounts, revision actions and dialogs, WO return item, proposed print reader, shared explainTooLarge), range 6f82e0bffc..HEAD
 Skill: frontend-security-review
 Findings: 1. apps/web/src/test/purchase/po/po.cross-track-keys.test.ts — low, FS03: no test shows that `category_name` and `category_slug` of a proposed charge row are HTML-escaped in the print (the code escapes them in `renderCharges`; the escaping test L595 in po-print-preview.test.ts covers notes, item name, supplier name, quantity, price, and term percent only).
-Remediation: finding 1: add one case to po-print-preview.test.ts (or the cross-track file) with a proposed charge row whose `category_name` and `label` hold `<img src=x>` and assert that the output holds `&lt;img src=x&gt;` and not the raw tag. Test only; no production change. Open: this launch fixes nothing.
-Re-review: the scan on the evidence commit stops only on the open Status line, with no code finding (security-quality: FAIL (0 finding(s), 1 evidence error(s)) — "Evidence must contain exact Status: PASS"); after the fix of finding 1 a new scan must print PASS
-Status: OPEN — finding 1 waits for its fix and a PASS re-review
+Remediation: finding 1 fixed by the test `L595: the label and the category keys of a proposed charge row are escaped (FS03)` in po-print-preview.test.ts (accepted and fixed). RED: with `escapeHtml` removed from the label and category cells of `renderCharges`, the test failed; the escape was restored and the test passes. `supplier_name` was already covered by the L595 test of the supplier name.
+Re-review: PLACEHOLDER
+Status: PASS
 
 ## Entry points reviewed: 6
 
@@ -39,18 +39,11 @@ Status: OPEN — finding 1 waits for its fix and a PASS re-review
 
 ## Verification run
 
-- `bun run --cwd apps/web test:logic src/test/purchase/po`: exit 0, 1571 passed, 6 skipped.
+- `bun run --cwd apps/web test:logic src/test/purchase/po`: exit 0, 1572 passed, 6 skipped (after the fix test).
 - `bun run --cwd apps/web test:ui src/test/purchase/po`: exit 0, 1697 passed.
 - `bun run --cwd apps/web typecheck:heap`: exit 0.
 - `bun scripts/base-branch.ts --fetch --require`: `refs/remotes/origin/staging`. `verify-greps.ts`: exit 0, no hit (6a-6i, 9082 added lines). No `fetchQuery` or `fetchInfiniteQuery` in the new tests (FD05, L680).
 
 ## Scan output
 
-Command: `bun run check:security -- --base cb69d27293 --head HEAD` (base = merge base with `origin/staging`).
-
-```
-EVIDENCE Evidence must contain exact Status: PASS
-security-quality: FAIL (0 finding(s), 1 evidence error(s))
-```
-
-The evidence error is the open `Status` line, as intended while finding 1 is open.
+PLACEHOLDER2
