@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
-import * as poService from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupItemQcPos, seedItemAwaitingIncoming, seedItemOrderedPo } from "./po-item-qc.fixture.js";
 
@@ -18,7 +18,7 @@ describe("PO cancel with an AWAITING_RECEIPT Incoming allocation", () => {
         const incoming = await seedItemAwaitingIncoming(ctx.po, 60);
         expect(incoming.status).toBe("AWAITING_RECEIPT");
         const version = async () => (await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: ctx.po.po_id }, select: { version: true } })).version;
-        const cancel = async (qty: number) => poService.cancelPurchaseOrder(ctx.po.po_slug, {
+        const cancel = async (qty: number) => cancelRemainderForTest(ctx.po.po_slug, {
             expected_version: await version(), reason: "Sisa batal",
             cancellations: [{ item_slug: itemSlug, cancel_qty: qty, allocation_cancellations: [], manual_cancel_qty: qty }],
         }, SYSTEM_ACTOR, SYSTEM_ACTOR.email);

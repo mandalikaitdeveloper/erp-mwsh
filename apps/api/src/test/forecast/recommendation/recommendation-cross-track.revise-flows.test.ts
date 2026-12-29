@@ -20,6 +20,7 @@ import { createSigner } from "../sign-off/sign-off.fixtures.js";
 import { dataOf, postJson, tokenFor } from "../sign-off/sign-off.route-helpers.js";
 import { fingerprintNow, lifecycleNow, stageNow, unitBody } from "./recommendation.action.fixtures.js";
 import { postRevise, putLineOnItemOf, reviseBody } from "./recommendation.revise.fixtures.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
 
 // T76 (integration, BE): the revise flows of N17 end to end through the real endpoints on the merged branch (plan T76, PJ6, P1-R7-F2).
 // A flow starts from an APPROVED unit (the stage fixture or a real approve), then uses only routes: the revise, the WO save of T24, the submit,
@@ -139,11 +140,10 @@ type LineSpec = { quantity: number; cancel?: number; receive: number; order?: "C
 
 const cancelRequest = async (po: ItemQcPo, lineIndex: number, workOrderId: number, quantity: number): Promise<Response> => {
     const current = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
-    return app.request(`/api/app/purchase/po/${po.po_slug}/cancel`, {
-        method: "PATCH", ...authed(superToken, {
-            expected_version: current.version, reason: "Supplier kurang stok",
-            cancellations: [{ item_slug: po.po_item_slugs[lineIndex], cancel_qty: quantity, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: quantity }] }],
-        }),
+    // T14 (BR23): the cancel endpoint stores a request; the effect runs through the core of the approve.
+    return cancelRemainderResponseForTest(po.po_slug, {
+        expected_version: current.version, reason: "Supplier kurang stok",
+        cancellations: [{ item_slug: po.po_item_slugs[lineIndex]!, cancel_qty: quantity, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: quantity }] }],
     });
 };
 

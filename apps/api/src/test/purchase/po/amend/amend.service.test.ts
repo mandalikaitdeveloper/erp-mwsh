@@ -3,7 +3,8 @@ import { LEGACY_CHARGE_CATEGORY_SLUG } from "../../../setup.js";
 import { Prisma } from "@prisma/client";
 import prisma from "../../../../config/prisma.js";
 import { approveAndClearChoices as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "../po-gate.fixture.js";
-import { cancelPurchaseOrder, createDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../../fixtures/cancel-remainder.js";
 import { recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { payTermFixture, todayFixture } from "../payment/payment.fixture.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
@@ -213,7 +214,7 @@ describe("amendPurchaseOrder — price & charges", () => {
 describe("amendPurchaseOrder — totals edge cases", () => {
     test("totals use the effective qty after a remainder cancel", async () => {
         const po = await ordered();
-        const cancelled = await cancelPurchaseOrder(po.slug, {
+        const cancelled = await cancelRemainderForTest(po.slug, {
             expected_version: po.version, reason: "Kurangi",
             cancellations: [{ item_slug: po.items[0]!.slug, cancel_qty: 4, allocation_cancellations: [], manual_cancel_qty: 4 }],
         }, system, ACTOR);
@@ -666,7 +667,7 @@ describe("amendPurchaseOrder — ordered quantity", () => {
 
     test("refuses a quantity below the cancelled quantity", async () => {
         const po = await ordered();
-        const cancelled = await cancelPurchaseOrder(po.slug, { expected_version: po.version, reason: "Batal 3", cancellations: [{ item_slug: po.items[0]!.slug, cancel_qty: 3, manual_cancel_qty: 3, allocation_cancellations: [] }] }, system, ACTOR);
+        const cancelled = await cancelRemainderForTest(po.slug, { expected_version: po.version, reason: "Batal 3", cancellations: [{ item_slug: po.items[0]!.slug, cancel_qty: 3, manual_cancel_qty: 3, allocation_cancellations: [] }] }, system, ACTOR);
         await expect(amend(po.slug, { expected_version: cancelled.version, reason: "Kurangi", items: [{ item_slug: po.items[0]!.slug, ordered_qty: 2 }] }))
             .rejects.toMatchObject({ statusCode: 422, details: [{ path: ["items", 0, "ordered_qty"] }] });
     });
@@ -707,7 +708,7 @@ describe("amendPurchaseOrder — ordered quantity", () => {
 
     test("a cut that leaves no effective quantity on the whole PO is refused; cancel is the path for that", async () => {
         const po = await ordered();
-        const cancelled = await cancelPurchaseOrder(po.slug, { expected_version: po.version, reason: "Batal sebagian", cancellations: [
+        const cancelled = await cancelRemainderForTest(po.slug, { expected_version: po.version, reason: "Batal sebagian", cancellations: [
             { item_slug: po.items[0]!.slug, cancel_qty: 3, manual_cancel_qty: 3, allocation_cancellations: [] },
             { item_slug: po.items[1]!.slug, cancel_qty: 5, manual_cancel_qty: 5, allocation_cancellations: [] },
         ] }, system, ACTOR);

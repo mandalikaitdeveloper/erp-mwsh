@@ -28,6 +28,7 @@ import { dataOf, getJson, postJson, tokenFor } from "../sign-off/sign-off.route-
 import { stageNow, unitBody } from "./recommendation.action.fixtures.js";
 import { postRevise, reviseBody } from "./recommendation.revise.fixtures.js";
 import { BASE, unitUrl } from "./recommendation.fixtures.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
 
 // T77 (integration, BE): the other flows of N17 end to end through the real endpoints on the merged branch (plan T77, PJ5, PJ6).
 // Each flow starts from a real approve or from the fixtures of the legacy units, then uses only routes. No sleep decides an order.
@@ -228,11 +229,10 @@ describe("AC15c: the line keeps PRIORITY after the PO closes, the unit is revise
         expect(ordered.status).toBe(200);
         const open = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true, status: true } });
         expect(open.status).not.toBe("DRAFT");
-        const cancelled = await app.request(`/api/app/purchase/po/${po.slug}/cancel`, {
-            method: "PATCH", ...authed(superToken, {
-                expected_version: open.version, reason: "Supplier kurang stok",
-                cancellations: [{ item_slug: line.slug, cancel_qty: 5, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrder.id, cancel_qty: 5 }] }],
-            }),
+        // T14 (BR23): the cancel endpoint stores a request; the effect runs through the core of the approve.
+        const cancelled = await cancelRemainderResponseForTest(po.slug, {
+            expected_version: open.version, reason: "Supplier kurang stok",
+            cancellations: [{ item_slug: line.slug, cancel_qty: 5, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrder.id, cancel_qty: 5 }] }],
         });
         expect(cancelled.status).toBe(200);
         expect(await openQtyOfPoLine(line.id)).toBe(0);

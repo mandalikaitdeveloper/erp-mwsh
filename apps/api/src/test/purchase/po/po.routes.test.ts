@@ -94,6 +94,8 @@ async function cleanupPurchaseFixtures() {
     await prisma.purchaseOrderPayment.deleteMany({ where: { po: poSuppliers } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: poSuppliers } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po: poSuppliers } });
+    // The cancel request leaves a pending revision, and a revision restricts its PO (T14).
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po: poSuppliers } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: poSuppliers } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po: poSuppliers } });
     await prisma.purchaseOrder.deleteMany({ where: poSuppliers });
@@ -659,10 +661,12 @@ describe("purchase PO HTTP lifecycle", () => {
                 expected_version: amended.version,
                 reason: "Tidak jadi",
                 cancellations: [{ item_slug: draft.items?.[0]!.slug, cancel_qty: 40, allocation_cancellations: [], manual_cancel_qty: 40 }],
+                idempotency_key: crypto.randomUUID(),
             }),
         });
+        // T14 (BR23): the cancel is a request; the PO runs on until the approve.
         expect(cancelRes.status).toBe(200);
-        expect((await cancelRes.json()).data).toMatchObject({ status: "CANCELLED" });
+        expect((await cancelRes.json()).data).toMatchObject({ status: "ORDERED", revision_outcome: { type: "CANCEL_REMAINDER", status: "PENDING", revision_no: null } });
     });
 
     test("no-op amend returns 422 without PO, terms, timeline, or activity changes", async () => {

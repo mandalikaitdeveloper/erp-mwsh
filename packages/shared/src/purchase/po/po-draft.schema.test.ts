@@ -163,8 +163,15 @@ describe("bulk submit (api.md → Bulk submit)", () => {
     expect([...PURCHASE_ORDER_BULK_CODE]).toEqual([
       "NOT_FOUND", "FORBIDDEN", "STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS",
       "PO_INCOMPLETE", "STALE_PURCHASE_APPROVAL_POLICY_REVISION", "IDEMPOTENCY_CONFLICT",
-      "SUBMIT_REJECTED",
+      "SUBMIT_REJECTED", "SIGNED_DOCUMENT_REQUIRED",
     ]);
+  });
+
+  test("a FAILED row with the code SIGNED_DOCUMENT_REQUIRED parses and holds no message (PU3)", () => {
+    const row = { slug: "po-f", po_number: null, outcome: "FAILED", status: "DRAFT", code: "SIGNED_DOCUMENT_REQUIRED", missing: [], message: null };
+    const wrap = (r: object) => ({ results: [r], submitted_count: 0, published_count: 0, failed_count: 1, replayed: false });
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap(row))).toBe(true);
+    expect(ok(ResponsePurchaseOrderBulkSubmitSchema, wrap({ ...row, message: "unexpected" }))).toBe(false);
   });
 });
 

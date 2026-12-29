@@ -28,6 +28,8 @@ export function makeDiscountFixture(prefix: string) {
         await prisma.purchaseOrderPayment.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
+        // The cancel request leaves a pending revision, and a revision restricts its PO (T14).
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po_id: { in: poIds } } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
