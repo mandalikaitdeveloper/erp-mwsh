@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
+import { workOrderLinkedMessage } from "@/features/forecast/recommendation/recommendation.errors";
 import { notificationAtom } from "@/shared/store";
 import { formatForecastPeriod } from "@/features/forecast/components/period-label";
 import { DISCONTINUE_SKIP_LABELS } from "../discontinue.labels";
@@ -48,7 +49,8 @@ export function WorkOrderSaveDialog({ period: pagePeriod, slot, onClose, onSendS
     useEffect(() => {
         if (!rejection) return;
         // A confirmed failure: show it, and let the slot go. The unchanged retry keeps its key (BR11).
-        setMessage(rejection.error instanceof ApiClientError && rejection.error.message ? rejection.error.message : FAILED_MESSAGE);
+        setMessage(workOrderLinkedMessage(rejection.error)
+            ?? (rejection.error instanceof ApiClientError && rejection.error.message ? rejection.error.message : FAILED_MESSAGE));
         save.acknowledge(rejection.key);
     }, [rejection?.key]);
 

@@ -19,6 +19,7 @@ import { UnitLockHint } from "@/components/signature/unit-lock-hint";
 import type { UnitStage } from "@/components/signature/unit-stage";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { ApiClientError } from "@/lib/api";
+import { workOrderLinkedMessage } from "@/features/forecast/recommendation/recommendation.errors";
 import { handleApiFormError } from "@/lib/utils/error";
 import { PERMISSIONS } from "@/shared/permissions";
 import { errorAtom } from "@/shared/store";
@@ -97,7 +98,7 @@ export function WorkOrderDialog({
                     setErrorToast({ message: issue.message || saveError });
                 }
             }, { onUnmappedIssue: (message) => setErrorToast({ message }) });
-            if (!handled) setErrorToast({ message: error instanceof ApiClientError ? error.message || saveError : saveError });
+            if (!handled) setErrorToast({ message: workOrderLinkedMessage(error) ?? (error instanceof ApiClientError ? error.message || saveError : saveError) });
         }
     });
     const submit = async (event: FormEvent) => {

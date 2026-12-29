@@ -7,14 +7,14 @@ import { TextareaForm } from "@/components/ui/form/text.area";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
 import { handleApiFormError } from "@/lib/utils/error";
 import { apiErrorCode, type ApiClientError } from "@/lib/api";
-import type { RecommendationBlockerActionDTO, RecommendationUnitRefDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import type { RecommendationReviseImpactDTO, RecommendationUnitRefDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { normalizedTextLength } from "@erp/shared/lib/control-text";
 import {
     RecommendationRejectFormSchema,
     toRecommendationRejectRequest,
     type RecommendationRejectFormValues,
 } from "../recommendation-reject-form.schema";
-import { recommendationBlockingPos, recommendationErrorMessage, recommendationItemRows } from "../recommendation.errors";
+import { recommendationErrorMessage, recommendationItemRows } from "../recommendation.errors";
 import { signedActionLimitReason } from "../recommendation-batch";
 import {
     useActionRecommendationConfirmEmpty,
@@ -26,11 +26,9 @@ import {
     type RecommendationCommandSlot,
     type RecommendationRefreshKeys,
 } from "../use.recommendation";
-import { BLOCKER_ACTION_TEXT, BLOCKER_OWNER_LABELS, groupPosBySlug, lineQuantityText, poHeadline } from "./blocker-text";
 import { RecommendationApproveDialog } from "./recommendation-approve-dialog";
 import { RecommendationCommandDialog, settleRecommendationResult, type RecommendationFailureView } from "./recommendation-command-dialog";
 import { OwnSignaturePreview } from "@/components/signature/own-signature-preview";
-import { purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
 import type { RecommendationPanelDialogContext } from "./recommendation-unit-panel";
 
 /** One unit of a dialog, as the last read showed it (the fingerprint and lifecycle id of that read, L461). */
@@ -43,7 +41,11 @@ export interface RecommendationDialogUnit {
     work_order_count?: number;
 }
 export type RecommendationRejectDialogUnit = RecommendationDialogUnit & { maker_sign_off_id: string };
-export type RecommendationReviseDialogUnit = RecommendationDialogUnit & { approver_sign_off_id: string };
+export type RecommendationReviseDialogUnit = RecommendationDialogUnit & {
+    approver_sign_off_id: string;
+    /** The WOs that a PO links or that a draft adjusts, from the unit read (BR12). */
+    revise_impact?: RecommendationReviseImpactDTO | null;
+};
 
 export interface RecommendationDialogBase {
     /** The attempt slot of the host that stays mounted: the unit panel or the Sheet (L547). */
@@ -255,45 +257,21 @@ export function RecommendationConfirmEmptyDialog(props: RecommendationDialogProp
 
 /* ─── Mulai Revisi ──────────────────────────────────────────────────────── */
 
-// The action of Purchase for a PO that blocks a revise, by its status (ui.md → Mulai Revisi dialog).
-const BLOCKING_PO_ACTION: Record<string, RecommendationBlockerActionDTO> = {
-    DRAFT: "DELETE_DRAFT_WITH_REASON",
-    PENDING_APPROVAL: "REQUEST_CORRECTION_THEN_DELETE",
-};
-const blockingPoAction = (status: string): string => BLOCKER_ACTION_TEXT[BLOCKING_PO_ACTION[status] ?? "CANCEL_PO_QTY"];
+/**
+ * The two info lines of the dialog from `revise_impact` (BR12, BR13, BR16, ui.md → Mulai Revisi dialog). A count of 0 or no
+ * impact shows no line. They inform and block nothing.
+ */
+function ReviseImpactLines({ impact }: { impact: RecommendationReviseImpactDTO | null | undefined }) {
+    if (!impact || (impact.linked_work_order_count === 0 && impact.draft_adjust_work_order_count === 0)) return null;
+    return (
+        <ul aria-label="Dampak revisi pada PO" className="flex flex-col gap-1 text-sm text-muted-foreground">
+            {impact.linked_work_order_count > 0 && <li>{impact.linked_work_order_count} WO terhubung ke PO dan terkunci selama revisi</li>}
+            {impact.draft_adjust_work_order_count > 0 && <li>{impact.draft_adjust_work_order_count} WO di Draft PO akan disesuaikan setelah disetujui</li>}
+        </ul>
+    );
+}
 
-const failureOfOpenPo = (error: ApiClientError): RecommendationFailureView | null => {
-    const pos = recommendationBlockingPos(error);
-    if (pos === null) return null;
-    return {
-        terminal: true,
-        content: (
-            <div className="flex flex-col gap-2">
-                <Alert variant="destructive">
-                    <AlertDescription>Revisi belum bisa dimulai. PO berikut masih punya qty terbuka.</AlertDescription>
-                </Alert>
-                <ul aria-label="PO yang menahan revisi" className="flex flex-col gap-2 text-sm">
-                    {groupPosBySlug(pos).map(({ po, lines }) => (
-                        <li key={po.po_slug} className="flex flex-col gap-0.5 rounded-md border border-border p-2">
-                            <span className="font-medium text-foreground">{poHeadline(po)}</span>
-                            {lines.length === 1
-                                ? <span className="text-muted-foreground">Status {purchaseOrderStatusLabel(po.status)}, {lineQuantityText(po)}</span>
-                                : (
-                                    <>
-                                        <span className="text-muted-foreground">Status {purchaseOrderStatusLabel(po.status)}</span>
-                                        {lines.map((line, index) => <span key={index} className="text-muted-foreground">{lineQuantityText(line)}</span>)}
-                                    </>
-                                )}
-                            <span className="text-muted-foreground">Pemilik: {BLOCKER_OWNER_LABELS.PURCHASE}. Aksi: {blockingPoAction(po.status)}.</span>
-                        </li>
-                    ))}
-                </ul>
-            </div>
-        ),
-    };
-};
-
-/** PPIC starts a revision of an approved unit (BR15, BR16). It ends two signatures that cannot return (DS-M03). */
+/** PPIC starts a revision of an approved unit (BR12, BR16). It ends two signatures that cannot return (DS-M03). */
 export function RecommendationReviseDialog(props: RecommendationSingleUnitDialogProps<RecommendationReviseDialogUnit>) {
     const [entry] = useState(props.unit);
     const key = useRecommendationDialogKey(true);
@@ -312,9 +290,10 @@ export function RecommendationReviseDialog(props: RecommendationSingleUnitDialog
             settle={() => ({ toast: `Revisi Rekomendasi ${entry.label} dimulai`, result: null })}
             onClose={props.onClose}
             onReload={props.onReload}
-            renderFailure={failureOfOpenPo}
             {...staleProps(props)}
-        />
+        >
+            <ReviseImpactLines impact={entry.revise_impact} />
+        </RecommendationCommandDialog>
     );
 }
 
@@ -337,7 +316,7 @@ export function RecommendationSignedDialogs({ action, view, slot, onClose, onRel
         case "reject":
             return view.maker ? <RecommendationRejectDialog {...base} units={[{ ...unit, maker_sign_off_id: view.maker.sign_off_id }]} /> : null;
         case "revise":
-            return view.approver ? <RecommendationReviseDialog {...base} unit={{ ...unit, approver_sign_off_id: view.approver.sign_off_id }} /> : null;
+            return view.approver ? <RecommendationReviseDialog {...base} unit={{ ...unit, approver_sign_off_id: view.approver.sign_off_id, revise_impact: view.revise_impact }} /> : null;
         case "approve":
             // One unit of the panel: its ready row is built from the unit read, with the maker sign-off id of that read.
             return view.maker ? (
