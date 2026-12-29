@@ -21,11 +21,19 @@ import {
   PurchaseOrderPaymentRecordStatusEnumSchema,
   PurchaseOrderPaymentSourceEnumSchema,
   PurchaseOrderTermDocumentTypeEnumSchema,
+  PurchaseOrderRevisionTypeEnumSchema,
 } from "../../enums.js";
 import { ResponsePurchaseOrderTermDocumentSchema } from "./term-document/term-document.schema.js";
 import { ResponsePurchaseRejectFollowupSchema } from "./reject-followup/reject-followup.schema.js";
 import { PurchaseItemQuantitiesSchema } from "./item-quantities.schema.js";
 import { purchaseItemLineFields } from "./item-options.schema.js";
+import { ResponsePurchaseOrderActiveSignedDocumentSchema } from "./signed-document/signed-document.schema.js";
+import {
+  PurchaseOrderApprovalKindSchema,
+  PurchaseOrderDecimalStringSchema,
+  PurchaseOrderPendingRevisionSchema,
+  PurchaseOrderSplitFamilySchema,
+} from "./revision/revision.schema.js";
 export const PurchaseQuantitySchema = z.number().finite().min(0.01).max(1_000_000_000)
   .refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
 export type PurchaseQuantityDTO = z.infer<typeof PurchaseQuantitySchema>;
@@ -122,6 +130,8 @@ export const PURCHASE_ORDER_BLOCKER_CAUSE = [
   "SUPPLIER_NOT_LINKED", "SUPPLIER_PRICE_MISSING", "CURRENCY_ADJUSTMENT_NEEDED", "INCOMPATIBLE_SUPPLIER",
   "CURRENCY_MISMATCH", "PAID_TERM", "LEGACY_LINE", "RESULT_OVER_LIMIT", "SAME_ITEM_OTHER_MONTH_WO",
   "SAME_ITEM_OTHER_WO", "UNALLOCATED_QUANTITY", "QUANTITY_MISMATCH", "NOT_MIXED_PRIORITY", "ONE_ACTIVE_PO_PER_MONTH",
+  // PU3 (transaction-control api.md → Blocker): a source unit of the draft is in a Recommendation revision (BR15).
+  "RECOMMENDATION_IN_REVISION",
 ] as const;
 export type PurchaseOrderBlockerCauseDTO = (typeof PURCHASE_ORDER_BLOCKER_CAUSE)[number];
 export const PURCHASE_ORDER_BLOCKER_OWNER = ["PURCHASE_STAFF", "PO_APPROVER", "PPIC"] as const;
@@ -132,8 +142,25 @@ export const PURCHASE_ORDER_BLOCKER_ACTION = [
   "PICK_ACTIVE_SUPPLIER", "ADD_SUPPLIER_LINK", "FILL_PRICE", "FILL_PRICE_IN_DRAFT_CURRENCY", "PICK_SAME_SUPPLIER",
   "PICK_SAME_CURRENCY", "REMOVE_DRAFT_FROM_SELECTION", "REDUCE_DRAFTS", "PPIC_REVISION", "SPLIT_PER_WO",
   "ALLOCATE_ALL_QUANTITY", "MATCH_ORIGINAL_QUANTITY", "USE_LINE_SPLIT", "MOVE_MANUAL_LINES",
+  // PU3: wait for the PPIC revision of the source unit.
+  "WAIT_PPIC_REVISION",
 ] as const;
 export type PurchaseOrderBlockerActionDTO = (typeof PURCHASE_ORDER_BLOCKER_ACTION)[number];
+
+/**
+ * The `details` of a blocker of the cause `RECOMMENDATION_IN_REVISION`, one row per unit in revision (L676): the unit label and the
+ * ids of its WOs in ascending order. The blocker row carries `details` as a JSON object; this schema reads that object.
+ */
+export const PoRecommendationInRevisionDetailsSchema = z.object({
+  unit_label: z.string().min(1),
+  work_order_ids: z.array(z.number().int().positive()).min(1).superRefine((ids, ctx) => {
+    ids.forEach((id, index) => {
+      const previous = ids[index - 1];
+      if (previous !== undefined && id <= previous) ctx.addIssue({ code: "custom", path: [index], message: "Id WO harus urut naik" });
+    });
+  }),
+});
+export type PoRecommendationInRevisionDetailsDTO = z.infer<typeof PoRecommendationInRevisionDetailsSchema>;
 export const PURCHASE_ORDER_BULK_OUTCOME = ["SUBMITTED", "PUBLISHED", "FAILED"] as const;
 export type PurchaseOrderBulkOutcomeDTO = (typeof PURCHASE_ORDER_BULK_OUTCOME)[number];
 
@@ -279,6 +306,18 @@ export type RequestPurchaseOrderDTO = z.input<
   typeof RequestPurchaseOrderSchema
 >;
 
+// PATCH /po/:slug/cancel (PU3 BR23, api.md → Revision classification): the cancel of the open quantity is a request that waits for
+// approval, so it carries the key of one attempt (S11). The object has no object-level refinement, so it is its own unrefined base (L397).
+// `.required()` would wrap `reason` in a nonoptional check with the Zod default text, so the shared reason is used without its optional wrapper (AC12).
+export const RequestPurchaseOrderCancelSchema = RequestPurchaseOrderSchema.pick({
+  expected_version: true,
+  cancellations: true,
+}).required({ expected_version: true, cancellations: true }).extend({
+  reason: RequestPurchaseOrderSchema.shape.reason.unwrap(),
+  idempotency_key: z.uuid("Idempotency key harus UUID"),
+}).strict();
+export type RequestPurchaseOrderCancelDTO = z.input<typeof RequestPurchaseOrderCancelSchema>;
+
 // PATCH /po/:slug/financials: charges, terms, or a flag of a draft; a flag alone is a change.
 export const RequestPurchaseOrderFinancialsSchema = z.object({
   expected_version: z.number().int().positive(),
@@ -311,8 +350,32 @@ export const PURCHASE_ORDER_ERROR_CODE = {
   PURCHASE_FRAGRANCE_PREFIX_NOT_SET: "PURCHASE_FRAGRANCE_PREFIX_NOT_SET",
   // draft-flexibility (api.md → Error cases): 422 with `details.blockers` for the supplier change, merge, and split.
   PO_ACTION_BLOCKED: "PO_ACTION_BLOCKED",
+  // transaction-control (api.md → Error cases). 400/422 document codes, 409 revision codes, 422 split and limit codes.
+  SIGNED_DOCUMENT_REQUIRED: "SIGNED_DOCUMENT_REQUIRED",
+  SIGNED_DOCUMENT_INVALID: "SIGNED_DOCUMENT_INVALID",
+  SIGNED_DOCUMENT_NOT_EXPECTED: "SIGNED_DOCUMENT_NOT_EXPECTED",
+  PO_REVISION_PENDING: "PO_REVISION_PENDING",
+  PO_REVISION_NOT_PENDING: "PO_REVISION_NOT_PENDING",
+  // details `{ code, message }`: the guard of the amend, cancel, or split that failed at the approve (AC31).
+  PO_REVISION_GUARD_FAILED: "PO_REVISION_GUARD_FAILED",
+  WORK_ORDER_RETURN_INVALID_STATUS: "WORK_ORDER_RETURN_INVALID_STATUS",
+  // details `lines[]` of `{ item_slug, max_quantity }` (AC33).
+  PO_SPLIT_QTY_EXCEEDED: "PO_SPLIT_QTY_EXCEEDED",
+  PO_REVISION_LIMIT: "PO_REVISION_LIMIT",
+  PO_SPLIT_LETTER_LIMIT: "PO_SPLIT_LETTER_LIMIT",
+  PO_SPLIT_NUMBER_LOCKED: "PO_SPLIT_NUMBER_LOCKED",
 } as const;
 export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof typeof PURCHASE_ORDER_ERROR_CODE];
+
+// 409 PO_REVISION_GUARD_FAILED: the guard that failed at the approve, with its own code and its Indonesian text (AC31).
+export const PoRevisionGuardFailedDetailsSchema = z.object({ code: z.string().min(1), message: z.string().min(1) });
+export type PoRevisionGuardFailedDetailsDTO = z.infer<typeof PoRevisionGuardFailedDetailsSchema>;
+
+// 422 PO_SPLIT_QTY_EXCEEDED: one row per line whose "Qty ke PO B" is above the movable quantity (AC33).
+export const PoSplitQtyExceededDetailsSchema = z.object({
+  lines: z.array(z.object({ item_slug: z.string(), max_quantity: PurchaseOrderDecimalStringSchema })).min(1),
+});
+export type PoSplitQtyExceededDetailsDTO = z.infer<typeof PoSplitQtyExceededDetailsSchema>;
 
 export const RequestPurchaseOrderDeleteSchema = z.object({
   expected_version: z.number().int().positive(),
@@ -361,6 +424,8 @@ export type QueryPurchaseOrderDTO = z.infer<typeof QueryPurchaseOrderSchema>;
 export const QueryPurchaseOrderApprovalSchema = withListWindow(z.object({
   search: z.string().trim().max(100).optional(),
   category: z.enum(PurchaseOrderCategory).optional(),
+  // PU3 (api.md → Endpoints): the kind of the inbox row; absent = every kind.
+  kind: PurchaseOrderApprovalKindSchema.optional(),
   page: zQueryNumber.pipe(z.number().int().positive()).default(1).optional(),
   take: zQueryNumber.pipe(z.number().int().positive().max(500)).default(25).optional(),
   sort_by: z.enum(["submitted_at", "po_date", "total_amount"]).default("submitted_at").optional(),
@@ -447,6 +512,9 @@ const PurchaseOrderItemResponseSchema = z.object({
   ...purchaseItemLineFields,
   // True after the first shipment or receipt of the line: an amend cannot change the unit (BR24). UX only.
   unit_locked: z.boolean(),
+  // PU3 (api.md → Response fields), detail only, additive (H06, L034): the movable quantity of an ORDERED or PARTIALLY_RECEIVED line
+  // as a decimal string in the line unit; null for every other status; absent on a list row and on a replay snapshot from before PU3.
+  splittable_qty: PurchaseOrderDecimalStringSchema.nullable().optional(),
   // A draft line may hold 0 (draft-po-management BR8; the column CHECK is ordered_qty >= 0). The submit gate refuses it.
   ordered_qty: z.number().nonnegative(),
   net_received_qty: z.number().nonnegative(),
@@ -542,6 +610,10 @@ export const PurchaseOrderAmendAuditSchema = z.object({
 }).strict();
 export type PurchaseOrderAmendAuditDTO = z.infer<typeof PurchaseOrderAmendAuditSchema>;
 
+// PU3 timeline rows hold the changed values only. `version` keeps its number type (0 is the version of a new PO B), so the
+// "v<before> → v<after>" line of the screen type-checks for the new types too; every other key is a JSON value.
+const timelineVersion = { version: z.number().int().min(0).optional() };
+const TimelineValuesSchema = z.object(timelineVersion).catchall(z.json());
 export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("SUBMITTED"), reason: z.null(), actor: z.string(), created_at: zDate,
@@ -607,6 +679,43 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     type: z.literal("PAYMENT_TERM_DOCUMENT_REMOVED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
     before: z.object({ version: z.number().int().positive() }),
     after: z.object({ version: z.number().int().positive(), term_slug: z.string(), document_slug: z.string(), document_type: PurchaseOrderTermDocumentTypeEnumSchema, title: z.string() }),
+  }),
+  // PU3 (transaction-control api.md → History rows, data.md → History row shape): the types that an Ordered PO can hold.
+  // WORK_ORDERS_RETURNED and DRAFT_ADJUSTED are draft rows and stay out of the timeline, as PU1 does for DRAFT_*. The `before` and
+  // `after` hold the changed values only, so each side is an open JSON object with the keys that the screen reads required.
+  z.object({
+    type: z.literal("REVISION_REQUESTED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: TimelineValuesSchema,
+    after: z.object({ ...timelineVersion, revision_slug: z.string(), type: PurchaseOrderRevisionTypeEnumSchema, fields: z.array(z.string()) }).catchall(z.json()),
+  }),
+  z.object({
+    type: z.literal("REVISION_RETURNED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: TimelineValuesSchema,
+    after: z.object({ ...timelineVersion, revision_slug: z.string(), type: PurchaseOrderRevisionTypeEnumSchema }).catchall(z.json()),
+  }),
+  z.object({
+    type: z.literal("REVISION_WITHDRAWN"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: TimelineValuesSchema,
+    after: z.object({ ...timelineVersion, revision_slug: z.string(), type: PurchaseOrderRevisionTypeEnumSchema }).catchall(z.json()),
+  }),
+  z.object({
+    type: z.literal("SPLIT_APPLIED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: TimelineValuesSchema,
+    after: z.object({
+      ...timelineVersion,
+      split_to: z.object({ po_id: z.string(), slug: z.string(), po_number: z.string() }),
+      revision_no: z.number().int().min(1),
+      signed_document_slug: z.string().nullable(),
+    }).catchall(z.json()),
+  }),
+  z.object({
+    type: z.literal("SPLIT_CREATED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
+    before: TimelineValuesSchema,
+    after: z.object({
+      ...timelineVersion,
+      split_from: z.object({ po_id: z.string(), slug: z.string(), po_number: z.string() }),
+      signed_document_slug: z.string().nullable(),
+    }).catchall(z.json()),
   }),
 ]);
 export type PurchaseOrderTimelineEntryDTO = z.infer<typeof PurchaseOrderTimelineEntrySchema>;
@@ -756,6 +865,12 @@ export const ResponsePurchaseOrderSchema = z.object({
     source_units: z.array(z.object({
       label: z.string(),
       work_order_ids: z.array(z.number().int().positive()).min(1),
+      // PU3 (BR10), DRAFT only: the allocation of each WO on the line, for the "Kembalikan WO ke PPIC" dialog. `allocated_qty` is a
+      // decimal string in the line unit (allocated − cancelled through the frozen ratio). Absent past DRAFT and on old replays.
+      allocations: z.array(z.object({
+        work_order_id: z.number().int().positive(),
+        allocated_qty: PurchaseOrderDecimalStringSchema,
+      })).optional(),
     })).min(1),
   })).optional(),
   // Detail-only: flag changes of AMENDED rows (BR17); [] when none, null on list.
@@ -787,6 +902,9 @@ export const ResponsePurchaseOrderSchema = z.object({
     owners: z.array(z.enum(PURCHASE_ORDER_BLOCKER_OWNER)).min(1),
     action: z.enum(PURCHASE_ORDER_BLOCKER_ACTION),
     item_slugs: z.array(z.string()),
+    // PU3 (L676): the values that the cause text names; RECOMMENDATION_IN_REVISION holds `unit_label` and `work_order_ids`
+    // (PoRecommendationInRevisionDetailsSchema). Absent or null for the other causes.
+    details: z.record(z.string(), z.json()).nullable().optional(),
   })).optional(),
   // Detail, keyed by line slug (the line schema is strict); null on a list row (BR3, BR4, BR6, BR19).
   line_details: z.record(z.string(), z.object({
@@ -818,6 +936,17 @@ export const ResponsePurchaseOrderSchema = z.object({
   })).optional(),
   // Approval inbox row: true when the PO has at least one SUPPLIER_CHANGED row (BR21).
   supplier_changed: z.boolean().optional(),
+  // transaction-control (api.md → Response fields), additive (H06, L034). Optional until the BE tasks fill them (L212).
+  // The number of the last applied PO Revision (BR19); detail and approval row.
+  revision_no: z.number().int().nonnegative().optional(),
+  // Detail: the active signed PO document (BR4); null shows "Belum ada".
+  signed_document: ResponsePurchaseOrderActiveSignedDocumentSchema.nullable().optional(),
+  // Detail and approval row: the revision that waits for approval, or null (BR21).
+  pending_revision: PurchaseOrderPendingRevisionSchema.nullable().optional(),
+  // Detail: the split family of a PO of a split, or null (BR26).
+  split: PurchaseOrderSplitFamilySchema.nullable().optional(),
+  // Approval row: a new PO, or the type of the pending revision.
+  approval_kind: PurchaseOrderApprovalKindSchema.optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema

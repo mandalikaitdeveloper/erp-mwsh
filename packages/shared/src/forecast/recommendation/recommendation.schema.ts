@@ -34,6 +34,8 @@ export type RecommendationActionResultDTO = z.infer<typeof RecommendationActionR
 export const RECOMMENDATION_UNIT_CAUSE = [
   "LEGACY", "WRONG_STAGE", "SIGN_OFF_STALE", "RM_PERIOD_FINALIZED", "SUPPLIER_MISSING", "SUPPLIER_CHANGED",
   "RATE_MISSING", "OPEN_PO", "NOT_EMPTY", "EMPTY", "ALREADY_APPROVED", "QUANTITY_OVER_LIMIT",
+  // PU3 (transaction-control BR16): the adjustment of a Draft PO does not convert exactly to the line unit.
+  "DRAFT_ADJUSTMENT_NOT_EXACT",
 ] as const;
 export const RecommendationUnitCauseSchema = z.enum(RECOMMENDATION_UNIT_CAUSE);
 export type RecommendationUnitCauseDTO = z.infer<typeof RecommendationUnitCauseSchema>;
@@ -73,6 +75,8 @@ export const RECOMMENDATION_HISTORY_EVENT = [
   "WO_CREATED", "WO_QUANTITY_UPDATED", "WO_PRIORITY_UPDATED", "WO_APPROVED", "WO_RESET",
   "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
   "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
+  // PU3 (transaction-control api.md → History): a WO return and a Draft PO adjustment of the revised unit.
+  "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED",
 ] as const;
 export const RecommendationHistoryEventSchema = z.enum(RECOMMENDATION_HISTORY_EVENT);
 export type RecommendationHistoryEventDTO = z.infer<typeof RecommendationHistoryEventSchema>;
@@ -96,6 +100,10 @@ export const RECOMMENDATION_APPROVAL_ERROR_CODE = {
   RECOMMENDATION_RATE_MISSING: "RECOMMENDATION_RATE_MISSING",
   RECOMMENDATION_BATCH_TOO_LARGE: "RECOMMENDATION_BATCH_TOO_LARGE",
   WORK_ORDER_BELOW_ALLOCATED: "WORK_ORDER_BELOW_ALLOCATED",
+  // PU3 (transaction-control api.md → Error cases). 409: a WO writer on a WO locked by a PO (BR13, details `po_numbers`), and the
+  // defect guard of the draft adjustment (BR17; no valid input reaches it). RECOMMENDATION_HAS_OPEN_PO stays until T79 (N13).
+  WORK_ORDER_LINKED_TO_PO: "WORK_ORDER_LINKED_TO_PO",
+  RECOMMENDATION_WO_ALLOCATION_EXCEEDED: "RECOMMENDATION_WO_ALLOCATION_EXCEEDED",
 } as const;
 export type RecommendationApprovalErrorCode = (typeof RECOMMENDATION_APPROVAL_ERROR_CODE)[keyof typeof RECOMMENDATION_APPROVAL_ERROR_CODE];
 
@@ -172,6 +180,17 @@ export type QueryRecommendationUnitDTO = z.infer<typeof QueryRecommendationUnitS
 
 // --- Shared response parts ---
 
+// 409 WORK_ORDER_LINKED_TO_PO: the PO numbers that lock the WO (BR13, AC20).
+export const RecommendationWorkOrderLinkedDetailsSchema = z.object({ po_numbers: z.array(z.string()).min(1) });
+export type RecommendationWorkOrderLinkedDetailsDTO = z.infer<typeof RecommendationWorkOrderLinkedDetailsSchema>;
+
+// GET unit: the WOs that a revise would touch (BR13, BR16). Null unless the unit is APPROVED or in revision.
+export const RecommendationReviseImpactSchema = z.object({
+  linked_work_order_count: count,
+  draft_adjust_work_order_count: count,
+});
+export type RecommendationReviseImpactDTO = z.infer<typeof RecommendationReviseImpactSchema>;
+
 // One item row of a list cause, also the `rows[]` of 422 RECOMMENDATION_SUPPLIER_MISSING (AC5).
 export const RecommendationItemRowSchema = z.object({
   item_id: z.guid(), sku: z.string(), name: z.string(), cause: RecommendationItemRowCauseSchema,
@@ -235,6 +254,8 @@ const unitReadFields = {
   // The note of the latest REJECTED row while the unit is REVISION_REQUIRED; else null.
   reject_note: z.string().nullable(),
   blockers: z.array(RecommendationBlockerSchema),
+  // PU3, additive (L034): the counts of the BR13 and BR16 WOs; optional so a response from before PU3 still parses.
+  revise_impact: RecommendationReviseImpactSchema.nullable().optional(),
 };
 export const ResponseRecommendationUnitSchema = z.discriminatedUnion("flow", [
   z.object({ ...unitReadFields, ...newFlowState }),
@@ -432,6 +453,9 @@ export const ResponseRecommendationReviseSchema = z.object({
   stage: z.literal("REVISION_REQUIRED"),
   ended_sign_off_ids: z.array(signOffId),
   reset_work_order_count: count,
+  // PU3 (BR12), additive: the WOs of the unit that a PO links (BR13) and that a draft adjusts (BR16) at the revise.
+  linked_work_order_count: count.optional(),
+  draft_adjust_work_order_count: count.optional(),
   replayed: z.boolean(),
 });
 export type ResponseRecommendationReviseDTO = z.infer<typeof ResponseRecommendationReviseSchema>;
@@ -522,6 +546,10 @@ export type RecommendationSupplierMissingDetailsDTO = z.infer<typeof Recommendat
 export const QueryRecommendationPurchaseTotalsSchema = withListWindow(z.object(unitPageFields)).check(checkRecommendationUnitKey);
 export type QueryRecommendationPurchaseTotalsDTO = z.infer<typeof QueryRecommendationPurchaseTotalsSchema>;
 
+// PU3 (transaction-control api.md → Response fields): the `po_state` of a purchase-totals row.
+export const RECOMMENDATION_PURCHASE_TOTALS_PO_STATE = ["LINKED", "DRAFT_ADJUST", "RETURNED"] as const;
+export type RecommendationPurchaseTotalsPoStateDTO = (typeof RECOMMENDATION_PURCHASE_TOTALS_PO_STATE)[number];
+
 // One row per WO of the unit that is APPROVED or holds an allocation. Quantities are in the item unit.
 export const ResponseRecommendationPurchaseTotalsRowSchema = z.object({
   work_order_id: z.number().int().positive(),
@@ -533,6 +561,15 @@ export const ResponseRecommendationPurchaseTotalsRowSchema = z.object({
   // quantity − allocated, at least 0.
   remaining_qty: quantity,
   unit_name: z.string(),
+  // PU3 (BR11, BR14), additive (L034). The state of the WO against the POs: linked, adjusted at the next approve, or returned.
+  po_state: z.enum(RECOMMENDATION_PURCHASE_TOTALS_PO_STATE).nullable().optional(),
+  linked_po_numbers: z.array(z.string()).optional(),
+  returned: z.object({
+    reason: z.string(),
+    actor_name: z.string(),
+    at: zDate,
+    po_label: z.string(),
+  }).nullable().optional(),
 });
 export type ResponseRecommendationPurchaseTotalsRowDTO = z.infer<typeof ResponseRecommendationPurchaseTotalsRowSchema>;
 

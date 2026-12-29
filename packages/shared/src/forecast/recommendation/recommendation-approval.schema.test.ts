@@ -80,6 +80,32 @@ describe("approve and preview responses (api.md → Request and response shape)"
     expect(parsed.results[1]?.rows?.[0]?.cause).toBe("MULTIPLE_PREFERRED_SUPPLIERS");
   });
 
+  test("PU3: a unit result gains adjusted_draft_pos[] and deleted_draft_po_slugs[] as optional keys (BR16)", () => {
+    const result = { unit: ffo, label: "FFO Januari 2027", result: "APPROVED", cause: null, draft_pos: [] };
+    const response = (extra: object) => ({
+      results: [{ ...result, ...extra }],
+      approved_count: 1, already_approved_count: 0, confirmed_empty_count: 0, draft_po_count: 0, skipped_count: 0, replayed: false,
+    });
+    expect(ok(ResponseRecommendationApproveSchema, response({}))).toBe(true);
+    const adjusted = [{ po_slug: "po-1", po_category: "LOCAL" as const, supplier_name: "Supplier A" }];
+    const parsed = ResponseRecommendationApproveSchema.parse(response({ adjusted_draft_pos: adjusted, deleted_draft_po_slugs: ["po-2"] }));
+    expect(parsed.results[0]?.adjusted_draft_pos).toEqual(adjusted);
+    expect(parsed.results[0]?.deleted_draft_po_slugs).toEqual(["po-2"]);
+    expect(ok(ResponseRecommendationApproveSchema, response({ adjusted_draft_pos: [{ po_slug: "po-1" }] }))).toBe(false);
+    expect(ok(ResponseRecommendationApproveSchema, response({ deleted_draft_po_slugs: [1] }))).toBe(false);
+  });
+
+  test("PU3: a unit skipped with DRAFT_ADJUSTMENT_NOT_EXACT is a valid result and a valid preview skip (AC22)", () => {
+    const skipped = { unit: ffo, label: "FFO Januari 2027", result: "SKIPPED", cause: "DRAFT_ADJUSTMENT_NOT_EXACT", draft_pos: [] };
+    expect(ok(ResponseRecommendationApproveSchema, {
+      results: [skipped], approved_count: 0, already_approved_count: 0, confirmed_empty_count: 0, draft_po_count: 0, skipped_count: 1, replayed: false,
+    })).toBe(true);
+    expect(ok(ResponseRecommendationApprovePreviewSchema, {
+      unit_count: 1, work_order_count: 1, merge_po_count: 0, separate_po_count: 0, grouping_required: false, empty_unit_count: 0,
+      skipped: [{ unit: ffo, label: "FFO Januari 2027", cause: "DRAFT_ADJUSTMENT_NOT_EXACT" }], min_buy_notes: [],
+    })).toBe(true);
+  });
+
   test("the preview response holds the counts, the skipped units, and the min buy notes", () => {
     const parsed = ResponseRecommendationApprovePreviewSchema.parse({
       unit_count: 2, work_order_count: 5, merge_po_count: 1, separate_po_count: 2, grouping_required: true, empty_unit_count: 1,

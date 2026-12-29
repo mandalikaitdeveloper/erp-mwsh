@@ -16,9 +16,9 @@ describe("WO history Priority change (recommendation-approval data.md → RMWork
     created_at: "2027-01-05T08:00:00.000Z",
   };
 
-  test("the change type list holds PRIORITY_UPDATED last", () => {
+  test("the change type list holds PO_RETURNED last (PU3)", () => {
     expect([...RMWorkOrderChangeType]).toEqual([
-      "CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET", "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED", "PRIORITY_UPDATED",
+      "CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET", "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED", "PRIORITY_UPDATED", "PO_RETURNED",
     ]);
   });
 
