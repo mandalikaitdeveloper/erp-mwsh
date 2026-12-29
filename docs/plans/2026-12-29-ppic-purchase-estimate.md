@@ -384,7 +384,7 @@ fe-integration T42), `scripts/parity/allowlist.ts` (fe-legacy T30), `docs/prd/RE
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-29-ppic-purchase-estimate.md` (README: "report needed: black box AC1–AC22, white box BR1–BR17")
 - Contract SHA: `4fd23bfb7f` (T6 commit, T7)
-- Fork SHA: `PENDING` (T23)
+- Fork SHA: `0596de92fa` (T23 merge of the T21 basis `7a29e8aa5a`)
 - Base commit: `abb5cda1d3` (`origin/staging`; plan approved `70a9fa0254`)
 - Environment per track: `PENDING` (`feature-execute` fills it in O3). Proposal: one slot per owner; dev `REDIS_DB` 15 and
   test `REDIS_DB` 14 on each own Redis port; never index 2 (a foreign app). The orchestrator proposal names three slots
@@ -430,3 +430,6 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | contract SQL | T6 | claude:opus-5-5 (orchestrator) | uncommitted | `env DATABASE_URL=<ctr dev> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` | 0 | M1 (two `ADD VALUE`) and M2 (column, three partial uniques) written; five drift `DROP INDEX` lines removed (L014) |
 | contract phase B | T6 | claude:sonnet-5-5 (orca `ctx_9a3e43e5cc20`) | uncommitted → `4fd23bfb7f` | spec `/tmp/ppic-purchase-totals/specs/t6-phase-b.md` | 0 | R4 CHECK, M3, M4 written; migrate deploy dev and test green, status up to date; `test:migration` 1719 pass; shared tests 284 pass (orchestrator rerun 284/0); shared gate green; `check:parity` 0 error; typecheck errors only in N4 caller `apps/web/.../recommendation-history-text.ts(6,14)` TS2741 (T21). `permission-scopes.test.ts` is green 48/48, not red as T6 expected (the scope test does not enumerate keys); T21 still adds the scope entry. Orchestrator: checksums of the four folders equal `shasum -a 256` on `flamboyan_ppe_ctr` and `_test` |
 | contract lock | T7 | claude:opus-5-5 (orchestrator, ARC holder) | `4fd23bfb7f` → this commit | PRD row `contract-locked`, Next BE, FE | 0 | Contract SHA `4fd23bfb7f`. N4 caller list: web `recommendation-history-text.ts:6` (T21); api none |
+| fe-legacy L1 | T21 | claude:sonnet-5-5 (orca `ctx_0af2251d57bb`) | `4fd23bfb7f` → `7a29e8aa5a` | spec `/tmp/ppic-purchase-totals/specs/t21.md` | 0 | RED tab history 1 fail / scope 1 fail → GREEN 38 and 49; `typecheck:heap` 0; folders `src/test/forecast/recommendation` and `src/test/rbac` logic 483, ui 565 green. Worker ended without `worker_done`; report read with `worker-read` |
+| hand-off | T22 | claude:opus-5-5 (orchestrator) | `7a29e8aa5a` | basis hand-off | 0 | basis SHA `7a29e8aa5a`; next ARC (T23) |
+| fork | T23 | claude:opus-5-5 (orchestrator, ARC holder) | `4c94f15981` → `0596de92fa` | `git merge --no-ff 7a29e8aa5a`; `merge-base --is-ancestor`; api build; `turbo typecheck` api and web | 0 | Fork SHA `0596de92fa`; typecheck 3/3 green; orchestrator rerun `permission-scopes.test.ts` 49/49 |
