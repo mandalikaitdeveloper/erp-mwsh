@@ -549,7 +549,7 @@ file, no new key).
 - QA report: `docs/qa/<YYYY-MM-DD>-purchase-transaction-control.md` (README: "report needed: black box AC1–AC43 (with AC20b)
   and AB1–AB8; white box BR1–BR29")
 - Base commit: `24afe84534` (merge of `origin/staging` `0534effa2a`, PU2, into the branch); PR base `staging` `0534effa2a`
-- Contract SHA: `PENDING` (T7); amendment SHA: `PENDING` (T24)
+- Contract SHA: `86504bdf03` (T7, merge of `9b08ffc568`); amendment SHA: `PENDING` (T24)
 - Fork SHA: `PENDING` (T23)
 - Readiness (O3): claude:sonnet on orca passed the worker probe on 2026-12-29 (Claude Code 2.1.352, Orca 1.4.322, Run
   `run_7b6e1c7b7bd7`, dispatch `ctx_aadec7c39610`: model claude-sonnet-5-5, no exported `DATABASE_URL` or `REDIS_DB`, API
@@ -593,4 +593,7 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | start bundle | T5 | user | `5ecd1d5b27` | AskUserQuestion: approve docs and plan, mode, executors | 0 | approved; mode 1; contract, be, and fe executors claude:sonnet; `base-branch.ts --fetch --require`: origin/staging `0534effa2a` already in HEAD |
 | github | T5 | claude:opus (orchestrator) | `985e491c20` | `gh.ts` labels ensure, milestone create, 16 issue create, tick T1–T5, SA hand-off comment on #1197, close #1196 | 0 | milestone #99; issues #1196–#1211 |
 | readiness O3 | – | claude:sonnet (orca probe) | `240da5ad04` | worker-start probe `ctx_aadec7c39610`; createdb ×10; redis-server 6480–6488; setenv.py; prep.sh (migrate deploy dev and test, prisma generate, api build) on contract and feature worktrees | 0 | probe succeeded; slots above |
-| launch T6 phase A | T6 | claude:sonnet (orca `ctx_0d62ec4fd63a`) | `e58ca4c079` | spec `/tmp/purchase-revision/PU3/specs/t6-phase-a.md` | – | running |
+| T6 phase A | T6 | claude:sonnet (orca `ctx_0d62ec4fd63a`) | `e58ca4c079` | spec `/tmp/purchase-revision/PU3/specs/t6-phase-a.md`: schema.prisma and @erp/shared, no commit | 0 | checkpoint; RED `/tmp/purchase-revision/PU3/red.txt`, 411 shared tests green; two test blocks appended with a heredoc (content kept, rule noted) |
+| T6 migration diff | T6 | claude:opus (orchestrator) | – | `env DATABASE_URL=<ctr dev> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script`; split into 070000 (enums) and 070100 (core) | 0 | five drift `DROP INDEX` removed (L014) |
+| T6 phase B | T6 | claude:sonnet (orca `ctx_880d6e61f2fc`) | `e58ca4c079` → `9b08ffc568` | CHECKs, CHECK swaps with every PU2 value, series guard from `20261202041237` with the family exemption; migrate deploy dev and test; generate; `test:migration` (1611 pass); shared gate (3662 pass); check:parity | 0 | orchestrator: checksums of both folders equal `shasum -a 256` on ctr dev and test; turbo typecheck errors only in N3 callers (api `purchase-order.mapper.shared.ts:711`; web `recommendation-history-text.ts`, `recommendation-result-text.ts`, `po-blocker-text.ts` ×2) |
+| T7 contract lock | T7 | claude:opus (orchestrator, ARC) | `86504bdf03` | `git merge --no-ff feature/purchase-transaction-control-contract` | 0 | contract SHA `86504bdf03`; PRD contract-locked, Next BE, FE |
