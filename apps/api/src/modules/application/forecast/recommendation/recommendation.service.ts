@@ -1,5 +1,9 @@
 import { Prisma, type ItemType } from "@prisma/client";
-import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import {
+    RECOMMENDATION_APPROVAL_ERROR_CODE,
+    type QueryRecommendationPurchaseEstimateDTO,
+    type ResponseRecommendationPurchaseEstimateDTO,
+} from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { SIGN_OFF_ERROR_CODE } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../../config/prisma.js";
@@ -18,8 +22,9 @@ import {
     actionResultOf, flowAndStageRefusal, loadContentUnderBound, loadUnitLabels, lockProjectionRows, lockWorkOrderRows, notEmptyRefusal, staleRefusal, throwIfSingleRefused,
     type Refusal,
 } from "./recommendation.bulk.shared.js";
-import { chunked, enumerateUnits, loadUnitReads, naturalKeyOf, unitRefOf as unitRef, type UnitRead } from "./recommendation.read.shared.js";
+import { chunked, enumerateUnits, labelOf, loadProjectionNames, loadUnitReads, naturalKeyOf, unitRefOf as unitRef, type UnitRead } from "./recommendation.read.shared.js";
 import { loadDraftPos, loadHistoryPage } from "./recommendation.history.shared.js";
+import { buildPurchaseEstimate, loadUnitPurchaseEstimate } from "./recommendation.purchase-estimate.shared.js";
 import { loadUnitPurchaseTotals } from "./recommendation.purchase-totals.shared.js";
 import { countReviseImpact, findLinkedLines, lockLinkedPurchaseOrders, resetApprovedWorkOrders } from "./recommendation.revise.shared.js";
 import { lockAndCheckSuppliers } from "./recommendation.submit.shared.js";
@@ -192,6 +197,49 @@ export const listUnitPurchaseTotals = async (actor: RequestUser, query: QueryRec
         await assertProjectionExists(tx, unit);
         const state = (await statesInSnapshot(tx, [unit])).get(unitKeyOf(unit)) as RecommendationUnitState;
         return loadUnitPurchaseTotals(tx, state.workOrderIds, query.page, query.take);
+    });
+};
+
+/** The scope order of the unit options: the planning groups, Discontinue, then the Prodev units (D3). */
+const OPTION_SCOPE_RANK = { RM_GROUP: 0, DISCONTINUE: 1, PRODEV: 2 } as const;
+
+/**
+ * GET unit/purchase-estimate: the priced WO rows of one unit and month, the totals, the signers, and the unit options of the month
+ * (purchase-estimate api.md, D3–D7). The key `forecast:rm:purchase-estimate:read` reads every scope (AB4), so the scope check of
+ * `readableUnitOf` does not apply: the route holds the permission (S05). Everything comes from ONE read-only snapshot (S22). A unit that
+ * is not APPROVED, or an unfinished legacy unit, gives no rows (BR9). A legacy unit gives no signers (BR7).
+ */
+export const getUnitPurchaseEstimate = async (query: QueryRecommendationPurchaseEstimateDTO): Promise<ResponseRecommendationPurchaseEstimateDTO> => {
+    const unit = unitOfQuery(query);
+    return readOnly(async (tx) => {
+        await assertProjectionExists(tx, unit);
+        const states = await statesInSnapshot(tx, [unit]);
+        const read = (await loadUnitReads(tx, [unit], states)).get(unitKeyOf(unit)) as UnitRead;
+        const { state } = read;
+        const legacy = state.flow === "LEGACY";
+        const rowsState = legacy
+            ? (read.legacyFinished ? "AVAILABLE" as const : "LEGACY_OPEN" as const)
+            : (state.approvalStage === "APPROVED" ? "AVAILABLE" as const : "NOT_APPROVED" as const);
+        const options = await enumerateUnits(tx, [{ month: unit.month, year: unit.year }]);
+        const projectionNames = await loadProjectionNames(tx, options.flatMap((option) => (option.scope === "PRODEV" ? [option.projectionId] : [])));
+        const { rows, totals } = rowsState === "AVAILABLE" ? await loadUnitPurchaseEstimate(tx, state.workOrderIds) : buildPurchaseEstimate([], new Map(), null);
+        return {
+            unit: unitRef(unit),
+            label: read.label,
+            unit_options: options
+                .map((option) => ({ unit: unitRef(option), label: labelOf(option, projectionNames), kind_group: option.scope }))
+                .sort((left, right) => OPTION_SCOPE_RANK[left.kind_group] - OPTION_SCOPE_RANK[right.kind_group]
+                    || (left.kind_group === "PRODEV" ? left.label.localeCompare(right.label) : 0)),
+            flow: state.flow,
+            stage: state.approvalStage,
+            legacy_finished: legacy ? read.legacyFinished : null,
+            rows_state: rowsState,
+            maker: legacy ? null : read.maker,
+            approver: legacy ? null : read.approver,
+            maker_stale: !legacy && state.maker !== null && state.maker.fingerprint !== state.fingerprint,
+            rows,
+            totals,
+        };
     });
 };
 
