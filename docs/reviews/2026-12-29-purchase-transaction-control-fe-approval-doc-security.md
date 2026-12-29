@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po (approve and submit dialogs, signed-doc
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: the CODE review fix d8e7580f3b changes a test only; the scan output is in "Scan output" below (security-quality: PASS (50 changed files, 1 security scope(s)))
+Re-review: the fixes d8e7580f3b (test only) and 5f991f165d (bulk result text of SIGNED_DOCUMENT_REQUIRED, display only) add no entry point, request, or stored value; the scan output is in "Scan output" below (security-quality: PASS (62 changed files, 1 security scope(s)))
 Status: PASS
 
 ## Entry points reviewed: 7
@@ -55,5 +55,5 @@ Status: PASS
 Command: `bun run check:security -- --base 9b05ef0511 --head HEAD`.
 
 ```
-security-quality: PASS (50 changed files, 1 security scope(s))
+security-quality: PASS (62 changed files, 1 security scope(s))
 ```
