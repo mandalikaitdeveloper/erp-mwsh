@@ -576,3 +576,31 @@ describe("D09: the statement count does not depend on the number of rows", () =>
         expect(largeCount).toBe(smallCount);
     });
 });
+
+describe("BR20, AC35 (write part): the first history row of each Draft PO (T20)", () => {
+    test("Given an approve that creates 2 Draft POs, then each PO has one DRAFT_GENERATED row with the system actor, the approver, and the unit label", async () => {
+        const a = await createSupplier("a", "LOCAL");
+        const b = await createSupplier("b", "LOCAL");
+        const unit = discontinueUnit(7, YEAR);
+        const { entry, makerId } = await waitingUnit(unit, [
+            { suffix: "HA1", quantity: 5, supplierId: a.id },
+            { suffix: "HB1", quantity: 5, supplierId: b.id },
+        ]);
+
+        const outcome = await approve([entry], "MERGE");
+
+        expect(outcome.draft_po_count).toBe(2);
+        const approverRow = await prisma.recommendationSignOff.findFirstOrThrow({ where: { maker_sign_off_id: makerId, role: "APPROVER" }, select: { id: true } });
+        for (const supplier of [a, b]) {
+            const po = only(await draftPosOf(supplier.id));
+            const rows = await prisma.purchaseOrderChange.findMany({ where: { po_id: po.id } });
+            expect(rows).toHaveLength(1);
+            expect(rows[0]).toMatchObject({ type: "DRAFT_GENERATED", created_by: RECOMMENDATION_SYSTEM_ACTOR, reason: null, po_item_id: null, before: { version: 0 } });
+            const after = rows[0]?.after as Record<string, unknown>;
+            expect(after).toMatchObject({
+                version: 1, unit_label: outcome.results[0]!.label, recommendation_sign_off_id: approverRow.id, approver: { email: ACTOR.email, name: ACTOR.email },
+            });
+            expect(Object.keys((after.lines ?? {}) as object)).toHaveLength(1);
+        }
+    });
+});

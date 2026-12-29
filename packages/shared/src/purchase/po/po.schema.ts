@@ -101,7 +101,8 @@ export const PurchaseOrderPaymentTermInputSchema = z.object({
   due_date: zDate,
 });
 export type PurchaseOrderPaymentTermInputDTO = z.input<typeof PurchaseOrderPaymentTermInputSchema>;
-const PurchaseOrderPaymentTermsInputArraySchema = z
+export type PurchaseOrderPaymentTermsInputArrayDTO = z.input<typeof PurchaseOrderPaymentTermsInputArraySchema>;
+export const PurchaseOrderPaymentTermsInputArraySchema = z
   .array(PurchaseOrderPaymentTermInputSchema)
   .max(20, "Maksimal 20 termin pembayaran")
   .superRefine((terms, ctx) => {
@@ -109,12 +110,40 @@ const PurchaseOrderPaymentTermsInputArraySchema = z
     if (terms.length > 0 && totalBps !== 10_000) ctx.addIssue({ code: "custom", message: "Total persentase termin pembayaran harus tepat 100%" });
   });
 
-const PurchaseOrderItemInputSchema = z.object({
+// PU1 wire enums (api.md, G12). The list tab, the Priority summary, the blocker cause, owner, and action, and the bulk outcome.
+export const PURCHASE_ORDER_LIST_TAB = ["draft", "waiting_approval", "revision", "ordered", "cancelled"] as const;
+export type PurchaseOrderListTabDTO = (typeof PURCHASE_ORDER_LIST_TAB)[number];
+export const PURCHASE_ORDER_PRIORITY_SUMMARY = ["PRIORITY", "NON_PRIORITY", "MIXED"] as const;
+export type PurchaseOrderPrioritySummaryDTO = (typeof PURCHASE_ORDER_PRIORITY_SUMMARY)[number];
+export const PURCHASE_ORDER_BLOCKER_CAUSE = [
+  "SUPPLIER_INACTIVE", "LINES_INCOMPLETE", "ITEM_INACTIVE", "WO_QTY_NOTE_MISSING",
+  "EXCHANGE_RATE_INVALID", "ETA_MISSING", "PAYMENT_TERMS_INVALID", "IN_APPROVAL",
+  // PU2 (draft-flexibility api.md → Blockers): only the previews and PO_ACTION_BLOCKED return these; the PO detail does not.
+  "SUPPLIER_NOT_LINKED", "SUPPLIER_PRICE_MISSING", "CURRENCY_ADJUSTMENT_NEEDED", "INCOMPATIBLE_SUPPLIER",
+  "CURRENCY_MISMATCH", "PAID_TERM", "LEGACY_LINE", "RESULT_OVER_LIMIT", "SAME_ITEM_OTHER_MONTH_WO",
+  "SAME_ITEM_OTHER_WO", "UNALLOCATED_QUANTITY", "QUANTITY_MISMATCH", "NOT_MIXED_PRIORITY", "ONE_ACTIVE_PO_PER_MONTH",
+] as const;
+export type PurchaseOrderBlockerCauseDTO = (typeof PURCHASE_ORDER_BLOCKER_CAUSE)[number];
+export const PURCHASE_ORDER_BLOCKER_OWNER = ["PURCHASE_STAFF", "PO_APPROVER", "PPIC"] as const;
+export type PurchaseOrderBlockerOwnerDTO = (typeof PURCHASE_ORDER_BLOCKER_OWNER)[number];
+export const PURCHASE_ORDER_BLOCKER_ACTION = [
+  "CHANGE_SUPPLIER", "COMPLETE_LINES", "REPLACE_ITEM", "FILL_WO_QTY_NOTE",
+  "UPDATE_RATE", "FILL_ETA", "SET_PAYMENT_TERMS", "VIEW_APPROVAL",
+  "PICK_ACTIVE_SUPPLIER", "ADD_SUPPLIER_LINK", "FILL_PRICE", "FILL_PRICE_IN_DRAFT_CURRENCY", "PICK_SAME_SUPPLIER",
+  "PICK_SAME_CURRENCY", "REMOVE_DRAFT_FROM_SELECTION", "REDUCE_DRAFTS", "PPIC_REVISION", "SPLIT_PER_WO",
+  "ALLOCATE_ALL_QUANTITY", "MATCH_ORIGINAL_QUANTITY", "USE_LINE_SPLIT", "MOVE_MANUAL_LINES",
+] as const;
+export type PurchaseOrderBlockerActionDTO = (typeof PURCHASE_ORDER_BLOCKER_ACTION)[number];
+export const PURCHASE_ORDER_BULK_OUTCOME = ["SUBMITTED", "PUBLISHED", "FAILED"] as const;
+export type PurchaseOrderBulkOutcomeDTO = (typeof PURCHASE_ORDER_BULK_OUTCOME)[number];
+
+export type PurchaseOrderItemInputDTO = z.input<typeof PurchaseOrderItemInputSchema>;
+export const PurchaseOrderItemInputSchema = z.object({
   item_slug: z.string().trim().min(1).max(255).optional(),
   // S4-1 (BR18): the line names its item by id, and its unit by id: the item unit or a unit of its conversion (BR6).
   // Quantities and prices of the line are in this unit.
   item_id: z.guid("Item tidak valid"),
-  unit_id: z.number().int().positive(),
+  unit_id: z.number("Satuan wajib dipilih").int("Satuan wajib dipilih").positive("Satuan wajib dipilih"),
   ordered_qty: PurchaseQuantitySchema,
   manual_qty: PurchaseNonnegativeDecimalSchema,
   manual_reason: z.string({ error: "Catatan qty beda WO tidak boleh kosong" }).trim().min(1, "Catatan qty beda WO tidak boleh kosong").max(500, "Catatan qty beda WO maksimal 500 karakter").nullable().optional(),
@@ -280,6 +309,8 @@ export const PURCHASE_ORDER_ERROR_CODE = {
   PURCHASE_ORDER_NUMBER_EXHAUSTED: "PURCHASE_ORDER_NUMBER_EXHAUSTED",
   // po-number-format BR8: 409 when a FRAGRANCE PO needs a number and the deployment has no fragrance prefix.
   PURCHASE_FRAGRANCE_PREFIX_NOT_SET: "PURCHASE_FRAGRANCE_PREFIX_NOT_SET",
+  // draft-flexibility (api.md → Error cases): 422 with `details.blockers` for the supplier change, merge, and split.
+  PO_ACTION_BLOCKED: "PO_ACTION_BLOCKED",
 } as const;
 export type PurchaseOrderErrorCode = (typeof PURCHASE_ORDER_ERROR_CODE)[keyof typeof PURCHASE_ORDER_ERROR_CODE];
 
@@ -299,6 +330,8 @@ export const QueryPurchaseOrderFieldsSchema = z.object({
   search: z.string().trim().max(100).optional(),
   status: z.enum(PurchaseOrderStatus).optional(),
   scope: z.enum(["draft", "lifecycle", "open", "all"]).optional(),
+  // draft-po-management BR1 (api.md → List query): the status tab. The refine below limits `status` and `scope` with a tab.
+  tab: z.enum(PURCHASE_ORDER_LIST_TAB).optional(),
   category: z.enum(PurchaseOrderCategory).optional(),
   supplier_slug: z.string().trim().min(1).max(255).optional(),
   // S4-1 (BR18): the item filter; replaces rm_slug.
@@ -315,7 +348,14 @@ export const QueryPurchaseOrderFieldsSchema = z.object({
   payment_status: PurchaseOrderPaymentStatusEnumSchema.optional(),
 });
 export type QueryPurchaseOrderFieldsDTO = z.infer<typeof QueryPurchaseOrderFieldsSchema>;
-export const QueryPurchaseOrderSchema = withListWindow(QueryPurchaseOrderFieldsSchema);
+const TAB_ORDERED_STATUSES: readonly string[] = ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"];
+export const QueryPurchaseOrderSchema = withListWindow(QueryPurchaseOrderFieldsSchema).superRefine((query, ctx) => {
+  if (query.tab === undefined) return;
+  if (query.scope !== undefined) ctx.addIssue({ code: "custom", path: ["scope"], message: "Scope tidak dapat dipakai bersama tab" });
+  if (query.status !== undefined && (query.tab !== "ordered" || !TAB_ORDERED_STATUSES.includes(query.status))) {
+    ctx.addIssue({ code: "custom", path: ["status"], message: "Status hanya dapat dipakai pada tab Dipesan: ORDERED, PARTIALLY_RECEIVED, atau RECEIVED" });
+  }
+});
 export type QueryPurchaseOrderDTO = z.infer<typeof QueryPurchaseOrderSchema>;
 
 export const QueryPurchaseOrderApprovalSchema = withListWindow(z.object({
@@ -407,7 +447,8 @@ const PurchaseOrderItemResponseSchema = z.object({
   ...purchaseItemLineFields,
   // True after the first shipment or receipt of the line: an amend cannot change the unit (BR24). UX only.
   unit_locked: z.boolean(),
-  ordered_qty: z.number().positive(),
+  // A draft line may hold 0 (draft-po-management BR8; the column CHECK is ordered_qty >= 0). The submit gate refuses it.
+  ordered_qty: z.number().nonnegative(),
   net_received_qty: z.number().nonnegative(),
   missing_qty: z.number().nonnegative(),
   cancelled_qty: z.number().nonnegative(),
@@ -735,6 +776,48 @@ export const ResponsePurchaseOrderSchema = z.object({
   // stored before the release do not carry it. The number prefix and its format; null when a FRAGRANCE
   // PO has no fragrance prefix on this deployment (BR8). UX only; the server builds the number.
   number_series: PurchaseOrderNumberSeriesSchema.nullable().optional(),
+  // draft-po-management (api.md → Response fields), additive (H06, L034). Optional until the BE tasks fill them (L212).
+  // List and detail: the Priority of all lines; null with 0 lines (BR4).
+  priority_summary: z.enum(PURCHASE_ORDER_PRIORITY_SUMMARY).nullable().optional(),
+  // List rows: the count of submit causes of a DRAFT; null for every other status (BR10).
+  blocker_count: z.number().int().nonnegative().nullable().optional(),
+  // Detail: one row per cause in a fixed order; [] when nothing blocks (BR10, BR11).
+  blockers: z.array(z.object({
+    cause: z.enum(PURCHASE_ORDER_BLOCKER_CAUSE),
+    owners: z.array(z.enum(PURCHASE_ORDER_BLOCKER_OWNER)).min(1),
+    action: z.enum(PURCHASE_ORDER_BLOCKER_ACTION),
+    item_slugs: z.array(z.string()),
+  })).optional(),
+  // Detail, keyed by line slug (the line schema is strict); null on a list row (BR3, BR4, BR6, BR19).
+  line_details: z.record(z.string(), z.object({
+    priority: z.enum(RM_WORK_ORDER_PRIORITY),
+    priority_origin: z.enum(["WORK_ORDER", "MANUAL"]),
+    allocated_qty: z.number().nonnegative().nullable(),
+    above_allocation: z.boolean(),
+  })).nullable().optional(),
+  // draft-flexibility (api.md → Response fields), additive (H06, L034). Detail: the SUPPLIER_CHANGED history rows, oldest
+  // first; [] when none (BR21). The approvals rows use this schema too.
+  supplier_changes: z.array(z.object({
+    created_at: zDate,
+    actor: z.string(),
+    actor_name: z.string().nullable(),
+    from_supplier: z.object({ slug: z.string(), name: z.string() }),
+    to_supplier: z.object({ slug: z.string(), name: z.string() }),
+    note: z.string(),
+    moved_from: z.string().nullable(),
+    moved_to: z.string().nullable(),
+    // The currency of the prices before and after the change; a supplier change can change the draft currency (BR21, AC31).
+    currency_before: z.enum(SupplierCurrency),
+    currency_after: z.enum(SupplierCurrency),
+    lines: z.array(z.object({
+      line_slug: z.string(),
+      item_name: z.string(),
+      unit_price_before: z.number().nonnegative(),
+      unit_price_after: z.number().nonnegative().nullable(),
+    })),
+  })).optional(),
+  // Approval inbox row: true when the PO has at least one SUPPLIER_CHANGED row (BR21).
+  supplier_changed: z.boolean().optional(),
 });
 export type ResponsePurchaseOrderDTO = z.infer<
   typeof ResponsePurchaseOrderSchema

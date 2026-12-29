@@ -27,17 +27,23 @@ describe("useTrackingListSearch", () => {
         expect(result.current).toEqual(parsed);
     });
 
-    test("a link from outside the feature with the older list search (tab active, a page) opens the tab Produksi without a page", () => {
+    test("a detail link without a tab keeps the tab absent: the back link decides it by the PO status", () => {
+        router.searchStr = "";
+        const { result } = renderHook(() => useTrackingListSearch({}));
+        expect(result.current).toEqual({});
+    });
+
+    test("a link from outside the feature with the older list search (tab active, a page) opens the tab PO Terbuka without a page", () => {
         router.searchStr = "";
         const parsed = parseTrackingDetailSearch({ tab: "active", page: 1, take: 25 });
         const { result } = renderHook(() => useTrackingListSearch(parsed));
-        expect(result.current).toEqual({ tab: "production" });
+        expect(result.current).toEqual({ tab: "open" });
     });
 });
 
 describe("parseTrackingDetailSearch (links from the PO detail and the QC incoming)", () => {
-    test("maps the old tab active to Produksi and drops the page and the page size", () => {
-        expect(parseTrackingDetailSearch({ tab: "active", page: 3, take: 25 })).toEqual({ tab: "production" });
+    test("maps the old tab active to PO Terbuka and drops the page and the page size", () => {
+        expect(parseTrackingDetailSearch({ tab: "active", page: 3, take: 25 })).toEqual({ tab: "open" });
     });
 
     test("keeps history and the filters", () => {

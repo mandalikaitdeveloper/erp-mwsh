@@ -22,6 +22,7 @@ import { assertNoActivePoLineForItem, lockItemRowsInOrder } from "../po.service.
 import { itemUnitQuantity } from "../../../../../lib/item-unit-quantity.js";
 import { findUnitLockedLineIds, purchasableItemSelect, resolveLineRatio, toPurchasableItem, type PurchasableItem } from "../../internal/purchase-order.shared.js";
 import type { RatioText } from "@erp/shared/lib/unit-ratio";
+import { upsertPoEta } from "../../internal/purchase-order-eta.shared.js";
 
 /** BR6, BR8: the unit a line has after the amend, with its frozen ratio. `changed`: the amend moves the line to it (BR24). */
 type LineUnitPlan = { unitId: number; unitName: string; ratio: RatioText; changed: boolean };
@@ -602,6 +603,8 @@ export const amendPurchaseOrder = async (
                 },
             });
             if (updated.count !== 1) stalePurchaseOrder();
+            // PU4 BR21: a changed, non-null PO ETA becomes the latest PO ETA; the first ETA stays.
+            if (etaChanged) await upsertPoEta(tx, po.id, nextEta, actorEmail);
         } catch (error) {
             // D13 (api.md → Error cases): the registry guards are the last guards. A manual value answers at its
             // field; a server-chosen number answers without a field, and a retry takes the next value.

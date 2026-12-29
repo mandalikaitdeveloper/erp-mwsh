@@ -96,7 +96,7 @@ These rows record existing controls and target requirements. BR5–BR8, BR11, an
 | BR12 | QC records a separate count after physical receipt. | User answer Q6 |
 | BR13 | With approval off, an eligible approver can decide an existing pending PO from its detail. | User answer Q8. [WO approval BR4](../wo-single-approval/README.md#business-rules) |
 | BR14 | With approval off, hide the dedicated approval menu regardless of the pending count. | User answer Q8. This changes existing sidebar BR9. |
-| BR15 | Purchasing can start a draft equally easily from an approved WO or through manual entry. | User answer Q9 |
+| BR15 | Purchasing can start a draft equally easily from an approved WO or through manual entry. **Change by PU1** (implemented (`docs/plans/2026-12-28-purchase-draft-po-core.md`), [draft-po-management BR1](../draft-po-management/README.md)): the Recommendation approve creates the WO drafts (recommendation BR10); "Buat PO" opens the manual PO only, and the WO start stays only on "Kandidat WO Lama" for unfinished legacy units. | User answer Q9; user 2026-12-27 (PU1 Q2) |
 | BR16 | A user with the system settings write permission can enable or disable PO approval in “Pengaturan System.” | User answers Q8 and Q11 |
 | BR17 | Changing the approval mode preserves the status of an existing pending PO. | User answer Q12. [WO approval BR4](../wo-single-approval/README.md#business-rules) |
 | BR18 | A new submission uses the approval mode saved at submission. | User answer Q12 |

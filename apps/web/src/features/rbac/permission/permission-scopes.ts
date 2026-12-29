@@ -34,6 +34,10 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
         description: "Membuka PO Tracking membutuhkan izin baca ini serta izin baca pada kategori PO terkait.",
         writeDescription: "Mencatat produksi dan pengiriman membutuhkan izin ini, izin baca PO Tracking, dan izin baca pada kategori PO terkait.",
     },
+    {
+        id: "purchase-payment", module: "purchase", label: "Purchase Order — Purchase Payment", breadcrumb: ["Purchase", "Purchase Payment"], prefixes: ["purchase:payment:"],
+        description: "Membuka Purchase Payment membutuhkan izin baca ini serta izin baca pada kategori PO terkait.",
+    },
     { id: "qc-incoming", module: "qc", family: "incoming", label: "QC — Incoming", breadcrumb: ["QC", "Incoming"], prefixes: ["qc:incoming:"] },
     { id: "qc-category", module: "qc", family: "category", label: "QC — Kategori PO", breadcrumb: ["QC", "Kategori PO"], prefixes: ["qc:category:"] },
     { id: "qc-issue", module: "qc", family: "issue", label: "QC — Goods Issue", breadcrumb: ["QC", "Goods Issue"], prefixes: ["qc:issue:"] },

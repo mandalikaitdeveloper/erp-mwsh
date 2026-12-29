@@ -75,3 +75,16 @@ Plan: [2026-12-14-purchase-production-batch](../../../plans/2026-12-14-purchase-
 - The present `PUT /:poSlug/items/:poItemSlug/production` keeps working for an item with exactly one batch and acts on it. With two or more batches it returns 409 `BATCH_REQUIRED`. The web app moves to the batch endpoints in this change.
 - `POST` and `PATCH` of shipments: the quantity check of BR31 is followed by the batch check: the BR31 room minus the quantity not finished yet (`net - finished_qty`). Above it: 422 `QUANTITY_NOT_FINISHED` (PB-BR3). An item with no finished batch is refused before any file is stored (`Produksi item ini belum selesai.`). The check runs under the PO row lock with the write (D14).
 - Every batch command writes one `PurchaseTrackingChange` row (target `PRODUCTION_BATCH`, operation `CREATE`, `SET`, or `DELETE`) that names the batch number, with the same replay rules as production (PB-BR10). The same key with another payload returns 409 `IDEMPOTENCY_CONFLICT`. A completed PO (RECEIVED) accepts only a correction (`PUT`) of an existing batch with a `reason`. `POST` (add) and `DELETE` (remove) on a completed PO return 409 `PO_NOT_EDITABLE`.
+
+## Change 2026-12-27 (PU4 tracking-simplify; implemented)
+
+Design: [tracking-simplify api.md](../tracking-simplify/api.md). Changed items of this file:
+
+| Item | Change | Status |
+|---|---|---|
+| `GET /` | Tab `active` = tracking status `ORDERED` to `FULLY_RECEIVED`; tab `history` = `COMPLETED`, `CANCELLED`. New query `tracking_status`, `indicator`; `search` also matches shipment references; `status` on `active` also accepts `RECEIVED`. Additive row fields and `summary.cards`. | implemented |
+| `GET /:poSlug` | Additive `eta` block, QC quantities, in-transit quantity, pending REJECT follow-up count. | implemented |
+| `GET /:poSlug/eta-history` | New. | implemented |
+| `PUT /:poSlug/eta` | New tracking write (target `PO_ETA`). | implemented |
+| `POST`, `PATCH` shipments | At least one active Packing List before `Terima Fisik` (422 at `documents`). | implemented |
+| `GET /:poSlug/changes` | Response `target` adds `PO_ETA` (enum widening, H06 exception). | implemented |

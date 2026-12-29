@@ -17,13 +17,46 @@ describe("term document contract", () => {
     expect([...PURCHASE_TERM_DOCUMENT_MIME_TYPES]).toEqual(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
   });
 
-  test("request requires a known type and a trimmed 1–120 char title", () => {
-    expect(RequestPurchaseOrderTermDocumentSchema.parse({ document_type: "SUPPLIER_INVOICE", title: "  INV-001  " }))
-      .toEqual({ document_type: "SUPPLIER_INVOICE", title: "INV-001" });
-    for (const bad of [{ document_type: "RECEIPT", title: "x" }, { document_type: "OTHER", title: "   " }, { document_type: "OTHER", title: "x".repeat(121) }]) {
+  const KEY = "3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f";
+  const INVOICE = { document_type: "SUPPLIER_INVOICE", title: "INV-001", idempotency_key: KEY, invoice_number: "INV/2027/001", invoice_date: "2027-01-10" } as const;
+
+  test("request requires a known type, a trimmed 1–120 char title, and an idempotency key", () => {
+    expect(RequestPurchaseOrderTermDocumentSchema.parse({ document_type: "OTHER", title: "  Bukti  ", idempotency_key: KEY }))
+      .toEqual({ document_type: "OTHER", title: "Bukti", idempotency_key: KEY });
+    for (const bad of [
+      { document_type: "RECEIPT", title: "x", idempotency_key: KEY },
+      { document_type: "OTHER", title: "   ", idempotency_key: KEY },
+      { document_type: "OTHER", title: "x".repeat(121), idempotency_key: KEY },
+      { document_type: "OTHER", title: "x" },
+      { document_type: "OTHER", title: "x", idempotency_key: "not-a-uuid" },
+    ]) {
       expect(RequestPurchaseOrderTermDocumentSchema.safeParse(bad).success).toBe(false);
     }
-    expect(RequestPurchaseOrderTermDocumentSchema.safeParse({ document_type: "OTHER", title: "x", extra: 1 }).success).toBe(false);
+    expect(RequestPurchaseOrderTermDocumentSchema.safeParse({ document_type: "OTHER", title: "x", idempotency_key: KEY, extra: 1 }).success).toBe(false);
+  });
+
+  test("BR11: SUPPLIER_INVOICE needs a trimmed 1–100 char invoice number and a calendar invoice date", () => {
+    expect(RequestPurchaseOrderTermDocumentSchema.parse({ ...INVOICE, invoice_number: "  INV/2027/001  " }))
+      .toEqual({ ...INVOICE, title: "INV-001" });
+    for (const bad of [
+      { ...INVOICE, invoice_number: undefined },
+      { ...INVOICE, invoice_number: "   " },
+      { ...INVOICE, invoice_number: "x".repeat(101) },
+      { ...INVOICE, invoice_date: undefined },
+      { ...INVOICE, invoice_date: "2027-02-30" },
+      { ...INVOICE, invoice_date: "10/01/2027" },
+      { ...INVOICE, invoice_date: "1999-12-31" },
+    ]) {
+      expect(RequestPurchaseOrderTermDocumentSchema.safeParse(bad).success).toBe(false);
+    }
+  });
+
+  test("BR11: other types refuse the invoice fields; an empty value counts as absent", () => {
+    const proof = { document_type: "PAYMENT_PROOF", title: "Bukti", idempotency_key: KEY } as const;
+    expect(RequestPurchaseOrderTermDocumentSchema.safeParse({ ...proof, invoice_number: "INV-1" }).success).toBe(false);
+    expect(RequestPurchaseOrderTermDocumentSchema.safeParse({ ...proof, invoice_date: "2027-01-10" }).success).toBe(false);
+    expect(RequestPurchaseOrderTermDocumentSchema.parse({ ...proof, invoice_number: "", invoice_date: "" })).toEqual(proof);
+    expect(RequestPurchaseOrderTermDocumentSchema.safeParse({ ...INVOICE, invoice_number: "", invoice_date: "" }).success).toBe(false);
   });
 
   test("delete requires a 1–500 char reason", () => {

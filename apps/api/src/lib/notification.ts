@@ -5,7 +5,7 @@ import type { NotificationType, Prisma } from "@prisma/client";
 // keys they must all hold. This helper knows no purchase or QC rule (A08).
 
 /** The event row of a notification. A type has exactly one source (CHECK notifications_source_check). */
-export type NotificationSource = { payment_id: string } | { count_id: string } | { receipt_id: string };
+export type NotificationSource = { payment_id: string } | { count_id: string } | { receipt_id: string } | { reminder_id: string };
 
 export type NotifyAccountsInput = {
     type: NotificationType;
@@ -21,22 +21,30 @@ export type NotifyAccountsInput = {
 
 const INSERT_CHUNK_SIZE = 500;
 
+/** Active accounts whose role holds every key. A system position gets no shortcut. */
+const findRecipients = (
+    tx: Prisma.TransactionClient,
+    requiredKeys: readonly string[],
+    excludedAccountIds: readonly string[],
+): Promise<Array<{ id: string }>> =>
+    tx.account.findMany({
+        where: {
+            status: "ACTIVE",
+            id: { notIn: [...excludedAccountIds] },
+            // A suspended or soft-deleted user never receives; an account without a user row still can.
+            OR: [{ user: null }, { user: { deleted_at: null } }],
+            role: { permissions: { hasEvery: [...requiredKeys] } },
+        },
+        select: { id: true },
+    });
+
 /**
  * One recipient query and one `createMany` per 500 recipients (D09, D03). `skipDuplicates` backs the unique key
  * `(account_id, payment_id, type)`, `(account_id, count_id)`, or `(account_id, receipt_id)`, so a repeated fan-out writes
  * nothing new. Returns the number of rows written.
  */
 export const notifyAccounts = async (tx: Prisma.TransactionClient, input: NotifyAccountsInput): Promise<number> => {
-    const recipients = await tx.account.findMany({
-        where: {
-            status: "ACTIVE",
-            id: { notIn: [...input.excluded_account_ids] },
-            // A suspended or soft-deleted user never receives; an account without a user row still can.
-            OR: [{ user: null }, { user: { deleted_at: null } }],
-            role: { permissions: { hasEvery: [...input.required_keys] } },
-        },
-        select: { id: true },
-    });
+    const recipients = await findRecipients(tx, input.required_keys, input.excluded_account_ids);
     if (recipients.length === 0) return 0;
     const rows = recipients.map((account) => ({
         slug: `ntf-${randomUUID()}`,
@@ -46,11 +54,60 @@ export const notifyAccounts = async (tx: Prisma.TransactionClient, input: Notify
         ...input.source,
         category: input.category,
     }));
-    // D03 bulk rule: chunks of 500 rows, all inside the caller's transaction (BE-SEC-02).
+    return insertInChunks(tx, rows);
+};
+
+type NotificationRow = Prisma.NotificationCreateManyInput;
+
+/** D03 bulk rule: chunks of 500 rows, all inside the caller's transaction (BE-SEC-02). `skipDuplicates` backs the unique keys. */
+const insertInChunks = async (tx: Prisma.TransactionClient, rows: readonly NotificationRow[]): Promise<number> => {
     let written = 0;
     for (let start = 0; start < rows.length; start += INSERT_CHUNK_SIZE) {
         const created = await tx.notification.createMany({ data: rows.slice(start, start + INSERT_CHUNK_SIZE), skipDuplicates: true });
         written += created.count;
     }
     return written;
+};
+
+/** One event of a batch fan-out: the PO, its category snapshot, and the event row that the notification points to. */
+export type NotifyBatchEvent = { po_id: string; category: string; source: NotificationSource };
+
+export type NotifyAccountsBatchInput = {
+    type: NotificationType;
+    events: readonly NotifyBatchEvent[];
+    /** The keys a recipient must all hold, per category. Every category of `events` needs a non-empty list. */
+    required_keys_by_category: Readonly<Record<string, readonly string[]>>;
+    /** Account ids that never receive. */
+    excluded_account_ids: readonly string[];
+};
+
+/**
+ * Fan-out of many events in one query set (D09): one recipient query per category in `events` (at most 3 for a PO page),
+ * then one `createMany` per 500 rows. The unique key of the source (for example `(account_id, reminder_id)`) with
+ * `skipDuplicates` keeps one row per account and event, so a repeated or parallel run writes nothing new.
+ * A category without keys throws: an empty key list would make every account a recipient. Returns the rows written.
+ */
+export const notifyAccountsBatch = async (tx: Prisma.TransactionClient, input: NotifyAccountsBatchInput): Promise<number> => {
+    if (input.events.length === 0) return 0;
+    const categories = [...new Set(input.events.map((event) => event.category))];
+    const keysOf = (category: string): readonly string[] => {
+        const keys = input.required_keys_by_category[category];
+        if (keys === undefined || keys.length === 0) throw new Error(`notifyAccountsBatch: no required keys for category ${category}`);
+        return keys;
+    };
+    for (const category of categories) keysOf(category);
+    const recipientLists = await Promise.all(categories.map((category) => findRecipients(tx, keysOf(category), input.excluded_account_ids)));
+    const recipientsByCategory = new Map(categories.map((category, index) => [category, recipientLists[index]!]));
+    const rows: NotificationRow[] = input.events.flatMap((event) =>
+        (recipientsByCategory.get(event.category) ?? []).map((account) => ({
+            slug: `ntf-${randomUUID()}`,
+            account_id: account.id,
+            type: input.type,
+            po_id: event.po_id,
+            ...event.source,
+            category: event.category,
+        })),
+    );
+    if (rows.length === 0) return 0;
+    return insertInChunks(tx, rows);
 };

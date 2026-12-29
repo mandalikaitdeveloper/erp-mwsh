@@ -131,6 +131,19 @@ describe("response schemas", () => {
     expect(accepts({ type: "QC_RECEIVE_DIFFERENCE", payment, count_difference: null, receive_difference })).toBe(false);
   });
 
+  test("a reminder row has only payment_term_reminder; the other types have none (payment BR21)", () => {
+    const reminder = { term_slug: "pot-1", term_number: 2, due_date: "2027-01-15", offset_days: -7, remaining_amount: 40000000, currency: "IDR", missing_invoice: true };
+    const accepts = (value: object) => ResponseNotificationSchema.safeParse({ ...row, ...value }).success;
+
+    expect(accepts({ type: "PO_PAYMENT_TERM_REMINDER", message: NOTIFICATION_MESSAGE.PO_PAYMENT_TERM_REMINDER, payment: null, payment_term_reminder: reminder })).toBe(true);
+    expect(accepts({ type: "PO_PAYMENT_TERM_REMINDER", payment: null, payment_term_reminder: null })).toBe(false);
+    expect(accepts({ type: "PO_PAYMENT_TERM_REMINDER", payment: null })).toBe(false);
+    expect(accepts({ type: "PO_PAYMENT_TERM_REMINDER", payment: row.payment, payment_term_reminder: reminder })).toBe(false);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment_term_reminder: reminder })).toBe(false);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment_term_reminder: null })).toBe(true);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED" })).toBe(true);
+  });
+
   test("row rejects an unknown type", () => {
     expect(ResponseNotificationSchema.safeParse({ ...row, type: "X" }).success).toBe(false);
   });
@@ -153,6 +166,10 @@ describe("NOTIFICATION_MESSAGE", () => {
 
   test("has the text of QC_COUNT_DIFFERENCE", () => {
     expect(NOTIFICATION_MESSAGE.QC_COUNT_DIFFERENCE).toBe("Selisih hitung QC");
+  });
+
+  test("has the text of PO_PAYMENT_TERM_REMINDER", () => {
+    expect(NOTIFICATION_MESSAGE.PO_PAYMENT_TERM_REMINDER).toBe("Pengingat jatuh tempo pembayaran");
   });
 
   test("has the text of QC_RECEIVE_DIFFERENCE", () => {

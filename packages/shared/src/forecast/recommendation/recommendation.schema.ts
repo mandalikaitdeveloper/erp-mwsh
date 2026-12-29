@@ -72,6 +72,7 @@ export const RECOMMENDATION_HISTORY_EVENT = [
   "SUBMITTED", "APPROVED", "REJECTED", "REVISED", "EMPTY_CONFIRMED", "EMPTY_ENDED",
   "WO_CREATED", "WO_QUANTITY_UPDATED", "WO_PRIORITY_UPDATED", "WO_APPROVED", "WO_RESET",
   "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
+  "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
 ] as const;
 export const RecommendationHistoryEventSchema = z.enum(RECOMMENDATION_HISTORY_EVENT);
 export type RecommendationHistoryEventDTO = z.infer<typeof RecommendationHistoryEventSchema>;
@@ -515,3 +516,27 @@ export type RecommendationHasOpenPoDetailsDTO = z.infer<typeof RecommendationHas
 // 422 RECOMMENDATION_SUPPLIER_MISSING (BR5, AC5).
 export const RecommendationSupplierMissingDetailsSchema = z.object({ rows: z.array(RecommendationItemRowSchema) });
 export type RecommendationSupplierMissingDetailsDTO = z.infer<typeof RecommendationSupplierMissingDetailsSchema>;
+
+// --- GET unit/purchase-totals (paged; purchase draft-po-management api.md → Purchase totals) ---
+
+export const QueryRecommendationPurchaseTotalsSchema = withListWindow(z.object(unitPageFields)).check(checkRecommendationUnitKey);
+export type QueryRecommendationPurchaseTotalsDTO = z.infer<typeof QueryRecommendationPurchaseTotalsSchema>;
+
+// One row per WO of the unit that is APPROVED or holds an allocation. Quantities are in the item unit.
+export const ResponseRecommendationPurchaseTotalsRowSchema = z.object({
+  work_order_id: z.number().int().positive(),
+  item_id: z.guid(), sku: z.string(), name: z.string(),
+  status: z.string(),
+  quantity,
+  // Σ (allocated − cancelled) over the allocations of the WO.
+  allocated_qty: quantity,
+  // quantity − allocated, at least 0.
+  remaining_qty: quantity,
+  unit_name: z.string(),
+});
+export type ResponseRecommendationPurchaseTotalsRowDTO = z.infer<typeof ResponseRecommendationPurchaseTotalsRowSchema>;
+
+export const ResponseRecommendationPurchaseTotalsSchema = zPaginated(ResponseRecommendationPurchaseTotalsRowSchema).extend({
+  summary: z.object({ wo_count: count, fully_allocated_count: count, open_count: count }),
+});
+export type ResponseRecommendationPurchaseTotalsDTO = z.infer<typeof ResponseRecommendationPurchaseTotalsSchema>;

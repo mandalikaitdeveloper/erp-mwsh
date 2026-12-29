@@ -11,6 +11,7 @@ import {
   TruckElectric,
   Store,
   History,
+  FileClock,
   ClipboardList,
   PackageCheck,
   PackageSearch,
@@ -41,10 +42,13 @@ import {
   BarChart3,
   ListChecks,
   Handshake,
+  Banknote,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { WAREHOUSE_READ_BASE, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
+import { LEGACY_CANDIDATE_KEYS } from "@/features/purchase/po/candidates/candidates.access";
 import { PURCHASE_ORDER_READ_PERMISSIONS, anyPurchaseApprovePermission } from "@/features/purchase/po/po-permissions";
+import { PAYMENT_REQUIRED_ALL } from "@/features/purchase/payment/payment-access";
 import { TRACKING_REQUIRED_ALL } from "@/features/purchase/tracking/tracking-access";
 import { RBAC_READ_PERMISSIONS } from "@/features/rbac/rbac-access";
 import { type RmNavigationGroup, rmPlanningGroupActive } from "@/features/forecast/rm/planning-navigation";
@@ -369,6 +373,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         ],
       },
       {
+        title: "Kandidat WO Lama",
+        url: "/purchase/candidates",
+        keywords: ["kandidat", "wo", "lama", "legacy"],
+        icon: FileClock,
+        perm: LEGACY_CANDIDATE_KEYS,
+      },
+      {
         title: "PO Tracking",
         url: "/purchase/tracking",
         icon: Gauge,
@@ -383,6 +394,14 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         keywords: ["delivery","pengiriman", "kapal", "eta", "ata", "terlambat"],
         perm: PURCHASE_ORDER_READ_PERMISSIONS,
         allOf: TRACKING_REQUIRED_ALL,
+      },
+      {
+        title: "Purchase Payment",
+        url: "/purchase/payment",
+        icon: Banknote,
+        keywords: ["pembayaran", "termin", "jatuh tempo", "invoice", "forecast"],
+        perm: PURCHASE_ORDER_READ_PERMISSIONS,
+        allOf: PAYMENT_REQUIRED_ALL,
       },
       {
         title: "Draft Logs",

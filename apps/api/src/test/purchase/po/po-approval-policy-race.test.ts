@@ -46,6 +46,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
+    await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: { in: poIds } } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
@@ -97,7 +98,8 @@ const state = async (slug: string) => {
         status: po.status, version: po.version,
         decisions: await prisma.purchaseOrderDecisionRequest.count({ where: { po_id: po.id } }),
         approvals: await prisma.purchaseApproval.count({ where: { purchase_order_id: po.id } }),
-        changes: await prisma.purchaseOrderChange.count({ where: { po_id: po.id } }),
+        // The submit and approve rows only: the draft save rows (DRAFT_*, BR13) exist from the create.
+        changes: await prisma.purchaseOrderChange.count({ where: { po_id: po.id, type: { notIn: ["DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED"] } } }),
     };
 };
 const untouched = { status: "DRAFT" as const, version: 1, decisions: 0, approvals: 0, changes: 0 };

@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import type { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
+import { hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline } from "../../../modules/application/purchase/internal/purchase-order.mapper.shared.js";
 import { detail } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
@@ -20,6 +21,7 @@ let item: PoItemRef;
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
+    await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
@@ -116,4 +118,43 @@ describe("S12e BR22: AMENDED audit entries written by main", () => {
 
         await expect(detail(po.slug, system)).rejects.toThrow();
     });
+});
+
+const draftRow = (type: "DRAFT_CREATED" | "DRAFT_GENERATED" | "DRAFT_UPDATED") => ({
+    type, reason: null,
+    before: { note: "old" }, after: { note: "new" },
+    created_by: "actor@test.local", created_at: new Date("2026-12-28T08:00:00.000Z"),
+});
+
+describe("PO timeline leaves out the draft history types (BR13, H06)", () => {
+    for (const type of ["DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED"] as const) {
+        test(`${type} is not in the timeline and does not set timeline_legacy_skipped`, () => {
+            const rows = [draftRow(type)];
+            expect(mapPurchaseOrderTimeline(rows)).toEqual([]);
+            expect(hasSkippedPurchaseOrderTimeline(rows)).toBe(false);
+        });
+    }
+
+    test("a draft row beside a readable row keeps only the readable row", () => {
+        const rows = [
+            draftRow("DRAFT_UPDATED"),
+            { type: "SUBMITTED" as const, reason: null, before: { status: "DRAFT", version: 1 }, after: { status: "PENDING_APPROVAL", version: 2 }, created_by: "a@test.local", created_at: new Date() },
+        ];
+        expect((mapPurchaseOrderTimeline(rows) ?? []).map((entry) => entry.type)).toEqual(["SUBMITTED"]);
+        expect(hasSkippedPurchaseOrderTimeline(rows)).toBe(false);
+    });
+
+    test("an ORDERED row still sets timeline_legacy_skipped", () => {
+        expect(hasSkippedPurchaseOrderTimeline([{ ...draftRow("DRAFT_UPDATED"), type: "ORDERED" }])).toBe(true);
+    });
+});
+
+describe("PO timeline leaves out the draft flexibility types (PU2 BR15, H06)", () => {
+    for (const type of ["SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT"] as const) {
+        test(`${type} is not in the timeline and does not set timeline_legacy_skipped`, () => {
+            const rows = [{ ...draftRow("DRAFT_UPDATED"), type, reason: "Ganti pemasok" }];
+            expect(mapPurchaseOrderTimeline(rows)).toEqual([]);
+            expect(hasSkippedPurchaseOrderTimeline(rows)).toBe(false);
+        });
+    }
 });

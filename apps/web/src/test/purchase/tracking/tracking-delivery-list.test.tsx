@@ -144,7 +144,7 @@ describe("PO Delivery: query and tabs (AC44, BR25)", () => {
 describe("PO Delivery: filters (DS-G01)", () => {
     test("has a search over PO number and reference, and the category radio of the PO list", () => {
         renderList();
-        expect(screen.getByLabelText("Cari nomor PO / referensi")).toBeTruthy();
+        expect(screen.getByLabelText("Cari nomor PO / No. Referensi / BL")).toBeTruthy();
         const radios = within(screen.getByRole("radiogroup", { name: "Kategori PO" })).getAllByRole("radio");
         expect(radios.map((radio) => radio.getAttribute("aria-label"))).toEqual(["Fragrance", "Impor", "Lokal"]);
         expect(screen.queryByRole("combobox", { name: "Kategori" })).toBeNull();
@@ -167,7 +167,7 @@ describe("PO Delivery: filters (DS-G01)", () => {
 
     test("typing is debounced into the URL as the trimmed search", async () => {
         const onChange = renderList({ tab: "all" });
-        fireEvent.change(screen.getByLabelText("Cari nomor PO / referensi"), { target: { value: "  BL-778  " } });
+        fireEvent.change(screen.getByLabelText("Cari nomor PO / No. Referensi / BL"), { target: { value: "  BL-778  " } });
         expect(onChange).not.toHaveBeenCalled();
         await waitFor(() => expect(onChange).toHaveBeenCalledWith({ tab: "all", search: "BL-778" }), { timeout: 2000 });
     });
@@ -192,7 +192,7 @@ describe("PO Delivery: rows (BR25, AC33)", () => {
 
     test("shows the columns of ui.md, the PO number first", () => {
         renderList();
-        expect(headers()).toEqual(["Nomor PO", "Supplier", "Metode", "Referensi", "Tanggal Kirim", "Lama Kirim", "ETA", "ATA", "Ketepatan", "Status", "Hasil QC"]);
+        expect(headers()).toEqual(["Nomor PO", "Supplier", "Metode", "No. Referensi / BL", "Tanggal Kirim", "Lama Kirim", "ETA", "ATA", "Ketepatan", "Status", "Hasil QC"]);
     });
 
     test("AC33: shows a row with ship date, transit days, ETA, no ATA, and the status", () => {

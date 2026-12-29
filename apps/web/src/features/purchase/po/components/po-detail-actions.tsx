@@ -1,10 +1,13 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import {
+    ArrowLeftRight,
     Ban,
-    Calculator,
+    Merge,
     MoreHorizontal,
     Printer,
     Send,
+    Split,
     Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,10 +15,11 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { PO_BLOCKER_CAUSE_TEXT } from "../po-blocker-text";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import type { PurchaseOrderEditorSection } from "./form/po-editor-section";
 import { PoTrackingLink } from "./po-tracking-link";
 import { PoDeleteDraftDialog } from "./po-delete-draft-dialog";
 
@@ -37,7 +41,8 @@ export interface PurchaseOrderDetailActionsProps {
     canApprove: boolean;
     showApprovalControls: boolean;
     onPrint: () => void;
-    onOpenEditor: (section?: PurchaseOrderEditorSection) => void;
+    /** Opens the edit page of the draft (the charges and terms are sections of that page, N7). */
+    onOpenEditor: () => void;
     onOrder: () => void;
     onApprove: () => void;
     onRequestCorrection: () => void;
@@ -71,6 +76,7 @@ export function PurchaseOrderDetailActions({
     attemptKind = null,
 }: PurchaseOrderDetailActionsProps) {
     const [deleteOpen, setDeleteOpen] = useState(false);
+    const navigate = useNavigate();
 
     const isDraft = po.status === "DRAFT";
     const isPendingApproval = po.status === "PENDING_APPROVAL";
@@ -83,24 +89,36 @@ export function PurchaseOrderDetailActions({
     const showDraftOrder = isDraft && canOrder && (!publishing || canPublish) && (attemptKind === null || attemptKind === "submit");
     const showPublishNote = isDraft && canOrder && publishing && !canPublish;
     const showDraftEdit = isDraft && canEdit;
+    // BR11: an edit is closed while the PO waits for approval. The strip of the page names the cause.
+    const showPendingEdit = isPendingApproval && canEdit;
+    // BR10: a draft with a submit cause cannot go forward; the count shows beside the action (AC12). IN_APPROVAL is no submit cause.
+    const submitBlockerCount = isDraft ? (po.blockers ?? []).filter((blocker) => blocker.cause !== "IN_APPROVAL").length : 0;
     const showApprove = isPendingApproval && showApprovalControls && (attemptKind === null || attemptKind === "approve");
     const showRequestCorrection = isPendingApproval && showApprovalControls;
     const showAmend = isOrderedOrPartiallyReceived && canAmend && (attemptKind === null || attemptKind === "amend");
 
     const showMorePrint = !showPrimaryPrint;
-    const showMoreFinancials = isDraft && canEdit;
     const showMoreCancel = !isDraft && canOrder && (po.items ?? []).some((item) => item.open_qty > 0) && (attemptKind === null || attemptKind === "cancel");
     const showMoreDelete = isDraft && canDelete;
 
-    const hasMore = showMorePrint || showMoreFinancials || showMoreCancel || showMoreDelete;
+    // PU2 (ui.md → PO detail): the draft actions open their own pages. A draft in approval shows only the refused supplier change (AC8).
+    const showMoreSupplier = (isDraft || isPendingApproval) && canEdit;
+    const showMoreMerge = isDraft && canEdit;
+    const showMoreSplit = isDraft && canEdit && (po.items ?? []).length > 0;
+    const showMorePriority = isDraft && canEdit && po.priority_summary === "MIXED";
+
+    const hasMore = showMorePrint || showMoreCancel || showMoreDelete || showMoreSupplier || showMoreMerge || showMoreSplit || showMorePriority;
 
     return (
         <div className="flex flex-wrap items-center gap-2 md:justify-end">
             {showDraftOrder && (
-                <Button size="sm" disabled={!settingsReady} onClick={onOrder}>
+                <Button size="sm" disabled={!settingsReady || submitBlockerCount > 0} onClick={onOrder}>
                     <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                     {publishing ? "Terbitkan PO" : "Ajukan Persetujuan"}
                 </Button>
+            )}
+            {showDraftOrder && submitBlockerCount > 0 && (
+                <p className="text-xs text-muted-foreground">{submitBlockerCount} persyaratan belum terpenuhi</p>
             )}
             {showPublishNote && <p className="text-xs text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
             {showDraftOrder && settingsError && !settingsReady && (
@@ -112,8 +130,13 @@ export function PurchaseOrderDetailActions({
                 </>
             )}
             {showDraftEdit && (
-                <Button size="sm" variant="outline" onClick={() => onOpenEditor("general")}>
+                <Button size="sm" variant="outline" onClick={onOpenEditor}>
                     Ubah Draf
+                </Button>
+            )}
+            {showPendingEdit && (
+                <Button size="sm" variant="outline" disabled>
+                    Ubah
                 </Button>
             )}
 
@@ -157,18 +180,46 @@ export function PurchaseOrderDetailActions({
                                 Cetak PDF
                             </DropdownMenuItem>
                         )}
-                        {showMoreFinancials && (
-                            <DropdownMenuItem onSelect={() => onOpenEditor("charges")}>
-                                <Calculator className="mr-2 size-4" />
-                                Kelola Biaya dan Termin
-                            </DropdownMenuItem>
-                        )}
                         {showMoreCancel && (
                             <DropdownMenuItem onSelect={onCancel}>
                                 <Ban className="mr-2 size-4" />
                                 Batalkan Sisa
                             </DropdownMenuItem>
                         )}
+                        {showMoreSupplier && isDraft && (
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/$slug/supplier", params: { slug: po.slug } })}>
+                                <ArrowLeftRight className="mr-2 size-4" aria-hidden />
+                                Ganti Supplier
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreSupplier && isPendingApproval && (
+                            <DropdownMenuItem disabled>
+                                <ArrowLeftRight className="mr-2 size-4" aria-hidden />
+                                <span className="flex flex-col">
+                                    <span>Ganti Supplier</span>
+                                    <span className="text-xs text-muted-foreground">{PO_BLOCKER_CAUSE_TEXT.IN_APPROVAL}</span>
+                                </span>
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreMerge && (
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/merge", search: { drafts: po.slug } })}>
+                                <Merge className="mr-2 size-4" aria-hidden />
+                                Gabung Draft
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreSplit && (
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/$slug/split", params: { slug: po.slug }, search: { kind: "lines" } })}>
+                                <Split className="mr-2 size-4" aria-hidden />
+                                Pisah Draft
+                            </DropdownMenuItem>
+                        )}
+                        {showMorePriority && (
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/$slug/split", params: { slug: po.slug }, search: { kind: "priority" } })}>
+                                <Split className="mr-2 size-4" aria-hidden />
+                                Pisah Priority
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreDelete && (showMoreSupplier || showMorePrint || showMoreCancel) && <DropdownMenuSeparator />}
                         {showMoreDelete && (
                             <DropdownMenuItem
                                 className="text-destructive focus:text-destructive"

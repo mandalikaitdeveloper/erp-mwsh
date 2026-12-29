@@ -24,7 +24,7 @@ import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.que
 import { PRODEV_KEY } from "@/features/prodev/projection.queries";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
-import { invalidateRecommendationReads, recommendationQueries, type RecommendationUnitsSheetQuery } from "./recommendation.queries";
+import { invalidateRecommendationReads, recommendationQueries, type RecommendationPurchaseTotalsUnitQuery, type RecommendationUnitsSheetQuery } from "./recommendation.queries";
 import * as recommendationService from "./recommendation.service";
 
 /* ─── READ ──────────────────────────────────────────────────────────────── */
@@ -45,6 +45,12 @@ export function useRecommendationDraftPos(query: QueryRecommendationDraftPosDTO 
 export function useRecommendationHistory(query: QueryRecommendationHistoryDTO | null) {
     const options = recommendationQueries.history(query ?? { kind: "RM_GROUP", key: "", month: 1, year: 2000, page: 1, take: 20 });
     return useQuery({ ...options, queryFn: query === null ? skipToken : options.queryFn });
+}
+
+/** The tab "Total Pembelian" of the unit panel: append mode, 20 WO rows a page; waits for a unit (BR18). */
+export function useRecommendationPurchaseTotals(query: RecommendationPurchaseTotalsUnitQuery | null) {
+    const options = recommendationQueries.purchaseTotals(query ?? { kind: "RM_GROUP", key: "", month: 1, year: 2000 });
+    return useInfiniteQuery({ ...options, queryFn: query === null ? skipToken : options.queryFn });
 }
 
 /** The Sheet "Persetujuan Bulan": append mode, 50 units a page; waits for its months. */

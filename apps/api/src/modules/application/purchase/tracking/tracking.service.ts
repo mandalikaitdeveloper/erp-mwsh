@@ -45,20 +45,28 @@ import { loadSupplierCoverage, loadSupplierCoverageForItems, type SupplierCovera
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import { distinctFlags, loadShortItemIds, quantityFlagOf, shipmentLotSelect, type QuantityFlag } from "./tracking-quantity-flag.shared.js";
 import { parseStoredShipment } from "./tracking-stored-result.shared.js";
+import { isPoEtaRevisable } from "@erp/shared/purchase/tracking/tracking-eta";
+import { buildPoEtaBlock, loadUnshippedQty, readEtaHistoryPage } from "./tracking-eta-history.shared.js";
+import {
+    buildEtaBlock, emptyCards, loadInTransitByItem, loadQcByItem, readTrackingMonitor, toMonitorRow, withDetailQuantities, type MonitorFilter,
+} from "./tracking-monitor.shared.js";
 import { purchaseTrackingArrival } from "@erp/shared/purchase/tracking/tracking-arrival";
 import { purchaseTrackingTimeline } from "@erp/shared/purchase/tracking/tracking-timeline";
 import {
-    PURCHASE_TRACKING_ACTIVE_STATUS,
     PURCHASE_TRACKING_ERROR_CODE,
-    PURCHASE_TRACKING_HISTORY_STATUS,
     PURCHASE_TRACKING_STATUS,
     ResponsePurchaseTrackingBatchDeleteSchema,
     ResponsePurchaseTrackingBatchSchema,
+    ResponsePurchaseTrackingPoEtaResultSchema,
     ResponsePurchaseTrackingProductionSchema,
     ResponsePurchaseTrackingRemarkSchema,
     type QueryPurchaseTrackingChangeDTO,
     type QueryPurchaseTrackingDeliveryDTO,
     type QueryPurchaseTrackingDTO,
+    type QueryPurchaseTrackingEtaHistoryDTO,
+    type RequestPurchaseTrackingPoEtaDTO,
+    type ResponsePurchaseTrackingEtaHistoryListDTO,
+    type ResponsePurchaseTrackingPoEtaResultDTO,
     type QueryPurchaseTrackingProductionItemDTO,
     type QueryPurchaseTrackingShipmentDTO,
     type RequestPurchaseTrackingBatchCreateDTO,
@@ -86,6 +94,7 @@ import {
 import {
     shipmentRoomBySlug,
     buildDetail,
+    canWriteTracking,
     buildRow,
     dayOrNull,
     emptyFacts,
@@ -347,6 +356,11 @@ const loadFacts = async (db: Db, poIds: readonly string[]): Promise<Map<string, 
 };
 
 // ─── List ────────────────────────────────────────────────────────────────────
+const dayTextOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
+
+/** The PO record of a list page: the shared select plus the PO source of the row (BR5, N3). */
+const monitorPoSelect = { ...poSelect, source: true } satisfies Prisma.PurchaseOrderSelect;
+
 export const list = async (
     query: QueryPurchaseTrackingDTO,
     actor: Actor,
@@ -356,30 +370,40 @@ export const list = async (
     const { skip, take } = GetPagination(query.page, query.take);
     const scoped = query.category ? categories.filter((category) => category === query.category) : categories;
     // A valid category filter outside the actor's scope is an empty list, not an error.
-    if (scoped.length === 0) return { items: [], total: 0, page: query.page, take, query };
-    const statuses = query.status ? [query.status] : [...(query.tab === "active" ? PURCHASE_TRACKING_ACTIVE_STATUS : PURCHASE_TRACKING_HISTORY_STATUS)];
-    const where: Prisma.PurchaseOrderWhereInput = {
-        status: { in: statuses },
-        supplier: supplierCategoryWhere(scoped),
-        ...itemPoOnly,
-        ...(query.search && { po_number: { contains: query.search, mode: "insensitive" } }),
+    if (scoped.length === 0) return { items: [], total: 0, page: query.page, take, query, summary: { cards: emptyCards() } };
+    const filter: MonitorFilter = {
+        categories: scoped,
+        tab: query.tab,
+        status: query.status,
+        tracking_status: query.tracking_status,
+        indicator: query.indicator,
+        search: query.search,
+        today: dayTextOf(jakartaDay(now))!,
     };
     return readSnapshot(async (db) => {
-        const rows = await db.purchaseOrder.findMany({ where, select: poSelect, orderBy: [{ po_date: "desc" }, { id: "desc" }], skip, take });
-        const total = await db.purchaseOrder.count({ where });
-        const facts = await loadFacts(db, rows.map((row) => row.id));
+        // PU4 BR1 to BR6: one statement gives the page, its status and indicators, and the cards (BR4). The page then loads its
+        // quantities with the batched reads below, a fixed number of queries per page (D09).
+        const monitor = await readTrackingMonitor(db, filter, { skip, take });
+        const ids = monitor.rows.map((row) => row.po_id);
+        const records = new Map((await db.purchaseOrder.findMany({ where: { id: { in: ids } }, select: monitorPoSelect })).map((record) => [record.id, record]));
+        const facts = await loadFacts(db, ids);
+        const inTransit = await loadInTransitByItem(db, ids);
         return {
-            items: rows.map((row) => buildRow(toPoRow(row), facts.get(row.id) ?? emptyFacts(), now)),
-            total,
+            items: monitor.rows.map((row) => {
+                const record = records.get(row.po_id);
+                if (!record) throw poNotFound();
+                return toMonitorRow(buildRow(toPoRow(record), facts.get(row.po_id) ?? emptyFacts(), now), row, record, inTransit);
+            }),
+            total: monitor.total,
             page: query.page,
             take,
             query,
+            summary: { cards: monitor.cards },
         };
     });
 };
 
 // ─── Production items (PO Tracking, tab Produksi; BR21–BR24) ──────────────────
-const dayTextOf = (value: Date | null): string | null => (value ? value.toISOString().slice(0, 10) : null);
 
 /**
  * Outstanding PO items of active PO (shipped − net ordered < 0), the BR21 timeline status of each, and the BR24 totals
@@ -584,7 +608,35 @@ export const detail = async (poSlug: string, actor: Actor, now: Date = new Date(
     return readSnapshot(async (db) => {
         const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
         const facts = await loadFacts(db, [po.id]);
-        return buildDetail(toPoRow(po), facts.get(po.id) ?? emptyFacts(), actor, now);
+        const poRow = toPoRow(po);
+        const base = buildDetail(poRow, facts.get(po.id) ?? emptyFacts(), actor, now);
+        // PU4 T15: the same monitor statement as the list gives the status, the indicators, and the latest ETA of this PO (BR2, BR6, BR23).
+        const monitor = (await readTrackingMonitor(db, {
+            categories: readableCategories(actor), tab: "any", po_id: po.id, today: dayTextOf(jakartaDay(now))!,
+        }, { skip: 0, take: 1 })).rows[0];
+        if (!monitor) throw poNotFound();
+        const itemIds = po.items.map((item) => item.id);
+        const inTransit = await loadInTransitByItem(db, [po.id]);
+        const qc = await loadQcByItem(db, itemIds);
+        const extra = await db.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { source: true } });
+        const etaRow = await db.purchaseTrackingPoEta.findUnique({ where: { po_id: po.id }, select: { initial_eta_date: true, eta_date: true, version: true } });
+        const pendingFollowups = await db.purchaseRejectFollowup.count({ where: { po_id: po.id, status: "PENDING" } });
+        const unshipped = base.items.reduce((sum, item) => sum + (item.remaining_to_ship_qty ?? 0), 0);
+        const row = toMonitorRow(base, monitor, { source: extra.source, items: po.items }, inTransit);
+        const quantities = withDetailQuantities({ items: base.items, totals: row.totals }, itemIds, qc, inTransit);
+        return {
+            ...base,
+            ...row,
+            ...quantities,
+            eta: buildEtaBlock({
+                row: etaRow,
+                expected_delivery_date: po.expected_delivery_date,
+                latest_eta_date: monitor.latest_eta_date,
+                // BR22: a revisable status, Belum dikirim above 0, and the write key.
+                canRevise: isPoEtaRevisable(poRow.status, unshipped) && canWriteTracking(actor),
+            }),
+            pending_reject_followup_count: pendingFollowups,
+        };
     });
 };
 
@@ -678,7 +730,7 @@ const assertWriteAccess = (actor: Actor): void => {
 const toJson = (value: unknown): Prisma.InputJsonValue => JSON.parse(JSON.stringify(value));
 
 type ChangeDraft = {
-    target: "PRODUCTION" | "SHIPMENT" | "REMARK" | "PRODUCTION_BATCH";
+    target: "PRODUCTION" | "SHIPMENT" | "REMARK" | "PRODUCTION_BATCH" | "PO_ETA";
     target_id: string;
     operation: "SET" | "CREATE" | "UPDATE" | "DELETE";
     reason?: string | undefined;
@@ -1266,14 +1318,15 @@ const assertShipDateRange = (shippedOn: Date, range: { today: Date; poDate: Date
 };
 
 /**
- * BR36 (S3-C): every shipment save leaves at least one active document and a destination warehouse, so every shipment
- * reaches QC Incoming. `documents` is the count of active documents the save leaves (kept + added). The ship date is no
- * longer asked: the system sets it (BR35), and a legacy shipment without one keeps it empty.
+ * PU4 BR10, BR11 (over BR36 of S3-C): every shipment save before `Terima Fisik` leaves at least one active Packing List file
+ * and a destination warehouse, so every shipment reaches QC Incoming. `packingLists` is the count of active Packing List
+ * files the save leaves (kept + added); a Surat Jalan file never counts (D4: the SJ fields stay accepted). The rule holds for
+ * every PO category and runs before any file is stored. The ship date is no longer asked: the system sets it (BR35).
  */
-const NO_DOCUMENT_MESSAGE = "Lampirkan minimal 1 dokumen untuk dikirim ke QC.";
-const assertDocumentFields = (input: { documents: number; destination: string | undefined }): void => {
+const NO_DOCUMENT_MESSAGE = "Unggah minimal 1 file Packing List.";
+const assertDocumentFields = (input: { packingLists: number; destination: string | undefined }): void => {
     const fields = [
-        ...(input.documents < 1 ? [{ path: ["documents"], message: NO_DOCUMENT_MESSAGE }] : []),
+        ...(input.packingLists < 1 ? [{ path: ["documents"], message: NO_DOCUMENT_MESSAGE }] : []),
         ...(input.destination === undefined ? [{ path: ["destination_warehouse_slug"], message: "Gudang tujuan wajib diisi" }] : []),
     ];
     if (fields.length > 0) throw fieldRefused(fields);
@@ -1397,6 +1450,9 @@ const itemDestinationsOf = (items: ReadonlyArray<{ po_item_slug: string; destina
 
 const trimmedOrNull = (value: string | null | undefined): string | null | undefined => (value === undefined ? undefined : value?.trim() || null);
 
+/** The Packing List files of a save (read or stored); a Surat Jalan file is not counted (BR10, D4). */
+const packingListsOf = (files: ReadonlyArray<{ kind: "DELIVERY_NOTE" | "PACKING_LIST" }>): number => files.filter((file) => file.kind === "PACKING_LIST").length;
+
 /** The incoming of a shipment as the edit reads it under the PO and shipment locks (the sync locks the row itself). */
 const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, shipmentId: string) => {
     const row = await tx.qCIncoming.findUnique({
@@ -1414,7 +1470,8 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
                     destination_warehouse: { select: { slug: true } },
                 },
             },
-            _count: { select: { attachments: { where: { deleted_at: null } } } },
+            // BR10, BR11: only the active Packing List files count toward the save rule (a Surat Jalan file never does).
+            attachments: { where: { deleted_at: null, document_type: "PACKING_LIST" }, select: { id: true } },
         },
     });
     if (!row) return null;
@@ -1426,7 +1483,7 @@ const loadIncomingState = async (tx: Prisma.TransactionClient | typeof prisma, s
         status: row.status,
         delivery_note_number: row.delivery_note_number,
         delivery_note_date: row.delivery_note_date,
-        documents: row._count.attachments,
+        packingLists: row.attachments.length,
         // The shipment default: the warehouse of the RM-kind items. An FG item with the FG option keeps its own FG warehouse (BR13).
         defaultDestination: items.find((item) => item.destination_kind === "RM")?.destination_warehouse?.slug,
         warehouseOf,
@@ -1466,7 +1523,7 @@ const runCreateShipment = async (
             assertEditable(po, { allowCompleted: false, reason: note });
             assertShipDateRange(shippedDay, { today, poDate: po.po_date });
             resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedDay), transit_days: body.transit_days });
-            assertDocumentFields({ documents: read.length, destination: body.destination_warehouse_slug });
+            assertDocumentFields({ packingLists: packingListsOf(read), destination: body.destination_warehouse_slug });
             // BR37 runs before any file is stored: a refused save uploads nothing. The transaction repeats it under the lock.
             await assertProductionFinished(prisma, { items: await resolveItems(prisma, known.id, body.items.map((row) => row.po_item_slug)), requested: body.items });
             // BR13, BR34, BR35: Q and the main destinations, before the first object is stored. The destination is set (BR36 check above).
@@ -1486,7 +1543,7 @@ const runCreateShipment = async (
                 assertShipDateRange(shippedDay, { today, poDate: po.po_date });
                 const transit = resolveTransit(NO_TRANSIT, { shipped_on: dayTextOf(shippedDay), transit_days: body.transit_days });
                 // BR36: every shipment leaves with a document and a destination. BR37: only finished items ship.
-                assertDocumentFields({ documents: stored.length, destination: body.destination_warehouse_slug });
+                assertDocumentFields({ packingLists: packingListsOf(stored), destination: body.destination_warehouse_slug });
                 const items = await resolveItems(tx, po.id, body.items.map((row) => row.po_item_slug));
                 const requested = allocationMap(items, body.items);
                 await assertProductionFinished(tx, { items, requested: body.items });
@@ -1609,7 +1666,7 @@ const runUpdateShipment = async (
                 etaChanged: !sameDay(etaDate, existing.eta_date), etaBefore: existing.eta_date,
             });
             // The files exist here: the save leaves the kept documents plus these (BR36).
-            assertDocumentFields({ documents: (incoming?.documents ?? 0) + read.length, destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
+            assertDocumentFields({ packingLists: (incoming?.packingLists ?? 0) + packingListsOf(read), destination: body.destination_warehouse_slug ?? incoming?.defaultDestination });
             const storedItems = await prisma.purchaseTrackingShipmentItem.findMany({ where: { shipment_id: existing.id }, select: { quantity: true, po_item: { select: { slug: true } } } });
             // BR37 before any file is stored: only an item that is new or raised needs a finished batch.
             if (body.items) {
@@ -1699,9 +1756,9 @@ const runUpdateShipment = async (
                 assertDateChangeNote(note, { shippedChanged, shippedBefore: existing.shipped_on, etaChanged, etaBefore: existing.eta_date });
                 // BR36: a save leaves at least one active document and a destination. A received shipment is locked (BR6): its
                 // documents stay, and nothing more is asked of it.
-                const documentsAfter = (incoming?.documents ?? 0) + stored.length;
+                const documentsAfter = (incoming?.packingLists ?? 0) + packingListsOf(stored);
                 const destination = body.destination_warehouse_slug ?? incoming?.defaultDestination;
-                if (!received) assertDocumentFields({ documents: documentsAfter, destination });
+                if (!received) assertDocumentFields({ packingLists: documentsAfter, destination });
 
                 // BR31: only a raised quantity is checked; dates and a kept or lowered quantity always pass. The own incoming
                 // quantity is added back, because the coverage already counts it as active (T7 open point, AC8).
@@ -1834,6 +1891,85 @@ const runSetRemark = async (poSlug: string, body: RequestPurchaseTrackingRemarkD
 
 export const setRemark = (poSlug: string, body: RequestPurchaseTrackingRemarkDTO, actor: Actor): Promise<RemarkResult> =>
     runSetRemark(poSlug, body, actor);
+
+// ─── PO ETA (PU4 BR7, BR8, BR19, BR20, BR22) ─────────────────────────────────
+// `Ubah ETA` writes the ETA row of the PO and one journal row. It never writes `expected_delivery_date` (BR20): the PO
+// amend stays the only writer of that column.
+export type PoEtaResult = { eta: ResponsePurchaseTrackingPoEtaResultDTO["eta"]; replayed: boolean };
+
+const etaNotRevisable = (message: string): ConflictError => new ConflictError(message, PURCHASE_TRACKING_ERROR_CODE.ETA_NOT_REVISABLE);
+const dayOfText = (value: string): Date => new Date(`${value}T00:00:00.000Z`);
+
+const runRevisePoEta = async (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, actor: Actor): Promise<PoEtaResult> => {
+    const reason = body.reason?.trim() || undefined;
+    const outcome = await executeCommand<ResponsePurchaseTrackingPoEtaResultDTO>({
+        poSlug,
+        itemLinesOnly: true,
+        actor,
+        idempotencyKey: body.idempotency_key,
+        hash: hashRequest({ action: "PO_ETA_SET", po_slug: poSlug, expected_version: body.expected_version, eta_date: body.eta_date, reason: reason ?? null }),
+        parse: (stored) => ResponsePurchaseTrackingPoEtaResultSchema.parse(stored),
+        run: async (tx, po, identity) => {
+            // A draft or a PO that waits for approval is not in PO Tracking (404); BR22 closes the rest.
+            if (!isTrackedStatus(po.status)) throw poNotFound();
+            const unshipped = await loadUnshippedQty(tx, po.id);
+            if (po.status === "CANCELLED") throw etaNotRevisable("ETA PO tidak dapat diubah: PO dibatalkan.");
+            if (!isPoEtaRevisable(po.status, Number(unshipped.toFixed(2)))) throw etaNotRevisable("ETA PO tidak dapat diubah: semua kuantitas sudah dikirim.");
+            const existing = await tx.purchaseTrackingPoEta.findUnique({ where: { po_id: po.id } });
+            if (body.expected_version !== (existing?.version ?? 0)) throw staleRevision();
+            const next = dayOfText(body.eta_date);
+            if (next.getTime() < po.po_date.getTime()) throw fieldRefused([{ path: ["eta_date"], message: "ETA tidak boleh sebelum tanggal PO" }]);
+            if (existing && sameDay(existing.eta_date, next)) throw fieldRefused([{ path: ["eta_date"], message: "ETA sama dengan ETA PO saat ini" }]);
+            if (existing && !reason) throw fieldRefused([{ path: ["reason"], message: "Alasan wajib diisi" }]);
+            // The PO lock above serializes writers; the version guard keeps the update atomic (D12, D14).
+            let row: { initial_eta_date: Date; eta_date: Date; version: number };
+            if (existing) {
+                const updated = await tx.purchaseTrackingPoEta.updateMany({
+                    where: { po_id: po.id, version: existing.version },
+                    data: { eta_date: next, version: existing.version + 1, updated_by: identity.email },
+                });
+                if (updated.count !== 1) throw staleRevision();
+                row = { initial_eta_date: existing.initial_eta_date, eta_date: next, version: existing.version + 1 };
+            } else {
+                row = await tx.purchaseTrackingPoEta.create({ data: { po_id: po.id, initial_eta_date: next, eta_date: next, version: 1, updated_by: identity.email } });
+            }
+            const openEta = await tx.purchaseTrackingShipment.aggregate({ where: { po_id: po.id, arrived_on: null }, _min: { eta_date: true } });
+            return {
+                result: {
+                    eta: buildPoEtaBlock({
+                        status: po.status, expectedDeliveryDate: po.expected_delivery_date, row, unshippedQty: unshipped,
+                        earliestOpenShipmentEta: openEta._min.eta_date, canWrite: true,
+                    }),
+                },
+                change: {
+                    target: "PO_ETA",
+                    target_id: po.id,
+                    operation: existing ? "UPDATE" : "SET",
+                    reason,
+                    before: existing ? { eta_date: dayText(existing.eta_date) } : null,
+                    after: { eta_date: body.eta_date },
+                },
+            };
+        },
+    });
+    return { eta: outcome.result.eta, replayed: outcome.replayed };
+};
+
+export const revisePoEta = (poSlug: string, body: RequestPurchaseTrackingPoEtaDTO, actor: Actor): Promise<PoEtaResult> =>
+    runRevisePoEta(poSlug, body, actor);
+
+export const listEtaHistory = async (
+    poSlug: string,
+    query: QueryPurchaseTrackingEtaHistoryDTO,
+    actor: Actor,
+): Promise<ResponsePurchaseTrackingEtaHistoryListDTO> => {
+    const { skip, take } = GetPagination(query.page, query.take);
+    return readSnapshot(async (db) => {
+        const po = await findScopedPo(db, poSlug, actor, { itemLinesOnly: true });
+        const { items, total } = await readEtaHistoryPage(db, po.id, { skip, take });
+        return { items, total, page: query.page, take };
+    });
+};
 
 // ─── Incoming grants of the shipment save ────────────────────────────────────
 /** A save that creates or changes the incoming also needs the PO category receive key and qc:incoming:create (api.md); the route holds the tracking keys. */

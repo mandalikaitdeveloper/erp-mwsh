@@ -8,6 +8,8 @@ import * as issueService from "../../../modules/application/qc/issue/issue.servi
 import { issueInput, LOCAL_PURCHASE_KEYS, staffActor, SYSTEM_ACTOR } from "../issue/issue.item.fixture.js";
 import { cleanupPenyerahan } from "../penyerahan/penyerahan.fixture.js";
 import { incomingVersion, seedAwaiting, seedLot } from "./attachment.fixture.js";
+import { cleanupTracking } from "../../purchase/tracking/tracking.fixture.js";
+import { cleanupShipping, createShipmentDoc, SHIPPER, seedFinishedPo } from "../../purchase/tracking/tracking.shipping.fixture.js";
 
 // Attachments of the QC owners on the item flow (back-merge T7b; contract §10). The arrival owner reads the BR15 name DELIVERY_NOTE for a Surat Jalan file.
 const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -405,5 +407,64 @@ describe("QC attachment download scope for ISSUE (AC23, AB6)", () => {
         // Both keys present.
         const reader = staffActor([ownerKey, ...LOCAL_PURCHASE_KEYS]);
         expect((await attachmentService.download("ISSUE", issue.slug, issueFile.slug, reader, "attachment")).url).toStartWith("https://s3.test/");
+    });
+});
+
+// PU4 T17 (BR11, D13): a shipment incoming that waits for Terima Fisik keeps one active Packing List. The Surat Jalan rule of a
+// non-shipment arrival stays (AC13, AC14 above). The database branch of T4 is the floor under the service check.
+describe("the last Packing List of a shipment incoming (PU4 BR11)", () => {
+    afterEach(async () => {
+        await cleanupTracking();
+        await cleanupShipping();
+    });
+
+    /** A shipment incoming in AWAITING_RECEIPT with one Packing List (the save) and one Surat Jalan file added after it. */
+    const seedShipmentIncoming = async () => {
+        const po = await seedFinishedPo({ quantities: [100], category: "LOCAL" });
+        const { shipment } = await createShipmentDoc(po.po_slug, {
+            idempotency_key: crypto.randomUUID(), transport_method: "SEA", items: [{ po_item_slug: po.po_item_slugs[0]!, quantity: 60 }],
+        } as Parameters<typeof createShipmentDoc>[1], SHIPPER);
+        const slug = shipment.qc_incoming!.slug;
+        const files = async () => prisma.qCAttachment.findMany({ where: { incoming: { slug } }, select: { slug: true, document_type: true, deleted_at: true } });
+        const packingList = (await files()).find((file) => file.document_type === "PACKING_LIST")!.slug;
+        const deliveryNote = (await addFile(slug, "DELIVERY_NOTE")).slug;
+        return { slug, packingList, deliveryNote, files };
+    };
+    const refused = { statusCode: 422, code: "QC_ARRIVAL_DOCUMENT_REQUIRED", details: [{ path: ["documents"], message: "Minimal satu file Packing List harus tetap ada" }] };
+
+    test("deleting the last active Packing List is refused with 422, also when a Surat Jalan file stays; nothing is deleted", async () => {
+        const { slug, packingList, files } = await seedShipmentIncoming();
+
+        await expect(attachmentService.remove("INCOMING", slug, packingList, await removeInput(slug), SYSTEM_ACTOR)).rejects.toMatchObject(refused);
+
+        expect((await files()).filter((file) => file.deleted_at === null)).toHaveLength(2);
+    });
+
+    test("with a second Packing List the first one goes", async () => {
+        const { slug, packingList, files } = await seedShipmentIncoming();
+        await addFile(slug, "PACKING_LIST");
+
+        const removed = await attachmentService.remove("INCOMING", slug, packingList, await removeInput(slug), SYSTEM_ACTOR);
+
+        expect(removed.attachment.deleted_at).not.toBeNull();
+        expect((await files()).filter((file) => file.deleted_at === null).map((file) => file.document_type).sort()).toEqual(["DELIVERY_NOTE", "PACKING_LIST"]);
+    });
+
+    test("a Surat Jalan file still goes while a Packing List stays", async () => {
+        const { slug, deliveryNote } = await seedShipmentIncoming();
+
+        const removed = await attachmentService.remove("INCOMING", slug, deliveryNote, await removeInput(slug), SYSTEM_ACTOR);
+
+        expect(removed.attachment.deleted_at).not.toBeNull();
+    });
+
+    test("the database floor refuses a direct delete of the last active Packing List", async () => {
+        const { slug, packingList, files } = await seedShipmentIncoming();
+
+        // A PrismaPromise is lazy: the async wrapper runs the delete (L050).
+        await expect((async () => { await prisma.qCAttachment.deleteMany({ where: { slug: packingList } }); })()).rejects.toThrow();
+
+        expect((await files()).some((file) => file.slug === packingList)).toBe(true);
+        expect(slug).toBeString();
     });
 });

@@ -712,7 +712,7 @@ describe("PurchaseOrderDetail", () => {
         };
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
         expect(screen.getByRole("columnheader", { name: "Sumber" })).toBeDefined();
-        expect(screen.getByText("FFO Januari 2027")).toBeDefined();
+        expect(screen.getByText("FFO Januari 2027 · WO 7")).toBeDefined();
         expect(screen.getByText("Priority")).toBeDefined();
     });
 
@@ -897,32 +897,25 @@ describe("PurchaseOrderDetail hand-offs", () => {
         incomingListMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 10, query: {} });
     });
 
-    test("Ubah Draf opens the wizard at the first step", () => {
+    // PU1 T43 (BR7): the wizard is gone, so the edit page opens with no step. Replaces "Ubah Draf opens the wizard at the first step".
+    test("Ubah Draf opens the edit page with no step", () => {
         grantDraft();
         render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
         fireEvent.click(screen.getByRole("button", { name: "Ubah Draf" }));
-        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, search: { step: "supplier" } });
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug/edit", params: { slug: "po-a" }, replace: true });
     });
 
-    test("Kelola Biaya dan Termin opens the financials sheet and leaves the wizard alone (BR5)", async () => {
-        grantDraft();
-        render(<PurchaseOrderDetail po={draftPo} />, { wrapper });
-        fireEvent.keyDown(screen.getByRole("button", { name: "Aksi lainnya" }), { key: "Enter" });
-        fireEvent.click(await screen.findByRole("menuitem", { name: "Kelola Biaya dan Termin" }));
-        expect(await screen.findByRole("dialog", { name: "Biaya dan Termin" })).toBeDefined();
-        expect(screen.getByRole("button", { name: "Simpan" })).toBeDefined();
-        expect(navigateMock).not.toHaveBeenCalled();
-    });
+    // PU1 T43 (N7): the detail has no financials sheet; the removal of "Kelola Biaya dan Termin" is proved in po-detail-blockers.test.tsx.
 
-    test("AC27: a draft names its unmet publication requirements; a wizard gap links to its step, a financial gap opens the sheet", async () => {
+    // PU1 T43 (BR7, N7): an old read without `blockers` still lists its gaps; each links to the edit page, which holds charges and terms.
+    test("AC27: a draft names its unmet publication requirements, and each gap links to the edit page", () => {
         grantDraft();
         render(<PurchaseOrderDetail po={{ ...draftPo, completeness_missing: ["expected_delivery_date", "payment_terms"] }} />, { wrapper });
         const region = screen.getByRole("region", { name: "Yang perlu dilengkapi sebelum terbit" });
         expect(within(region).getByText("Tanggal kirim wajib diisi")).toBeDefined();
         expect(within(region).getByText("Termin pembayaran wajib diisi")).toBeDefined();
-        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit"]);
-        fireEvent.click(within(region).getByRole("button", { name: "Lengkapi" }));
-        expect(await screen.findByRole("dialog", { name: "Biaya dan Termin" })).toBeDefined();
+        expect([...region.querySelectorAll("[data-to]")].map((link) => link.getAttribute("data-to"))).toEqual(["/purchase/po/$slug/edit", "/purchase/po/$slug/edit"]);
+        expect(within(region).queryByRole("button", { name: "Lengkapi" })).toBeNull();
     });
 
     test("a complete draft has no requirements list; a reader without draft access sees the text but no link", () => {
@@ -1111,5 +1104,102 @@ describe("cancelled PO summary keeps the Recommendation source (F1-R1-F1, BR22, 
     test("an empty recommendation_lines map shows no source card", () => {
         render(<PurchaseOrderDetail po={cancelledFromRecommendation({})} />, { wrapper });
         expect(screen.queryByRole("region", { name: "Sumber Rekomendasi" })).toBeNull();
+    });
+});
+
+// PU2 T52 (draft-flexibility): the section "Perubahan Supplier" above the lines (BR21, AC31) and the periods of the header (BR23, AC34).
+describe("PurchaseOrderDetail draft-flexibility (PU2 T52)", () => {
+    const supplierChange = {
+        created_at: new Date("2026-12-28T03:15:00.000Z"),
+        actor: "budi@test.local",
+        actor_name: "Budi",
+        from_supplier: { slug: "heliconia", name: "HELICONIA" },
+        to_supplier: { slug: "sinar", name: "SINAR" },
+        note: "Harga lebih murah",
+        moved_from: null,
+        moved_to: null,
+        currency_before: "IDR" as const,
+        currency_after: "IDR" as const,
+        lines: [{ line_slug: "item-1", item_name: "Botol 30 ml", unit_price_before: 1500, unit_price_after: 1400 }],
+    };
+
+    beforeEach(() => {
+        heldPermissions.clear();
+        heldPermissions.add("purchase:po:local:read");
+        detailMock.mockReset();
+    });
+
+    test.each(["PENDING_APPROVAL", "DRAFT", "ORDERED"] as const)("AC31: a %s PO with a supplier change shows the section above the lines", (status) => {
+        render(<PurchaseOrderDetail po={{ ...po, status, supplier_changes: [supplierChange] }} />, { wrapper });
+        expect(screen.getByText("HELICONIA → SINAR")).toBeDefined();
+        expect(screen.getByText("Botol 30 ml Rp1.500 → Rp1.400")).toBeDefined();
+        const section = screen.getByRole("heading", { name: "Perubahan Supplier" });
+        const lines = document.getElementById("po-lines")!;
+        expect(section.compareDocumentPosition(lines) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    test("AC31: a CANCELLED PO with a supplier change shows the section with its rows", () => {
+        const cancelled = { ...po, status: "CANCELLED" as const, cancelled_at: new Date("2026-12-29T00:00:00.000Z"), supplier_changes: [supplierChange] };
+        render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
+        expect(screen.getByRole("heading", { name: "Perubahan Supplier" })).toBeDefined();
+        expect(screen.getByText("HELICONIA → SINAR")).toBeDefined();
+        expect(screen.getByText("Botol 30 ml Rp1.500 → Rp1.400")).toBeDefined();
+    });
+
+    test("a CANCELLED PO without a supplier change shows no section", () => {
+        const cancelled = { ...po, status: "CANCELLED" as const, cancelled_at: new Date("2026-12-29T00:00:00.000Z"), supplier_changes: [] };
+        render(<PurchaseOrderDetail po={cancelled} />, { wrapper });
+        expect(screen.queryByText("Perubahan Supplier")).toBeNull();
+    });
+
+    test("a PO without a supplier change shows no section", () => {
+        render(<PurchaseOrderDetail po={{ ...po, supplier_changes: [] }} />, { wrapper });
+        expect(screen.queryByText("Perubahan Supplier")).toBeNull();
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(screen.queryByText("Perubahan Supplier")).toBeNull();
+    });
+
+    test("AC34: the header shows every period of the lines, each once, oldest first", () => {
+        const draft = {
+            ...po,
+            status: "DRAFT" as const,
+            po_number: null,
+            has_recommendation_lines: true,
+            recommendation_lines: {
+                "item-1": { priority: "PRIORITY" as const, source_units: [{ label: "FP_LOCAL Januari 2027", work_order_ids: [802] }] },
+                "item-2": { priority: "PRIORITY" as const, source_units: [{ label: "FP_LOCAL Desember 2026", work_order_ids: [701] }, { label: "FP_LOCAL Januari 2027", work_order_ids: [803] }] },
+            },
+        };
+        const allocation = (work_order_id: number, month: number, year: number) => ({ work_order_id, month, year, approved_qty: 10, allocated_qty: 10, cancelled_qty: 0, active_qty: 10 });
+        const first = po.items![0]!;
+        draft.items = [
+            { ...first, allocations: [allocation(802, 1, 2027)] },
+            { ...first, slug: "item-2", allocations: [allocation(701, 12, 2026), allocation(803, 1, 2027)] },
+        ];
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        expect(screen.getByText("Periode: Desember 2026, Januari 2027")).toBeDefined();
+    });
+
+    test("T52 follow-up: a source unit label without a month name still shows the period from the allocations", () => {
+        const allocation = (work_order_id: number, month: number, year: number) => ({ work_order_id, month, year, approved_qty: 10, allocated_qty: 10, cancelled_qty: 0, active_qty: 10 });
+        const first = po.items![0]!;
+        const draft = {
+            ...po,
+            status: "DRAFT" as const,
+            po_number: null,
+            has_recommendation_lines: true,
+            recommendation_lines: { "item-1": { priority: "PRIORITY" as const, source_units: [{ label: "Unit tanpa bulan", work_order_ids: [803] }] } },
+            items: [
+                { ...first, allocations: [allocation(803, 1, 2027), allocation(701, 12, 2026)] },
+                { ...first, slug: "item-2", allocations: [allocation(802, 1, 2027)] },
+            ],
+        };
+        render(<PurchaseOrderDetail po={draft} />, { wrapper });
+        expect(screen.getByText("Periode: Desember 2026, Januari 2027")).toBeDefined();
+    });
+
+    test("the header shows no period line for a PO without recommendation_lines", () => {
+        render(<PurchaseOrderDetail po={po} />, { wrapper });
+        expect(screen.queryByText(/^Periode:/)).toBeNull();
     });
 });

@@ -2,6 +2,7 @@ import {
     ResponseRecommendationConfirmEmptySchema,
     ResponseRecommendationDraftPoListSchema,
     ResponseRecommendationHistoryListSchema,
+    ResponseRecommendationPurchaseTotalsSchema,
     ResponseRecommendationRejectSchema,
     ResponseRecommendationReviseSchema,
     ResponseRecommendationSubmitSchema,
@@ -9,6 +10,7 @@ import {
     ResponseRecommendationUnitsSchema,
     type QueryRecommendationDraftPosDTO,
     type QueryRecommendationHistoryDTO,
+    type QueryRecommendationPurchaseTotalsDTO,
     type QueryRecommendationUnitDTO,
     type QueryRecommendationUnitsDTO,
     type RequestRecommendationConfirmEmptyDTO,
@@ -19,6 +21,7 @@ import {
     type ResponseRecommendationConfirmEmptyDTO,
     type ResponseRecommendationDraftPoListDTO,
     type ResponseRecommendationHistoryListDTO,
+    type ResponseRecommendationPurchaseTotalsDTO,
     type ResponseRecommendationRejectDTO,
     type ResponseRecommendationReviseDTO,
     type ResponseRecommendationSubmitDTO,
@@ -39,6 +42,10 @@ export const unit = (query: QueryRecommendationUnitDTO): Promise<ResponseRecomme
 
 export const draftPos = (query: QueryRecommendationDraftPosDTO): Promise<ResponseRecommendationDraftPoListDTO> =>
     apiFetch<unknown>(`${BASE}/unit/draft-pos`, { searchParams: query }).then((response) => ResponseRecommendationDraftPoListSchema.parse(response));
+
+/** The purchase totals per WO of a unit (purchase draft-po-management BR18): the Kandidat WO content, paged with a summary. */
+export const purchaseTotals = (query: QueryRecommendationPurchaseTotalsDTO): Promise<ResponseRecommendationPurchaseTotalsDTO> =>
+    apiFetch<unknown>(`${BASE}/unit/purchase-totals`, { searchParams: query }).then((response) => ResponseRecommendationPurchaseTotalsSchema.parse(response));
 
 export const history = (query: QueryRecommendationHistoryDTO): Promise<ResponseRecommendationHistoryListDTO> =>
     apiFetch<unknown>(`${BASE}/unit/history`, { searchParams: query }).then((response) => ResponseRecommendationHistoryListSchema.parse(response));

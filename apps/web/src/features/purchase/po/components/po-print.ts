@@ -2,13 +2,154 @@ import { formatCurrencyAmount, formatExchangeRate, formatIdr, formatUnitPrice } 
 import { printHtmlInHost } from "@/lib/utils/print-host";
 import { escapeHtml } from "@/lib/utils/print-signature";
 import { brand } from "@/lib/brand";
-import type { PurchaseOrderChargeResponseDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO } from "@erp/shared";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { formatPoNumberLabel } from "../po-number-label";
 import { formatDeduction } from "../po-discount";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { purchaseOrderStatusLabel } from "../po.labels";
+import { previewChargesFromForm } from "../po-charge-preview";
+import { previewChargeAmounts, round2, summarizeChargeScopes } from "../po-charge-scope";
+import type { PurchaseOrderFormValues } from "./form/po.form.schema";
 
 type Currency = ResponsePurchaseOrderDTO["currency"];
+
+// The print reads one view model. A saved PO and the values on the page (BR15) both map to it, so they share one layout.
+type PrintLine = {
+  sku: string; name: string; arrival: string; reason: string | null; qty: string; itemUnitQty: string | null;
+  unit: string; unitPrice: string; amount: string; amountIdr: string | null;
+};
+type PrintCharge = {
+  label: string; categorySlug: string; categoryName: string; treatment: PurchaseChargeTreatmentDTO | undefined;
+  billedBy: PurchaseChargeBilledByDTO | undefined; percentValue: number | null; amount: number; amountIdr: number;
+};
+type PrintTerm = { percent: string; dueDate: string; status: string; amount: number };
+type PrintModel = {
+  currency: Currency; rateText: string; numberLabel: string; statusLabel: string; unsaved: boolean; supplier: string;
+  poDate: string; shippingDate: string; notes: string; lines: PrintLine[]; terms: PrintTerm[]; charges: PrintCharge[];
+  chargeDiscount: { amount: number; amountIdr: number } | undefined;
+  subtotal: number; payable: number; payableIdr: number;
+};
+
+const rateTextOf = (currency: Currency, rate: number | undefined): string =>
+  currency === "IDR" ? currency : `${currency} / IDR${rate === undefined ? "" : ` · ${formatExchangeRate(rate)}`}`;
+
+function toPrintModel(po: ResponsePurchaseOrderDTO): PrintModel {
+  return {
+    currency: po.currency,
+    rateText: rateTextOf(po.currency, po.exchange_rate),
+    numberLabel: formatPoNumberLabel(po),
+    statusLabel: purchaseOrderStatusLabel(po.status),
+    unsaved: false,
+    supplier: `${po.supplier.name} (${po.supplier.code})`,
+    poDate: formatPrintDate(po.po_date),
+    shippingDate: formatPrintDate(po.expected_delivery_date),
+    notes: po.notes ?? "",
+    lines: (po.items ?? []).map((item) => ({
+      sku: lineSku(item),
+      name: lineItemName(item),
+      arrival: formatPrintDate(item.estimated_arrival_date),
+      reason: po.item_extras?.[item.slug]?.manual_reason ?? null,
+      qty: String(item.ordered_qty),
+      itemUnitQty: itemUnitEquivalent(item),
+      unit: lineUnitName(item),
+      unitPrice: formatUnitPrice(item.unit_price, po.currency),
+      amount: formatCurrencyAmount(item.line_total, po.currency),
+      amountIdr: po.currency === "IDR" ? null : formatIdr(item.line_total_idr),
+    })),
+    terms: (po.payment_terms ?? []).map((term) => ({
+      percent: String(term.percent_of_total), dueDate: formatPrintDate(term.due_date), status: term.status, amount: term.amount,
+    })),
+    charges: (po.charges ?? []).map((charge) => ({
+      label: charge.label, categorySlug: charge.category.slug, categoryName: charge.category.name, treatment: charge.treatment,
+      billedBy: charge.billed_by, percentValue: charge.percent_value, amount: charge.amount, amountIdr: charge.amount_idr,
+    })),
+    chargeDiscount: po.charge_discount ? { amount: po.charge_discount.amount, amountIdr: po.charge_discount.amount_idr } : undefined,
+    subtotal: po.subtotal_amount,
+    payable: po.supplier_payable_amount,
+    payableIdr: po.supplier_payable_amount_idr,
+  };
+}
+
+/** What the editor knows beyond the form values: the names of the chosen supplier, items, and charge categories. */
+export type PoPreviewContext = {
+  supplier: { code: string; name: string } | undefined;
+  /** "SKU - name" by item id (the item labels of the line editors). */
+  itemLabels: ReadonlyMap<string, string>;
+  chargeMasters: ReadonlyMap<string, { name: string; treatment: PurchaseChargeTreatmentDTO; billed_by: PurchaseChargeBilledByDTO }>;
+  /** True when the values differ from the saved draft, or no draft exists (BR15: the label "Belum disimpan"). */
+  unsaved: boolean;
+};
+
+const textNumber = (text: string | null | undefined): number | null => {
+  const value = Number((text ?? "").trim());
+  return (text ?? "").trim() !== "" && Number.isFinite(value) ? value : null;
+};
+
+/**
+ * The print of the values on the page (BR15): status "Draf", no PO number, and the totals of the preview mirror
+ * (`po-charge-scope.ts`). It reads only the values it gets and never calls the API.
+ */
+function previewToPrintModel(values: PurchaseOrderFormValues, context: PoPreviewContext): PrintModel {
+  const currency: Currency = values.currency ?? "IDR";
+  const rateValue = currency === "IDR" ? 1 : textNumber(values.exchange_rate);
+  const rate = rateValue !== null && rateValue > 0 ? rateValue : undefined;
+  const items = values.items ?? [];
+  const lineAmounts = items.map((item) => {
+    const qty = textNumber(item.ordered_qty);
+    const price = textNumber(item.unit_price);
+    return qty !== null && price !== null ? round2(qty * price) : null;
+  });
+  const subtotalRaw = items.reduce((total, item) => total + (Number(item.ordered_qty) * Number(item.unit_price) || 0), 0);
+  const scopeCharges = previewChargesFromForm(values.charges ?? [], context.chargeMasters);
+  const scopes = summarizeChargeScopes(subtotalRaw, scopeCharges, rate ?? 1);
+  const chargeAmounts = previewChargeAmounts(subtotalRaw, scopeCharges, rate ?? 1);
+  const discounts = scopeCharges.flatMap((charge, index) => (charge.treatment === "DISCOUNT" ? [chargeAmounts[index]!] : []));
+  return {
+    currency,
+    rateText: rateTextOf(currency, currency === "IDR" ? undefined : rate),
+    numberLabel: "",
+    statusLabel: purchaseOrderStatusLabel("DRAFT"),
+    unsaved: context.unsaved,
+    supplier: context.supplier ? `${context.supplier.name} (${context.supplier.code})` : "",
+    poDate: formatPrintDate(values.po_date),
+    shippingDate: formatPrintDate(values.expected_delivery_date),
+    notes: values.notes ?? "",
+    lines: items.map((item, index) => {
+      const label = context.itemLabels.get(item.item_id) ?? "";
+      const separator = label.indexOf(" - ");
+      const amount = lineAmounts[index] ?? null;
+      return {
+        sku: separator < 0 ? "—" : label.slice(0, separator),
+        name: separator < 0 ? label || "—" : label.slice(separator + 3),
+        arrival: formatPrintDate(item.expected_delivery_date),
+        reason: item.manual_reason?.trim() ? item.manual_reason : null,
+        qty: (item.ordered_qty ?? "").trim(),
+        itemUnitQty: null,
+        unit: item.unit_name ?? "—",
+        unitPrice: textNumber(item.unit_price) === null ? "" : formatUnitPrice(Number(item.unit_price), currency),
+        amount: amount === null ? "" : formatCurrencyAmount(amount, currency),
+        amountIdr: currency === "IDR" || amount === null || rate === undefined ? null : formatIdr(round2(amount * rate)),
+      };
+    }),
+    terms: (values.payment_terms ?? []).map((term) => ({
+      percent: term.percent_of_total, dueDate: formatPrintDate(term.due_date), status: "",
+      amount: round2(scopes.supplierPayable * (textNumber(term.percent_of_total) ?? 0) / 100),
+    })),
+    charges: (values.charges ?? []).map((charge, index) => ({
+      label: charge.label, categorySlug: charge.category_slug, categoryName: context.chargeMasters.get(charge.category_slug)?.name ?? "",
+      treatment: scopeCharges[index]?.treatment, billedBy: scopeCharges[index]?.billed_by,
+      percentValue: charge.charge_type === "PERCENT" ? textNumber(charge.percent_value) ?? 0 : null,
+      amount: chargeAmounts[index]?.amount ?? 0, amountIdr: chargeAmounts[index]?.amountIdr ?? 0,
+    })),
+    chargeDiscount: discounts.length
+      ? { amount: round2(discounts.reduce((total, row) => total + row.amount, 0)), amountIdr: round2(discounts.reduce((total, row) => total + row.amountIdr, 0)) }
+      : undefined,
+    subtotal: scopes.subtotal,
+    payable: scopes.supplierPayable,
+    payableIdr: scopes.supplierPayableIdr,
+  };
+}
 
 function formatPrintDate(value: Date | string | null | undefined): string {
   if (!value) return "";
@@ -23,34 +164,28 @@ function renderFields(fields: ReadonlyArray<readonly [string, string?]>): string
   ).join("");
 }
 
-function renderProducts(po: ResponsePurchaseOrderDTO): string {
-  const items = po.items ?? [];
-  const rows = items.map((item, index) => {
-    const manualReason = po.item_extras?.[item.slug]?.manual_reason;
-    const details = [
-      formatPrintDate(item.estimated_arrival_date),
-      manualReason ? `Catatan qty: ${manualReason}` : null,
-    ].filter(Boolean).join(" · ");
-    const equivalent = po.currency === "IDR" ? "" : `<small>${escapeHtml(formatIdr(item.line_total_idr))}</small>`;
-    const itemUnitQuantity = itemUnitEquivalent(item);
+function renderProducts(po: PrintModel): string {
+  const rows = po.lines.map((line, index) => {
+    const details = [line.arrival, line.reason ? `Catatan qty: ${line.reason}` : null].filter(Boolean).join(" · ");
+    const equivalent = line.amountIdr === null ? "" : `<small>${escapeHtml(line.amountIdr)}</small>`;
     return `<tr>
       <td class="num">${index + 1}</td>
-      <td>${escapeHtml(lineSku(item))}</td>
-      <td>${escapeHtml(lineItemName(item))}<small>${escapeHtml(details)}</small></td>
-      <td class="num">${escapeHtml(String(item.ordered_qty))}${itemUnitQuantity ? `<small>${escapeHtml(itemUnitQuantity)}</small>` : ""}</td>
-      <td>${escapeHtml(lineUnitName(item))}</td>
-      <td class="num">${escapeHtml(formatUnitPrice(item.unit_price, po.currency))}</td>
-      <td class="num">${escapeHtml(formatCurrencyAmount(item.line_total, po.currency))}${equivalent}</td>
+      <td>${escapeHtml(line.sku)}</td>
+      <td>${escapeHtml(line.name)}<small>${escapeHtml(details)}</small></td>
+      <td class="num">${escapeHtml(line.qty)}${line.itemUnitQty ? `<small>${escapeHtml(line.itemUnitQty)}</small>` : ""}</td>
+      <td>${escapeHtml(line.unit)}</td>
+      <td class="num">${escapeHtml(line.unitPrice)}</td>
+      <td class="num">${escapeHtml(line.amount)}${equivalent}</td>
     </tr>`;
   });
 
   return rows.join("") || '<tr><td colspan="7">Belum ada baris PO.</td></tr>';
 }
 
-function renderPaymentTerms(po: ResponsePurchaseOrderDTO): string {
-  return (po.payment_terms ?? []).map((term, index) => `<tr>
-    <th scope="row">${escapeHtml(String(term.percent_of_total))}%</th>
-    <td>Term ${index + 1}<small>${escapeHtml(formatPrintDate(term.due_date))} · ${escapeHtml(term.status)}</small></td>
+function renderPaymentTerms(po: PrintModel): string {
+  return po.terms.map((term, index) => `<tr>
+    <th scope="row">${escapeHtml(term.percent)}%</th>
+    <td>Term ${index + 1}<small>${escapeHtml(term.status ? `${term.dueDate} · ${term.status}` : term.dueDate)}</small></td>
     <td class="num">${escapeHtml(formatCurrencyAmount(term.amount, po.currency))}</td>
   </tr>`).join("");
 }
@@ -59,41 +194,41 @@ function renderAmountRow(label: string, value: string, total = false): string {
   return `<tr${total ? ' class="total-row"' : ""}><th scope="row">${escapeHtml(label)}</th><td class="num">${escapeHtml(value)}</td></tr>`;
 }
 
-function renderFinancialSummary(po: ResponsePurchaseOrderDTO, supplierCharges: PurchaseOrderChargeResponseDTO[]): string {
+function renderFinancialSummary(po: PrintModel, supplierCharges: PrintCharge[]): string {
   const money = (value: number) => formatCurrencyAmount(value, po.currency);
-  const isFreight = (charge: PurchaseOrderChargeResponseDTO) => charge.category.slug === "freight" && charge.treatment === "LANDED_COST";
+  const isFreight = (charge: PrintCharge) => charge.categorySlug === "freight" && charge.treatment === "LANDED_COST";
   const discountCharges = supplierCharges.filter((charge) => charge.treatment === "DISCOUNT");
-  const discount = po.charge_discount ?? (discountCharges.length ? {
+  const discount = po.chargeDiscount ?? (discountCharges.length ? {
     amount: discountCharges.reduce((total, charge) => total + charge.amount, 0),
-    amount_idr: discountCharges.reduce((total, charge) => total + charge.amount_idr, 0),
+    amountIdr: discountCharges.reduce((total, charge) => total + charge.amountIdr, 0),
   } : undefined);
   const vat = supplierCharges.filter((charge) => charge.treatment === "INPUT_VAT");
   const freight = supplierCharges.filter(isFreight);
   const otherCosts = supplierCharges.filter((charge) =>
     charge.treatment !== "INPUT_VAT" && charge.treatment !== "DISCOUNT" && !isFreight(charge),
   );
-  const sum = (charges: PurchaseOrderChargeResponseDTO[]) => charges.reduce((amount, charge) => amount + charge.amount, 0);
+  const sum = (charges: PrintCharge[]) => charges.reduce((amount, charge) => amount + charge.amount, 0);
   const rows = [
-    renderAmountRow("Subtotal", money(po.subtotal_amount)),
+    renderAmountRow("Subtotal", money(po.subtotal)),
     renderAmountRow("Discount", discount ? formatDeduction(discount.amount, po.currency) : ""),
     renderAmountRow("PPN", vat.length ? money(sum(vat)) : ""),
     renderAmountRow("Other Cost", otherCosts.length ? money(sum(otherCosts)) : ""),
     renderAmountRow("Shipping & Handling", freight.length ? money(sum(freight)) : ""),
-    renderAmountRow("Total Amount", money(po.supplier_payable_amount), true),
+    renderAmountRow("Total Amount", money(po.payable), true),
   ];
   if (po.currency !== "IDR") {
-    if (discount) rows.push(renderAmountRow("Discount (IDR)", formatDeduction(discount.amount_idr, "IDR")));
-    rows.push(renderAmountRow("Total Amount (IDR)", formatIdr(po.supplier_payable_amount_idr), true));
+    if (discount) rows.push(renderAmountRow("Discount (IDR)", formatDeduction(discount.amountIdr, "IDR")));
+    rows.push(renderAmountRow("Total Amount (IDR)", formatIdr(po.payableIdr), true));
   }
   return rows.join("");
 }
 
-function renderCharges(title: string, charges: PurchaseOrderChargeResponseDTO[], currency: Currency, totalLabel?: string): string {
+function renderCharges(title: string, charges: PrintCharge[], currency: Currency, totalLabel?: string): string {
   if (charges.length === 0) return "";
   const rows = charges.map((charge) => {
     const amount = charge.treatment === "DISCOUNT" ? formatDeduction(charge.amount, currency) : formatCurrencyAmount(charge.amount, currency);
-    return `<tr><td>${escapeHtml(charge.label)}</td><td>${escapeHtml(charge.category.name)}</td>
-      <td class="num">${charge.percent_value === null ? "" : escapeHtml(`${charge.percent_value}%`)}</td><td class="num">${escapeHtml(amount)}</td></tr>`;
+    return `<tr><td>${escapeHtml(charge.label)}</td><td>${escapeHtml(charge.categoryName)}</td>
+      <td class="num">${charge.percentValue === null ? "" : escapeHtml(`${charge.percentValue}%`)}</td><td class="num">${escapeHtml(amount)}</td></tr>`;
   }).join("");
   const footer = totalLabel ? `<tfoot><tr class="total-row"><th colspan="3" scope="row">${escapeHtml(totalLabel)}</th>
     <td class="num">${escapeHtml(formatCurrencyAmount(charges.reduce((total, charge) => total + charge.amount, 0), currency))}</td></tr></tfoot>` : "";
@@ -102,19 +237,19 @@ function renderCharges(title: string, charges: PurchaseOrderChargeResponseDTO[],
     <tbody>${rows}</tbody>${footer}</table>`;
 }
 
-function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
-  const poLabel = formatPoNumberLabel(po);
+function renderPurchaseOrderPrintHtml(po: PrintModel): string {
+  const poLabel = po.numberLabel;
   const companyName = import.meta.env.VITE_PO_PRINT_COMPANY_NAME?.trim() || brand.name;
   const companyContact = [
     import.meta.env.VITE_PO_PRINT_ADDRESS,
     import.meta.env.VITE_PO_PRINT_PHONE,
     import.meta.env.VITE_PO_PRINT_EMAIL,
   ].map((value) => value?.trim()).filter(Boolean).join("\n");
-  const shippingDate = formatPrintDate(po.expected_delivery_date);
-  const arrivalDates = (po.items ?? []).map((item) => formatPrintDate(item.estimated_arrival_date));
+  const shippingDate = po.shippingDate;
+  const arrivalDates = po.lines.map((line) => line.arrival);
   const [firstArrivalDate] = arrivalDates;
-  const supplierCharges = (po.charges ?? []).filter((charge) => charge.billed_by !== "THIRD_PARTY");
-  const thirdPartyCharges = (po.charges ?? []).filter((charge) => charge.billed_by === "THIRD_PARTY");
+  const supplierCharges = po.charges.filter((charge) => charge.billedBy !== "THIRD_PARTY");
+  const thirdPartyCharges = po.charges.filter((charge) => charge.billedBy === "THIRD_PARTY");
   const shippingFields = renderFields([
     ["Shipping Method"],
     ["Tracking Number"],
@@ -125,7 +260,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>${escapeHtml(poLabel)} - ${escapeHtml(companyName)}</title>
+  <title>${escapeHtml(poLabel || "Draf PO")} - ${escapeHtml(companyName)}</title>
   <style>
     * { box-sizing: border-box; }
     body { max-width: 210mm; margin: 0 auto; padding: 12mm; font: 10pt/1.28 Arial, sans-serif; }
@@ -186,10 +321,11 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
   <header class="header">
     <div><p class="company">${escapeHtml(companyName)}</p>
       ${companyContact ? `<p class="company-contact">${escapeHtml(companyContact)}</p>` : ""}
-      <small>${escapeHtml(purchaseOrderStatusLabel(po.status))}</small>
+      <small>${escapeHtml(po.statusLabel)}</small>
+      ${po.unsaved ? "<small>Belum disimpan</small>" : ""}
       ${shippingDate ? `<small>Expected Shipping Date: ${escapeHtml(shippingDate)}</small>` : ""}</div>
     <div><h1>PURCHASE ORDER</h1><dl class="metadata">${renderFields([
-      ["Date", formatPrintDate(po.po_date)], ["PO Number", poLabel],
+      ["Date", po.poDate], ["PO Number", poLabel],
     ])}</dl></div>
   </header>
   <section class="bill">
@@ -197,10 +333,10 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
     <div class="bill-fields">
       <dl>${renderFields([
         ["Vendor Quotes Ref"], ["Date"], ["Production Time"], ["Expected Finish Date"],
-        ["Currency Rate", po.currency === "IDR" ? po.currency : `${po.currency} / IDR · ${formatExchangeRate(po.exchange_rate)}`],
+        ["Currency Rate", po.rateText],
       ])}</dl>
       <dl>${renderFields([
-        ["Company Name", `${po.supplier.name} (${po.supplier.code})`],
+        ["Company Name", po.supplier],
         ["Contact Person"], ["Address"], ["Phone"], ["Email Address"],
       ])}</dl>
     </div>
@@ -221,7 +357,7 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
           <thead><tr><th class="bar" colspan="3">Payment Terms</th></tr></thead>
           <tbody>${renderPaymentTerms(po)}</tbody>
         </table>
-        <h2 class="bar">Notes</h2><p class="notes">${escapeHtml(po.notes ?? "")}</p>
+        <h2 class="bar">Notes</h2><p class="notes">${escapeHtml(po.notes)}</p>
       </section>
       <table aria-label="Financial summary"><tbody>${renderFinancialSummary(po, supplierCharges)}</tbody></table>
     </div>
@@ -243,5 +379,10 @@ function renderPurchaseOrderPrintHtml(po: ResponsePurchaseOrderDTO): string {
 
 /** Open the formal PO document in the shared print host (AC47). */
 export function printPurchaseOrder(po: ResponsePurchaseOrderDTO): Promise<void> {
-  return printHtmlInHost(async () => renderPurchaseOrderPrintHtml(po));
+  return printHtmlInHost(async () => renderPurchaseOrderPrintHtml(toPrintModel(po)));
+}
+
+/** Open the values on the page as a draft print (BR15, AC18). Saved or not, it writes nothing and sends no request. */
+export function printPurchaseOrderPreview(values: PurchaseOrderFormValues, context: PoPreviewContext): Promise<void> {
+  return printHtmlInHost(async () => renderPurchaseOrderPrintHtml(previewToPrintModel(values, context)));
 }

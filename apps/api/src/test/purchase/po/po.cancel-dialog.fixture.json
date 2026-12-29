@@ -297,6 +297,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-01": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 200,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -508,6 +519,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-01": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 100,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -713,6 +735,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-01": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 100,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -1015,6 +1048,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-02": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 100,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -1226,6 +1270,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-02": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -1431,6 +1486,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-02": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -1670,6 +1736,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-02": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 100,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -1984,6 +2061,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-03": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 100,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -2195,6 +2283,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-03": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -2400,6 +2499,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-03": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -2701,6 +2811,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-04": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 1,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -2912,6 +3033,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-04": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.33,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -3117,6 +3249,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-04": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.33,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -3370,6 +3513,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-04": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.33,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -3595,6 +3749,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-04": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -3814,6 +3979,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-04": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -4115,6 +4291,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-05": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.01,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -4326,6 +4513,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-05": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.01,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -4531,6 +4729,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-05": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.01,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -4784,6 +4993,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-05": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.01,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -5009,6 +5229,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-05": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -5228,6 +5459,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-05": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -5529,6 +5771,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-06": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 1,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -5740,6 +5993,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-06": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -5945,6 +6209,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-06": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -6198,6 +6473,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-06": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -6423,6 +6709,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-06": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -6642,6 +6939,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-06": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -6986,6 +7294,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-07": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.03,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -7221,6 +7540,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-07": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -7446,6 +7776,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-07": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -7843,6 +8184,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-08": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.2,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -8130,6 +8482,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-08": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.17,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -8407,6 +8770,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-08": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.17,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -8804,6 +9178,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-09": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.12,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -9091,6 +9476,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-09": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.1,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -9368,6 +9764,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-09": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.1,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -9786,6 +10193,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-10": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.1,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -10085,6 +10503,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-10": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.08,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -10372,6 +10801,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-10": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.08,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -10678,6 +11118,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-11": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 100,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -10940,6 +11391,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-11": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 100,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -11151,6 +11613,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-11": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 60,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -11356,6 +11829,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-11": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 60,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -11657,6 +12141,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-12": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0.1,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -11868,6 +12363,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-12": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -12073,6 +12579,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-12": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 0,
+                "above_allocation": true
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }
@@ -12437,6 +12954,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-13": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 100,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -12757,6 +13285,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-13": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 100,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -13026,6 +13565,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-13": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 60,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -13289,6 +13839,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-13": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 60,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         },
@@ -13601,6 +14162,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-13": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 60,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -13884,6 +14456,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-13": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 30,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           },
           "detail_after": {
@@ -14161,6 +14744,17 @@
               "prefix": "POL",
               "format": "GENERAL"
             },
+            "priority_summary": "NON_PRIORITY",
+            "blockers": [],
+            "line_details": {
+              "pcdlg-line-13": {
+                "priority": "NON_PRIORITY",
+                "priority_origin": "WORK_ORDER",
+                "allocated_qty": 30,
+                "above_allocation": false
+              }
+            },
+            "supplier_changes": [],
             "viewer_can_decide": false
           }
         }

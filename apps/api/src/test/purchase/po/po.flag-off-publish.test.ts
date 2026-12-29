@@ -43,6 +43,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
+    await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: { in: poIds } } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
@@ -100,7 +101,8 @@ const versionOf = (row: { after: unknown }): number => {
     return version;
 };
 const changeTypes = async (slug: string): Promise<string[]> =>
-    (await prisma.purchaseOrderChange.findMany({ where: { po: { slug } }, select: { type: true, after: true } }))
+    // The submit and approve rows only: the draft save rows (DRAFT_*, BR13) are tested in po.draft-history.test.ts.
+    (await prisma.purchaseOrderChange.findMany({ where: { po: { slug }, type: { notIn: ["DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED"] } }, select: { type: true, after: true } }))
         .sort((left, right) => versionOf(left) - versionOf(right))
         .map((row) => row.type);
 const decisionRows = (slug: string) => prisma.purchaseOrderDecisionRequest.findMany({ where: { po: { slug } } });

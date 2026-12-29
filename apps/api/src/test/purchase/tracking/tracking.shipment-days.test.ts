@@ -4,7 +4,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
+import { PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD } from "@erp/shared/purchase/tracking/tracking.schema";
 // S4-2b T9: every PO of this file is an item PO (the shipment save answers 404 for an old-row PO, BR28).
 import { cleanupTracking, day, seedItemTrackingPo, seedShipment, type TrackingPoCommon as TrackingPoFixture } from "./tracking.fixture.js";
 import { cleanupShipping, routeShipmentSave, SHIPPER } from "./tracking.shipping.fixture.js";
@@ -34,6 +34,7 @@ const save = async (method: "POST" | "PATCH", path: string, payload: Record<stri
     const data = new FormData();
     data.set("payload", JSON.stringify(sent.payload));
     for (const file of sent.files?.sj_files ?? []) data.append(PURCHASE_TRACKING_ARRIVAL_SJ_FILES_FIELD, file);
+    for (const file of sent.files?.packing_list_files ?? []) data.append(PURCHASE_TRACKING_ARRIVAL_PACKING_LIST_FILES_FIELD, file);
     return app.request(`${BASE}${path}`, { method, headers: { Authorization: `Bearer ${tokens.writer}` }, body: data });
 };
 const failure = async (response: Response) =>

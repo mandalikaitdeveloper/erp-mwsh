@@ -213,6 +213,16 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("purchase:po:local:read")).id).toBe("purchase-po-local");
     });
 
+    test("groups the payment read key in its own Purchase scope, apart from PO tracking and the PO categories (BR17)", () => {
+        const items = getAllPermissions().filter((item) => item.key.startsWith("purchase:payment:"));
+        expect(items.map((item) => item.key)).toEqual(["purchase:payment:read"]);
+        expect(classifyPermission(permission("purchase:payment:read"))).toMatchObject({
+            id: "purchase-payment",
+            module: "purchase",
+            breadcrumb: ["Purchase", "Purchase Payment"],
+        });
+    });
+
     test("groups the two production recipe keys in their own Produksi scope, not in unknown (BR12)", () => {
         const items = getAllPermissions().filter((item) => item.key.startsWith("production:recipe:"));
         expect(items.map((item) => item.key).sort()).toEqual(["production:recipe:read", "production:recipe:write"]);

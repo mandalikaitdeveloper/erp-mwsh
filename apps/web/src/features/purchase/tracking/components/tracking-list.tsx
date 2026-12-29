@@ -1,19 +1,25 @@
 import { PackageSearch, RotateCcw } from "lucide-react";
-import { PURCHASE_TRACKING_HISTORY_STATUS } from "@erp/shared/purchase/tracking/tracking.schema";
+import { PURCHASE_TRACKING_PO_HISTORY_STATUS } from "@erp/shared/purchase/tracking/tracking.schema";
 import { Button } from "@/components/ui/button";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PurchaseOrderCategoryRadio } from "@/features/purchase/po/components/po-category-radio";
-import { purchaseOrderStatusLabel } from "@/features/purchase/po/po.labels";
 import { TRACKING_LIST_TABS } from "../tracking-search";
-import { TRACKING_LIST_TAB_LABELS } from "../tracking.labels";
+import { TRACKING_LIST_TAB_LABELS, TRACKING_PO_STATUS } from "../tracking.labels";
 import { useTrackingCategories, useTrackingTableState } from "../use.tracking";
 import { TrackingHistoryList } from "./tracking-history-list";
+import { TrackingOpenList } from "./tracking-open-list";
 import { TrackingProductionList } from "./tracking-production-list";
 
 const ALL = "ALL";
+
+const SEARCH_LABELS = {
+    open: "Cari nomor PO / No. Referensi / BL",
+    production: "Cari nomor PO / kode RM / nama RM",
+    history: "Cari nomor PO",
+} as const;
 
 /**
  * List report of PO Tracking (DS-F02): title, tabs, filter row, then the list of the tab. The URL search is the only
@@ -27,7 +33,7 @@ export function TrackingList() {
     const search = { ...table.query, category: categories.active };
     const tab = table.tab;
     // The category is a view, not a filter: Reset leaves it as it is.
-    const filtered = Boolean(search.search || search.status || table.search);
+    const filtered = Boolean(search.search || search.status || search.tracking_status || search.indicator || table.search);
 
     return (
         <div className="flex w-full flex-col gap-5">
@@ -41,7 +47,7 @@ export function TrackingList() {
 
             <PurchaseOrderCategoryRadio category={categories.active} categories={categories.options} onCategoryChange={(category) => table.patch({ category })} />
 
-            <Tabs value={tab} onValueChange={(next) => table.setTab(TRACKING_LIST_TABS.find((candidate) => candidate === next) ?? "production")}>
+            <Tabs value={tab} onValueChange={(next) => table.setTab(TRACKING_LIST_TABS.find((candidate) => candidate === next) ?? "open")}>
                 <TabsList>
                     {TRACKING_LIST_TABS.map((value) => <TabsTrigger key={value} value={value}>{TRACKING_LIST_TAB_LABELS[value]}</TabsTrigger>)}
                 </TabsList>
@@ -49,10 +55,10 @@ export function TrackingList() {
 
             <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-end">
                 <div className="flex flex-col gap-1.5">
-                    <label htmlFor="tracking-search" className="text-[10px] font-extrabold uppercase text-muted-foreground">{tab === "production" ? "Cari nomor PO / kode RM / nama RM" : "Cari nomor PO"}</label>
+                    <label htmlFor="tracking-search" className="text-[10px] font-extrabold uppercase text-muted-foreground">{SEARCH_LABELS[tab]}</label>
                     <Input
                         id="tracking-search"
-                        placeholder={tab === "production" ? "Cari nomor PO, kode RM, atau nama RM…" : "Cari nomor PO…"}
+                        placeholder={`${SEARCH_LABELS[tab]}…`}
                         value={table.search}
                         maxLength={100}
                         onChange={(event) => table.setSearch(event.target.value)}
@@ -60,18 +66,21 @@ export function TrackingList() {
                     />
                 </div>
                 {tab === "history" && (
-                    <Select value={search.status ?? ALL} onValueChange={(value) => table.patch({ status: PURCHASE_TRACKING_HISTORY_STATUS.find((item) => item === value) })}>
+                    // `Selesai` and `Dibatalkan` (BR1). The old `status` of an older link is cleared by any choice.
+                    <Select value={search.tracking_status ?? ALL} onValueChange={(value) => table.patch({ tracking_status: PURCHASE_TRACKING_PO_HISTORY_STATUS.find((item) => item === value), status: undefined })}>
                         <SelectTrigger aria-label="Status" className="h-9 w-full bg-card text-xs md:w-44"><SelectValue placeholder="Status" /></SelectTrigger>
                         <SelectContent>
                             <SelectItem value={ALL}>Semua status</SelectItem>
-                            {PURCHASE_TRACKING_HISTORY_STATUS.map((status) => <SelectItem key={status} value={status}>{purchaseOrderStatusLabel(status)}</SelectItem>)}
+                            {PURCHASE_TRACKING_PO_HISTORY_STATUS.map((status) => <SelectItem key={status} value={status}>{TRACKING_PO_STATUS[status].label}</SelectItem>)}
                         </SelectContent>
                     </Select>
                 )}
                 {filtered && <Button variant="outline" className="h-9 text-xs" onClick={table.reset}><RotateCcw className="size-4" />Reset</Button>}
             </div>
 
-            {tab === "production" ? <TrackingProductionList search={search} filtered={filtered} /> : <TrackingHistoryList search={search} />}
+            {tab === "open" && <TrackingOpenList search={search} onSelectCard={table.patch} />}
+            {tab === "production" && <TrackingProductionList search={search} filtered={filtered} />}
+            {tab === "history" && <TrackingHistoryList search={search} />}
         </div>
     );
 }

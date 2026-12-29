@@ -453,3 +453,14 @@ The three new infinite lists are page-based (`withListWindow`, `nextListPage`). 
 (`MAX_LIST_WINDOW` = 10 000 rows, 200 pages of 50, `packages/shared/src/lib/boundary.ts:90`, `:146-150`). At the window
 end the list shows the existing info text of `isListWindowCapped` (`data-table-pagination.tsx:36`): use search or a
 filter to see the other rows. The KPI totals always cover every filtered row.
+
+## Amendment PU5 (implemented)
+
+Owner of the design: [purchase/payment ui.md](../payment/ui.md). Changes to S1 screens:
+
+| Element | Change | AC | Status |
+|---|---|---|---|
+| PO detail → card `Termin Pembayaran` → `Tambah dokumen` | opens the side panel `Tambah Dokumen` instead of the dialog (`term-document-upload-dialog.tsx` is replaced; DS-F04 deviation `docs/DESIGN.md:943`). Fields `Nomor Invoice` and `Tanggal Invoice` show for `Invoice Supplier`; DS-M07 `Kirim Ulang` with one `idempotency_key` per panel open (`docs/DESIGN.md:949`) | payment AC27, AC28 | implemented |
+| Dialog `Catat Pembayaran` → `Dokumen` | type `Invoice Supplier` shows `Nomor Invoice` and `Tanggal Invoice`; the upload sends `idempotency_key` (one per document draft; "Coba unggah lagi" keeps it). The dialog container and its other fields do not change | payment AC27, AC28 | implemented |
+| Dialog `Catat Pembayaran` entry | also opened from the Purchase Payment page (tab `Termin`, row button); the page loads the PO detail first | payment AC11, AC19, AC25 | implemented |
+| Permission matrix | unchanged keys; the upload row now names the side panel | – | implemented |

@@ -15,10 +15,13 @@ import { NotificationList } from "./notification-list";
 
 const BADGE_MAX = 99;
 
-/** Topbar bell for holders of `purchase:tracking:read` (receive-quantity-difference BR9; UX only, the API is the authority, BR32). */
+/**
+ * Topbar bell for holders of `purchase:tracking:read` (receive-quantity-difference BR9) or `purchase:payment:read`
+ * (purchase-payment BR15). UX only, the API is the authority and lists only the rows of the token (BR32).
+ */
 export function NotificationBell() {
     const { has } = usePermissions();
-    if (!has(PERMISSIONS.purchase.trackingRead)) return null;
+    if (!has(PERMISSIONS.purchase.trackingRead) && !has(PERMISSIONS.purchase.paymentRead)) return null;
     return <NotificationBellButton />;
 }
 
@@ -38,6 +41,11 @@ function NotificationBellButton() {
         // a payment opens its production. A counted or received shipment has arrived, so the way back is the tab "Semua".
         if (row.type === "QC_COUNT_DIFFERENCE" || row.type === "QC_RECEIVE_DIFFERENCE") {
             void navigate({ to: "/purchase/delivery/$poSlug", params: { poSlug: row.po.slug }, search: { tab: "all" } });
+            return;
+        }
+        // A payment reminder opens the open terms of its PO on the payment page (purchase-payment D5, AC17).
+        if (row.type === "PO_PAYMENT_TERM_REMINDER") {
+            void navigate({ to: "/purchase/payment", search: { tab: "terms", set: "open", ...(row.po.po_number ? { search: row.po.po_number } : {}) } });
             return;
         }
         void navigate({

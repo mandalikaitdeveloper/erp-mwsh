@@ -5,6 +5,7 @@ import { zPaginated } from "../../lib/paginated.js";
 import {
   PurchaseOrderCategory,
   PurchaseOrderPaymentStatusEnumSchema,
+  PurchaseOrderSourceEnumSchema,
   PurchaseTrackingProductionStageEnumSchema,
   QCAttachmentDocumentTypeEnumSchema,
   QCDestinationKindEnumSchema,
@@ -26,7 +27,22 @@ export const PURCHASE_TRACKING_ACTIVE_STATUS = ["ORDERED", "PARTIALLY_RECEIVED"]
 export const PURCHASE_TRACKING_HISTORY_STATUS = ["RECEIVED", "CANCELLED"] as const;
 export const PURCHASE_TRACKING_STATUS = [...PURCHASE_TRACKING_ACTIVE_STATUS, ...PURCHASE_TRACKING_HISTORY_STATUS] as const;
 export const PURCHASE_TRACKING_FOLLOW_UP = ["OVERDUE_ARRIVAL", "PRODUCTION_BLOCKER"] as const;
-export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT", "REMARK", "PRODUCTION_BATCH"] as const;
+// PO_ETA = a PO ETA revision from PO Tracking (PU4 BR8); written with operation SET (first set) or UPDATE.
+export const PURCHASE_TRACKING_CHANGE_TARGET = ["PRODUCTION", "SHIPMENT", "REMARK", "PRODUCTION_BATCH", "PO_ETA"] as const;
+// PU4 BR1, BR2: tracking status of a PO. The first five belong to tab `active`, the last two to tab `history`.
+export const PURCHASE_TRACKING_PO_ACTIVE_STATUS = ["ORDERED", "WAITING_SHIPMENT", "IN_TRANSIT", "PARTIALLY_RECEIVED", "FULLY_RECEIVED"] as const;
+export const PURCHASE_TRACKING_PO_HISTORY_STATUS = ["COMPLETED", "CANCELLED"] as const;
+export const PURCHASE_TRACKING_PO_STATUS = [...PURCHASE_TRACKING_PO_ACTIVE_STATUS, ...PURCHASE_TRACKING_PO_HISTORY_STATUS] as const;
+// PU4 BR6. ON_SCHEDULE never comes with OVERDUE or UPCOMING_ETA. The list filter accepts the first two only.
+export const PURCHASE_TRACKING_INDICATOR = ["OVERDUE", "UPCOMING_ETA", "MISSING_PACKING_LIST", "PENDING_QC", "DELIVERY_ISSUE", "ON_SCHEDULE"] as const;
+export const PURCHASE_TRACKING_INDICATOR_FILTER = ["OVERDUE", "UPCOMING_ETA"] as const;
+// PU4 design choice D3: the button of column `Tindakan` (ui.md → Tindakan), first match in this order.
+export const PURCHASE_TRACKING_NEXT_ACTION = [
+  "FOLLOW_UP_SUPPLIER", "COMPLETE_PACKING_LIST", "DECIDE_REJECT_FOLLOWUP", "CREATE_DELIVERY", "MONITOR_QC", "MONITOR",
+] as const;
+// PU4 api.md → GET /:poSlug/eta-history.
+export const PURCHASE_TRACKING_ETA_HISTORY_KIND = ["INITIAL", "PO_REVISION", "SHIPMENT_SET", "SHIPMENT_REVISION"] as const;
+export const PURCHASE_TRACKING_ETA_HISTORY_SOURCE = ["PO", "TRACKING", "PO_AMEND", "SHIPMENT"] as const;
 // Quantity flag of a PO item (lot-inspection BR28 to BR30): received above the net order, above 110% of it, or a short count.
 export const PURCHASE_TRACKING_QUANTITY_FLAG = ["SURPLUS", "SURPLUS_OVER_TOLERANCE", "SHORTAGE"] as const;
 // PUT production = SET, POST shipment = CREATE, PATCH shipment = UPDATE, PATCH remark = SET (BR21).
@@ -55,6 +71,8 @@ export const PURCHASE_TRACKING_ERROR_CODE = {
   BATCH_REQUIRED: "BATCH_REQUIRED",
   QUANTITY_ALREADY_SHIPPED: "QUANTITY_ALREADY_SHIPPED",
   QUANTITY_NOT_FINISHED: "QUANTITY_NOT_FINISHED",
+  // PU4 BR22: PUT /:poSlug/eta on a cancelled PO, a RECEIVED PO, or a PO whose Belum dikirim quantity is 0 (409).
+  ETA_NOT_REVISABLE: "ETA_NOT_REVISABLE",
 } as const;
 export type PurchaseTrackingErrorCode = (typeof PURCHASE_TRACKING_ERROR_CODE)[keyof typeof PURCHASE_TRACKING_ERROR_CODE];
 
@@ -143,14 +161,28 @@ export const QueryPurchaseTrackingSchema = withListWindow(
       tab: z.enum(PURCHASE_TRACKING_TAB, { error: "Tab harus active atau history" }).default("active"),
       category: z.enum(PurchaseOrderCategory, { error: "Kategori PO tidak valid" }).optional(),
       status: z.enum(PURCHASE_TRACKING_STATUS, { error: "Status PO tidak valid" }).optional(),
+      // PU4 (BR1, BR4): tracking status and indicator filters; a card click sends one of them.
+      tracking_status: z.enum(PURCHASE_TRACKING_PO_STATUS, { error: "Status tracking tidak valid" }).optional(),
+      indicator: z.enum(PURCHASE_TRACKING_INDICATOR_FILTER, { error: "Indikator harus OVERDUE atau UPCOMING_ETA" }).optional(),
       search: SearchSchema.optional(),
       page: PageSchema,
       take: TakeSchema,
     })
     .superRefine((value, ctx) => {
-      if (value.status === undefined) return;
-      const allowed: readonly string[] = value.tab === "active" ? PURCHASE_TRACKING_ACTIVE_STATUS : PURCHASE_TRACKING_HISTORY_STATUS;
-      if (!allowed.includes(value.status)) ctx.addIssue({ code: "custom", path: ["status"], message: "Status tidak sesuai dengan tab" });
+      if (value.status !== undefined) {
+        // Tab `active` also accepts RECEIVED: a RECEIVED PO that is not Selesai stays open (PU4 BR1).
+        const allowed: readonly string[] = value.tab === "active" ? [...PURCHASE_TRACKING_ACTIVE_STATUS, "RECEIVED"] : PURCHASE_TRACKING_HISTORY_STATUS;
+        if (!allowed.includes(value.status)) ctx.addIssue({ code: "custom", path: ["status"], message: "Status tidak sesuai dengan tab" });
+      }
+      if (value.tracking_status !== undefined) {
+        const allowed: readonly string[] = value.tab === "active" ? PURCHASE_TRACKING_PO_ACTIVE_STATUS : PURCHASE_TRACKING_PO_HISTORY_STATUS;
+        if (!allowed.includes(value.tracking_status)) {
+          ctx.addIssue({ code: "custom", path: ["tracking_status"], message: "Status tracking tidak sesuai dengan tab" });
+        }
+      }
+      if (value.indicator !== undefined && value.tab !== "active") {
+        ctx.addIssue({ code: "custom", path: ["indicator"], message: "Indikator hanya untuk tab PO Terbuka" });
+      }
     })
 );
 export type QueryPurchaseTrackingDTO = z.infer<typeof QueryPurchaseTrackingSchema>;
@@ -188,6 +220,10 @@ export type QueryPurchaseTrackingShipmentDTO = z.infer<typeof QueryPurchaseTrack
 // GET /:poSlug/changes: fixed order event time DESC, id DESC.
 export const QueryPurchaseTrackingChangeSchema = withListWindow(z.strictObject({ page: PageSchema, take: TakeSchema }));
 export type QueryPurchaseTrackingChangeDTO = z.infer<typeof QueryPurchaseTrackingChangeSchema>;
+
+// GET /:poSlug/eta-history (PU4): fixed order event time ASC, id ASC.
+export const QueryPurchaseTrackingEtaHistorySchema = withListWindow(z.strictObject({ page: PageSchema, take: TakeSchema }));
+export type QueryPurchaseTrackingEtaHistoryDTO = z.infer<typeof QueryPurchaseTrackingEtaHistorySchema>;
 
 // ─── Requests ────────────────────────────────────────────────────────────────
 // PUT /:poSlug/items/:poItemSlug/production. Send expected_revision 0 for the first save.
@@ -331,6 +367,17 @@ export const RequestPurchaseTrackingRemarkSchema = z.strictObject({
   note: ShipmentNoteSchema.optional(),
 });
 export type RequestPurchaseTrackingRemarkDTO = z.input<typeof RequestPurchaseTrackingRemarkSchema>;
+
+// PUT /:poSlug/eta (PU4 BR8, BR22). expected_version 0 means no ETA row yet. The strict object has no status, count,
+// first-ETA, or version-result key (AB3). The reason is required when the PO has a latest PO ETA; the service checks that
+// (422 at `reason`); the schema bounds it to 1-500 characters after trim. The service also checks the date against the PO date.
+export const RequestPurchaseTrackingPoEtaSchema = z.strictObject({
+  idempotency_key: PurchaseTrackingCommandKeySchema,
+  expected_version: PoRemarkVersionSchema,
+  eta_date: StockBusinessDateSchema,
+  reason: StockReasonSchema.optional(),
+});
+export type RequestPurchaseTrackingPoEtaDTO = z.input<typeof RequestPurchaseTrackingPoEtaSchema>;
 
 // Multipart part names of the shipment save (api.md → "Shipment create and edit").
 // Part `payload` holds one JSON text that the shipment create or update schema validates;
@@ -491,6 +538,8 @@ export const ResponsePurchaseTrackingShipmentSchema = z.object({
   documents: z.array(ResponsePurchaseTrackingShipmentDocumentSchema).optional(),
   // arrived_on != null; the web locks the sheet on it (BR6).
   is_received: z.boolean().optional(),
+  // Additive (PU4 BR11): an open shipment without an active Packing List file (a legacy Surat Jalan only shipment).
+  missing_packing_list: z.boolean().optional(),
   // True only on the save that created the incoming.
   incoming_created: z.boolean().optional(),
   created_by: z.string(),
@@ -531,6 +580,17 @@ export type ResponsePurchaseTrackingChangeDTO = z.infer<typeof ResponsePurchaseT
 export const ResponsePurchaseTrackingChangeListSchema = zPaginated(ResponsePurchaseTrackingChangeSchema);
 export type ResponsePurchaseTrackingChangeListDTO = z.infer<typeof ResponsePurchaseTrackingChangeListSchema>;
 
+// PU4 BR15: QC quantities of an item or of a unit. `hold_qty` counts lots decided HOLD only; `undecided_qty` counts lots
+// without a quality decision; `good_shortfall_qty` = max(net ordered - GOOD, 0).
+export const ResponsePurchaseTrackingQcSchema = z.object({
+  undecided_qty: z.number().nonnegative(),
+  hold_qty: z.number().nonnegative(),
+  good_qty: z.number().nonnegative(),
+  reject_qty: z.number().nonnegative(),
+  good_shortfall_qty: z.number().nonnegative(),
+});
+export type ResponsePurchaseTrackingQcDTO = z.infer<typeof ResponsePurchaseTrackingQcSchema>;
+
 // Quantities per unit. Shipment-derived fields are null when the PO has no shipment data (history PO).
 export const ResponsePurchaseTrackingTotalSchema = z.object({
   unit: z.string().nullable(),
@@ -540,6 +600,10 @@ export const ResponsePurchaseTrackingTotalSchema = z.object({
   excess_shipped_qty: z.number().nonnegative().nullable(),
   received_qty: z.number().nonnegative(),
   supplier_open_qty: z.number().nonnegative(),
+  // Additive (PU4 BR14): `Dalam perjalanan`, null when the PO has no shipment data.
+  in_transit_qty: z.number().nonnegative().nullable().optional(),
+  // Additive (PU4 BR15): the detail only.
+  qc: ResponsePurchaseTrackingQcSchema.optional(),
 });
 export type ResponsePurchaseTrackingTotalDTO = z.infer<typeof ResponsePurchaseTrackingTotalSchema>;
 
@@ -567,11 +631,77 @@ export const ResponsePurchaseTrackingRowSchema = z.object({
   // lot-inspection BR31: the different flags of the items. Empty on a cancelled PO.
   quantity_flags: z.array(z.enum(PURCHASE_TRACKING_QUANTITY_FLAG)),
   totals: z.array(ResponsePurchaseTrackingTotalSchema),
+  // Additive (PU4, H06): each field is optional so a deployed client still parses the row.
+  tracking_status: z.enum(PURCHASE_TRACKING_PO_STATUS).optional(),
+  indicators: z.array(z.enum(PURCHASE_TRACKING_INDICATOR)).optional(),
+  // BR23: the earliest ETA of the open shipments and the latest PO ETA while Belum dikirim is above 0.
+  latest_eta_date: zDate.nullable().optional(),
+  next_action: z.enum(PURCHASE_TRACKING_NEXT_ACTION).optional(),
+  // BR5 Total Item.
+  item_count: z.number().int().nonnegative().optional(),
+  // BR13: distinct non-null shipment references, at most 10.
+  references: z.array(z.string()).max(10).optional(),
+  // BR5: PU1 fields. Until the PU1 lock `source` is the PO source and `priority` is null.
+  source: PurchaseOrderSourceEnumSchema.optional(),
+  priority: z.string().nullable().optional(),
 });
 export type ResponsePurchaseTrackingRowDTO = z.infer<typeof ResponsePurchaseTrackingRowSchema>;
 
-export const ResponsePurchaseTrackingListSchema = zPaginated(ResponsePurchaseTrackingRowSchema, QueryPurchaseTrackingSchema);
+// BR4: counts over category and search, not over tracking_status or indicator (design choice D1).
+export const ResponsePurchaseTrackingCardsSchema = z.object({
+  open: z.number().int().nonnegative(),
+  waiting_shipment: z.number().int().nonnegative(),
+  in_transit: z.number().int().nonnegative(),
+  upcoming_eta: z.number().int().nonnegative(),
+  overdue: z.number().int().nonnegative(),
+  partially_received: z.number().int().nonnegative(),
+  completed: z.number().int().nonnegative(),
+});
+export type ResponsePurchaseTrackingCardsDTO = z.infer<typeof ResponsePurchaseTrackingCardsSchema>;
+
+export const ResponsePurchaseTrackingListSchema = zPaginated(ResponsePurchaseTrackingRowSchema, QueryPurchaseTrackingSchema).extend({
+  summary: z.object({ cards: ResponsePurchaseTrackingCardsSchema }).optional(),
+});
 export type ResponsePurchaseTrackingListDTO = z.infer<typeof ResponsePurchaseTrackingListSchema>;
+
+// PU4 api.md → Response (GET /:poSlug): the ETA block. `version` is 0 when the PO has no ETA row.
+export const ResponsePurchaseTrackingEtaSchema = z.object({
+  initial_eta_date: zDate.nullable(),
+  po_eta_date: zDate.nullable(),
+  latest_eta_date: zDate.nullable(),
+  // Latest minus first ETA in whole days; null without both.
+  initial_delay_days: z.number().int().nullable(),
+  version: PoRemarkVersionSchema,
+  // BR22 and the write key.
+  can_revise: z.boolean(),
+});
+export type ResponsePurchaseTrackingEtaDTO = z.infer<typeof ResponsePurchaseTrackingEtaSchema>;
+
+// PUT /:poSlug/eta: the new ETA block; `replayed` is true on a replay of the same key.
+export const ResponsePurchaseTrackingPoEtaResultSchema = z.object({
+  eta: ResponsePurchaseTrackingEtaSchema,
+  replayed: z.boolean().optional(),
+});
+export type ResponsePurchaseTrackingPoEtaResultDTO = z.infer<typeof ResponsePurchaseTrackingPoEtaResultSchema>;
+
+// GET /:poSlug/eta-history, oldest first.
+export const ResponsePurchaseTrackingEtaHistoryEntrySchema = z.object({
+  kind: z.enum(PURCHASE_TRACKING_ETA_HISTORY_KIND),
+  // Number of a revision in time order over the PO and its shipments; null for INITIAL and SHIPMENT_SET.
+  revision_no: z.number().int().min(1).nullable(),
+  eta_date: zDate,
+  previous_eta_date: zDate.nullable(),
+  source: z.enum(PURCHASE_TRACKING_ETA_HISTORY_SOURCE),
+  shipment: z.object({ slug: z.string(), reference: z.string().nullable() }).nullable(),
+  reason: z.string().nullable(),
+  // Null for INITIAL.
+  actor_email: z.string().nullable(),
+  created_at: zDate,
+});
+export type ResponsePurchaseTrackingEtaHistoryEntryDTO = z.infer<typeof ResponsePurchaseTrackingEtaHistoryEntrySchema>;
+
+export const ResponsePurchaseTrackingEtaHistoryListSchema = zPaginated(ResponsePurchaseTrackingEtaHistoryEntrySchema);
+export type ResponsePurchaseTrackingEtaHistoryListDTO = z.infer<typeof ResponsePurchaseTrackingEtaHistoryListSchema>;
 
 export const ResponsePurchaseTrackingItemSchema = z.object({
   slug: z.string(),
@@ -601,6 +731,9 @@ export const ResponsePurchaseTrackingItemSchema = z.object({
   batches: z.array(ResponsePurchaseTrackingBatchSchema).optional(),
   finished_qty: z.number().nonnegative().optional(),
   unallocated_qty: z.number().nonnegative().optional(),
+  // Additive (PU4 BR14, BR15): quantity in transit and the QC quantities of the item.
+  in_transit_qty: z.number().nonnegative().optional(),
+  qc: ResponsePurchaseTrackingQcSchema.optional(),
 });
 export type ResponsePurchaseTrackingItemDTO = z.infer<typeof ResponsePurchaseTrackingItemSchema>;
 
@@ -613,6 +746,9 @@ export const ResponsePurchaseTrackingDetailSchema = ResponsePurchaseTrackingRowS
     mode: z.enum(PURCHASE_TRACKING_MODE),
     can_write: z.boolean(),
   }),
+  // Additive (PU4): the ETA block and the pending REJECT follow-up count (BR17).
+  eta: ResponsePurchaseTrackingEtaSchema.optional(),
+  pending_reject_followup_count: z.number().int().nonnegative().optional(),
 });
 export type ResponsePurchaseTrackingDetailDTO = z.infer<typeof ResponsePurchaseTrackingDetailSchema>;
 

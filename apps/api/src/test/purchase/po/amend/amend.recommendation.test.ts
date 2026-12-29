@@ -38,6 +38,7 @@ async function cleanup(): Promise<void> {
     const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
     await prisma.qCIncoming.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
+    await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: { in: poIds } } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
@@ -88,7 +89,9 @@ async function orderedPo(poDate: Date, allocations: Array<[number, number]>): Pr
 
 /** Gives the allocations of a PO an APPROVER row and a Priority, as the approve writes them (BR11, BR12): its lines become Recommendation lines. */
 async function makeRecommendation(poId: string): Promise<void> {
-    const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: poId } }, select: { work_order_id: true } });
+    const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: poId } }, select: { id: true, po_item_id: true, work_order_id: true }, orderBy: { work_order_id: "asc" } });
+    // PU2 BR12, D2: one Recommendation allocation per line. The newest allocation (highest WO id) of each line carries the link.
+    const marked = [...new Map(allocations.map((row) => [row.po_item_id, row.id])).values()];
     const workOrders = await prisma.rMWorkOrder.findMany({
         where: { id: { in: allocations.map((row) => row.work_order_id) } }, select: { id: true, rm_id: true, item_id: true, month: true, year: true, source: true, prodev_projection_id: true },
     });
@@ -96,7 +99,7 @@ async function makeRecommendation(poId: string): Promise<void> {
     if (!unit) throw new Error("The WO of the PO has no unit");
     const { approver } = await setRecommendationStage(unit, "APPROVED");
     await prisma.pOWorkOrderAllocation.updateMany({
-        where: { po_item: { po_id: poId } }, data: { recommendation_sign_off_id: approver!.id, work_order_priority: "NON_PRIORITY" },
+        where: { id: { in: marked } }, data: { recommendation_sign_off_id: approver!.id, work_order_priority: "NON_PRIORITY" },
     });
 }
 
@@ -120,8 +123,8 @@ describe("amendPurchaseOrder — BR26: a Recommendation line is outside the one 
 
         expect(dayOf(data.po_date)).toBe("2026-10-15");
         expect(dayOf((await storedOf(po.slug)).po_date)).toBe("2026-10-15");
-        // The two allocations keep their link to the approve.
-        expect(await prisma.pOWorkOrderAllocation.count({ where: { po_item: { po_id: po.id }, recommendation_sign_off_id: { not: null } } })).toBe(2);
+        // The marked allocation keeps its link to the approve (PU2 BR12, D2: one Recommendation allocation per line).
+        expect(await prisma.pOWorkOrderAllocation.count({ where: { po_item: { po_id: po.id }, recommendation_sign_off_id: { not: null } } })).toBe(1);
     });
 
     test("AC34, PK5, P3-R8-F2: Given the same amend of an ordinary PO, when the compare PO of the target month holds the item as a Recommendation line, then it succeeds; when the compare PO is an ordinary PO, then 422 as before", async () => {
@@ -212,9 +215,10 @@ describe("amendPurchaseOrder — CODE review r1 of be-approve (A3-R1-F1, A3-R1-F
 
         const after = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: po.id } }, orderBy: { work_order_id: "asc" } });
         expect(after.map((row) => [row.work_order_id, row.allocated_qty.toNumber()])).toEqual([[woSep, 20], [woNov, 10]]);
-        for (const row of after) {
-            expect(row.recommendation_sign_off_id).toBe(before[0]!.recommendation_sign_off_id);
-            expect(row.work_order_priority).toBe("NON_PRIORITY");
-        }
+        // PU2 BR12, D2: one Recommendation allocation per line. The newest allocation (the one that was cut) is the marked one.
+        const [older, newest] = after;
+        expect(older!.recommendation_sign_off_id).toBeNull();
+        expect(newest!.recommendation_sign_off_id).toBe(before.find((row) => row.recommendation_sign_off_id)!.recommendation_sign_off_id);
+        expect(newest!.work_order_priority).toBe("NON_PRIORITY");
     });
 });

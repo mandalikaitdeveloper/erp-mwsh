@@ -25,7 +25,8 @@ describe("tracking.service reads", () => {
     });
 
     test("list rejects an incompatible tab and status before the request", async () => {
-        await expect(trackingService.list({ tab: "active", status: "RECEIVED", page: 1, take: 25 })).rejects.toThrow();
+        // PU4 BR1: tab `active` accepts RECEIVED, so the refused pair is a history status on the active tab.
+        await expect(trackingService.list({ tab: "active", status: "CANCELLED", page: 1, take: 25 })).rejects.toThrow();
         expect(calls()).toEqual([]);
     });
 
@@ -101,6 +102,96 @@ describe("tracking.service reads", () => {
     test("AC29: destinationWarehouses refuses a kind outside RM and FG as a generic API error", async () => {
         apiFetchMock.mockResolvedValueOnce([{ slug: "qc-pusat", name: "QC Incoming Pusat", kind: "QC" }]);
         await expect(trackingService.destinationWarehouses()).rejects.toMatchObject({ status: 500 });
+    });
+});
+
+const etaBlock = (overrides: Record<string, unknown> = {}) => ({
+    initial_eta_date: "2027-01-10T00:00:00.000Z",
+    po_eta_date: "2027-01-18T00:00:00.000Z",
+    latest_eta_date: "2027-01-18T00:00:00.000Z",
+    initial_delay_days: 8,
+    version: 2,
+    can_revise: true,
+    ...overrides,
+});
+
+const etaEntry = (overrides: Record<string, unknown> = {}) => ({
+    kind: "PO_REVISION",
+    revision_no: 1,
+    eta_date: "2027-01-15T00:00:00.000Z",
+    previous_eta_date: "2027-01-10T00:00:00.000Z",
+    source: "TRACKING",
+    shipment: null,
+    reason: "Kendala produksi",
+    actor_email: "rina@test.local",
+    created_at: "2027-01-05T10:12:00.000Z",
+    ...overrides,
+});
+
+describe("tracking.service PU4 (open tab, ETA)", () => {
+    test("list sends tracking_status and indicator of the open tab to GET /purchase/tracking (BR4, AC8)", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [row()], total: 1, page: 1, take: 50, query: { tab: "active", page: 1, take: 50 } });
+        await trackingService.list({ tab: "active", category: "IMPORT", tracking_status: "IN_TRANSIT", indicator: "OVERDUE", search: "BL-1", page: 1, take: 50 });
+        expect(calls()).toEqual([
+            ["/purchase/tracking", {
+                searchParams: { tab: "active", category: "IMPORT", status: undefined, tracking_status: "IN_TRANSIT", indicator: "OVERDUE", search: "BL-1", page: 1, take: 50 },
+            }],
+        ]);
+    });
+
+    test("list refuses a tracking_status of the other tab and an indicator on the history tab before the request", async () => {
+        await expect(trackingService.list({ tab: "active", tracking_status: "COMPLETED", page: 1, take: 50 })).rejects.toThrow();
+        await expect(trackingService.list({ tab: "history", indicator: "OVERDUE", page: 1, take: 50 })).rejects.toThrow();
+        expect(calls()).toEqual([]);
+    });
+
+    test("list keeps the cards of the summary", async () => {
+        const cards = { open: 3, waiting_shipment: 0, in_transit: 1, upcoming_eta: 1, overdue: 1, partially_received: 1, completed: 1 };
+        apiFetchMock.mockResolvedValueOnce({ items: [row()], total: 1, page: 1, take: 50, query: { tab: "active", page: 1, take: 50 }, summary: { cards } });
+        const result = await trackingService.list({ tab: "active", page: 1, take: 50 });
+        expect(result.summary?.cards).toEqual(cards);
+    });
+
+    test("etaHistory GETs the page of GET /purchase/tracking/:poSlug/eta-history and parses the entries", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [etaEntry()], total: 1, page: 1, take: 50 });
+        const guard = () => true;
+        const result = await trackingService.etaHistory("po/a b", { page: 1, take: 50 }, guard);
+        expect(calls()).toEqual([["/purchase/tracking/po%2Fa%20b/eta-history", { searchParams: { page: 1, take: 50 }, isCurrent: guard }]]);
+        expect(result.items[0]).toMatchObject({ kind: "PO_REVISION", revision_no: 1, source: "TRACKING", reason: "Kendala produksi" });
+        expect(result.items[0]?.eta_date).toBeInstanceOf(Date);
+    });
+
+    test("etaHistory maps an invalid response to the generic API error", async () => {
+        apiFetchMock.mockResolvedValueOnce({ items: [{ kind: "OTHER" }], total: 1, page: 1, take: 50 });
+        await expect(trackingService.etaHistory("po-a", { page: 1, take: 50 })).rejects.toMatchObject({ status: 500, message: expect.stringContaining("Respons server tidak dapat dibaca") });
+    });
+
+    test("revisePoEta PUTs the body with idempotency_key and expected_version and keeps the outcome flag (AB2)", async () => {
+        apiFetchMock.mockResolvedValueOnce({ eta: etaBlock({ version: 3 }) });
+        const body = { idempotency_key: KEY, expected_version: 2, eta_date: "2027-01-18", reason: "Keterlambatan pengiriman" };
+        const guard = () => true;
+        const result = await trackingService.revisePoEta("po-a", body, guard);
+        expect(calls()).toEqual([["/purchase/tracking/po-a/eta", { method: "PUT", json: body, throwOnUnknownOutcome: true, isCurrent: guard }]]);
+        expect(result.eta.version).toBe(3);
+        expect(result.eta.latest_eta_date).toBeInstanceOf(Date);
+    });
+
+    test("a replay of the same key sends the same body again and returns replayed", async () => {
+        const body = { idempotency_key: KEY, expected_version: 0, eta_date: "2027-01-18" };
+        apiFetchMock.mockResolvedValueOnce({ eta: etaBlock({ version: 1 }) });
+        apiFetchMock.mockResolvedValueOnce({ eta: etaBlock({ version: 1 }), replayed: true });
+        await trackingService.revisePoEta("po-a", body);
+        const replay = await trackingService.revisePoEta("po-a", body);
+        expect(calls()).toEqual([
+            ["/purchase/tracking/po-a/eta", { method: "PUT", json: body, throwOnUnknownOutcome: true }],
+            ["/purchase/tracking/po-a/eta", { method: "PUT", json: body, throwOnUnknownOutcome: true }],
+        ]);
+        expect(replay.replayed).toBe(true);
+    });
+
+    test("revisePoEta maps an invalid response to the generic API error", async () => {
+        apiFetchMock.mockResolvedValueOnce({ eta: { version: -1 } });
+        await expect(trackingService.revisePoEta("po-a", { idempotency_key: KEY, expected_version: 0, eta_date: "2027-01-18" })).rejects.toMatchObject({ status: 500 });
     });
 });
 

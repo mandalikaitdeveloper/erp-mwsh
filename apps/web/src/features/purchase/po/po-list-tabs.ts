@@ -1,67 +1,67 @@
-import type { QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { currentPeriodMonth } from "@erp/shared/lib/period-month";
+import type { PurchaseOrderListTabDTO, QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderListSearchDTO } from "./po-list.schema";
 
 /**
- * Tabs of the main PO list in purchase flow order: WO need, draft, approval, open, done. UI-only: the tab is
- * derived from the URL search, never stored. User decision 2026-12-02: Kebutuhan WO and Draf are separate tabs.
+ * Tabs of the main PO list in purchase flow order: draft, approval, revision, ordered, cancelled (BR2, BR21).
+ * UI-only: the tab is derived from the URL search, never stored. The tab "Kebutuhan WO" is removed (BR1).
  */
 export const PO_LIST_TABS = [
-    { value: "wo", label: "Kebutuhan WO" },
-    { value: "draft", label: "Draf" },
-    { value: "pending", label: "Menunggu Persetujuan" },
-    { value: "open", label: "Terbuka" },
-    { value: "received", label: "Selesai" },
-    { value: "cancelled", label: "Dibatalkan" },
-    { value: "all", label: "Semua" },
-] as const;
+    { value: "draft", label: "Draft" },
+    { value: "waiting_approval", label: "Waiting Approval" },
+    { value: "revision", label: "Revision" },
+    { value: "ordered", label: "Ordered" },
+    { value: "cancelled", label: "Cancelled" },
+] as const satisfies readonly { value: PurchaseOrderListTabDTO; label: string }[];
 
 export type PurchaseOrderListTab = (typeof PO_LIST_TABS)[number]["value"];
 export type PurchaseOrderOpenStatus = "ORDERED" | "PARTIALLY_RECEIVED";
+type OrderedStatus = "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED";
 
-type TabSearch = Pick<QueryPurchaseOrderDTO, "status" | "scope">;
+type TabSearch = Pick<QueryPurchaseOrderDTO, "tab" | "status" | "scope">;
 
-/** Which tab a URL opens. Old `status` and `scope` links land on their matching tab; the default is Kebutuhan WO. */
-export function purchaseOrderListTab({ status, scope }: TabSearch): PurchaseOrderListTab {
-    if (scope === "all") return "all";
-    if (scope === "open" || scope === "lifecycle") return "open";
-    if (status === "PENDING_APPROVAL") return "pending";
-    if (status === "ORDERED" || status === "PARTIALLY_RECEIVED") return "open";
-    if (status === "RECEIVED") return "received";
+/**
+ * Which tab a URL opens. An explicit `tab` wins. An old `status` or `scope` link lands on its matching tab: `scope=open`,
+ * `scope=lifecycle`, `scope=all`, and a status after order open "Ordered". The default is "Draft" (BR2, AC21).
+ */
+export function purchaseOrderListTab({ tab, status, scope }: TabSearch): PurchaseOrderListTab {
+    if (tab !== undefined) return tab;
+    if (scope === "all" || scope === "open" || scope === "lifecycle") return "ordered";
+    if (status === "PENDING_APPROVAL") return "waiting_approval";
+    if (status === "ORDERED" || status === "PARTIALLY_RECEIVED" || status === "RECEIVED") return "ordered";
     if (status === "CANCELLED") return "cancelled";
-    if (status === "DRAFT" || scope === "draft") return "draft";
-    return "wo";
+    return "draft";
 }
 
-/** Document query of a tab (api.md → Status mapping). Kebutuhan WO lists WOs, not PO documents, so it has no key. */
-export function purchaseOrderTabQuery(tab: PurchaseOrderListTab): TabSearch {
-    switch (tab) {
-        case "wo": return {};
-        case "draft": return { status: "DRAFT" };
-        case "pending": return { status: "PENDING_APPROVAL" };
-        case "open": return { scope: "open" };
-        case "received": return { status: "RECEIVED" };
-        case "cancelled": return { status: "CANCELLED" };
-        case "all": return { scope: "all" };
-    }
+/** Document query of a tab (api.md → List query). The tab is the only key: the API derives `revision` from the approval decision. */
+export function purchaseOrderTabQuery(tab: PurchaseOrderListTab): { tab: PurchaseOrderListTab } {
+    return { tab };
 }
 
-/** Search patch for a tab change: the key of the other query form is cleared so the URL never mixes them. */
-export function purchaseOrderTabPatch(tab: PurchaseOrderListTab): { status: TabSearch["status"]; scope: TabSearch["scope"] } {
-    const query = purchaseOrderTabQuery(tab);
-    return { status: query.status, scope: query.scope };
+/** Search patch for a tab change: the old `status` and `scope` keys are cleared so the URL never mixes them with the tab. */
+export function purchaseOrderTabPatch(tab: PurchaseOrderListTab): { tab: PurchaseOrderListTab; status: TabSearch["status"]; scope: TabSearch["scope"] } {
+    return { ...purchaseOrderTabQuery(tab), status: undefined, scope: undefined };
 }
 
-/** The per-item query of Terbuka needs one exact lifecycle status; the document query uses the open scope. */
+/** The per-item query of Ordered needs one exact open status; the document query uses the tab. */
 export function purchaseOrderOpenStatus({ status }: TabSearch): PurchaseOrderOpenStatus {
     return status === "PARTIALLY_RECEIVED" ? "PARTIALLY_RECEIVED" : "ORDERED";
 }
 
-/** Document query of the main list: the tab query, the shared category, and the filters. Never carries page, take or WO keys (FD04). */
+function orderedStatusFilter({ status }: TabSearch): OrderedStatus | undefined {
+    return status === "ORDERED" || status === "PARTIALLY_RECEIVED" || status === "RECEIVED" ? status : undefined;
+}
+
+/**
+ * Document query of the main list: the tab, the shared category, and the filters. The status filter only goes with the
+ * tab "Ordered" (api.md: any other pair answers 400). It never carries page, take, scope, or a WO key (FD04).
+ */
 export function purchaseOrderFeedQuery(search: PurchaseOrderListSearchDTO): Omit<QueryPurchaseOrderDTO, "page" | "take"> {
     const hasPeriod = search.po_month !== undefined && search.po_year !== undefined;
+    const tab = purchaseOrderListTab(search);
+    const status = tab === "ordered" ? orderedStatusFilter(search) : undefined;
     return {
-        ...purchaseOrderTabQuery(purchaseOrderListTab(search)),
+        ...purchaseOrderTabQuery(tab),
+        ...(status === undefined ? {} : { status }),
         ...(search.category === undefined ? {} : { category: search.category }),
         ...(search.search ? { search: search.search } : {}),
         ...(search.supplier_slug === undefined ? {} : { supplier_slug: search.supplier_slug }),
@@ -71,14 +71,4 @@ export function purchaseOrderFeedQuery(search: PurchaseOrderListSearchDTO): Omit
         sort_by: search.sort_by ?? "po_date",
         sort_order: search.sort_order ?? "desc",
     };
-}
-
-/**
- * The period of the "Kebutuhan dari WO" card. Without a full URL period it is the ERP business month
- * (Asia/Jakarta), the same month the API picks when the query has none.
- */
-export function workOrderPeriod(search: PurchaseOrderListSearchDTO, now: Date = new Date()): { month: number; year: number } {
-    if (search.wo_month !== undefined && search.wo_year !== undefined) return { month: search.wo_month, year: search.wo_year };
-    const [year, month] = currentPeriodMonth(now).split("-").map(Number) as [number, number];
-    return { month, year };
 }

@@ -256,6 +256,21 @@
       "value": "1"
     },
     {
+      "key": "purchase_po_slug_2",
+      "value": "",
+      "description": "Slug of a second DRAFT of the same supplier and currency as purchase_po_slug (Merge Draft PO, Merge Preview)."
+    },
+    {
+      "key": "purchase_po_version_2",
+      "value": "1",
+      "description": "Version of purchase_po_slug_2, from its PO detail."
+    },
+    {
+      "key": "purchase_supplier_slug",
+      "value": "",
+      "description": "Slug of the new supplier of a supplier change: read it from suppliers[].slug of Supplier Options."
+    },
+    {
       "key": "forecast_work_order_id",
       "value": "",
       "description": "Numeric work_order_id of one allocation of the PO line: read it from items[].allocations[].work_order_id of the PO detail (GET /api/app/purchase/po/:slug). Set it before you send Cancel PO."
@@ -18327,6 +18342,61 @@
               ]
             },
             {
+              "name": "Unit Purchase Totals",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/forecast/recommendation/unit/purchase-totals?kind=RM_GROUP&key=FFO&month=1&year=2027&page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "forecast",
+                    "recommendation",
+                    "unit",
+                    "purchase-totals"
+                  ],
+                  "query": [
+                    {
+                      "key": "kind",
+                      "value": "RM_GROUP"
+                    },
+                    {
+                      "key": "key",
+                      "value": "FFO"
+                    },
+                    {
+                      "key": "month",
+                      "value": "1"
+                    },
+                    {
+                      "key": "year",
+                      "value": "2027"
+                    },
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "PU1 BR18: purchase totals per WO of the unit, for the tab Total Pembelian. One row per WO that is APPROVED or holds an allocation, also a DRAFT WO of a revision: work_order_id, item_id, sku, name, status, quantity, allocated_qty (allocated minus cancelled, item unit), remaining_qty, unit_name. Summary: wo_count, fully_allocated_count, open_count. Order sku asc, work_order_id asc. page and take (default 20, max 100), paged envelope. Needs forecast:rm:submit or forecast:rm:approve; forecast:rm:read alone answers 403. The service checks the unit scope as GET unit. 503 RECOMMENDATION_NOT_RELEASED while the legacy backfill has not stored approval_released_at."
+              },
+              "response": []
+            },
+            {
               "name": "Unit Draft POs",
               "request": {
                 "method": "GET",
@@ -22887,6 +22957,99 @@
               "response": []
             },
             {
+              "name": "Revise PO ETA",
+              "request": {
+                "method": "PUT",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/eta",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "eta"
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ]
+                },
+                "description": "PU4 tracking-simplify BR8, BR19, BR22. Requires purchase:tracking:write, purchase:tracking:read, and the PO category read grant. Strict body: idempotency_key (UUID), expected_version (integer >= 0, 0 when no ETA row exists), eta_date (business date, not before the PO date), reason (1-500 characters after trim, required when the PO already has a PO ETA). The first ETA is frozen. It never writes expected_delivery_date (BR20). The change journal keeps the revision (target PO_ETA). 200 with { eta, replayed? }; the same key and body replay the first response; 400; 401; 403; 404 (PO outside scope, draft, or pending approval); 409 STALE_VERSION, IDEMPOTENCY_CONFLICT, ETA_NOT_REVISABLE (cancelled PO, or Belum dikirim is 0); 413; 422 VALIDATION_ERROR (missing reason, same date as the latest PO ETA, date before the PO date).",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"expected_version\": 0,\n  \"eta_date\": \"2026-12-31\",\n  \"reason\": \"Supplier memundurkan jadwal kirim\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "List PO ETA history",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/tracking/:poSlug/eta-history?page=1&take=50",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "tracking",
+                    ":poSlug",
+                    "eta-history"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "50"
+                    }
+                  ],
+                  "variable": [
+                    {
+                      "key": "poSlug",
+                      "value": "{{purchase_po_slug}}"
+                    }
+                  ]
+                },
+                "description": "PU4 tracking-simplify BR7, BR8, BR21. Requires purchase:tracking:read and the PO category read grant. Paged, oldest first (page >= 1, take 1-100, default 50). Entries have kind INITIAL, PO_REVISION, SHIPMENT_SET, or SHIPMENT_REVISION, with eta_date, previous_eta_date, source (PO, TRACKING, PO_AMEND, SHIPMENT), reason, and actor_email. 200; 400; 401; 403; 404."
+              },
+              "response": []
+            },
+            {
               "name": "Destination warehouses for the shipment documents",
               "request": {
                 "method": "GET",
@@ -23089,7 +23252,8 @@
                       "value": "25"
                     }
                   ]
-                }
+                },
+                "description": "PU1 BR2: the optional tab query selects a stage: draft (DRAFT without a correction request), waiting_approval (PENDING_APPROVAL), revision (DRAFT whose latest approval decision is CORRECTION_REQUESTED), ordered (ORDERED, PARTIALLY_RECEIVED, RECEIVED; status may narrow it to one of these), cancelled (CANCELLED). tab with scope answers 400, and tab with a status outside the ordered set answers 400. Example: ?tab=draft&page=1&take=25. Without tab the old status and scope rules apply. Rows gain priority_summary (PRIORITY, NON_PRIORITY, MIXED, or null for 0 lines) and blocker_count (an integer for a DRAFT row, null for every other status). The source badge uses the existing source field."
               },
               "response": []
             },
@@ -23267,7 +23431,7 @@
                   "mode": "raw",
                   "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":100,\"manual_qty\":100,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 },
-                "description": "Recommendation approval: an allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT (a Recommendation Draft PO is made only by the approve, A16). Lines that hold a Recommendation allocation are outside the S4-1 BR11 open-line check (BR26)."
+                "description": "Recommendation approval: an allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT (a Recommendation Draft PO is made only by the approve, A16). Lines that hold a Recommendation allocation are outside the S4-1 BR11 open-line check (BR26). PU1 (BR8, BR19): the supplier is required (400 on supplier_slug without it), but items may be [], and a line may omit ordered_qty and unit_price (stored as 0; submit refuses them with 422 PO_INCOMPLETE). A line needs item_id and unit_id (400 on that row without them). A line may carry priority PRIORITY or NON_PRIORITY (default NON_PRIORITY); a line with a WO allocation accepts only its read Priority, else 409 PO_LINE_PRIORITY_LOCKED. sync_master_price with an empty price answers 400. The schema is strict: source, before, after, type or an actor answer 400. The keys destination_warehouse_slug, total_amount, supplier_payable_amount and po_number are accepted and ignored. A create writes a DRAFT_CREATED history row."
               },
               "response": [
                 {
@@ -23383,7 +23547,7 @@
                   "mode": "raw",
                   "raw": "{\"idempotency_key\":\"{{$guid}}\",\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":100,\"manual_qty\":0,\"unit_price\":45000,\"allocations\":[{\"work_order_id\":\"{{forecast_work_order_id}}\",\"allocated_qty\":100}]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 },
-                "description": "Recommendation approval: an allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT (a Recommendation Draft PO is made only by the approve, A16). Lines that hold a Recommendation allocation are outside the S4-1 BR11 open-line check (BR26)."
+                "description": "Recommendation approval: an allocation of a new-flow WO answers 409 RECOMMENDATION_FLOW_UNIT (a Recommendation Draft PO is made only by the approve, A16). Lines that hold a Recommendation allocation are outside the S4-1 BR11 open-line check (BR26). PU1 (BR8, BR19): the supplier is required (400 on supplier_slug without it), but items may be [], and a line may omit ordered_qty and unit_price (stored as 0; submit refuses them with 422 PO_INCOMPLETE). A line needs item_id and unit_id (400 on that row without them). A line may carry priority PRIORITY or NON_PRIORITY (default NON_PRIORITY); a line with a WO allocation accepts only its read Priority, else 409 PO_LINE_PRIORITY_LOCKED. sync_master_price with an empty price answers 400. The schema is strict: source, before, after, type or an actor answer 400. The keys destination_warehouse_slug, total_amount, supplier_payable_amount and po_number are accepted and ignored. A create writes a DRAFT_CREATED history row."
               },
               "response": [
                 {
@@ -23492,7 +23656,7 @@
                   "mode": "raw",
                   "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"no_additional_charges\":true,\"vat_exempt\":true}"
                 },
-                "description": "Recommendation approval: a replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to a new line of a draft that holds a Recommendation allocation answers 409 RECOMMENDATION_ALLOCATION_LOCKED (BR28). A replace that keeps them unchanged passes and keeps the link and the Priority snapshot. An allocation of a new-flow WO that the PO does not hold yet answers 409 RECOMMENDATION_FLOW_UNIT. A new line with a manual quantity passes. Recommendation lines are outside the S4-1 BR11 check (BR26)."
+                "description": "Recommendation approval: a replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to a new line of a draft that holds a Recommendation allocation answers 409 RECOMMENDATION_ALLOCATION_LOCKED (BR28). A replace that keeps them unchanged passes and keeps the link and the Priority snapshot. An allocation of a new-flow WO that the PO does not hold yet answers 409 RECOMMENDATION_FLOW_UNIT. A new line with a manual quantity passes. Recommendation lines are outside the S4-1 BR11 check (BR26). PU1 (BR8, BR13, BR19): the same incomplete-line rules as the create. Optional change_reason (at most 500 characters, control characters removed) goes into the DRAFT_UPDATED history row, which is written only when a value changed. A line priority that differs from the read Priority of a WO line answers 409 PO_LINE_PRIORITY_LOCKED. idempotency_key on PUT is accepted and ignored: expected_version is the guard (409 STALE_PURCHASE_ORDER_VERSION)."
               },
               "response": [
                 {
@@ -23618,7 +23782,7 @@
                   "mode": "raw",
                   "raw": "{\"supplier_slug\":\"supplier-idr\",\"po_date\":\"2026-08-11\",\"expected_version\":\"{{purchase_po_version}}\",\"items\":[{\"item_id\":\"{{item_id}}\",\"unit_id\":{{purchase_unit_id}},\"ordered_qty\":110,\"manual_qty\":110,\"unit_price\":45000,\"allocations\":[]}],\"charges\":[{\"label\":\"Diskon\",\"charge_type\":\"FIXED\",\"fixed_amount\":100000,\"category_slug\":\"diskon\"}]}"
                 },
-                "description": "Replace a DRAFT PO with a discount charge. A row whose stored snapshot or master treatment is DISCOUNT takes the master pair on this write (BR8). po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row. Recommendation approval: a replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to a new line of a draft that holds a Recommendation allocation answers 409 RECOMMENDATION_ALLOCATION_LOCKED (BR28). A replace that keeps them unchanged passes and keeps the link and the Priority snapshot. An allocation of a new-flow WO that the PO does not hold yet answers 409 RECOMMENDATION_FLOW_UNIT. A new line with a manual quantity passes. Recommendation lines are outside the S4-1 BR11 check (BR26)."
+                "description": "Replace a DRAFT PO with a discount charge. A row whose stored snapshot or master treatment is DISCOUNT takes the master pair on this write (BR8). po-discount: the category `diskon` has the treatment DISCOUNT. Send a positive value; the server subtracts it. A percent charge that is not a discount is computed from subtotal minus discount. 422 PO_DISCOUNT_EXCEEDS_SUBTOTAL when the discounts are more than the subtotal. The response has `charge_discount` when the PO has a discount row. Recommendation approval: a replace that drops or lowers a Recommendation allocation, adds any other allocation to a Recommendation line, or adds an allocation of a legacy WO to a new line of a draft that holds a Recommendation allocation answers 409 RECOMMENDATION_ALLOCATION_LOCKED (BR28). A replace that keeps them unchanged passes and keeps the link and the Priority snapshot. An allocation of a new-flow WO that the PO does not hold yet answers 409 RECOMMENDATION_FLOW_UNIT. A new line with a manual quantity passes. Recommendation lines are outside the S4-1 BR11 check (BR26). PU1 (BR8, BR13, BR19): the same incomplete-line rules as the create. Optional change_reason (at most 500 characters, control characters removed) goes into the DRAFT_UPDATED history row, which is written only when a value changed. A line priority that differs from the read Priority of a WO line answers 409 PO_LINE_PRIORITY_LOCKED. idempotency_key on PUT is accepted and ignored: expected_version is the guard (409 STALE_PURCHASE_ORDER_VERSION)."
               },
               "response": [
                 {
@@ -23710,6 +23874,389 @@
                   "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Unit ini disetujui lewat approval Rekomendasi, bukan lewat alur lama\",\n  \"code\": \"RECOMMENDATION_FLOW_UNIT\",\n  \"requestId\": \"<request id>\"\n}"
                 }
               ]
+            },
+            {
+              "name": "Draft flexibility",
+              "description": "PU2 (docs/modules/purchase/draft-flexibility/api.md): supplier change, merge, and split of Draft PO, each with a preview that writes nothing. Every route needs one of the purchase:po:<category>:write keys; the service checks the key of each draft category (S05). Act-as is allowed. Each write carries expected_version per touched draft and an idempotency_key (UUID): the same key and body replays the first result with replayed true; the same key with another body answers 409 IDEMPOTENCY_CONFLICT. A refusing cause answers 422 PO_ACTION_BLOCKED with details.blockers (every cause at once); a preview answers 200 with blockers[] and warnings[]. A stale version, or a draft that a parallel action removed, answers 409 STALE_PURCHASE_ORDER_VERSION with details.slugs.",
+              "item": [
+                {
+                  "name": "Supplier Options",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/supplier-options",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "supplier-options"
+                      ],
+                      "query": [
+                        {
+                          "key": "line_slugs",
+                          "value": "{{po_item_slug}}",
+                          "disabled": true,
+                          "description": "Comma list of 1-100 line slugs of this draft. Missing = every line."
+                        }
+                      ]
+                    },
+                    "description": "BR3: active suppliers with an item_suppliers link to at least one named line, except the current supplier, only of the categories that the token may write. Preferred supplier of a named line first, then by name. Response 200: line_count, suppliers[] (slug, name, category, currency, covered_line_count, is_preferred_for[], links[] of line_slug, unit_price or null, currency). 400 bad query, 403 no :write of the PO category, 404 unknown draft."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Supplier Change Preview",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/supplier-change/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "supplier-change",
+                        "preview"
+                      ]
+                    },
+                    "description": "BR1, BR2, BR3: the result of a supplier change without a write. line_slugs null = the whole draft; a part of the lines may add target { kind: NEW } or { kind: EXISTING, slug, expected_version }. Response 200: drafts[], lines[], targets[], blockers[], warnings[]. 400 strict body or the same supplier, 403 no :write of the PO category or of the new supplier category, 404 unknown draft, supplier, or target (a target of a category without :write counts as unknown), 409 stale version.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"supplier_slug\": \"{{purchase_supplier_slug}}\",\n  \"line_slugs\": null\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Supplier Change",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/supplier-change",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "supplier-change"
+                      ]
+                    },
+                    "description": "BR1, BR2, BR21: change the supplier of the whole draft (line_slugs null) or move lines to a new or an existing draft of the new supplier. note (1-500 characters) is required and becomes the SUPPLIER_CHANGED history reason. Response 200: origin { slug, version, line_count }, target { slug, version, created } or null, replayed. Errors: 400, 403, 404, 409 (STALE_PURCHASE_ORDER_VERSION, IDEMPOTENCY_CONFLICT, RECOMMENDATION_ALLOCATION_LOCKED, STALE_RM_WORK_ORDER), 422 PO_ACTION_BLOCKED or the PO date field error.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"supplier_slug\": \"{{purchase_supplier_slug}}\",\n  \"line_slugs\": null,\n  \"note\": \"Harga lebih murah\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Merge Preview",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/merge/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "merge",
+                        "preview"
+                      ]
+                    },
+                    "description": "BR7, BR9: the result of a merge without a write. drafts holds 2-10 unique { slug, expected_version }; main_slug is one of them. Response 200: drafts[], differences[] (field, line_slug, values[], result), result (lines, totals, payment_terms, priority_summary, periods), blockers[]. 400 strict body or bounds, 404 unknown draft or a draft of a category without :write (AB4), 409 stale version.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"drafts\": [\n    {\n      \"slug\": \"{{purchase_po_slug}}\",\n      \"expected_version\": {{purchase_po_version}}\n    },\n    {\n      \"slug\": \"{{purchase_po_slug_2}}\",\n      \"expected_version\": {{purchase_po_version_2}}\n    }\n  ],\n  \"main_slug\": \"{{purchase_po_slug}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Merge Draft PO",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/merge",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "merge"
+                      ]
+                    },
+                    "description": "BR7, BR8, BR13, BR22-BR24: the main draft receives every line of the other drafts; the other drafts go to Draft Logs with the reason Digabung ke <main>. reason is optional (at most 500 characters). Response 200: main { slug, version, line_count }, removed [{ slug, po_label }], replayed. Errors: 400, 403, 404 (AB4), 409, 422 PO_ACTION_BLOCKED.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"drafts\": [\n    {\n      \"slug\": \"{{purchase_po_slug}}\",\n      \"expected_version\": {{purchase_po_version}}\n    },\n    {\n      \"slug\": \"{{purchase_po_slug_2}}\",\n      \"expected_version\": {{purchase_po_version_2}}\n    }\n  ],\n  \"main_slug\": \"{{purchase_po_slug}}\",\n  \"reason\": null,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Split Preview",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/split/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "split",
+                        "preview"
+                      ]
+                    },
+                    "description": "BR10, BR11: the result of a split without a write. kind LINES: 1-10 parts of { lines: [{ line_slug, quantity }] } and one keep row per named line; keep + parts must equal the line ordered_qty. kind PRIORITY: parts and keep missing or [] (needs a Mixed Priority draft). Response 200: drafts[] (slug or null, label, item_count, total_amount, priority_summary, source), blockers[]. 400 strict body or a quantity of 0, negative, or too fine, 403, 404, 409.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"kind\": \"LINES\",\n  \"parts\": [\n    {\n      \"lines\": [\n        { \"line_slug\": \"{{po_item_slug}}\", \"quantity\": 1 }\n      ]\n    }\n  ],\n  \"keep\": [\n    { \"line_slug\": \"{{po_item_slug}}\", \"quantity\": 1 }\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Split Draft PO",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/split",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "split"
+                      ]
+                    },
+                    "description": "BR10, BR11, BR13, BR14: split by lines and quantity (kind LINES) or by Priority (kind PRIORITY). Each new draft copies the origin header, every charge row included: check the charges of each new draft before submit. Set keep and parts so that keep + parts = the line ordered_qty, else 422 UNALLOCATED_QUANTITY or QUANTITY_MISMATCH. reason is optional. Response 200: origin { slug, version, line_count }, created [{ slug, version, line_count }], replayed. Errors: 400, 403, 404, 409, 422.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"kind\": \"LINES\",\n  \"parts\": [\n    {\n      \"lines\": [\n        { \"line_slug\": \"{{po_item_slug}}\", \"quantity\": 1 }\n      ]\n    }\n  ],\n  \"keep\": [\n    { \"line_slug\": \"{{po_item_slug}}\", \"quantity\": 1 }\n  ],\n  \"reason\": null,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                }
+              ]
+            },
+            {
+              "name": "PO History",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/history?page=1&take=20",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "history"
+                  ],
+                  "query": [
+                    {
+                      "key": "page",
+                      "value": "1"
+                    },
+                    {
+                      "key": "take",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "PU1 BR13: all change rows of the PO, newest first (created_at desc, id desc). Needs purchase:po:<category>:read of the PO category; a PO outside every read category answers 404. page >= 1, take 1-100 (default 20), paged envelope items/total/page/take. A row has id, type, actor, actor_name, created_at, reason (null when empty) and changes[] (field, line_slug, before, after). DRAFT_GENERATED rows also carry unit_label and approver_name."
+              },
+              "response": []
+            },
+            {
+              "name": "Bulk Submit PO",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/bulk-submit",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "bulk-submit"
+                  ]
+                },
+                "description": "PU1 BR12: submit 1-100 drafts, one result per draft. Needs one of the purchase:po:<category>:order keys and is refused under act-as (403). The service checks the :order key of each draft: a draft outside every read category fails as NOT_FOUND, a readable draft without :order fails as FORBIDDEN, and the other drafts continue. items holds unique slugs with expected_version; 0 items, more than 100 or a repeated slug answers 400 and changes nothing. idempotency_key (UUID) is required: the same key and body replays the stored result with replayed true, a different body returns 409 IDEMPOTENCY_CONFLICT before any draft changes. Response 200: results[] (slug, po_number, outcome SUBMITTED, PUBLISHED or FAILED, status, code, missing[], message), submitted_count, published_count, failed_count, replayed. message is set only for FAILED with code SUBMIT_REJECTED. Replace inherited:enabled with the policy revision that the approval policy read returned.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"items\": [\n    {\n      \"slug\": \"{{purchase_po_slug}}\",\n      \"expected_version\": {{purchase_po_version}}\n    }\n  ],\n  \"expected_policy_revision\": \"inherited:enabled\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
             },
             {
               "name": "Submit PO",
@@ -28235,6 +28782,143 @@
                   ]
                 }
               ]
+            }
+          ]
+        },
+        {
+          "name": "Payment",
+          "description": "Purchase Payment page reads and the term document upload (PU5). Base path: /api/app/purchase/payment. Every read needs purchase:payment:read and at least one PO category read key; a PO of a category without the read key is absent. Docs: docs/modules/purchase/payment/api.md. Common query: search (max 100), category (FRAGRANCE, IMPORT, LOCAL), currency, supplier_slug, set (open default, all). Errors: 400 bad query, 401, 403.",
+          "item": [
+            {
+              "name": "Summary cards",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/summary?set=open",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "summary"],
+                  "query": [
+                    { "key": "set", "value": "open" }
+                  ]
+                },
+                "description": "Six cards over the filtered PO set: Total Purchase Value, Total Paid, Outstanding, Due Today, Upcoming, Overdue. One amount per currency plus the IDR equivalent line (BR5, BR6). 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Terms (tabs Termin and Monitoring Invoice)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/terms?set=open&page=1&take=50",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "terms"],
+                  "query": [
+                    { "key": "set", "value": "open" },
+                    { "key": "page", "value": "1" },
+                    { "key": "take", "value": "50" },
+                    { "key": "status", "value": "OVERDUE", "disabled": true },
+                    { "key": "invoice", "value": "missing", "disabled": true },
+                    { "key": "due_from", "value": "2026-12-01", "disabled": true },
+                    { "key": "due_to", "value": "2026-12-31", "disabled": true }
+                  ]
+                },
+                "description": "Payment term rows with the derived status (NOT_SCHEDULED, SCHEDULED, UPCOMING, DUE_TODAY, OVERDUE, PAID) and the flags partially_paid and missing_invoice. Optional filters: status, invoice (all, missing, present), due_from, due_to (YYYY-MM-DD, due_from not after due_to). Infinite list: page and take (max 100), the list window is at most 10,000 rows. 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Payments (tab Riwayat Pembayaran)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/payments?set=open&page=1&take=50",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "payments"],
+                  "query": [
+                    { "key": "set", "value": "open" },
+                    { "key": "page", "value": "1" },
+                    { "key": "take", "value": "50" }
+                  ]
+                },
+                "description": "Active payment rows of the filtered PO set. Infinite list: page and take (max 100). 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Forecast (tab Forecast)",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/forecast?month=2026-12",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "forecast"],
+                  "query": [
+                    { "key": "month", "value": "2026-12" }
+                  ]
+                },
+                "description": "Forecast of one month in four periods (days 1-7, 8-14, 15-21, 22 to month end) plus the Lewat Jatuh Tempo row (BR7, BR8). month is YYYY-MM and not before the current month; absent means the current month. 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Supplier options",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/payment/suppliers?take=20",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "payment", "suppliers"],
+                  "query": [
+                    { "key": "take", "value": "20" },
+                    { "key": "search", "value": "", "disabled": true }
+                  ]
+                },
+                "description": "Supplier options of the listed PO with a server search for the filter Supplier. take 1-50 (default 20). 200; 400; 401; 403."
+              },
+              "response": []
+            },
+            {
+              "name": "Upload term document (with invoice data)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{access_token}}", "type": "text" }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/payment-terms/{{purchase_payment_term_slug}}/documents",
+                  "host": ["{{base_url}}"],
+                  "path": ["api", "app", "purchase", "po", "{{purchase_po_slug}}", "payment-terms", "{{purchase_payment_term_slug}}", "documents"]
+                },
+                "body": {
+                  "mode": "formdata",
+                  "formdata": [
+                    { "key": "document_type", "value": "SUPPLIER_INVOICE", "type": "text", "description": "SUPPLIER_INVOICE, PAYMENT_PROOF, or OTHER" },
+                    { "key": "title", "value": "Invoice Supplier Desember", "type": "text" },
+                    { "key": "idempotency_key", "value": "{{$guid}}", "type": "text", "description": "Required UUID. A retry sends the same key." },
+                    { "key": "invoice_number", "value": "INV-2026-001", "type": "text", "description": "Required for SUPPLIER_INVOICE (1-100), refused for the other types" },
+                    { "key": "invoice_date", "value": "2026-12-20", "type": "text", "description": "YYYY-MM-DD, required for SUPPLIER_INVOICE, not after today (Asia/Jakarta)" },
+                    { "key": "file", "type": "file", "src": "", "description": "One file, at most 50 MB" }
+                  ]
+                },
+                "description": "Uploads one document of a payment term. Requires purchase:po:<category>:document. PU5 adds idempotency_key (required UUID), invoice_number, and invoice_date (BR11). Replay: same key and same payload returns 201 with the first row; same key with another payload answers 409 IDEMPOTENCY_CONFLICT. Errors: 400, 401, 403, 404, 409, 413, 422 (missing key, invoice fields)."
+              },
+              "response": []
             }
           ]
         }

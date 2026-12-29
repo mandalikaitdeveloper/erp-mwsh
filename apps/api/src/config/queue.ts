@@ -15,6 +15,7 @@ export const QUEUES = {
   ACTIVITY_LOG:              `${prefix}activity-log-cleanup`,
   ITEM_IMPORT:               `${prefix}item-import`,
   ITEM_RETENTION:            `${prefix}item-retention`,
+  PURCHASE_PAYMENT_REMINDER: `${prefix}purchase-payment-reminder`,
   ITEM_ISSUANCE_IMPORT:     `${prefix}item-issuance-import`,
   SUPPLIER_IMPORT:           `${prefix}supplier-import`,
   SUPPLIER_FRAGRANCE_IMPORT: `${prefix}supplier-fragrance-import`,

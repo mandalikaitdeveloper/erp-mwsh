@@ -101,7 +101,7 @@ describe("PO detail of a Recommendation draft: the matrix cell per role (FU04, A
         heldPermissions.add(P.purchase.localRead);
         render(<PurchaseOrderDetail po={draft} />, { wrapper });
         expect(screen.getByRole("columnheader", { name: "Sumber" })).toBeDefined();
-        expect(screen.getByText("FFO Januari 2027")).toBeDefined();
+        expect(screen.getByText("FFO Januari 2027 · WO 7")).toBeDefined();
         expect(screen.getByText("Priority")).toBeDefined();
     });
 

@@ -8,6 +8,7 @@ import {
     type PermPredicate,
 } from "@/components/layout/sidebar.config";
 import { PERMISSIONS } from "@/shared/permissions";
+import { PURCHASE_ORDER_READ_PERMISSIONS } from "@/features/purchase/po/po-permissions";
 import { WAREHOUSE_READ_BASE, buildWarehouseReadKey, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
 import { holdsScopedKey } from "@/features/auth/use.permissions";
 
@@ -177,7 +178,7 @@ describe("sidebar permission filtering", () => {
             "Data master": ["Finish Goods", "Raw Material", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Sementara", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
-            Purchasing: ["Approval PO", "Pesanan Pembelian", "PO Tracking", "PO Delivery", "Draft Logs"],
+            Purchasing: ["Approval PO", "Pesanan Pembelian", "Kandidat WO Lama", "PO Tracking", "PO Delivery", "Purchase Payment", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan", "Standar Sampling"],
             Inventory: ["Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],
@@ -712,6 +713,28 @@ describe("sidebar permission filtering", () => {
         expect(titlesOf(grantedGroups).has("Pesanan Pembelian")).toBe(true);
     });
 
+    it("places Purchase Payment after PO Delivery and gates it on payment read plus a category read (AC24, BR17)", () => {
+        const purchasing = groupNamed(SIDEBAR_GROUPS, "Purchasing");
+        const titles = purchasing?.items.map((item) => item.title) ?? [];
+        expect(titles.indexOf("Purchase Payment")).toBe(titles.indexOf("PO Delivery") + 1);
+
+        const entry = purchasing?.items.find((item) => item.title === "Purchase Payment");
+        expect(entry).toEqual(expect.objectContaining({
+            url: "/purchase/payment",
+            perm: PURCHASE_ORDER_READ_PERMISSIONS,
+            allOf: [PERMISSIONS.purchase.paymentRead],
+        }));
+        expect(entry?.keywords).toEqual(expect.arrayContaining(["pembayaran", "termin", "jatuh tempo", "invoice", "forecast"]));
+    });
+
+    it("hides Purchase Payment without the payment read key and shows it with the key plus a category read (AC24)", () => {
+        const visible = (perms: string[]): boolean =>
+            groupNamed(filterSidebarGroups(SIDEBAR_GROUPS, canFrom(perms)), "Purchasing")?.items.some((item) => item.title === "Purchase Payment") ?? false;
+        expect(visible([PERMISSIONS.purchase.localRead])).toBe(false);
+        expect(visible([PERMISSIONS.purchase.paymentRead])).toBe(false);
+        expect(visible([PERMISSIONS.purchase.paymentRead, PERMISSIONS.purchase.localRead])).toBe(true);
+    });
+
     it("configures one Pesanan Pembelian entry that opens the combined list (BR15)", () => {
         const purchasing = groupNamed(SIDEBAR_GROUPS, "Purchasing");
         const entries = purchasing?.items.filter((item) => item.title === "Pesanan Pembelian");
@@ -752,6 +775,17 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Pesanan Pembelian")).toBe(true);
         expect(titles.has("Purchase Draft")).toBe(false);
         expect(titles.has("Purchase Order")).toBe(false);
+    });
+
+    it("shows Kandidat WO Lama only with a candidate key (T47, BR17)", () => {
+        const withKey = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.importCandidateCorrection]));
+        const entry = groupNamed(withKey, "Purchasing")?.items.find((item) => item.title === "Kandidat WO Lama");
+        expect(entry).toEqual(expect.objectContaining({ url: "/purchase/candidates" }));
+
+        for (const keys of [[PERMISSIONS.purchase.localRead], [PERMISSIONS.forecastRm.submit], [PERMISSIONS.purchase.localWrite]]) {
+            const without = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(keys));
+            expect(titlesOf(without).has("Kandidat WO Lama")).toBe(false);
+        }
     });
 
     it("hides Purchase navigation for a forecast-only user", () => {

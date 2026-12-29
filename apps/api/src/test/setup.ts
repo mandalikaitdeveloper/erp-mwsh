@@ -22,6 +22,7 @@ export const TEST_DIVISION_SLUG = "test-unit";
 export async function resetDatabase(): Promise<void> {
   await assertCurrentTestEnvironment();
   await prisma.purchaseOrderDeletionAudit.deleteMany();
+  await prisma.purchaseOrderBulkRequest.deleteMany();
   // QC rows reference PO, receipt, lot, and warehouse rows (RESTRICT FKs): delete children first,
   // reversals before their originals, and corrections before their source events.
   // One transaction: the deferred trigger qc_arrival_sj_document checks at commit, when the arrivals are gone.
@@ -68,7 +69,11 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseReceipt.deleteMany();
   await prisma.purchaseApprovalCorrection.deleteMany();
   await prisma.purchaseApproval.deleteMany();
+  // The PO ETA row restricts its PO (PU4 T12): before the PO deletes.
+  await prisma.purchaseTrackingPoEta.deleteMany();
   await prisma.purchaseOrderChange.deleteMany();
+  // PU2 action keys carry no FK to a PO (BR18); a scratch row would otherwise outlive the run.
+  await prisma.purchaseOrderActionRequest.deleteMany();
   // Tracking rows restrict their PO and PO Items (L144): changes, then allocations, then their
   // shipments, then production, all before PO Items and POs.
   await prisma.purchaseTrackingChange.deleteMany();
@@ -83,6 +88,8 @@ export async function resetDatabase(): Promise<void> {
   await prisma.purchaseOrderPaymentTermDocument.deleteMany();
   // Notifications restrict their PO and their payment (L290): before both.
   await prisma.notification.deleteMany();
+  // Payment reminders restrict their PO, and a reminder notification restricts its reminder: after the notifications, before the PO (T18, L144).
+  await prisma.purchaseOrderPaymentReminder.deleteMany();
   // Ledger payments restrict their PO and their legacy term (L144).
   await prisma.purchaseOrderPayment.deleteMany();
   // Recommendation approval: unit events and allocations restrict their APPROVER sign-off row,

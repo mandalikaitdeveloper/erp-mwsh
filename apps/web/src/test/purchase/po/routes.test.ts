@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createStore } from "jotai";
-import { isRedirect } from "@tanstack/react-router";
+import { createMemoryHistory, createRouter, isRedirect } from "@tanstack/react-router";
+import { routeTree } from "@/routeTree.gen";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { Route as PurchaseOrderListRoute } from "@/app/(application)/purchase/po/index";
 import { Route as PurchaseOrderDraftRoute } from "@/app/(application)/purchase/draft/index";
@@ -12,6 +13,9 @@ import { Route as ImportOpenRoute } from "@/app/(application)/purchase/po/import
 import { Route as LocalOpenRoute } from "@/app/(application)/purchase/po/local/index";
 import { Route as PurchaseOrderDetailRoute } from "@/app/(application)/purchase/po/$slug/index";
 import { Route as PurchaseOrderApprovalsRoute } from "@/app/(application)/purchase/po/approvals/index";
+import { Route as SupplierChangeRoute } from "@/app/(application)/purchase/po/$slug/supplier";
+import { Route as SplitRoute } from "@/app/(application)/purchase/po/$slug/split";
+import { Route as MergeRoute } from "@/app/(application)/purchase/po/merge/index";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { PERMISSIONS } from "@/shared/permissions";
 import type { AuthUser } from "@/features/auth/auth.schema";
@@ -94,7 +98,7 @@ describe("purchase PO route guards", () => {
     });
 
     it("index route with a readable category does not redirect on a document tab", () => {
-        // A URL without a tab opens Kebutuhan WO, which a read key alone cannot open (T62, AC28b UI); the Draf tab stays open.
+        // A URL without a tab opens Draft; a read key opens every tab (BR1, BR2).
         expect(() =>
             PurchaseOrderListRoute.options.beforeLoad?.({
                 ...routeContext(makeUser({ permissions: [PERMISSIONS.purchase.localRead] })),
@@ -103,7 +107,8 @@ describe("purchase PO route guards", () => {
         ).not.toThrow();
     });
 
-    describe("tab Kebutuhan WO guard (T62, BR21, P4-R4-F9)", () => {
+    // BR1, BR21: the list has no tab "Kebutuhan WO" and no Forecast-key bypass. Every tab needs a purchase read key.
+    describe("list guard has no Forecast-key bypass (BR1, AC28b)", () => {
         const beforeLoad = (permissions: string[], search: Record<string, unknown>, isSystem = false) =>
             PurchaseOrderListRoute.options.beforeLoad?.({
                 ...routeContext(makeUser({ permissions, ...(isSystem ? { is_system: true } : {}) } as Partial<AuthUser>)),
@@ -120,62 +125,49 @@ describe("purchase PO route guards", () => {
         };
 
         it.each([PERMISSIONS.forecastRm.submit, PERMISSIONS.forecastRm.approve])(
-            "AC28b UI: a token with only %s and no purchase key opens /purchase/po without a tab on the first category of the picker",
+            "a token with only %s and no purchase read key is refused with 403 on every tab and category",
             (key) => {
-                const options = redirectOptions(() => beforeLoad([key], { wo_month: 1, wo_year: 2027 }));
-                expect(options).toMatchObject({ to: "/purchase/po", search: { category: "FRAGRANCE", wo_month: 1, wo_year: 2027 } });
-                expect(options.search).not.toHaveProperty("status");
+                for (const search of [{}, { category: "LOCAL" }, { category: "FRAGRANCE", tab: "draft" }, { category: "IMPORT", tab: "ordered" }, { category: "LOCAL", status: "DRAFT" }, { scope: "open" }, { scope: "all" }]) {
+                    expectPermissionDenied(() => beforeLoad([key], search));
+                }
             },
         );
 
-        it("a forecast-only token opens the tab on every category of the picker, without a purchase read key", () => {
-            for (const category of ["FRAGRANCE", "IMPORT", "LOCAL"]) {
-                expect(() => beforeLoad([PERMISSIONS.forecastRm.approve], { category })).not.toThrow();
-            }
+        it("a token with a candidate key and no read key is refused with 403", () => {
+            expectPermissionDenied(() => beforeLoad([PERMISSIONS.purchase.localCandidateApprove], {}));
+            expectPermissionDenied(() => beforeLoad([PERMISSIONS.purchase.localCandidateApprove], { category: "LOCAL" }));
         });
 
-        it("each other PO tab keeps its guard and refuses a forecast-only token with the 403 answer", () => {
-            for (const search of [{ status: "DRAFT" }, { status: "PENDING_APPROVAL" }, { scope: "open" }, { status: "RECEIVED" }, { scope: "all" }]) {
-                expectPermissionDenied(() => beforeLoad([PERMISSIONS.forecastRm.submit], { category: "LOCAL", ...search }));
-            }
+        it("a token with a read key opens the Draft tab with no tab in the URL, with no redirect to a tab", () => {
+            expect(() => beforeLoad([PERMISSIONS.purchase.localRead], { category: "LOCAL" })).not.toThrow();
         });
 
-        it("AC28b UI: a token with only purchase:po:local:read cannot open the tab; it lands on the Draf tab", () => {
-            const options = redirectOptions(() => beforeLoad([PERMISSIONS.purchase.localRead], { category: "LOCAL" }));
-            expect(options).toMatchObject({ to: "/purchase/po", search: { category: "LOCAL", status: "DRAFT" } });
-        });
-
-        it("a token with a read key and no read key of the URL category stays refused with 403 on the tab", () => {
+        it("a token with a read key and no read key of the URL category stays refused with 403", () => {
             expectPermissionDenied(() => beforeLoad([PERMISSIONS.purchase.localRead], { category: "IMPORT" }));
         });
 
-        it("AC56: a legacy-key holder opens the tab only on a category with a candidate key and a read key", () => {
-            const keys = [PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.importRead];
-            expect(() => beforeLoad(keys, { category: "LOCAL" })).not.toThrow();
-            expectPermissionDenied(() => beforeLoad(keys, { category: "IMPORT" }));
-            expect(redirectOptions(() => beforeLoad(keys, {}))).toMatchObject({ search: { category: "LOCAL" } });
-            expect(redirectOptions(() => beforeLoad(keys, {})).search).not.toHaveProperty("status");
+        it("a URL without a category goes to the first readable category and adds no tab", () => {
+            const options = redirectOptions(() => beforeLoad([PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead], {}));
+            expect(options).toMatchObject({ to: "/purchase/po", search: { category: "IMPORT" } });
+            expect(options.search).not.toHaveProperty("tab");
         });
 
-        it("AC56: a candidate key without the read key of its category gives no category on the tab", () => {
-            const keys = [PERMISSIONS.purchase.localCandidateApprove];
-            expectPermissionDenied(() => beforeLoad(keys, {}));
-        });
-
-        it("a super admin opens the tab on every category", () => {
+        it("a super admin opens the list on every category", () => {
             expect(() => beforeLoad([], { category: "IMPORT" }, true)).not.toThrow();
         });
     });
 
-    it("index route validates the WO period keys, keeps legacy filters, and drops the removed WO Siap Dibeli keys", () => {
+    it("index route validates the tab, keeps legacy filters, and drops the removed WO keys (BR1)", () => {
         const validate = PurchaseOrderListRoute.options.validateSearch as (search: unknown) => Record<string, unknown>;
-        const parsed = validate({ category: "LOCAL", status: "ORDERED", wo_search: "kertas", wo_page: 2, wo_month: 11, wo_year: 2026 });
-        expect(parsed).toMatchObject({ category: "LOCAL", status: "ORDERED", wo_month: 11, wo_year: 2026 });
+        const parsed = validate({ category: "LOCAL", status: "ORDERED", tab: "ordered", wo_search: "kertas", wo_page: 2, wo_month: 11, wo_year: 2026 });
+        expect(parsed).toMatchObject({ category: "LOCAL", status: "ORDERED", tab: "ordered" });
         expect(parsed).not.toHaveProperty("wo_search");
         expect(parsed).not.toHaveProperty("wo_page");
-        const badMonth = validate({ wo_month: 0, category: "LOCAL" });
-        expect(badMonth).toMatchObject({ category: "LOCAL" });
-        expect(badMonth).not.toHaveProperty("wo_month");
+        expect(parsed).not.toHaveProperty("wo_month");
+        expect(parsed).not.toHaveProperty("wo_year");
+        const badTab = validate({ tab: "wo", category: "LOCAL" });
+        expect(badTab).toMatchObject({ category: "LOCAL" });
+        expect(badTab).not.toHaveProperty("tab");
     });
 
     it("index route rejects unreadable category with 403 (AC1, AB1)", () => {
@@ -297,17 +289,24 @@ describe("purchase PO route guards", () => {
         return loader({ context: { ...context, queryClient: { infiniteQuery } }, deps: { search } } as never);
     }
 
-    it("index loader prefetches no PO feed on the Kebutuhan WO tab", () => {
-        const infiniteQuery = vi.fn(() => new Promise<never>(() => {}));
-        expect(runListLoader({ category: "LOCAL" }, infiniteQuery)).toBeUndefined();
-        expect(infiniteQuery).not.toHaveBeenCalled();
+    it("index loader prefetches the draft feed on a URL without a tab (the default tab is Draft)", () => {
+        const infiniteQuery = vi.fn((_options: { queryKey: readonly unknown[] }) => new Promise<never>(() => {}));
+        runListLoader({ category: "LOCAL" }, infiniteQuery);
+        expect(infiniteQuery).toHaveBeenCalledTimes(1);
+        expect(infiniteQuery.mock.calls[0]![0].queryKey).toEqual(expect.arrayContaining([expect.objectContaining({ tab: "draft", category: "LOCAL" })]));
     });
 
-    it("index loader prefetches the draft feed on the Draf tab", () => {
+    it("index loader prefetches the draft feed on the Draft tab", () => {
         const infiniteQuery = vi.fn((_options: { queryKey: readonly unknown[] }) => new Promise<never>(() => {}));
         runListLoader({ category: "LOCAL", status: "DRAFT" }, infiniteQuery);
         expect(infiniteQuery).toHaveBeenCalledTimes(1);
-        expect(infiniteQuery.mock.calls[0]![0].queryKey).toEqual(expect.arrayContaining([expect.objectContaining({ status: "DRAFT", category: "LOCAL" })]));
+        expect(infiniteQuery.mock.calls[0]![0].queryKey).toEqual(expect.arrayContaining([expect.objectContaining({ tab: "draft", category: "LOCAL" })]));
+    });
+
+    it("index loader prefetches the tab Ordered for an old scope=all link (AC21)", () => {
+        const infiniteQuery = vi.fn((_options: { queryKey: readonly unknown[] }) => new Promise<never>(() => {}));
+        runListLoader({ category: "LOCAL", scope: "all" }, infiniteQuery);
+        expect(infiniteQuery.mock.calls[0]![0].queryKey).toEqual(expect.arrayContaining([expect.objectContaining({ tab: "ordered" })]));
     });
 
     it("index loader returns at once while the feed never resolves (BR1)", async () => {
@@ -329,5 +328,54 @@ describe("purchase PO route guards", () => {
                 },
             });
         }
+    });
+});
+
+// PU2 T17 (draft-flexibility ui.md → Screens, N9): the three action pages are loadable routes with their own URL state.
+describe("purchase PO draft action routes (PU2)", () => {
+    const validate = (route: { options: { validateSearch?: unknown } }, search: Record<string, unknown>) =>
+        (route.options.validateSearch as (search: unknown) => Record<string, unknown>)(search);
+    const READ_ONLY = makeUser({ permissions: [PERMISSIONS.purchase.localRead] });
+
+    it.each([
+        ["supplier", "/(application)/purchase/po/$slug/supplier"],
+        ["split", "/(application)/purchase/po/$slug/split"],
+        ["merge", "/(application)/purchase/po/merge/"],
+    ] as const)("the %s route is in the route tree with a page component", (name, id) => {
+        const route = { supplier: SupplierChangeRoute, split: SplitRoute, merge: MergeRoute }[name];
+        const router = createRouter({ routeTree, context: {} as never });
+        expect(router.routesById).toHaveProperty([id]);
+        expect(typeof route.options.component).toBe("function");
+    });
+
+    it.each([
+        ["supplier", SupplierChangeRoute],
+        ["split", SplitRoute],
+        ["merge", MergeRoute],
+    ] as const)("the %s route needs a PO category read key; the page checks write (UX only, FS01)", (_name, route) => {
+        expect(route.options.beforeLoad?.(routeContext(READ_ONLY) as never)).toBe(true);
+        expectPermissionDenied(() => route.options.beforeLoad?.(routeContext(makeUser({ permissions: [PERMISSIONS.forecastRm.read] })) as never));
+    });
+
+    it("the merge route keeps 1 to 10 slugs of `drafts` and a `main` slug; a bad `drafts` is dropped", () => {
+        expect(validate(MergeRoute, { drafts: "dpo-1,dpo-2", main: "dpo-2" })).toEqual({ drafts: "dpo-1,dpo-2", main: "dpo-2" });
+        expect(validate(MergeRoute, { drafts: Array.from({ length: 11 }, (_, index) => `dpo-${index}`).join(",") })).not.toHaveProperty("drafts");
+    });
+
+    it("the split route defaults `kind` to `lines` and keeps `priority`", () => {
+        expect(validate(SplitRoute, {})).toEqual({ kind: "lines" });
+        expect(validate(SplitRoute, { kind: "priority" })).toEqual({ kind: "priority" });
+    });
+
+    it("the supplier route keeps `lines` as the slug list and has no key for all lines", () => {
+        expect(validate(SupplierChangeRoute, {})).toEqual({});
+        expect(validate(SupplierChangeRoute, { lines: "poi-a,poi-b" })).toEqual({ lines: "poi-a,poi-b" });
+    });
+
+    it("the static /purchase/po/merge wins over /purchase/po/$slug", () => {
+        const router = createRouter({ routeTree, context: {} as never, history: createMemoryHistory({ initialEntries: ["/purchase/po/merge"] }) });
+        const ids = router.matchRoutes("/purchase/po/merge", {}).map((match) => match.routeId);
+        expect(ids).toContain("/(application)/purchase/po/merge/");
+        expect(ids).not.toContain("/(application)/purchase/po/$slug/");
     });
 });

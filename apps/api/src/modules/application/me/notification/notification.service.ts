@@ -37,6 +37,8 @@ const readableCategories = (reader: Reader): PurchaseOrderCategoryDTO[] =>
 const scopeWhere = (reader: Reader, categories: PurchaseOrderCategoryDTO[]): Prisma.NotificationWhereInput => ({
     account_id: reader.id,
     category: { in: categories },
+    // Payment BR15: a reminder row also needs `purchase:payment:read`. The list, the count, and mark read share this filter (AB4).
+    ...(reader.is_system || reader.perms.includes(PERMISSIONS.purchase.paymentRead) ? {} : { type: { not: "PO_PAYMENT_TERM_REMINDER" as const } }),
     OR: [{ count_id: null }, { count: { lot: { incoming_item: { po_item: { item: { isNot: null } } } } } }],
 });
 
@@ -44,6 +46,7 @@ const notificationSelect = {
     slug: true, type: true, created_at: true, read_at: true,
     po: { select: { slug: true, po_number: true, currency: true } },
     payment: { select: { amount: true } },
+    reminder: { select: { term_slug: true, term_number: true, due_date: true, offset_days: true, remaining_amount: true, currency: true, missing_invoice: true } },
     count: {
         select: {
             delta_qty: true,
@@ -144,6 +147,8 @@ const toNotification = (row: NotificationRow): ResponseNotificationDTO | null =>
         payment: row.payment && { amount: row.payment.amount.toNumber(), currency: row.po.currency },
         count_difference: countDifference,
         receive_difference: row.receipt && toReceiveDifference(row.receipt),
+        // Payment BR21: the snapshot at job time (the `Missing Invoice` flag included). `due_date` is a calendar day.
+        payment_term_reminder: row.reminder && { ...row.reminder, due_date: row.reminder.due_date.toISOString().slice(0, 10), remaining_amount: row.reminder.remaining_amount.toNumber() },
         created_at: row.created_at,
         read_at: row.read_at,
     };

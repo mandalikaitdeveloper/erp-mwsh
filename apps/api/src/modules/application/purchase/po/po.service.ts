@@ -9,11 +9,11 @@ import { loadProdevProjectionLabels } from "../internal/prodev-projection.shared
 import { recommendationUnitLabel } from "./recommendation-approval/recommendation-approval.label.shared.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
 import type { CompletenessInput } from "./approval/completeness.utils.js";
-import { PurchaseOrderStatus } from "@erp/shared/enums";
+import { PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
-import type { QueryPurchaseOrderDTO, QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderListTabDTO, QueryPurchaseOrderDTO,QueryPurchaseOrderLineDTO, QueryPurchaseOrderApprovalDTO, ResponsePurchaseOrderDTO, ResponsePurchaseOrderLineDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderCategoryDTO } from "@erp/shared/enums";
 import { randomUUID } from "node:crypto";
 import { createItemsAndAllocationsBatch, createItemsAndAllocationsForPos, type ValidatedDraftAllocation } from "../internal/purchase-order-lines.shared.js";
@@ -31,6 +31,10 @@ import { MUTABLE_ORDERED_PO_STATUSES, RESERVING_PO_STATUSES, stalePurchaseOrder,
 import { purchaseOrderNumberSeries } from "../internal/purchase-order-number.shared.js";
 import { type PurchaseOrderItemPayload, type ReceiptItemPayload, type ReceiptSummaryPayload, type PurchaseOrderDetailPayload, mapPurchaseOrderDetail, mapPurchaseOrderListRow, publishedWithoutApproval, hasSkippedPurchaseOrderTimeline, mapPurchaseOrderTimeline, mapAmendChoiceChanges } from "../internal/purchase-order.mapper.shared.js";
 import { findMissingFields } from "./approval/completeness.utils.js";
+import { deriveBlockers } from "./approval/blockers.utils.js";
+import { linePriority, prioritySummary } from "../internal/purchase-order-priority.shared.js";
+import { decimalString, diffDraftSnapshots, type DraftSnapshot } from "../internal/purchase-order-history.shared.js";
+import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
@@ -76,6 +80,8 @@ export const updateDraftFinancials = async (
     if (po.status !== "DRAFT") throw new ValidationError("Hanya draft yang dapat diubah");
     await assertDraftPaymentTermsMutable(tx, po.id);
     if (po.version !== body.expected_version) stalePurchaseOrder();
+    // BR13: the state before the write, read under the PO row lock.
+    const previous = (await readDraftSnapshots(tx, [po.id])).get(po.id) as DraftSnapshot;
 
     const items = await tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { ordered_qty: true, unit_price: true } });
     const charges = body.charges === undefined
@@ -98,6 +104,8 @@ export const updateDraftFinancials = async (
     // The PO row is held by lockPurchaseOrder for this transaction, so this
     // single-record update cannot reach P2025 without an invariant violation.
     await tx.purchaseOrder.update({ where: { id: po.id }, data: { total_amount: totals.totalAmount, total_amount_idr: totals.totalAmountIdr, supplier_payable_amount: totals.supplierPayableAmount, supplier_payable_amount_idr: totals.supplierPayableAmountIdr, subtotal_amount: totals.subtotalAmount, subtotal_amount_idr: totals.subtotalAmountIdr, ...choices, version: { increment: 1 }, updated_by: actorEmail } });
+    // N7: the financials PATCH writes DRAFT_UPDATED too, without a reason.
+    await recordDraftChange(tx, { poId: po.id, createdBy: actorEmail, reason: null, previous, current: (await readDraftSnapshots(tx, [po.id])).get(po.id) as DraftSnapshot, version: po.version + 1 });
     return po.slug;
 }).then((resultSlug) => resolveDetail(resultSlug, actor, false));
 /** The stored explicit charge choices of a PO; the caller holds its row lock. */
@@ -176,6 +184,79 @@ async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readon
             source_units: [...sources.entries()].sort(([left], [right]) => left.localeCompare(right))
                 .map(([, entry]) => ({ label: labelOf(entry.unit), work_order_ids: entry.ids.sort((left, right) => left - right) })),
         };
+    }
+    return result;
+}
+
+const SupplierRefSchema = z.object({ slug: z.string(), name: z.string() });
+// A stored price is a nonnegative decimal string; any other value makes the row fail to parse, so the read skips it.
+const StoredPriceSchema = z.string().regex(/^\d+(\.\d+)?$/);
+const SupplierChangeSideSchema = z.object({
+    // The history row stores the currency only when the change moved it (draft-action history writer).
+    header: z.object({ supplier: SupplierRefSchema, currency: z.enum(SupplierCurrency).optional() }),
+    lines: z.record(z.string(), z.object({ unit_price: StoredPriceSchema }).nullable()).optional(),
+    moved_lines: z.array(z.object({ line_slug: z.string(), item_name: z.string() })).optional(),
+    moved_to: z.string().optional(),
+    moved_from: z.string().optional(),
+});
+
+/**
+ * BR21 (api.md → Response fields): the `SUPPLIER_CHANGED` rows of the PO, oldest first, from the rows the detail already loaded.
+ * A row that does not parse is skipped, so the read never fails on a broken row. One account read for all actors (D09).
+ */
+async function readSupplierChanges(
+    db: Prisma.TransactionClient,
+    changes: ReadonlyArray<{ type: string; before: unknown; after: unknown; reason: string | null; created_by: string; created_at: Date }>,
+    itemNameBySlug: ReadonlyMap<string, string>,
+    poCurrency: Currency,
+): Promise<NonNullable<ResponsePurchaseOrderDTO["supplier_changes"]>> {
+    const rows = changes.filter((row) => row.type === "SUPPLIER_CHANGED");
+    if (rows.length === 0) return [];
+    const accounts = await db.account.findMany({
+        where: { email: { in: [...new Set(rows.map((row) => row.created_by))] } },
+        select: { email: true, user: { select: { first_name: true, last_name: true } } },
+    });
+    const nameByEmail = new Map(accounts.map((account) => [account.email, account.user ? `${account.user.first_name} ${account.user.last_name ?? ""}`.trim() : null] as const));
+    const result: NonNullable<ResponsePurchaseOrderDTO["supplier_changes"]> = [];
+    // The history row stores the currency only when the change moved it. Walk newest to oldest from the current PO currency, so each
+    // row gets the currency of its time (BR21, AC31); `unshift` keeps the oldest-first order of the answer.
+    let running = poCurrency;
+    for (const row of [...rows].reverse()) {
+        const before = SupplierChangeSideSchema.safeParse(row.before);
+        const after = SupplierChangeSideSchema.safeParse(row.after);
+        if (!before.success || !after.success || row.reason === null) continue;
+        const currencyAfter = after.data.header.currency ?? running;
+        const currencyBefore = before.data.header.currency ?? currencyAfter;
+        // A target row (moved_from) describes the moved lines: its before currency is the origin one, not the one of this draft earlier (LQ1).
+        running = after.data.moved_from ? currencyAfter : currencyBefore;
+        const movedNames = new Map((after.data.moved_lines ?? []).map((line) => [line.line_slug, line.item_name] as const));
+        const priceBefore = before.data.lines ?? {};
+        const priceAfter = after.data.lines ?? {};
+        const lines = Object.keys(priceBefore).flatMap((slug) => {
+            const was = priceBefore[slug];
+            // A line that came in has no price before: the row has nothing to compare (BR21 shows before and after).
+            if (!was) return [];
+            const now = Object.hasOwn(priceAfter, slug) ? priceAfter[slug] : null;
+            return [{
+                line_slug: slug,
+                item_name: movedNames.get(slug) ?? itemNameBySlug.get(slug) ?? slug,
+                unit_price_before: Number(was.unit_price),
+                unit_price_after: now ? Number(now.unit_price) : null,
+            }];
+        });
+        result.unshift({
+            created_at: row.created_at,
+            actor: row.created_by,
+            actor_name: nameByEmail.get(row.created_by) ?? null,
+            from_supplier: before.data.header.supplier,
+            to_supplier: after.data.header.supplier,
+            note: row.reason,
+            moved_from: after.data.moved_from ?? null,
+            moved_to: after.data.moved_to ?? null,
+            currency_before: currencyBefore,
+            currency_after: currencyAfter,
+            lines,
+        });
     }
     return result;
 }
@@ -410,6 +491,17 @@ export async function resolveDetail(
         }))
         : null;
     const destinationWarehouse = po.destination_warehouse === null ? null : { slug: po.destination_warehouse.slug, name: po.destination_warehouse.name };
+    // BR3, BR4, BR6, BR19: from the lines already loaded, no extra query (D09). The stored allocation never changes.
+    const lineDetails = Object.fromEntries(po.items.map((item) => {
+        const hasAllocation = item.allocations.length > 0;
+        const allocated = item.allocations.reduce((sum, allocation) => sum.plus(allocation.allocated_qty).minus(allocation.cancelled_qty), new Prisma.Decimal(0));
+        return [item.slug, {
+            priority: linePriority({ manual_priority: item.manual_priority, allocations: item.allocations }),
+            priority_origin: hasAllocation ? "WORK_ORDER" as const : "MANUAL" as const,
+            allocated_qty: hasAllocation ? toNumber(allocated) : null,
+            above_allocation: hasAllocation && item.manual_qty.gt(0),
+        }];
+    }));
     const payload: PurchaseOrderDetailPayload = {
         po: { ...po, destination_warehouse: destinationWarehouse },
         supplier: po.supplier,
@@ -437,8 +529,13 @@ export async function resolveDetail(
         payments: po.payments,
         approvals: po.approvals,
         completeness_missing: completenessMissing,
+        priority_summary: prioritySummary(Object.values(lineDetails).map((line) => line.priority)),
+        // BR10, BR11: a DRAFT has its submit causes, a PENDING_APPROVAL only IN_APPROVAL, every other status none.
+        blockers: deriveBlockers(po.status, completenessMissing ?? []),
+        line_details: lineDetails,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
         recommendation_lines: await recommendationLinesOf(db, po.items),
+        supplier_changes: await readSupplierChanges(db, po.changes, new Map(detailItems.map((line) => [line.slug, line.item.name] as const)), po.currency),
         number_change_block: numberChangeBlock,
         po_date_rule: purchaseOrderDateRule(po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)))),
         retired_po_numbers: retiredNumbers.map((row) => row.po_number),
@@ -472,7 +569,7 @@ export const detailForWrite = async (slug: string, actor: RequestUser): Promise<
     resolveDetail(slug, actor, false);
 type PurchaseOrderListFilters = Pick<
     QueryPurchaseOrderDTO,
-    "status" | "scope" | "supplier_slug" | "item_id" | "po_month" | "po_year" | "payment_status"
+    "status" | "scope" | "tab" | "supplier_slug" | "item_id" | "po_month" | "po_year" | "payment_status"
 >;
 /** BR3: a PO with an old `rm_id` line never shows, counts, or changes on `staging` until S12. */
 const noOldLines: Prisma.PurchaseOrderWhereInput = { items: { none: { item_id: null } } };
@@ -482,7 +579,17 @@ const OPEN_LIST_STATUSES: PurchaseOrderStatus[] = ["ORDERED", "PARTIALLY_RECEIVE
  * One status rule for the Prisma and the SQL list paths (N3). An exact status wins. The scopes
  * `open` and `all` are opt-in; an omitted or `lifecycle` scope keeps the legacy result.
  */
-const listStatusFilter = (query: Pick<PurchaseOrderListFilters, "status" | "scope">): Prisma.PurchaseOrderWhereInput["status"] => {
+const TAB_STATUSES: Record<PurchaseOrderListTabDTO, PurchaseOrderStatus[]> = {
+    draft: ["DRAFT"],
+    revision: ["DRAFT"],
+    waiting_approval: ["PENDING_APPROVAL"],
+    ordered: ["ORDERED", "PARTIALLY_RECEIVED", "RECEIVED"],
+    cancelled: ["CANCELLED"],
+};
+type ListStatusQuery = Pick<PurchaseOrderListFilters, "status" | "scope" | "tab">;
+const listStatusFilter = (query: ListStatusQuery): Prisma.PurchaseOrderWhereInput["status"] => {
+    // BR2: a tab decides the statuses; the schema allows `status` only inside the ordered tab, so it narrows that tab.
+    if (query.tab !== undefined) return query.status ?? { in: TAB_STATUSES[query.tab] };
     if (query.status !== undefined) return query.status;
     switch (query.scope) {
         case "draft": return { in: DRAFT_LIST_STATUSES };
@@ -491,8 +598,16 @@ const listStatusFilter = (query: Pick<PurchaseOrderListFilters, "status" | "scop
         default: return { notIn: DRAFT_LIST_STATUSES };
     }
 };
-const listStatusSql = (query: Pick<PurchaseOrderListFilters, "status" | "scope">): Prisma.Sql => {
+/** The decision of the latest approval row of the PO `po` (the SQL form of BR2: a draft is in "Revision" while it is CORRECTION_REQUESTED). */
+const LATEST_DECISION_SQL = Prisma.sql`(SELECT approval.decision::text FROM purchase_approvals approval WHERE approval.purchase_order_id = po.id ORDER BY approval.submission_no DESC LIMIT 1)`;
+const listStatusSql = (query: ListStatusQuery): Prisma.Sql => {
     const statusList = (statuses: readonly PurchaseOrderStatus[]) => Prisma.join(statuses.map((status) => Prisma.sql`${status}::"PurchaseOrderStatus"`));
+    if (query.tab !== undefined) {
+        const status = query.status === undefined ? Prisma.sql`po.status IN (${statusList(TAB_STATUSES[query.tab])})` : Prisma.sql`po.status = ${query.status}::"PurchaseOrderStatus"`;
+        if (query.tab === "revision") return Prisma.sql`(${status} AND ${LATEST_DECISION_SQL} = 'CORRECTION_REQUESTED')`;
+        if (query.tab === "draft") return Prisma.sql`(${status} AND COALESCE(${LATEST_DECISION_SQL}, '') <> 'CORRECTION_REQUESTED')`;
+        return status;
+    }
     if (query.status !== undefined) return Prisma.sql`po.status = ${query.status}::"PurchaseOrderStatus"`;
     switch (query.scope) {
         case "draft": return Prisma.sql`po.status IN (${statusList(DRAFT_LIST_STATUSES)})`;
@@ -505,7 +620,7 @@ const listStatusSql = (query: Pick<PurchaseOrderListFilters, "status" | "scope">
 function buildPurchaseOrderListWhere(
     query: PurchaseOrderListFilters,
     categories: readonly PurchaseOrderCategoryDTO[],
-    options: { includeItemFilter: boolean } = { includeItemFilter: true },
+    options: { includeItemFilter: boolean; revisionDraftIds?: readonly string[] } = { includeItemFilter: true },
 ): Prisma.PurchaseOrderWhereInput {
     const poMonth = query.po_month !== undefined ? Number(query.po_month) : undefined;
     const poYear = query.po_year !== undefined ? Number(query.po_year) : undefined;
@@ -516,7 +631,12 @@ function buildPurchaseOrderListWhere(
         ...(query.supplier_slug
             ? { supplier: { is: { AND: [{ slug: query.supplier_slug }, categoryWhere] } } }
             : { supplier: { is: categoryWhere } }),
-        AND: [noOldLines, ...(options.includeItemFilter && query.item_id ? [{ items: { some: { item_id: query.item_id } } }] : [])],
+        AND: [
+            noOldLines,
+            ...(options.includeItemFilter && query.item_id ? [{ items: { some: { item_id: query.item_id } } }] : []),
+            // BR2: the tab "Revision" is the drafts whose latest decision is CORRECTION_REQUESTED; the tab "Draft" is the others.
+            ...(options.revisionDraftIds === undefined ? [] : [{ id: query.tab === "revision" ? { in: [...options.revisionDraftIds] } : { notIn: [...options.revisionDraftIds] } }]),
+        ],
         ...(poMonth !== undefined && poYear !== undefined
             ? {
                   po_date: {
@@ -551,6 +671,81 @@ const loadSmallestLeadTimeByPo = async (poIds: readonly string[]): Promise<Map<s
     `);
     return new Map(rows.map((row) => [row.po_id, row.lead_time]));
 };
+/** The ids of the drafts whose latest approval decision is CORRECTION_REQUESTED: one query, bounded by the draft count (BR2, D09). */
+const loadRevisionDraftIds = async (): Promise<string[]> => {
+    const rows = await prisma.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+        SELECT po.id FROM purchase_orders po WHERE po.status = 'DRAFT' AND ${LATEST_DECISION_SQL} = 'CORRECTION_REQUESTED'
+    `);
+    return rows.map((row) => row.id);
+};
+/**
+ * BR10: the count of submit blockers of each DRAFT row of a list page. The gate input of every PO is read with `in` lists, five
+ * queries and one raw reserved read for the whole page, never per row (D09, N6). It reads what `readCompletenessInput` reads.
+ */
+export const loadDraftBlockerCounts = async (db: Prisma.TransactionClient, draftIds: readonly string[]): Promise<Map<string, number>> => {
+    if (draftIds.length === 0) return new Map();
+    const pos = await db.purchaseOrder.findMany({
+        where: { id: { in: [...draftIds] } },
+        select: {
+            id: true, supplier_id: true, currency: true, exchange_rate: true, expected_delivery_date: true, supplier_payable_amount: true,
+            no_additional_charges: true, vat_exempt: true,
+            supplier: { select: { deleted_at: true } },
+            charges: { select: { treatment: true } },
+            payment_terms: { select: { amount: true } },
+            items: {
+                select: {
+                    id: true, slug: true, item_id: true, unit_id: true, ordered_qty: true, unit_price: true, manual_qty: true, manual_reason: true, override_reason: true,
+                    item: { select: { unit_id: true, deleted_at: true } },
+                    allocations: { select: { work_order_id: true, allocated_qty: true, cancelled_qty: true, work_order: { select: { id: true, quantity: true } } } },
+                },
+            },
+        },
+    });
+    const lines = pos.flatMap((po) => po.items);
+    const supplierIds = [...new Set(pos.map((po) => po.supplier_id))];
+    const itemIds = [...new Set(lines.flatMap((line) => (line.item_id === null ? [] : [line.item_id])))];
+    const [itemSuppliers, reservedAll] = await Promise.all([
+        itemIds.length === 0 ? [] : db.itemSupplier.findMany({
+            where: { supplier_id: { in: supplierIds }, item_id: { in: itemIds } },
+            select: { supplier_id: true, item_id: true, unit_price: true, currency: true },
+        }),
+        fetchReservedByWorkOrder(db,lines.flatMap((line) => line.allocations.map((allocation) => allocation.work_order_id))),
+    ]);
+    const priceBySupplierItem = new Map(itemSuppliers.map((row) => [`${row.supplier_id}:${row.item_id}`, row] as const));
+    return new Map(pos.map((po) => {
+        // The reserved total counts this PO too; the open WO quantity takes other POs only (woOpenQtyByItem).
+        const ownByWo = new Map<number, Prisma.Decimal>();
+        for (const allocation of po.items.flatMap((line) => line.allocations)) {
+            ownByWo.set(allocation.work_order_id, (ownByWo.get(allocation.work_order_id) ?? new Prisma.Decimal(0)).plus(allocation.allocated_qty).minus(allocation.cancelled_qty));
+        }
+        const reservedByOthers = new Map([...ownByWo].map(([woId, own]) => [woId, (reservedAll.get(woId) ?? new Prisma.Decimal(0)).minus(own)] as const));
+        const woOpenQty = woOpenQtyByItem(
+            po.items.flatMap((line) => line.allocations.map((allocation) => ({ po_item_id: line.id, work_order_id: allocation.work_order_id }))),
+            po.items.flatMap((line) => line.allocations.map((allocation) => allocation.work_order)),
+            reservedByOthers,
+        );
+        const input: CompletenessInput = {
+            supplierActive: po.supplier.deleted_at === null,
+            expectedDeliveryDate: po.expected_delivery_date,
+            exchangeRate: po.exchange_rate,
+            supplierPayable: po.supplier_payable_amount,
+            termAmounts: po.payment_terms.map((term) => term.amount),
+            chargeTreatments: po.charges.map((charge) => charge.treatment),
+            noAdditionalCharges: po.no_additional_charges,
+            vatExempt: po.vat_exempt,
+            items: [...po.items].sort((a, b) => (a.id < b.id ? -1 : 1)).map((line) => {
+                const price = line.item_id === null ? undefined : priceBySupplierItem.get(`${po.supplier_id}:${line.item_id}`);
+                return {
+                    slug: line.slug, rmActive: line.item !== null && line.item.deleted_at === null, orderedQty: line.ordered_qty, unitPrice: line.unit_price,
+                    // BR12: a master price counts only in the item unit and in the PO currency.
+                    masterPrice: price !== undefined && price.currency === po.currency && line.unit_id === line.item?.unit_id ? price.unit_price : undefined,
+                    overrideReason: line.override_reason, manualReason: line.manual_reason, manualQty: line.manual_qty, woOpenQty: woOpenQty.get(line.id) ?? null,
+                };
+            }),
+        };
+        return [po.id, deriveBlockers("DRAFT", findMissingFields(input)).length] as const;
+    }));
+};
 export const list = async (
     query: QueryPurchaseOrderDTO,
     actor: RequestUser,
@@ -571,7 +766,8 @@ export const list = async (
         return { items: [], total: 0, page, take: limit, query };
     }
     const categories = query.category ? [query.category] : readableCategories;
-    const where = buildPurchaseOrderListWhere(query, categories);
+    const revisionDraftIds = query.tab === "draft" || query.tab === "revision" ? await loadRevisionDraftIds() : undefined;
+    const where = buildPurchaseOrderListWhere(query, categories, { includeItemFilter: true, revisionDraftIds });
 
     const sortBy = query.sort_by ?? "created_at";
     const sortOrder = query.sort_order ?? "desc";
@@ -653,7 +849,8 @@ export const list = async (
             include: {
                 supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
                 items: {
-                    select: { id: true },
+                    // BR4: the Priority of each line is a read of these two columns (linePriority).
+                    select: { id: true, manual_priority: true, allocations: { select: { work_order_priority: true } } },
                 },
                 approvals: { orderBy: { submission_no: "desc" }, take: 1, select: { decision: true, auto_published: true } },
             },
@@ -669,6 +866,7 @@ export const list = async (
     const sumOf = (list: readonly SupplierCoverageRow[], pick: (row: SupplierCoverageRow) => Prisma.Decimal) =>
         list.reduce((sum, row) => sum.plus(pick(row)), new Prisma.Decimal(0));
     const leadTimeByPoId = await loadSmallestLeadTimeByPo(rows.map((row) => row.id));
+    const blockerCounts = await loadDraftBlockerCounts(prisma, rows.flatMap((row) => (row.status === "DRAFT" ? [row.id] : [])));
 
     const items = rows.map((row) => {
         const coverage = coverageByPoId.get(row.id) ?? [];
@@ -721,6 +919,9 @@ export const list = async (
             published_without_approval: publishedWithoutApproval(row.approvals),
             // BR14: PO date + the smallest supplier lead time of the items; null without a lead time of 1 day or more.
             estimated_completion_date: leadTimeByPoId.has(row.id) ? addDays(row.po_date, leadTimeByPoId.get(row.id)!) : null,
+            priority_summary: prioritySummary(row.items.map((line) => linePriority({ manual_priority: line.manual_priority, allocations: line.allocations }))),
+            // BR10: an integer on a DRAFT row, null for every other status.
+            blocker_count: row.status === "DRAFT" ? (blockerCounts.get(row.id) ?? 0) : null,
         });
     });
 
@@ -970,6 +1171,11 @@ export const listApprovals = async (
     ]);
 
     const coverageRows = await loadSupplierCoverage(prisma, rows.map((row) => row.id));
+    // BR21: one query for the page (D09). `groupBy` returns one row per PO, so the read is bounded by the page size (S22).
+    const changedPoIds = new Set((await prisma.purchaseOrderChange.groupBy({
+        by: ["po_id"],
+        where: { po_id: { in: rows.map((row) => row.id) }, type: "SUPPLIER_CHANGED" },
+    })).map((change) => change.po_id));
     const items = rows.map((row) => {
         const coverage = coverageRows.filter((line) => line.po_id === row.id);
         const sumOf = (pick: (line: SupplierCoverageRow) => Prisma.Decimal) =>
@@ -1022,6 +1228,7 @@ export const listApprovals = async (
         const pending = row.approvals[0];
         return ResponsePurchaseOrderSchema.parse({
             ...base,
+            supplier_changed: changedPoIds.has(row.id),
             pending_submission: pending
                 ? {
                       submitted_by: pending.submitted_by,
@@ -1045,6 +1252,170 @@ const itemNotPurchasable = (index: number): ValidationError => {
     const message = "Item tidak ditemukan atau tidak dapat dibeli";
     return new ValidationError(message, [{ path: ["items", index, "item_id"], message }]);
 };
+/**
+ * BR8: a line needs its item and unit to be stored (`purchase_order_items_owner_check`). A row without them answers 400 on that
+ * row, before any lock or read. The route schema refuses it too; the service does not rely on the wire (S10).
+ */
+const assertDraftLineIdentity = (items: ReadonlyArray<{ item_id?: string | null; unit_id?: number | null }>): void => {
+    items.forEach((item, index) => {
+        const missing = typeof item.item_id !== "string" || item.item_id === "" ? "item_id" : typeof item.unit_id !== "number" ? "unit_id" : null;
+        if (missing === null) return;
+        const message = missing === "item_id" ? "Item wajib diisi" : "Satuan wajib diisi";
+        throw new ValidationError(message, [{ path: ["items", index, missing], message }], 400);
+    });
+};
+
+/**
+ * BR5, BR19, AC34, AB1: a line with an allocation never takes a manual Priority. A Priority on such a line passes only when it
+ * equals the read Priority (the allocation snapshot, or NON_PRIORITY without one); any other value answers 409 and the
+ * transaction writes nothing. A line without an allocation takes any value.
+ */
+const assertWorkOrderLinePriority = (lines: ReadonlyArray<Pick<ValidatedDraftItem, "requestedPriority" | "allocations">>): void => {
+    for (const line of lines) {
+        if (line.allocations.length === 0 || line.requestedPriority === null) continue;
+        const read = linePriority({ manual_priority: null, allocations: line.allocations.map((allocation) => ({ work_order_priority: allocation.work_order_priority ?? null })) });
+        if (read !== line.requestedPriority) {
+            throw new ConflictError("Prioritas baris Work Order tidak dapat diubah", PURCHASE_ORDER_DRAFT_ERROR_CODE.PO_LINE_PRIORITY_LOCKED);
+        }
+    }
+};
+
+/**
+ * BR19: writes `manual_priority` of the lines of one draft: one `updateMany` per value, keyed by the line identity (item and
+ * unit are unique in a PO, BR7). A line with an allocation has `manualPriority` null and is not touched.
+ */
+const writeManualPriorities = async (tx: Prisma.TransactionClient, poId: string, lines: readonly Pick<ValidatedDraftItem, "item" | "unit" | "manualPriority">[]): Promise<void> => {
+    for (const priority of ["PRIORITY", "NON_PRIORITY"] as const) {
+        const identities = lines.filter((line) => line.manualPriority === priority).map((line) => ({ item_id: line.item.id, unit_id: line.unit.id }));
+        if (identities.length === 0) continue;
+        await tx.purchaseOrderItem.updateMany({ where: { po_id: poId, OR: identities }, data: { manual_priority: priority } });
+    }
+};
+const isoDate = (value: Date | null): string | null => (value === null ? null : value.toISOString().slice(0, 10));
+
+/**
+ * BR13: the draft states of POs for the history diff, in the closed lists of `purchase-order-history.shared.ts`: header values and
+ * line values by slug, decimals as strings with the column scale (D07). One query for all POs (D09). The caller holds the PO row
+ * lock, so no other draft write changes the rows between the two reads of one save.
+ */
+export const readDraftSnapshots = async (tx: Prisma.TransactionClient, poIds: readonly string[]): Promise<Map<string, DraftSnapshot>> => {
+    const snapshots = new Map<string, DraftSnapshot>();
+    for (const part of chunk([...poIds], DRAFT_LOCK_CHUNK)) {
+        const pos = await tx.purchaseOrder.findMany({
+            where: { id: { in: part } },
+            select: {
+                id: true, po_date: true, currency: true, exchange_rate: true, exchange_rate_date: true, expected_delivery_date: true, notes: true,
+                no_additional_charges: true, vat_exempt: true,
+                supplier: { select: { slug: true } },
+                charges: { orderBy: { sort_order: "asc" }, select: { label: true, charge_type: true, percent_value: true, amount: true } },
+                payment_terms: { orderBy: { sort_order: "asc" }, select: { percent_of_total: true, due_date: true } },
+                items: {
+                    select: {
+                        slug: true, item_id: true, rm_code_snapshot: true, rm_name_snapshot: true, rm_uom_snapshot: true, ordered_qty: true, unit_price: true,
+                        manual_priority: true, manual_reason: true, override_reason: true, notes: true, expected_delivery_date: true,
+                        allocations: { select: { id: true }, take: 1 },
+                    },
+                },
+            },
+        });
+        for (const po of pos) {
+            const lines: DraftSnapshot["lines"] = {};
+            for (const line of po.items) {
+                Object.defineProperty(lines, line.slug, {
+                    enumerable: true, configurable: true, writable: true,
+                    value: {
+                        item: { id: line.item_id, sku: line.rm_code_snapshot, name: line.rm_name_snapshot },
+                        unit: line.rm_uom_snapshot,
+                        ordered_qty: decimalString(line.ordered_qty, 2),
+                        unit_price: decimalString(line.unit_price, UNIT_PRICE_DECIMALS),
+                        // The read Priority of a manual line: an old line without a value reads NON_PRIORITY, so its first save writes no change row for it.
+                        manual_priority: line.allocations.length > 0 ? null : (line.manual_priority ?? "NON_PRIORITY"),
+                        manual_reason: line.manual_reason,
+                        override_reason: line.override_reason,
+                        notes: line.notes,
+                        expected_delivery_date: isoDate(line.expected_delivery_date),
+                    },
+                });
+            }
+            snapshots.set(po.id, {
+                header: {
+                    supplier: po.supplier.slug,
+                    po_date: isoDate(po.po_date),
+                    currency: po.currency,
+                    exchange_rate: decimalString(po.exchange_rate, 6),
+                    exchange_rate_date: isoDate(po.exchange_rate_date),
+                    expected_delivery_date: isoDate(po.expected_delivery_date),
+                    notes: po.notes,
+                    no_additional_charges: po.no_additional_charges,
+                    vat_exempt: po.vat_exempt,
+                    charges: po.charges.map((charge) => ({
+                        label: charge.label, charge_type: charge.charge_type,
+                        percent_value: charge.percent_value === null ? null : decimalString(charge.percent_value, 2), amount: decimalString(charge.amount, 2),
+                    })),
+                    payment_terms: po.payment_terms.map((term) => ({ percent_of_total: decimalString(term.percent_of_total, 2), due_date: isoDate(term.due_date) })),
+                },
+                lines,
+            });
+        }
+    }
+    return snapshots;
+};
+
+const EMPTY_DRAFT_SNAPSHOT: DraftSnapshot = { header: {}, lines: {} };
+
+/**
+ * BR13, S02, D03: one history row of a draft save, in the transaction of the PO change. A create (`previous` null) writes
+ * DRAFT_CREATED with every non-empty value. An update writes DRAFT_UPDATED only when a closed-list value changed. The row has
+ * no `po_item_id` (the replace deletes its lines, data.md → History row shape).
+ */
+const recordDraftChange = async (tx: Prisma.TransactionClient, input: {
+    poId: string; createdBy: string; reason: string | null; previous: DraftSnapshot | null; current: DraftSnapshot; version: number;
+}): Promise<void> => {
+    const diff = diffDraftSnapshots(input.previous ?? EMPTY_DRAFT_SNAPSHOT, input.current);
+    if (diff === null) return;
+    const created = input.previous === null;
+    await tx.purchaseOrderChange.create({
+        data: {
+            po_id: input.poId,
+            type: created ? "DRAFT_CREATED" : "DRAFT_UPDATED",
+            reason: input.reason,
+            before: (created ? { version: 0 } : { version: input.version - 1, ...diff.before }) as Prisma.InputJsonObject,
+            after: { version: input.version, ...diff.after } as Prisma.InputJsonObject,
+            created_by: input.createdBy,
+        },
+    });
+};
+
+/** BR20: where a Draft PO of the Recommendation approve came from. */
+export type DraftGeneratedOrigin = {
+    poId: string;
+    createdBy: string;
+    unitLabel: string;
+    recommendationSignOffId: string;
+    approver: { email: string; name: string };
+};
+
+/** BR20, AC35: the first history row of each Draft PO that the Recommendation approve created: DRAFT_GENERATED with the system actor. */
+export const writeDraftGeneratedHistory = async (tx: Prisma.TransactionClient, origins: readonly DraftGeneratedOrigin[]): Promise<void> => {
+    if (origins.length === 0) return;
+    const snapshots = await readDraftSnapshots(tx, origins.map((origin) => origin.poId));
+    const rows = origins.map((origin) => {
+        const diff = diffDraftSnapshots(EMPTY_DRAFT_SNAPSHOT, snapshots.get(origin.poId) as DraftSnapshot);
+        return {
+            po_id: origin.poId,
+            type: "DRAFT_GENERATED" as const,
+            reason: null,
+            before: { version: 0 } as Prisma.InputJsonObject,
+            after: {
+                version: 1, ...diff?.after,
+                unit_label: origin.unitLabel, recommendation_sign_off_id: origin.recommendationSignOffId, approver: origin.approver,
+            } as Prisma.InputJsonObject,
+            created_by: origin.createdBy,
+        };
+    });
+    for (const part of chunk(rows, DRAFT_LOCK_CHUNK)) await tx.purchaseOrderChange.createMany({ data: part });
+};
+
 function validateDraftItems(
     body: Pick<DraftCoreBody, "items">,
     ctx: {
@@ -1071,6 +1442,10 @@ function validateDraftItems(
         notes: string | null;
         syncMasterPrice: boolean;
         itemSupplierId?: number;
+        // BR19: the Priority that the request names (null when it names none). The WO line check reads it.
+        requestedPriority: RMWorkOrderPriority | null;
+        // BR19: the stored `manual_priority`. NON_PRIORITY by default on a line without an allocation; null with an allocation.
+        manualPriority: RMWorkOrderPriority | null;
         allocations: ValidatedDraftAllocation[];
     }
 > {
@@ -1106,21 +1481,29 @@ function validateDraftItems(
             throw new ValidationError(message, [{ path: ["items", index, "unit_id"], message }]);
         }
 
-        const orderedQty = new Prisma.Decimal(item.ordered_qty);
+        // BR8: an empty quantity or price is stored as 0; the submit gate reports it (AC25).
+        const orderedInput = item.ordered_qty ?? 0;
+        const priceInput = item.unit_price ?? 0;
+        const orderedQty = new Prisma.Decimal(orderedInput);
         const manualQty = new Prisma.Decimal(item.manual_qty ?? 0);
         const allocatedQty = (item.allocations ?? []).reduce(
             (sum, allocation) => sum.plus(allocation.allocated_qty),
             new Prisma.Decimal(0),
         );
         // BR15: whole for FG, 2 decimals for RM, in the item unit; nothing is rounded.
-        const itemUnitQty = itemUnitQuantity(purchasable, item.ordered_qty, ratio, unitName, ["items", index, "ordered_qty"]);
+        const itemUnitQty = itemUnitQuantity(purchasable, orderedInput, ratio, unitName, ["items", index, "ordered_qty"]);
         // The manual quantity is in the line unit and the allocation in the item unit (BR6, BR8).
-        if (!orderedEqualsManualPlusAllocated(ratio, item.ordered_qty, item.manual_qty ?? 0, allocatedQty)) {
+        if (!orderedEqualsManualPlusAllocated(ratio, orderedInput, item.manual_qty ?? 0, allocatedQty)) {
             throw new ValidationError(
                 `Quantity item ${purchasable.sku} tidak sama dengan total alokasi + manual`,
             );
         }
 
+        // AB9, S10: an empty or 0 price never reaches the supplier master. The route schema refuses it too (the wire is not the authority).
+        if (item.sync_master_price === true && Number(priceInput) === 0) {
+            const message = "Harga wajib diisi untuk memperbarui harga master";
+            throw new ValidationError(message, [{ path: ["items", index, "unit_price"], message }], 400);
+        }
         const itemSupplier = ctx.itemSuppliersByItemId.get(item.item_id);
         // BR12: only a line in the item unit has a master price. A sync writes the PO currency with the price,
         // so a currency mismatch is no refusal.
@@ -1137,7 +1520,7 @@ function validateDraftItems(
                 }],
             );
         }
-        const unitPrice = new Prisma.Decimal(item.unit_price);
+        const unitPrice = new Prisma.Decimal(priceInput);
         // Hotfix 2026-11-04 (user decision): a price that differs from the master price no longer needs
         // `override_reason` at draft save. The submit gate keeps the check behind TEMPORARILY_OPTIONAL_KEYS.
 
@@ -1162,6 +1545,8 @@ function validateDraftItems(
             overrideReason: item.override_reason ?? null,
             syncMasterPrice: item.sync_master_price === true,
             itemSupplierId: itemSupplier?.id,
+            requestedPriority: item.priority ?? null,
+            manualPriority: (item.allocations ?? []).length > 0 ? null : (item.priority ?? "NON_PRIORITY"),
             expectedDeliveryDate: item.expected_delivery_date
                 ? new Date(item.expected_delivery_date)
                 : null,
@@ -1383,7 +1768,7 @@ export function woOpenQtyByItem(
 export async function readCompletenessInput(
     tx: Prisma.TransactionClient,
     po: { id: string; supplier_id: number; currency: string; exchange_rate: Prisma.Decimal; expected_delivery_date: Date | null; supplier_payable_amount: Prisma.Decimal },
-    items: ReadonlyArray<{ id: string; slug: string; item_id: string | null; unit_id: number | null; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_reason: string | null }>,
+    items: ReadonlyArray<{ id: string; slug: string; item_id: string | null; unit_id: number | null; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_qty: Prisma.Decimal; manual_reason: string | null }>,
     // `activeRmIds` holds the ids of the active RM rows and of the active items of the lines.
     state: { activeRmIds: ReadonlySet<string>; woOpenQty: ReadonlyMap<string, Prisma.Decimal> },
 ): Promise<CompletenessInput> {
@@ -1413,7 +1798,7 @@ export async function readCompletenessInput(
         items: [...items].sort((a, b) => (a.id < b.id ? -1 : 1)).map((item) => ({
             slug: item.slug, rmActive: state.activeRmIds.has(item.item_id ?? ""), orderedQty: item.ordered_qty, unitPrice: item.unit_price,
             masterPrice: item.item_id !== null && item.unit_id === itemUnitById.get(item.item_id) ? priceByItem.get(item.item_id) : undefined,
-            overrideReason: overrideById.get(item.id) ?? null, manualReason: item.manual_reason,
+            overrideReason: overrideById.get(item.id) ?? null, manualReason: item.manual_reason, manualQty: item.manual_qty,
             woOpenQty: state.woOpenQty.get(item.id) ?? null,
         })),
     };
@@ -1746,13 +2131,20 @@ type RequestLineInput = NonNullable<z.output<typeof RequestPurchaseOrderSchema>[
  * A line of the draft core. The quantities and the price are `number | string`: the approve passes the exact decimal text of its
  * plan, so a value above 2^53 / 100 keeps its last decimal (A1-R1-F5). The route schemas still produce numbers.
  */
-export type DraftCoreLine = Omit<RequestLineInput, "ordered_qty" | "unit_price" | "allocations"> & {
-    ordered_qty: number | string;
-    unit_price: number | string;
+export type DraftCoreLine = Omit<RequestLineInput, "ordered_qty" | "manual_qty" | "unit_price" | "allocations"> & {
+    // BR8: a draft line may have no quantity and no price; each is stored as 0 and the submit gate reports it.
+    ordered_qty?: number | string | null;
+    manual_qty?: number | string | null;
+    unit_price?: number | string | null;
+    // BR19: the Priority of a line without an allocation. A line with an allocation never takes it (BR5).
+    priority?: RMWorkOrderPriority | null;
     allocations?: ReadonlyArray<{ work_order_id: number; allocated_qty: number | string }>;
 };
-export type DraftCoreBody = Omit<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items">>, "items"> & { items: DraftCoreLine[] }
-    & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">;
+// BR8: `po_date` is optional; a create takes today and a replace keeps the stored date.
+export type DraftCoreBody = Omit<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "items">>, "items"> & { items: DraftCoreLine[] }
+    & Pick<z.output<typeof RequestPurchaseOrderSchema>, "po_date" | "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">;
+/** The business date of a create without `po_date`: today in UTC, the day of the clock (the date column has no time). */
+const todayUtc = (): Date => new Date(new Date().toISOString().slice(0, 10));
 
 /** One Draft PO for the prepare step: its body, its locked supplier, and the locked price rows of that supplier. */
 export type DraftPoRequest = {
@@ -1829,6 +2221,9 @@ export const prepareDraftPos = async (
             { itemsById: shared.itemsById, itemSuppliersByItemId, unitNamesById: shared.unitNamesById },
             workOrderInfos,
         );
+        // A create has no stored allocation, so a Priority on a line with an allocation is never the read Priority (BR5, AC34).
+        assertWorkOrderLinePriority(validated);
+        const poDate = body.po_date ?? todayUtc();
         const source = derivePurchaseOrderSource(
             validated.map((item) => ({
                 // The allocation is in the item unit, so the source compares in the item unit (BR8).
@@ -1844,13 +2239,13 @@ export const prepareDraftPos = async (
         // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
         assertPurchaseOrderDateAllowed(
             [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
-            body.po_date,
+            poDate,
         );
         if (options.checkActivePoLines && source !== "MANUAL") {
             await assertNoActivePoLineForItem(
                 tx,
                 validated.map((item) => item.item.id),
-                body.po_date,
+                poDate,
             );
         }
         for (const [workOrderId, info] of workOrderInfos) {
@@ -1885,7 +2280,7 @@ export const prepareDraftPos = async (
         const terms = calculatePurchaseOrderPaymentTerms({ amount: totals.supplierPayableAmount, amountIdr: totals.supplierPayableAmountIdr }, body.payment_terms ?? []);
         prepared.push({
             id: randomUUID(), slug, supplierId: supplier.id, source, currency: poCurrency, exchangeRate, exchangeRateDate,
-            poDate: new Date(body.po_date),
+            poDate: new Date(poDate),
             expectedDeliveryDate: body.expected_delivery_date ? new Date(body.expected_delivery_date) : null,
             notes: body.notes ?? null, choices, totals, terms, lines: validated, createdBy,
         });
@@ -1937,6 +2332,7 @@ export const createDraft = async (
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
+    assertDraftLineIdentity(body.items);
     const poSlug = makeSlug("po");
     await prisma.$transaction(async (tx) => {
         // First statement (BR18): keeps the supplier category reads of lockDraftResources stable.
@@ -1967,6 +2363,9 @@ export const createDraft = async (
         ) as [PreparedDraftPo];
         await syncMasterPrices(tx, prepared.lines, prepared.currency);
         await writeDraftPos(tx, [prepared]);
+        await writeManualPriorities(tx, prepared.id, prepared.lines);
+        // BR13, S02: the DRAFT_CREATED row of a manual or a legacy-candidate create, in the same transaction.
+        await recordDraftChange(tx, { poId: prepared.id, createdBy: actorEmail, reason: null, previous: null, current: (await readDraftSnapshots(tx, [prepared.id])).get(prepared.id) as DraftSnapshot, version: 1 });
         await candidateHooks?.afterWrite(tx, prepared.id);
     });
 
@@ -2252,12 +2651,18 @@ export const cancelPurchaseOrder = async (
 };
 export const replaceDraft = async (
     slug: string,
-    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "supplier_slug" | "po_date" | "items" | "expected_version">>
-        & Pick<z.output<typeof RequestPurchaseOrderSchema>, "currency" | "destination_warehouse_slug" | "expected_delivery_date" | "exchange_rate" | "exchange_rate_date" | "notes" | "charges" | "payment_terms" | "no_additional_charges" | "vat_exempt">,
+    // `change_reason` is the optional note of the history row (BR13); the route schema bounds it to 500 characters (S26).
+    body: DraftCoreBody & Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version">> & { change_reason?: string | null },
     actor: RequestUser,
     candidateHooks: CandidateDraftHooks | undefined,
     actorEmail: string,
 ): Promise<ResponsePurchaseOrderDTO> => {
+    assertDraftLineIdentity(body.items);
+    // S26 (T22 F1): the history column is VarChar(500). The route schema bounds it; a direct caller gets the same 400, not a database error.
+    if ((body.change_reason ?? "").length > 500) {
+        const message = "Catatan perubahan maksimal 500 karakter";
+        throw new ValidationError(message, [{ path: ["change_reason"], message }], 400);
+    }
     return prisma
         .$transaction(async (tx) => {
             // First statement (BR18), before the PO and Supplier row lock: the same order as the supplier writers.
@@ -2285,6 +2690,8 @@ export const replaceDraft = async (
             const lockedWorkOrderIds = new Set((lockedUnits?.refs ?? []).flatMap((ref) => (ref.id === undefined ? [] : [ref.id])));
             if (storedAllocations.some((allocation) => !lockedWorkOrderIds.has(allocation.work_order_id))) stalePurchaseOrder();
 
+            // BR13: the state before the write, read under the PO row lock; the lines are deleted and written again below.
+            const previous = (await readDraftSnapshots(tx, [po.id])).get(po.id) as DraftSnapshot;
             const existingItems = await tx.purchaseOrderItem.findMany({
                 where: { po_id: po.id },
                 select: { item_id: true, unit_id: true, item_unit_ratio_n: true, item_unit_ratio_d: true },
@@ -2339,6 +2746,10 @@ export const replaceDraft = async (
                 ),
                 storedAllocations,
             );
+            // BR5, AC34: the read Priority of a kept allocation is its snapshot, so the check runs after the columns are copied.
+            assertWorkOrderLinePriority(validated);
+            // BR8: a replace without `po_date` keeps the stored date.
+            const poDate = body.po_date ?? po.po_date;
             const source = derivePurchaseOrderSource(
                 validated.map((item) => ({
                     ordered: item.itemUnitQty.toFixed(),
@@ -2353,14 +2764,14 @@ export const replaceDraft = async (
             // BR2, BR3 (T7): the PO date must fit the WO months before any other rule of the new draft.
             assertPurchaseOrderDateAllowed(
                 [...workOrderInfos.values()].map((info) => workOrderMonthKey(info.month, info.year)),
-                body.po_date,
+                poDate,
             );
             if (source !== "MANUAL") {
                 // BR26: the lines that hold a Recommendation allocation are outside the one-active-PO rule.
                 await assertNoActivePoLineForItem(
                     tx,
                     linesOutsideRecommendation(validated).map((item) => item.item.id),
-                    body.po_date,
+                    poDate,
                     po.id,
                 );
             }
@@ -2428,7 +2839,7 @@ export const replaceDraft = async (
                     currency: poCurrency,
                     exchange_rate: exchangeRate,
                     exchange_rate_date: exchangeRateDate,
-                    po_date: new Date(body.po_date),
+                    po_date: new Date(poDate),
                     // Header expected_delivery_date is optional on the wire and
                     // nullable in storage — `undefined` means "keep the existing
                     // value", explicit `null` means "clear it on purpose".
@@ -2464,7 +2875,13 @@ export const replaceDraft = async (
                 exchangeRate,
                 previousSlugs,
             );
+            await writeManualPriorities(tx, po.id, validated);
             await createChargesAndPaymentTerms(tx, po.id, totals.resolvedCharges, terms);
+            // BR13, S02, D12: one DRAFT_UPDATED row after the version-guarded update, only when a value changed.
+            await recordDraftChange(tx, {
+                poId: po.id, createdBy: actorEmail, reason: body.change_reason ?? null, previous,
+                current: (await readDraftSnapshots(tx, [po.id])).get(po.id) as DraftSnapshot, version: po.version + 1,
+            });
             await candidateHooks?.afterWrite(tx, po.id);
 
             return po.slug;

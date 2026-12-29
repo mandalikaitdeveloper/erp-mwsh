@@ -337,6 +337,18 @@ export const remove = async (
             if (version !== input.expected_version) throw staleVersion();
             if (attachment.deleted_at) throw qcNotFound("Lampiran tidak ditemukan");
             // BR5: the last active Surat Jalan (DELIVERY_NOTE, BR15) or Packing List file stays. One count under the lock; no per-row query (T09).
+            // PU4 BR11, D13: a shipment arrival (before Terima Fisik) keeps one active Packing List; a Surat Jalan file never replaces it.
+            // The T4 trigger branch is the floor under this check. The status is AWAITING_RECEIPT here (the lock check above).
+            if (type === "INCOMING" && attachment.document_type === "PACKING_LIST" && attachment.deleted_at === null
+                && (await tx.qCIncoming.findUniqueOrThrow({ where: { id: owner.id }, select: { tracking_shipment_id: true } })).tracking_shipment_id !== null) {
+                const otherPackingLists = await tx.qCAttachment.count({
+                    where: { incoming_id: owner.id, document_type: "PACKING_LIST", deleted_at: null, id: { not: attachment.id } },
+                });
+                if (otherPackingLists === 0) {
+                    const message = "Minimal satu file Packing List harus tetap ada";
+                    throw new ValidationError(message, [{ path: ["documents"], message }], 422, "QC_ARRIVAL_DOCUMENT_REQUIRED");
+                }
+            }
             if (type === "INCOMING" && (attachment.document_type === "DELIVERY_NOTE" || attachment.document_type === "PACKING_LIST")) {
                 const others = await tx.qCAttachment.count({
                     where: { incoming_id: owner.id, document_type: { in: ["DELIVERY_NOTE", "PACKING_LIST"] }, deleted_at: null, id: { not: attachment.id } },

@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import { describe, test, expect, vi } from "vitest";
+import { screen, within, render } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { ResponsePurchaseTrackingDetailSchema } from "@erp/shared/purchase/tracking/tracking.schema";
+import { detail, total, trackingItem } from "./fixtures";
+
+vi.mock("@tanstack/react-router", () => ({
+    Link: ({ children, to, params }: { children: ReactNode; to?: string; params?: Record<string, string> }) => (
+        <a href="#" data-to={to} data-params={JSON.stringify(params)}>{children}</a>
+    ),
+}));
+
+import { TrackingDeliveryQcSection, type TrackingDeliveryQcSectionProps } from "@/features/purchase/tracking/components/tracking-delivery-qc-section";
+
+const QC_AC2 = { undecided_qty: 0, hold_qty: 500, good_qty: 6000, reject_qty: 500, good_shortfall_qty: 4000 };
+const item = (overrides: Record<string, unknown> = {}) =>
+    trackingItem({
+        slug: "item-a", unit: "pcs", net_ordered_qty: 10000, ordered_qty: 10000, shipped_qty: 8000, remaining_to_ship_qty: 2000, excess_shipped_qty: 0,
+        received_qty: 7000, supplier_open_qty: 3000, in_transit_qty: 1000, qc: QC_AC2, ...overrides,
+    });
+const totalOf = (overrides: Record<string, unknown> = {}) =>
+    total({ unit: "pcs", ordered_qty: 10000, shipped_qty: 8000, remaining_to_ship_qty: 2000, received_qty: 7000, supplier_open_qty: 3000, in_transit_qty: 1000, qc: QC_AC2, ...overrides });
+const parsed = (overrides: Record<string, unknown> = {}) =>
+    ResponsePurchaseTrackingDetailSchema.parse(detail({ items: [item()], totals: [totalOf()], ...overrides }));
+
+const renderSection = (overrides: Partial<TrackingDeliveryQcSectionProps> = {}, detailOverrides: Record<string, unknown> = {}) => {
+    const value = parsed(detailOverrides);
+    return render(<TrackingDeliveryQcSection poSlug="po-a" items={value.items} totals={value.totals} pendingRejectFollowupCount={value.pending_reject_followup_count ?? 0} {...overrides} />);
+};
+const cells = (row: HTMLElement) => within(row).getAllByRole("cell").map((cell) => cell.textContent);
+
+describe("Section Pengiriman dan QC", () => {
+    test("AC2: shows the delivery and QC quantities per item and the total of the unit", () => {
+        renderSection();
+        const table = screen.getByRole("table", { name: "Pengiriman dan QC" });
+        const headers = within(table).getAllByRole("columnheader").map((header) => header.textContent);
+        expect(headers).toEqual(["Item", "Dipesan", "Belum Dikirim", "Dalam Perjalanan", "Diterima", "Outstanding", "Belum Diputuskan", "HOLD", "GOOD", "REJECT", "Belum Terpenuhi Baik"]);
+        const rows = within(table).getAllByRole("row").slice(1);
+        expect(cells(rows[0] as HTMLElement).slice(1)).toEqual(["10.000 pcs", "2.000", "1.000", "7.000", "3.000", "0", "500", "6.000", "500", "4.000"]);
+        expect(cells(rows[1] as HTMLElement)).toEqual(["Total pcs", "10.000", "2.000", "1.000", "7.000", "3.000", "0", "500", "6.000", "500", "4.000"]);
+    });
+
+    test("AC3: a received quantity without a decision shows as Belum Diputuskan, with HOLD and GOOD at 0", () => {
+        const undecided = { undecided_qty: 7000, hold_qty: 0, good_qty: 0, reject_qty: 0, good_shortfall_qty: 10000 };
+        renderSection({}, { items: [item({ qc: undecided })], totals: [totalOf({ qc: undecided })] });
+        const row = within(screen.getByRole("table", { name: "Pengiriman dan QC" })).getAllByRole("row")[1] as HTMLElement;
+        expect(cells(row).slice(6, 9)).toEqual(["7.000", "0", "0"]);
+    });
+
+    test("shows one total row per unit and keeps the units apart", () => {
+        renderSection({}, {
+            items: [item(), item({ slug: "item-b", unit: "kg", net_ordered_qty: 5, ordered_qty: 5, remaining_to_ship_qty: 5, shipped_qty: 0, received_qty: 0, supplier_open_qty: 5, in_transit_qty: 0, qc: { ...QC_AC2, hold_qty: 0, good_qty: 0, reject_qty: 0, good_shortfall_qty: 5 } })],
+            totals: [totalOf(), totalOf({ unit: "kg", ordered_qty: 5 })],
+        });
+        const table = screen.getByRole("table", { name: "Pengiriman dan QC" });
+        expect(within(table).getByText("Total pcs")).toBeTruthy();
+        expect(within(table).getByText("Total kg")).toBeTruthy();
+    });
+
+    test("shows Tidak tersedia where the server sends no shipment or QC data (history PO)", () => {
+        renderSection({}, { items: [item({ remaining_to_ship_qty: null, in_transit_qty: undefined, qc: undefined })], totals: [totalOf({ remaining_to_ship_qty: null, in_transit_qty: null, qc: undefined })] });
+        const row = within(screen.getByRole("table", { name: "Pengiriman dan QC" })).getAllByRole("row")[1] as HTMLElement;
+        expect(cells(row).slice(2, 4)).toEqual(["Tidak tersedia", "Tidak tersedia"]);
+        expect(cells(row).slice(6)).toEqual(["Tidak tersedia", "Tidak tersedia", "Tidak tersedia", "Tidak tersedia", "Tidak tersedia"]);
+    });
+
+    test("AC34: a pending REJECT follow-up shows an Alert with Buka PO that opens the PO", () => {
+        renderSection({ pendingRejectFollowupCount: 1 });
+        const alert = screen.getByRole("alert");
+        expect(alert.textContent).toContain("1 tindak lanjut REJECT menunggu keputusan Purchasing.");
+        const link = within(alert).getByRole("link", { name: "Buka PO" });
+        expect(link.getAttribute("data-to")).toBe("/purchase/po/$slug");
+        expect(link.getAttribute("data-params")).toBe(JSON.stringify({ slug: "po-a" }));
+    });
+
+    test("AC34: no Alert without a pending follow-up", () => {
+        renderSection({ pendingRejectFollowupCount: 0 });
+        expect(screen.queryByRole("alert")).toBeNull();
+        expect(screen.queryByRole("link", { name: "Buka PO" })).toBeNull();
+    });
+});
