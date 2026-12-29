@@ -49,7 +49,7 @@ const base = (patch: Partial<ResponseRecommendationPurchaseEstimateDTO> = {}): R
     ...estimateResponse,
     unit: UNIT,
     label: "FFO Januari 2027",
-    unit_options: [{ unit: UNIT, label: "FFO", kind_group: "RM_GROUP" }],
+    unit_options: [{ unit: UNIT, label: "FFO Januari 2027", kind_group: "RM_GROUP" }],
     maker: maker(),
     approver,
     rows: [row()],
@@ -65,7 +65,9 @@ describe("renderPurchaseEstimatePrintHtml header (U12)", () => {
         const html = render(base());
 
         expect(html).toContain("Estimasi Pembelian");
-        expect(html).toContain("FFO · Januari 2027");
+        expect(html.split("FFO Januari 2027").length - 1).toBe(1);
+        expect(html).not.toContain("Januari 2027 · Januari 2027");
+        expect(html).not.toContain("· Januari 2027");
         expect(html).toContain("Disetujui");
         expect(html).toContain("Tanggal Cetak");
         expect(html).toContain("Dewi Printer");

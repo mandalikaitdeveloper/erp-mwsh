@@ -16,7 +16,6 @@ import {
     STALE_NOTE,
     UNSIGNED_NOTE,
     escapeHtml,
-    formatSignOffPeriod,
     legacyFinishedSignatureBoxes,
     printSignatureBoxes,
     renderSignatureBlock,
@@ -174,12 +173,6 @@ export interface PurchaseEstimatePrintOptions {
     visibleKeys?: readonly PurchaseEstimateColumnKey[];
 }
 
-const unitLabel = (data: ResponseRecommendationPurchaseEstimateDTO): string => {
-    const { kind, key, month, year } = data.unit;
-    const option = data.unit_options.find((item) => item.unit.kind === kind && item.unit.key === key);
-    return `${option?.label ?? key} · ${formatSignOffPeriod(month, year)}`;
-};
-
 export function renderPurchaseEstimatePrintHtml(data: ResponseRecommendationPurchaseEstimateDTO, options: PurchaseEstimatePrintOptions = {}): string {
     const { preparedBy, origin, visibleKeys = ALL_PURCHASE_ESTIMATE_COLUMN_KEYS } = options;
     const columns = visibleKeys.flatMap((key) => PURCHASE_ESTIMATE_COLUMNS.find((column) => column.key === key) ?? []);
@@ -197,7 +190,7 @@ export function renderPurchaseEstimatePrintHtml(data: ResponseRecommendationPurc
     const legacy = data.flow === "LEGACY" ? `<p class="strong">${escapeHtml("Alur lama")}</p>` : "";
     return `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escapeHtml(title)} - ${escapeHtml(brand.name)}</title><style>${PURCHASE_ESTIMATE_PRINT_CSS}${SIGNATURE_BLOCK_CSS}</style></head><body>`
         + `<div class="toolbar"><button class="primary" onclick="window.print()">Cetak / Simpan PDF</button><button onclick="window.close()">Tutup</button></div>`
-        + `<div class="header"><div><h1>${escapeHtml(title)}</h1><p class="strong">${escapeHtml(unitLabel(data))}</p>`
+        + `<div class="header"><div><h1>${escapeHtml(title)}</h1><p class="strong">${escapeHtml(data.label)}</p>`
         + `${stage ? `<p>${escapeHtml(`Tahap: ${stage}`)}</p>` : ""}${legacy}</div>`
         + `<div style="text-align:right"><p class="strong">${escapeHtml(`Tanggal Cetak: ${printed}`)}</p>${printer}<p>${escapeHtml(brand.name)} - AUTO GENERATED</p></div></div>`
         + `${table}${totalBlock(data.totals)}${renderSignatureBlock(purchaseEstimateSignatureBoxes(data), origin)}<script>${PAINTED_PRINT_TRIGGER}</script></body></html>`;
