@@ -1,8 +1,12 @@
-import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
+import * as s3Lib from "../../../lib/s3.js";
+import { readSignedDocumentPart } from "../../../modules/application/purchase/po/signed-document/signed-document.upload.shared.js";
+import { approvePurchaseOrderRevision } from "../../../modules/application/purchase/po/revision/revision.service.js";
+import { signedFile } from "../../fixtures/signed-document.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import { amendNowForTest } from "../../fixtures/revision.js";
@@ -264,6 +268,46 @@ describe("AB10: an amend and an approval that share a work order cannot deadlock
         // The number check of the request rolled back to its savepoint: only B moved the sequence (1 → 2).
         expect((await prisma.purchaseOrderNumberSequence.findUniqueOrThrow({ where: { prefix_period_key: { prefix: "FOM", period_key: "2026" } } })).last_value).toBe(2);
     }, 20_000);
+});
+
+describe("AB10 (T32): the approve of a revision and an approval that share a work order cannot deadlock (D14)", () => {
+    // T32: the approve of the waiting AMEND of AB10 applies the po_date and the ordered_qty and takes the number. It runs the N6
+    // locks first (items, then WO rows) and the number step last, so approve B, which takes the WO row before FOM:2026, never
+    // meets it in a circle: one waits for the other and none ends with 40P01.
+    test("the revision approve of A and approve B both take the work order row before the sequence row FOM:2026; both commit", async () => {
+        const putSpy = !("mock" in s3Lib.putObject) ? spyOn(s3Lib, "putObject").mockImplementation(async () => {}) : null;
+        const deleteSpy = !("mock" in s3Lib.deleteObject) ? spyOn(s3Lib, "deleteObject").mockImplementation(async () => {}) : null;
+        try {
+            const draftA = await pendingPo("FRAGRANCE_A", "2026-11-10", [woLine("nov", workOrders.nov, 40), woLine("dec", workOrders.dec, 40)]);
+            const orderedA = await approvePurchaseOrderData(draftA.slug, { expected_version: draftA.version }, approver, APPROVER);
+            const decemberLine = orderedA.items?.find((item) => item.item?.sku === itemOf("dec").sku)?.slug ?? "";
+            const pendingB = await pendingPo("FRAGRANCE_B", "2026-12-03", [woLine("dec", workOrders.dec, 40)]);
+            const requested = await amendRequest(orderedA.slug, {
+                expected_version: orderedA.version, reason: "Tanggal dan qty", po_date: "2026-11-12",
+                items: [{ item_slug: decemberLine, ordered_qty: 30 }],
+                payment_terms: (orderedA.payment_terms ?? []).map((term) => ({ slug: term.slug, amount: 1, due_date: term.due_date.toISOString().slice(0, 10) })),
+            });
+            expect(requested.data.revision_outcome?.status).toBe("PENDING");
+            const revisionSlug = requested.data.revision_outcome?.revision_slug ?? "";
+            const document = await readSignedDocumentPart({ document: signedFile("pdf") });
+
+            const { queued, outcomes } = await raceOnHeldRow(`SELECT id FROM rm_work_orders WHERE id = ${workOrders.dec} FOR UPDATE`, ["rm_work_orders", "items"], [
+                () => approve(pendingB).then((result) => result.data.po_number),
+                () => approvePurchaseOrderRevision(orderedA.slug, revisionSlug, { document, document_b: null, idempotency_key: randomUUID() }, approver, APPROVER).then((result) => `${result.data.po_number}|${result.data.status}`),
+            ]);
+
+            expect(queued).toBe(true);
+            // B takes FOM:2026 first and commits; the approve of A keeps its value inside the year on the new date.
+            expect(outcomes).toEqual([{ ok: true, value: "FOM03122026-002" }, { ok: true, value: "FOM12112026-001|ORDERED" }]);
+            expect(await prisma.purchaseOrderRevision.findUniqueOrThrow({ where: { slug: revisionSlug }, select: { status: true, revision_no: true } })).toEqual({ status: "APPLIED", revision_no: 1 });
+            const line = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { slug: decemberLine }, select: { ordered_qty: true } });
+            expect(Number(line.ordered_qty)).toBe(30);
+            expect((await prisma.purchaseOrderNumberSequence.findUniqueOrThrow({ where: { prefix_period_key: { prefix: "FOM", period_key: "2026" } } })).last_value).toBe(2);
+        } finally {
+            putSpy?.mockRestore();
+            deleteSpy?.mockRestore();
+        }
+    }, 30_000);
 });
 
 describe("AB12, AB13: a direct SQL insert of a registry row during an amend (D14)", () => {

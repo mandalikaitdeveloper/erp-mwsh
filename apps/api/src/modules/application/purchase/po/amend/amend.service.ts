@@ -13,7 +13,7 @@ import { makeSlug } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, storedChargeChoices } from "../po.service.js";
 import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
 import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, isNumberTakenError, isPurchaseOrderNumberHeld, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseOrderNumberSequence, manualNumberTakenError, reallocatePurchaseOrderTerms, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput, type LockedPurchaseOrderRow } from "../../internal/purchase-order.shared.js";
-import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type ResolvedAmendTerm } from "./amend.utils.js";
+import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type AmendTermInput, type ResolvedAmendTerm } from "./amend.utils.js";
 import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../../../../lib/purchase-coverage/coverage.js";
 import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, NUMBER_CHANGE_BLOCK_MESSAGE, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
@@ -189,6 +189,8 @@ type AmendCoreInput = {
      * allocation, line, or term changes. A revision ref: the core applies, whatever the classification (the approve, BR21).
      */
     apply: AmendRevisionRef | null;
+    /** The approve only: re-plan the unpaid terms for a changed payable when the request holds no terms (AC43). */
+    replanUnpaidTerms?: boolean;
 };
 
 /** The canonical request of the changed fields (data.md → Request shape): `after` values and the `before` value of each. */
@@ -589,12 +591,26 @@ const writeAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, n
             })
         );
 
-        if (supplierPayableChanged && body.payment_terms === undefined && existingTerms.length > 0) {
+        // T32 (BR21, AC43): the approve of a revision whose terms lost to a newer terms change passes `replanUnpaidTerms`. The unpaid
+        // terms then keep their share of the unpaid part and take the new payable; the paid terms keep their amounts.
+        const replan = input.replanUnpaidTerms === true && supplierPayableChanged && body.payment_terms === undefined && existingTerms.length > 0;
+        if (supplierPayableChanged && body.payment_terms === undefined && existingTerms.length > 0 && !replan) {
             throw new BadRequestError("Tagihan supplier berubah; susunan termin pembayaran wajib dikirim", "AMEND_PAYMENT_TERMS_REQUIRED");
         }
+        const replannedTerms = (): AmendTermInput[] => {
+            const paidTotal = existingTerms.filter((term) => term.paid_amount.greaterThan(0)).reduce((sum, term) => sum.plus(term.amount), new Prisma.Decimal(0));
+            const oldUnpaid = existingTerms.filter((term) => !term.paid_amount.greaterThan(0)).reduce((sum, term) => sum.plus(term.amount), new Prisma.Decimal(0));
+            const newUnpaid = amounts.supplierPayableAmount.minus(paidTotal);
+            return existingTerms.map((term) => ({
+                slug: term.slug,
+                amount: term.paid_amount.greaterThan(0) || oldUnpaid.isZero() ? term.amount.toNumber() : newUnpaid.mul(term.amount).div(oldUnpaid).toDecimalPlaces(2).toNumber(),
+                due_date: term.due_date,
+            }));
+        };
         // A rate change moves every term's IDR split even when the IDR payable rounds to the same value, so the
         // stored terms are re-resolved at the new rate when the client does not resend them.
         const termInputs = body.payment_terms?.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: new Date(term.due_date) }))
+            ?? (replan ? replannedTerms() : undefined)
             ?? (rateChanged && existingTerms.length > 0
                 ? existingTerms.map((term) => ({ slug: term.slug, amount: term.amount.toNumber(), due_date: term.due_date }))
                 : undefined);
@@ -655,7 +671,7 @@ const writeAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, n
                 expectedDeliveryDate: nextEta?.toISOString().slice(0, 10) ?? null, poDate: nextPoDate.toISOString().slice(0, 10),
                 numberChange: numberChange === undefined ? null : JSON.parse(JSON.stringify(numberChange)),
                 currency: nextCurrency, exchangeRate: body.exchange_rate ?? null, exchangeRateHistoryId: body.expected_exchange_rate_history_id ?? null,
-                items: body.items ?? [], charges: JSON.parse(JSON.stringify(body.charges ?? [])),
+                items: body.items ?? [], charges: body.charges === undefined ? null : JSON.parse(JSON.stringify(body.charges)),
                 choices: { no_additional_charges: choices.no_additional_charges, vat_exempt: choices.vat_exempt },
                 paymentTerms: JSON.parse(JSON.stringify(body.payment_terms ?? [])),
             },

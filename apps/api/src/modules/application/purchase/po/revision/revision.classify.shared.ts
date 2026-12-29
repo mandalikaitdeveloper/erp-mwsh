@@ -76,7 +76,8 @@ export type AmendRequestInput = {
         exchangeRate: number | null;
         exchangeRateHistoryId: string | null;
         items: ReadonlyArray<{ item_slug: string; unit_price?: number | undefined; ordered_qty?: number | undefined; unit_id?: number | undefined; sync_master_price?: boolean | undefined }>;
-        charges: JsonValue;
+        /** `null`: the request sent no `charges`; the charges changed only because a price moved a percent charge (no key is stored). */
+        charges: JsonValue | null;
         choices: { no_additional_charges: boolean; vat_exempt: boolean };
         paymentTerms: JsonValue;
     };
@@ -144,7 +145,7 @@ export const buildAmendRequest = (input: AmendRequestInput): { after: JsonObject
             return { ...line };
         });
     }
-    if (changed.charges) {
+    if (changed.charges && next.charges !== null) {
         after.charges = next.charges;
         before.charges = stored.charges;
     }
