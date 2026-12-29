@@ -551,10 +551,21 @@ file, no new key).
 - Base commit: `24afe84534` (merge of `origin/staging` `0534effa2a`, PU2, into the branch); PR base `staging` `0534effa2a`
 - Contract SHA: `PENDING` (T7); amendment SHA: `PENDING` (T24)
 - Fork SHA: `PENDING` (T23)
-- Readiness: `PENDING` (O3)
-- Environment per track: `PENDING` (O3: one dev DB, one test DB, one Redis port per contract and be track: contract,
-  be-approval-doc, be-revision, be-return-revise, and the feature worktree for be-integration and O7; never `REDIS_DB` 2; each new test DB runs `bun run --cwd apps/api test:setup` (with the two PU2 migrations) before its first test; fe
-  tracks use Vitest only, with a Vite port for browser QA)
+- Readiness (O3): claude:sonnet on orca passed the worker probe on 2026-12-29 (Claude Code 2.1.352, Orca 1.4.322, Run
+  `run_7b6e1c7b7bd7`, dispatch `ctx_aadec7c39610`: model claude-sonnet-5-5, no exported `DATABASE_URL` or `REDIS_DB`, API
+  typecheck green); codex gpt-6-luna read-only cli ran the DESIGN and PLAN rounds. Test Redis 6380 (parallel suite) running.
+  Helpers: `/tmp/purchase-revision/PU3/bin/` (setenv.py, prep.sh). The coordinator is the Orca chat session (no terminal handle)
+- Environment per track (one slot per owner; dev `REDIS_DB` 15, test `REDIS_DB` 14, each on its own Redis port; never index 2;
+  databases created and migrated in O3, so no `test:setup` in a worktree, L091):
+
+  | Owner | Worktree | Dev database | Test database | Redis port | API port |
+  |---|---|---|---|---|---|
+  | contract | `../ERP-FLAMBOYAN-pu3-txn-control-contract` | `flamboyan_pu3txn_ctr` | `flamboyan_pu3txn_ctr_test` | 6480 | 3280 |
+  | be-approval-doc (basis and track) | `../ERP-FLAMBOYAN-pu3-txn-control-be-approval-doc` | `flamboyan_pu3txn_apd` | `flamboyan_pu3txn_apd_test` | 6482 | 3282 |
+  | be-revision | `…-be-revision` | `flamboyan_pu3txn_rev` | `flamboyan_pu3txn_rev_test` | 6484 | 3284 |
+  | be-return-revise | `…-be-return-revise` | `flamboyan_pu3txn_ret` | `flamboyan_pu3txn_ret_test` | 6486 | 3286 |
+  | integration, O7, QA (feature worktree) | `../ERP-FLAMBOYAN-pu3-txn-control` | `flamboyan_pu3txn_int` | `flamboyan_pu3txn_int_test` | 6488 | 3288 |
+  | fe tracks | `…-fe-<track>` | none (Vitest) | none | none | Vite 3291+ for browser QA only |
 
 ## GitHub
 
@@ -581,3 +592,5 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | self-review ARC | – | claude:opus (orchestrator session, ARC holder) | `525e97d3c9` | `feature-plan` checklist and `references/plan-checks.md`; `feature-design` part B | 0 | Owner, REQUIRED SKILL, Rules, Verification on every row; hand-off order with self-review and hand-off rows; QA group complete; one owner per file after the fork (N4, N8); contract lock without `apps/api/src/` paths and with the turbo typecheck; Execution Context copies the roster, mode PENDING; every BR, AC, AB, D17–D19, and rule-change bullet in the Coverage matrix |
 | start bundle | T5 | user | `5ecd1d5b27` | AskUserQuestion: approve docs and plan, mode, executors | 0 | approved; mode 1; contract, be, and fe executors claude:sonnet; `base-branch.ts --fetch --require`: origin/staging `0534effa2a` already in HEAD |
 | github | T5 | claude:opus (orchestrator) | `985e491c20` | `gh.ts` labels ensure, milestone create, 16 issue create, tick T1–T5, SA hand-off comment on #1197, close #1196 | 0 | milestone #99; issues #1196–#1211 |
+| readiness O3 | – | claude:sonnet (orca probe) | `240da5ad04` | worker-start probe `ctx_aadec7c39610`; createdb ×10; redis-server 6480–6488; setenv.py; prep.sh (migrate deploy dev and test, prisma generate, api build) on contract and feature worktrees | 0 | probe succeeded; slots above |
+| launch T6 phase A | T6 | claude:sonnet (orca `ctx_0d62ec4fd63a`) | `e58ca4c079` | spec `/tmp/purchase-revision/PU3/specs/t6-phase-a.md` | – | running |
