@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amendStateFromDetail, amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, chargesFromState, poNumberChange, previewAmendCharges, snapshotFromState, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
+import { amendLineSplitError, amendStateFromDetail, amendSnapshotId, amendFieldPath, amendLineMinQty, amendQtyError, chargesFromState, poNumberChange, previewAmendCharges, snapshotFromState, type AmendState } from "@/features/purchase/po/components/actions/amend-form";
 import { isPoNumberTakenError } from "@/features/purchase/po/po-amend-payload";
 import { buildLedgerPurchaseOrder, buildPurchaseOrder, ITEM_SHR10, UNIT_PCS, UNIT_ROLL } from "./fixtures";
 
@@ -121,7 +121,7 @@ describe("amendLineMinQty and amendQtyError", () => {
 });
 
 describe("manual PO number snapshot", () => {
-    const base: AmendState = { currency: "IDR", exchangeRate: "1", expectedDeliveryDate: "", poDate: "2026-10-15", storedPoDate: "2026-11-03", poNumber: "POL20261103007", numberSeries: { prefix: "POL", format: "GENERAL" }, retiredPoNumbers: [], numberMode: "MANUAL", sequence: "050", charges: [], lines: [], terms: [], flags: { noAdditionalCharges: false, vatExempt: false } };
+    const base: AmendState = { currency: "IDR", exchangeRate: "1", expectedDeliveryDate: "", poDate: "2026-10-15", storedPoDate: "2026-11-03", poNumber: "POL20261103007", numberSeries: { prefix: "POL", format: "GENERAL" }, retiredPoNumbers: [], numberMode: "MANUAL", sequence: "050", charges: [], lines: [], terms: [], flags: { noAdditionalCharges: false, vatExempt: false }, splitCharges: {}, termsB: { mode: "COPY_PATTERN", rows: [] } };
     it("carries the mode and sequence, never a built wire number", () => {
         expect(base.poNumber).toBe("POL20261103007");
         expect(snapshotFromState(base, null)).toMatchObject({ poDate: "2026-10-15", numberMode: "MANUAL", sequence: "050" });
@@ -185,5 +185,60 @@ describe("amendStateFromDetail term locks (AC15, BR13)", () => {
         const po = buildLedgerPurchaseOrder({ terms: [{ amount: 1000, paid_amount: 1000 }, { amount: 1000 }] });
         const legacy = { ...po, payment_terms: po.payment_terms?.map(({ paid_amount: _paid, planned_amount: _planned, ...term }) => term) };
         expect(amendStateFromDetail(legacy as typeof po).terms.map((term) => term.locked)).toEqual([true, false]);
+    });
+});
+
+// PU3 (BR24, BR28, U8, U20): the split fields of the amend state.
+describe("amendStateFromDetail split fields", () => {
+    const po = buildPurchaseOrder({
+        status: "ORDERED", itemLines: [{ slug: "poi-1", qty: 10_000, price: 1000 }],
+        charges: [
+            { label: "Ongkos kirim", charge_type: "FIXED", percent_value: null, amount: 500_000 },
+            { label: "Admin", charge_type: "PERCENT", percent_value: 2, amount: 200_000 },
+        ],
+    });
+    const withSplittable = { ...po, items: po.items?.map((item) => ({ ...item, splittable_qty: "5000" })) };
+
+    it("starts a line with no quantity for PO B and keeps the movable quantity of the detail", () => {
+        expect(amendStateFromDetail(withSplittable).lines[0]).toMatchObject({ splitQty: "", splittableQty: 5000 });
+    });
+    it("holds null when the detail has no movable quantity", () => {
+        expect(amendStateFromDetail(po).lines[0]).toMatchObject({ splitQty: "", splittableQty: null });
+    });
+    it("keeps the charge slug and defaults each FIXED charge to stay on PO A", () => {
+        const state = amendStateFromDetail(withSplittable);
+        expect(state.charges.map((charge) => charge.slug)).toEqual(["poc-0", "poc-1"]);
+        expect(state.splitCharges).toEqual({ "poc-0": "KEEP_ON_A" });
+    });
+    it("defaults the terms of PO B to the pattern of PO A", () => {
+        expect(amendStateFromDetail(withSplittable).termsB).toEqual({ mode: "COPY_PATTERN", rows: [] });
+    });
+    it("does not send the slug of a charge in the request body", () => {
+        expect(chargesFromState(amendStateFromDetail(withSplittable).charges).every((charge) => !("slug" in charge))).toBe(true);
+    });
+});
+
+describe("amendFieldPath split paths", () => {
+    it("maps a refused quantity of PO B to its line", () => {
+        expect(amendFieldPath("split_lines.0.quantity")).toBe("split_lines.0.quantity");
+        expect(amendFieldPath(["terms_b", "payment_terms", 0, "amount"])).toBe("terms_b.payment_terms.0.amount");
+    });
+});
+
+describe("amendLineSplitError (AC33)", () => {
+    it("accepts an empty value, zero, and a quantity up to the movable quantity", () => {
+        expect(amendLineSplitError("", 5000)).toBeNull();
+        expect(amendLineSplitError("0", 5000)).toBeNull();
+        expect(amendLineSplitError("5000", 5000)).toBeNull();
+    });
+    it("names the movable quantity when the value is larger", () => {
+        expect(amendLineSplitError("6000", 5000)).toBe("Maksimal 5.000 dapat dipindah");
+    });
+    it("refuses a value that is not a number or has three decimals", () => {
+        expect(amendLineSplitError("abc", 5000)).toBe("Qty tidak valid");
+        expect(amendLineSplitError("1,234", 5000)).toBe("Maksimal 2 angka desimal");
+    });
+    it("checks no maximum when the movable quantity is unknown", () => {
+        expect(amendLineSplitError("9999", null)).toBeNull();
     });
 });
