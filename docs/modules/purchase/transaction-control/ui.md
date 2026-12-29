@@ -5,7 +5,7 @@ approval inbox, print, the new return dialog and revision parts) and `apps/web/s
 dialog). Routes: `apps/web/src/app/(application)/purchase/po/` (no new route). QA report (black box per AC):
 `docs/qa/<YYYY-MM-DD>-purchase-transaction-control.md`.
 
-Status of every item in this file: `planned` (plan after design). Rules and examples: [README](README.md). Endpoints:
+Status of every item in this file: `implemented` (records closed at T81, 2026-12-29). Rules and examples: [README](README.md). Endpoints:
 [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow.md](flow.md). The base screens are PU1
 ([draft-po-management ui.md](../draft-po-management/ui.md)) and PU2 (`draft-flexibility/ui.md`, merges into `staging` first);
 this file lists only what PU3 adds or changes.
@@ -39,7 +39,7 @@ this file lists only what PU3 adds or changes.
 
 | Rule | Screen | Reason |
 |---|---|---|
-| DS-F04 side panel with line items | Sheet "Ubah PO" (`features/purchase/po/components/actions/amend-drawer.tsx`) holds the line grid today and gains "Qty ke PO B" | User decision D6 (2026-12-29): the split lives in the existing drawer, no new page. The plan adds the row to `docs/DESIGN.md` → Known Deviations |
+| DS-F04 side panel with line items | Sheet "Ubah PO" (`features/purchase/po/components/actions/amend-drawer.tsx`) holds the line grid today and gains "Qty ke PO B" | User decision D6 (2026-12-29): the split lives in the existing drawer, no new page. The row is in `docs/DESIGN.md` → Known Deviations (T81) |
 | DS-F02 worklist with a filter row | `/purchase/po/approvals` keeps its search and category filter and gains "Jenis" | Existing screen (PU1); user D2 asks for a type filter |
 
 ## Screen flow
@@ -94,12 +94,12 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po/$slug` (existing) | Document card, progress, revision banner and list, Rev label, return action, revision decisions | `purchase:po:<category>:read` | Setujui PO, Setujui Revisi, Kembalikan Revisi (`:approve`); Terbitkan PO (`:order` + `:publish`); Kembalikan WO ke PPIC (`:delete`); Ubah PO (`:amend`); Batalkan Sisa (`:order`); Tarik Revisi (`:amend` or `:order`, by type) | planned |
-| `/purchase/po/approvals` (existing) | Column "Jenis" and filter | `purchase:po:<category>:approve` | none new | planned |
-| `/purchase/po` (existing) | Bulk submit hint with the setting off; no new tab (PU1 five tabs kept) | read key | none new | planned |
-| Print host (existing `po-print.ts`) | "Menunggu Persetujuan", "Rev <n>", proposed prints | read key | none | planned |
-| `/forecast/rm?group=<group>`, Prodev tab, Discontinue (existing unit panel) | Revise allowed with drafts; tab "Total Pembelian" column "Status PO"; history texts | `forecast:rm:read` (tab: `forecast:rm:submit` or `:approve`) | Mulai Revisi (`forecast:rm:submit`) | planned |
-| Bell popover (existing) | Two new notification texts | self-service | none | planned |
+| `/purchase/po/$slug` (existing) | Document card, progress, revision banner and list, Rev label, return action, revision decisions | `purchase:po:<category>:read` | Setujui PO, Setujui Revisi, Kembalikan Revisi (`:approve`); Terbitkan PO (`:order` + `:publish`); Kembalikan WO ke PPIC (`:delete`); Ubah PO (`:amend`); Batalkan Sisa (`:order`); Tarik Revisi (`:amend` or `:order`, by type) | implemented |
+| `/purchase/po/approvals` (existing) | Column "Jenis" and filter | `purchase:po:<category>:approve` | none new | implemented |
+| `/purchase/po` (existing) | Bulk submit hint with the setting off; no new tab (PU1 five tabs kept) | read key | none new | implemented |
+| Print host (existing `po-print.ts`) | "Menunggu Persetujuan", "Rev <n>", proposed prints | read key | none | implemented |
+| `/forecast/rm?group=<group>`, Prodev tab, Discontinue (existing unit panel) | Revise allowed with drafts; tab "Total Pembelian" column "Status PO"; history texts | `forecast:rm:read` (tab: `forecast:rm:submit` or `:approve`) | Mulai Revisi (`forecast:rm:submit`) | implemented |
+| Bell popover (existing) | Two new notification texts | self-service | none | implemented |
 
 ## Elements
 
@@ -110,7 +110,7 @@ Floorplan: confirm dialog (existing `ApproveDialog`, DS-M07 kept).
 ```wireframe
 Setujui PO DPO-260110? @primary
 Ringkasan: Supplier A · IDR · Total Rp35.000.000 · Kurs 1 @muted
-Dokumen PO TTD CSCO*: [ Tarik file ke sini atau Pilih File ] PDF, JPG, PNG, maks. 50 MB @muted
+Dokumen PO TTD CSCO*: [ Seret file ke sini atau pilih file ] PDF, JPG, PNG, maks. 50 MB @muted
 Pratinjau: po-signed.pdf · 2 MB | Ganti File | Keluarkan
 Alert: Status penyimpanan belum pasti. Pilih Kirim Ulang untuk memastikan. @warning
 Batal | Setujui @success
@@ -133,7 +133,7 @@ Floorplan: confirm dialog (existing `SubmitDialog`, the `publishing` branch). Wi
 ```wireframe
 Terbitkan PO DPO-260110? @primary
 Checklist (existing) | Biaya dan Termin (existing) @muted
-Dokumen PO TTD CSCO*: [ Tarik file ke sini atau Pilih File ] @muted
+Dokumen PO TTD CSCO*: [ Seret file ke sini atau pilih file ] @muted
 Batal | Terbitkan PO @primary
 ```
 
@@ -255,7 +255,7 @@ Floorplan: decision dialog (existing `CancelDialog`), now DS-M07.
 
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Info line (new) | "Pembatalan menunggu persetujuan Approver PO. Sampai disetujui, PO berjalan seperti sekarang." | – | – | AC32 |
+| Info line (new) | "Pembatalan menunggu persetujuan Approver PO. Sampai disetujui, PO berjalan seperti sekarang." After a resend, the dialog shows the line as still open: a cancel request does not lower `open_qty` until it is approved | – | – | AC32 |
 | Finishing action (renamed "Ajukan Pembatalan", `destructive`) | existing fields (reason, per line and per WO quantities) | `PATCH /api/app/purchase/po/:slug/cancel` (existing body plus `idempotency_key`); success → toast "Pembatalan diajukan untuk persetujuan" | `:order` | AC32 |
 
 ### Perbandingan Revisi panel
@@ -384,7 +384,7 @@ check.
 | approve a PO with the document (`:approve`, not under act-as, not the submitter or creator) | deny | allow | deny | deny |
 | publish with the document, setting off (`:order` + `:publish`, not under act-as) | allow | deny | deny | deny |
 | read the document card, history, download, progress, revisions (`:read`) | allow | allow | deny | deny |
-| return WOs of a draft to PPIC (`:delete`) | allow | deny | deny | deny |
+| return WOs of a draft to PPIC ("Kembalikan WO ke PPIC": `:delete` of the PO category AND the write key of the Recommendation category of the allocation; fail-closed, T40) | allow | deny | deny | deny |
 | submit a revision or a split (`:amend`) | allow | deny | deny | deny |
 | request a cancel of the open quantity (`:order`) | allow | deny | deny | deny |
 | approve or return a revision, split, or cancel (`:approve`, not under act-as, not the requester or creator) | deny | allow | deny | deny |
@@ -418,14 +418,14 @@ No new list screen.
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Setujui PO | `document` (file), `expected_version`, `idempotency_key` | 422 document codes and 413 → file field; 422 `PO_INCOMPLETE` → dialog `Alert`; 403, 409 → dialog `Alert` | planned |
-| Terbitkan PO (setting off) | `document`, `expected_version`, `expected_policy_revision`, `idempotency_key` | as above; 409 policy revision → existing mapping | planned |
-| Kembalikan WO ke PPIC | `expected_version`, `work_order_ids[]`, `reason`, `idempotency_key` | 400 → field; 409 → dialog `Alert` | planned |
-| Ubah PO (amend or split) | existing fields; `split_lines[]` (`item_slug`, `quantity`), `split_charges[]` (`charge_slug`, `mode`), `terms_b` (`mode`, `payment_terms[]`) | 422 split → cell; 409 `PO_REVISION_PENDING` → sheet `Alert`; existing mapping | planned |
-| Batalkan Sisa | existing fields plus `idempotency_key` | existing mapping; 409 `PO_REVISION_PENDING` → dialog `Alert` | planned |
-| Setujui Revisi | `document`, `document_b`, `idempotency_key` | 422 document codes and 413 → file field; 409 guard → dialog `Alert` | planned |
-| Kembalikan Revisi | `reason`, `idempotency_key` | 400 → field; 409 → dialog `Alert` | planned |
-| Tarik Revisi | `reason`, `idempotency_key` | 400 → field; 403, 409 → dialog `Alert` | planned |
+| Setujui PO | `document` (file), `expected_version`, `idempotency_key` | 422 document codes and 413 → file field; 422 `PO_INCOMPLETE` → dialog `Alert`; 403, 409 → dialog `Alert` | implemented |
+| Terbitkan PO (setting off) | `document`, `expected_version`, `expected_policy_revision`, `idempotency_key` | as above; 409 policy revision → existing mapping | implemented |
+| Kembalikan WO ke PPIC | `expected_version`, `work_order_ids[]`, `reason`, `idempotency_key` | 400 → field; 409 → dialog `Alert` | implemented |
+| Ubah PO (amend or split) | existing fields; `split_lines[]` (`item_slug`, `quantity`), `split_charges[]` (`charge_slug`, `mode`), `terms_b` (`mode`, `payment_terms[]`) | 422 split → cell; 409 `PO_REVISION_PENDING` → sheet `Alert`; existing mapping | implemented |
+| Batalkan Sisa | existing fields plus `idempotency_key` | existing mapping; 409 `PO_REVISION_PENDING` → dialog `Alert` | implemented |
+| Setujui Revisi | `document`, `document_b`, `idempotency_key` | 422 document codes and 413 → file field; 409 guard → dialog `Alert` | implemented |
+| Kembalikan Revisi | `reason`, `idempotency_key` | 400 → field; 409 → dialog `Alert` | implemented |
+| Tarik Revisi | `reason`, `idempotency_key` | 400 → field; 403, 409 → dialog `Alert` | implemented |
 
 Each dialog keeps its inputs and the attached files after a refusal. A changed file or input after a refusal makes a new
 `idempotency_key` (U16).

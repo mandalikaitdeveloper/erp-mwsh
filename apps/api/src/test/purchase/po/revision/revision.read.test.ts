@@ -310,6 +310,57 @@ describe("review f1b-s1-F1: a charge category deleted after an applied split", (
     });
 });
 
+// QA BB22: the proposed PO A of a waiting split shows the terms that the approve writes (the apply re-plans the unpaid terms on the new payable).
+describe("QA BB22: the proposed terms of PO A equal the terms the approve writes", () => {
+    const termsOf = async (poId: string) => (await prisma.purchaseOrderPaymentTerm.findMany({ where: { po_id: poId }, orderBy: { sort_order: "asc" }, select: { amount: true, percent_of_total: true } }))
+        .map((row) => ({ amount: row.amount.toNumber(), percent_of_total: row.percent_of_total.toNumber() }));
+
+    test("unpaid terms 30/70: the proposal re-plans them on the payable of PO A, as the approve does", async () => {
+        const po = await seed();
+        await seedCharges(po);
+        const split = await requestSplit(po, 5000, { split_charges: [{ charge_slug: (await prisma.purchaseOrderCharge.findFirstOrThrow({ where: { po_id: po.po_id, charge_type: "FIXED" } })).slug, mode: "DIVIDE" }] });
+
+        const waiting = await read(po, split.slug);
+
+        const proposedTerms = waiting.proposed!.payment_terms.map((row) => ({ amount: row.amount as number, percent_of_total: row.percent_of_total as number }));
+        const payableA = waiting.proposed!.header.supplier_payable_amount as number;
+        expect(proposedTerms.reduce((sum, row) => sum + (row.amount as number), 0)).toBeCloseTo(payableA, 2);
+        expect(waiting.changes.filter((row) => row.group === "TERM").map((row) => row.key)).toContain("term_amount");
+
+        await approvePurchaseOrderRevision(po.po_slug, split.slug, { document: await pdf(), document_b: await otherPdf(), idempotency_key: key() }, approver, APPROVER);
+
+        expect(await termsOf(po.po_id)).toEqual(proposedTerms);
+    });
+
+    test("a paid term keeps its amount in the proposal, and the other term takes the rest, as the approve does", async () => {
+        const po = await seed();
+        await seedCharges(po);
+        await prisma.purchaseOrderPaymentTerm.updateMany({ where: { po_id: po.po_id, sort_order: 0 }, data: { paid_amount: 3_600_000, paid_amount_idr: 3_600_000, status: "PAID", paid_at: new Date(), paid_by: APPROVER } });
+        const split = await requestSplit(po, 5000);
+
+        const waiting = await read(po, split.slug);
+
+        const proposedTerms = waiting.proposed!.payment_terms.map((row) => ({ amount: row.amount as number, percent_of_total: row.percent_of_total as number }));
+        expect(proposedTerms[0]).toMatchObject({ amount: 3_600_000 });
+        await approvePurchaseOrderRevision(po.po_slug, split.slug, { document: await pdf(), document_b: await otherPdf(), idempotency_key: key() }, approver, APPROVER);
+
+        expect(await termsOf(po.po_id)).toEqual(proposedTerms);
+    });
+
+    test("the payable of PO A falls below the paid terms: the read answers and keeps the stored terms (the approve would refuse)", async () => {
+        const po = await seed();
+        // 9,000 of 10,000 move: the payable of PO A becomes 1,000,000. A payment covers the first term (3,000,000) after the request.
+        const split = await requestSplit(po, 9000);
+        await prisma.purchaseOrderPaymentTerm.updateMany({ where: { po_id: po.po_id, sort_order: 0 }, data: { paid_amount: 3_000_000, paid_amount_idr: 3_000_000, status: "PAID", paid_at: new Date(), paid_by: APPROVER } });
+
+        const waiting = await read(po, split.slug);
+
+        expect(waiting.status).toBe("PENDING");
+        expect(waiting.proposed!.header.supplier_payable_amount).toBe(1_000_000);
+        expect(waiting.proposed!.payment_terms.map((row) => [row.amount, row.percent_of_total])).toEqual((await termsOf(po.po_id)).map((row) => [row.amount, row.percent_of_total]));
+    });
+});
+
 describe("AC34 read, BR25, BR28: a split row", () => {
     test("a waiting split returns the lines, the charges with their modes, the terms of PO B, and the proposed state of PO B", async () => {
         const po = await seed();

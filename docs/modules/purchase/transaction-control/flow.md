@@ -1,6 +1,6 @@
 # Purchase — Transaction control — Flows
 
-Status of every item: `planned` (plan after design). Rules: [README](README.md). Endpoints: [api.md](api.md). Tables:
+Status of every item: `implemented` (records closed at T81, 2026-12-29). Rules: [README](README.md). Endpoints: [api.md](api.md). Tables:
 [data.md](data.md). Screens: [ui.md](ui.md). Base flows: PU1 ([draft-po-management flow.md](../draft-po-management/flow.md)),
 PU2 (`draft-flexibility/flow.md`), and the Recommendation change
 ([recommendation-approval flow.md](../../forecast/recommendation-approval/flow.md)).
@@ -293,18 +293,18 @@ request (each ≤ 100 lines). The plan measures the time with 200 units (README 
 
 | Name | Queue | Trigger | Lock / idempotency key | Retry | Status |
 |---|---|---|---|---|---|
-| none | – | PU3 adds no job (J02: every write is one short transaction; the upload is synchronous as the term document) | – | – | planned |
+| none | – | PU3 adds no job (J02: every write is one short transaction; the upload is synchronous as the term document) | – | – | implemented |
 
 | Caller → callee | Call | Rule | Status |
 |---|---|---|---|
-| `purchase/po` approval, revision, split services → `lib/s3.ts` | `putObject`, `deleteObject`, presigned GET | BR2, BR4 | planned |
-| `purchase/po` WO return → PU2 `removeDraftInTransaction` | internal helper, new mode `RETURN` | BR9 | planned |
-| `purchase/po` WO return → `rm_work_order_changes`, `recommendation_unit_events` | direct writes in the transaction (the draft delete precedent) | BR11 | planned |
-| `forecast/recommendation` approve → draft adjustment helper (`purchase/internal/`) | internal helper in the approve transaction; the same file owns the PO writes | BR16 | planned |
-| `forecast/recommendation` approve → PU2 `removeDraftInTransaction` | mode `ADJUST` | BR16 | planned |
-| `purchase/po` submit gate → recommendation sign-off rows | read of the APPROVER row of each allocation | BR15 | planned |
-| `forecast/rm` WO writers → `po_work_order_allocations`, `purchase_orders` | read under the WO lock | BR13 | planned |
-| all of the above → `lib/notification.ts` | `notifyAccounts` with the new types and an extra account list | BR11, BR18 | planned |
+| `purchase/po` approval, revision, split services → `lib/s3.ts` | `putObject`, `deleteObject`, presigned GET | BR2, BR4 | implemented |
+| `purchase/po` WO return → PU2 `removeDraftInTransaction` | internal helper, new mode `RETURN` | BR9 | implemented |
+| `purchase/po` WO return → `rm_work_order_changes`, `recommendation_unit_events` | direct writes in the transaction (the draft delete precedent) | BR11 | implemented |
+| `forecast/recommendation` approve → draft adjustment helper (`purchase/internal/`) | internal helper in the approve transaction; the same file owns the PO writes | BR16 | implemented |
+| `forecast/recommendation` approve → PU2 `removeDraftInTransaction` | mode `ADJUST` | BR16 | implemented |
+| `purchase/po` submit gate → recommendation sign-off rows | read of the APPROVER row of each allocation | BR15 | implemented |
+| `forecast/rm` WO writers → `po_work_order_allocations`, `purchase_orders` | read under the WO lock | BR13 | implemented |
+| all of the above → `lib/notification.ts` | `notifyAccounts` with the new types and an extra account list | BR11, BR18 | implemented |
 
 The cross-feature calls go through `internal/` helpers, never a feature service import (A08, arch rules).
 

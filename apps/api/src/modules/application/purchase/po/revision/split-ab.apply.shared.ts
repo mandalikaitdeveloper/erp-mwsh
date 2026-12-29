@@ -20,7 +20,7 @@ import {
     type ResolvedPaymentTerm,
 } from "../../internal/purchase-order.shared.js";
 import { insertInitialPoEta } from "../../internal/purchase-order-eta.shared.js";
-import { planAmendLineQuantity, replanUnpaidTermInputs, resolveAmendPaymentTerms, type AmendQtyPlan } from "../amend/amend.utils.js";
+import { planAmendLineQuantity, replanTermsOnPayableChange, resolveAmendPaymentTerms, type AmendQtyPlan } from "../amend/amend.utils.js";
 import { insertSignedDocument } from "../signed-document/signed-document.store.shared.js";
 import type { ParsedSignedDocument } from "../signed-document/signed-document.upload.shared.js";
 import { readPurchaseOrderSnapshot, type PurchaseOrderSnapshot } from "./revision.snapshot.shared.js";
@@ -200,13 +200,13 @@ export const applySplit = async (tx: Prisma.TransactionClient, input: SplitApply
             existingTerms.map((term) => ({ percent_of_total: term.percent_of_total.toNumber(), due_date: term.due_date })),
         );
     }
-    const payableChanged = !totalsA.supplierPayableAmount.equals(po.supplier_payable_amount) || !totalsA.supplierPayableAmountIdr.equals(po.supplier_payable_amount_idr);
-    const replanned = existingTerms.length > 0 && payableChanged
-        ? resolveAmendPaymentTerms({
-            totalAmount: totalsA.supplierPayableAmount, totalAmountIdr: totalsA.supplierPayableAmountIdr, exchangeRate: po.exchange_rate, existing: existingTerms,
-            incoming: replanUnpaidTermInputs(existingTerms, totalsA.supplierPayableAmount), newSlug: () => makeSlug("pot"),
-        })
-        : null;
+    // The rule is shared with the proposal of a waiting split (QA BB22): `replanTermsOnPayableChange`.
+    const replanned = replanTermsOnPayableChange({
+        existing: existingTerms,
+        current: { payable: po.supplier_payable_amount, payableIdr: po.supplier_payable_amount_idr },
+        next: { payable: totalsA.supplierPayableAmount, payableIdr: totalsA.supplierPayableAmountIdr },
+        exchangeRate: po.exchange_rate, newSlug: () => makeSlug("pot"),
+    });
 
     // ---- The writes ----
     const before = await readPurchaseOrderSnapshot(tx, po.id);
