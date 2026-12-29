@@ -54,17 +54,18 @@ export const purchaseEstimateMissingRateText = (currencies: readonly string[]): 
 export const formatEstimateRateLabel = (rate: Pick<ResponseRecommendationPurchaseEstimateRateDTO, "source" | "fetched_at" | "stale">): string =>
     `${rate.source === "SNAPSHOT" ? "kurs terkunci" : "kurs live"} ${rate.fetched_at.toLocaleDateString("id-ID")}${rate.stale ? " (stale)" : ""}`;
 
-const asCurrency = (currency: string | null): SupplierCurrencyDTO | null => {
+export const asCurrency = (currency: string | null): SupplierCurrencyDTO | null => {
     const parsed = SupplierCurrencyEnumSchema.safeParse(currency);
     return parsed.success ? parsed.data : null;
 };
 
-const money = (amount: number, currency: string): string => {
+/** An amount with its currency; the page and the print share it. */
+export const money = (amount: number, currency: string): string => {
     const known = asCurrency(currency);
     return known ? formatEstimateAmount(amount, known) : `${amount.toLocaleString("id-ID", { maximumFractionDigits: 2 })} ${currency}`;
 };
 
-const formatQty = (value: number): string => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
+export const formatQty = (value: number): string => value.toLocaleString("id-ID", { maximumFractionDigits: 2 });
 
 const cell = (value: string, numeric: boolean, sub = ""): string =>
     `<td${numeric ? ' class="num"' : ""}>${escapeHtml(value)}${sub ? `<span class="sub">${escapeHtml(sub)}</span>` : ""}</td>`;
