@@ -9,6 +9,7 @@ Re-review: QA fix rounds 1 and 2 (commits 2c16361c0f..b8ae613c4b) changed UX gat
 Re-review: QA fix item 9 (BB25, commit 1543471981) renders `revision_no` and `signed_document_name` of the timeline as React text in `po-timeline.tsx` (no HTML, no new input path); no new finding; the scan ran again (security-quality: PASS (423 changed files, 2 security scope(s)))
 Re-review: CODE finding q1-s3-F1 (commit f514138074) widens the bell guard to the `purchase:po:<category>:write` keys; it is a pure permission check (UX only), the API still lists only the rows of the token; no new finding; the scan ran again (security-quality: PASS (423 changed files, 2 security scope(s)))
 Re-review: QA fixes BB74 (commit d782fcc3fe) and BB15 (commit a6ff3feec4): the editor shows the stale-draft notice only for a version code and shows the server message of any other 409 as text; the approval progress read is fetched again after a PO command. No new input path, no token or storage change; no new finding; the scan ran again (security-quality: PASS (443 changed files, 2 security scope(s)))
+Re-review: QA fix BB35 (commit 173ef9bbd8) disables the PO date, numbering, charge flag, and charge controls of the Ubah PO drawer while a revision waits; UX only, the server still refuses the changes (409 PO_REVISION_PENDING); no new input path; no new finding; the scan ran again (security-quality: PASS (447 changed files, 2 security scope(s)))
 Status: PASS
 
 ## Entry points reviewed: 6
