@@ -1,0 +1,383 @@
+# Purchase — Transaction control (slice PU3)
+
+Status: planned (plan after design)
+Owner modules: backend `apps/api/src/modules/application/purchase/po/` (approval, amend, deleted-draft, recommendation-approval) and
+`apps/api/src/modules/application/forecast/recommendation/`, contract `packages/shared/src/purchase/po/` and
+`packages/shared/src/forecast/`, frontend `apps/web/src/features/purchase/po/` and `apps/web/src/features/forecast/`
+Base path: `/api/app/purchase/po`, `/api/app/forecast/recommendation`
+Plans: `PENDING` (feature-plan)
+
+Source: user request 2026-12-27 "Purchase — Scope Revisi dan Pengembangan" (cited as request §n), items 13–17: WO Revision
+Integration, Draft PO Cancellation, PO Revision, Purchase Approval Flow, Mandatory PO Document CSCO; plus the history rows of
+these actions (item 30, request §22). Slice split approved by the user on 2026-12-27 (PU3 = wave 3). Pending items of request
+§26: P01, P02, P05, P06, P07. Copy of the request: `/tmp/purchase-revision/PU3/request.md` (not in the repo).
+
+## Purpose
+
+Purchase transactions need control after the Draft PO exists. PPIC must be able to correct a WO need while the PO is still a
+draft. Purchase must be able to return one WO without losing the other WOs of the same draft. A PO needs a review, a document
+signed by the CSCO, and a final approval before it is Ordered. A PO after Ordered changes only through a revision with a reason,
+a version, and an approval.
+
+## Problem and impact
+
+- Problem 1 (approval): a PO has one approval step, and the first approve makes it Ordered (`approval.service.ts:415-444`). The
+  signed PO document of the CSCO is outside the ERP. The ERP has no record that the CSCO signed the PO.
+- Problem 2 (PO number): the PO number is created only at the approve (`approval.service.ts:82`). A print before the approve has
+  no number (`po-print.ts:111`). So the CSCO cannot sign a numbered PO before the approve.
+- Problem 3 (WO revision): PPIC cannot revise a Recommendation unit while any PO line of the unit has open quantity, a Draft PO
+  line included (recommendation BR15, `recommendation.revise.shared.ts:59-99`). Purchase must first delete the whole draft. This
+  is the bottleneck that the user named (2026-12-29).
+- Problem 4 (draft cancel): Purchase can only delete a whole Draft PO (`deleted-draft.service.ts:180-266`). Every WO on it loses
+  its draft. A WO that did not need a change has no path back to a draft except a revision of its whole unit.
+- Problem 5 (PO after Ordered): the amend has no approval, no revision number, and no snapshot of the earlier version
+  (`amend.service.ts:123-689`; wo-single-approval README:38-39). The `version` column is an optimistic-lock counter that payments
+  and cancels also raise. A cancel of the open quantity needs no approval. A split after Ordered does not exist.
+- Who has it: Staff Purchase, Approver PO (Kepala Purchasing), PPIC, Manager Supply Chain, CSCO (signs on paper only).
+- Outcome: a PO reaches Ordered only after Review, the signed CSCO document, and Final Approval. PPIC corrects a WO on a Draft
+  PO through a Recommendation revision, and the draft follows the approved result. Purchase returns single WOs to PPIC. Every
+  change after Ordered is a numbered revision with a reason, a compare view, and an approval.
+- Success signal: no PO in Ordered without an active signed document (except POs Ordered before the release); no WO need lost
+  or doubled by a return or a revision (sum of allocations per WO ≤ the approved WO quantity); every value change after Ordered
+  has an approved revision row.
+- Non-goals: see Scope → Out of scope.
+- Affected modules: `purchase/po` (approval, amend, cancel, deleted-draft, detail, list, print, blockers, history),
+  `purchase/po/recommendation-approval` (draft adjustment after a revision), `forecast/recommendation` (revise gate, WO lock,
+  unit events), `purchase/tracking` and `purchase/payment` (read: split and revision impact), `notification`.
+- Affected data: `purchase_orders`, `purchase_order_items`, `po_work_order_allocations`, `purchase_approvals`,
+  `purchase_order_changes`, `purchase_order_payment_terms`, `purchase_order_deletion_audits`, `recommendation_unit_events`,
+  `rm_work_orders`, notifications; new data for the signed PO document and the revision snapshots (design).
+
+## Codebase findings
+
+Base: `origin/staging` `a26f39deb5` (2026-12-29). PU2 (`feature/purchase-draft-flexibility`, at QA) is read where it changes the
+same code. Gap notes: `/tmp/purchase-revision/PU3/gap/summary.md`.
+
+Exists:
+- PO statuses `DRAFT`, `PENDING_APPROVAL`, `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CANCELLED` (`schema.prisma:58-65`). The
+  "Revisi" tab is a `DRAFT` whose latest approval row is `CORRECTION_REQUESTED` (`po.service.ts:510`, `:528-534`).
+- Approval decisions `PENDING`, `APPROVED`, `CORRECTION_REQUESTED` (`schema.prisma:67-71`). Routes `bulk-submit`,
+  `:slug/submit`, `approval-preview`, `approve`, `request-correction` (`approval.route.ts:20-24`).
+- One approval level: approve → `publishLockedPurchaseOrder` → `ORDERED`, PO number, `ordered_by`, initial PO ETA
+  (`approval.service.ts:86-100`). Global switch `purchase_order_approval_policies.po_approval_enabled` (`schema.prisma:2100-2111`);
+  off = submit publishes at once (`approval.service.ts:209-210`).
+- Keys `purchase:po:{fragrance|import|local}:approve` (`permissions.ts:160,172,184`), checked per PO category
+  (`purchase-order.shared.ts:140-148`). Submitter and creator cannot approve or request a correction (`approval.service.ts:431-437`,
+  `:462-468`). Decisions refuse act-as.
+- Only the seed role `kepala-purchasing` holds the approve keys (`seed.ts:157-166`).
+- PO print: three empty signature boxes "Sign of Director", "Sign of CSCO", "Sign of Purchaser" (`po-print.ts:366-369`).
+- Upload pattern with soft delete, reason, and idempotency: `purchase_order_payment_term_documents` (`schema.prisma:2474-2507`),
+  key `purchase:po:<category>:document` (`permissions.ts:188-190`), 50 MB, FE `features/purchase/po/components/term-documents/`.
+  Replace-with-history pattern: `UserSignature` (one active row per user, old rows kept; `schema.prisma:355-368`).
+- PO blockers: `blockers.utils.ts:19-57`; codes `po.schema.ts:117-121`; owners `PURCHASE_STAFF`, `PO_APPROVER`; strip
+  `po-blocker-strip.tsx`; approval history `po-approval-history.tsx`; timeline `po-timeline.tsx`.
+- Draft delete: hard delete with an audit snapshot, only `DRAFT`, reason required when the draft holds a Recommendation line
+  (recommendation BR17; `deleted-draft.service.ts:180-266`); key `purchase:po:<category>:delete` (`deleted-draft.route.ts:12,17`).
+- Cancel of the open quantity after Ordered: `PATCH :slug/cancel` (`po.service.ts:2326-2571`), key `order`, no approval, writes
+  `REMAINDER_CANCELLED`; payment terms stay as they are (`:2533`).
+- Allocations `po_work_order_allocations` (`schema.prisma:2533-2564`): `work_order_id`, `po_item_id`, `allocated_qty`,
+  `cancelled_qty`, `cancelled_line_qty`, `recommendation_sign_off_id`, `work_order_priority`.
+- Recommendation revise (`recommendation.service.ts:589-630`): only `APPROVED`; blocked by `RECOMMENDATION_HAS_OPEN_PO` while
+  any linked line has open quantity; resets every approved WO of the unit to `DRAFT`, keeps allocations (BR16).
+- Approve after a revise creates lines for the WO quantity minus the quantity reserved on non-cancelled POs
+  (`recommendation-approval.classify.shared.ts:299-312`); it never appends to an existing draft (BR10).
+- Replace guard `assertRecommendationAllocationsKept` (`po.service.ts:1890-1907`): 409 `RECOMMENDATION_ALLOCATION_LOCKED` when a
+  replace drops or lowers a Recommendation allocation. PU2 keeps it.
+- Unit events `DRAFT_PO_CREATED`, `PO_ALLOCATED`, `DRAFT_PO_DELETED` (reason in `note`), `WO_MOVED_OUT`, `WO_MOVED_IN`
+  (`schema.prisma:3353-3359`); PU2 adds `DRAFT_PO_SUPPLIER_CHANGED`, `DRAFT_PO_MERGED`, `DRAFT_PO_SPLIT`.
+- Amend after Ordered (`amend.service.ts:123`): `ORDERED` and `PARTIALLY_RECEIVED`; fields ETA, PO date, PO number, currency,
+  rate, charges, terms, VAT, per line unit price, quantity, unit; no supplier change, no line add or remove; reason and
+  idempotency key required; key `purchase:po:<category>:amend`. Quantity ≥ cancelled + received + active Incoming + uncounted
+  (`:367-375`). Currency and rate locked when a term is paid; paid terms locked; payable below paid refused (`amend.utils.ts:50-66`).
+  Quantity down cuts the manual part first, then the newest WO allocation, and deletes an allocation at 0 (`amend.utils.ts:172-215`).
+- Bell notification: `lib/notification.ts` sends to every account whose role holds all the named keys.
+- Retired PO number alias (po-number-edit README:91-124): a renamed PO stays findable by its old number.
+
+Not found:
+- A second approval step, a signed PO document, a document stage between Review and Ordered.
+- A return of single WOs from a Draft PO to PPIC; a notification to PPIC.
+- A Recommendation revise while Draft PO lines are open; an adjustment of a draft after a revision.
+- A revision number, a snapshot table, a compare view, an approval of an amend or a cancel.
+- A split of a PO after Ordered; a PO number suffix.
+
+Practice:
+- Practice: a requisition that is on a PO is not edited directly; the requester submits a change order to the PO, and the change
+  order follows an approval (Oracle Fusion Procurement 25D, <https://docs.oracle.com/en/cloud/saas/readiness/scm/25d/ssproc25d/25D-ssproc-wn-f38825.htm>;
+  Oracle Procurement guide, <https://docs.oracle.com/html/E37304_01/F424215AN156ED.htm>).
+- Practice: a PO that needs a signature waits after the approval and becomes open only when every signature is complete (Oracle
+  Fusion 25C, <https://docs.oracle.com/en/cloud/saas/readiness/scm/25c/proc25c/25C-procurement-wn-f38246.htm>; Oracle EBS 12.2:
+  approve → Pre-Approved → signatures → Approved, no edit while Pre-Approved, <https://docs.oracle.com/cd/E26401_01/doc.122/e48931/T446883T616307.htm>).
+- Practice: the submitter must not approve the own document (Dynamics 365 "Disallow approval by submitter",
+  <https://learn.microsoft.com/en-us/dynamics365/fin-ops-core/fin-ops/organization-administration/configure-approval-process-workflow>).
+- Practice: cancelling a purchasing line returns its demand to the requisition pool (Oracle Fusion 25D,
+  <https://docs.oracle.com/en/cloud/saas/procurement/25d/oaprc/what-happens-if-a-purchasing-document-is-canceled.html>; Oracle
+  Sourcing 26A, <https://docs.oracle.com/en/cloud/saas/procurement/26a/faspp/cancel-purchasing-document-creation.html>).
+- Practice: change orders are numbered, follow the PO approval, and show the original and the new value per attribute (Oracle
+  Fusion 25D, <https://docs.oracle.com/en/cloud/saas/procurement/25d/oaprc/change-order-life-cycle.html>); a re-approval rule lists
+  the fields that need a new approval (Dynamics AX 2012 R3, <https://learn.microsoft.com/en-us/dynamicsax-2012/appuser-itpro/set-up-a-reapproval-rule-for-purchase-orders>);
+  version management keeps the document state per version (SAP, <https://help.sap.com/saphelp_erp2005/helpdata/EN/8a/60b43bb7492147e10000000a114084/content.htm>).
+- Practice: the ordered quantity cannot go below the received quantity (Oracle EBS, support note 2223650.1).
+- Practice: a confirmed PO is not deleted; the open quantity is cancelled (Dynamics 365,
+  <https://learn.microsoft.com/en-us/dynamics365/supply-chain/procurement/purchase-order-approval-confirmation>). The user chose a
+  split with the same base number instead (2026-12-29, round 2), so this practice is the reason for the approval, not the shape.
+
+Recommendation: reuse the approval routes and the publish step; add one document stage between Review and Final Approval; reuse
+the term-document upload pattern for the signed PO document; reuse the amend for the revision content and add a revision row,
+a snapshot, and an approval around it; reuse the allocation cut order of the amend for the draft adjustment and the split.
+
+## Challenge (weak points of the request)
+
+1. The request puts the document upload before the approval (§12.2), but the PO number exists only after the approve
+   (`approval.service.ts:82`). Resolved: the Review step creates the number (user Q1, BR2).
+2. A Recommendation revise works per unit, not per WO (recommendation BR16). A revise therefore puts every WO of the unit in
+   revision, also the WOs that PPIC does not change. Resolved: the draft lines of the unit get a submit blocker only while the
+   revision waits (BR15, ASSUMPTION-A1).
+3. PU2 drops the partial unique key `(work_order_id, recommendation_sign_off_id)`. Double allocation of one WO is then stopped
+   only by the service checks under the unit lock (BR17).
+4. The `version` column is not a revision number (BR18).
+5. A cancel of the open quantity leaves the payment terms unchanged today (`po.service.ts:2533`). A revision with approval makes
+   this visible to the Approver PO but does not fix it. Out of scope (see Scope).
+6. The scope is large: three areas. Proposal: one branch with parallel tracks per area, as PU2 (design decides the tracks).
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| Staff Purchase | Submit a PO; upload and replace the signed PO document; return a PO from "Menunggu Dokumen CSCO" to Revisi | `purchase:po:<category>:order`, `purchase:po:<category>:document` | PO category | planned |
+| Staff Purchase | Return single WOs of a Draft PO to PPIC | `purchase:po:<category>:delete` (the key of the draft delete) | PO category | planned |
+| Staff Purchase | Submit a PO Revision, a split, or a cancel of the open quantity | `purchase:po:<category>:amend` (revision, split); `purchase:po:<category>:order` (cancel) | PO category | planned |
+| Approver PO | Review, Final Approval, correction request, and the approval of a revision, a split, or a cancel | `purchase:po:<category>:approve` | PO category | planned |
+| PPIC | Revise a Recommendation unit while its WOs are on Draft POs | `forecast:rm:submit` | every unit | planned |
+| Manager SC | Approve the revised unit (level 2, unchanged) | `forecast:rm:approve` | every unit | planned |
+| CSCO | Signs the PO print on paper; no ERP action | – | – | planned |
+
+No new permission key (default from the existing keys; design confirms). A submitter or creator never approves the own PO or the
+own revision (existing rule). A system position passes every permission check; do not use it to show a 403 or a hidden control.
+
+## Scope
+
+In scope:
+- Two-step PO approval with the document stage, the signed PO document, and the approval progress (items 16, 17; P01, P02).
+- PPIC revision while WOs are on Draft POs, with the draft adjustment after the approval (item 13).
+- Return of single WOs from a Draft PO to PPIC, with the impact indicator and the PPIC notification (item 14; P06).
+- PO Revision after Ordered with revision number, snapshot, compare view, and approval; cancel of the open quantity as a revision
+  type (item 15; P07).
+- Split of an Ordered PO into PO A and PO B with the same base number (item 15, request §10.4; P05).
+- History rows and activity log of every action above (item 30, request §22).
+
+Out of scope:
+- Split and merge of Draft POs (PU2, already built).
+- Approval tiers by amount, or an approval by the CSCO in the ERP (user Q1 chose one Approver PO role for both steps).
+- Change of the supplier, or adding or removing a line, in a PO Revision: the existing amend scope stays (request §11.3 "mekanisme
+  PO Revision yang berlaku"); a split moves quantity to PO B.
+- A fix of the payment terms after a cancel of the open quantity (finding 5); a later slice.
+- Purchase Request Local (PU6), Plastik Shrink, Accurate.
+- A required signed document for POs Ordered before the release (user round 2).
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | The PO approval has two steps, Review Transaksi and Final Approval. Both need the approve key of the PO category. The submitter and the creator of the PO cannot do either step (403). | user 2026-12-29 Q1; request §12.3; `approval.service.ts:431-437` | service + route | planned |
+| BR2 | The Review approve of a `PENDING_APPROVAL` PO creates the PO number (po-number-format series, PO date), locks the PO data, and moves the PO to the stage "Menunggu Dokumen CSCO". It does not set Ordered, `ordered_by`, the initial PO ETA, or the `PO_ALLOCATED` events. | user Q1; `approval.service.ts:82-100` | service | planned |
+| BR3 | The Final Approval of a PO in "Menunggu Dokumen CSCO" needs one active signed PO document. Without it the action answers 422, and the PO shows the blocker "Dokumen PO TTD CSCO belum diunggah" with the owner Staff Purchase. With it, the PO becomes `ORDERED` with the existing publish effects (`ordered_by`, `ordered_at`, initial PO ETA, `PO_ALLOCATED`). | user Q1; request §12.2, §12.5 | service + UI | planned |
+| BR4 | Staff Purchase uploads the signed PO document while the PO is in "Menunggu Dokumen CSCO" (or a revision waits for its document, BR21). Allowed files: PDF, JPG, PNG, up to 50 MB. The detail shows a preview and the completeness status. A replacement keeps every earlier file as inactive with its uploader and time; exactly one file is active. | request §12.2; term-document pattern `schema.prisma:2474-2507`; `UserSignature` pattern | service + DB + UI | planned |
+| BR5 | Staff Purchase or the Approver PO can return a PO from "Menunggu Dokumen CSCO" to Revisi with a reason (1–500 characters). The PO number stays on the PO. The active signed document becomes void and stays in history. The next submit goes through Review, upload, and Final Approval again. | user round 2 | service | planned |
+| BR6 | When the approval setting is off, the submit skips Review: it creates the PO number and moves the PO to "Menunggu Dokumen CSCO". The upload of the signed document then makes the PO `ORDERED` without a Final Approval. | user round 4 | service | planned |
+| BR7 | The PO detail shows the approval progress: Recommendation Approval, PPIC Signature, Manager SC Signature (only for a PO with a Recommendation line), Purchase Review, PO Document Upload, Final Approval, Ordered. Each step shows its status and, when done, its actor and time. | request §12.4 | API + UI | planned |
+| BR8 | At the release, a PO in `PENDING_APPROVAL` follows the new flow: its next approve is the Review. A PO that is already `ORDERED` or later needs no signed document. | user round 2 | service + migration | planned |
+| BR9 | Staff Purchase can return selected WOs of a Draft PO (status `DRAFT`, Revisi included) to PPIC, with a reason (1–500 characters). Only the Recommendation allocations of those WOs leave the draft; each line quantity goes down by the returned allocation, and a line with no quantity left is removed. Other WOs of the draft stay unchanged. A draft with no line left is deleted with its audit (recommendation BR17 path). | user Q2 (P06); request §11.2, §11.4 | service | planned |
+| BR10 | Before the return, the screen shows the impact: each WO that goes back to PPIC and each WO that keeps its need, per draft. | request §11.4 | UI + API (preview) | planned |
+| BR11 | A return writes a unit event with the reason and sends a bell notification to every account that holds `forecast:rm:submit`. The Recommendation shows the WO as returned by Purchase, with the reason. | user Q2; request §11.2 "Alasan pembatalan dicatat"; `lib/notification.ts` | service + UI | planned |
+| BR12 | PPIC may start a revision of an `APPROVED` unit also while WOs of the unit have open lines on Draft POs or on submitted or Ordered POs. The `RECOMMENDATION_HAS_OPEN_PO` block of the revise ends. | user round 2 and round 3 Q1; replaces recommendation BR15 | service | planned |
+| BR13 | During the revision, a WO with an open allocation on a PO in `PENDING_APPROVAL`, "Menunggu Dokumen CSCO", `ORDERED`, or `PARTIALLY_RECEIVED` cannot change its quantity or its Priority (409). To change it, Purchase first returns the PO to Revisi (BR5, recommendation BR18) or cancels its open quantity (BR23). | user round 1 Q3, round 3 Q1; request §11.2 "PPIC tidak dapat mengubah WO yang masih terhubung" | service + UI | planned |
+| BR14 | The Recommendation shows each WO locked by BR13 with the PO number and the label "Terhubung ke PO"; the WOs on Draft POs show "Draft PO akan disesuaikan". | request §11.4 (indicator); user round 3 Q1 | UI + API | planned |
+| BR15 | While a unit is in revision (stage `DRAFT`, `REVISION_REQUIRED`, or `WAITING_APPROVAL` after a revise), every Draft PO line with an allocation of a WO of that unit shows the blocker "Menunggu revisi PPIC" (owner PPIC). A draft with such a line cannot be submitted (422). Other edits of the draft stay allowed, within the allocation guard. | user round 3 Q1; ASSUMPTION-A1 | service + UI | planned |
+| BR16 | When Manager SC approves the revised unit, each WO with an allocation on a Draft PO is adjusted on that draft: a lower approved quantity cuts the allocations, newest draft line first, and removes a line at 0 (an empty draft is deleted with its audit); a higher approved quantity raises the allocation of its oldest draft line; a changed Priority updates the Priority snapshot of its allocations. Prices, supplier, currency, and other lines stay. A WO without a draft allocation gets a new Draft PO line for its remainder (recommendation BR10). | user round 3 Q1; Oracle requester change order 25D; amend cut order `amend.utils.ts:172-215` | service | planned |
+| BR17 | After any return, revision, or adjustment, the sum of the open allocations of a WO on non-cancelled POs never exceeds its approved quantity, and no WO gets a second draft line for the same need. | request §11.2 "Sistem mencegah pembentukan Draft PO ganda" | service + test | planned |
+| BR18 | An adjustment of a Draft PO by a revision writes a history row on the PO and a unit event, and sends a bell notification to the PO creator and every account that holds the order key of the PO category. | user round 3 Q1 | service + UI | planned |
+| BR19 | A PO Revision applies to an `ORDERED` or `PARTIALLY_RECEIVED` PO and uses the fields of the existing amend. Each applied revision gets the next revision number (Rev 1, Rev 2, …), a full snapshot of the PO before it (header, lines, charges, payment terms), the reason, and a compare view of each changed field (before, after). | user Q4 (P07); request §11.3; `amend.service.ts` | service + DB + UI | planned |
+| BR20 | A revision that changes a unit price, an ordered quantity, a unit, the currency, the exchange rate, a charge, the VAT setting, the PO date, or the PO number waits for approval (BR21). A revision that changes only the ETA, the notes, or the payment terms without a change of the supplier payable applies at once, with its revision number. | user Q4; ASSUMPTION-A2 (date and number in the approval group) | service | planned |
+| BR21 | A revision that waits for approval goes through Review by the Approver PO, upload of a new signed PO document, and Final Approval; only then it applies. Until then, the PO runs on its current revision: shipments, receipts, and payments continue. A PO has at most one revision that waits. The Approver PO can return it with a reason; then the PO stays unchanged. | user Q4; request §11.3 | service | planned |
+| BR22 | At the Final Approval of a revision, the server checks the amend guards again on the current data (quantity ≥ received and in progress, paid terms, currency lock). A failed check answers 409 and the revision stays waiting. | request §11.3 "Memeriksa dampak terhadap Delivery, Receiving dan Payment"; `amend.service.ts:367-375` | service | planned |
+| BR23 | A cancel of the open quantity of an Ordered PO is a revision type: reason required, one approval by the Approver PO, no new signed document. Until the approval, the PO runs on its current revision. At the approval the server checks the cancel room again. | user round 4 | service | planned |
+| BR24 | A split of an `ORDERED` or `PARTIALLY_RECEIVED` PO moves quantity per line to a new PO B. Only quantity that is not received, not in active Incoming or uncounted, and not in an active shipment can move. The WO allocations of the moved quantity move with it, newest allocation first. PO A keeps every shipment, receipt, and payment. PO B gets its own payment terms; PO A re-plans its unpaid terms for its new payable. | user round 3 Q2 | service | planned |
+| BR25 | A split is a revision that waits for approval: Review, a new signed document for PO A and for PO B, and Final Approval. On apply, PO B is `ORDERED` with the supplier, currency, rate, and prices of PO A. | user round 3 Q2 | service | planned |
+| BR26 | The first split of a PO renames it to `<base number>-A` and gives PO B `<base number>-B`. A later split of a PO of the same base number gives the next free letter (C, D, …). No split uses a new number of the PO series. The old number stays a retired alias, so a search by the base number finds every PO of the split. | user round 3 Q3; po-number-edit alias | service + DB | planned |
+| BR27 | Every action of this slice writes a PO history row (`purchase_order_changes`) with actor, time, and reason, and an activity log row; replays write nothing. | request §22; item 30; AGENTS.md (activity log on writes) | service + controller | planned |
+
+### Rule changes of other modules
+
+- recommendation BR15 → replaced by BR12 (revise allowed while WOs have open lines; WOs on non-draft POs stay locked, BR13).
+- recommendation BR3 → narrowed by BR13 (a WO on a non-draft PO stays locked during a revision).
+- recommendation BR10 → extended by BR16 (the approve of a revised unit adjusts existing drafts; new drafts only for a remainder).
+- recommendation BR18 → kept for `PENDING_APPROVAL`; a PO in "Menunggu Dokumen CSCO" returns through BR5.
+- draft-po-management BR11 (owner text "Approver PO") → kept; the Final Approval uses the same owner.
+- wo-single-approval README:38-39 "Amend has no re-approval" → replaced by BR20–BR21.
+- po-cancel-allocation-unit → the cancel waits for approval (BR23); its allocation math stays.
+- tracking-simplify BR20/BR21 → the PO ETA changes only when a revision applies (immediate or approved).
+
+## Acceptance criteria
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1, BR2 | Given a `PENDING_APPROVAL` local PO with PO date 2027-01-10 submitted by Staff A, when Approver B (holds `purchase:po:local:approve`) approves the Review, then the PO gets the next number `PO-202701-NNNNNN`, the stage "Menunggu Dokumen CSCO", and stays not Ordered (no `ordered_at`, no PO ETA row) | `/purchase/po/:slug` | service + route test |
+| AC2 | BR1 | Given the same PO, when Staff A (the submitter, also holds the approve key) approves the Review or the Final Approval, then 403 and nothing changes | `/purchase/po/:slug` | route test |
+| AC3 | BR3 | Given a PO in "Menunggu Dokumen CSCO" with no active document, when Approver B runs Final Approval, then 422 and the blocker "Dokumen PO TTD CSCO belum diunggah" (owner Staff Purchase) shows on the detail | `/purchase/po/:slug` | service test + QA black box |
+| AC4 | BR3 | Given the PO with one active document, when Approver B runs Final Approval, then the PO is `ORDERED`, `ordered_by` = B, the first PO ETA row exists, and the `PO_ALLOCATED` unit events exist for its Recommendation lines | `/purchase/po/:slug` | service test |
+| AC5 | BR4 | Given a PO in "Menunggu Dokumen CSCO", when Staff A uploads `po-signed.pdf` (2 MB) and then `po-signed-v2.pdf`, then the detail shows v2 as active, v1 as inactive with uploader and time, and exactly one active file | `/purchase/po/:slug` | service test + QA black box |
+| AC6 | BR4 | Given the same PO, when Staff A uploads a `.exe` file or a 60 MB PDF, then 422 and no file is stored | `/purchase/po/:slug` | route test |
+| AC7 | BR4 | Given an `ORDERED` PO with no waiting revision, when Staff A uploads a signed document, then 409 and no file is stored | – | route test |
+| AC8 | BR5 | Given a PO `PO-202701-000123` in "Menunggu Dokumen CSCO" with an active document, when Staff A returns it to Revisi with the reason "Harga salah", then the PO is in Revisi, keeps `PO-202701-000123`, the document is void in history, and the next submit needs Review again | `/purchase/po/:slug` | service test |
+| AC9 | BR5 | Given the same PO, when the return has an empty reason, then 400 and nothing changes | – | route test |
+| AC10 | BR6 | Given the approval setting off and a complete draft, when Staff A submits, then the PO gets its number and the stage "Menunggu Dokumen CSCO"; when Staff A uploads the signed document, then the PO is `ORDERED` | `/purchase/po/:slug` | service test |
+| AC11 | BR7 | Given a Recommendation-sourced PO after Review and before the upload, when the detail loads, then the progress shows Recommendation Approval, PPIC Signature, Manager SC Signature, and Purchase Review as done with actor and time, PO Document Upload as missing, Final Approval as waiting, and Ordered as pending; a manual PO shows no Recommendation steps | `/purchase/po/:slug` | API test + visual |
+| AC12 | BR8 | Given a PO that was `PENDING_APPROVAL` before the release, when Approver B approves it after the release, then it moves to "Menunggu Dokumen CSCO" (not `ORDERED`); a PO that was `ORDERED` before the release shows no document blocker | – | migration test + service test |
+| AC13 | BR9 | Given Draft PO D1 with line L1 (WO-001, 100 pcs), line L2 (WO-002, 50 pcs), and line L3 (WO-003, 30 pcs), when Staff A returns WO-001 with the reason "Qty berubah", then L1 is removed, L2 and L3 stay with 50 and 30 pcs, and D1 stays a draft | `/purchase/po/:slug` | service test |
+| AC14 | BR9 | Given Draft PO D2 with one line (WO-004, 40 pcs), when Staff A returns WO-004, then D2 is deleted and its deletion audit holds the reason | – | service test |
+| AC15 | BR9 | Given a PO in `PENDING_APPROVAL`, when Staff A returns one of its WOs, then 409 and nothing changes | – | route test |
+| AC16 | BR10 | Given D1 of AC13, when Staff A opens the return of WO-001, then the impact lists WO-001 as "dikembalikan ke PPIC" and WO-002 and WO-003 as "tetap" | `/purchase/po/:slug` | UI test + QA black box |
+| AC17 | BR11 | Given the return of AC13, when PPIC opens the unit of WO-001, then the WO shows "Dikembalikan Purchase" with "Qty berubah", the unit history has the event with the reason, and every account with `forecast:rm:submit` has one bell notification | `/forecast/recommendation` | service test + QA black box |
+| AC18 | BR12 | Given an `APPROVED` unit U1 whose WOs have open lines only on Draft POs, when PPIC revises U1, then the revise succeeds | `/forecast/recommendation` | service test |
+| AC19 | BR12 | Given U2 with WO-010 on an `ORDERED` PO with open quantity 20 and WO-011 on a Draft PO, when PPIC revises U2, then the revise succeeds | `/forecast/recommendation` | service test |
+| AC20 | BR13 | Given U2 of AC19 in revision, when PPIC changes WO-010 from 100 to 80, then 409 and WO-010 stays 100; when PPIC changes WO-011 from 100 to 80, then it succeeds | `/forecast/recommendation` | service test |
+| AC20b | BR14 | Given U2 of AC19 in revision, when PPIC opens the unit, then WO-010 shows "Terhubung ke PO" with its PO number and WO-011 shows "Draft PO akan disesuaikan" | `/forecast/recommendation` | UI test + QA black box |
+| AC21 | BR15 | Given U1 in revision and Draft PO D3 with a line of a WO of U1 and a line of unit U4, when Staff A submits D3, then 422 and the line of U1 shows "Menunggu revisi PPIC" (owner PPIC); Staff A can still change the unit price of the U4 line | `/purchase/po/:slug` | service test + QA black box |
+| AC22 | BR16 | Given WO-001 allocated 100 pcs on draft line L1 (created 2027-01-05) and 50 pcs on draft line L5 (created 2027-01-08, after a PU2 split), approved 150, when Manager SC approves the revision with WO-001 = 120, then L5 goes from 50 to 20 and L1 stays 100 (total 120); with WO-001 = 180 instead, L1 goes from 100 to 130 and L5 stays 50 (total 180) | – | service test |
+| AC23 | BR16 | Given WO-002 on draft line L2 with Priority `NON_PRIORITY` and unit price 5,000, when the revision sets WO-002 to `PRIORITY` with the same quantity, then L2 shows `PRIORITY`, the unit price stays 5,000, and no new draft is created | – | service test |
+| AC24 | BR16 | Given WO-001 returned by Purchase (AC13, no draft allocation) and revised from 100 to 90, when Manager SC approves, then one new Draft PO line of 90 pcs for WO-001 is created | – | service test |
+| AC25 | BR17 | Given WO-002 with 50 pcs on draft L2 and approved 50, when the revised unit is approved twice with the same idempotency key, or two approve requests run in parallel, then WO-002 still has exactly one draft line of 50 pcs | – | integrity test |
+| AC26 | BR18 | Given the adjustment of AC22, when Staff A opens the PO history of the draft of L5, then a row shows the change 50 → 20 with the source "Revisi Recommendation", and the PO creator has one bell notification | `/purchase/po/:slug` | service test |
+| AC27 | BR19 | Given an `ORDERED` PO at Rev 0, when Staff A applies an ETA change from 2027-02-01 to 2027-02-10 with the reason "Supplier mundur", then the PO is Rev 1, the snapshot of Rev 0 holds ETA 2027-02-01, and the compare view shows ETA 2027-02-01 → 2027-02-10 | `/purchase/po/:slug` | service test + visual |
+| AC28 | BR20, BR21 | Given an `ORDERED` PO with line qty 1,000 at 10,000, when Staff A submits a revision to 1,000 at 9,500, then the PO stays Rev 0 with 10,000 and shows "Revisi menunggu persetujuan"; after Review, upload of the new document, and Final Approval, the PO is Rev 1 with 9,500 | `/purchase/po/:slug` | service test |
+| AC29 | BR21 | Given a waiting revision on PO P1, when Staff A submits a second revision on P1, then 409 and nothing changes | – | route test |
+| AC30 | BR21 | Given a waiting revision that lowers line qty from 1,000 to 800, when QC receives 100 pcs before the approval, then the receipt is accepted against Rev 0 | – | service test |
+| AC31 | BR22 | Given the revision of AC30 lowering qty to 800 and receipts of 900 pcs before the Final Approval, when Approver B runs Final Approval, then 409 and the revision stays waiting | – | service test |
+| AC32 | BR23 | Given an `ORDERED` PO with open quantity 300, when Staff A requests a cancel of 300 with the reason "Supplier tidak sanggup", then nothing is cancelled yet; when Approver B approves, then the 300 are cancelled with the existing allocation math, and no signed document is asked | `/purchase/po/:slug` | service test |
+| AC33 | BR24 | Given `PO-202701-000123` with line qty 10,000, received 2,000, and 3,000 in an active shipment, when Staff A splits 6,000 to PO B, then 422 (at most 5,000 can move); with 5,000 the split request is accepted and waits for approval | `/purchase/po/:slug` | service test |
+| AC34 | BR24, BR25, BR26 | Given the accepted split of 5,000 of AC33, after Review, both signed documents, and Final Approval, then PO A is `PO-202701-000123-A` with 5,000 ordered (2,000 received, 3,000 shipped), PO B is `PO-202701-000123-B` `ORDERED` with 5,000, the same supplier, currency, rate, and price, its own payment terms, and the moved WO allocations; a search for `PO-202701-000123` finds A and B | `/purchase/po` | service test + QA black box |
+| AC35 | BR26 | Given PO A of AC34, when a second split of PO A is approved, then the new PO is `PO-202701-000123-C` | – | service test |
+| AC36 | BR25 | Given an accepted split, when Approver B runs Final Approval with the document of PO A only, then 422 and nothing applies | – | service test |
+| AC37 | BR27 | Given each action of AC1–AC36, when it succeeds, then one history row and one activity log row exist; when its request is replayed with the same key, then no second row exists | – | service + route tests |
+
+AC14 note: the existing draft delete already stores the audit; the test covers the return path only.
+
+QA scope: report needed: black box AC1–AC37 (with AC20b) and AB1–AB8; white box BR1–BR27.
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Self approval | The submitter of a PO or of a revision runs Review, Final Approval, or the revision approval | 403; nothing changes | S07 (separation of duties), BR1 | route test | planned |
+| AB2 | Double submit | The same Review, Final Approval, upload, return, revision, split, or cancel request sent twice or in parallel | One effect; the second gets the stored first result or 409 | S11 | integrity test | planned |
+| AB3 | Category scope | A holder of `purchase:po:local:approve` approves an import PO, or uploads its document with only the local key | 403 | S05, `purchase-order.shared.ts:140-148` | route test | planned |
+| AB4 | Cross-scope read | A user without a read key of the PO category reads the document list or downloads a document | 403 or 404; no presigned URL | S09, S05 | route test | planned |
+| AB5 | Act-as decision | Review, Final Approval, or a revision approval under act-as | 403 | existing `forbidActAs` | route test | planned |
+| AB6 | Race: revise vs submit | PPIC revises U1 while Staff A submits a draft with a U1 line | Lock order decides: either the submit wins and the revise answers 409 (BR12), or the revise wins and the submit answers 422 (BR15); never both | D12–D14 | held-lock integrity test | planned |
+| AB7 | Race: approval vs receipt | A receipt posts while the Final Approval of a quantity-lowering revision runs | The approval re-checks under the PO lock; quantity never below received (BR22) | D12, BR22 | held-lock integrity test | planned |
+| AB8 | Forged file | A file with a PDF name but another content type, or a path in the file name | 422; the stored key is server-generated | S14 (uploads) | route test | planned |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | request §11, §12; user 2026-12-29 (bottleneck); Problem and impact |
+| C2 | Actors, permissions, scope | Clear | existing keys per category (`permissions.ts:157-190`), `forecast:rm:submit`/`approve`; no new key (default); seed role `kepala-purchasing` |
+| C3 | Scope and non-goals | Clear | SCOPES (user 2026-12-27); user rounds 1–4 |
+| C4 | Rules and examples | Clear | BR1–BR27 with AC1–AC37; negative: AC2, AC3, AC6, AC7, AC9, AC15, AC20, AC21, AC29, AC31, AC33, AC36 |
+| C5 | Data, lifecycle, delete strategy | Clear | documents: soft replace, old files kept (BR4); returned lines removed, empty draft hard delete with audit (BR9, D11 unchanged); revisions and history append-only (BR19, BR27) |
+| C6 | States and transitions | Clear | BR2, BR3, BR5, BR6, BR21, BR23, BR25; recommendation stages unchanged (BR12) |
+| C7 | UX flow and list mode | Clear | main paths in BR2–BR5, BR9–BR10, BR19–BR25; the screens come in `ui.md` at design; no new list screen; the PO list keeps its infinite mode (PU1 C7) |
+| C8 | Edge, failure, abuse | Clear | BR17, BR22; AB1–AB8 |
+| C9 | Integrations and background work | Clear | S3 for the document (existing `lib/s3.ts`); bell notification (existing); no queue; the integration API finds a split PO by its retired base number (BR26) |
+| C10 | Non-functional, privacy, compliance | Clear | 50 MB file limit (term-document precedent); audit rows (BR27); quantity and money invariants (BR17, BR22) |
+| C11 | Impact on modules and the contract | Clear | Rule changes of other modules; affected modules list; contract changes in design |
+| C12 | Terminology | Clear | user-approved new terms (rounds 1–4): "Menunggu Dokumen CSCO", "Dokumen PO TTD CSCO", "Review Transaksi", "Final Approval", "PO Revision (Rev n)", "Kembalikan WO ke PPIC", "Split PO (A/B)"; design writes them into the module docs, the plan copies them to `docs/product-context.md` (L366, L549) |
+| C13 | Completion signal | Clear | AC1–AC37 and AB1–AB8, each a test or a QA black-box case |
+
+## Clarifications
+
+### Session 2026-12-29 (round 1, answered)
+
+- Q1 (P01, P02) Approval flow and position of the signed CSCO document → A: option 1 — Submit → Review Transaksi by the
+  Approver PO (PO number issued, data locked, stage "Menunggu Dokumen CSCO") → Staff Purchase prints, the CSCO signs, Staff
+  uploads → Final Approval by the Approver PO → Ordered. (BR1–BR4)
+- Q2 (P06) Cancel when one Draft PO holds several WOs → A: option 1 — return per WO; only that WO leaves the draft, reason
+  required; the other WOs stay; an empty draft is deleted with its audit; PPIC gets a notification. (BR9–BR11)
+- Q3 Revise while other WOs have Draft POs → A (free text): "kalau sudah PO open/ordered ya tetap tidak bisa diedit dong WO-nya,
+  kan sudah sampai tahap approver juga, bisanya di-cancel dan mengajukan ulang". Reading: a WO on a submitted or Ordered PO stays
+  locked; the path is a return to Revisi or a cancel, then a new submit. (BR13)
+- Q4 (P07) Which revisions after Ordered need a new approval → A: option 1 — a full version, the reason, and a compare view for
+  every revision; a change of price, quantity, currency, or total needs the Approver PO and a new signed document; the PO runs on
+  the old version until the approval; ETA, notes, and payment terms without a value change apply at once. User reason: by
+  standard these changes are blocked; a revision exists for an input mistake of Purchase, so it needs an approval. (BR19–BR22)
+
+### Session 2026-12-29 (round 2, answered)
+
+- Q5 Can PPIC revise the unit only for the released WO-001 while WO-002 and WO-003 keep their drafts → A (free text): while the
+  PO is still a draft, PPIC should still be able to edit the data, with an approval; the automatic grouping into Draft POs after
+  the Manager SC approval makes the edit a bottleneck; find a solution that keeps the business standard and is easy for the end
+  user. → round 3 Q1.
+- Q6 (P05) Split after Ordered → A (free text): a split turns PO 1 into two POs; the PO number stays the same, and the result is
+  PO A and PO B. → round 3 Q2, Q3.
+- Q7 Correction of a PO in "Menunggu Dokumen CSCO" → A: option 1 — back to Revisi with a reason (Approver PO or Staff Purchase);
+  the number stays; the old document is void; Review and upload again. (BR5)
+- Q8 POs in `PENDING_APPROVAL` at the release → A: option 1 — they follow the new flow; Ordered POs need no signed document.
+  (BR8)
+
+### Session 2026-12-29 (round 3, answered)
+
+- Q9 Revision of a WO on a Draft PO → A: option 1 — the draft follows the approved revision: PPIC revises the unit while its
+  WOs are on Draft POs; WOs on submitted or Ordered POs stay locked; while the revision waits for the signatures and the Manager
+  SC approval, the draft lines get the blocker "Menunggu revisi PPIC" and the draft cannot be submitted; after the approval a
+  lower quantity cuts the allocation (line removed at 0), a higher quantity raises the allocation of the same line, a Priority
+  change updates the line; Purchase prices and supplier stay; Purchase gets a notification and a history row. Source: Oracle
+  requester change order (25D). (BR12, BR15, BR16, BR18)
+- Q10 What a split after Ordered moves, and its approval → A: option 1 — only quantity that is not received and not in an active
+  shipment; PO A keeps shipments, receipts, and payments; PO B has its own payment terms; WO allocations follow the moved quantity;
+  the split is a PO Revision with the Approver PO approval and a new signed document for A and B. (BR24, BR25)
+- Q11 Number of PO A and PO B → A: option 1 — both get a suffix: the original becomes `<number>-A`, the new PO `<number>-B`; a
+  later split gives `-C`; no new number of the series. (BR26)
+
+### Session 2026-12-29 (round 4, answered)
+
+- Q12 Approval setting off → A: option 1 — the signed document stays required; off skips only Review and Final Approval: the
+  submit issues the number and the stage "Menunggu Dokumen CSCO", and the upload makes the PO Ordered. (BR6)
+- Q13 Cancel of the open quantity after Ordered → A: option 1 — it needs the Approver PO approval like a revision; reason
+  required; the PO runs until the approval; no new signed document. (BR23)
+
+### Defaults (no question; existing rules answer them)
+
+- No new permission key: Final Approval uses the approve key; the upload uses the `document` key; the return uses the draft
+  delete key; the revision and the split use the `amend` key; the cancel request uses the `order` key (existing routes).
+- File types and size of the signed document: PDF, JPG, PNG, 50 MB (term-document precedent).
+- One waiting revision per PO (D12: one open change per record).
+- The allocation cut order of the draft adjustment and of the split: newest first, as the amend (`amend.utils.ts:172-215`).
+- PPIC notification recipients: holders of `forecast:rm:submit` (the PPIC submit key, `permissions.ts:92`).
+
+### Assumptions
+
+- ASSUMPTION-A1: the blocker "Menunggu revisi PPIC" covers the draft lines of every WO of the unit in revision, not only the WOs
+  that PPIC changes. Reason: a revise resets every approved WO of the unit (recommendation BR16), and the changed WOs are known
+  only at the approval. Purchase can split the draft (PU2) to submit the lines of other units earlier. WOs locked by BR13 have no draft line, so the
+  blocker never stops a submitted PO.
+- ASSUMPTION-A2: a change of the PO date or the PO number after Ordered is in the approval group of BR20, because the signed
+  document shows both.
+
+## Dependencies on other slices
+
+- PU2 (Draft PO flexibility) merges into `staging` before the PU3 build: same files (`po.service.ts`, allocations,
+  `deleted-draft.service.ts`). PU3 discovery, design, and plan run now; the contract lock waits for the PU2 merge.
+- PU2 drops the partial unique key `(work_order_id, recommendation_sign_off_id)`; BR17 relies on the service checks under the
+  unit lock and on its integrity test.
+- PU4 (tracking): the PO ETA changes only through an applied revision (tracking-simplify BR20, BR21).
+- PU5 (payment): a split and a revision re-plan unpaid terms with the existing amend term rule.
+
+## Ready
+
+Ready: 2026-12-29, user (Mikael, SA) — the Definition of Ready holds (`feature-discovery` step 7). ASSUMPTION-A1 and
+ASSUMPTION-A2 accepted at the Ready stop. Next: SA (`ui.md` requirements), then ARC.
+
+## Open questions
+
+- None blocking. The two assumptions are shown at the Ready stop.
