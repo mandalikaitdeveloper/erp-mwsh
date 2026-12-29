@@ -23,6 +23,15 @@ describe("AmendSplitAbFormSchema", () => {
         const result = AmendSplitAbFormSchema.safeParse({ ...valid, split_lines: [] });
         expect(result.error?.issues[0]?.message).toBe("Pilih minimal 1 baris untuk PO B");
     });
+    it("refuses a repeated item with a message at the repeated row", () => {
+        const result = AmendSplitAbFormSchema.safeParse({ ...valid, split_lines: [{ item_slug: "poi-1", quantity: "1" }, { item_slug: "poi-2", quantity: "2" }, { item_slug: "poi-1", quantity: "3" }] });
+        expect(result.success).toBe(false);
+        const issue = result.error?.issues.find((entry) => entry.message === "Item tidak boleh dipilih dua kali");
+        expect(issue?.path).toEqual(["split_lines", 2, "item_slug"]);
+    });
+    it("converter throws for a repeated item", () => {
+        expect(() => toAmendSplitAbRequest({ ...valid, split_lines: [{ item_slug: "poi-1", quantity: "1" }, { item_slug: "poi-1", quantity: "2" }] })).toThrow();
+    });
     it.each([["0"], ["-1"], ["abc"], [""]])("refuses the quantity %j", (quantity) => {
         expect(AmendSplitAbFormSchema.safeParse({ ...valid, split_lines: [{ item_slug: "poi-1", quantity }] }).success).toBe(false);
     });

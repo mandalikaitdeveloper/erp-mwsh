@@ -23,7 +23,14 @@ const SplitLineFormSchema = z.object({
 export const AmendSplitAbFormSchema = RequestPurchaseOrderAmendBaseSchema
     .pick({ expected_version: true, reason: true, split_charges: true, terms_b: true })
     .extend({
-        split_lines: z.array(SplitLineFormSchema).min(1, "Pilih minimal 1 baris untuk PO B").max(100, "Maksimal 100 baris split"),
+        // The contract refuses a repeated `item_slug` (`uniqueBy`): the form shows it at the repeated row before the send.
+        split_lines: z.array(SplitLineFormSchema).min(1, "Pilih minimal 1 baris untuk PO B").max(100, "Maksimal 100 baris split").superRefine((lines, ctx) => {
+            const seen = new Set<string>();
+            lines.forEach((line, index) => {
+                if (seen.has(line.item_slug)) ctx.addIssue({ code: "custom", path: [index, "item_slug"], message: "Item tidak boleh dipilih dua kali" });
+                seen.add(line.item_slug);
+            });
+        }),
     });
 export type AmendSplitAbFormValues = z.input<typeof AmendSplitAbFormSchema>;
 
