@@ -134,14 +134,29 @@ export const applyCancelFields = (base: PurchaseOrderView, cancellations: unknow
     return withTotals({ ...base, lines }, base.charges.map(inputOf));
 };
 
+/** The slug and the name of each charge category by id: a print charge row names its category (T74 follow-up 1). */
+export type CategoryNames = ReadonlyMap<number, { slug: string; name: string }>;
+const categoryNameOf = (names: CategoryNames, categoryId: number): { slug: string; name: string } => {
+    const found = names.get(categoryId);
+    // D07: a charge names a category that exists (the FK restricts a delete); a default would show the wrong category.
+    if (found === undefined) throw new Error(`The print model has no name for charge category ${categoryId}`);
+    return found;
+};
+
 /** The print model of a state: header, lines, charges, payment terms (data.md → Snapshot shape, with numbers as numbers). */
-export const printModelOf = (view: PurchaseOrderView): PurchaseOrderRevisionPrintModelDTO => ({
+export const printModelOf = (view: PurchaseOrderView, names: CategoryNames): PurchaseOrderRevisionPrintModelDTO => ({
     header: { ...view.header, supplier_name: view.supplier_name },
     lines: view.lines.map((line) => ({
         line_slug: line.slug, item_name: line.item_name, unit: line.unit, ordered_qty: line.ordered_qty, cancelled_qty: line.cancelled_qty, unit_price: line.unit_price,
         line_total: money(round2(new Prisma.Decimal(line.ordered_qty).minus(line.cancelled_qty).mul(line.unit_price))),
     })),
-    charges: view.charges.map((charge) => ({ label: charge.label, charge_type: charge.charge_type, percent_value: charge.percent_value, amount: charge.amount })),
+    charges: view.charges.map((charge) => {
+        const category = categoryNameOf(names, charge.category.id);
+        return {
+            label: charge.label, charge_type: charge.charge_type, percent_value: charge.percent_value, amount: charge.amount,
+            category_slug: category.slug, category_name: category.name, treatment: charge.category.treatment, billed_by: charge.category.billed_by,
+        };
+    }),
     payment_terms: view.terms.map((term) => ({ percent_of_total: term.percent_of_total, due_date: term.due_date, amount: term.amount })),
 });
 
