@@ -33,7 +33,7 @@ export function useApproveWorld(prefix: string) {
     const month = Number(period.slice(5, 7));
     let rm: PoItemRef;
     let workOrderId = 0;
-    const tokens = { approve: "", submitter: "", read: "", importApprove: "" };
+    const tokens = { approve: "", submitter: "", read: "", importApprove: "", publisher: "", orderOnly: "" };
     const staff = (perms: string[], email: string) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email });
 
     const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
@@ -68,6 +68,8 @@ export function useApproveWorld(prefix: string) {
         tokens.submitter = await staff(["purchase:po:local:approve", "purchase:po:local:order"], SUBMITTER);
         tokens.read = await staff(["purchase:po:local:read"], APPROVER);
         tokens.importApprove = await staff(["purchase:po:import:approve"], APPROVER);
+        tokens.publisher = await staff(["purchase:po:local:order", "purchase:po:local:publish", "purchase:po:local:read"], SUBMITTER);
+        tokens.orderOnly = await staff(["purchase:po:local:order"], SUBMITTER);
     });
     beforeEach(async () => {
         await cleanup();
@@ -87,6 +89,17 @@ export function useApproveWorld(prefix: string) {
         await cleanup();
     });
     afterAll(() => { setSystemTime(); putSpy.mockRestore(); deleteSpy.mockRestore(); });
+
+    /** A complete `DRAFT` PO that passes the publish gate (T13 submits it with the setting off). */
+    async function draft(): Promise<{ slug: string; id: string; version: number }> {
+        const created = await createDraft({
+            supplier_slug: `pad-${run}`, po_date: FIXED_NOW, destination_warehouse_slug: `pad-${run}`,
+            items: [{ item_id: rm.id, unit_id: rm.unitId, ordered_qty: 100, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 100 }] }],
+        }, system, undefined, SUBMITTER);
+        await completeDraftForGate(created.slug);
+        const row = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { id: true, version: true } });
+        return { slug: created.slug, id: row.id, version: row.version };
+    }
 
     /** A `PENDING_APPROVAL` PO submitted by `SUBMITTER`. `withoutEta` clears the delivery date after the submit (AC6). */
     async function pending(options: { withoutEta?: boolean } = {}): Promise<PendingPo> {
@@ -114,5 +127,5 @@ export function useApproveWorld(prefix: string) {
         return approveForm(token, slug, form);
     }
 
-    return { code, tokens, putSpy, deleteSpy, pending, approve, approveForm, system, setFlag };
+    return { code, tokens, putSpy, deleteSpy, pending, draft, approve, approveForm, system, setFlag };
 }

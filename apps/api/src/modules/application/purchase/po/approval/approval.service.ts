@@ -185,19 +185,65 @@ async function finishDecision(tx: Prisma.TransactionClient, po: LockedPurchaseOr
     return { data, replayed: false };
 }
 
+const documentRequired = (): ValidationError =>
+    new ValidationError("Dokumen PO bertanda tangan wajib dilampirkan", [{ path: ["document"], message: "Dokumen PO bertanda tangan wajib dilampirkan" }], 422, PURCHASE_ORDER_ERROR_CODE.SIGNED_DOCUMENT_REQUIRED);
+const documentNotExpected = (): ValidationError =>
+    new ValidationError("Dokumen TTD hanya dilampirkan saat persetujuan PO nonaktif", [{ path: ["document"], message: "Dokumen TTD tidak diharapkan" }], 400, PURCHASE_ORDER_ERROR_CODE.SIGNED_DOCUMENT_NOT_EXPECTED);
+
+/**
+ * Submit (PU3 BR6, api.md → Approve with document). With the approval setting off, the submit publishes and needs the signed
+ * document; with it on, a document is refused (400, nothing stored). `document` is undefined for a JSON submit and for the
+ * bulk submit. A document request puts the S3 object after the cheap refusals, runs the same transaction, and deletes the
+ * object on a refusal, a replay, or a P2002 (L232, L233, L393).
+ */
 export const submitPurchaseOrder = async (
     slug: string,
     body: RequestPurchaseOrderSubmitDTO,
     actor: RequestUser,
     actorEmail: string,
+    document?: ParsedSignedDocument,
 ): Promise<DecisionResult> => {
+    if (document === undefined) return submitInTransaction(slug, body, actor, actorEmail, undefined, undefined);
+    const found = await prisma.purchaseOrder.findUnique({ where: { slug }, include: { supplier: { select: { source: true, is_fragrance: true } } } });
+    if (!found) throw new NotFoundError("Purchase Order tidak ditemukan");
+    assertPurchaseOrderPermission(actor, found.supplier, "order");
+    const outsideKey = decisionRequestKey(found.id, "submit", actor, { expected_version: Number(body.expected_version), idempotency_key: body.idempotency_key, expected_policy_revision: body.expected_policy_revision, document_sha256: document.sha256 });
+    const earlyReplay = await findDecisionReplay(prisma, outsideKey);
+    if (earlyReplay) return { data: earlyReplay, replayed: true };
+    // No S3 put for a request that the setting refuses; the transaction checks the setting again under the lock.
+    if ((await readEffectiveApprovalPolicy(prisma)).po_approval_enabled) throw documentNotExpected();
+    // BR16: the setting off publishes, so the publish key is needed; a refusal costs no put.
+    assertPurchaseOrderPermission(actor, found.supplier, "publish");
+    try {
+        return await withSignedDocumentObject<DecisionResult>(found.id, document, async (objectKey) => {
+            const result = await submitInTransaction(slug, body, actor, actorEmail, document, objectKey);
+            return { keep: !result.replayed, result };
+        });
+    } catch (error) {
+        // L393: a parallel first request with the same key rolled back on the decision row; return the stored first result.
+        if (isPrismaUniqueError(error)) {
+            const replay = await findDecisionReplay(prisma, outsideKey);
+            if (replay) return { data: replay, replayed: true };
+        }
+        throw error;
+    }
+};
+
+async function submitInTransaction(
+    slug: string,
+    body: RequestPurchaseOrderSubmitDTO,
+    actor: RequestUser,
+    actorEmail: string,
+    document: ParsedSignedDocument | undefined,
+    objectKey: string | undefined,
+): Promise<DecisionResult> {
     const expectedVersion = Number(body.expected_version);
     return prisma.$transaction(async (tx) => {
         // D12, D14: the policy lock comes before the PO lock. A policy write in flight blocks the read below.
         await takeSharedPolicyLock(tx);
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
-        const key = decisionRequestKey(po.id, "submit", actor, { expected_version: expectedVersion, idempotency_key: body.idempotency_key, expected_policy_revision: body.expected_policy_revision });
+        const key = decisionRequestKey(po.id, "submit", actor, { expected_version: expectedVersion, idempotency_key: body.idempotency_key, expected_policy_revision: body.expected_policy_revision, ...(document === undefined ? {} : { document_sha256: document.sha256 }) });
         const replay = await findDecisionReplay(tx, key);
         if (replay) return { data: replay, replayed: true };
         // BR18, BR19: read the mode after the lock. A stale or missing revision stops before any new effect.
@@ -213,6 +259,9 @@ export const submitPurchaseOrder = async (
         // BR16: with the PO approval off, submit publishes and needs the publish key too.
         const publishNow = !policy.po_approval_enabled;
         if (publishNow) assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "publish");
+        // BR6: the setting off needs the document; the setting on refuses one. Both come before any effect.
+        if (publishNow && document === undefined) throw documentRequired();
+        if (!publishNow && document !== undefined) throw documentNotExpected();
 
         const items = await lockPurchaseOrderItems(tx, po.id);
         const { allocations, lockedWorkOrders } = await runPublishChecks(tx, po, items);
@@ -291,11 +340,17 @@ export const submitPurchaseOrder = async (
                 created_by: actorEmail,
             },
         });
-        if (publishNow) await publishLockedPurchaseOrder(tx, po, po.version + 1, actorEmail);
+        if (publishNow) {
+            // BR6: the document row is part of the publish; the APPROVED row names it.
+            const stored = document !== undefined && objectKey !== undefined
+                ? await insertSignedDocument(tx, { po_id: po.id, key: objectKey, parsed: document, source: "PUBLISH", revision_no: 0, uploaded_by: actorEmail })
+                : undefined;
+            await publishLockedPurchaseOrder(tx, po, po.version + 1, actorEmail, stored?.slug);
+        }
 
         return finishDecision(tx, po, key, actor);
     });
-};
+}
 
 type BulkResultRow = StoredBulkResponse["results"][number];
 // The codes that an AppError of the submit path can carry itself; SUBMIT_REJECTED is the catch-all that the loop assigns.

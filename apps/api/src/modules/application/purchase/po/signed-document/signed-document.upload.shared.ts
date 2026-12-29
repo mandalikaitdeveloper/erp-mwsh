@@ -26,6 +26,10 @@ export type ParsedSignedDocument = {
 /** The body limit of a route with one signed document: 50 MB for the file and 1 MB for the text parts and the form overhead (api.md). */
 export const SIGNED_DOCUMENT_MAX_BODY_BYTES = PURCHASE_SIGNED_DOCUMENT_MAX_BYTES + 1024 * 1024;
 
+/** True when the request body is a multipart form. The submit route takes JSON or multipart (api.md → Approve with document). */
+export const isMultipartRequest = (headers: { get(name: string): string | null | undefined }): boolean =>
+    (headers.get("content-type") ?? "").toLowerCase().startsWith("multipart/form-data");
+
 const ORIGINAL_NAME_MAX = 255;
 // C0 controls and DEL (S19: no header or log injection through the name).
 // eslint-disable-next-line no-control-regex

@@ -6,20 +6,40 @@ import { withoutControlChars } from "../../../../../lib/log-text.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type { ParamPurchaseOrderDTO } from "../po.schema.js";
 import { ValidationError } from "../../../../../lib/errors.js";
-import { readSignedDocumentPart } from "../signed-document/signed-document.upload.shared.js";
-import { RequestPurchaseOrderApproveFormSchema, type RequestPurchaseOrderBulkSubmitDTO, type RequestPurchaseOrderCorrectionDTO, type RequestPurchaseOrderSubmitDTO, type ResponsePurchaseOrderBulkSubmitDTO } from "./approval.schema.js";
+import { isMultipartRequest, readSignedDocumentPart, type ParsedSignedDocument } from "../signed-document/signed-document.upload.shared.js";
+import { RequestPurchaseOrderApproveFormSchema, RequestPurchaseOrderSubmitFormSchema, type RequestPurchaseOrderBulkSubmitDTO, type RequestPurchaseOrderCorrectionDTO, type RequestPurchaseOrderSubmitDTO, type ResponsePurchaseOrderBulkSubmitDTO } from "./approval.schema.js";
 import * as approvalService from "./approval.service.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
 
+/**
+ * PU3 BR6 (api.md → Approve with document): the submit takes JSON, or multipart. The multipart text parts parse with the shared
+ * form schema (400 before 422); the `document` part is read only when it is sent, so a multipart submit without it behaves as a
+ * JSON submit (the service answers 422 when the setting is off).
+ */
+const readSubmitRequest = async (c: PurchaseContext): Promise<{ body: RequestPurchaseOrderSubmitDTO; document: ParsedSignedDocument | undefined }> => {
+    if (!isMultipartRequest(c.req.raw.headers)) return { body: getValidated<RequestPurchaseOrderSubmitDTO>(c, "json"), document: undefined };
+    const form = await c.req.parseBody({ all: true });
+    const { document: documentPart, ...fields } = form;
+    const parsed = RequestPurchaseOrderSubmitFormSchema.safeParse(typeof documentPart === "string" ? { ...fields, document: documentPart } : fields);
+    if (!parsed.success) {
+        throw new ValidationError("Data pengajuan tidak valid", parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })), 400);
+    }
+    const document = documentPart === undefined ? undefined : await readSignedDocumentPart(form);
+    return { body: parsed.data, document };
+};
+
 export const submitHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<RequestPurchaseOrderSubmitDTO>(c, "json");
+    const { body, document } = await readSubmitRequest(c);
     const actor = c.get("user");
-    const { data, replayed } = await approvalService.submitPurchaseOrder(slug, body, actor, actor.email);
+    const { data, replayed } = await approvalService.submitPurchaseOrder(slug, body, actor, actor.email, document);
     // A replay returns the stored first response and writes no second log (BR13).
     if (!replayed) {
-        await logActivity(c, "UPDATE", data.status === "ORDERED" ? `Purchase Order terbit tanpa approval ${slug}` : `Purchase Order diajukan untuk approval ${slug}`);
+        // BR27: the text names the document only when this request stored one.
+        await logActivity(c, "UPDATE", data.status === "ORDERED"
+            ? `Purchase Order terbit tanpa approval ${slug}${document === undefined ? "" : " dengan dokumen TTD CSCO"}`
+            : `Purchase Order diajukan untuk approval ${slug}`);
     }
     return sendSuccess(c, data, 200);
 };
