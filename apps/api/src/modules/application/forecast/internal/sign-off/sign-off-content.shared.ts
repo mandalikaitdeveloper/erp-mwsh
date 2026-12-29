@@ -104,11 +104,14 @@ const legacyUnitWhere = (unit: SignOffUnit): Prisma.RecommendationLegacyUnitWher
     ...(unit.scope === "PRODEV" ? { prodev_projection_id: unit.projectionId } : {}),
 });
 
-/** The keys of the legacy units among `units` (BR20): one read, whatever the number of units (D09). */
+/**
+ * The keys of the legacy units among `units` (BR20): one read, whatever the number of units (D09). A legacy row with `moved_at`
+ * set is a unit of the new flow (purchase-estimate BR11, R1), so only `moved_at: null` rows count.
+ */
 export const findLegacyUnitKeys = async (db: Prisma.TransactionClient, units: readonly SignOffUnit[]): Promise<Set<string>> => {
     if (units.length === 0) return new Set();
     const rows = await db.recommendationLegacyUnit.findMany({
-        where: { OR: units.map(legacyUnitWhere) },
+        where: { moved_at: null, OR: units.map(legacyUnitWhere) },
         select: { scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true },
     });
     return new Set(rows.map(unitKeyOfShape));

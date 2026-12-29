@@ -44,6 +44,20 @@ export async function markLegacyUnits(units: SignOffUnit[]): Promise<void> {
   for (const row of created) legacyUnitIds.add(row.id);
 }
 
+/**
+ * Marks the units as legacy units that the release move already took to the new flow (purchase-estimate BR11, R1): the same row
+ * as `markLegacyUnits` with `moved_at` set. A repeat adds nothing. `cleanupLegacyUnits` removes the rows it created.
+ */
+export async function markMovedLegacyUnits(units: SignOffUnit[], movedAt: Date = new Date()): Promise<void> {
+  if (units.length === 0) return;
+  const created = await prisma.recommendationLegacyUnit.createManyAndReturn({
+    data: units.map((unit) => ({ ...unitShape(unit), moved_at: movedAt })),
+    skipDuplicates: true,
+    select: { id: true },
+  });
+  for (const row of created) legacyUnitIds.add(row.id);
+}
+
 /** Deletes the legacy rows that `markLegacyUnits` created. A PRODEV row restricts its Projection: run it before the Projection delete. */
 export async function cleanupLegacyUnits(): Promise<void> {
   const ids = [...legacyUnitIds];
