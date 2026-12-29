@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { spyOn } from "bun:test";
+import { afterAll, spyOn } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import * as approvalService from "../../../modules/application/purchase/po/approval/approval.service.js";
@@ -116,10 +116,15 @@ export const fixtureSignedDocument = (): ParsedSignedDocument => ({
  * The approve puts the document in S3, and CI has no S3 credentials (L666). The helpers below stub `putObject` and
  * `deleteObject` on first use unless the test file already did. `--isolate` keeps the spy inside this file (L617).
  */
+const ownedStorageSpies: Array<{ mockRestore: () => void }> = [];
 function stubSignedDocumentStorage(): void {
-    if (!("mock" in s3Lib.putObject)) spyOn(s3Lib, "putObject").mockImplementation(async () => {});
-    if (!("mock" in s3Lib.deleteObject)) spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
+    if (!("mock" in s3Lib.putObject)) ownedStorageSpies.push(spyOn(s3Lib, "putObject").mockImplementation(async () => {}));
+    if (!("mock" in s3Lib.deleteObject)) ownedStorageSpies.push(spyOn(s3Lib, "deleteObject").mockImplementation(async () => {}));
 }
+// `test:serial` runs every file in one process, so the spies that this fixture made are restored when the importing file ends (L617).
+afterAll(() => {
+    for (const spy of ownedStorageSpies.splice(0)) spy.mockRestore();
+});
 
 /** The approve service with the fixture document: the helpers below call it, so no old test changes its call. */
 export const approveWithFixtureDocument = (slug: string, body: WithOptionalKey<RequestPurchaseOrderApproveDTO>, actor: RequestUser, actorEmail: string) => {
