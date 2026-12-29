@@ -1,5 +1,7 @@
 # Inventory RM — Currency per supplier price
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: implemented (plan [2026-11-11-rm-supplier-currency](../../../plans/2026-11-11-rm-supplier-currency.md))
 Owner modules: backend `apps/api/src/modules/application/inventory/rm/` and `inventory/shared/`, readers in `purchase/po/`, `forecast/rm/`, `forecast/recipe/materials/`; contract `packages/shared/src/inventory/rm/`; frontend `apps/web/src/features/inventory/rm/` and `apps/web/src/features/purchase/po/`
 Base path: `/api/app/inventory/rm`, `/api/app/purchase/po`

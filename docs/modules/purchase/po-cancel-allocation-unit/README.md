@@ -1,5 +1,7 @@
 # Purchase — PO cancel: the unit of the allocation cancel
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: implemented on the fix branch (design 2026-12-24, revised after DESIGN review r1, r2, r3, r4, r5, r6, and the r7 lows; DESIGN and PLAN review APPROVED at r7; plan `docs/plans/2026-12-24-po-cancel-allocation-unit.md`); every BR, AC, and AB is `implemented`
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Owner modules: backend `apps/api/src/modules/application/purchase/po/` and `purchase/internal/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`

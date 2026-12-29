@@ -1,5 +1,7 @@
 # Purchase — Work Order, Draft, and Issued PO
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: implemented on the feature branch. DESIGN review approved at `af8066f7f`. See [UI](ui.md), [API](api.md), [data](data.md), and [flow](flow.md).
 Plan: [Purchase flow](../../../plans/2026-11-19-purchase-flow-simplify.md).
 Related: [Purchase](../README.md), [QC Incoming](../../../../apps/api/docs/application/qc/incoming/README.md), [PO integration](../../integration/purchase-order/README.md).

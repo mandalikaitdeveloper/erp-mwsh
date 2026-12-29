@@ -1,5 +1,7 @@
 # Prodev on items (item slice S9a)
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: implemented on `feature/item-s9-prodev` ([plan](../../../plans/2026-12-16-item-s9a-prodev.md)); QA pending
 Owner modules: backend `apps/api/src/modules/application/prodev/`, the Prodev readers in `forecast/` (settings, run seed, RM supply, sign-off content) and `purchase/` (Prodev source, candidates), the member guards in `item/` and `production/recipe/`; contract `packages/shared/src/prodev/`; frontend `apps/web/src/features/prodev/`
 Base path: `/api/app/prodev`

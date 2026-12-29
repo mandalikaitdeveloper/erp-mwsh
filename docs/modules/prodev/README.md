@@ -2,6 +2,8 @@
 
 # Prodev (New Launching FG planning)
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../forecast/purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: implemented ([2026-11-05-prodev-new-launching](../../plans/2026-11-05-prodev-new-launching.md)); change implemented: new FG from the reference and group adoption (2026-11-06, BR1, BR17, BR23–BR27)
 Owner modules: backend `apps/api/src/modules/application/prodev/`, contract `packages/shared/src/prodev/`, frontend `apps/web/src/features/prodev/`
 Base path: `/api/app/prodev`

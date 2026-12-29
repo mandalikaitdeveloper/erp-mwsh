@@ -1,5 +1,7 @@
 # Act-as — work as a lower-ranked account by grant
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../forecast/purchase-estimate/README.md)). Text in this module folder about them is history.
+
 > 2026-12-14: the QC handover (Penyerahan RM) was removed from the code ([plan](../../../docs/plans/2026-12-14-remove-qc-handover.md)). Text below about the handover is history.
 
 Status: implemented ([2026-11-17-act-as](../../plans/2026-11-17-act-as.md), branch `feature/act-as`)
