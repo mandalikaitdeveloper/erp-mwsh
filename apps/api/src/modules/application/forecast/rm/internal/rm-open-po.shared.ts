@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { itemUnitQuantitySql, supplierCoverageCtes, uncountedReceiptsCte } from "../../../../../lib/purchase-coverage/coverage.js";
 import type { ForecastRmReadDb } from "./rm-forecast.db.shared.js";
 import { monthDate, shiftMonth } from "../../internal/forecast.period.utils.js";
@@ -303,6 +304,55 @@ export const fetchItemWorkOrderPoGapMap = async (
         bucket.push({ year: Number(row.year), month: Number(row.month), work_order_quantity: Number(row.work_order_quantity), po_quantity: Number(row.po_quantity) });
         result.set(row.item_id, bucket);
     }
+    return result;
+};
+
+/**
+ * PU2 BR25: approved GENERAL Work Order months of an item before the current business month (Asia/Jakarta), from the
+ * floor of the Open PO window, whose ordered quantity is below the Work Order quantity. The ordered quantity is the sum of
+ * (allocated − cancelled) on a PO with status ORDERED, PARTIALLY_RECEIVED, or RECEIVED; a DRAFT, PENDING_APPROVAL, or
+ * CANCELLED PO counts 0. Oldest first, at most 24 entries (the newest 24 when more). A derived read: it writes nothing
+ * (BR27). One statement for all items of a page (D09).
+ */
+export const fetchItemWorkOrderUnboughtMap = async (
+    db: Pick<ForecastRmReadDb, "$queryRaw">,
+    itemIds: string[],
+    anchorYear: number,
+    anchorMonth: number,
+    now: Date = new Date(),
+): Promise<Map<string, ItemWorkOrderPoGaps>> => {
+    if (itemIds.length === 0) return new Map();
+    const { floor } = windowBounds(anchorYear, anchorMonth);
+    const floorKey = floor.year * 12 + floor.month;
+    const [currentYear, currentMonth] = currentPeriodMonth(now).split("-").map(Number) as [number, number];
+    const currentKey = currentYear * 12 + currentMonth;
+    const rows = await db.$queryRaw<ItemWorkOrderPoGapRow[]>(Prisma.sql`
+        SELECT wo.item_id, wo.year::int AS year, wo.month::int AS month, wo.quantity AS work_order_quantity,
+               COALESCE(SUM(a.allocated_qty - a.cancelled_qty) FILTER (
+                   WHERE po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED')
+               ), 0) AS po_quantity
+        FROM rm_work_orders wo
+        LEFT JOIN po_work_order_allocations a ON a.work_order_id = wo.id
+        LEFT JOIN purchase_order_items poi ON poi.id = a.po_item_id
+        LEFT JOIN purchase_orders po ON po.id = poi.po_id
+        WHERE wo.item_id = ANY(${itemIds}::text[])
+          AND wo.status = 'APPROVED'
+          AND ${generalWorkOrderSql("wo")}
+          AND wo.year * 12 + wo.month >= ${floorKey}
+          AND wo.year * 12 + wo.month < ${currentKey}
+        GROUP BY wo.id
+        HAVING COALESCE(SUM(a.allocated_qty - a.cancelled_qty) FILTER (
+                   WHERE po.status IN ('ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED')
+               ), 0) < wo.quantity
+        ORDER BY wo.item_id, wo.year, wo.month
+    `);
+    const result = new Map<string, ItemWorkOrderPoGaps>();
+    for (const row of rows) {
+        const bucket = result.get(row.item_id) ?? [];
+        bucket.push({ year: Number(row.year), month: Number(row.month), work_order_quantity: Number(row.work_order_quantity), po_quantity: Number(row.po_quantity) });
+        result.set(row.item_id, bucket);
+    }
+    for (const [itemId, bucket] of result) if (bucket.length > OPEN_PO_HISTORY_MONTHS) result.set(itemId, bucket.slice(-OPEN_PO_HISTORY_MONTHS));
     return result;
 };
 
