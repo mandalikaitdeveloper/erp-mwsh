@@ -25,7 +25,7 @@ The stock of both Warehouses then follows the goods.
 - **Problem 3.** P1 shows what a production request lacks at GP, but it asks nobody for it. Two requests can count the same stock at GM (P1 W5).
 - **Who has it.** Admin Produksi, who asks. The staff of Gudang Manukan (GM), who send. The staff of GP, who receive.
 - **Outcome.** Each material that goes to GP has a request, a sender, a counted receipt, and a correct stock on both sides.
-- **Success signal.** In the parallel run, the stock of GM and GP in ERP equals the spreadsheet for each material after each day. Each difference between sent and received has a record.
+- **Success signal.** In the rehearsal, the stock of GM and GP in ERP equals the copy of the spreadsheet for each material after each day. After the first day, the daily count finds the same stock on the shelf. Each difference has a cause, and each difference between sent and received has a record. The go-live plan describes both tests (`docs/modules/production/go-live/README.md` BR10 and BR18, on `feature/production-go-live`).
 - **Go-live rule (user, P1).** The spreadsheet closes at once. P1, P2, P3, P4, and the rework part of P12 go live together.
 - **Affected modules and data.** `production`, `rbac`, `item-stock`, `warehouse/transfer`, and `warehouse/supply`. Read only: recipe, `item`, `master/unit-conversion`.
 
@@ -316,7 +316,7 @@ QA scope: report needed: black box AC1–AC44, white box BR1–BR38.
 | C10 | Non-functional, privacy, compliance | Clear | 7 to 38 lines a day; S02 activity log on each write. No personal data |
 | C11 | Impact on modules and the contract | Clear | Problem and impact; Changes to P1; For `ARC` |
 | C12 | Terminology | Clear | Terms. `docs/product-context.md` needs an update before the code (For `ARC`) |
-| C13 | Completion signal | Clear | AC1–AC44; the parallel run |
+| C13 | Completion signal | Clear | AC1–AC44; the rehearsal and the daily count |
 
 ## Clarifications
 
@@ -402,6 +402,9 @@ Change after the Ready (2026-12-24, approved by the user): this file follows the
 Change after the Ready (2026-12-25, approved by the user with the Ready of the rework): a material request from Gudang FG can bring the source pieces of a rework.
 - Changed: BR3, BR5, BR8, BR9, and BR20. No example changed.
 - The examples stand in the rework file: Rework AC9 to AC11, AC18, and AC31.
+
+Change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): a rehearsal and a daily count take the place of the parallel run, because the spreadsheet closes at once.
+- Changed: the success signal and C13. No rule or example changed.
 
 SA hand-off (2026-12-23, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 38 rules, 43 examples, and 10 abuse cases. AC42, AC43, and two sentences of BR21 came after the Ready. They repeat how the transfer settles a difference today. Each user answer (Q1–Q10) is in the docs. Each example with a screen stands in the `Elements` table of that screen. The permission matrix has no empty cell. The repo check scripts and the design board did not run, because Bun is not installed here.
