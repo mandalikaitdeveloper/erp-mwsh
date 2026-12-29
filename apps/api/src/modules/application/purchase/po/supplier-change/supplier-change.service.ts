@@ -552,7 +552,7 @@ const assertOneActivePoPerMonth = async (tx: Db, itemIds: readonly string[], poD
     try {
         await assertNoActivePoLineForItem(tx, itemIds, poDate, targetId);
     } catch (error) {
-        if (error instanceof ValidationError) throw poActionBlocked([poActionBlocker("ONE_ACTIVE_PO_PER_MONTH")], error.message);
+        if (error instanceof ValidationError) throw poActionBlocked([poActionBlocker("ONE_ACTIVE_PO_PER_MONTH", { details: { message: error.message } })], error.message);
         throw error;
     }
 };

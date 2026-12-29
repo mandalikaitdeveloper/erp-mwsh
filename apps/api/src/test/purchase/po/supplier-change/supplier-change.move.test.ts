@@ -473,6 +473,27 @@ describe("AB8, BR19: Recommendation and legacy allocations, one active PO per mo
         expect(await snapshotOfCounts(scene)).toEqual(before);
     });
 
+    test("BR19, ARC contract: the ONE_ACTIVE_PO_PER_MONTH row is one row with details equal to { message: <the S4-1 text> }", async () => {
+        const scene = await seedScene();
+        await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item_id: scene.lines.label.id } });
+        await prisma.purchaseOrderItem.update({ where: { id: scene.lines.label.id }, data: { manual_qty: 10_000, manual_reason: "Stok" } });
+        const target = await seedTarget(scene, { pitaRecommendation: true });
+        const zeta = await fixture.createSupplier("zeta");
+        const other = await makePo(zeta.id, "dpo-x");
+        await addLine(other.id, scene.label, "Label", 100, 95, true);
+        const before = await snapshotOfCounts(scene);
+
+        const error = await refusalOf(run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug], existing(target.slug))));
+
+        expect(error).toMatchObject({ statusCode: 422, code: "PO_ACTION_BLOCKED" });
+        const rows = error!.details.blockers.filter((row) => row.cause === "ONE_ACTIVE_PO_PER_MONTH");
+        expect(rows).toHaveLength(1);
+        expect(error!.details.blockers).toHaveLength(1);
+        expect(rows[0]!.details).toEqual({ message: error!.message });
+        expect(error!.message).toContain("Label");
+        expect(await snapshotOfCounts(scene)).toEqual(before);
+    });
+
     test("a manual target (source MANUAL) skips the one-active-PO rule", async () => {
         const scene = await seedScene();
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item_id: scene.lines.label.id } });
