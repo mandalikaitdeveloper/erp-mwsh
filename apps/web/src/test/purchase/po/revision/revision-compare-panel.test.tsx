@@ -86,6 +86,21 @@ describe("RevisionComparePanel", () => {
         expect(group("Baris").textContent).toContain("Rp10.000 → Rp9.500");
     });
 
+    test("BB34: a line row reads '<item> · <field>' even when the wire label is '<field> <item>'", () => {
+        renderPanel({
+            revision: detail({
+                changes: [
+                    { group: "LINE", key: "unit_price", label: "Harga KERTAS TESTER BESAR HOLY SWEET @150", line_slug: "poi-a", before: 10000, after: 9500 },
+                    { group: "LINE", key: "cancelled_qty", label: "Qty batal Botol 30 ml", line_slug: "poi-b", before: 0, after: 5 },
+                ],
+            }),
+        });
+        const text = group("Baris").textContent ?? "";
+        expect(text).toContain("KERTAS TESTER BESAR HOLY SWEET @150 · Harga");
+        expect(text).toContain("Botol 30 ml · Qty batal");
+        expect(text).not.toContain("Harga KERTAS");
+    });
+
     test("BR19: groups follow Header, Baris, Biaya, Termin and an empty group is not shown", () => {
         renderPanel({
             revision: detail({
