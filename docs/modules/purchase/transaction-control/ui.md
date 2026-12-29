@@ -110,7 +110,7 @@ Floorplan: confirm dialog (existing `ApproveDialog`, DS-M07 kept).
 ```wireframe
 Setujui PO DPO-260110? @primary
 Ringkasan: Supplier A · IDR · Total Rp35.000.000 · Kurs 1 @muted
-Dokumen PO TTD CSCO*: [ Tarik file ke sini atau Pilih File ] PDF, JPG, PNG, maks. 50 MB @muted
+Dokumen PO TTD CSCO*: [ Seret file ke sini atau pilih file ] PDF, JPG, PNG, maks. 50 MB @muted
 Pratinjau: po-signed.pdf · 2 MB | Ganti File | Keluarkan
 Alert: Status penyimpanan belum pasti. Pilih Kirim Ulang untuk memastikan. @warning
 Batal | Setujui @success
@@ -133,7 +133,7 @@ Floorplan: confirm dialog (existing `SubmitDialog`, the `publishing` branch). Wi
 ```wireframe
 Terbitkan PO DPO-260110? @primary
 Checklist (existing) | Biaya dan Termin (existing) @muted
-Dokumen PO TTD CSCO*: [ Tarik file ke sini atau Pilih File ] @muted
+Dokumen PO TTD CSCO*: [ Seret file ke sini atau pilih file ] @muted
 Batal | Terbitkan PO @primary
 ```
 

@@ -245,8 +245,9 @@ and fragrance numbers have no series (`series_key` null) for a suffixed value, s
 Rehearsal (read-only on a clone of a fresh production dump, before release; the plan records the counts):
 
 1. `PENDING_APPROVAL` POs: count per category (they need a document after the release, BR8; the release note names them).
-2. Numbers that already end in `-[A-Z]` (legacy suffix): count; each must be a lone PO, so a later split of it starts at the
-   next free letter.
+2. Numbers that already end in `-[A-Z]` (legacy suffix): count. A legacy suffix number has no `split_base_number`, so
+   its first split appends `-A` and `-B` to the full number (for example `POL20260930005-B-A`). The registry series guard
+   does not parse such numbers.
 3. `notifications` rows with `po_id` null → must be 0 before the migration.
 4. Row counts of `purchase_orders`, `purchase_order_changes`, `recommendation_unit_events`, `notifications`, and
    `purchase_order_numbers` before and after the migrations → equal.

@@ -519,4 +519,24 @@ one test object must answer 200.
 
 ### Rehearsal (T80)
 
-PENDING (orchestrator fills the counts after T80)
+Run on fresh production dumps of 2026-12-29 (production at `268bfcd03`, PG 18.6; production unchanged), all three organizations.
+
+- R1 migration names: 197 applied in each organization. 17 production names are the L657 QC renames (content identical,
+  checksum equal). Before `migrate deploy`, the release owner renames those 17 `_prisma_migrations` rows to the new folder
+  names (old `20261216074707` … `20261221152205` → new `20261221090000` … `20261222090400`, same suffix). 4 migrations differ
+  in checksum after back-merge edits (`20261211150000_po_payment_guard`, `20261211190000_tracking_days`,
+  `20261211190100_notifications`, `20261222230000_qc_internal_sj`); `migrate deploy` does not re-check applied migrations.
+- R2 restore: exit 0.
+- R3 BR8: 0 `PENDING_APPROVAL` POs in all three organizations. No PO needs a document at the release.
+- R4 legacy suffix: mandalika has `POL20260930005-A` (`RECEIVED`) and `POL20260930005-B` (`PARTIALLY_RECEIVED`) with one base.
+  User decision 2026-12-29: accepted. A split of `POL20260930005-B` gives `POL20260930005-B-A` and `POL20260930005-B-B`
+  (unique, no registry conflict). Flamboyan and performance: none.
+- R5: `notifications` with `po_id` null: 0.
+- R6: `migrate deploy` exit 0; status up to date.
+- R7: row counts equal before and after. Mandalika 169 POs / 440 changes / 184 numbers; performance 87 / 34 / 84; flamboyan 0.
+  `recommendation_unit_events` is created by a staging migration.
+- R8: series guard on real numbers: a same-family `<number>-B` is accepted; the same series value for another PO is refused;
+  the rollback left no row.
+- R9: Recommendation approve of 200 units with draft adjustments: 893–1005 ms (timeout 60 s,
+  `recommendation-approval.service.ts:328`). Split approve of a 100-line PO: 58–89 ms (Prisma default 5 s,
+  `revision.service.ts:226`).
