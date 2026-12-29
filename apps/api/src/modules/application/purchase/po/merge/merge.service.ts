@@ -326,7 +326,9 @@ const runMergeAction = async (tx: Prisma.TransactionClient, body: MergeRequest, 
 
     // Before the first move: the audit snapshots, the units of the removed drafts, and the state that the history row compares.
     const unitsByPo = await signOffIdsByPo(tx, removed.map((draft) => draft.row.id));
-    const snapshots = new Map(await Promise.all(removed.map(async (draft) => [draft.row.id, await collectDeletedDraftSnapshot(tx, draft.row.id)] as const)));
+    // One query at a time on the transaction connection (at most 9 removed drafts, AB9).
+    const snapshots = new Map<string, Awaited<ReturnType<typeof collectDeletedDraftSnapshot>>>();
+    for (const draft of removed) snapshots.set(draft.row.id, await collectDeletedDraftSnapshot(tx, draft.row.id));
     const mainBefore = new Map(main.lines.map((line) => [line.slug, line.ordered_qty] as const));
 
     // BR8, BR24: a line without a twin moves with its slug; lines of one RM and unit join into the line of the winner.
@@ -354,10 +356,9 @@ const runMergeAction = async (tx: Prisma.TransactionClient, body: MergeRequest, 
     await assertOneActivePoPerItem(tx, main, recomputed.source, groups.map((group) => group.merged as MergeLine));
 
     // BR15, BR16: the history row of the main draft and one unit event per removed draft and unit.
-    const [termsAfter, chargesAfter] = await Promise.all([
-        tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: main.row.id }, orderBy: { sort_order: "asc" } }),
-        tx.purchaseOrderCharge.findMany({ where: { po_id: main.row.id }, orderBy: { sort_order: "asc" } }),
-    ]);
+    // In sequence: one transaction connection runs one query at a time.
+    const termsAfter = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: main.row.id }, orderBy: { sort_order: "asc" } });
+    const chargesAfter = await tx.purchaseOrderCharge.findMany({ where: { po_id: main.row.id }, orderBy: { sort_order: "asc" } });
     const header: NonNullable<Parameters<typeof writeDraftMergedHistory>[1]["header"]> = {};
     if (JSON.stringify(termsOf(main.row.payment_terms)) !== JSON.stringify(termsOf(termsAfter))) header.payment_terms = { before: termsOf(main.row.payment_terms), after: termsOf(termsAfter) };
     if (JSON.stringify(chargesOf(main.row.charges)) !== JSON.stringify(chargesOf(chargesAfter))) header.charges = { before: chargesOf(main.row.charges), after: chargesOf(chargesAfter) };
