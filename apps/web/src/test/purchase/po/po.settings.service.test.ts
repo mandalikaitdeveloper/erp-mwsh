@@ -36,9 +36,17 @@ describe("submit and approve send the idempotency key", () => {
         expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/submit", { method: "POST", json: { expected_version: 2, idempotency_key: KEY }, throwOnUnknownOutcome: true, isCurrent: undefined }]]);
     });
 
-    test("approve posts expected_version and idempotency_key", async () => {
+    // The old JSON approve ended with T48 (BR2): the approve is multipart with the document, proved in po.service.test.ts.
+    test("approve posts multipart with expected_version, idempotency_key and the document", async () => {
         apiFetchMock.mockRejectedValueOnce(new Error("stop"));
-        await poService.approvePurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY }).catch(() => undefined);
-        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po-a/approve", { method: "POST", json: { expected_version: 2, idempotency_key: KEY }, throwOnUnknownOutcome: true, isCurrent: undefined }]]);
+        const document = new File(["x"], "ttd.pdf", { type: "application/pdf" });
+        await poService.approvePurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY, document }).catch(() => undefined);
+        const options = apiFetchMock.mock.calls[0]?.[1] as { method: string; formData: FormData; json?: unknown };
+        expect(apiFetchMock.mock.calls[0]?.[0]).toBe("/purchase/po/po-a/approve");
+        expect(options.method).toBe("POST");
+        expect(options.json).toBeUndefined();
+        expect(options.formData.get("document")).toBe(document);
+        expect(options.formData.get("expected_version")).toBe("2");
+        expect(options.formData.get("idempotency_key")).toBe(KEY);
     });
 });

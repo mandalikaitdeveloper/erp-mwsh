@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PURCHASE_ORDER_BLOCKER_ACTION, PURCHASE_ORDER_BLOCKER_CAUSE, PURCHASE_ORDER_BLOCKER_OWNER } from "@erp/shared/purchase/po/po.schema";
-import { PO_BLOCKER_ACTION_TEXT, PO_BLOCKER_CAUSE_TEXT, blockerCauseOfMissingKey, PO_BLOCKER_OWNER_LABELS, poBlockerOwnersText } from "@/features/purchase/po/po-blocker-text";
+import { PO_BLOCKER_ACTION_TEXT, PO_BLOCKER_CAUSE_TEXT, PO_REVISION_LINE_MARKER, blockerCauseOfMissingKey, PO_BLOCKER_OWNER_LABELS, poBlockerCauseText, poBlockerOwnersText, recommendationRevisionLineSlugs } from "@/features/purchase/po/po-blocker-text";
 
 describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
     it.each(PURCHASE_ORDER_BLOCKER_CAUSE)("cause %s has a text", (cause) => {
@@ -38,6 +38,8 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
             QUANTITY_MISMATCH: "Quantity Mismatch",
             NOT_MIXED_PRIORITY: "Draft bukan Mixed Priority",
             ONE_ACTIVE_PO_PER_MONTH: "Item sudah masuk PO aktif",
+            // PU3 (transaction-control api.md → Blocker): the base text; the unit label comes from `details`.
+            RECOMMENDATION_IN_REVISION: "Menunggu revisi PPIC",
         });
         expect(PO_BLOCKER_OWNER_LABELS).toEqual({ PURCHASE_STAFF: "Staff Purchase", PO_APPROVER: "Approver PO", PPIC: "PPIC" });
         expect(PO_BLOCKER_ACTION_TEXT).toEqual({
@@ -64,6 +66,7 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
             MATCH_ORIGINAL_QUANTITY: "Samakan total dengan qty awal",
             USE_LINE_SPLIT: "Gunakan Pisah Draft",
             MOVE_MANUAL_LINES: "Pindahkan seluruh baris manual",
+            WAIT_PPIC_REVISION: "Tunggu persetujuan revisi Rekomendasi",
         });
     });
 
@@ -81,6 +84,40 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
     it("joins two owners with 'dan'", () => {
         expect(poBlockerOwnersText(["PURCHASE_STAFF", "PO_APPROVER"])).toBe("Staff Purchase dan Approver PO");
         expect(poBlockerOwnersText(["PO_APPROVER"])).toBe("Approver PO");
+    });
+});
+
+describe("RECOMMENDATION_IN_REVISION text from details (AC21, BR15)", () => {
+    const blocker = (details: Record<string, unknown> | null | undefined) => ({
+        cause: "RECOMMENDATION_IN_REVISION" as const,
+        owners: ["PPIC" as const],
+        action: "WAIT_PPIC_REVISION" as const,
+        item_slugs: ["poi-1"],
+        details: details as Record<string, never> | null | undefined,
+    });
+
+    it("AC21: the cause names the unit label of details", () => {
+        expect(poBlockerCauseText(blocker({ unit_label: "RM Lokal Jan 2027", work_order_ids: [1, 2] }))).toBe("Menunggu revisi PPIC (RM Lokal Jan 2027)");
+    });
+
+    it.each([null, undefined, {}, { unit_label: "", work_order_ids: [1] }])("falls back to the base text for details %j", (details) => {
+        expect(poBlockerCauseText(blocker(details))).toBe("Menunggu revisi PPIC");
+    });
+
+    it("another cause keeps its base text", () => {
+        const eta = { cause: "ETA_MISSING" as const, owners: ["PURCHASE_STAFF" as const], action: "FILL_ETA" as const, item_slugs: [] };
+        expect(poBlockerCauseText(eta)).toBe("ETA belum diisi");
+    });
+
+    it("AC21: the lines of every unit in revision are marked, and no other cause marks a line", () => {
+        const lines = recommendationRevisionLineSlugs([
+            blocker({ unit_label: "A", work_order_ids: [1] }),
+            { ...blocker({ unit_label: "B", work_order_ids: [2] }), item_slugs: ["poi-2", "poi-1"] },
+            { cause: "LINES_INCOMPLETE", owners: ["PURCHASE_STAFF"], action: "COMPLETE_LINES", item_slugs: ["poi-9"] },
+        ]);
+        expect([...lines].sort()).toEqual(["poi-1", "poi-2"]);
+        expect(recommendationRevisionLineSlugs(undefined).size).toBe(0);
+        expect(PO_REVISION_LINE_MARKER).toBe("Menunggu revisi PPIC");
     });
 });
 

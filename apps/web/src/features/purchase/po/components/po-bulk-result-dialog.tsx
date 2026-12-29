@@ -5,6 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { PurchaseOrderBulkCodeDTO, ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PO_BLOCKER_CAUSE_TEXT, blockerCauseOfMissingKey } from "../po-blocker-text";
 import { incompleteKeyMessage } from "../po-incomplete";
+import { BULK_SINGLE_PUBLISH_HINT } from "./po-list-header";
 
 type BulkResult = ResponsePurchaseOrderBulkSubmitDTO["results"][number];
 
@@ -18,6 +19,8 @@ export const BULK_CODE_TEXT: Record<PurchaseOrderBulkCodeDTO, string> = {
     STALE_PURCHASE_APPROVAL_POLICY_REVISION: "Pengaturan persetujuan PO berubah. Ajukan lagi",
     IDEMPOTENCY_CONFLICT: "Kunci permintaan sudah dipakai oleh isi lain. Ajukan lagi",
     SUBMIT_REJECTED: "PO ditolak saat diajukan",
+    // BR6: with the approval setting off a bulk request carries no document, so each draft names the single path (ui.md U17).
+    SIGNED_DOCUMENT_REQUIRED: BULK_SINGLE_PUBLISH_HINT,
 };
 
 /** The blocker text of the detail for a key with a blocker cause; any other key keeps the text of the editor. */

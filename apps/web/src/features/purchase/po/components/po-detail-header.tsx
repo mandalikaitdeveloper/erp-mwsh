@@ -42,7 +42,7 @@ export function PoDetailHeader({ po, listRoute, actions, sections = [], onEditNu
     return (
         <ObjectPageHeader
             backLink={<Link to={listRoute}><ObjectPageBackLink>Kembali ke Daftar</ObjectPageBackLink></Link>}
-            title={formatPoNumberLabel(po)}
+            title={<>{formatPoNumberLabel(po)}{(po.revision_no ?? 0) >= 1 && <span className="ml-2 text-base font-semibold normal-case text-muted-foreground">{`Rev ${po.revision_no}`}</span>}</>}
             titleClassName="uppercase"
             statuses={<>{onEditNumber && <Tooltip><TooltipTrigger asChild><Button type="button" variant="ghost" size="icon" aria-label="Ubah tanggal dan nomor PO" onClick={onEditNumber}><SquarePen aria-hidden="true" /></Button></TooltipTrigger><TooltipContent>Ubah tanggal dan nomor PO</TooltipContent></Tooltip>}<PurchaseOrderStatusBadge status={po.status} /><PoSourceBadge source={po.source} /><PoPriorityBadge summary={po.priority_summary} /><PurchaseOrderPaymentStatusBadge status={po.payment_status} /></>}
             subtitle={<>

@@ -33,6 +33,7 @@ vi.mock("jotai", async () => {
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
 import { buildPurchaseOrder } from "../fixtures";
 import { poQueries } from "@/features/purchase/po/po.queries";
+import { attachSignedPdf, stubObjectUrls } from "./signed-document-file";
 
 const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}>{children}</QueryClientProvider>
@@ -56,13 +57,21 @@ beforeEach(() => {
     policyMock.mockReset();
     held.keys = new Set(["purchase:po:local:order", "purchase:po:local:publish"]);
     policyMock.mockResolvedValue({ po_approval_enabled: false, revision: "inherited:disabled" });
+    stubObjectUrls();
 });
 afterEach(() => onlineManager.setOnline(true));
+
+// The publish needs the signed document (BR6): attach one, wait for the button, then click.
+const publish = async () => {
+    await screen.findByRole("button", { name: "Terbitkan PO" });
+    attachSignedPdf();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Terbitkan PO" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Terbitkan PO" }));
+};
 
 // FS10, AC18: the key lives per dialog open and per payload, read from the service calls (s3-F3).
 describe("SubmitDialog idempotency key lifecycle", () => {
     const keyOf = (call: number) => (submitMock.mock.calls[call] as [string, { idempotency_key: string }])[1].idempotency_key;
-    const publish = async () => fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
 
     test("uncertainty disables the policy query and hides the checklist", async () => {
         submitMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline")));
@@ -181,14 +190,14 @@ describe("SubmitDialog server gate (BR5)", () => {
     test.each(["PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"])("%s shows its server message without a stale reload", async (code) => {
         submitMock.mockRejectedValueOnce(new ApiClientError(409, "Nomor tidak tersedia", { code }));
         renderDialog();
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        await publish();
         expect(await screen.findByText("Nomor tidak tersedia")).toBeDefined();
         expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
     });
     test("a 422 PO_INCOMPLETE replaces the checklist with the server's missing list", async () => {
         submitMock.mockRejectedValue(new ApiClientError(422, "PO belum lengkap", { code: "PO_INCOMPLETE", details: { missing: ["charges"] } }));
         renderDialog();
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        await publish();
         expect(await screen.findByText("Tambah biaya atau aktifkan Tanpa biaya tambahan")).toBeDefined();
         expect(screen.getByTestId("checklist-Biaya tambahan").getAttribute("data-done")).toBe("false");
     });
@@ -197,7 +206,7 @@ describe("SubmitDialog server gate (BR5)", () => {
         submitMock.mockRejectedValue(new ApiClientError(422, "PO belum lengkap", { code: "PO_INCOMPLETE", details: { missing: ["items[poi-rm-a].manual_reason"] } }));
         renderDialog();
         detailMock.mockClear();
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        await publish();
         await screen.findByText("Catatan qty beda WO wajib diisi");
         await waitFor(() => expect(detailMock).toHaveBeenCalledWith("po-new"));
     });
