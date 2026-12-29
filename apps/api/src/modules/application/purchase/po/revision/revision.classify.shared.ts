@@ -172,11 +172,18 @@ export type SplitRequestInput = {
     termsB: { mode: "COPY_PATTERN" } | { mode: "MANUAL"; payment_terms: ReadonlyArray<{ amount: number; due_date: string }> };
 };
 
+/** The stored canonical `request` of a `SPLIT` row (data.md → Request shape). The approve reads it back with this type. */
+export type StoredSplitRequest = {
+    lines: Array<{ line_slug: string; quantity: string }>;
+    charges: Array<{ charge_id: string; mode: "KEEP_ON_A" | "MOVE_TO_B" | "DIVIDE" }>;
+    terms_b: { mode: "COPY_PATTERN" } | { mode: "MANUAL"; payment_terms: Array<{ amount: number; due_date: string }> };
+};
+
 /**
  * The canonical `request` of a `SPLIT` row (data.md → Request shape). It holds the resolved ids only: the request slugs of a line
  * and a charge are resolved under the PO lock, so a rename or a replaced row cannot change what the approve applies (S10).
  */
-export const buildSplitRequest = (input: SplitRequestInput): JsonObject => ({
+export const buildSplitRequest = (input: SplitRequestInput): StoredSplitRequest => ({
     lines: input.lines.map((line) => ({ line_slug: line.line_slug, quantity: line.quantity })),
     charges: input.charges.map((charge) => ({ charge_id: charge.charge_id, mode: charge.mode })),
     terms_b: input.termsB.mode === "COPY_PATTERN"

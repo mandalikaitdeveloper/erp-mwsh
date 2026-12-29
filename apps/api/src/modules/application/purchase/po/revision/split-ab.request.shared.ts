@@ -9,7 +9,7 @@ import {
     type LockedPurchaseOrderRow,
 } from "../../internal/purchase-order.shared.js";
 import type { RequestPurchaseOrderAmendDTO } from "../amend/amend.schema.js";
-import { buildSplitRequest } from "./revision.classify.shared.js";
+import { buildSplitRequest, type StoredSplitRequest } from "./revision.classify.shared.js";
 import { planSplitCharges } from "./split-ab.charges.shared.js";
 import { loadMovableQuantities } from "./split-ab.movable.shared.js";
 
@@ -47,7 +47,7 @@ const assertLetterAvailable = async (tx: Prisma.TransactionClient, po: LockedPur
 export const planSplitRequest = async (
     tx: Prisma.TransactionClient,
     input: { po: LockedPurchaseOrderRow; body: SplitBody },
-): Promise<{ request: Record<string, unknown>; activity: string }> => {
+): Promise<{ request: StoredSplitRequest; activity: string }> => {
     const { po, body } = input;
     const splitLines = body.split_lines ?? [];
     const lines = await lockPurchaseOrderItems(tx, po.id);
