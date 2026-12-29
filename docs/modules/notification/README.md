@@ -75,7 +75,7 @@ The rules live in the termin-tracking README. This module implements them.
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR31 | [termin-tracking BR31](../purchase/termin-tracking/README.md#business-rules) | User "Bell minimal"; A5 | lib helper (fan-out), UI | implemented |
-| BR32 | [termin-tracking BR32](../purchase/termin-tracking/README.md#business-rules) | S05, S09 | service (read, count, mark read) | implemented |
+| BR32 | [termin-tracking BR32](../purchase/termin-tracking/README.md#business-rules). **Change by PU3** ([transaction-control BR11, BR18, design D12](../purchase/transaction-control/README.md#rule-changes-of-other-modules)): extended — the two new notification types without a PO (`RECOMMENDATION_WO_RETURNED`, the draft adjustment) read with `forecast:rm:submit` (BR11) or the PO order key (BR18). `notifications.po_id` is nullable for them, and a unit event is their source | S05, S09 | service (read, count, mark read) | implemented (PU3 change implemented) |
 
 ## Acceptance criteria
 
