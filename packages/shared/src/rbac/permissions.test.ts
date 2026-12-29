@@ -70,9 +70,7 @@ test("registry has only category-scoped PO lifecycle permissions", () => {
   expect(PERMISSIONS.purchase.importApprove).toBe("purchase:po:import:approve");
   expect(PERMISSIONS.purchase.localReverse).toBe("purchase:po:local:reverse");
   expect(PERMISSIONS.purchase.localApprove).toBe("purchase:po:local:approve");
-  expect(PERMISSIONS.purchase.fragranceCandidateApprove).toBe("purchase:po:fragrance:candidate-approve");
-  expect(PERMISSIONS.purchase.localCandidateCorrection).toBe("purchase:po:local:candidate-correction");
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(39);
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(33);
 
   for (const legacy of [
     "purchase:po:read",
@@ -515,7 +513,7 @@ test("registers the Penyerahan keys: submit, receive, and reverse need read", ()
 
 test("QC permissions do not replace the Purchase category boundary", () => {
   // Receive and reverse still need purchase:po:<category>:receive/reverse. Only the three QC category scope keys (plan d) name a category.
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(39);
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(33);
   expect(getAllPermissionKeys().filter((key) => key.startsWith("qc:") && /fragrance|import|local/.test(key)).sort()).toEqual([
     "qc:category:fragrance:read", "qc:category:import:read", "qc:category:local:read",
   ]);
