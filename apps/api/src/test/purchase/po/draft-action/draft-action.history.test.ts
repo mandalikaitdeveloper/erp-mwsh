@@ -132,6 +132,31 @@ describe("SUPPLIER_CHANGED history row (BR15, BR21)", () => {
         expect(targetRow.before).toEqual({ version: 0, header: { supplier: SUPPLIER_A } });
     });
 
+    test("LQ1: a moved line stays in the row when its price before and after are equal; a line that stays still drops", async () => {
+        const supplier = await fixture.createSupplier("c");
+        const target = await createDraft(supplier.id);
+        const zero = { subtotal_amount: D(0), total_amount: D(0), supplier_payable_amount: D(0) };
+        const moved = [{ line_slug: "line-1", item_name: "Alkohol", ordered_qty: D("12.5") }];
+
+        await inTransaction((tx) => writeSupplierChangedHistory(tx, {
+            poId: target.id, actorEmail: ACTOR, reason: "Pindah", version: { before: 0, after: 1 }, supplier: { before: SUPPLIER_A, after: SUPPLIER_B },
+            currency: { before: "IDR", after: "IDR" },
+            lines: [{ slug: "line-1", unit_price_before: D(1000), unit_price_after: D(1000) }],
+            totals: { before: zero, after: zero }, moved: { lines: moved, to: null, from: "origin-draft" },
+        }));
+        await inTransaction((tx) => writeSupplierChangedHistory(tx, {
+            poId: target.id, actorEmail: ACTOR, reason: "Tanpa pindah", version: { before: 1, after: 2 }, supplier: { before: SUPPLIER_A, after: SUPPLIER_B },
+            currency: { before: "IDR", after: "IDR" },
+            lines: [{ slug: "line-2", unit_price_before: D(7), unit_price_after: D(7) }],
+            totals: { before: zero, after: zero },
+        }));
+
+        const rows = await prisma.purchaseOrderChange.findMany({ where: { po_id: target.id }, orderBy: { created_at: "asc" } });
+        expect(rows[0]!.before).toMatchObject({ lines: { "line-1": { unit_price: "1000.0000" } } });
+        expect(rows[0]!.after).toMatchObject({ lines: { "line-1": { unit_price: "1000.0000" } } });
+        expect(rows[1]!.before).not.toHaveProperty("lines");
+    });
+
     test("an empty note is refused with 400 and writes no row (BR21)", async () => {
         const supplier = await fixture.createSupplier("c");
         const po = await createDraft(supplier.id);

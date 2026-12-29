@@ -6,7 +6,13 @@ import { formatUnitPrice } from "@/lib/utils/currency";
 type Change = NonNullable<ResponsePurchaseOrderDTO["supplier_changes"]>[number];
 type Currency = Change["currency_before"];
 
-const priceText = (amount: number | null, currency: Currency): string => (amount === null ? "Belum ada harga" : formatUnitPrice(amount, currency));
+const priceText = (amount: number | null, currency: Currency): string => (amount === null || amount === 0 ? "Belum ada harga" : formatUnitPrice(amount, currency));
+
+/** A moved-out line has no price after: the row text already says where it went, so the line shows the price before only (LQ1). */
+function lineText(change: Change, line: Change["lines"][number]): string {
+    if (change.moved_to !== null && line.unit_price_after === null) return `${line.item_name} ${priceText(line.unit_price_before, change.currency_before)}`;
+    return `${line.item_name} ${priceText(line.unit_price_before, change.currency_before)} → ${priceText(line.unit_price_after, change.currency_after)}`;
+}
 
 /** "<n> baris dipindah ke <draft>" on the origin of a line move, "… dari <draft>" on its target (BR2); null for a change of the whole draft. */
 function movedText(change: Change): string | null {
@@ -38,7 +44,7 @@ export function PoSupplierChangesSection({ changes }: { changes: ResponsePurchas
                                 {moved !== null && <p className="text-xs text-muted-foreground">{moved}</p>}
                                 <ul className="flex flex-col gap-0.5 text-xs">
                                     {change.lines.map((line) => (
-                                        <li key={line.line_slug}>{`${line.item_name} ${priceText(line.unit_price_before, change.currency_before)} → ${priceText(line.unit_price_after, change.currency_after)}`}</li>
+                                        <li key={line.line_slug}>{lineText(change, line)}</li>
                                     ))}
                                 </ul>
                                 <p className="text-xs text-foreground">{change.note}</p>

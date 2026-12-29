@@ -164,6 +164,54 @@ describe("detail supplier_changes (BR21, AC31 read)", () => {
         ]);
     });
 
+    test("LQ1: a target row (moved_from) lists the moved lines with the price before, and its currency does not leak to older rows", async () => {
+        const po = await seedPo("DRAFT", [{ month: 12, year: 2026 }]);
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { currency: "USD" } });
+        // Older row of this draft: a whole-draft change IDR to USD.
+        await addChange(po.id, "SUPPLIER_CHANGED",
+            { version: 1, header: { supplier: supplierSide("a", "A"), currency: "IDR" } },
+            { version: 2, header: { supplier: supplierSide("b", "B"), currency: "USD" } },
+            { reason: "Lama", at: at(1) });
+        // Newer row: a line move into this draft; the lines came from an IDR draft.
+        await addChange(po.id, "SUPPLIER_CHANGED",
+            { version: 2, header: { supplier: supplierSide("a", "A"), currency: "IDR" }, lines: { "moved-line": { unit_price: "22000.0000" } } },
+            { version: 3, header: { supplier: supplierSide("b", "B"), currency: "USD" }, lines: { "moved-line": { unit_price: "1.4000" } },
+                moved_lines: [{ line_slug: "moved-line", item_name: "Glitter", ordered_qty: "5.00" }], moved_from: "origin-draft" },
+            { reason: "Pindah", at: at(2) });
+
+        const changes = (await detail(po.slug, system)).supplier_changes ?? [];
+
+        expect(changes.map((change) => [change.note, change.currency_before, change.currency_after])).toEqual([
+            ["Lama", "IDR", "USD"],
+            ["Pindah", "IDR", "USD"],
+        ]);
+        expect(changes[1]).toMatchObject({
+            moved_from: "origin-draft",
+            lines: [{ line_slug: "moved-line", item_name: "Glitter", unit_price_before: 22000, unit_price_after: 1.4 }],
+        });
+    });
+
+    test("LQ1: an older row of a target draft that was USD keeps USD after a moved_from row from an IDR draft", async () => {
+        const po = await seedPo("DRAFT", [{ month: 12, year: 2026 }]);
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { currency: "USD" } });
+        await addChange(po.id, "SUPPLIER_CHANGED",
+            { version: 1, header: { supplier: supplierSide("a", "A") } },
+            { version: 2, header: { supplier: supplierSide("b", "B") } },
+            { reason: "Lama", at: at(1) });
+        await addChange(po.id, "SUPPLIER_CHANGED",
+            { version: 2, header: { supplier: supplierSide("a", "A"), currency: "IDR" }, lines: { "moved-line": { unit_price: "22000.0000" } } },
+            { version: 3, header: { supplier: supplierSide("b", "B"), currency: "USD" }, lines: { "moved-line": { unit_price: "1.4000" } },
+                moved_lines: [{ line_slug: "moved-line", item_name: "Glitter", ordered_qty: "5.00" }], moved_from: "origin-draft" },
+            { reason: "Pindah", at: at(2) });
+
+        const changes = (await detail(po.slug, system)).supplier_changes ?? [];
+
+        expect(changes.map((change) => [change.note, change.currency_before, change.currency_after])).toEqual([
+            ["Lama", "USD", "USD"],
+            ["Pindah", "IDR", "USD"],
+        ]);
+    });
+
     test("a broken SUPPLIER_CHANGED row is skipped and the detail still answers", async () => {
         const po = await seedPo("DRAFT", [{ month: 12, year: 2026 }]);
         await addChange(po.id, "SUPPLIER_CHANGED", { version: 1 }, { version: 2 }, { reason: "rusak", at: at(1) });

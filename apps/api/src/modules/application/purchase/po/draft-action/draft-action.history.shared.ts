@@ -74,7 +74,10 @@ export const writeSupplierChangedHistory = async (tx: Prisma.TransactionClient, 
         supplier: input.supplier[side],
         ...(input.currency.before === input.currency.after ? {} : { currency: input.currency[side] }),
     });
-    const changedLines = input.lines.filter((line) => !(line.unit_price_before !== null && line.unit_price_after !== null && line.unit_price_before.equals(line.unit_price_after)));
+    // A line move keeps every moved line, even at an equal price: the row shows what moved (LQ1).
+    const changedLines = input.moved
+        ? input.lines
+        : input.lines.filter((line) => !(line.unit_price_before !== null && line.unit_price_after !== null && line.unit_price_before.equals(line.unit_price_after)));
     const changedTotals = TOTAL_KEYS.filter((key) => !input.totals.before[key].equals(input.totals.after[key]));
     const sideOf = (side: "before" | "after"): JsonObject => {
         const priceKey = side === "before" ? "unit_price_before" : "unit_price_after";

@@ -719,7 +719,7 @@ const applyLineMove = async (
     await writeSupplierChangedHistory(tx, {
         poId: targetId, actorEmail, reason: note, version: { before: targetPo?.version ?? 0, after: targetAfter.version }, supplier,
         currency: { before: po.currency, after: newSupplier.currency },
-        lines: moved.map((line) => ({ slug: line.slug, unit_price_before: null, unit_price_after: plan.prices.get(line.slug) ?? ZERO })),
+        lines: moved.map((line) => ({ slug: line.slug, unit_price_before: line.unit_price, unit_price_after: plan.prices.get(line.slug) ?? ZERO })),
         totals: {
             before: targetPo ? totalsOf(targetPo) : { subtotal_amount: ZERO, total_amount: ZERO, supplier_payable_amount: ZERO },
             after: { subtotal_amount: targetAfter.totals.subtotalAmount, total_amount: targetAfter.totals.totalAmount, supplier_payable_amount: targetAfter.totals.supplierPayableAmount },

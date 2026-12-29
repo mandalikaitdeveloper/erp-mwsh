@@ -98,7 +98,7 @@ Table @table
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Gabungkan (<n>) (toolbar, `outline`) | shown on the tabs "Draft" and "Revision" when `n` ≥ 2; disabled above 10 with "Pilih maksimal 10 draft"; disabled when the selected rows have two suppliers, with "Pilih draft dari satu supplier" (from `supplier.slug` of the rows) | → `/purchase/po/merge?drafts=<slug>,<slug>,…` (the first selected row is the main draft) | `purchase:po:<category>:write` of the row category | AC10, AC12 |
+| Gabungkan (<n>) (toolbar, `outline`) | shown on the tabs "Draft" and "Revision" when `n` ≥ 2; disabled above 10 with "Pilih maksimal 10 draft"; disabled when the selected rows have two suppliers, with "Pilih draft dari satu supplier" (from `supplier.slug` of the rows) | → `/purchase/po/merge?drafts=<slug>,<slug>,…` (the first selected row in list order is the main draft, not the click order) | `purchase:po:<category>:write` of the row category | AC10, AC12 |
 
 ### PO detail `/purchase/po/$slug` (delta)
 
@@ -119,7 +119,7 @@ Table @table
 | Menu "Lainnya" → Pisah Draft | shown on a `DRAFT` with 1 or more lines | → `/purchase/po/$slug/split?kind=lines` | `:write` | AC16 |
 | Menu "Lainnya" → Pisah Priority | shown on a `DRAFT` with `priority_summary` = `MIXED` | → `/purchase/po/$slug/split?kind=priority` | `:write` | AC21 |
 | Menu "Lainnya" → Hapus Draf (existing label, DESIGN wording) | moved into the menu, separated at the bottom (DS-G04 style) | existing dialog → `DELETE /api/app/purchase/po/:slug` | `:delete` | – |
-| Section "Perubahan Supplier" | per row of `supplier_changes[]`: `from_supplier.name` → `to_supplier.name`, each line `item_name` `unit_price_before` (in `currency_before`) → `unit_price_after` (in `currency_after`) (empty price shows "Belum ada harga"), `note`, `actor_name` (or `actor`), `created_at`; a moved-lines row adds "<n> baris dipindah dari <moved_from>" or "<n> baris dipindah ke <moved_to>" | read → `GET /api/app/purchase/po/:slug` | read key | AC31 |
+| Section "Perubahan Supplier" | per row of `supplier_changes[]`: `from_supplier.name` → `to_supplier.name`, each line `item_name` `unit_price_before` (in `currency_before`) → `unit_price_after` (in `currency_after`) (a price of 0 or a missing price on a line that stays shows "Belum ada harga"; a moved-out line on a row with `moved_to` shows `item_name` and `unit_price_before` only, with no arrow, because the row text says where it went), `note`, `actor_name` (or `actor`), `created_at`; a moved-lines row adds "<n> baris dipindah dari <moved_from>" or "<n> baris dipindah ke <moved_to>" | read → `GET /api/app/purchase/po/:slug` | read key | AC31 |
 | Blocker strip (existing), cause `SUPPLIER_INACTIVE` | the action text changes from "Hapus draft dan buat PO dengan supplier aktif" to "Ganti Supplier", a link to `/purchase/po/$slug/supplier` (PU1 action `CHANGE_SUPPLIER`, same code) | link | `:write` | AC7 |
 | Section "Riwayat" (existing) | new type texts below | read → `GET /api/app/purchase/po/:slug/history` | read key | AC24, AC33 |
 | Column "Sumber" (View Source, existing) | the period per line comes from `recommendation_lines[slug].source_units[]` (existing) | read → same endpoint | read key | AC34 |

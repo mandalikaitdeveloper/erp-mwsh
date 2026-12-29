@@ -8,6 +8,7 @@ import {
     previewSupplierChange,
 } from "../../../../modules/application/purchase/po/supplier-change/supplier-change.service.js";
 import type { RequestUser } from "../../../../types/index.js";
+import { detail } from "../../../../modules/application/purchase/po/po.service.js";
 import { cleanupLegacyRows, createLegacyRm } from "../../../fixtures/legacy-rows.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
 
@@ -383,6 +384,51 @@ describe("AC5: a move to an existing draft of the new supplier (BR2, BR7)", () =
         expect(error).toMatchObject({ statusCode: 422, code: "PO_ACTION_BLOCKED" });
         expect(error!.details.blockers.map((row) => row.cause)).toEqual(["PAID_TERM"]);
         expect(await snapshotOfCounts(scene)).toEqual(before);
+    });
+});
+
+describe("LQ1: the supplier change rows of a line move list the moved lines (BR21, AC31)", () => {
+    test("a new USD draft: the target row has the moved line with the origin price and currency; the origin row keeps it with price after null", async () => {
+        const scene = await seedScene();
+        const surya = await fixture.createSupplier("surya-lq1", "USD");
+        await fixture.linkSupplier(scene.label.id, surya.id, 0.4, "USD");
+        const snapshot = await prisma.exchangeRateHistory.create({ data: { usd_sell: 16_250, cny_sell: 2200, eur_sell: 17_500, jpy_sell: 110, fetched_at: new Date(Date.now() + 86_400_000) } });
+        createdSnapshotIds.push(snapshot.id);
+
+        const result = await run(scene, moveBody(surya.slug, [scene.lines.label.slug]));
+
+        const target = (await detail(result.target!.slug, SYSTEM_ACTOR)).supplier_changes ?? [];
+        const origin = (await detail(scene.slug, SYSTEM_ACTOR)).supplier_changes ?? [];
+        expect(target).toHaveLength(1);
+        expect(target[0]).toMatchObject({
+            moved_from: scene.slug, currency_before: "IDR", currency_after: "USD",
+            lines: [{ line_slug: scene.lines.label.slug, item_name: "Label", unit_price_before: 100, unit_price_after: 0.4 }],
+        });
+        expect(origin).toHaveLength(1);
+        expect(origin[0]).toMatchObject({
+            moved_to: result.target!.slug, currency_before: "IDR", currency_after: "IDR",
+            lines: [{ line_slug: scene.lines.label.slug, item_name: "Label", unit_price_before: 100, unit_price_after: null }],
+        });
+    });
+
+    test("an existing target with an older supplier change: the moved line is listed and the older row keeps its own currency", async () => {
+        const scene = await seedScene();
+        const target = await seedTarget(scene);
+        await prisma.purchaseOrderChange.create({ data: {
+            po_id: target.poId, type: "SUPPLIER_CHANGED", reason: "Lama", created_by: ACTOR, created_at: new Date(Date.now() - 3_600_000),
+            before: { version: 1, header: { supplier: { id: 1, slug: "x", name: "X", category: "LOCAL" } } },
+            after: { version: 1, header: { supplier: { id: 2, slug: "y", name: "Y", category: "LOCAL" } } },
+        } });
+
+        await run(scene, moveBody(scene.sinar.slug, [scene.lines.label.slug], existing(target.slug)));
+
+        const changes = (await detail(target.slug, SYSTEM_ACTOR)).supplier_changes ?? [];
+        expect(changes.map((change) => change.note)).toEqual(["Lama", NOTE]);
+        expect(changes[1]).toMatchObject({
+            moved_from: scene.slug, currency_before: "IDR", currency_after: "IDR",
+            lines: [{ line_slug: scene.lines.label.slug, item_name: "Label", unit_price_before: 100, unit_price_after: 90 }],
+        });
+        expect(changes[0]).toMatchObject({ currency_before: "IDR", currency_after: "IDR" });
     });
 });
 

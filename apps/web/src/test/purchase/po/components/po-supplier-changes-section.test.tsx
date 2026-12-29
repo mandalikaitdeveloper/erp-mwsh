@@ -77,6 +77,26 @@ describe("PoSupplierChangesSection (AC31)", () => {
         expect(screen.getByText("1 baris dipindah dari DPO-010")).toBeTruthy();
     });
 
+    it("LQ1: a moved-out line on the origin shows the item and the price before, with no arrow and no 'Belum ada harga'", () => {
+        render(<PoSupplierChangesSection changes={[change({ moved_to: "DPO-011", lines: [{ line_slug: "poi-1", item_name: "MFK GLITTER PINK", unit_price_before: 22000, unit_price_after: null }] })]} />);
+
+        expect(screen.getByText("MFK GLITTER PINK Rp22.000")).toBeTruthy();
+        expect(screen.queryByText(/Belum ada harga/)).toBeNull();
+    });
+
+    it("LQ1: a moved line on the target shows the origin price before and the new price after, in each currency", () => {
+        render(<PoSupplierChangesSection changes={[change({ moved_from: "DPO-010", currency_before: "IDR", currency_after: "USD", lines: [{ line_slug: "poi-1", item_name: "MFK GLITTER PINK", unit_price_before: 22000, unit_price_after: 1.4 }] })]} />);
+
+        expect(screen.getByText(`MFK GLITTER PINK ${formatUnitPrice(22000, "IDR")} → ${formatUnitPrice(1.4, "USD")}`)).toBeTruthy();
+        expect(screen.getByText("1 baris dipindah dari DPO-010")).toBeTruthy();
+    });
+
+    it("LQ1: a line that stays with a price after of 0 shows 'Belum ada harga'", () => {
+        render(<PoSupplierChangesSection changes={[change({ lines: [{ line_slug: "poi-1", item_name: "Botol 30 ml", unit_price_before: 1500, unit_price_after: 0 }] })]} />);
+
+        expect(screen.getByText("Botol 30 ml Rp1.500 → Belum ada harga")).toBeTruthy();
+    });
+
     it("hides the section with no change", () => {
         const { container } = render(<PoSupplierChangesSection changes={[]} />);
 

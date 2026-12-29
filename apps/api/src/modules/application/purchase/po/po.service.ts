@@ -227,7 +227,8 @@ async function readSupplierChanges(
         if (!before.success || !after.success || row.reason === null) continue;
         const currencyAfter = after.data.header.currency ?? running;
         const currencyBefore = before.data.header.currency ?? currencyAfter;
-        running = currencyBefore;
+        // A target row (moved_from) describes the moved lines: its before currency is the origin one, not the one of this draft earlier (LQ1).
+        running = after.data.moved_from ? currencyAfter : currencyBefore;
         const movedNames = new Map((after.data.moved_lines ?? []).map((line) => [line.line_slug, line.item_name] as const));
         const priceBefore = before.data.lines ?? {};
         const priceAfter = after.data.lines ?? {};
