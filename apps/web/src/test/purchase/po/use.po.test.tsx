@@ -758,7 +758,7 @@ describe("approval preview hook", () => {
         const qcWrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
         const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
         const { result } = renderHook(() => useActionPurchaseOrder(), { wrapper: qcWrapper });
-        result.current.approve.mutate({ slug: "po-a", body: { expected_version: 2, expected_exchange_rate_history_id: "s1", idempotency_key: KEY } });
+        result.current.approve.mutate({ slug: "po-a", body: { expected_version: 2,idempotency_key: KEY, document: new File(["x"], "ttd.pdf", { type: "application/pdf" }) } });
         await waitFor(() => expect(approvePurchaseOrderMock).toHaveBeenCalledTimes(1));
         await waitFor(() => {
             const keys = invalidateSpy.mock.calls.flatMap((call) => {

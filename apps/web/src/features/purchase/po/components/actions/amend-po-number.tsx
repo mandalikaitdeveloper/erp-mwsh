@@ -61,7 +61,7 @@ export function AmendPoNumber({ control, block, rule, state, fieldErrors, disabl
                 ) : (
                     <>
                         <DatePickerForm
-                            name="poDate" control={control} label="Tanggal PO" required
+                            name="poDate" control={control} label="Tanggal PO" required disabled={disabled}
                             description={rule?.helper}
                             isDateDisabled={rule ? (day) => isOutsidePoDateRange(rule, day) : undefined}
                             error={fieldErrors.po_date ? { message: fieldErrors.po_date } : undefined}

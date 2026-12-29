@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import prisma from "../../../../config/prisma.js";
 import { addToDraft } from "../../../../modules/application/purchase/po/candidates/candidates.service.js";
-import { cancelPurchaseOrder, createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../../fixtures/cancel-remainder.js";
 import { approvePurchaseOrderData, submitCompleteDraft } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
@@ -181,7 +182,7 @@ describe("CODE be-s2 F1: candidate merge and cancel on two WOs, no deadlock", ()
         try {
             outcomes = await runOrdered([holder], [
                 async () => {
-                    writers.push(cancelPurchaseOrder(draftB.slug, {
+                    writers.push(cancelRemainderForTest(draftB.slug, {
                         expected_version: ordered.version, reason: "Supplier kurang stok",
                         cancellations: items.map((item) => ({
                             item_slug: item.slug, cancel_qty: 1, manual_cancel_qty: 0, cancel_unit: "LINE",

@@ -6,7 +6,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createDraft, detail } from "../../../modules/application/purchase/po/po.service.js";
-import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
 import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
@@ -52,6 +52,8 @@ async function cleanup(): Promise<void> {
     const poIds = pos.map((po) => po.id);
     await prisma.purchaseCandidateDraftRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -201,7 +203,7 @@ describe("AC34 / BR17: amend_choice_changes", () => {
         const ordered = await approvePurchaseOrderData(draft.slug, { expected_version: pending.version }, system, APPROVER);
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { vat_exempt: false } });
 
-        await amendPurchaseOrder(draft.slug, { expected_version: ordered.version, reason: "Non-PPN", vat_exempt: true, idempotency_key: crypto.randomUUID() } as never, system, ACTOR);
+        await amendNowForTest(draft.slug, { expected_version: ordered.version, reason: "Non-PPN", vat_exempt: true, idempotency_key: crypto.randomUUID() } as never, system, ACTOR);
 
         const response = await detail(draft.slug, system);
         const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: draft.slug }, type: "AMENDED" } });

@@ -163,6 +163,7 @@ export async function cleanupPaymentFixtures(): Promise<void> {
     const where = { po: { supplier_id: { in: suppliers.map((row) => row.id) } } };
     await prisma.purchaseOrderPaymentTermDocument.deleteMany({ where });
     await prisma.purchaseOrderPayment.deleteMany({ where });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: { in: suppliers.map((row) => row.id) } } } });
     await prisma.purchaseOrder.deleteMany({ where: { supplier_id: { in: suppliers.map((row) => row.id) } } });
     await prisma.supplier.deleteMany({ where: { slug: { startsWith: `${PAYMENT_PREFIX}-sup-` } } });
 }

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router";
 import type { PurchaseOrderBlockerActionDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { BlockerStrip } from "@/components/ui/blocker-strip";
 import { Button } from "@/components/ui/button";
-import { PO_BLOCKER_ACTION_TEXT, PO_BLOCKER_CAUSE_TEXT, poBlockerOwnersText } from "../po-blocker-text";
+import { PO_BLOCKER_ACTION_TEXT, poBlockerCauseText, poBlockerOwnersText } from "../po-blocker-text";
 import { isFieldAction } from "../po-field-focus";
 
 /**
@@ -56,11 +56,12 @@ function actionSlotOf(action: PurchaseOrderBlockerActionDTO, line: string | unde
 export function PoBlockerStrip({ blockers, mode }: PoBlockerStripProps) {
     return (
         <BlockerStrip
-            items={(blockers ?? []).map((blocker) => {
+            items={(blockers ?? []).map((blocker, index) => {
                 const text = PO_BLOCKER_ACTION_TEXT[blocker.action];
                 return {
-                    key: blocker.cause,
-                    lines: [PO_BLOCKER_CAUSE_TEXT[blocker.cause]],
+                    // A cause can repeat: one `RECOMMENDATION_IN_REVISION` row per unit in revision (api.md → Blocker).
+                    key: `${blocker.cause}-${index}`,
+                    lines: [poBlockerCauseText(blocker)],
                     details: blocker.item_slugs.length > 0 ? [`${blocker.item_slugs.length} baris`] : [],
                     owners: poBlockerOwnersText(blocker.owners),
                     action: text,

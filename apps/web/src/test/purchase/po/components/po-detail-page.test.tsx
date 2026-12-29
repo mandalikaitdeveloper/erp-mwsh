@@ -10,6 +10,7 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { PurchaseOrderDetailPage } from "@/features/purchase/po/components/po-detail-page";
 import { buildPurchaseOrder } from "../fixtures";
+import { attachSignedPdf, stubObjectUrls } from "./signed-document-file";
 
 const detail = vi.fn();
 const amend = vi.fn();
@@ -39,7 +40,7 @@ globalThis.ResizeObserver = ResizeObserverMock;
 
 const po = { ...buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "rm-a", qty: 10, price: 5 }] }), category: "LOCAL" as const };
 
-beforeEach(() => { detail.mockReset().mockResolvedValue(po); amend.mockReset(); approve.mockReset(); submit.mockReset(); cancel.mockReset(); });
+beforeEach(() => { detail.mockReset().mockResolvedValue(po); amend.mockReset(); approve.mockReset(); submit.mockReset(); cancel.mockReset(); stubObjectUrls(); });
 afterEach(() => onlineManager.setOnline(true));
 
 const ALL_PERMISSIONS = ["purchase:po:local:read", "purchase:po:local:amend", "purchase:po:local:approve", "purchase:po:local:order", "purchase:po:local:publish"];
@@ -327,6 +328,7 @@ test.each(["approve", "submit"] as const)("the real page replays an uncertain %s
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: kind === "approve" ? "Setujui PO" : "Terbitkan PO" }));
     const confirm = await screen.findByRole("button", { name: kind === "approve" ? "Setujui" : "Terbitkan PO" });
+    attachSignedPdf();
     await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
     fireEvent.click(confirm);
     expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
@@ -349,7 +351,7 @@ async function openAndCancelAll() {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Batalkan Sisa" }));
     fireEvent.change(await screen.findByLabelText("Catatan pembatalan"), { target: { value: "Tutup sisa" } });
     fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
-    fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ajukan Pembatalan" }));
 }
 
 test("AC34: after a lost close, Kirim Ulang 409 keeps the dialog over a CANCELLED PO until it closes; then the summary shows", async () => {
@@ -380,7 +382,7 @@ test("AC34: a confirmed cancel whose refresh fails shows the toast, closes the d
     });
     const { store } = renderPage();
     await openAndCancelAll();
-    await waitFor(() => expect(store.get(notificationAtom).message).toBe("PO disimpan."));
+    await waitFor(() => expect(store.get(notificationAtom).message).toBe("Pembatalan diajukan untuk persetujuan"));
     expect(await screen.findByText("PO tersimpan. Data terbaru gagal dimuat.")).toBeDefined();
     expect(screen.getByRole("button", { name: "Muat Ulang" })).toBeDefined();
     expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
@@ -428,7 +430,7 @@ test("a 409 shows the reload in the dialog, clears the note, and the next save s
     expect((within(dialog).getByLabelText("Catatan pembatalan") as HTMLTextAreaElement).value).toBe("");
     fireEvent.change(within(dialog).getByLabelText("Catatan pembatalan"), { target: { value: "Data baru" } });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Batalkan sisa" }));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Pembatalan" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ajukan Pembatalan" }));
     await waitFor(() => expect(cancel).toHaveBeenCalledTimes(2));
     expect(cancel.mock.calls[1]?.[1]).toMatchObject({
         expected_version: po.version + 1,
@@ -523,7 +525,7 @@ test("Coba lagi applies the newest detail: the bound drops from 10 kg to 4 kg an
     fireEvent.change(within(dialog).getByLabelText("Manual"), { target: { value: "5" } });
     expect(within(dialog).getByText("Qty pembatalan melebihi sisa yang bisa dibatalkan (4 kg)")).toBeDefined();
     fireEvent.change(within(dialog).getByLabelText("Manual"), { target: { value: "4" } });
-    fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Pembatalan" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ajukan Pembatalan" }));
     await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1));
     expect(cancel.mock.calls[0]?.[1]).toMatchObject({ expected_version: po.version + 1, cancellations: [{ item_slug: "poi-rm-a", cancel_qty: 4 }] });
 });

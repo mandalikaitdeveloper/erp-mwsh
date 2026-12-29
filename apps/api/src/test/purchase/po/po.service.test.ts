@@ -5,16 +5,17 @@ import { ZodError } from "zod";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import { cancelPurchaseOrder as cancelPurchaseOrderService, createDraft as createDraftService, detail as detailService, list as listService, replaceDraft as replaceDraftService, updateDraftFinancials as updateDraftFinancialsService } from "../../../modules/application/purchase/po/po.service.js";
 import { deleteDraft as deleteDraftService } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
-import { submitPurchaseOrder as submitPurchaseOrderService, approvePurchaseOrder as approvePurchaseOrderService } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { submitPurchaseOrder as submitPurchaseOrderService } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { markTermsPaidFixture, payTermFixture } from "./payment/payment.fixture.js";
 import { assertPurchaseOrderPermission, assertCancellationDistribution, derivePurchaseOrderSource, derivePurchaseOrderCategory, derivePurchaseOrderStatus } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../../../modules/application/purchase/internal/purchase-order.mapper.shared.js";
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { seedLegacyReceipt } from "../receipt/receipt.fixtures.js";
-import { clearChargeChoices, completeDraftForGate, requestCorrectionData, withDecisionKey } from "./po-gate.fixture.js";
+import { approveWithFixtureDocument as approvePurchaseOrderService, clearChargeChoices, completeDraftForGate, requestCorrectionData, withDecisionKey } from "./po-gate.fixture.js";
 import { supplierCategoryWaiters, waitUntil } from "../../suppliers/supplier-category-lock.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -266,7 +267,7 @@ const publishPurchaseOrder = async (
     const { data: submitted } = await submitPurchaseOrderService(slug, withDecisionKey(data), actor, email);
     const { data: ordered } = await approvePurchaseOrderService(
         slug,
-        withDecisionKey({ expected_version: submitted.version, expected_exchange_rate_history_id: null }),
+        withDecisionKey({ expected_version: submitted.version }),
         systemActor,
         `${email}.approver`,
     );
@@ -280,7 +281,7 @@ const submitPurchaseOrder = async (slug: string, data: DecisionBody<typeof submi
 const approvePurchaseOrder = async (slug: string, data: DecisionBody<typeof approvePurchaseOrderService>, email: string, actor: RequestUser = systemActor) => (await approvePurchaseOrderService(slug, withDecisionKey(data), actor, email)).data;
 const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestCorrectionData>[1], email: string, actor: RequestUser = systemActor) => requestCorrectionData(slug, data, actor, email);
 const amendPurchaseOrder = async (slug: string, data: DecisionBody<typeof amendPurchaseOrderService>, email: string, actor: RequestUser = systemActor) => (await amendPurchaseOrderService(slug, { idempotency_key: crypto.randomUUID(), ...data }, actor, email)).data;
-const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, actor, email);
+const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelRemainderForTest>[1], email: string, actor: RequestUser = systemActor) => cancelRemainderForTest(slug, data, actor, email);
 const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>[1], email: string, actor: RequestUser = systemActor) => replaceDraftService(slug, data, actor, undefined, email);
 const deleteDraft = (slug: string, data: Parameters<typeof deleteDraftService>[1], email: string, actor: RequestUser = systemActor) => deleteDraftService(slug, data, actor, email);
 const updateDraftFinancials = (slug: string, data: Parameters<typeof updateDraftFinancialsService>[1], email: string, actor: RequestUser = systemActor) => updateDraftFinancialsService(slug, data, actor, email);
@@ -416,6 +417,8 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
@@ -2006,7 +2009,8 @@ describe("Purchase Order draft lifecycle", () => {
                 expected_version: created.version,
                 reason,
                 cancellations: [],
-            }, actorWith("purchase:po:local:order"), ACTOR)).rejects.toMatchObject({ message: "Catatan pembatalan wajib diisi" });
+                idempotency_key: crypto.randomUUID(),
+            }, actorWith("purchase:po:local:order"))).rejects.toMatchObject({ message: "Catatan pembatalan wajib diisi" });
         }
         // AC2: the PO stays unchanged.
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { status: true, version: true } }))
@@ -2024,7 +2028,8 @@ describe("Purchase Order draft lifecycle", () => {
             expected_version: created.version,
             reason: "Tidak jadi",
             cancellations: [],
-        }, actorWith("purchase:po:local:order"), ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+            idempotency_key: crypto.randomUUID(),
+        }, actorWith("purchase:po:local:order"))).rejects.toMatchObject({ statusCode: 422 });
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { status: true, version: true } }))
             .toEqual({ status: "PENDING_APPROVAL", version: created.version });
     });
@@ -2100,8 +2105,8 @@ describe("Purchase Order publication", () => {
         warehouseId = warehouse.id;
         await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id } });
         await submitPurchaseOrder(draft.slug, { expected_version: 1 }, ACTOR);
-        await expect(approvePurchaseOrder(draft.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, ACTOR)).rejects.toMatchObject({ statusCode: 403 });
-        const approved = await approvePurchaseOrder(draft.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "kepala@example.com");
+        await expect(approvePurchaseOrder(draft.slug, { expected_version: 2 }, ACTOR)).rejects.toMatchObject({ statusCode: 403 });
+        const approved = await approvePurchaseOrder(draft.slug, { expected_version: 2 }, "kepala@example.com");
         expect(approved).toMatchObject({ status: "ORDERED", version: 3 });
     });
 
@@ -2117,7 +2122,7 @@ describe("Purchase Order publication", () => {
                 await prisma.rMWorkOrder.update({ where: { id: workOrderId }, data: { status: "DRAFT" } });
             }
 
-            await expect(approvePurchaseOrder(draft.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "approver@test.local"))
+            await expect(approvePurchaseOrder(draft.slug, { expected_version: 2 }, "approver@test.local"))
                 .rejects.toThrow();
             expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } }))
                 .toMatchObject({ status: "PENDING_APPROVAL", version: 2, po_number: null });
@@ -2147,7 +2152,7 @@ describe("Purchase Order publication", () => {
             data: { work_order_id: workOrderId, po_item_id: item.id, allocated_qty: 70, created_by: ACTOR },
         });
 
-        await expect(approvePurchaseOrder(target.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "approver@test.local"))
+        await expect(approvePurchaseOrder(target.slug, { expected_version: 2 }, "approver@test.local"))
             .rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: target.slug } }))
             .toMatchObject({ status: "PENDING_APPROVAL", version: 2, po_number: null });
@@ -2161,7 +2166,7 @@ describe("Purchase Order publication", () => {
         }, ACTOR);
         await prisma.purchaseOrder.update({ where: { slug: healthy.slug }, data: { destination_warehouse_id: warehouseId } });
         await submitPurchaseOrder(healthy.slug, { expected_version: 1 }, ACTOR);
-        const approved = await approvePurchaseOrder(healthy.slug, { expected_version: 2, expected_exchange_rate_history_id: null }, "approver@test.local");
+        const approved = await approvePurchaseOrder(healthy.slug, { expected_version: 2 }, "approver@test.local");
         expect(approved.po_number).toBe(`POL${PUBLICATION_DAY_KEY}001`);
     });
 
@@ -2528,10 +2533,12 @@ describe("Purchase Order amend and cancel", () => {
         const changes = await prisma.purchaseOrderChange.findMany({ where: { po_id: poRow.id, type: "AMENDED" } });
         const versionOf = (change: { before: unknown }) => (change.before as { version: number }).version;
         const ordered = changes.slice().sort((left, right) => versionOf(left) - versionOf(right));
+        // T31: the after snapshot also carries the revision number, the revision slug, and the signed document slug.
+        const revisionOf = (no: number) => ({ revision_no: no, revision_slug: expect.any(String), signed_document_slug: null });
         expect(ordered.map((change) => [change.before, change.after])).toEqual([
-            [{ version: po.version, expected_delivery_date: null }, { version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }],
-            [{ version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }, { version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }],
-            [{ version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }, { version: po.version + 3, expected_delivery_date: null }],
+            [{ version: po.version, expected_delivery_date: null }, { version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString(), ...revisionOf(1) }],
+            [{ version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }, { version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString(), ...revisionOf(2) }],
+            [{ version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }, { version: po.version + 3, expected_delivery_date: null, ...revisionOf(3) }],
         ]);
     });
 
@@ -2550,7 +2557,8 @@ describe("Purchase Order amend and cancel", () => {
         expect(termsOnly.expected_delivery_date).toBeNull();
         const afterTerms = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
         expect(afterTerms.payment_terms[0]?.slug).toBe(term.slug);
-        expect(afterTerms.changes.some((change) => change.type === "AMENDED")).toBe(false);
+        // T31: every immediate amend is Rev N+1 and writes an AMENDED row with its revision number, terms only included.
+        expect(afterTerms.changes.filter((change) => change.type === "AMENDED")).toHaveLength(1);
         expect(afterTerms.changes.filter((change) => change.type === "PAYMENT_TERMS_AMENDED")).toHaveLength(1);
 
         const currentTerm = afterTerms.payment_terms[0]!;

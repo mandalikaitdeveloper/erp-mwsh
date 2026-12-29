@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { NotificationType } from "../../enums.js";
 import {
   NOTIFICATION_MESSAGE,
   ParamNotificationSchema,
@@ -144,6 +145,27 @@ describe("response schemas", () => {
     expect(accepts({ type: "PO_PAYMENT_RECORDED" })).toBe(true);
   });
 
+  test("PU3: the two Recommendation types carry recommendation_unit and no other source (api.md → Notifications)", () => {
+    const unit = { scope: "RM_GROUP", planning_group: "FFO", prodev_projection_slug: null, month: 1, year: 2027, label: "FFO Januari 2027" };
+    const base = { payment: null, count_difference: null, po: { slug: "po-1", po_number: null } };
+    const accepts = (value: object) => ResponseNotificationSchema.safeParse({ ...row, ...base, ...value }).success;
+
+    for (const type of ["RECOMMENDATION_WO_RETURNED", "DRAFT_PO_ADJUSTED"] as const) {
+      expect(accepts({ type, message: NOTIFICATION_MESSAGE[type], recommendation_unit: unit })).toBe(true);
+      expect(accepts({ type, recommendation_unit: null })).toBe(false);
+      expect(accepts({ type })).toBe(false);
+      expect(accepts({ type, recommendation_unit: unit, payment: row.payment })).toBe(false);
+    }
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment: row.payment, recommendation_unit: unit })).toBe(false);
+    expect(accepts({ type: "PO_PAYMENT_RECORDED", payment: row.payment, recommendation_unit: null })).toBe(true);
+    expect(accepts({ type: "RECOMMENDATION_WO_RETURNED", recommendation_unit: { ...unit, scope: "OTHER" } })).toBe(false);
+    expect(accepts({ type: "RECOMMENDATION_WO_RETURNED", recommendation_unit: { ...unit, month: 13 } })).toBe(false);
+    expect(accepts({
+      type: "RECOMMENDATION_WO_RETURNED",
+      recommendation_unit: { ...unit, scope: "PRODEV", planning_group: null, prodev_projection_slug: "proj-1" },
+    })).toBe(true);
+  });
+
   test("row rejects an unknown type", () => {
     expect(ResponseNotificationSchema.safeParse({ ...row, type: "X" }).success).toBe(false);
   });
@@ -174,5 +196,17 @@ describe("NOTIFICATION_MESSAGE", () => {
 
   test("has the text of QC_RECEIVE_DIFFERENCE", () => {
     expect(NOTIFICATION_MESSAGE.QC_RECEIVE_DIFFERENCE).toBe("Selisih terima fisik QC");
+  });
+
+  test("has the text of the PU3 types (api.md → Notifications)", () => {
+    expect(NOTIFICATION_MESSAGE.RECOMMENDATION_WO_RETURNED).toBe("WO dikembalikan Purchase");
+    expect(NOTIFICATION_MESSAGE.DRAFT_PO_ADJUSTED).toBe("Draft PO disesuaikan oleh revisi Rekomendasi");
+  });
+
+  test("the type list holds the PU3 types last (D06)", () => {
+    expect([...NotificationType]).toEqual([
+      "PO_PAYMENT_RECORDED", "QC_COUNT_DIFFERENCE", "QC_RECEIVE_DIFFERENCE", "PO_PAYMENT_TERM_REMINDER",
+      "RECOMMENDATION_WO_RETURNED", "DRAFT_PO_ADJUSTED",
+    ]);
   });
 });

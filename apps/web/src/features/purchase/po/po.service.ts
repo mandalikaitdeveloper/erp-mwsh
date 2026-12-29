@@ -1,5 +1,7 @@
+import { z } from "zod";
 import { ApiClientError, apiFetch } from "@/lib/api";
 import { isSafeFileUrl } from "@/lib/file-url";
+import { explainTooLarge } from "./po-upload-errors";
 import { ResponseQCDefectPhotoLinkSchema, type ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import {
     ResponsePurchaseRejectFollowupDecisionSchema,
@@ -24,7 +26,7 @@ import {
     type QueryPurchaseOrderDTO,
     type QueryPurchaseOrderLineDTO,
     type RequestPurchaseOrderDeleteDTO,
-    type RequestPurchaseOrderDTO,
+    type RequestPurchaseOrderCancelDTO,
     type RequestPurchaseOrderFinancialsDTO,
     type RequestPurchaseOrderPaymentCancelDTO,
     type RequestPurchaseOrderPaymentCreateDTO,
@@ -45,9 +47,18 @@ import type {
     RequestPurchaseOrderApproveDTO,
     RequestPurchaseOrderCorrectionDTO,
     ResponsePurchaseOrderApprovalPreviewDTO,
+    ResponsePurchaseOrderApprovalProgressDTO,
     RequestPurchaseOrderSubmitDTO,
 } from "@erp/shared/purchase/approval/approval.schema";
-import { ResponsePurchaseOrderApprovalPreviewSchema } from "@erp/shared/purchase/approval/approval.schema";
+import {
+    ResponsePurchaseOrderApprovalPreviewSchema,
+    ResponsePurchaseOrderApprovalProgressSchema,
+} from "@erp/shared/purchase/approval/approval.schema";
+import { PURCHASE_SIGNED_DOCUMENT_PART } from "@erp/shared/purchase/po/signed-document/signed-document.schema";
+import {
+    PurchaseOrderRevisionOutcomeSchema,
+    type PurchaseOrderRevisionOutcomeDTO,
+} from "@erp/shared/purchase/po/revision/revision.schema";
 
 import {
     RequestPurchaseApprovalPolicySchema,
@@ -161,6 +172,8 @@ const toApprovalParams = (query: QueryPurchaseOrderApprovalDTO): QueryParams => 
     return {
         search: parsed.search,
         category: parsed.category,
+        // PU3: the kind of the inbox row; absent means every kind.
+        ...(parsed.kind === undefined ? {} : { kind: parsed.kind }),
         page: parsed.page,
         take: parsed.take,
         sort_by: parsed.sort_by,
@@ -234,17 +247,66 @@ export const deleteDraft = (
 ): Promise<{ deleted_slug: string; matched_version: number }> =>
     apiFetch<{ deleted_slug: string; matched_version: number }>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body, isCurrent, throwOnUnknownOutcome: true });
 
-export const submitPurchaseOrder = (
-    slug: string,
-    body: RequestPurchaseOrderSubmitDTO,
+/** The multipart body of a decision with the signed document (api.md → Approve with document). The text parts are strings; the file part is `document`. */
+const decisionForm = (parts: Record<string, string | undefined>, document: File): FormData => {
+    const formData = new FormData();
+    formData.append(PURCHASE_SIGNED_DOCUMENT_PART.document, document);
+    for (const [name, value] of Object.entries(parts)) if (value !== undefined) formData.append(name, value);
+    return formData;
+};
+
+/**
+ * Sends a decision as multipart when a file is set, else as JSON. The key and the file make a resend safe, so a lost answer must
+ * reach the dialog (DS-M07).
+ */
+const sendDecision = (
+    path: string,
+    text: { expected_version: number; idempotency_key: string; expected_policy_revision?: string },
+    document: File | undefined,
     isCurrent?: () => boolean,
 ): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/submit`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
-        .then((response) => ResponsePurchaseOrderSchema.parse(response));
+    apiFetch<ResponsePurchaseOrderDTO>(path, {
+        method: "POST",
+        ...(document === undefined
+            ? { json: text }
+            : { formData: decisionForm({ ...text, expected_version: String(text.expected_version) }, document) }),
+        isCurrent,
+        throwOnUnknownOutcome: true,
+    }).then((response) => ResponsePurchaseOrderSchema.parse(response)).catch(explainTooLarge);
 
-export const approvePurchaseOrder = (slug: string, body: RequestPurchaseOrderApproveDTO, isCurrent?: () => boolean): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/approve`, { method: "POST", json: body, isCurrent, throwOnUnknownOutcome: true })
-        .then((response) => ResponsePurchaseOrderSchema.parse(response));
+/** A submit without a file stays JSON (the approval setting is on). With a file it is multipart (the setting is off, BR6). */
+export const submitPurchaseOrder = (
+    slug: string,
+    { document, ...text }: RequestPurchaseOrderSubmitDTO & { document?: File },
+    isCurrent?: () => boolean,
+): Promise<ResponsePurchaseOrderDTO> =>
+    sendDecision(`${BASE}/${encodeURIComponent(slug)}/submit`, text, document, isCurrent);
+
+/**
+ * The approve always sends the signed document as multipart; the server refuses an approve without it (BR2, 422).
+ */
+export const approvePurchaseOrder = (
+    slug: string,
+    { document, ...text }: Pick<RequestPurchaseOrderApproveDTO, "expected_version" | "idempotency_key"> & { document: File },
+    isCurrent?: () => boolean,
+): Promise<ResponsePurchaseOrderDTO> =>
+    sendDecision(`${BASE}/${encodeURIComponent(slug)}/approve`, text, document, isCurrent);
+
+/** One step list per PO (BR7): the order of the table of api.md → Approval progress. */
+export const getApprovalProgress = (slug: string): Promise<ResponsePurchaseOrderApprovalProgressDTO> =>
+    apiFetch<ResponsePurchaseOrderApprovalProgressDTO>(`${BASE}/${encodeURIComponent(slug)}/approval-progress`, { method: "GET" })
+        .then((response) => ResponsePurchaseOrderApprovalProgressSchema.parse(response));
+
+/**
+ * The PO detail of an amend or a cancel with the revision it wrote (BR19, BR23). `ResponsePurchaseOrderSchema` strips the key,
+ * so it is read apart. `null` means the answer holds no revision.
+ */
+export type ResponsePurchaseOrderRevisionDTO = ResponsePurchaseOrderDTO & { revision_outcome: PurchaseOrderRevisionOutcomeDTO | null };
+const RevisionOutcomeEnvelopeSchema = z.object({ revision_outcome: PurchaseOrderRevisionOutcomeSchema.nullish() });
+const parseRevisionResponse = (response: unknown): ResponsePurchaseOrderRevisionDTO => ({
+    ...ResponsePurchaseOrderSchema.parse(response),
+    revision_outcome: RevisionOutcomeEnvelopeSchema.parse(response).revision_outcome ?? null,
+});
 
 export const getPurchaseOrderApprovalPreview = (slug: string): Promise<ResponsePurchaseOrderApprovalPreviewDTO> =>
     apiFetch<ResponsePurchaseOrderApprovalPreviewDTO>(`${BASE}/${encodeURIComponent(slug)}/approval-preview`, { method: "GET" })
@@ -254,18 +316,21 @@ export const requestPurchaseOrderCorrection = (slug: string, body: RequestPurcha
     apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/request-correction`, { method: "POST", json: body })
         .then((response) => ResponsePurchaseOrderSchema.parse(response));
 
-export const amendPurchaseOrder = (slug: string, body: RequestPurchaseOrderAmendDTO, isCurrent?: () => boolean): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/amend`, { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true })
-        .then((response) => ResponsePurchaseOrderSchema.parse(response));
+export const amendPurchaseOrder = (slug: string, body: RequestPurchaseOrderAmendDTO, isCurrent?: () => boolean): Promise<ResponsePurchaseOrderRevisionDTO> =>
+    apiFetch<unknown>(`${BASE}/${encodeURIComponent(slug)}/amend`, { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true })
+        .then(parseRevisionResponse);
 
-/** Cancels the open rest of PO lines (DS-M07: the version guard makes a resend safe, so a lost answer must be known). */
+/**
+ * Cancels the open rest of PO lines. It is a revision that waits for approval (BR23), so the body carries the key of one attempt
+ * (DS-M07: a lost answer must be known, and the key makes the resend safe).
+ */
 export const cancelPurchaseOrder = (
     slug: string,
-    body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">>,
+    body: RequestPurchaseOrderCancelDTO,
     isCurrent?: () => boolean,
-): Promise<ResponsePurchaseOrderDTO> =>
-    apiFetch<ResponsePurchaseOrderDTO>(`${BASE}/${encodeURIComponent(slug)}/cancel`, { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true })
-        .then((response) => ResponsePurchaseOrderSchema.parse(response));
+): Promise<ResponsePurchaseOrderRevisionDTO> =>
+    apiFetch<unknown>(`${BASE}/${encodeURIComponent(slug)}/cancel`, { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true })
+        .then(parseRevisionResponse);
 
 /** Records one payment (S11 write: the outcome layer needs the unknown-outcome error). The server allocates it over the terms. */
 export const recordPurchaseOrderPayment = (
@@ -306,13 +371,7 @@ export const uploadTermDocument = (
     }
     return apiFetch<ResponsePurchaseOrderTermDocumentDTO>(termDocumentsPath(slug, termSlug), { method: "POST", formData })
         .then((response) => ResponsePurchaseOrderTermDocumentSchema.parse(response))
-        .catch((error: unknown) => {
-            // nginx rejects oversize bodies with an HTML 413 that apiFetch cannot parse; say what happened instead of a generic error.
-            if (error instanceof ApiClientError && error.status === 413) {
-                throw new ApiClientError(413, "File terlalu besar untuk diunggah ke server. Coba file yang lebih kecil.", error.body);
-            }
-            throw error;
-        });
+        .catch(explainTooLarge);
 };
 
 export const deleteTermDocument = (

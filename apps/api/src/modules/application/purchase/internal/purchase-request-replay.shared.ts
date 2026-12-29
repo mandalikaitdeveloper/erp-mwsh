@@ -16,18 +16,22 @@ export type DecisionResult = { data: ResponsePurchaseOrderDTO; replayed: boolean
  * BR13: the scope is the PO, the action, and the actor (T08), at most 84 characters with UUID ids.
  * Null without a key: the key stays optional in the contract until T18 (plan N7).
  * The policy revision joins the hash only when sent, so a legacy request keeps its stored hash.
+ * The document hash joins the hash only when a signed document file is sent (PU3 api.md → Approve with document),
+ * so another file under the same key is a conflict, and a request without a file keeps its stored hash.
  */
 export const decisionRequestKey = (
     poId: string,
     action: DecisionAction,
     actor: RequestUser,
-    body: { expected_version: number; idempotency_key?: string | undefined; expected_policy_revision?: string | undefined },
+    body: { expected_version: number; idempotency_key?: string | undefined; expected_policy_revision?: string | undefined; document_sha256?: string | undefined },
 ): DecisionRequestKey | null =>
     body.idempotency_key === undefined
         ? null
-        : { scope: `po:${poId}:${action}:${actor.id}`, key: body.idempotency_key, hash: hashRequest(body.expected_policy_revision === undefined
-            ? { expected_version: body.expected_version }
-            : { expected_version: body.expected_version, expected_policy_revision: body.expected_policy_revision }) };
+        : { scope: `po:${poId}:${action}:${actor.id}`, key: body.idempotency_key, hash: hashRequest({
+            expected_version: body.expected_version,
+            ...(body.expected_policy_revision === undefined ? {} : { expected_policy_revision: body.expected_policy_revision }),
+            ...(body.document_sha256 === undefined ? {} : { document_sha256: body.document_sha256 }),
+        }) };
 
 /**
  * S11: the request correction key. The hash covers the version, the reason, and the corrections in a

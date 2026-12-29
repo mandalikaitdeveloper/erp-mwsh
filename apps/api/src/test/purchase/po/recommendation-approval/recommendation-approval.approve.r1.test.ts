@@ -14,7 +14,7 @@ import {
 } from "../candidates/prodev-source.fixture.js";
 import { LAUNCH } from "../../../prodev/prodev.seed.js";
 import {
-    addItem, cleanupDecidedPos, coveredUnit, createSnapshot, draftPosOf, holdRows, only, signedEntry, sleep, valueOf, waitingUnit, whileHeld,
+    addItem, cleanupDecidedPos, coveredUnit, createSnapshot, draftPosOf, holdRows, markPoLinked, only, signedEntry, sleep, valueOf, waitingUnit, whileHeld,
 } from "./recommendation-approval.fixtures.js";
 
 // CODE review r1 of be-approve (T42): the approve fixes A1-R1-F1..F7 and A2-R1-F2..F6 at the service. Each test names its finding.
@@ -238,7 +238,8 @@ describe("A1-R1-F5: quantities stay exact from the plan to the stored line", () 
         const a = await createSupplier("a", "LOCAL");
         const unit = discontinueUnit(6, YEAR);
         const { item, workOrder } = await addItem(unit, { suffix: "BIG1", quantity: 1_000_000_000, supplierId: a.id, price: 0 });
-        await createPoLine({ key: "big", supplierId: a.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: workOrder.id, qty: 0.01 }] });
+        const { po } = await createPoLine({ key: "big", supplierId: a.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: workOrder.id, qty: 0.01 }] });
+        await markPoLinked(po.id);
         const { entry } = await signedEntry(unit);
 
         await approve([entry]);

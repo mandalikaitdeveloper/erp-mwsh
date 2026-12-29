@@ -174,6 +174,15 @@ describe("WorkOrderSaveDialog", () => {
         expect(screen.queryByRole("button", { name: "Kirim Ulang" })).toBeNull();
     });
 
+    it("AC20: a 409 WORK_ORDER_LINKED_TO_PO shows the PO number and the way out", async () => {
+        const error = new ApiClientError(409, "server text", { success: false, code: "WORK_ORDER_LINKED_TO_PO", details: { po_numbers: ["PO-0012"] } });
+        mocks.useSave.mockReturnValue(outcome({ status: "failure", error, firstSendFailure: { key: "k2", error } }));
+
+        renderDialog();
+
+        expect(await screen.findByText("WO terhubung ke PO PO-0012. Minta koreksi PO atau batalkan sisa PO terlebih dahulu")).toBeTruthy();
+    });
+
     it("AC11: lists the counts and each skipped material by SKU with its reason", async () => {
         mocks.useSave.mockReturnValue(outcome());
         mocks.submit.mockResolvedValueOnce({

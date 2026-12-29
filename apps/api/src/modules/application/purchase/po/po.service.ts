@@ -1,14 +1,19 @@
 import { advisoryLockPrisma, prisma } from "../../../../config/prisma.js";
 import { env } from "../../../../config/env.js";
-import { hashRequest } from "../../../../lib/idempotency.js";
+import { assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
+import { PurchaseOrderRevisionOutcomeSchema, type PurchaseOrderRevisionOutcomeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
+import type { PurchaseOrderApprovalKindDTO } from "@erp/shared/purchase/po/revision/revision.schema";
+import { lockOrderedPurchaseOrders, type PendingRevisionRow, readPendingRevisions, readSplitFamily, revisionViewerFlags, writePendingRevision } from "../internal/purchase-order-revision.shared.js";
+import { PURCHASE_SIGNED_DOCUMENT_MIME_TYPES } from "@erp/shared/purchase/po/signed-document/signed-document.schema";
+import { storeDecisionRequest, type DecisionRequestKey } from "../internal/purchase-request-replay.shared.js";
 import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
 import type { RatioText } from "@erp/shared/lib/unit-ratio";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
-import { Prisma, type POWorkOrderAllocation, type RecommendationSignOffScope, type RmPlanningGroup, type RMWorkOrderPriority } from "@prisma/client";
+import { Prisma, type PurchaseOrderRevisionType, type POWorkOrderAllocation, type RecommendationSignOffScope, type RmPlanningGroup, type RMWorkOrderPriority } from "@prisma/client";
 import { loadProdevProjectionLabels } from "../internal/prodev-projection.shared.js";
 import { recommendationUnitLabel } from "./recommendation-approval/recommendation-approval.label.shared.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
-import type { CompletenessInput } from "./approval/completeness.utils.js";
+import type { CompletenessInput, RevisionUnit } from "./approval/completeness.utils.js";
 import { PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
@@ -36,6 +41,8 @@ import { linePriority, prioritySummary } from "../internal/purchase-order-priori
 import { decimalString, diffDraftSnapshots, type DraftSnapshot } from "../internal/purchase-order-history.shared.js";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
+import { loadSignedDocumentNames } from "../internal/purchase-order-signed-document-name.shared.js";
+import { withSplittableQty } from "./revision/split-ab.movable.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -142,7 +149,12 @@ function resolvePurchaseExchangeRate(input: {
 type RecommendationLines = NonNullable<ResponsePurchaseOrderDTO["recommendation_lines"]>;
 type RecommendationLineInput = {
     slug: string;
-    allocations: ReadonlyArray<{ work_order_id: number; recommendation_sign_off_id: string | null; work_order_priority: RMWorkOrderPriority | null }>;
+    item_unit_ratio_n: Prisma.Decimal | null;
+    item_unit_ratio_d: Prisma.Decimal | null;
+    allocations: ReadonlyArray<{
+        work_order_id: number; recommendation_sign_off_id: string | null; work_order_priority: RMWorkOrderPriority | null;
+        allocated_qty: Prisma.Decimal; cancelled_qty: Prisma.Decimal; cancelled_line_qty: Prisma.Decimal;
+    }>;
 };
 
 /**
@@ -151,7 +163,7 @@ type RecommendationLineInput = {
  * one of its APPROVER row. One read of the APPROVER rows, and one of the Prodev names when a unit is a Prodev unit, for the whole
  * PO (D09). A line without such an allocation is not in the map. The unit label is the one of the approve dialog.
  */
-async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readonly RecommendationLineInput[]): Promise<RecommendationLines> {
+async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readonly RecommendationLineInput[], status: PurchaseOrderStatus): Promise<RecommendationLines> {
     const signOffIds = [...new Set(lines.flatMap((line) => line.allocations.flatMap((allocation) => (allocation.recommendation_sign_off_id ? [allocation.recommendation_sign_off_id] : []))))];
     if (signOffIds.length === 0) return {};
     const signOffs = new Map((await db.recommendationSignOff.findMany({
@@ -167,22 +179,30 @@ async function recommendationLinesOf(db: Prisma.TransactionClient, lines: readon
     }, "NAME");
     const result: RecommendationLines = {};
     for (const line of lines) {
-        const sources = new Map<string, { unit: Unit; ids: number[] }>();
+        const sources = new Map<string, { unit: Unit; ids: number[]; quantities: Map<number, Prisma.Decimal> }>();
+        const ratio = line.item_unit_ratio_n === null || line.item_unit_ratio_d === null ? null : { n: line.item_unit_ratio_n.toFixed(), d: line.item_unit_ratio_d.toFixed() };
         let priority: RMWorkOrderPriority | null = null;
         for (const allocation of line.allocations) {
             const unit = allocation.recommendation_sign_off_id ? signOffs.get(allocation.recommendation_sign_off_id) : undefined;
             if (!unit || !allocation.work_order_priority) continue;
             // One line, one Priority (BR11): a line that mixes the two (a manual add) reads as PRIORITY.
             if (priority !== "PRIORITY") priority = allocation.work_order_priority;
-            const entry = sources.get(keyOf(unit)) ?? { unit, ids: [] };
+            const entry = sources.get(keyOf(unit)) ?? { unit, ids: [], quantities: new Map<number, Prisma.Decimal>() };
             entry.ids.push(allocation.work_order_id);
+            // PU3 BR10, DRAFT only: the line-unit quantity of the allocation, from the rows already loaded (D09). A WO holds one allocation per line.
+            entry.quantities.set(allocation.work_order_id, (entry.quantities.get(allocation.work_order_id) ?? new Prisma.Decimal(0)).plus(deriveActiveLineQty(allocation, ratio)));
             sources.set(keyOf(unit), entry);
         }
         if (priority === null || sources.size === 0) continue;
         result[line.slug] = {
             priority,
             source_units: [...sources.entries()].sort(([left], [right]) => left.localeCompare(right))
-                .map(([, entry]) => ({ label: labelOf(entry.unit), work_order_ids: entry.ids.sort((left, right) => left - right) })),
+                .map(([, entry]) => {
+                    const ids = entry.ids.sort((left, right) => left - right);
+                    const base = { label: labelOf(entry.unit), work_order_ids: ids };
+                    if (status !== "DRAFT") return base;
+                    return { ...base, allocations: [...new Set(ids)].map((id) => ({ work_order_id: id, allocated_qty: decimalString(entry.quantities.get(id) ?? 0, 2) })) };
+                }),
         };
     }
     return result;
@@ -484,12 +504,13 @@ export async function resolveDetail(
         }),
     ]);
     // The gate function read-only, without locks, for DRAFT and PENDING_APPROVAL (flow.md); submit decides.
-    const completenessMissing = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
-        ? findMissingFields(await readCompletenessInput(db, po, po.items, {
+    const completenessInput = po.status === "DRAFT" || po.status === "PENDING_APPROVAL"
+        ? await readCompletenessInput(db, po, po.items, {
             activeRmIds: new Set(po.items.flatMap((item) => (item.item !== null && item.item.deleted_at === null ? [item.item.id] : []))),
             woOpenQty,
-        }))
+        })
         : null;
+    const completenessMissing = completenessInput === null ? null : findMissingFields(completenessInput);
     const destinationWarehouse = po.destination_warehouse === null ? null : { slug: po.destination_warehouse.slug, name: po.destination_warehouse.name };
     // BR3, BR4, BR6, BR19: from the lines already loaded, no extra query (D09). The stored allocation never changes.
     const lineDetails = Object.fromEntries(po.items.map((item) => {
@@ -502,7 +523,9 @@ export async function resolveDetail(
             above_allocation: hasAllocation && item.manual_qty.gt(0),
         }];
     }));
+    const transactionControl = await readTransactionControl(db, po, actor);
     const payload: PurchaseOrderDetailPayload = {
+        ...transactionControl,
         po: { ...po, destination_warehouse: destinationWarehouse },
         supplier: po.supplier,
         items: detailItems,
@@ -519,7 +542,11 @@ export async function resolveDetail(
         })),
         reject_followups: await loadRejectFollowups(db, po, actor),
         // S12e BR22: an old AMENDED entry reads the SKU and unit snapshots of this PO's own lines (AB7).
-        timeline: mapPurchaseOrderTimeline(po.changes, new Map(detailItems.map((line) => [line.slug, { sku: line.item.sku, unit_name: line.unit.name }]))),
+        timeline: mapPurchaseOrderTimeline(
+            po.changes,
+            new Map(detailItems.map((line) => [line.slug, { sku: line.item.sku, unit_name: line.unit.name }])),
+            await loadSignedDocumentNames(db, po.id),
+        ),
         timeline_legacy_skipped: hasSkippedPurchaseOrderTimeline(po.changes),
         charges: po.charges,
         payment_terms: po.payment_terms.map((term) => ({
@@ -531,10 +558,10 @@ export async function resolveDetail(
         completeness_missing: completenessMissing,
         priority_summary: prioritySummary(Object.values(lineDetails).map((line) => line.priority)),
         // BR10, BR11: a DRAFT has its submit causes, a PENDING_APPROVAL only IN_APPROVAL, every other status none.
-        blockers: deriveBlockers(po.status, completenessMissing ?? []),
+        blockers: deriveBlockers(po.status, completenessMissing ?? [], completenessInput?.revisionUnits),
         line_details: lineDetails,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
-        recommendation_lines: await recommendationLinesOf(db, po.items),
+        recommendation_lines: await recommendationLinesOf(db, po.items, po.status),
         supplier_changes: await readSupplierChanges(db, po.changes, new Map(detailItems.map((line) => [line.slug, line.item.name] as const)), po.currency),
         number_change_block: numberChangeBlock,
         po_date_rule: purchaseOrderDateRule(po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)))),
@@ -542,7 +569,82 @@ export async function resolveDetail(
         // po-number-format (flow.md → Detail read): from the supplier already loaded, no extra query (D09).
         number_series: purchaseOrderNumberSeries(po.supplier),
     };
-    return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: viewerCanDecide(po, actor) };
+    return withSplittableQty(db, po, po.items, coverageRows, { ...mapPurchaseOrderDetail(payload), viewer_can_decide: viewerCanDecide(po, actor) });
+}
+const accountName = (user: { first_name: string; last_name: string | null } | null): string | null =>
+    user === null ? null : `${user.first_name} ${user.last_name ?? ""}`.trim();
+
+/** The `pending_revision` object of the detail and of an approval row (api.md → Response fields). */
+const pendingRevisionSummary = (
+    pending: Pick<PendingRevisionRow, "slug" | "type" | "reason" | "requested_by" | "requested_at" | "viewer_can_decide" | "viewer_can_withdraw">,
+    nameByEmail: ReadonlyMap<string, string | null>,
+) => ({
+    slug: pending.slug,
+    type: pending.type,
+    reason: pending.reason,
+    requested_by: pending.requested_by,
+    requested_by_name: nameByEmail.get(pending.requested_by) ?? null,
+    requested_at: pending.requested_at,
+    viewer_can_decide: pending.viewer_can_decide,
+    viewer_can_withdraw: pending.viewer_can_withdraw,
+});
+/**
+ * transaction-control BR4, BR19, BR21, BR26 (api.md → Response fields): the revision number, the active signed document, the
+ * waiting revision with its viewer flags, and the split family. A fixed number of reads, whatever the row counts (D09):
+ * the active document, the waiting row (one query), the family (two), and one account read for both names. The file key
+ * and the hash never leave (H04).
+ */
+async function readTransactionControl(
+    db: Prisma.TransactionClient,
+    po: { id: string; revision_no: number; created_by: string; supplier: Parameters<typeof assertPurchaseOrderPermission>[1] },
+    actor: RequestUser,
+): Promise<Pick<PurchaseOrderDetailPayload, "revision_no" | "signed_document" | "pending_revision" | "split">> {
+    const [documentRow, pendingRow, family] = await Promise.all([
+        db.purchaseOrderSignedDocument.findFirst({
+            where: { po_id: po.id, is_active: true },
+            select: { slug: true, revision_no: true, original_name: true, mime_type: true, size_bytes: true, uploaded_by: true, uploaded_at: true },
+        }),
+        // The supplier is already loaded, so the flags need no join (T11 revisionViewerFlags).
+        db.purchaseOrderRevision.findFirst({
+            where: { po_id: po.id, status: "PENDING" },
+            select: { slug: true, type: true, reason: true, requested_by: true, requested_at: true },
+        }),
+        readSplitFamily(db, po.id),
+    ]);
+    const pending = pendingRow === null ? null : {
+        ...pendingRow,
+        ...revisionViewerFlags(actor, {
+            type: pendingRow.type,
+            requested_by: pendingRow.requested_by,
+            po_created_by: po.created_by,
+            supplier_source: po.supplier.source,
+            supplier_is_fragrance: po.supplier.is_fragrance,
+        }),
+    };
+    const emails = [...new Set([documentRow?.uploaded_by, pending?.requested_by].flatMap((email) => (email === undefined ? [] : [email])))];
+    const accounts = emails.length === 0
+        ? []
+        : await db.account.findMany({ where: { email: { in: emails } }, select: { email: true, user: { select: { first_name: true, last_name: true } } } });
+    const nameByEmail = new Map(accounts.map((account) => [account.email, accountName(account.user)] as const));
+    const mimeType = documentRow === null ? undefined : PURCHASE_SIGNED_DOCUMENT_MIME_TYPES.find((known) => known === documentRow.mime_type);
+    return {
+        revision_no: po.revision_no,
+        signed_document: documentRow === null || mimeType === undefined ? null : {
+            slug: documentRow.slug,
+            revision_no: documentRow.revision_no,
+            original_name: documentRow.original_name,
+            mime_type: mimeType,
+            size_bytes: documentRow.size_bytes,
+            uploaded_by: documentRow.uploaded_by,
+            uploaded_by_name: nameByEmail.get(documentRow.uploaded_by) ?? null,
+            uploaded_at: documentRow.uploaded_at,
+        },
+        pending_revision: pending === null ? null : pendingRevisionSummary(pending, nameByEmail),
+        split: family === null ? null : { base_number: family.base_number, suffix: family.suffix, family: family.family.flatMap((member) => {
+            const status = PurchaseOrderStatus.find((known) => known === member.status);
+            return status === undefined ? [] : [{ slug: member.slug, po_number: member.po_number, status }];
+        }) },
+    };
 }
 // F1 (BR11) display flag only, from unlocked reads; the decision endpoints stay the authority.
 function viewerCanDecide(
@@ -1076,10 +1178,76 @@ export const listLines = async (
 
     return { items, total, page, take: limit, query };
 };
+/** Code constants only: the category filters of the worklist read (`Prisma.raw` never takes client text). */
+const APPROVAL_CATEGORY_SQL: Record<PurchaseOrderCategoryDTO, Prisma.Sql> = {
+    FRAGRANCE: Prisma.sql`s.is_fragrance = true`,
+    IMPORT: Prisma.sql`(s.is_fragrance = false AND s.source = 'IMPORT')`,
+    LOCAL: Prisma.sql`(s.is_fragrance = false AND s.source = 'LOCAL')`,
+};
+const likePattern = (text: string): string => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+
 /**
- * Lists the approval inbox using the actor's approve categories. `submitted_at`
- * intentionally maps to PurchaseOrder.updated_at because Prisma cannot order
- * by a field on a to-many relation without a separate query.
+ * S22, D10: one set-based read of the worklist. It unions the two sources (a new PO waits since its update, a revision since its
+ * request) under the same filters, orders by the chosen key then id, and cuts the page with LIMIT and OFFSET in the database.
+ * `total` counts the same set; a page beyond the end still returns it (one row with a null id).
+ */
+async function readApprovalPageIds(
+    query: QueryPurchaseOrderApprovalDTO,
+    actor: RequestUser,
+    categories: readonly PurchaseOrderCategoryDTO[],
+    skip: number,
+    limit: number,
+): Promise<{ ids: string[]; total: number }> {
+    const search = query.search?.trim();
+    const actorEmail = actor.email;
+    // F1 (BR11): a new PO of the approvable categories, except the viewer's own (SoD).
+    const newPo = Prisma.sql`(po.status = 'PENDING_APPROVAL'
+        AND LOWER(po.created_by) IS DISTINCT FROM LOWER(${actorEmail})
+        AND NOT EXISTS (SELECT 1 FROM "purchase_approvals" a WHERE a.purchase_order_id = po.id AND a.decision = 'PENDING' AND LOWER(a.submitted_by) = LOWER(${actorEmail})))`;
+    // BR21, BR23, BR25: an Ordered or partly received PO with a waiting revision. A SoD row stays; its flag is false.
+    const revisionType = query.kind === undefined || query.kind === "NEW_PO" ? undefined : REVISION_TYPE_BY_KIND[query.kind];
+    const revision = Prisma.sql`(po.status IN ('ORDERED', 'PARTIALLY_RECEIVED') AND r.id IS NOT NULL
+        ${revisionType === undefined ? Prisma.empty : Prisma.sql`AND r.type = ${revisionType}::"PurchaseOrderRevisionType"`})`;
+    const kindFilter = query.kind === undefined ? Prisma.sql`(${newPo} OR ${revision})` : query.kind === "NEW_PO" ? newPo : revision;
+    const searchFilter = search === undefined || search === ""
+        ? Prisma.empty
+        : Prisma.sql`AND (po.slug ILIKE ${likePattern(search)} OR po.po_number ILIKE ${likePattern(search)} OR EXISTS (
+              SELECT 1 FROM "purchase_order_items" i WHERE i.po_id = po.id AND (i.rm_code_snapshot ILIKE ${likePattern(search)} OR i.rm_name_snapshot ILIKE ${likePattern(search)})))`;
+    const sortBy = query.sort_by ?? "submitted_at";
+    const sortKey = sortBy === "po_date" ? Prisma.sql`po.po_date` : sortBy === "total_amount" ? Prisma.sql`po.total_amount` : Prisma.sql`COALESCE(r.requested_at, po.updated_at)`;
+    const direction = (query.sort_order ?? "desc") === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const rows = await prisma.$queryRaw<Array<{ total: bigint; id: string | null }>>(Prisma.sql`
+        WITH matched AS (
+            SELECT po.id, ${sortKey} AS sort_key
+            FROM "purchase_orders" po
+            JOIN "suppliers" s ON s.id = po.supplier_id
+            LEFT JOIN "purchase_order_revisions" r ON r.po_id = po.id AND r.status = 'PENDING'
+            WHERE (${Prisma.join(categories.map((category) => APPROVAL_CATEGORY_SQL[category]), " OR ")})
+              AND NOT EXISTS (SELECT 1 FROM "purchase_order_items" old_line WHERE old_line.po_id = po.id AND old_line.item_id IS NULL)
+              AND ${kindFilter}
+              ${searchFilter}
+        )
+        SELECT t.total, p.id
+        FROM (SELECT COUNT(*) AS total FROM matched) t
+        LEFT JOIN (SELECT id, sort_key FROM matched ORDER BY sort_key ${direction}, id ASC LIMIT ${limit} OFFSET ${skip}) p ON TRUE
+        ORDER BY p.sort_key ${direction}, p.id ASC
+    `);
+    return { ids: rows.flatMap((row) => (row.id === null ? [] : [row.id])), total: Number(rows[0]?.total ?? 0) };
+}
+const REVISION_KIND_BY_TYPE: Record<PurchaseOrderRevisionType, PurchaseOrderApprovalKindDTO> = {
+    AMEND: "REVISION",
+    SPLIT: "SPLIT",
+    CANCEL_REMAINDER: "CANCEL_REMAINDER",
+};
+const REVISION_TYPE_BY_KIND: Record<Exclude<PurchaseOrderApprovalKindDTO, "NEW_PO">, PurchaseOrderRevisionType> = {
+    REVISION: "AMEND",
+    SPLIT: "SPLIT",
+    CANCEL_REMAINDER: "CANCEL_REMAINDER",
+};
+/**
+ * Lists the approval inbox using the actor's approve categories (BR21, BR23, BR25): new POs that wait for approval, and
+ * Ordered or partly received POs with a waiting revision. `submitted_at` is the waiting-since time: the update time of a
+ * new PO, the request time of a revision.
  */
 export const listApprovals = async (
     query: QueryPurchaseOrderApprovalDTO,
@@ -1101,74 +1269,29 @@ export const listApprovals = async (
     if (query.category && !approveCategories.includes(query.category)) return empty();
 
     const categories = query.category ? [query.category] : approveCategories;
-    const search = query.search?.trim();
-    const categoryWhere = supplierCategoryWhere(categories);
-    const actorEmail = actor.email;
-    // F1 (BR11): every pending PO of the approvable categories, except the viewer's own (SoD).
-    const where: Prisma.PurchaseOrderWhereInput = {
-        status: "PENDING_APPROVAL",
-        supplier: { is: categoryWhere },
-        ...noOldLines,
-        NOT: [
-            { created_by: { equals: actorEmail, mode: "insensitive" } },
-            {
-                approvals: {
-                    some: {
-                        decision: "PENDING",
-                        submitted_by: { equals: actorEmail, mode: "insensitive" },
-                    },
-                },
+    const { ids: pageIds, total } = await readApprovalPageIds(query, actor, categories, skip, limit);
+    const loaded = await prisma.purchaseOrder.findMany({
+        where: { id: { in: pageIds } },
+        include: {
+            supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
+            items: { select: { id: true } },
+            approvals: {
+                where: { decision: "PENDING" },
+                orderBy: { submission_no: "desc" },
+                take: 1,
+                select: { submitted_by: true, submitted_at: true, submission_no: true },
             },
-        ],
-        ...(search
-            ? {
-                  OR: [
-                      { slug: { contains: search, mode: "insensitive" } },
-                      { po_number: { contains: search, mode: "insensitive" } },
-                      {
-                          items: {
-                              some: {
-                                  OR: [
-                                      { rm_code_snapshot: { contains: search, mode: "insensitive" } },
-                                      { rm_name_snapshot: { contains: search, mode: "insensitive" } },
-                                  ],
-                              },
-                          },
-                      },
-                  ],
-              }
-            : {}),
-    };
-    const sortBy = query.sort_by ?? "submitted_at";
-    const sortOrder = query.sort_order ?? "desc";
-    const orderBy: Prisma.PurchaseOrderOrderByWithRelationInput[] = [
-        sortBy === "po_date"
-            ? { po_date: sortOrder }
-            : sortBy === "total_amount"
-              ? { total_amount: sortOrder }
-              : { updated_at: sortOrder },
-        { id: "asc" },
-    ];
-
-    const [rows, total] = await Promise.all([
-        prisma.purchaseOrder.findMany({
-            where,
-            skip,
-            take: limit,
-            orderBy,
-            include: {
-                supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
-                items: { select: { id: true } },
-                approvals: {
-                    where: { decision: "PENDING" },
-                    orderBy: { submission_no: "desc" },
-                    take: 1,
-                    select: { submitted_by: true, submitted_at: true, submission_no: true },
-                },
-            },
-        }),
-        prisma.purchaseOrder.count({ where }),
-    ]);
+        },
+    });
+    const loadedById = new Map(loaded.map((row) => [row.id, row]));
+    const rows = pageIds.flatMap((id) => loadedById.get(id) ?? []);
+    // BR21: one query for the waiting rows of the page, one account read for the requester names (D09).
+    const pendingByPo = await readPendingRevisions(prisma, pageIds, actor);
+    const requesterEmails = [...new Set([...pendingByPo.values()].map((pending) => pending.requested_by))];
+    const requesters = requesterEmails.length === 0
+        ? []
+        : await prisma.account.findMany({ where: { email: { in: requesterEmails } }, select: { email: true, user: { select: { first_name: true, last_name: true } } } });
+    const nameByEmail = new Map(requesters.map((account) => [account.email, accountName(account.user)] as const));
 
     const coverageRows = await loadSupplierCoverage(prisma, rows.map((row) => row.id));
     // BR21: one query for the page (D09). `groupBy` returns one row per PO, so the read is bounded by the page size (S22).
@@ -1226,8 +1349,12 @@ export const listApprovals = async (
             published_without_approval: false,
         });
         const pending = row.approvals[0];
+        const waiting = pendingByPo.get(row.id);
         return ResponsePurchaseOrderSchema.parse({
             ...base,
+            revision_no: row.revision_no,
+            approval_kind: waiting === undefined ? "NEW_PO" : REVISION_KIND_BY_TYPE[waiting.type],
+            pending_revision: waiting === undefined ? null : pendingRevisionSummary(waiting, nameByEmail),
             supplier_changed: changedPoIds.has(row.id),
             pending_submission: pending
                 ? {
@@ -1699,12 +1826,15 @@ async function collectWorkOrders(
     tx: Prisma.TransactionClient,
     lockedRows: readonly LockedWorkOrderRow[],
     items: ReadonlyArray<{ allocations?: ReadonlyArray<{ work_order_id: number }> }>,
+    // BR15 (T44): the WOs whose status the check reads. The replace passes the target set of the allocation gate (a new or changed
+    // allocation), so a kept allocation of a WO that a revise set back to DRAFT passes. Absent: every WO of the request.
+    statusChecked?: ReadonlySet<number>,
 ): Promise<Map<number, { rm_id: string | null; item_id: string | null; quantity: Prisma.Decimal; month: number; year: number }>> {
     const ids = requestWorkOrderIds(items);
     await assertRequestWorkOrdersLocked(tx, lockedRows, ids);
     const lockedById = new Map(lockedRows.map((row) => [row.id, row]));
     const locked = ids.map((id) => lockedById.get(id) as LockedWorkOrderRow);
-    const unapproved = locked.find((row) => row.status !== "APPROVED");
+    const unapproved = locked.find((row) => row.status !== "APPROVED" && (statusChecked === undefined || statusChecked.has(row.id)));
     if (unapproved) {
         throw new ValidationError(
             `Work Order ${unapproved.id} belum disetujui`,
@@ -1764,10 +1894,58 @@ export function woOpenQtyByItem(
         .plus(quantityById.get(woId) ?? 0)
         .minus(reserved.get(woId) ?? 0), new Prisma.Decimal(0))]));
 }
+type RevisionSignOffRef = { scope: RecommendationSignOffScope; planning_group: RmPlanningGroup | null; prodev_projection_id: string | null; month: number; year: number };
+const revisionUnitKeyOf = (unit: RevisionSignOffRef): string => `${unit.scope}:${unit.planning_group ?? unit.prodev_projection_id ?? ""}:${unit.year}-${String(unit.month).padStart(2, "0")}`;
+
+/**
+ * BR15 (ASSUMPTION-A1): the source units of a Draft PO that are in revision. A unit is in revision when the APPROVER row of an allocation
+ * of the draft has ended and the unit has no active APPROVER row. Each unit lists the WOs of those allocations (ascending) and every
+ * line that holds one. Two queries for the whole PO and one for the active rows of the ended units, never per line (D09). The caller
+ * holds the PO row, so a revise that committed first is visible here (AB6).
+ */
+async function readRevisionUnits(
+    tx: Prisma.TransactionClient,
+    items: ReadonlyArray<{ id: string; slug: string }>,
+): Promise<RevisionUnit[]> {
+    if (items.length === 0) return [];
+    const slugById = new Map(items.map((item) => [item.id, item.slug]));
+    const allocations = (await tx.pOWorkOrderAllocation.findMany({
+        where: { po_item_id: { in: [...slugById.keys()] }, recommendation_sign_off_id: { not: null } },
+        select: {
+            po_item_id: true, work_order_id: true, allocated_qty: true, cancelled_qty: true,
+            recommendation_sign_off: { select: { scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true, ended_at: true } },
+        },
+    })).filter((row) => row.recommendation_sign_off !== null && row.recommendation_sign_off.ended_at !== null && row.allocated_qty.gt(row.cancelled_qty));
+    if (allocations.length === 0) return [];
+    const ended = new Map(allocations.map((row) => [revisionUnitKeyOf(row.recommendation_sign_off!), row.recommendation_sign_off!] as const));
+    const active = await tx.recommendationSignOff.findMany({
+        where: {
+            role: "APPROVER", ended_at: null,
+            OR: [...ended.values()].map((unit) => ({ scope: unit.scope, planning_group: unit.planning_group, prodev_projection_id: unit.prodev_projection_id, month: unit.month, year: unit.year })),
+        },
+        select: { scope: true, planning_group: true, prodev_projection_id: true, month: true, year: true },
+    });
+    const activeKeys = new Set(active.map(revisionUnitKeyOf));
+    const inRevision = [...ended].filter(([key]) => !activeKeys.has(key));
+    if (inRevision.length === 0) return [];
+    const prodevNames = await loadProdevProjectionLabels(tx, inRevision.flatMap(([, unit]) => (unit.prodev_projection_id ? [unit.prodev_projection_id] : [])));
+    return inRevision.sort(([left], [right]) => left.localeCompare(right)).map(([key, unit]) => {
+        const rows = allocations.filter((row) => revisionUnitKeyOf(row.recommendation_sign_off!) === key);
+        return {
+            unitLabel: recommendationUnitLabel({
+                scope: unit.scope, group: unit.planning_group, projectionName: prodevNames.get(unit.prodev_projection_id ?? "")?.name ?? null, month: unit.month, year: unit.year,
+            }, "NAME"),
+            workOrderIds: [...new Set(rows.map((row) => row.work_order_id))].sort((left, right) => left - right),
+            itemSlugs: [...new Set(rows.map((row) => slugById.get(row.po_item_id) as string))].sort(),
+        };
+    });
+}
+
 /** Gate input for a PO from rows read in the caller's transaction; the lock step comes first on publish. */
 export async function readCompletenessInput(
     tx: Prisma.TransactionClient,
-    po: { id: string; supplier_id: number; currency: string; exchange_rate: Prisma.Decimal; expected_delivery_date: Date | null; supplier_payable_amount: Prisma.Decimal },
+    // `status`: only a DRAFT reads the units in revision (BR15); a submitted PO is never stopped by that blocker.
+    po: { id: string; status?: string; supplier_id: number; currency: string; exchange_rate: Prisma.Decimal; expected_delivery_date: Date | null; supplier_payable_amount: Prisma.Decimal },
     items: ReadonlyArray<{ id: string; slug: string; item_id: string | null; unit_id: number | null; ordered_qty: Prisma.Decimal; unit_price: Prisma.Decimal; manual_qty: Prisma.Decimal; manual_reason: string | null }>,
     // `activeRmIds` holds the ids of the active RM rows and of the active items of the lines.
     state: { activeRmIds: ReadonlySet<string>; woOpenQty: ReadonlyMap<string, Prisma.Decimal> },
@@ -1783,6 +1961,8 @@ export async function readCompletenessInput(
         tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, select: { amount: true } }),
     ]);
     const overrideById = new Map(extras.map((row) => [row.id, row.override_reason]));
+    const revisionUnits = po.status === "DRAFT" ? await readRevisionUnits(tx, items) : [];
+    const revisionSlugs = new Set(revisionUnits.flatMap((unit) => unit.itemSlugs));
     // BR12: an item line has a master price only in the item unit, and only when the currency matches.
     const priceByItem = new Map(itemSuppliers.filter((row) => row.currency === po.currency).map((row) => [row.item_id, row.unit_price]));
     const itemUnitById = new Map(lineItems.map((row) => [row.id, row.unit_id]));
@@ -1800,7 +1980,9 @@ export async function readCompletenessInput(
             masterPrice: item.item_id !== null && item.unit_id === itemUnitById.get(item.item_id) ? priceByItem.get(item.item_id) : undefined,
             overrideReason: overrideById.get(item.id) ?? null, manualReason: item.manual_reason, manualQty: item.manual_qty,
             woOpenQty: state.woOpenQty.get(item.id) ?? null,
+            inRevision: revisionSlugs.has(item.slug),
         })),
+        revisionUnits,
     };
 }
 /** Commitment check after the gate (BR1): every WO is APPROVED and no allocation passes it. */
@@ -2402,40 +2584,60 @@ export const createManualDraft = async (
         return mapDraftLockTimeout(error, "Draf PO sedang diproses. Tunggu sebentar, lalu simpan lagi.", "PURCHASE_PO_DRAFT_LOCK_TIMEOUT");
     }
 };
-export const cancelPurchaseOrder = async (
-    slug: string,
-    body: Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version" | "reason" | "cancellations">>,
-    actor: RequestUser,
-    actorEmail: string,
-): Promise<ResponsePurchaseOrderDTO> => {
-    if (!body.reason?.trim())
-        throw new ValidationError("Catatan pembatalan wajib diisi");
+/** The cancel body of the core: the version, the reason, and the cancellations (the request adds the key). */
+type CancelRemainderBody = Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version" | "reason" | "cancellations">>;
+type ItemCancelUpdate = {
+    itemId: string;
+    newCancelledQty: Prisma.Decimal;
+};
+type AllocationCancelUpdate = {
+    allocationId: string;
+    // Item unit (BR1); derived from the line-unit running total (BR2, BR4).
+    newCancelledQty: Prisma.Decimal;
+    newCancelledLineQty: Prisma.Decimal;
+};
+type CancelRemainderPlan = {
+    items: LockedPurchaseOrderItemRow[];
+    coverageByItem: Map<string, SupplierCoverageRow>;
+    itemUpdates: ItemCancelUpdate[];
+    allocationUpdates: AllocationCancelUpdate[];
+};
 
-    const resultSlug = await prisma.$transaction(async (tx) => {
-        // D9 check order (flow.md → Check order of the cancel): PO, category, old PO, marker, version, status; no write before.
-        const po = await lockPurchaseOrder(tx, slug);
-        assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
-        // BR15 (DC5): an old PO with an `rm_id` line gets the answer of resolveDetail, before any write.
-        if (await tx.purchaseOrderItem.findFirst({ where: { po_id: po.id, item_id: null }, select: { id: true } })) {
-            throw new NotFoundError("Purchase Order tidak ditemukan");
-        }
-        // BR16 (DD2, DD4): allocation entries without the marker come from a stale tab of the old dialog (item-unit buckets).
-        if (body.cancellations.some((cancellation) => (cancellation.allocation_cancellations ?? []).length > 0 && cancellation.cancel_unit !== "LINE")) {
-            throw new ValidationError(STALE_CANCEL_TAB_MESSAGE, [{ path: ["root"], message: STALE_CANCEL_TAB_MESSAGE }]);
-        }
-        // BR11 (G4): the version before the status, so a resend after a cancel that ended the PO CANCELLED gets 409.
-        if (po.version !== body.expected_version) {
-            stalePurchaseOrder();
-        }
-        if (!MUTABLE_ORDERED_PO_STATUSES.includes(po.status)) {
-            throw new ValidationError(
-                "Purchase Order tidak dapat dibatalkan pada status ini",
-            );
-        }
+const assertCancelReason = (reason: string | null | undefined): void => {
+    if (!reason?.trim()) throw new ValidationError("Catatan pembatalan wajib diisi");
+};
 
+/**
+ * D9 check order (flow.md → Check order of the cancel), after the PO row lock and the category permission: old PO, marker,
+ * version, status. No write comes before it. The request and the apply run it with the same codes and messages.
+ */
+const assertCancelAllowed = async (tx: Prisma.TransactionClient, po: LockedPurchaseOrderRow, body: CancelRemainderBody): Promise<void> => {
+    // BR15 (DC5): an old PO with an `rm_id` line gets the answer of resolveDetail, before any write.
+    if (await tx.purchaseOrderItem.findFirst({ where: { po_id: po.id, item_id: null }, select: { id: true } })) {
+        throw new NotFoundError("Purchase Order tidak ditemukan");
+    }
+    // BR16 (DD2, DD4): allocation entries without the marker come from a stale tab of the old dialog (item-unit buckets).
+    if (body.cancellations.some((cancellation) => (cancellation.allocation_cancellations ?? []).length > 0 && cancellation.cancel_unit !== "LINE")) {
+        throw new ValidationError(STALE_CANCEL_TAB_MESSAGE, [{ path: ["root"], message: STALE_CANCEL_TAB_MESSAGE }]);
+    }
+    // BR11 (G4): the version before the status, so a resend after a cancel that ended the PO CANCELLED gets 409.
+    if (po.version !== body.expected_version) {
+        stalePurchaseOrder();
+    }
+    if (!MUTABLE_ORDERED_PO_STATUSES.includes(po.status)) {
+        throw new ValidationError(
+            "Purchase Order tidak dapat dibatalkan pada status ini",
+        );
+    }
+};
+
+/**
+ * The room checks of the cancel (pass 1): validates every cancellation and its allocation deltas in request order and
+ * computes the new stored values. It writes nothing, so the request runs it to refuse early and the apply runs it again on the
+ * current data (BR23). The caller holds the PO, item, and WO row locks (BR12, N6).
+ */
+const planCancelRemainder = async (tx: Prisma.TransactionClient, po: LockedPurchaseOrderRow, body: CancelRemainderBody): Promise<CancelRemainderPlan> => {
         const items = await lockPurchaseOrderItems(tx, po.id);
-        // BR12: a cancel releases reservations, so it holds the WO rows like every other writer.
-        await lockAllocatedWorkOrders(tx, po.id);
         const itemsBySlug = new Map(items.map((item) => [item.slug, item]));
         const coverageByItem = new Map((await loadSupplierCoverage(tx, [po.id])).map((row) => [row.po_item_id, row]));
         // BR8: the stable order, so a close charges the same WO first that the detail lists first.
@@ -2450,21 +2652,6 @@ export const cancelPurchaseOrder = async (
             allocationsByItem.set(allocation.po_item_id, list);
         }
 
-        const newVersion = po.version + 1;
-
-        // Pass 1: validate every cancellation and its allocation deltas
-        // in request order (same validation order/error cases as before),
-        // computing the new persisted values without touching the DB yet.
-        type ItemCancelUpdate = {
-            itemId: string;
-            newCancelledQty: Prisma.Decimal;
-        };
-        type AllocationCancelUpdate = {
-            allocationId: string;
-            // Item unit (BR1); derived from the line-unit running total (BR2, BR4).
-            newCancelledQty: Prisma.Decimal;
-            newCancelledLineQty: Prisma.Decimal;
-        };
         const itemUpdates: ItemCancelUpdate[] = [];
         const allocationUpdates: AllocationCancelUpdate[] = [];
 
@@ -2550,6 +2737,22 @@ export const cancelPurchaseOrder = async (
                 });
             }
         }
+
+        return { items, coverageByItem, itemUpdates, allocationUpdates };
+};
+
+/**
+ * The writes of a cancel of the open quantity (pass 2): the line and allocation updates, the recomputed charges, totals, and
+ * status, the version, and the `REMAINDER_CANCELLED` row. Private: it runs only inside `applyCancelRemainder`, in the transaction
+ * of its caller, after the room checks of `planCancelRemainder` (R003: the caller's transaction makes the writes atomic).
+ */
+const writeCancelRemainder = async (
+    tx: Prisma.TransactionClient,
+    input: { po: LockedPurchaseOrderRow; reason: string; actorEmail: string; plan: CancelRemainderPlan },
+): Promise<void> => {
+        const { po, actorEmail } = input;
+        const { items, coverageByItem, itemUpdates, allocationUpdates } = input.plan;
+        const newVersion = po.version + 1;
 
         // Pass 2: persist all validated deltas in two batched raw UPDATEs
         // (no Prisma await inside the item/allocation loop above).
@@ -2638,16 +2841,93 @@ export const cancelPurchaseOrder = async (
             data: {
                 po_id: po.id,
                 type: "REMAINDER_CANCELLED",
-                reason: body.reason,
+                reason: input.reason,
                 before: { version: po.version, status: po.status },
                 after: { version: newVersion, status: finalStatus },
                 created_by: actorEmail,
             },
         });
+};
 
-        return po.slug;
+/**
+ * The effect of a cancel of the open quantity (BR23): the room checks, then the writes of `writeCancelRemainder`. The approve of
+ * a `CANCEL_REMAINDER` revision runs it on the stored cancellations. The caller holds the locks of `lockOrderedPurchaseOrders`
+ * in one transaction and passes the locked PO row. Returns the PO slug.
+ */
+export const applyCancelRemainder = async (
+    tx: Prisma.TransactionClient,
+    input: { po: LockedPurchaseOrderRow; body: CancelRemainderBody; actorEmail: string },
+): Promise<string> => {
+    const { po, body, actorEmail } = input;
+    assertCancelReason(body.reason);
+    await assertCancelAllowed(tx, po, body);
+    const plan = await planCancelRemainder(tx, po, body);
+    await writeCancelRemainder(tx, { po, reason: body.reason, actorEmail, plan });
+    return po.slug;
+};
+
+/** S11: the cancel key. The scope is the PO, the action `cancel`, and the actor; the hash covers every field but the key (L452). */
+const cancelRequestKey = (poId: string, actor: RequestUser, body: CancelRemainderBody & { idempotency_key: string }): DecisionRequestKey => {
+    const { idempotency_key: key, ...request } = body;
+    return { scope: `po:${poId}:cancel:${actor.id}`, key, hash: hashRequest(request) };
+};
+
+export type CancelPurchaseOrderResult = {
+    data: ResponsePurchaseOrderDTO & { revision_outcome: PurchaseOrderRevisionOutcomeDTO };
+    replayed: boolean;
+};
+
+/** The stored first response of the key (the detail and its `revision_outcome`), or `null`; the same key with another body is 409. */
+const findCancelReplay = async (tx: Prisma.TransactionClient, key: DecisionRequestKey): Promise<CancelPurchaseOrderResult["data"] | null> => {
+    const row = await tx.purchaseOrderDecisionRequest.findUnique({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: key.scope, idempotency_key: key.key } },
+        select: { request_hash: true, response: true },
     });
-    return resolveDetail(resultSlug, actor, false);
+    if (!row) return null;
+    assertSameRequest(row.request_hash, key.hash, "IDEMPOTENCY_CONFLICT");
+    const stored = row.response as { revision_outcome?: unknown };
+    return { ...ResponsePurchaseOrderSchema.parse(row.response), revision_outcome: PurchaseOrderRevisionOutcomeSchema.parse(stored.revision_outcome) };
+};
+
+/**
+ * BR23, AC32: the cancel of the open quantity is a request. It stores one `PENDING` `CANCEL_REMAINDER` revision with the
+ * cancellations and the `REVISION_REQUESTED` row; no quantity, allocation, term, or version changes. The lock order is N6; the
+ * check order and the room checks are those of the old cancel, so a refusal comes at request time with its old code.
+ * `applyCancelRemainder` runs at the approve.
+ */
+export const cancelPurchaseOrder = async (
+    slug: string,
+    body: CancelRemainderBody & { idempotency_key: string },
+    actor: RequestUser,
+): Promise<CancelPurchaseOrderResult> => {
+    assertCancelReason(body.reason);
+    return prisma.$transaction(async (tx): Promise<CancelPurchaseOrderResult> => {
+        let locked: Awaited<ReturnType<typeof lockOrderedPurchaseOrders>>;
+        try {
+            locked = await lockOrderedPurchaseOrders(tx, { actor, action: "order", purchaseOrders: [{ slug }] });
+        } catch (error) {
+            // The PO left the cancellable statuses (the helper refuses them after the category permission): a replay of the first
+            // attempt still answers, then the old order gives the version (409) before the status (422).
+            if (!(error instanceof ValidationError)) throw error;
+            const po = await lockPurchaseOrder(tx, slug);
+            const replay = await findCancelReplay(tx, cancelRequestKey(po.id, actor, body));
+            if (replay) return { data: replay, replayed: true };
+            await assertCancelAllowed(tx, po, body);
+            throw error;
+        }
+        const po = locked.purchaseOrders[0]!;
+        // BR17, S11: the replay lookup comes right after the permission check and the PO lock, before any state rule.
+        const key = cancelRequestKey(po.id, actor, body);
+        const replay = await findCancelReplay(tx, key);
+        if (replay) return { data: replay, replayed: true };
+        await assertCancelAllowed(tx, po, body);
+        await planCancelRemainder(tx, po, body);
+        const revision = await writePendingRevision(tx, { type: "CANCEL_REMAINDER", po, actor, reason: body.reason, request: { cancellations: body.cancellations } });
+        const outcome: PurchaseOrderRevisionOutcomeDTO = { revision_slug: revision.slug, type: "CANCEL_REMAINDER", status: "PENDING", revision_no: null };
+        const data = { ...(await resolveDetail(po.slug, actor, false, tx)), revision_outcome: outcome };
+        await storeDecisionRequest(tx, key, po.id, data);
+        return { data, replayed: false };
+    });
 };
 export const replaceDraft = async (
     slug: string,
@@ -2736,7 +3016,8 @@ export const replaceDraft = async (
             });
             assertPurchaseExchangeRate(exchangeRate);
 
-            const workOrderInfos = await collectWorkOrders(tx, lockedWorkOrders, body.items);
+            // BR15: "Other edits of the draft stay allowed": only a new or changed allocation needs an APPROVED WO.
+            const workOrderInfos = await collectWorkOrders(tx, lockedWorkOrders, body.items, allocationGateTargets({ request: requestAllocations(body), stored: storedAllocations }));
             // BR12, BR28: a kept Recommendation allocation keeps its APPROVER row and its Priority snapshot.
             const validated = withRecommendationColumns(
                 validateDraftItems(
@@ -2781,7 +3062,12 @@ export const replaceDraft = async (
                 workOrderIds,
                 po.id,
             );
+            // BB74 (BR15, AC21): a WO in revision (not APPROVED) keeps only unchanged allocations here, because a new or raised one
+            // already failed in `collectWorkOrders`. Its row quantity is the new, not yet approved value, so the check skips it.
+            // The approved quantity stays the limit until the revision is approved and draft-adjust cuts the allocation.
+            const notApproved = new Set(lockedWorkOrders.filter((row) => row.status !== "APPROVED").map((row) => row.id));
             for (const [workOrderId, info] of workOrderInfos) {
+                if (notApproved.has(workOrderId)) continue;
                 const newAlloc = validated
                     .flatMap((item) => item.allocations)
                     .filter((a) => a.work_order_id === workOrderId)

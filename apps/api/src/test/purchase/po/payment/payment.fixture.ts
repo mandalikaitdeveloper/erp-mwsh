@@ -97,6 +97,8 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplier.id } } });
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplier.id } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplier.id } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplier.id } } });
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po: { supplier_id: supplier.id } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplier.id } });
         await legacySupplierMaterial.deleteMany({ where: { supplier_id: supplier.id } });
         await prisma.itemSupplier.deleteMany({ where: { supplier_id: supplier.id } });
@@ -174,7 +176,7 @@ export async function seedPaymentPo(
     const createdAt = new Date(`${options.createdOn ?? DEFAULT_PO_DATE}T10:00:00+07:00`);
     await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouse.id, created_at: createdAt } });
     const submitted = await submitCompleteDraft(draft.slug, { expected_version: draft.version }, paymentFixtureSystem, PAYMENT_FIXTURE_ACTOR);
-    await approveAndClearChoices(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, paymentFixtureSystem, `${PAYMENT_FIXTURE_ACTOR}.approver`);
+    await approveAndClearChoices(draft.slug, { expected_version: submitted.version }, paymentFixtureSystem, `${PAYMENT_FIXTURE_ACTOR}.approver`);
     const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true, version: true } });
     const rate = new Prisma.Decimal(options.rate ?? 1);
     if (options.rate !== undefined) await prisma.purchaseOrder.update({ where: { id: po.id }, data: { currency: "USD", exchange_rate: rate } });

@@ -19,6 +19,9 @@ import type { LockedPurchaseOrderRow, LockedPurchaseOrderItemRow } from "../../i
 import { assertPolicyRevision, readEffectiveApprovalPolicy, takeSharedPolicyLock } from "../../internal/purchase-approval-policy.shared.js";
 import { findMasterRate } from "../../internal/purchase-order.shared.js";
 import { insertInitialPoEta } from "../../internal/purchase-order-eta.shared.js";
+import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
+import { insertSignedDocument, withSignedDocumentObject } from "../signed-document/signed-document.store.shared.js";
+import type { ParsedSignedDocument } from "../signed-document/signed-document.upload.shared.js";
 
 // D12: submit and approve answer a wrong status with 409; preview and correction keep 422.
 const invalidStatus = (message: string): ConflictError => new ConflictError(message, PURCHASE_ORDER_ERROR_CODE.PURCHASE_ORDER_INVALID_STATUS);
@@ -53,6 +56,8 @@ async function publishLockedPurchaseOrder(
     po: LockedPurchaseOrderRow,
     fromVersion: number,
     actorEmail: string,
+    // PU3 BR2: the slug of the signed document that this publish stored. Undefined writes no key (the setting-off submit of T13 passes its own).
+    signedDocumentSlug?: string,
 ): Promise<void> {
     // Lock currency, price and the negotiated draft rate (2026-10-23). The latest master snapshot is
     // stored for comparison only; body.expected_exchange_rate_history_id from older builds is ignored.
@@ -94,7 +99,7 @@ async function publishLockedPurchaseOrder(
         if (isNumberTakenError(error)) throw automaticNumberTakenError();
         throw error;
     }
-    await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: fromVersion }, after: { status: "ORDERED", version: fromVersion + 1, po_number: poNumber, exchange_rate: po.exchange_rate.toNumber(), exchange_rate_history_id: masterSnapshotId }, created_by: actorEmail } });
+    await tx.purchaseOrderChange.create({ data: { po_id: po.id, type: "APPROVED", reason: null, before: { status: "PENDING_APPROVAL", version: fromVersion }, after: { status: "ORDERED", version: fromVersion + 1, po_number: poNumber, exchange_rate: po.exchange_rate.toNumber(), exchange_rate_history_id: masterSnapshotId, ...(signedDocumentSlug === undefined ? {} : { signed_document_slug: signedDocumentSlug }) }, created_by: actorEmail } });
     // PU4 BR19: the ORDERED transition sets the first and latest PO ETA (a null ETA writes nothing).
     await insertInitialPoEta(tx, po.id, po.expected_delivery_date, actorEmail);
     if (allocations.length > 0) {
@@ -180,19 +185,65 @@ async function finishDecision(tx: Prisma.TransactionClient, po: LockedPurchaseOr
     return { data, replayed: false };
 }
 
+const documentRequired = (): ValidationError =>
+    new ValidationError("Dokumen PO bertanda tangan wajib dilampirkan", [{ path: ["document"], message: "Dokumen PO bertanda tangan wajib dilampirkan" }], 422, PURCHASE_ORDER_ERROR_CODE.SIGNED_DOCUMENT_REQUIRED);
+const documentNotExpected = (): ValidationError =>
+    new ValidationError("Dokumen TTD hanya dilampirkan saat persetujuan PO nonaktif", [{ path: ["document"], message: "Dokumen TTD tidak diharapkan" }], 400, PURCHASE_ORDER_ERROR_CODE.SIGNED_DOCUMENT_NOT_EXPECTED);
+
+/**
+ * Submit (PU3 BR6, api.md → Approve with document). With the approval setting off, the submit publishes and needs the signed
+ * document; with it on, a document is refused (400, nothing stored). `document` is undefined for a JSON submit and for the
+ * bulk submit. A document request puts the S3 object after the cheap refusals, runs the same transaction, and deletes the
+ * object on a refusal, a replay, or a P2002 (L232, L233, L393).
+ */
 export const submitPurchaseOrder = async (
     slug: string,
     body: RequestPurchaseOrderSubmitDTO,
     actor: RequestUser,
     actorEmail: string,
+    document?: ParsedSignedDocument,
 ): Promise<DecisionResult> => {
+    if (document === undefined) return submitInTransaction(slug, body, actor, actorEmail, undefined, undefined);
+    const found = await prisma.purchaseOrder.findUnique({ where: { slug }, include: { supplier: { select: { source: true, is_fragrance: true } } } });
+    if (!found) throw new NotFoundError("Purchase Order tidak ditemukan");
+    assertPurchaseOrderPermission(actor, found.supplier, "order");
+    const outsideKey = decisionRequestKey(found.id, "submit", actor, { expected_version: Number(body.expected_version), idempotency_key: body.idempotency_key, expected_policy_revision: body.expected_policy_revision, document_sha256: document.sha256 });
+    const earlyReplay = await findDecisionReplay(prisma, outsideKey);
+    if (earlyReplay) return { data: earlyReplay, replayed: true };
+    // No S3 put for a request that the setting refuses; the transaction checks the setting again under the lock.
+    if ((await readEffectiveApprovalPolicy(prisma)).po_approval_enabled) throw documentNotExpected();
+    // BR16: the setting off publishes, so the publish key is needed; a refusal costs no put.
+    assertPurchaseOrderPermission(actor, found.supplier, "publish");
+    try {
+        return await withSignedDocumentObject<DecisionResult>(found.id, document, async (objectKey) => {
+            const result = await submitInTransaction(slug, body, actor, actorEmail, document, objectKey);
+            return { keep: !result.replayed, result };
+        });
+    } catch (error) {
+        // L393: a parallel first request with the same key rolled back on the decision row; return the stored first result.
+        if (isPrismaUniqueError(error)) {
+            const replay = await findDecisionReplay(prisma, outsideKey);
+            if (replay) return { data: replay, replayed: true };
+        }
+        throw error;
+    }
+};
+
+async function submitInTransaction(
+    slug: string,
+    body: RequestPurchaseOrderSubmitDTO,
+    actor: RequestUser,
+    actorEmail: string,
+    document: ParsedSignedDocument | undefined,
+    objectKey: string | undefined,
+): Promise<DecisionResult> {
     const expectedVersion = Number(body.expected_version);
     return prisma.$transaction(async (tx) => {
         // D12, D14: the policy lock comes before the PO lock. A policy write in flight blocks the read below.
         await takeSharedPolicyLock(tx);
         const po = await lockPurchaseOrder(tx, slug);
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "order");
-        const key = decisionRequestKey(po.id, "submit", actor, { expected_version: expectedVersion, idempotency_key: body.idempotency_key, expected_policy_revision: body.expected_policy_revision });
+        const key = decisionRequestKey(po.id, "submit", actor, { expected_version: expectedVersion, idempotency_key: body.idempotency_key, expected_policy_revision: body.expected_policy_revision, ...(document === undefined ? {} : { document_sha256: document.sha256 }) });
         const replay = await findDecisionReplay(tx, key);
         if (replay) return { data: replay, replayed: true };
         // BR18, BR19: read the mode after the lock. A stale or missing revision stops before any new effect.
@@ -208,6 +259,9 @@ export const submitPurchaseOrder = async (
         // BR16: with the PO approval off, submit publishes and needs the publish key too.
         const publishNow = !policy.po_approval_enabled;
         if (publishNow) assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "publish");
+        // BR6: the setting off needs the document; the setting on refuses one. Both come before any effect.
+        if (publishNow && document === undefined) throw documentRequired();
+        if (!publishNow && document !== undefined) throw documentNotExpected();
 
         const items = await lockPurchaseOrderItems(tx, po.id);
         const { allocations, lockedWorkOrders } = await runPublishChecks(tx, po, items);
@@ -286,11 +340,17 @@ export const submitPurchaseOrder = async (
                 created_by: actorEmail,
             },
         });
-        if (publishNow) await publishLockedPurchaseOrder(tx, po, po.version + 1, actorEmail);
+        if (publishNow) {
+            // BR6: the document row is part of the publish; the APPROVED row names it.
+            const stored = document !== undefined && objectKey !== undefined
+                ? await insertSignedDocument(tx, { po_id: po.id, key: objectKey, parsed: document, source: "PUBLISH", revision_no: 0, uploaded_by: actorEmail })
+                : undefined;
+            await publishLockedPurchaseOrder(tx, po, po.version + 1, actorEmail, stored?.slug);
+        }
 
         return finishDecision(tx, po, key, actor);
     });
-};
+}
 
 type BulkResultRow = StoredBulkResponse["results"][number];
 // The codes that an AppError of the submit path can carry itself; SUBMIT_REJECTED is the catch-all that the loop assigns.
@@ -412,36 +472,74 @@ export const previewPurchaseOrderApproval = async (slug: string, actor: RequestU
             third_party_amount_idr: toMoneyNumber(totals.thirdPartyAmountIdr),
         });
     });
+const APPROVE_SELF_MESSAGE = "Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama";
+
+/** BR1: the submitter of the pending approval and the creator of the PO cannot approve (S14). */
+const isSubmitterOrCreator = (po: { created_by: string }, approval: { submitted_by: string }, actorEmail: string): boolean => {
+    const actorKey = actorEmail.trim().toLowerCase();
+    return approval.submitted_by.trim().toLowerCase() === actorKey || po.created_by.trim().toLowerCase() === actorKey;
+};
+
+/**
+ * Approve with the signed document (PU3 BR1–BR3, flow.md → Approve with document, plan N5). `document` is a checked file
+ * from `readSignedDocumentPart`. Outside the lock the PO is read for 404, the category key, the replay, and the cheap
+ * status, version, and self-approval checks, so a refusal costs no S3 put. The object is put, then the transaction runs every
+ * check again under the PO row lock (L233). A refusal, a replay found under the lock, or a P2002 deletes the object.
+ */
 export const approvePurchaseOrder = async (
     slug: string,
     body: RequestPurchaseOrderApproveDTO,
+    document: ParsedSignedDocument,
     actor: RequestUser,
     actorEmail: string,
-): Promise<DecisionResult> =>
-    prisma.$transaction(async (tx) => {
-        const po = await lockPurchaseOrder(tx, slug);
-        assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "approve");
-        const key = decisionRequestKey(po.id, "approve", actor, { expected_version: body.expected_version, idempotency_key: body.idempotency_key });
-        const replay = await findDecisionReplay(tx, key);
-        if (replay) return { data: replay, replayed: true };
-        if (po.status !== "PENDING_APPROVAL") throw invalidStatus("Hanya PO pending approval yang dapat disetujui");
-        if (po.version !== body.expected_version) stalePurchaseOrder();
-        const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
-        if (!approval) throw new ValidationError("Percobaan persetujuan tidak ditemukan");
-        const normalizedActorEmail = actorEmail.trim().toLowerCase();
-        if (
-            approval.submitted_by.trim().toLowerCase() === normalizedActorEmail
-            || po.created_by.trim().toLowerCase() === normalizedActorEmail
-        ) {
-            throw new ForbiddenError("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
+): Promise<DecisionResult> => {
+    // L469: the key is lowercased before the lookup and the hash.
+    const idempotencyKey = body.idempotency_key.toLowerCase();
+    const keyOf = (poId: string): DecisionRequestKey | null =>
+        decisionRequestKey(poId, "approve", actor, { expected_version: body.expected_version, idempotency_key: idempotencyKey, document_sha256: document.sha256 });
+    const found = await prisma.purchaseOrder.findUnique({ where: { slug }, include: { supplier: { select: { source: true, is_fragrance: true } } } });
+    if (!found) throw new NotFoundError("Purchase Order tidak ditemukan");
+    assertPurchaseOrderPermission(actor, found.supplier, "approve");
+    const outsideKey = keyOf(found.id);
+    const earlyReplay = await findDecisionReplay(prisma, outsideKey);
+    if (earlyReplay) return { data: earlyReplay, replayed: true };
+    if (found.status !== "PENDING_APPROVAL") throw invalidStatus("Hanya PO pending approval yang dapat disetujui");
+    if (found.version !== body.expected_version) stalePurchaseOrder();
+    const pendingApproval = await prisma.purchaseApproval.findFirst({ where: { purchase_order_id: found.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
+    if (pendingApproval && isSubmitterOrCreator(found, pendingApproval, actorEmail)) throw new ForbiddenError(APPROVE_SELF_MESSAGE);
+    try {
+        return await withSignedDocumentObject<DecisionResult>(found.id, document, async (objectKey) => {
+            const result = await prisma.$transaction(async (tx) => {
+                const po = await lockPurchaseOrder(tx, slug);
+                assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "approve");
+                const key = keyOf(po.id);
+                const replay = await findDecisionReplay(tx, key);
+                if (replay) return { data: replay, replayed: true };
+                if (po.status !== "PENDING_APPROVAL") throw invalidStatus("Hanya PO pending approval yang dapat disetujui");
+                if (po.version !== body.expected_version) stalePurchaseOrder();
+                const approval = await tx.purchaseApproval.findFirst({ where: { purchase_order_id: po.id, decision: "PENDING" }, orderBy: { submission_no: "desc" } });
+                if (!approval) throw new ValidationError("Percobaan persetujuan tidak ditemukan");
+                if (isSubmitterOrCreator(po, approval, actorEmail)) throw new ForbiddenError(APPROVE_SELF_MESSAGE);
+                const items = await lockPurchaseOrderItems(tx, po.id);
+                // The gate runs again at approve (BR6).
+                await runPublishChecks(tx, po, items);
+                await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
+                // BR2: the document row is part of the approve; the APPROVED row names it.
+                const stored = await insertSignedDocument(tx, { po_id: po.id, key: objectKey, parsed: document, source: "APPROVE", revision_no: 0, uploaded_by: actorEmail });
+                await publishLockedPurchaseOrder(tx, po, po.version, actorEmail, stored.slug);
+                return finishDecision(tx, po, key, actor);
+            });
+            return { keep: !result.replayed, result };
+        });
+    } catch (error) {
+        // L393: a parallel first request with the same key rolled back on the decision row; return the stored first result.
+        if (isPrismaUniqueError(error)) {
+            const replay = await findDecisionReplay(prisma, outsideKey);
+            if (replay) return { data: replay, replayed: true };
         }
-        const items = await lockPurchaseOrderItems(tx, po.id);
-        // The gate runs again at approve (BR6).
-        await runPublishChecks(tx, po, items);
-        await tx.purchaseApproval.update({ where: { id: approval.id }, data: { decision: "APPROVED", decided_by: actorEmail, decided_at: new Date() } });
-        await publishLockedPurchaseOrder(tx, po, po.version, actorEmail);
-        return finishDecision(tx, po, key, actor);
-    });
+        throw error;
+    }
+};
 export const requestPurchaseOrderCorrection = async (
     slug: string,
     body: RequestPurchaseOrderCorrectionDTO,

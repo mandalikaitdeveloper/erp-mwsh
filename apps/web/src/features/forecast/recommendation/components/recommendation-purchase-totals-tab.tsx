@@ -1,10 +1,32 @@
-import type { QueryRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import type { QueryRecommendationUnitDTO, ResponseRecommendationPurchaseTotalsRowDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { formatQuantity } from "@/lib/utils";
+import { formatQuantity, formatWib } from "@/lib/utils";
 import { useRecommendationPurchaseTotals } from "../use.recommendation";
+
+/**
+ * The cell "Status PO" of one WO (BR11, BR14, ui.md U15): linked to a PO with its numbers, adjusted at the next approve,
+ * or returned by Purchase with the reason, the actor, and the time. No state shows an empty cell.
+ */
+function PoStateCell({ row }: { row: ResponseRecommendationPurchaseTotalsRowDTO }) {
+    if (row.po_state === "LINKED") {
+        const numbers = row.linked_po_numbers ?? [];
+        return <span>Terhubung ke PO{numbers.length > 0 && <span className="block font-mono text-xs text-muted-foreground">{numbers.join(", ")}</span>}</span>;
+    }
+    if (row.po_state === "DRAFT_ADJUST") return <span>Draft PO akan disesuaikan</span>;
+    if (row.po_state === "RETURNED" && row.returned) {
+        return (
+            <span>
+                Dikembalikan Purchase
+                <span className="block text-xs text-muted-foreground">{row.returned.reason}</span>
+                <span className="block text-xs text-muted-foreground">{row.returned.actor_name}, {formatWib(row.returned.at)}</span>
+            </span>
+        );
+    }
+    return null;
+}
 
 function woStatus(status: string) {
     if (status === "APPROVED") return "Disetujui";
@@ -60,6 +82,7 @@ export function RecommendationPurchaseTotalsTab({ unit, responsive }: { responsi
                         <TableHead className="text-right">{responsive ? "Masuk PO" : "Dialokasikan"}</TableHead>
                         <TableHead className="text-right">Sisa</TableHead>
                         <TableHead>Satuan</TableHead>
+                        <TableHead>Status PO</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -75,6 +98,7 @@ export function RecommendationPurchaseTotalsTab({ unit, responsive }: { responsi
                             <TableCell className="text-right tabular-nums">{formatQuantity(row.allocated_qty)}</TableCell>
                             <TableCell className="text-right tabular-nums">{formatQuantity(row.remaining_qty)}</TableCell>
                             <TableCell>{row.unit_name}</TableCell>
+                            <TableCell><PoStateCell row={row} /></TableCell>
                         </TableRow>
                     ))}
                 </TableBody>

@@ -118,6 +118,28 @@ describe("NotificationBell button", () => {
         expect(screen.queryByRole("button", { name: /Notifikasi/ })).toBeNull();
     });
 
+    // BB76 (AC26, BR18): the creator of a draft holds the order key of the category and receives "Draft PO disesuaikan".
+    it.each(["purchase:po:fragrance:order", "purchase:po:import:order", "purchase:po:local:order"])("BB76, AC26: renders the bell for %s alone", (key) => {
+        state.keys = new Set([key]);
+        renderBell();
+        expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+    });
+
+    // q1-s3-F1 (BR18): the creator of a draft holds the write key of the category (POST /purchase/po, po.route.ts:89).
+    it.each(["purchase:po:fragrance:write", "purchase:po:import:write", "purchase:po:local:write"])("BR18: renders the bell for the draft creator key %s alone", (key) => {
+        state.keys = new Set([key]);
+        renderBell();
+        expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+    });
+
+    // The drafts of a Recommendation approve are created by system@system.local (recommendation-approval.write.shared.ts:25), so
+    // forecast:rm:approve alone makes no recipient and shows no bell.
+    it("BR18: forecast:rm:approve alone shows no bell", () => {
+        state.keys = new Set(["forecast:rm:approve"]);
+        const { container } = renderBell();
+        expect(container.textContent).toBe("");
+    });
+
     it("BR9, AC21: renders the bell for purchase:tracking:read without purchase:tracking:write", () => {
         state.keys = new Set(["purchase:tracking:read"]);
         renderBell();
@@ -455,5 +477,119 @@ describe("NotificationBell row of a receive difference (receive-quantity-differe
         expect(state.markRead).toHaveBeenCalledWith("r");
         expect(state.navigate).toHaveBeenCalledTimes(1);
         expect(state.navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/purchase/delivery/$poSlug", params: { poSlug: "po-r" }, search: { tab: "all" } });
+    });
+});
+
+describe("NotificationBell rows of a Recommendation revision (transaction-control ui.md → Bell popover, AC17, AC26)", () => {
+    const unit = { scope: "RM_GROUP" as const, planning_group: "FP_LOCAL" as const, prodev_projection_slug: null, month: 1, year: 2027, label: "RM Lokal Jan 2027" };
+    const unitRow = (type: "RECOMMENDATION_WO_RETURNED" | "DRAFT_PO_ADJUSTED", message: string): ResponseNotificationDTO => ({
+        slug: type,
+        type,
+        message,
+        po: { slug: "dpo-1", po_number: "DPO-260110" },
+        payment: null,
+        count_difference: null,
+        recommendation_unit: unit,
+        created_at: new Date("2026-03-04T08:40:00.000Z"),
+        read_at: null,
+    });
+    const openBell = () => {
+        renderBell();
+        fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
+    };
+
+    it("AC17: the WO return shows its message, the draft, and the unit label", () => {
+        state.list = listOf([unitRow("RECOMMENDATION_WO_RETURNED", "WO dikembalikan Purchase")]);
+        openBell();
+        const button = screen.getByRole("button", { name: /WO dikembalikan Purchase/ });
+        expect(button.textContent).toContain("DPO-260110 · RM Lokal Jan 2027");
+    });
+
+    it("AC26: the draft adjustment shows its message, the draft, and the unit label", () => {
+        state.list = listOf([unitRow("DRAFT_PO_ADJUSTED", "Draft PO disesuaikan oleh revisi Rekomendasi")]);
+        openBell();
+        const button = screen.getByRole("button", { name: /Draft PO disesuaikan oleh revisi Rekomendasi/ });
+        expect(button.textContent).toContain("DPO-260110 · RM Lokal Jan 2027");
+    });
+
+    // BB66: a draft without a number leaves no "-" placeholder before the unit label.
+    it.each(["RECOMMENDATION_WO_RETURNED", "DRAFT_PO_ADJUSTED"] as const)("BB66: %s of a draft without a number renders only the present parts", (type) => {
+        state.list = listOf([{ ...unitRow(type, "Pesan"), po: { slug: "dpo-1", po_number: null } }]);
+        openBell();
+        const detail = screen.getByRole("button", { name: /Pesan/ }).textContent ?? "";
+        expect(detail).toContain("RM Lokal Jan 2027 · ");
+        expect(detail).not.toContain("- ·");
+        expect(detail).not.toContain("-  ·");
+    });
+
+    const returnedRow = (recommendationUnit: ResponseNotificationDTO["recommendation_unit"], po: ResponseNotificationDTO["po"] = { slug: "dpo-1", po_number: "DPO-260110" }): ResponseNotificationDTO => ({
+        ...unitRow("RECOMMENDATION_WO_RETURNED", "WO dikembalikan Purchase"),
+        po,
+        recommendation_unit: recommendationUnit,
+    });
+    const clickReturned = (item: ResponseNotificationDTO) => {
+        state.list = listOf([item]);
+        openBell();
+        fireEvent.click(screen.getByRole("button", { name: /WO dikembalikan Purchase/ }));
+    };
+
+    it("AC17: a WO return of an RM group marks the row read and opens /forecast/rm with the group", () => {
+        clickReturned(returnedRow(unit));
+        expect(state.markRead).toHaveBeenCalledWith("RECOMMENDATION_WO_RETURNED");
+        expect(state.navigate).toHaveBeenCalledTimes(1);
+        expect(state.navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/forecast/rm", search: { group: "FP_LOCAL", start_month: 1, start_year: 2027 } });
+    });
+
+    it("AC17: a WO return of a Prodev unit opens the Rekomendasi tab of the projection", () => {
+        clickReturned(returnedRow({ ...unit, scope: "PRODEV", planning_group: null, prodev_projection_slug: "proj-1", label: "Prodev A Jan 2027" }));
+        expect(state.markRead).toHaveBeenCalledWith("RECOMMENDATION_WO_RETURNED");
+        expect(state.navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/prodev/$id", params: { id: "proj-1" }, search: { tab: "rekomendasi", month: 1, year: 2027 } });
+    });
+
+    it("AC17: a WO return of the Discontinue unit opens the Discontinue material tab", () => {
+        clickReturned(returnedRow({ ...unit, scope: "DISCONTINUE", planning_group: null, label: "Discontinue Jan 2027" }));
+        expect(state.navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/forecast/discontinue", search: { tab: "material", month: 1, year: 2027 } });
+    });
+
+    it("AC17: a WO return without a PO number still renders its row and the unit label", () => {
+        state.list = listOf([returnedRow(unit, { slug: "dpo-1", po_number: null })]);
+        openBell();
+        const button = screen.getByRole("button", { name: /WO dikembalikan Purchase/ });
+        expect(button.textContent).toContain("RM Lokal Jan 2027");
+    });
+
+    it("AC26: a draft adjustment marks the row read and opens the PO detail", () => {
+        state.list = listOf([unitRow("DRAFT_PO_ADJUSTED", "Draft PO disesuaikan oleh revisi Rekomendasi")]);
+        openBell();
+        fireEvent.click(screen.getByRole("button", { name: /Draft PO disesuaikan oleh revisi Rekomendasi/ }));
+        expect(state.markRead).toHaveBeenCalledWith("DRAFT_PO_ADJUSTED");
+        expect(state.navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/purchase/po/$slug", params: { slug: "dpo-1" } });
+    });
+
+    it("AC26: a draft adjustment with po_number null still renders", () => {
+        state.list = listOf([{ ...unitRow("DRAFT_PO_ADJUSTED", "Draft PO disesuaikan oleh revisi Rekomendasi"), po: { slug: "dpo-1", po_number: null } }]);
+        openBell();
+        expect(screen.getByRole("button", { name: /Draft PO disesuaikan oleh revisi Rekomendasi/ }).textContent).toContain("RM Lokal Jan 2027");
+    });
+
+    it("AC17: a holder of forecast:rm:submit sees the bell", () => {
+        state.keys = new Set(["forecast:rm:submit"]);
+        renderBell();
+        expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+    });
+
+    it("a WO return under act-as does not mark the row read", () => {
+        state.list = listOf([returnedRow(unit)]);
+        renderBell(true);
+        fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
+        fireEvent.click(screen.getByRole("button", { name: /WO dikembalikan Purchase/ }));
+        expect(state.markRead).not.toHaveBeenCalled();
+        expect(state.navigate).toHaveBeenCalledTimes(1);
+    });
+
+    it("a row of another type shows no unit label", () => {
+        state.list = listOf([row("a", null)]);
+        openBell();
+        expect(screen.getByRole("button", { name: new RegExp(MESSAGE) }).textContent).not.toContain("RM Lokal");
     });
 });

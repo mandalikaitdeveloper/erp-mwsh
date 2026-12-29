@@ -41,6 +41,8 @@ enum RMWorkOrderChangeType {
   CORRECTION_CLEARED
   PO_ALLOCATED
   PRIORITY_UPDATED
+  // Transaction control (PU3): one row per WO that a draft PO returned to PPIC (BR11).
+  PO_RETURNED
 }
 
 // Recommendation approval (BR2): the Priority of a Work Order. Docs: docs/modules/forecast/recommendation-approval/data.md.
@@ -118,6 +120,37 @@ enum PurchaseOrderChangeType {
   SUPPLIER_CHANGED
   DRAFT_MERGED
   DRAFT_SPLIT
+  // Transaction control (PU3): PO level, po_item_id NULL; the draft_row_check CHECK names these in the migration SQL.
+  REVISION_REQUESTED
+  REVISION_RETURNED
+  REVISION_WITHDRAWN
+  SPLIT_APPLIED
+  SPLIT_CREATED
+  WORK_ORDERS_RETURNED
+  DRAFT_ADJUSTED
+}
+
+// Transaction control (PU3): where a signed PO document came from (BR2, BR4, BR6, BR25).
+enum PurchaseOrderSignedDocumentSource {
+  APPROVE
+  PUBLISH
+  REVISION
+  SPLIT_ORIGIN
+  SPLIT_CHILD
+}
+
+// Transaction control (PU3): the kind and the state of a PO Revision (BR19–BR25, BR29).
+enum PurchaseOrderRevisionType {
+  AMEND
+  SPLIT
+  CANCEL_REMAINDER
+}
+
+enum PurchaseOrderRevisionStatus {
+  PENDING
+  APPLIED
+  RETURNED
+  WITHDRAWN
 }
 
 enum PurchaseOrderChargeType {
@@ -1278,6 +1311,7 @@ model RecommendationUnitEvent {
   note                 String?                     @db.VarChar(500)
 
   sign_off RecommendationSignOff? @relation(fields: [sign_off_id], references: [id], onDelete: Restrict)
+  notifications Notification[]
 
   @@index([scope, year, month])
   @@index([prodev_projection_id])
@@ -2162,6 +2196,15 @@ model PurchaseOrder {
   // Explicit submit choices; the deferred trigger purchase_order_charge_choice_check enforces them.
   no_additional_charges       Boolean                    @default(false)
   vat_exempt                  Boolean                    @default(false)
+  // Transaction control (PU3): the number of the last applied PO Revision (BR19). 0 = no revision yet. CHECK
+  // purchase_orders_revision_no_check (revision_no >= 0) is hand-written SQL in the migration.
+  revision_no                 Int                        @default(0)
+  // Split family (BR26): both null, or the base number and one capital letter. CHECK purchase_orders_split_pair_check
+  // (both null, or split_suffix ~ '^[A-Z]$' and split_base_number not blank) is hand-written SQL in the migration.
+  split_base_number           String?                    @db.VarChar(20)
+  split_suffix                String?                    @db.VarChar(1)
+  // PO B only: the PO that it was split from.
+  split_from_po_id            String?
   created_by                  String                     @db.VarChar(100)
   updated_by                  String                     @db.VarChar(100)
   ordered_by                  String?                    @db.VarChar(100)
@@ -2196,7 +2239,16 @@ model PurchaseOrder {
   payments                    PurchaseOrderPayment[]
   notifications               Notification[]
   payment_reminders           PurchaseOrderPaymentReminder[]
+  // Transaction control (PU3): PO B points to PO A; PO A holds the children it created. Restrict: a split PO is never deleted.
+  split_from                  PurchaseOrder?                     @relation("PurchaseOrderSplit", fields: [split_from_po_id], references: [id], onDelete: Restrict)
+  split_children              PurchaseOrder[]                    @relation("PurchaseOrderSplit")
+  signed_documents            PurchaseOrderSignedDocument[]
+  revisions                   PurchaseOrderRevision[]            @relation("PurchaseOrderRevisions")
+  // The revision that created this PO as PO B (data.md: child_po_id unique).
+  split_revision              PurchaseOrderRevision?             @relation("PurchaseOrderRevisionChild")
 
+  // PU3: one letter per family (BR26); the unique pair also serves the family read. Null pairs never collide.
+  @@unique([split_base_number, split_suffix])
   @@index([status, po_date])
   @@index([status, updated_at, id])
   @@index([supplier_id, po_date])
@@ -2212,7 +2264,86 @@ model PurchaseOrder {
   @@index([po_number_sort])
   @@index([po_number(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_po_number_trgm_idx")
   @@index([slug(ops: raw("gin_trgm_ops"))], type: Gin, map: "purchase_orders_slug_trgm_idx")
+  @@index([split_from_po_id])
   @@map("purchase_orders")
+}
+
+/// One signed PO document of an approve, a setting-off submit, a revision approve, or a split approve (PU3 BR2, BR4, BR6, BR25).
+/// Never deleted (D11): a later approval sets the old row inactive. CHECKs are hand-written SQL in the migration:
+/// _size_check (size_bytes BETWEEN 1 AND 52428800), _mime_check (application/pdf, image/jpeg, image/png), _sha_check
+/// (sha256 ~ '^[0-9a-f]{64}$'), _active_check (is_active = (deactivated_at IS NULL)), _revision_check
+/// (source IN ('APPROVE','PUBLISH') = (revision_id IS NULL)). Docs: docs/modules/purchase/transaction-control/data.md.
+model PurchaseOrderSignedDocument {
+  id             String                            @id @default(uuid())
+  slug           String                            @unique @db.VarChar(255)
+  po_id          String
+  revision_id    String?
+  // The PO revision number after the approval: 0 for APPROVE and PUBLISH; PO B starts at 0.
+  revision_no    Int                               @default(0)
+  source         PurchaseOrderSignedDocumentSource
+  // Server key purchase-signed-documents/<po id>/<uuid>.<ext> (AB8); never returned (H04).
+  file_key       String                            @unique @db.VarChar(255)
+  original_name  String                            @db.VarChar(255)
+  mime_type      String                            @db.VarChar(100)
+  size_bytes     Int
+  // Lowercase hex SHA-256 of the bytes: 64 characters (CHECK _sha_check).
+  sha256         String                            @db.VarChar(64)
+  uploaded_by    String                            @db.VarChar(100)
+  uploaded_at    DateTime                          @default(now())
+  is_active      Boolean                           @default(true)
+  deactivated_at DateTime?
+
+  po       PurchaseOrder          @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  revision PurchaseOrderRevision? @relation("RevisionSignedDocuments", fields: [revision_id], references: [id], onDelete: Restrict)
+
+  // Exactly one active document per PO (BR4).
+  @@unique([po_id], where: raw("is_active = true"), map: "purchase_order_signed_documents_active_key")
+  @@index([po_id, uploaded_at(sort: Desc), id(sort: Desc)])
+  @@index([revision_id])
+  @@map("purchase_order_signed_documents")
+}
+
+/// One PO Revision: an immediate change, a pending amend, a split, or a cancel of the open quantity (PU3 BR19–BR25, BR28, BR29).
+/// Never deleted (D11). CHECKs are hand-written SQL in the migration: _number_check ((status = 'APPLIED') = (revision_no IS NOT NULL)
+/// and revision_no >= 1), _decision_check ((status = 'PENDING') = (decided_at IS NULL)), _close_check (status IN ('RETURNED','WITHDRAWN')
+/// = close_reason not blank), _child_check (child_po_id IS NULL OR (type = 'SPLIT' AND status = 'APPLIED')), _approval_check
+/// (type = 'AMEND' OR needs_approval). Docs: docs/modules/purchase/transaction-control/data.md.
+model PurchaseOrderRevision {
+  id                    String                      @id @default(uuid())
+  slug                  String                      @unique @db.VarChar(255)
+  po_id                 String
+  type                  PurchaseOrderRevisionType
+  status                PurchaseOrderRevisionStatus
+  // False only for an AMEND that applied at once (BR20).
+  needs_approval        Boolean
+  // Set when APPLIED (the PO revision number this revision created); null before.
+  revision_no           Int?
+  reason                String                      @db.VarChar(500)
+  // The canonical request written by the server (data.md → Request shape).
+  request               Json
+  // The full PO before and after, at apply time (BR19). Null unless APPLIED.
+  before_snapshot       Json?
+  after_snapshot        Json?
+  po_version_at_request Int
+  requested_by          String                      @db.VarChar(100)
+  requested_at          DateTime                    @default(now())
+  decided_by            String?                     @db.VarChar(100)
+  decided_at            DateTime?
+  // The reason of a return or a withdraw (1–500 characters).
+  close_reason          String?                     @db.VarChar(500)
+  // PO B of an applied split.
+  child_po_id           String?                     @unique
+
+  po               PurchaseOrder                 @relation("PurchaseOrderRevisions", fields: [po_id], references: [id], onDelete: Restrict)
+  child_po         PurchaseOrder?                @relation("PurchaseOrderRevisionChild", fields: [child_po_id], references: [id], onDelete: Restrict)
+  signed_documents PurchaseOrderSignedDocument[] @relation("RevisionSignedDocuments")
+
+  // One waiting revision per PO (BR21); the number is unique per PO (set under the PO row lock).
+  @@unique([po_id], where: raw("status = 'PENDING'"), map: "purchase_order_revisions_pending_key")
+  @@unique([po_id, revision_no])
+  @@index([po_id, requested_at(sort: Desc), id(sort: Desc)])
+  @@index([status, requested_at])
+  @@map("purchase_order_revisions")
 }
 
 /// Idempotency keys of every PO draft create: "Add To PO" (scope `candidate-draft:<category>:<actor id>`)
@@ -3381,6 +3512,9 @@ enum RecommendationUnitEventType {
   DRAFT_PO_SUPPLIER_CHANGED
   DRAFT_PO_MERGED
   DRAFT_PO_SPLIT
+  // Transaction control (PU3): the po_event_check CHECK names these in the migration SQL.
+  DRAFT_PO_WO_RETURNED
+  DRAFT_PO_ADJUSTED
 }
 
 enum RmAnchorRole {
@@ -5869,6 +6003,9 @@ enum NotificationType {
   QC_COUNT_DIFFERENCE
   QC_RECEIVE_DIFFERENCE
   PO_PAYMENT_TERM_REMINDER
+  // Transaction control (PU3): enum values only. The source column and the CHECK come with T24 (notification_source).
+  RECOMMENDATION_WO_RETURNED
+  DRAFT_PO_ADJUSTED
 }
 
 // BR31 bell inbox. One row per account and source: a payment (PO_PAYMENT_RECORDED) or a count (QC_COUNT_DIFFERENCE).
@@ -5879,9 +6016,12 @@ model Notification {
   slug       String           @unique @db.VarChar(255)
   account_id String
   type       NotificationType
-  po_id      String
+  // Null only for the types whose source is a unit event (notifications_source_check).
+  po_id      String?
   payment_id String?
   count_id   String?          @db.Uuid
+  // purchase transaction-control BR11, BR18: the unit event of RECOMMENDATION_WO_RETURNED and DRAFT_PO_ADJUSTED (notifications_source_check).
+  unit_event_id String?
   // receive-quantity-difference BR4: the QC receipt of a QC_RECEIVE_DIFFERENCE row (notifications_source_check).
   receipt_id String?
   // purchase-payment BR13: the reminder event of a PO_PAYMENT_TERM_REMINDER row (notifications_source_check).
@@ -5891,7 +6031,8 @@ model Notification {
   created_at DateTime         @default(now())
 
   account Account               @relation(fields: [account_id], references: [id], onDelete: Cascade)
-  po      PurchaseOrder         @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  po      PurchaseOrder?        @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  unit_event RecommendationUnitEvent? @relation(fields: [unit_event_id], references: [id], onDelete: Restrict)
   payment PurchaseOrderPayment? @relation(fields: [payment_id], references: [id], onDelete: Restrict)
   count   QCCount?              @relation(fields: [count_id], references: [id], onDelete: Restrict)
   // Composite FK: the receipt belongs to the PO of the notification (D13).
@@ -5903,6 +6044,8 @@ model Notification {
   @@unique([account_id, count_id])
   @@unique([account_id, receipt_id])
   @@unique([account_id, reminder_id])
+  @@unique([account_id, unit_event_id])
+  @@index([unit_event_id])
   @@index([reminder_id, po_id])
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)])
   @@index([po_id])

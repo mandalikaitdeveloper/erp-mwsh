@@ -1,0 +1,68 @@
+{
+  "print": {
+    "header": [
+      "currency",
+      "exchange_rate",
+      "expected_delivery_date",
+      "no_additional_charges",
+      "notes",
+      "po_date",
+      "po_number",
+      "subtotal_amount",
+      "supplier_name",
+      "supplier_payable_amount",
+      "total_amount",
+      "vat_exempt"
+    ],
+    "lines": [
+      "cancelled_qty",
+      "item_name",
+      "line_slug",
+      "line_total",
+      "ordered_qty",
+      "unit",
+      "unit_price"
+    ],
+    "charges": [
+      "amount",
+      "billed_by",
+      "category_name",
+      "category_slug",
+      "charge_type",
+      "label",
+      "percent_value",
+      "treatment"
+    ],
+    "payment_terms": [
+      "amount",
+      "due_date",
+      "percent_of_total"
+    ]
+  },
+  "compare": {
+    "keys": [
+      { "group": "CHARGE", "key": "charge_amount" },
+      { "group": "CHARGE", "key": "charge_label" },
+      { "group": "CHARGE", "key": "charge_percent" },
+      { "group": "CHARGE", "key": "charge_type" },
+      { "group": "HEADER", "key": "currency" },
+      { "group": "HEADER", "key": "exchange_rate" },
+      { "group": "HEADER", "key": "expected_delivery_date" },
+      { "group": "HEADER", "key": "no_additional_charges" },
+      { "group": "HEADER", "key": "notes" },
+      { "group": "HEADER", "key": "po_date" },
+      { "group": "HEADER", "key": "po_number" },
+      { "group": "HEADER", "key": "subtotal_amount" },
+      { "group": "HEADER", "key": "supplier_payable_amount" },
+      { "group": "HEADER", "key": "total_amount" },
+      { "group": "HEADER", "key": "vat_exempt" },
+      { "group": "LINE", "key": "cancelled_qty" },
+      { "group": "LINE", "key": "ordered_qty" },
+      { "group": "LINE", "key": "unit" },
+      { "group": "LINE", "key": "unit_price" },
+      { "group": "TERM", "key": "term_amount" },
+      { "group": "TERM", "key": "term_due_date" },
+      { "group": "TERM", "key": "term_percent" }
+    ]
+  }
+}

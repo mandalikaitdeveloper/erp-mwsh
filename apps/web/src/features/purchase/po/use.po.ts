@@ -586,7 +586,7 @@ export function useActionPurchaseOrder() {
             if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined);
         },
     });
-    const approve = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: RequestPurchaseOrderApproveDTO }>({
+    const approve = useMutation<ResponsePurchaseOrderDTO, ApiClientError, { slug: string; body: RequestPurchaseOrderApproveDTO & { document: File } }>({
         mutationFn: ({ slug, body }) => poService.approvePurchaseOrder(slug, body),
         onSuccess: () => void invalidate(),
         onError: (error, { slug }) => { if (error.status === 409) void refreshAfterConflict(slug).catch(() => undefined); },

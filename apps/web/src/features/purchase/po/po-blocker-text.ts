@@ -1,7 +1,9 @@
-import type {
-    PurchaseOrderBlockerActionDTO,
-    PurchaseOrderBlockerCauseDTO,
-    PurchaseOrderBlockerOwnerDTO,
+import {
+    PoRecommendationInRevisionDetailsSchema,
+    type PurchaseOrderBlockerActionDTO,
+    type PurchaseOrderBlockerCauseDTO,
+    type PurchaseOrderBlockerOwnerDTO,
+    type ResponsePurchaseOrderDTO,
 } from "@erp/shared/purchase/po/po.schema";
 
 // The text of every PO blocker code (draft-po-management api.md → Blockers; BR10, BR11). The records are exhaustive over
@@ -32,7 +34,32 @@ export const PO_BLOCKER_CAUSE_TEXT: Record<PurchaseOrderBlockerCauseDTO, string>
     QUANTITY_MISMATCH: "Quantity Mismatch",
     NOT_MIXED_PRIORITY: "Draft bukan Mixed Priority",
     ONE_ACTIVE_PO_PER_MONTH: "Item sudah masuk PO aktif",
+    // transaction-control (api.md → Blocker): the base text; `poBlockerCauseText` adds the unit label from `details`.
+    RECOMMENDATION_IN_REVISION: "Menunggu revisi PPIC",
 };
+
+/** The marker on each draft line that a unit in revision holds (transaction-control ui.md, AC21). */
+export const PO_REVISION_LINE_MARKER = "Menunggu revisi PPIC";
+
+type PoBlocker = NonNullable<ResponsePurchaseOrderDTO["blockers"]>[number];
+
+/** The cause text of a blocker. `RECOMMENDATION_IN_REVISION` names its unit from `details` (api.md → Blocker); bad details keep the base text. */
+export function poBlockerCauseText(blocker: Pick<PoBlocker, "cause" | "details">): string {
+    const base = PO_BLOCKER_CAUSE_TEXT[blocker.cause];
+    if (blocker.cause !== "RECOMMENDATION_IN_REVISION") return base;
+    const details = PoRecommendationInRevisionDetailsSchema.safeParse(blocker.details);
+    return details.success ? `${base} (${details.data.unit_label})` : base;
+}
+
+/** BR10: the count of submit causes of a draft. IN_APPROVAL is no submit cause. The detail and the editor share it (BB74). */
+export function submitBlockerCount(blockers: ResponsePurchaseOrderDTO["blockers"]): number {
+    return (blockers ?? []).filter((blocker) => blocker.cause !== "IN_APPROVAL").length;
+}
+
+/** The slugs of the draft lines that hold a WO of a unit in revision (BR15). */
+export function recommendationRevisionLineSlugs(blockers: ResponsePurchaseOrderDTO["blockers"]): ReadonlySet<string> {
+    return new Set((blockers ?? []).filter((blocker) => blocker.cause === "RECOMMENDATION_IN_REVISION").flatMap((blocker) => blocker.item_slugs));
+}
 
 const HEADER_KEY_CAUSE: Readonly<Record<string, PurchaseOrderBlockerCauseDTO>> = {
     supplier: "SUPPLIER_INACTIVE",
@@ -87,6 +114,8 @@ export const PO_BLOCKER_ACTION_TEXT: Record<PurchaseOrderBlockerActionDTO, strin
     MATCH_ORIGINAL_QUANTITY: "Samakan total dengan qty awal",
     USE_LINE_SPLIT: "Gunakan Pisah Draft",
     MOVE_MANUAL_LINES: "Pindahkan seluruh baris manual",
+    // Plain text, no link (ui.md → PO detail, AC21).
+    WAIT_PPIC_REVISION: "Tunggu persetujuan revisi Rekomendasi",
 };
 
 /** "Staff Purchase", "Staff Purchase dan Approver PO": one or two owners. */

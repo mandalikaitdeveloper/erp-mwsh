@@ -7,6 +7,10 @@ import { getAllPermissions } from "../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 import { waitUntil } from "../../fixtures/race.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
+import { AppError } from "../../../lib/errors.js";
+import type { RequestUser } from "../../../types/index.js";
 import { cleanupCoverage } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { poItemFixture } from "./po-item.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, type ItemQcPo } from "./po-item-qc.fixture.js";
@@ -58,22 +62,30 @@ async function storedState(line: SeededLine): Promise<unknown> {
 
 const headers = () => ({ Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" });
 /** A partial cancel of `qty` on the allocation (the body of the new dialog, marked `cancel_unit: "LINE"`). */
-const cancelRequest = async (line: SeededLine, expectedVersion: number, qty: number): Promise<Response> => app.request(`/api/app/purchase/po/${line.po.po_slug}/cancel`, {
-    method: "PATCH", headers: headers(),
-    body: JSON.stringify({
-        expected_version: expectedVersion, reason: "Supplier kurang stok",
-        cancellations: [{ item_slug: line.itemSlug, cancel_qty: qty, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: line.woId, cancel_qty: qty }] }],
-    }),
-});
+// T14 (BR23): the cancel endpoint stores a request, so the race of the cancel effect runs the core of the approve (N6 lock order).
+const SYSTEM_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], email: ACTOR, is_system: true };
+const cancelRequest = async (line: SeededLine, expectedVersion: number, qty: number): Promise<Response> => cancelRemainderResponseForTest(line.po.po_slug, {
+    expected_version: expectedVersion, reason: "Supplier kurang stok",
+    cancellations: [{ item_slug: line.itemSlug, cancel_qty: qty, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: line.woId, cancel_qty: qty }] }],
+}, SYSTEM_ACTOR);
 /** A close of the whole line: `cancel_qty` equals the open quantity and the split is empty (RA3). */
-const closeRequest = async (line: SeededLine, expectedVersion: number, qty: number): Promise<Response> => app.request(`/api/app/purchase/po/${line.po.po_slug}/cancel`, {
-    method: "PATCH", headers: headers(),
-    body: JSON.stringify({ expected_version: expectedVersion, reason: "Supplier tidak bisa kirim sisa", cancellations: [{ item_slug: line.itemSlug, cancel_qty: qty, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [] }] }),
-});
-const amendRequest = async (line: SeededLine, expectedVersion: number, orderedQty: number): Promise<Response> => app.request(`/api/app/purchase/po/${line.po.po_slug}/amend`, {
-    method: "PATCH", headers: headers(),
-    body: JSON.stringify({ idempotency_key: crypto.randomUUID(), expected_version: expectedVersion, reason: "Kurangi qty", items: [{ item_slug: line.itemSlug, ordered_qty: orderedQty }] }),
-});
+const closeRequest = async (line: SeededLine, expectedVersion: number, qty: number): Promise<Response> => cancelRemainderResponseForTest(line.po.po_slug, {
+    expected_version: expectedVersion, reason: "Supplier tidak bisa kirim sisa",
+    cancellations: [{ item_slug: line.itemSlug, cancel_qty: qty, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [] }],
+}, SYSTEM_ACTOR);
+// T31 (BR21, N10): a quantity amend through the endpoint stores a waiting request, so the race of the amend effect runs the core of the
+// approve with the same locks (N6): the Supplier row first, then the PO row. The answer has the shape of `error.handler.ts`.
+const amendRequest = async (line: SeededLine, expectedVersion: number, orderedQty: number): Promise<Response> => {
+    try {
+        const result = await amendNowForTest(line.po.po_slug, {
+            idempotency_key: crypto.randomUUID(), expected_version: expectedVersion, reason: "Kurangi qty", items: [{ item_slug: line.itemSlug, ordered_qty: orderedQty }],
+        } as Parameters<typeof amendNowForTest>[1], SYSTEM_ACTOR, ACTOR);
+        return Response.json({ data: result.data }, { status: 200 });
+    } catch (error) {
+        if (!(error instanceof AppError)) throw error;
+        return Response.json({ code: error.code, message: error.message }, { status: error.statusCode });
+    }
+};
 
 type Blocker = { pid: number; xid: string; release: (work?: (tx: Prisma.TransactionClient) => Promise<void>) => Promise<void> };
 
@@ -110,7 +122,9 @@ async function supplierRowWaiters(blocker: Blocker): Promise<Waiter[]> {
         FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
         WHERE NOT l.granted AND a.datname = current_database() AND l.pid <> ${blocker.pid}
           AND ((l.locktype = 'tuple' AND l.relation = 'suppliers'::regclass)
-            OR (l.locktype = 'transactionid' AND l.transactionid::text = ${blocker.xid}))`;
+            OR (l.locktype = 'transactionid' AND l.transactionid::text = ${blocker.xid})
+            -- N6 step 2: the unit lock (an advisory lock) comes before the Supplier row, so the second writer waits on the first writer there.
+            OR l.locktype = 'advisory')`;
 }
 
 /**
@@ -136,7 +150,7 @@ async function raceOnPurchaseOrder<A, B>(
         }, "the first writer waiting on the Supplier row");
         secondResult = second();
         await waitUntil(async () => (await supplierRowWaiters(blocker)).some((waiter) => waiter.pid !== w1 && (waiter.blocked_by.includes(w1) || waiter.blocked_by.includes(blocker.pid))),
-            "the second writer waiting on the Supplier row behind the first");
+            "the second writer waiting behind the first (the unit lock of step 2, or the Supplier row of step 3)");
     } finally {
         await blocker.release(releaseWork);
     }

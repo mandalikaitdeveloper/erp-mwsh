@@ -12,6 +12,7 @@ import {
     type LockedWorkOrderRow,
 } from "../../internal/purchase-order.shared.js";
 import { assertCategoryPermissionBeforeLocks, lockDraftResourceSet, type LockedDraftSet, type LockedDraftSupplier } from "../po.service.js";
+import { readWorkOrderSums, type WorkOrderSums } from "../../internal/work-order-sums.shared.js";
 import { poActionBlocked, poActionBlocker } from "./draft-action.blockers.shared.js";
 
 // The lock steps of the three PU2 draft actions (plan N5, N6; docs/modules/purchase/draft-flexibility/flow.md → Lock order).
@@ -42,8 +43,8 @@ export type DraftActionLockInput = {
     onStep?: (step: DraftActionLockStep) => Promise<void> | void;
 };
 
-/** Σ(allocated − cancelled) over all PO lines, per Work Order id. */
-export type WorkOrderSums = Map<number, Prisma.Decimal>;
+// The sum reader lives in `purchase/internal/` and the PO revision core shares it. These names stay exported for the callers here.
+export { readWorkOrderSums, type WorkOrderSums };
 
 export type LockedDraftAction = {
     /** The touched drafts, locked in ascending id order. */
@@ -71,20 +72,6 @@ const distinctWorkOrderIds = (rows: ReadonlyArray<{ work_order_id: number }>): n
 const allocationsOfDrafts = (tx: Prisma.TransactionClient, where: Prisma.POWorkOrderAllocationWhereInput) =>
     tx.pOWorkOrderAllocation.findMany({ where, select: { work_order_id: true } });
 
-/** Σ(allocated − cancelled) over every PO line, per Work Order. A WO without a row reads 0. */
-export const readWorkOrderSums = async (tx: Prisma.TransactionClient, workOrderIds: readonly number[]): Promise<WorkOrderSums> => {
-    const sums: WorkOrderSums = new Map(workOrderIds.map((id) => [id, new Prisma.Decimal(0)]));
-    if (workOrderIds.length === 0) return sums;
-    const rows = await tx.pOWorkOrderAllocation.groupBy({
-        by: ["work_order_id"],
-        where: { work_order_id: { in: [...workOrderIds] } },
-        _sum: { allocated_qty: true, cancelled_qty: true },
-    });
-    for (const row of rows) {
-        sums.set(row.work_order_id, (row._sum.allocated_qty ?? new Prisma.Decimal(0)).minus(row._sum.cancelled_qty ?? new Prisma.Decimal(0)));
-    }
-    return sums;
-};
 
 /**
  * The WO sum guard (BR12, data.md → Allocation invariants). Call it after the writes and before the commit, with the sums that

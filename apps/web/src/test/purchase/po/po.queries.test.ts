@@ -6,6 +6,8 @@ vi.mock("@/features/purchase/po/po.service", () => ({
     detail: vi.fn(),
     getPurchaseOrderApprovalPreview: vi.fn(),
     history: vi.fn(),
+    listApprovals: vi.fn(),
+    getApprovalProgress: vi.fn(),
 }));
 
 import * as poService from "@/features/purchase/po/po.service";
@@ -145,6 +147,30 @@ describe("infinite query window bound (AC13)", () => {
         const getNext = poQueries.feed({}).getNextPageParam;
         expect(getNext(last(3, 25, 60), [] as never, 3, [])).toBeUndefined();
         expect(getNext(last(2, 25, 60), [] as never, 2, [])).toBe(3);
+    });
+});
+
+// PU3 T19 (BR7, FQ01, FQ03): the progress read has its own key under the PO root; the inbox key holds the kind.
+describe("transaction control queries (PU3 T19)", () => {
+    it("keys the approval progress by slug under the purchase-po root and reads it fresh", async () => {
+        expect(purchasePoKeys.approvalProgress("po-a")).toEqual(["purchase-po", "approval-progress", "po-a"]);
+        const options = poQueries.approvalProgress("po-a");
+        expect(options.queryKey).toEqual(purchasePoKeys.approvalProgress("po-a"));
+        expect(options.queryKey).not.toEqual(poQueries.approvalProgress("po-b").queryKey);
+        expect(options.staleTime).toBe(0);
+        vi.mocked(poService.getApprovalProgress).mockResolvedValueOnce({ steps: [] });
+        await new QueryClient({ defaultOptions: { queries: { retry: false } } }).query(options);
+        expect(vi.mocked(poService.getApprovalProgress).mock.calls).toEqual([["po-a"]]);
+    });
+
+    it("puts the kind of the inbox in the approvals key and passes the whole query to the service", async () => {
+        const all = { page: 1, take: 25 } as const;
+        const split = { ...all, kind: "SPLIT" } as const;
+        expect(purchasePoKeys.approvals(split)).toEqual(["purchase-po", "approvals", split]);
+        expect(poQueries.approvals(split).queryKey).not.toEqual(poQueries.approvals(all).queryKey);
+        vi.mocked(poService.listApprovals).mockResolvedValueOnce({ items: [], total: 0, page: 1, take: 25 } as never);
+        await new QueryClient({ defaultOptions: { queries: { retry: false } } }).query(poQueries.approvals(split));
+        expect(vi.mocked(poService.listApprovals).mock.calls).toEqual([[split]]);
     });
 });
 

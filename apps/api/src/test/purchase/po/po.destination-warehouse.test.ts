@@ -20,6 +20,7 @@ async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier_id: { in: supplierIds } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -62,7 +63,7 @@ describe("PO without destination warehouse (BR7, AC11)", () => {
         expect(draft.destination_warehouse).toBeNull();
         const po = await detail(draft.slug, systemActor);
         const submitted = await submitPurchaseOrder(draft.slug, { expected_version: po.version }, systemActor, ACTOR_EMAIL);
-        const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, systemActor, "approver@example.test");
+        const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, systemActor, "approver@example.test");
         expect(approved.status).toBe("ORDERED");
         expect(approved.destination_warehouse).toBeNull();
     });

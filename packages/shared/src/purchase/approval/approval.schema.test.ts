@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+  APPROVAL_PROGRESS_GROUP,
+  APPROVAL_PROGRESS_STEP_KEY,
+  APPROVAL_PROGRESS_STEP_STATUS,
+  RequestPurchaseOrderApproveFormSchema,
+  RequestPurchaseOrderSubmitFormSchema,
+  ResponsePurchaseOrderApprovalProgressSchema,
   RequestPurchaseOrderSubmitSchema,
-  RequestPurchaseOrderApproveSchema,
   RequestPurchaseOrderCorrectionSchema,
   ResponsePurchaseApprovalCorrectionSchema,
   ResponsePurchaseApprovalSchema,
@@ -35,8 +40,8 @@ describe("Purchase approval shared contract", () => {
   test("uses optimistic locking for approval", () => {
     // T18: the decision key is required (BR13), so every approve request carries one.
     const idempotency_key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 0, expected_exchange_rate_history_id: null, idempotency_key }).success).toBe(false);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "2", idempotency_key }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "0", idempotency_key }).success).toBe(false);
   });
 
   test("parses an immutable approval attempt with correction history", () => {
@@ -153,13 +158,12 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
 });
 
 describe("approve + preview + correction response", () => {
-  test("approve no longer needs the previewed snapshot id but still accepts it from an old build", () => {
-    // T18: the decision key is required (BR13); this test is about the snapshot id only.
+  test("the approve form needs no previewed snapshot id and refuses it and any other field (strict)", () => {
+    // T18: the decision key is required (BR13); this test is about the extra fields only.
     const idempotency_key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, idempotency_key }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: "abc", idempotency_key }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, exchange_rate: 1, idempotency_key }).success).toBe(false);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "2", idempotency_key }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "2", expected_exchange_rate_history_id: "abc", idempotency_key }).success).toBe(false);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "2", exchange_rate: "1", idempotency_key }).success).toBe(false);
   });
 
   test("preview carries the PO version it was computed for", () => {
@@ -222,12 +226,12 @@ describe("wo-single-approval: submit and approve idempotency (BR13, T18 required
   const key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
 
   test.each([
-    ["submit", RequestPurchaseOrderSubmitSchema],
-    ["approve", RequestPurchaseOrderApproveSchema],
-  ] as const)("%s requires a UUID idempotency_key", (_name, schema) => {
-    expect(schema.parse({ expected_version: 2, idempotency_key: key }).idempotency_key).toBe(key);
-    expect(schema.safeParse({ expected_version: 2 }).success).toBe(false);
-    expect(schema.safeParse({ expected_version: 2, idempotency_key: "not-a-uuid" }).success).toBe(false);
+    ["submit", RequestPurchaseOrderSubmitSchema, 2],
+    ["approve", RequestPurchaseOrderApproveFormSchema, "2"],
+  ] as const)("%s requires a UUID idempotency_key", (_name, schema, version) => {
+    expect(schema.parse({ expected_version: version, idempotency_key: key }).idempotency_key).toBe(key);
+    expect(schema.safeParse({ expected_version: version }).success).toBe(false);
+    expect(schema.safeParse({ expected_version: version, idempotency_key: "not-a-uuid" }).success).toBe(false);
   });
 });
 
@@ -298,5 +302,73 @@ describe("S4-1: PO_ITEM correction on an item line (BR7, BR21)", () => {
     };
     expect(ResponsePurchaseApprovalCorrectionSchema.safeParse(row).success).toBe(true);
     expect(ResponsePurchaseApprovalCorrectionSchema.safeParse({ ...row, anchor_rm_slug: null }).success).toBe(false);
+  });
+});
+
+// PU3 (transaction-control api.md → Approve with document, Approval progress): the text parts of the multipart requests.
+describe("PU3: approve and submit form text schemas", () => {
+  const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
+
+  test("the approve form takes string parts: expected_version and idempotency_key (strict)", () => {
+    expect(RequestPurchaseOrderApproveFormSchema.parse({ expected_version: "3", idempotency_key: KEY })).toEqual({ expected_version: 3, idempotency_key: KEY });
+    expect(RequestPurchaseOrderApproveFormSchema.parse({ expected_version: 3, idempotency_key: KEY }).expected_version).toBe(3);
+    for (const bad of [
+      { idempotency_key: KEY },
+      { expected_version: "3" },
+      { expected_version: "0", idempotency_key: KEY },
+      { expected_version: "1.5", idempotency_key: KEY },
+      { expected_version: "abc", idempotency_key: KEY },
+      { expected_version: "3", idempotency_key: "not-a-uuid" },
+      // "any other part → 400 (strict)": the file part is read by the controller, never by the text schema.
+      { expected_version: "3", idempotency_key: KEY, document: "x" },
+      { expected_version: "3", idempotency_key: KEY, expected_exchange_rate_history_id: "h1" },
+    ]) expect(RequestPurchaseOrderApproveFormSchema.safeParse(bad).success).toBe(false);
+  });
+
+  test("the submit form adds expected_policy_revision; an empty part counts as absent", () => {
+    const body = { expected_version: "2", idempotency_key: KEY };
+    expect(RequestPurchaseOrderSubmitFormSchema.parse(body)).toEqual({ expected_version: 2, idempotency_key: KEY });
+    expect(RequestPurchaseOrderSubmitFormSchema.parse({ ...body, expected_policy_revision: "persisted:4" }).expected_policy_revision).toBe("persisted:4");
+    expect(RequestPurchaseOrderSubmitFormSchema.parse({ ...body, expected_policy_revision: "" }).expected_policy_revision).toBeUndefined();
+    expect(RequestPurchaseOrderSubmitFormSchema.safeParse({ ...body, expected_policy_revision: "persisted:0" }).success).toBe(false);
+    expect(RequestPurchaseOrderSubmitFormSchema.safeParse({ ...body, document: "x" }).success).toBe(false);
+    expect(RequestPurchaseOrderSubmitFormSchema.safeParse({ expected_version: "2" }).success).toBe(false);
+  });
+
+  test("the JSON submit schema stays for the setting-on submit; the approve takes the form only (T79)", () => {
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "3", idempotency_key: KEY }).success).toBe(true);
+    expect(RequestPurchaseOrderSubmitSchema.safeParse({ expected_version: 3, idempotency_key: KEY }).success).toBe(true);
+  });
+});
+
+describe("PU3: approval progress response (BR7)", () => {
+  const step = (extra: object) => ({
+    key: "SUBMIT", group: null, label: "Diajukan", status: "DONE", actor_name: "Staff", at: "2027-01-05T08:00:00.000Z", detail: null, ...extra,
+  });
+
+  test("the enums of the progress", () => {
+    expect([...APPROVAL_PROGRESS_STEP_KEY]).toEqual(["PPIC_SIGNATURE", "MANAGER_SC_SIGNATURE", "SUBMIT", "PO_APPROVAL_DOCUMENT", "ORDERED"]);
+    expect([...APPROVAL_PROGRESS_STEP_STATUS]).toEqual(["DONE", "WAITING", "PENDING", "SKIPPED"]);
+    expect([...APPROVAL_PROGRESS_GROUP]).toEqual(["RECOMMENDATION_APPROVAL"]);
+  });
+
+  test("parses the steps in the given order", () => {
+    const parsed = ResponsePurchaseOrderApprovalProgressSchema.parse({
+      steps: [
+        step({ key: "PPIC_SIGNATURE", group: "RECOMMENDATION_APPROVAL", label: "Tanda tangan PPIC", detail: "FFO Januari 2027" }),
+        step({ key: "PO_APPROVAL_DOCUMENT", status: "WAITING", actor_name: null, at: null, detail: null }),
+        step({ key: "ORDERED", status: "PENDING", actor_name: null, at: null }),
+      ],
+    });
+    expect(parsed.steps.map((row) => row.key)).toEqual(["PPIC_SIGNATURE", "PO_APPROVAL_DOCUMENT", "ORDERED"]);
+    expect(parsed.steps[0]?.at).toBeInstanceOf(Date);
+    expect(parsed.steps[1]?.at).toBeNull();
+  });
+
+  test("refuses an unknown key, status, or group, and a missing label", () => {
+    for (const bad of [step({ key: "PAID" }), step({ status: "OPEN" }), step({ group: "OTHER" }), step({ label: undefined }), step({ extra: 1 })]) {
+      expect(ResponsePurchaseOrderApprovalProgressSchema.safeParse({ steps: [bad] }).success).toBe(false);
+    }
+    expect(ResponsePurchaseOrderApprovalProgressSchema.safeParse({}).success).toBe(false);
   });
 });

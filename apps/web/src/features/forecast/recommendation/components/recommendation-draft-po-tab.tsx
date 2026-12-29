@@ -1,3 +1,4 @@
+import { DRAFT_WITHOUT_NUMBER_LABEL } from "./recommendation-history-text";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import type { QueryRecommendationUnitDTO, ResponseRecommendationDraftPoDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
@@ -14,11 +15,10 @@ import { PO_READ_KEY } from "./po-read-key";
 import { RecommendationPager, useLastValidPage } from "./recommendation-pager";
 
 const PAGE_SIZE = 20;
-const DRAFT_LABEL = "Draft (belum bernomor)";
 
 /** The PO cell: a link when the user holds the read key of the PO category of the row, plain text otherwise (PK5, ui.md:126). */
 function PoCell({ row, canRead }: { row: ResponseRecommendationDraftPoDTO; canRead: boolean }) {
-    const label = row.po_number ?? DRAFT_LABEL;
+    const label = row.po_number ?? DRAFT_WITHOUT_NUMBER_LABEL;
     if (!canRead) return <span>{label}</span>;
     return <Link to="/purchase/po/$slug" params={{ slug: row.po_slug }} className="font-semibold text-primary hover:underline">{label}</Link>;
 }

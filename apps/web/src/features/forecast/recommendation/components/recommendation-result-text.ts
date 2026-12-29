@@ -33,12 +33,15 @@ export interface ResultCount {
 export function resultCounts(input: RecommendationResultInput): ResultCount[] {
     switch (input.action) {
         case "approve": {
-            const { approved_count, already_approved_count, confirmed_empty_count, draft_po_count, skipped_count } = input.response;
+            const { approved_count, already_approved_count, confirmed_empty_count, draft_po_count, skipped_count, results } = input.response;
+            // transaction-control BR16: the Draft POs that the approve adjusted. The count shows only when a revision changed a draft.
+            const adjusted = results.reduce((sum, row) => sum + (row.adjusted_draft_pos?.length ?? 0), 0);
             return [
                 { label: "Disetujui", value: approved_count },
                 { label: "Sudah disetujui", value: already_approved_count },
                 { label: "Kosong dikonfirmasi", value: confirmed_empty_count },
                 { label: "Draft PO dibuat", value: draft_po_count },
+                ...(adjusted > 0 ? [{ label: "Draft PO disesuaikan", value: adjusted }] : []),
                 { label: "Dilewati", value: skipped_count },
             ];
         }
@@ -72,6 +75,8 @@ export const RESULT_CAUSE_TEXT: Record<RecommendationUnitCauseDTO, ResultCauseTe
     EMPTY: { text: "Perlu konfirmasi kosong — Manager SC", owners: ["MANAGER_SC"], action: "Konfirmasi Kosong" },
     ALREADY_APPROVED: { text: "Unit sudah disetujui", owners: ["MANAGER_SC"], action: "Lihat Draft PO" },
     QUANTITY_OVER_LIMIT: { text: "Kuantitas melebihi batas 1.000.000.000", owners: ["PPIC"], action: "Kurangi kuantitas Work Order" },
+    // transaction-control (ui.md → Recommendation unit panel, BR16): the revised quantity does not convert exactly to the draft line unit.
+    DRAFT_ADJUSTMENT_NOT_EXACT: { text: "Penyesuaian Draft PO tidak bulat pada satuan baris. Ubah qty WO.", owners: ["PPIC"], action: "Ubah qty WO" },
 };
 
 /**

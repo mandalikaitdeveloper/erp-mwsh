@@ -61,6 +61,31 @@ describe("tab Total Pembelian (AC33, BR18)", () => {
         expect(totalsCalls()[0]?.[1]).toEqual({ searchParams: { ...RM_UNIT, page: 1, take: 20 } });
     });
 
+    // transaction-control BR11, BR14 (AC17, AC20b): the column "Status PO".
+    test("AC20b: the column Status PO shows the linked PO numbers, the draft adjustment, and the return with its reason, actor, and time", async () => {
+        api.apiFetch.mockResolvedValue(page([
+            row(10, { po_state: "LINKED", linked_po_numbers: ["PO-0012", "PO-0013"] }),
+            row(11, { po_state: "DRAFT_ADJUST" }),
+            row(12, { po_state: "RETURNED", returned: { reason: "Qty berubah", actor_name: "Dewi Purchase", at: "2026-12-29T03:15:00.000Z", po_label: "PO-0014" } }),
+            row(13, { po_state: null }),
+            row(14),
+        ]));
+        renderTab();
+
+        await screen.findByRole("columnheader", { name: "Status PO" });
+        const cells = (id: number) => (screen.getAllByRole("row").find((tr) => tr.firstElementChild?.textContent === String(id)) as HTMLElement).lastElementChild as HTMLElement;
+        expect(cells(10).textContent).toContain("Terhubung ke PO");
+        expect(cells(10).textContent).toContain("PO-0012, PO-0013");
+        expect(cells(11).textContent).toBe("Draft PO akan disesuaikan");
+        const returned = cells(12).textContent ?? "";
+        expect(returned).toContain("Dikembalikan Purchase");
+        expect(returned).toContain("Qty berubah");
+        expect(returned).toContain("Dewi Purchase");
+        expect(returned).toMatch(/2026|29/);
+        expect(cells(13).textContent).toBe("");
+        expect(cells(14).textContent).toBe("");
+    });
+
     test("a Manager SC (approve key, no submit key) reads the same rows and summary", async () => {
         permission.keys = new Set(["forecast:rm:read", "forecast:rm:approve"]);
         api.apiFetch.mockResolvedValue(page([row(1)]));

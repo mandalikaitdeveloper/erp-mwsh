@@ -174,3 +174,67 @@ describe("PO_HISTORY_TYPE_LABELS draft-flexibility types (PU2 T52, BR15)", () =>
         expect(PO_HISTORY_TYPE_LABELS.DRAFT_SPLIT).toBe("Draft dipisah");
     });
 });
+
+describe("PurchaseOrderTimeline transaction-control types (ui.md → History type texts, BR19, BR27)", () => {
+    const entry = (type: string, reason: string, after: Record<string, unknown>) =>
+        ({ type, reason, actor: "a@x.id", created_at: new Date("2027-01-05T03:00:00.000Z"), before: { version: 4 }, after: { version: 5, ...after } });
+
+    test("shows the revision types with their reasons", () => {
+        const timeline = [
+            entry("REVISION_REQUESTED", "Harga naik", { revision_slug: "rev-1", type: "AMEND", fields: ["unit_price"] }),
+            entry("REVISION_RETURNED", "Qty salah", { revision_slug: "rev-1", type: "AMEND" }),
+            entry("REVISION_WITHDRAWN", "Batal", { revision_slug: "rev-2", type: "SPLIT" }),
+        ] as unknown as ResponsePurchaseOrderDTO["timeline"];
+        render(<PurchaseOrderTimeline timeline={timeline} />);
+        expect(screen.getByText("Revisi diajukan")).toBeDefined();
+        expect(screen.getByText("Revisi dikembalikan")).toBeDefined();
+        expect(screen.getByText("Revisi ditarik")).toBeDefined();
+        expect(screen.getByText(/Harga naik/)).toBeDefined();
+    });
+
+    test("SPLIT_APPLIED names PO B and SPLIT_CREATED names PO A; a new PO B has no version line when the version is absent", () => {
+        const timeline = [
+            entry("SPLIT_APPLIED", "Pisah", { split_to: { po_id: "2", slug: "po-b", po_number: "PO/001-B" }, revision_no: 1, signed_document_slug: null }),
+            { ...entry("SPLIT_CREATED", "Pisah", { split_from: { po_id: "1", slug: "po-a", po_number: "PO/001-A" }, signed_document_slug: null }), before: {} , after: { split_from: { po_id: "1", slug: "po-a", po_number: "PO/001-A" }, signed_document_slug: null } },
+        ] as unknown as ResponsePurchaseOrderDTO["timeline"];
+        render(<PurchaseOrderTimeline timeline={timeline} />);
+        expect(screen.getByText("PO dipisah ke PO/001-B")).toBeDefined();
+        expect(screen.getByText("Dibuat dari split PO/001-A")).toBeDefined();
+        expect(screen.getAllByText(/^v\d+ → v\d+$/)).toHaveLength(1);
+        expect(screen.queryByText(/undefined/)).toBeNull();
+    });
+
+    test("the timeline labels only the types an Ordered PO can hold", () => {
+        for (const type of ["REVISION_REQUESTED", "REVISION_RETURNED", "REVISION_WITHDRAWN", "SPLIT_APPLIED", "SPLIT_CREATED"]) {
+            expect(PO_HISTORY_TYPE_LABELS[type]).toBeDefined();
+        }
+        expect(PO_HISTORY_TYPE_LABELS.WORK_ORDERS_RETURNED).toBe("WO dikembalikan ke PPIC");
+        expect(PO_HISTORY_TYPE_LABELS.DRAFT_ADJUSTED).toBe("Disesuaikan oleh revisi Rekomendasi");
+        render(<PurchaseOrderTimeline timeline={[entry("DRAFT_ADJUSTED", "x", {})] as unknown as ResponsePurchaseOrderDTO["timeline"]} />);
+        // A draft type never reaches the timeline (api.md → History rows); if one arrives it shows its code, not a guessed text.
+        expect(screen.queryByText("Disesuaikan oleh revisi Rekomendasi")).toBeNull();
+    });
+});
+
+// BB25 (transaction-control AC37, ui.md:179-184): "Rev <n>" in front of an applied revision, and the document name of the approval.
+describe("PurchaseOrderTimeline revision number and document name (BB25)", () => {
+    const base = { reason: "Revisi", actor: "a@x.id", created_at: new Date("2026-10-13") };
+
+    test("AMENDED and REMAINDER_CANCELLED show 'Rev <n>' only when revision_no is present", () => {
+        render(<PurchaseOrderTimeline timeline={[
+            { ...base, type: "AMENDED", before: { version: 2, expected_delivery_date: null }, after: { version: 3, expected_delivery_date: null, revision_no: 2 } },
+            { ...base, type: "REMAINDER_CANCELLED", before: { version: 3, status: "ORDERED" }, after: { version: 4, status: "ORDERED", revision_no: 3 } },
+            { ...base, type: "AMENDED", before: { version: 4, expected_delivery_date: null }, after: { version: 5, expected_delivery_date: null } },
+        ]} />);
+        expect(screen.getByText("Rev 2 · PO Diubah")).toBeDefined();
+        expect(screen.getByText("Rev 3 · Sisa PO Dibatalkan")).toBeDefined();
+        expect(screen.getAllByText("PO Diubah")).toHaveLength(1);
+    });
+
+    test("APPROVED shows the signed document name when the row holds it", () => {
+        render(<PurchaseOrderTimeline timeline={[
+            { ...base, reason: null, type: "APPROVED", before: { status: "PENDING_APPROVAL", version: 2 }, after: { status: "ORDERED", version: 3, po_number: "PO-1", signed_document_name: "po-ttd.pdf" } },
+        ]} />);
+        expect(screen.getByText("Dokumen TTD: po-ttd.pdf")).toBeDefined();
+    });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateAmendTotals, parseAmountInput, rebalanceAmendTerms, rescaleAmendTerms, summarizeAmendTerms, round2 } from "@/features/purchase/po/po-amend-calc";
+import { calculateAmendTotals, calculateSplitTotals, currencyDecimals, parseAmountInput, rebalanceAmendTerms, rescaleAmendTerms, splitFixedCharge, summarizeAmendTerms, termsTotalError, round2 } from "@/features/purchase/po/po-amend-calc";
 
 describe("calculateAmendTotals", () => {
     it("mirrors server rounding: subtotal once, each charge, IDR per part", () => {
@@ -134,5 +134,67 @@ describe("parseAmountInput", () => {
 describe("summarizeAmendTerms invalid amounts", () => {
     it("flags a non-finite term amount", () => {
         expect(summarizeAmendTerms([{ amount: Number.NaN, locked: false }, { amount: 100, locked: false }], 100).error).toBe("Nominal termin tidak valid");
+    });
+});
+
+// BR24, BR28, AC38: the client hint of the split. The server computes the real values at the approve.
+describe("splitFixedCharge", () => {
+    it("keeps the charge on PO A, moves it to PO B, or divides it by the goods value (AC38)", () => {
+        expect(splitFixedCharge(500_000, "KEEP_ON_A", 6_000_000, 4_000_000, 0)).toEqual({ a: 500_000, b: 0 });
+        expect(splitFixedCharge(500_000, "MOVE_TO_B", 6_000_000, 4_000_000, 0)).toEqual({ a: 0, b: 500_000 });
+        expect(splitFixedCharge(500_000, "DIVIDE", 6_000_000, 4_000_000, 0)).toEqual({ a: 300_000, b: 200_000 });
+    });
+    it("rounds the share of PO B to the currency decimals and leaves the rest on PO A", () => {
+        expect(splitFixedCharge(100, "DIVIDE", 2, 1, 0)).toEqual({ a: 67, b: 33 });
+        expect(splitFixedCharge(100, "DIVIDE", 2, 1, 2)).toEqual({ a: 66.67, b: 33.33 });
+    });
+    it("moves nothing when there is no goods value", () => {
+        expect(splitFixedCharge(500, "DIVIDE", 0, 0, 0)).toEqual({ a: 500, b: 0 });
+    });
+});
+
+describe("currencyDecimals", () => {
+    it("keeps IDR whole and gives a foreign currency two decimals", () => {
+        expect(currencyDecimals("IDR")).toBe(0);
+        expect(currencyDecimals("USD")).toBe(2);
+    });
+});
+
+describe("calculateSplitTotals", () => {
+    const fixed = { slug: "poc-1", charge_type: "FIXED" as const, fixed_amount: 500_000, billed_by: "SUPPLIER" as const };
+    const percent = { slug: "poc-2", charge_type: "PERCENT" as const, percent_value: 10, billed_by: "SUPPLIER" as const };
+    const lines = [{ effectiveQty: 10_000, unitPrice: 1000, splitQty: 4000 }];
+
+    it("gives each PO its goods value and its share of the FIXED charge (AC38)", () => {
+        const result = calculateSplitTotals({ lines, charges: [fixed], modes: { "poc-1": "DIVIDE" }, rate: 1, currency: "IDR" });
+        expect(result.chargeShares).toEqual([{ slug: "poc-1", a: 300_000, b: 200_000 }]);
+        expect(result.a.supplierPayable).toBe(6_300_000);
+        expect(result.b.supplierPayable).toBe(4_200_000);
+    });
+    it("applies a percent charge to the value of each PO", () => {
+        const result = calculateSplitTotals({ lines, charges: [percent], modes: {}, rate: 1, currency: "IDR" });
+        expect(result.a.supplierPayable).toBe(6_600_000);
+        expect(result.b.supplierPayable).toBe(4_400_000);
+        expect(result.chargeShares).toEqual([]);
+    });
+    it("moves a FIXED charge to PO B and keeps the default on PO A", () => {
+        expect(calculateSplitTotals({ lines, charges: [fixed], modes: { "poc-1": "MOVE_TO_B" }, rate: 1, currency: "IDR" }).a.supplierPayable).toBe(6_000_000);
+        const kept = calculateSplitTotals({ lines, charges: [fixed], modes: {}, rate: 1, currency: "IDR" });
+        expect(kept.a.supplierPayable).toBe(6_500_000);
+        expect(kept.b.supplierPayable).toBe(4_000_000);
+    });
+    it("treats an empty or invalid quantity text as nothing moved", () => {
+        const result = calculateSplitTotals({ lines: [{ effectiveQty: 10, unitPrice: 100, splitQty: 0 }], charges: [], modes: {}, rate: 1, currency: "IDR" });
+        expect(result.goodsB).toBe(0);
+        expect(result.goodsA).toBe(1000);
+    });
+});
+
+describe("termsTotalError (BB50)", () => {
+    it("is null when the terms add up to the PO B payable after the server rounding", () => {
+        expect(termsTotalError([{ amount: 3_800_000 }, { amount: 1_200_000.004 }], 5_000_000)).toBeNull();
+    });
+    it("names the rule when the totals differ", () => {
+        expect(termsTotalError([{ amount: 4_000_000 }], 5_000_000)).toBe("Total termin harus sama dengan nilai PO B");
     });
 });

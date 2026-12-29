@@ -13,7 +13,7 @@ import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recomme
 import { AppError, ConflictError, ValidationError } from "../../../../../lib/errors.js";
 import { chunk } from "../../../../../lib/utils/chunk.js";
 import { actionRequestKey, runRecommendationAction } from "../../../forecast/internal/sign-off/recommendation-action-request.shared.js";
-import { assertApprovalReleased } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
+import { assertApprovalReleased, stageMessages } from "../../../forecast/internal/sign-off/recommendation-gate.shared.js";
 import { findApproverSnapshot } from "../../../forecast/internal/sign-off/sign-off.shared.js";
 import type { SignOffUnit } from "../../../forecast/internal/sign-off/sign-off-content.shared.js";
 import {
@@ -24,6 +24,7 @@ import { findApprovalRateSnapshot, lockFinalizedItemPeriods } from "../../../for
 import { derivePurchaseOrderCategory, makeSlug } from "../../internal/purchase-order.shared.js";
 import { loadProdevProjectionLabels } from "../../internal/prodev-projection.shared.js";
 import { lockDraftResourceSet, prepareDraftPos, writeDraftGeneratedHistory, writeDraftPos, type DraftGeneratedOrigin, type PreparedDraftPo } from "../po.service.js";
+import { applyDraftAdjustments, lockDraftPurchaseOrders, type AdjustUnit } from "./recommendation-approval.draft-adjust.shared.js";
 import {
     assertBatchWorkOrderBound, classifyEntries, normalizeApproveEntry, readApproveLockScope, toSignOffUnit, type ApproveEntry, type ClassifiedEntry,
 } from "./recommendation-approval.classify.shared.js";
@@ -157,7 +158,12 @@ export const approveInTransaction = async (tx: Prisma.TransactionClient, input: 
     const states = await computeRecommendationStates(tx, units);
 
     const scope = await readApproveLockScope(tx, entries, states);
-    const locked = await lockDraftResourceSet(tx, { supplierIds: scope.supplierIds, requestedItemIds: scope.itemIds, unitIds: [] });
+    // Lock order 3, 4, 5 (flow.md → Draft adjustment, step 2): the supplier rows, then the Draft POs of the adjustment, then the item rows.
+    // `lockDraftResourceSet` takes suppliers and items in one call, so two calls keep the draft rows between them.
+    const lockedSuppliers = await lockDraftResourceSet(tx, { supplierIds: scope.supplierIds, requestedItemIds: [], unitIds: [] });
+    await lockDraftPurchaseOrders(tx, scope.draftPoIds, new Set(lockedSuppliers.suppliersById.keys()));
+    const lockedItems = await lockDraftResourceSet(tx, { supplierIds: [], requestedItemIds: scope.itemIds, unitIds: [] });
+    const locked = { ...lockedItems, suppliersById: lockedSuppliers.suppliersById };
     await lockFinalizedItemPeriods(tx, scope.periods);
     const lockedWorkOrders = await lockApproveWorkOrders(tx, scope.workOrderIds);
 
@@ -169,6 +175,12 @@ export const approveInTransaction = async (tx: Prisma.TransactionClient, input: 
     const classified = await classifyEntries(tx, entries, states, { snapshot: rate, supplierBaseline: scope.supplierOfItem });
     const signed = signedOf(classified);
     const empties = classified.filter((item) => item.outcome.type === "EMPTY");
+    // A draft allocation that the plan reads under the locks must sit on a draft that step 4 locked: a draft that came in after the first
+    // read (a line move or a merge that committed first) leaves the lock set stale (409, the client retries).
+    const lockedDraftPoIds = new Set(scope.draftPoIds);
+    if (signed.some((item) => (item.outcome.adjustment?.changes ?? []).some((change) => !lockedDraftPoIds.has(change.allocation.poId)))) {
+        throw new ConflictError(stageMessages.changed, "STALE_RM_WORK_ORDER");
+    }
 
     const lines = signed.flatMap((item) => item.outcome.lines);
     const counts = countDraftPos(lines);
@@ -190,6 +202,13 @@ export const approveInTransaction = async (tx: Prisma.TransactionClient, input: 
     const approvedWorkOrders = await approveLockedWorkOrders(
         tx, lockedWorkOrders, new Set(signed.flatMap((item) => item.outcome.workOrderIds)), unitOfWorkOrderMap(signed), { actor, approver, rate },
     );
+
+    // Steps 3 to 6 of flow.md → Draft adjustment: the draft allocations of the revised WOs, before the remainder step makes new lines.
+    const prodevIdsOfRequest = unique(classified.flatMap((item) => (item.unit.scope === "PRODEV" ? [item.unit.projectionId] : [])));
+    const prodevNames = new Map([...await loadProdevProjectionLabels(tx, prodevIdsOfRequest)].map(([id, label]) => [id, label.name]));
+    const adjusted = await applyDraftAdjustments(tx, signed.flatMap((item): AdjustUnit[] => (item.outcome.adjustment && item.outcome.adjustment.changes.length > 0
+        ? [{ ...item.outcome.adjustment, unit: item.unit, label: unitLabelOf(item.unit, prodevNames), signOffId: approverIds.get(unitKeyOf(item.unit)) as string }]
+        : [])), actor);
 
     // Step 6.3: the Draft POs. The prepare step reads once for all slots; the write step inserts once per table and chunk.
     const slugs = slots.map(() => makeSlug("po"));
@@ -262,8 +281,6 @@ export const approveInTransaction = async (tx: Prisma.TransactionClient, input: 
         return item.outcome.type === "SKIPPED" && item.outcome.cause === "ALREADY_APPROVED" && state?.approver ? [state.approver.id] : [];
     });
     const existingDraftPos = await loadDraftPosOfApprovers(tx, alreadyApprovedIds);
-    const prodevIds = unique(classified.flatMap((item) => (item.unit.scope === "PRODEV" ? [item.unit.projectionId] : [])));
-    const prodevNames = new Map([...await loadProdevProjectionLabels(tx, prodevIds)].map(([id, label]) => [id, label.name]));
     // BR20, AC35: the first history row of each Draft PO. A merged PO lists every unit label; the link is the first unit's APPROVER row.
     await writeDraftGeneratedHistory(tx, linked.map((po, index): DraftGeneratedOrigin => ({
         poId: po.id,
@@ -275,7 +292,19 @@ export const approveInTransaction = async (tx: Prisma.TransactionClient, input: 
     const results = classified.map((item): ApproveResultRow => {
         const base = { unit: item.entry.unit, label: unitLabelOf(item.unit, prodevNames) };
         const { outcome } = item;
-        if (outcome.type === "SIGNED") return { ...base, result: "APPROVED", cause: null, draft_pos: draftPosOfUnit.get(unitKeyOf(item.unit)) ?? [] };
+        if (outcome.type === "SIGNED") {
+            // BR16: the drafts that the approve adjusted or deleted for this unit; the keys stay absent when there are none.
+            const touched = adjusted.get(unitKeyOf(item.unit));
+            const adjustedRefs = (touched?.adjusted ?? []).map((one): DraftPoRef => {
+                const supplier = locked.suppliersById.get(one.supplierId) as NonNullable<ReturnType<typeof locked.suppliersById.get>>;
+                return { po_slug: one.poSlug, po_category: derivePurchaseOrderCategory(supplier), supplier_name: supplierNames.get(one.supplierId) ?? "" };
+            }).sort((left, right) => left.po_slug.localeCompare(right.po_slug));
+            return {
+                ...base, result: "APPROVED", cause: null, draft_pos: draftPosOfUnit.get(unitKeyOf(item.unit)) ?? [],
+                ...(adjustedRefs.length > 0 ? { adjusted_draft_pos: adjustedRefs } : {}),
+                ...(touched && touched.deleted.length > 0 ? { deleted_draft_po_slugs: [...touched.deleted].sort() } : {}),
+            };
+        }
         if (outcome.type === "EMPTY") return { ...base, result: "CONFIRMED_EMPTY", cause: null, draft_pos: [] };
         if (outcome.cause === "ALREADY_APPROVED") {
             const approverId = states.get(unitKeyOf(item.unit))?.approver?.id;
@@ -324,6 +353,8 @@ const refusalOf = (row: ApproveResultRow): AppError | null => {
         case "SUPPLIER_CHANGED": return new ConflictError("Supplier utama item berubah saat diproses. Coba lagi", code.RECOMMENDATION_SUPPLIER_CHANGED);
         case "SUPPLIER_MISSING": return new ValidationError("Ada item tanpa satu supplier utama yang aktif", { rows: row.rows ?? [] }, 422, code.RECOMMENDATION_SUPPLIER_MISSING);
         case "RATE_MISSING": return new ValidationError("Kurs belum tersedia untuk supplier non-IDR", { rows: row.rows ?? [] }, 422, code.RECOMMENDATION_RATE_MISSING);
+        // BR16, flow.md → Failure paths: a batch skips the unit; a request of this one unit answers its own code (the dialog says "Ubah qty WO").
+        case "DRAFT_ADJUSTMENT_NOT_EXACT": return new ConflictError("Penyesuaian Draft PO tidak bulat pada satuan baris. Ubah qty WO.", "DRAFT_ADJUSTMENT_NOT_EXACT");
         case "NOT_EMPTY": return new ValidationError("Unit masih punya Work Order di atas 0", undefined, 422, code.RECOMMENDATION_NOT_EMPTY);
         case "QUANTITY_OVER_LIMIT": {
             // BR28: the same 422 as the Discontinue save gives for a quantity above the bound of a PO line (field `work_order_quantity`, no new code).

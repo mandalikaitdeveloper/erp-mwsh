@@ -15,13 +15,23 @@ import { NotificationList } from "./notification-list";
 
 const BADGE_MAX = 99;
 
+// "Draft PO disesuaikan" goes to the creator of the draft and to the holders of the order key of its category (transaction-control BR18).
+// A user draft needs the write key (POST /purchase/po). The drafts of a Recommendation approve have the system actor as creator, so
+// `forecast:rm:approve` is no recipient key.
+const PO_DRAFT_RECIPIENT_KEYS = [
+    PERMISSIONS.purchase.fragranceOrder, PERMISSIONS.purchase.importOrder, PERMISSIONS.purchase.localOrder,
+    PERMISSIONS.purchase.fragranceWrite, PERMISSIONS.purchase.importWrite, PERMISSIONS.purchase.localWrite,
+];
+
 /**
  * Topbar bell for holders of `purchase:tracking:read` (receive-quantity-difference BR9) or `purchase:payment:read`
- * (purchase-payment BR15). UX only, the API is the authority and lists only the rows of the token (BR32).
+ * (purchase-payment BR15), and for holders of `forecast:rm:submit` (transaction-control BR11), and for holders of any `purchase:po:<category>:order` or `:write` key (BR18). UX only, the API is the authority and lists only the rows of the token (BR32).
  */
 export function NotificationBell() {
     const { has } = usePermissions();
-    if (!has(PERMISSIONS.purchase.trackingRead) && !has(PERMISSIONS.purchase.paymentRead)) return null;
+    // The PPIC holder of `forecast:rm:submit` receives "WO dikembalikan Purchase" (transaction-control BR11, ui.md → Permission matrix).
+    const holdsRecipientKey = PO_DRAFT_RECIPIENT_KEYS.some((key) => has(key));
+    if (!has(PERMISSIONS.purchase.trackingRead) && !has(PERMISSIONS.purchase.paymentRead) && !has(PERMISSIONS.forecastRm.submit) && !holdsRecipientKey) return null;
     return <NotificationBellButton />;
 }
 
@@ -41,6 +51,23 @@ function NotificationBellButton() {
         // a payment opens its production. A counted or received shipment has arrived, so the way back is the tab "Semua".
         if (row.type === "QC_COUNT_DIFFERENCE" || row.type === "QC_RECEIVE_DIFFERENCE") {
             void navigate({ to: "/purchase/delivery/$poSlug", params: { poSlug: row.po.slug }, search: { tab: "all" } });
+            return;
+        }
+        // A WO return opens the screen of its unit (transaction-control ui.md → Bell popover, AC17).
+        if (row.type === "RECOMMENDATION_WO_RETURNED" && row.recommendation_unit) {
+            const { scope, planning_group: group, prodev_projection_slug: projection, month, year } = row.recommendation_unit;
+            if (scope === "PRODEV" && projection) {
+                void navigate({ to: "/prodev/$id", params: { id: projection }, search: { tab: "rekomendasi", month, year } });
+            } else if (scope === "DISCONTINUE") {
+                void navigate({ to: "/forecast/discontinue", search: { tab: "material", month, year, page: 1, take: 20, order: "asc" } });
+            } else {
+                void navigate({ to: "/forecast/rm", search: { group: group ?? undefined, start_month: month, start_year: year } });
+            }
+            return;
+        }
+        // A draft adjustment opens the draft; a deleted draft shows the not-found state of the detail (AC26).
+        if (row.type === "DRAFT_PO_ADJUSTED") {
+            void navigate({ to: "/purchase/po/$slug", params: { slug: row.po.slug } });
             return;
         }
         // A payment reminder opens the open terms of its PO on the payment page (purchase-payment D5, AC17).

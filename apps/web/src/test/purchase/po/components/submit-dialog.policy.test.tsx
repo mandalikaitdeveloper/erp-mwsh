@@ -34,6 +34,7 @@ vi.mock("jotai", async () => {
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
 import { poQueries, purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { buildPurchaseOrder } from "../fixtures";
+import { attachFile, attachSignedPdf, fileOfSize, signedPdf, stubObjectUrls } from "./signed-document-file";
 
 const STALE = new ApiClientError(409, "Kebijakan berubah", { success: false, code: "STALE_PURCHASE_APPROVAL_POLICY_REVISION" });
 const ENABLED_3 = { po_approval_enabled: true, revision: "persisted:3" };
@@ -48,6 +49,14 @@ const po = () => ({ ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 10, p
 const keyOf = (call: number) => (submitMock.mock.calls[call] as [string, { idempotency_key: string; expected_policy_revision: string }])[1].idempotency_key;
 const revisionOf = (call: number) => (submitMock.mock.calls[call] as [string, { expected_policy_revision: string }])[1].expected_policy_revision;
 
+// The publish needs the signed document (BR6): attach one, wait for the button, then click.
+const publish = async () => {
+    await screen.findByRole("button", { name: "Terbitkan PO" });
+    attachSignedPdf();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Terbitkan PO" })).toHaveProperty("disabled", false));
+    fireEvent.click(screen.getByRole("button", { name: "Terbitkan PO" }));
+};
+
 function renderDialog() {
     detailMock.mockResolvedValue(po());
     return render(<SubmitDialog open onOpenChange={vi.fn()} po={po()} />, { wrapper });
@@ -57,6 +66,7 @@ beforeEach(() => {
     for (const mock of [submitMock, detailMock, policyMock]) mock.mockReset();
     held.keys = new Set(["purchase:po:local:order", "purchase:po:local:publish"]);
     notifyMock.mockReset();
+    stubObjectUrls();
 });
 
 describe("submit carries the policy revision the buyer saw", () => {
@@ -64,7 +74,7 @@ describe("submit carries the policy revision the buyer saw", () => {
         policyMock.mockResolvedValue(DISABLED_2);
         submitMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline"))).mockResolvedValueOnce(po());
         renderDialog();
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        await publish();
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
@@ -109,7 +119,7 @@ describe("submit carries the policy revision the buyer saw", () => {
         const close = vi.fn();
         const refresh = vi.fn();
         render(<SubmitDialog open onOpenChange={close} po={po()} onRefreshResult={refresh} />, { wrapper });
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        await publish();
         await waitFor(() => expect(close).toHaveBeenCalledWith(false));
         expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ message: "PO diterbitkan." }));
         await waitFor(() => expect(refresh).toHaveBeenCalledWith(false));
@@ -127,7 +137,7 @@ describe("submit carries the policy revision the buyer saw", () => {
         policyMock.mockResolvedValue({ po_approval_enabled: false, revision: "inherited:disabled" });
         submitMock.mockResolvedValue(po());
         renderDialog();
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        await publish();
         await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
         expect(revisionOf(0)).toBe("inherited:disabled");
     });
@@ -155,7 +165,8 @@ describe("a mode change after the buyer opened the action (BR19)", () => {
         expect(submitMock).toHaveBeenCalledTimes(1);
 
         submitMock.mockResolvedValue(po());
-        fireEvent.click(screen.getByRole("button", { name: "Terbitkan PO" }));
+        // The refreshed mode publishes, so the file field appears now (BR6).
+        await publish();
         await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
         expect(revisionOf(1)).toBe("persisted:4");
         expect(keyOf(1)).not.toBe(keyOf(0));
@@ -165,7 +176,7 @@ describe("a mode change after the buyer opened the action (BR19)", () => {
         policyMock.mockResolvedValueOnce(DISABLED_2).mockResolvedValue(ENABLED_5);
         submitMock.mockRejectedValueOnce(STALE);
         renderDialog();
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan PO" }));
+        await publish();
         expect(await screen.findByRole("button", { name: "Ajukan approval" })).toBeDefined();
         expect(screen.getByText(/Aksi sekarang: Ajukan approval/)).toBeDefined();
         expect(submitMock).toHaveBeenCalledTimes(1);
@@ -334,5 +345,103 @@ describe("a retry of a failed policy refetch (R3-F1)", () => {
         expect(screen.queryByRole("button", { name: "Ajukan approval" })).toBeNull();
         release(ENABLED_3);
         expect(await screen.findByRole("button", { name: "Ajukan approval" })).toHaveProperty("disabled", false);
+    });
+});
+
+// PU3 T48: with the approval setting off the publish holds the signed document (BR6, AC9).
+describe("publish with the signed document (PU3)", () => {
+    const REASON = "Lampirkan Dokumen PO TTD CSCO";
+    const publishButton = () => screen.getByRole("button", { name: "Terbitkan PO" });
+
+    test("AC9: Terbitkan PO stays disabled without a file, then sends the file with the policy revision", async () => {
+        policyMock.mockResolvedValue(DISABLED_2);
+        submitMock.mockResolvedValueOnce(po());
+        renderDialog();
+        await screen.findByRole("button", { name: "Terbitkan PO" });
+        expect(publishButton().hasAttribute("disabled")).toBe(true);
+        expect(screen.getByText(REASON)).toBeDefined();
+        const file = attachFile(signedPdf());
+        await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+        fireEvent.click(publishButton());
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+        expect(submitMock.mock.calls[0]?.[1]).toEqual({ expected_version: 1, expected_policy_revision: "persisted:2", document: file, idempotency_key: expect.any(String) });
+    });
+
+    test("with the approval setting on the dialog has no upload and sends no document", async () => {
+        policyMock.mockResolvedValue(ENABLED_3);
+        submitMock.mockResolvedValueOnce(po());
+        renderDialog();
+        const button = await screen.findByRole("button", { name: "Ajukan approval" });
+        await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+        expect(document.querySelector('input[type="file"]')).toBeNull();
+        expect(screen.queryByText("Dokumen PO TTD CSCO")).toBeNull();
+        expect(screen.queryByText(REASON)).toBeNull();
+        fireEvent.click(button);
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(1));
+        expect(submitMock.mock.calls[0]?.[1]).not.toHaveProperty("document");
+    });
+
+    test("a lost answer resends the same key and the same file", async () => {
+        policyMock.mockResolvedValue(DISABLED_2);
+        submitMock.mockRejectedValueOnce(new ApiOutcomeUnknownError("network", new TypeError("offline"))).mockResolvedValueOnce(po());
+        renderDialog();
+        await screen.findByRole("button", { name: "Terbitkan PO" });
+        const file = attachFile(signedPdf());
+        await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+        fireEvent.click(publishButton());
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(submitMock).toHaveBeenCalledTimes(2));
+        const [first, second] = submitMock.mock.calls.map((call) => call[1] as { idempotency_key: string; document: File });
+        expect(second?.idempotency_key).toBe(first?.idempotency_key);
+        expect(first?.document).toBe(file);
+        expect(second?.document).toBe(file);
+    });
+
+    test("a 422 SIGNED_DOCUMENT_INVALID shows at the file field and holds the button until another file is picked", async () => {
+        policyMock.mockResolvedValue(DISABLED_2);
+        submitMock.mockRejectedValueOnce(new ApiClientError(422, "Isi file bukan PDF, JPG, atau PNG", { code: "SIGNED_DOCUMENT_INVALID" }));
+        renderDialog();
+        await screen.findByRole("button", { name: "Terbitkan PO" });
+        attachFile(signedPdf());
+        await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+        fireEvent.click(publishButton());
+        expect((await screen.findByText("Isi file bukan PDF, JPG, atau PNG")).tagName).toBe("P");
+        expect(publishButton().hasAttribute("disabled")).toBe(true);
+        attachFile(signedPdf("po-signed-2.pdf"));
+        await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+    });
+
+    test("a refused file type shows the field message and keeps the button disabled", async () => {
+        policyMock.mockResolvedValue(DISABLED_2);
+        renderDialog();
+        await screen.findByRole("button", { name: "Terbitkan PO" });
+        attachFile(fileOfSize("virus.exe", "application/x-msdownload", 1024));
+        expect((await screen.findByText("Format harus PDF, JPG, atau PNG")).tagName).toBe("P");
+        expect(publishButton().hasAttribute("disabled")).toBe(true);
+    });
+
+    test("Batal drops the file and sends nothing", async () => {
+        policyMock.mockResolvedValue(DISABLED_2);
+        const close = vi.fn();
+        render(<SubmitDialog open onOpenChange={close} po={po()} />, { wrapper });
+        await screen.findByRole("button", { name: "Terbitkan PO" });
+        attachFile(signedPdf());
+        await screen.findByText("po-signed.pdf");
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(close).toHaveBeenCalledWith(false);
+        expect(screen.queryByText("po-signed.pdf")).toBeNull();
+        expect(submitMock).not.toHaveBeenCalled();
+    });
+
+    test("the button reads Menerbitkan... while the request runs", async () => {
+        policyMock.mockResolvedValue(DISABLED_2);
+        submitMock.mockReturnValueOnce(new Promise(() => undefined));
+        renderDialog();
+        await screen.findByRole("button", { name: "Terbitkan PO" });
+        attachFile(signedPdf());
+        await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+        fireEvent.click(publishButton());
+        expect((await screen.findByRole("button", { name: "Menerbitkan..." })).hasAttribute("disabled")).toBe(true);
     });
 });

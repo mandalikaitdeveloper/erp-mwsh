@@ -236,3 +236,82 @@ describe("PoHistorySection draft-flexibility rows", () => {
         expect(item.textContent).toContain("Dipindah ke dpo-011");
     });
 });
+
+describe("PoHistorySection transaction-control types (ui.md → History type texts; BR19, BR27, AC26)", () => {
+    const at = (field: string, after: string | number | boolean | null, extra: { before?: string | number | boolean | null; line_slug?: string | null } = {}) =>
+        ({ field, line_slug: extra.line_slug ?? null, before: extra.before ?? null, after });
+    const show = async (title: string, over: Partial<ResponsePurchaseOrderHistoryRowDTO>, lineLabels?: Record<string, string>) => {
+        historyMock.mockResolvedValue(page([row(over)]));
+        renderSection({ lineLabels });
+        return (await screen.findByText(title)).closest("li")!;
+    };
+
+    test("REVISION_REQUESTED shows 'Revisi diajukan' with its type and reason", async () => {
+        const item = await show("Revisi diajukan", { type: "REVISION_REQUESTED", reason: "Harga naik", changes: [at("type", "AMEND"), at("revision_slug", "rev-1")] });
+        expect(item.textContent).toContain("Jenis: Revisi");
+        expect(item.textContent).toContain("Alasan: Harga naik");
+        expect(item.textContent).not.toContain("rev-1");
+    });
+
+    test.each([
+        ["REVISION_RETURNED", "Revisi dikembalikan"],
+        ["REVISION_WITHDRAWN", "Revisi ditarik"],
+    ] as const)("%s shows '%s' with its reason", async (type, title) => {
+        const item = await show(title, { type, reason: "Qty salah" });
+        expect(item.textContent).toContain("Alasan: Qty salah");
+    });
+
+    test("SPLIT_APPLIED names the number of PO B, SPLIT_CREATED the number of PO A", async () => {
+        const applied = await show("PO dipisah ke PO/RM/2027/01/001-B", {
+            type: "SPLIT_APPLIED", reason: "Pisah kiriman",
+            changes: [at("split_to", JSON.stringify({ po_id: "1", slug: "po-b", po_number: "PO/RM/2027/01/001-B" })), at("revision_no", 1)],
+        });
+        expect(applied.textContent).toContain("Alasan: Pisah kiriman");
+        expect(applied.textContent).not.toContain("po-b");
+    });
+
+    test("SPLIT_CREATED shows 'Dibuat dari split <nomor PO A>'", async () => {
+        await show("Dibuat dari split PO/RM/2027/01/001-A", {
+            type: "SPLIT_CREATED", changes: [at("split_from", JSON.stringify({ po_id: "2", slug: "po-a", po_number: "PO/RM/2027/01/001-A" }))],
+        });
+    });
+
+    test("WORK_ORDERS_RETURNED shows the WO ids, quantities, and the reason", async () => {
+        const item = await show("WO dikembalikan ke PPIC", {
+            type: "WORK_ORDERS_RETURNED", reason: "Qty berubah",
+            changes: [at("work_orders", JSON.stringify([{ work_order_id: 1, quantity: "100.0000" }, { work_order_id: 3, quantity: "30.0000" }]))],
+        });
+        expect(item.textContent).toContain("WO 1: 100, WO 3: 30");
+        expect(item.textContent).toContain("Alasan: Qty berubah");
+    });
+
+    test("AC26: DRAFT_ADJUSTED shows '<item>: <before> → <after>', the source, and the unit reason", async () => {
+        const item = await show("Disesuaikan oleh revisi Rekomendasi", {
+            type: "DRAFT_ADJUSTED", reason: "Revisi Recommendation RM Lokal Jan 2027",
+            changes: [at("ordered_qty", "20.0000", { before: "50.0000", line_slug: "poi-5" }), at("source", "RECOMMENDATION_REVISION")],
+        }, { "poi-5": "RM-005 · Botol" });
+        expect(item.textContent).toContain("RM-005 · Botol: 50 → 20");
+        expect(item.textContent).not.toContain("Jumlah");
+        expect(item.textContent).toContain("Sumber: Revisi Recommendation");
+        expect(item.textContent).toContain("Alasan: Revisi Recommendation RM Lokal Jan 2027");
+    });
+
+    test("BR19: AMENDED and REMAINDER_CANCELLED show 'Rev <n>' in front only with revision_no", async () => {
+        historyMock.mockResolvedValue(page([
+            row({ id: "h1", type: "AMENDED", changes: [at("revision_no", 2), at("revision_slug", "rev-2"), at("signed_document_slug", null)] }),
+            row({ id: "h2", type: "REMAINDER_CANCELLED", changes: [at("revision_no", 3)] }),
+            row({ id: "h3", type: "AMENDED", changes: [] }),
+        ]));
+        renderSection();
+        expect(await screen.findByText("Rev 2 · PO Diubah")).toBeDefined();
+        expect(screen.getByText("Rev 3 · Sisa PO Dibatalkan")).toBeDefined();
+        expect(screen.getByText("PO Diubah")).toBeDefined();
+        expect(screen.queryByText(/rev-2/)).toBeNull();
+    });
+
+    test("APPROVED shows the document name when the row holds it", async () => {
+        const named = await show("Disetujui", { type: "APPROVED", changes: [at("signed_document_slug", "doc-1"), at("signed_document_name", "po-ttd.pdf")] });
+        expect(named.textContent).toContain("Dokumen TTD: po-ttd.pdf");
+        expect(named.textContent).not.toContain("doc-1");
+    });
+});

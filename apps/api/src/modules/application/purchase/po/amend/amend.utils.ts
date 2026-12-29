@@ -21,6 +21,25 @@ export type ExistingAmendTerm = {
 
 export type AmendTermInput = { slug?: string; amount: number; due_date: Date };
 
+/**
+ * The incoming terms of a re-plan on a new supplier payable (T32 AC43, T34 Split A/B): a term with a payment keeps its amount;
+ * every other term keeps its share of the unpaid part and takes the new unpaid part (`payable` minus the paid terms).
+ */
+export const replanUnpaidTermInputs = (
+    existing: ReadonlyArray<Pick<ExistingAmendTerm, "slug" | "amount" | "due_date" | "paid_amount">>,
+    payable: Prisma.Decimal,
+): AmendTermInput[] => {
+    const isPaid = (term: Pick<ExistingAmendTerm, "paid_amount">): boolean => term.paid_amount.greaterThan(0);
+    const paidTotal = existing.filter(isPaid).reduce((sum, term) => sum.plus(term.amount), ZERO);
+    const oldUnpaid = existing.filter((term) => !isPaid(term)).reduce((sum, term) => sum.plus(term.amount), ZERO);
+    const newUnpaid = payable.minus(paidTotal);
+    return existing.map((term) => ({
+        slug: term.slug,
+        amount: isPaid(term) || oldUnpaid.isZero() ? term.amount.toNumber() : newUnpaid.mul(term.amount).div(oldUnpaid).toDecimalPlaces(2).toNumber(),
+        due_date: term.due_date,
+    }));
+};
+
 export type ResolvedAmendTerm = {
     slug: string;
     amount: Prisma.Decimal;
@@ -103,6 +122,26 @@ export function resolveAmendPaymentTerms(input: {
         paidBy: row.old?.paid_by ?? null,
     }));
 }
+
+/**
+ * The terms of PO A after a Split A/B (T34, QA BB22): when the supplier payable changed (in either currency), the unpaid terms are re-planned
+ * on the new payable; otherwise, or without terms, `null` (the terms stay). The approve writes this result, and the proposal of a waiting
+ * split shows it, so the two never differ.
+ */
+export const replanTermsOnPayableChange = (input: {
+    existing: readonly ExistingAmendTerm[];
+    current: { payable: Prisma.Decimal; payableIdr: Prisma.Decimal };
+    next: { payable: Prisma.Decimal; payableIdr: Prisma.Decimal };
+    exchangeRate: Prisma.Decimal;
+    newSlug: () => string;
+}): ResolvedAmendTerm[] | null => {
+    const changed = !input.next.payable.equals(input.current.payable) || !input.next.payableIdr.equals(input.current.payableIdr);
+    if (input.existing.length === 0 || !changed) return null;
+    return resolveAmendPaymentTerms({
+        totalAmount: input.next.payable, totalAmountIdr: input.next.payableIdr, exchangeRate: input.exchangeRate, existing: input.existing,
+        incoming: replanUnpaidTermInputs(input.existing, input.next.payable), newSlug: input.newSlug,
+    });
+};
 
 export type AmendQtyAllocation = {
     id: string;

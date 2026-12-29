@@ -138,7 +138,8 @@ export interface RecommendationCommandOptions {
  */
 export const RECOMMENDATION_POST_REPLAY_CODES: Record<RecommendationCommandKind, readonly string[]> = {
     submit: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_EMPTY", "RECOMMENDATION_SUPPLIER_MISSING", "RECOMMENDATION_SUPPLIER_CHANGED"],
-    revise: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_HAS_OPEN_PO"],
+    // transaction-control BR12: the revise no longer refuses for an open PO.
+    revise: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE"],
     // T31: the batch bound is checked under the unit locks, after the replay check, so a resend can still answer it (R2-R1-F3).
     reject: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_BATCH_TOO_LARGE"],
     "confirm-empty": ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_NOT_EMPTY", "RECOMMENDATION_BATCH_TOO_LARGE"],

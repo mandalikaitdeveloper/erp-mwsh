@@ -2,13 +2,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, set
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
-import { submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { updateApprovalPolicy } from "../../../modules/application/purchase/po/settings/settings.service.js";
 import { takeExclusivePolicyLock, takeSharedPolicyLock } from "../../../modules/application/purchase/internal/purchase-approval-policy.shared.js";
 import { PURCHASE_APPROVAL_POLICY_CONFLICT_CODE } from "@erp/shared/purchase/po/settings.schema";
 import type { RequestUser } from "../../../types/index.js";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
-import { completeDraftForGate } from "./po-gate.fixture.js";
+import { submitPurchaseOrder as submitWithoutDocument } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { completeDraftForGate, submitWithFixtureDocument as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
@@ -45,6 +45,7 @@ async function cleanup(): Promise<void> {
     const poIds = pos.map((po) => po.id);
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -90,6 +91,9 @@ async function completeDraft(): Promise<string> {
 }
 const submit = (slug: string, key: string, policyRevision?: string, by: RequestUser = publisher, version = 1) =>
     submitPurchaseOrder(slug, { expected_version: version, idempotency_key: key, ...(policyRevision ? { expected_policy_revision: policyRevision } : {}) } as never, by, by.email);
+// A replay sends the first request again: no document, though the setting changed after it (BR13).
+const resubmit = (slug: string, key: string, policyRevision?: string) =>
+    submitWithoutDocument(slug, { expected_version: 1, idempotency_key: key, ...(policyRevision ? { expected_policy_revision: policyRevision } : {}) } as never, publisher, publisher.email);
 const changeMode = (enabled: boolean, revision: string) =>
     updateApprovalPolicy({ po_approval_enabled: enabled, expected_revision: revision, reason: "Uji" } as never, manager);
 const state = async (slug: string) => {
@@ -210,7 +214,7 @@ describe("replay comes before the policy revision check (BR13, D14)", () => {
         expect(first.replayed).toBe(false);
         await changeMode(false, "inherited:enabled");
 
-        const again = await submit(slug, key, "inherited:enabled");
+        const again = await resubmit(slug, key, "inherited:enabled");
 
         expect(again.replayed).toBe(true);
         expect(again.data.status).toBe("PENDING_APPROVAL");
@@ -224,7 +228,7 @@ describe("replay comes before the policy revision check (BR13, D14)", () => {
         await submit(slug, key);
         await changeMode(false, "inherited:enabled");
 
-        const again = await submit(slug, key);
+        const again = await resubmit(slug, key);
 
         expect(again.replayed).toBe(true);
     });
@@ -235,7 +239,7 @@ describe("replay comes before the policy revision check (BR13, D14)", () => {
         await submit(slug, key, "inherited:enabled");
         await changeMode(false, "inherited:enabled");
 
-        await expect(submit(slug, key, "persisted:1")).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
+        await expect(resubmit(slug, key, "persisted:1")).rejects.toMatchObject({ statusCode: 409, code: "IDEMPOTENCY_CONFLICT" });
     });
 });
 

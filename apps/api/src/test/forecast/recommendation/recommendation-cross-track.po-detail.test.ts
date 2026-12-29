@@ -11,6 +11,7 @@ import { only, waitingUnit, type ItemSpec } from "../../purchase/po/recommendati
 import { discontinueUnit } from "../sign-off/recommendation-flow.fixtures.js";
 import { createSigner } from "../sign-off/sign-off.fixtures.js";
 import { postJson, tokenFor } from "../sign-off/sign-off.route-helpers.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
 
 // T95 (integration, BE): the staging merge proof of plan SE3 on the merged branch. One PO holds a Recommendation allocation (a real approve made
 // it) and a partial D9 cancel (the real cancel route made it). One GET of the detail answers the Recommendation fields of T39
@@ -76,11 +77,10 @@ describe("T95 / SE3: the PO detail of one PO with a Recommendation allocation an
         // The D9 state: the PO is ORDERED (no route makes an ORDERED PO of a Draft without the PO flow), then the real cancel takes 4 of 10 from the PRIORITY line.
         await prisma.purchaseOrder.update({ where: { id: po.id }, data: { status: "ORDERED", ordered_by: ACTOR, ordered_at: new Date(), version: { increment: 1 } } });
         const current = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } });
-        const cancelled = await app.request(`/api/app/purchase/po/${po.slug}/cancel`, {
-            method: "PATCH", ...authed(superToken, {
-                expected_version: current.version, reason: "Supplier kurang stok",
-                cancellations: [{ item_slug: priorityLine.slug, cancel_qty: 4, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: priorityWo, cancel_qty: 4 }] }],
-            }),
+        // T14 (BR23): the cancel endpoint stores a request; the effect runs through the core of the approve.
+        const cancelled = await cancelRemainderResponseForTest(po.slug, {
+            expected_version: current.version, reason: "Supplier kurang stok",
+            cancellations: [{ item_slug: priorityLine.slug, cancel_qty: 4, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: priorityWo, cancel_qty: 4 }] }],
         });
         expect(cancelled.status).toBe(200);
         // The stored D9 state: the line and its allocation hold the 4, and the two other lines are untouched.

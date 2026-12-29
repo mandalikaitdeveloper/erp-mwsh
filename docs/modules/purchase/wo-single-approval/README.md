@@ -37,7 +37,10 @@ new amend key can change it after.
   and `ORDERED` (`approval.service.ts:169-230`).
 - Exists: amend (delivery date, unit price, currency, charges, terms) is gated by the `order` key
   (`po/amend/amend.route.ts:14`). Amend has no re-approval; a reason is required (legacy
-  `docs/App/purchase/business-flow.md:270`).
+  `docs/App/purchase/business-flow.md:270`). **Changed by PU3 (implemented):** an amend after Ordered now has a
+  re-approval where it changes a price, quantity, unit, currency, rate, charge, VAT, PO date, or PO number
+  ([transaction-control BR20, BR21](../transaction-control/README.md#business-rules)). An amend of only the ETA, notes,
+  or payment terms without a payable change still applies at once, with a revision number.
 - Exists: Role permissions are a `String[]` on `Role` (`schema.prisma:183`). A new key reaches
   existing Roles only through a data migration or an admin edit.
 - Exists: `ValidationError` returns 422 with `details` (`apps/api/src/lib/errors.ts:39`).
