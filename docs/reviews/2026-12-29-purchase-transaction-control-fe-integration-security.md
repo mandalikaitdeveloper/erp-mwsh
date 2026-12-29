@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po (detail mounts, revision actions and di
 Skill: frontend-security-review
 Findings: 1. apps/web/src/test/purchase/po/po.cross-track-keys.test.ts — low, FS03: no test shows that `category_name` and `category_slug` of a proposed charge row are HTML-escaped in the print (the code escapes them in `renderCharges`; the escaping test L595 in po-print-preview.test.ts covers notes, item name, supplier name, quantity, price, and term percent only).
 Remediation: finding 1 fixed by the test `L595: the label and the category keys of a proposed charge row are escaped (FS03)` in po-print-preview.test.ts (accepted and fixed). RED: with `escapeHtml` removed from the label and category cells of `renderCharges`, the test failed; the escape was restored and the test passes. `supplier_name` was already covered by the L595 test of the supplier name.
-Re-review: PLACEHOLDER
+Re-review: the fix test (commit 1a446b3ec2) and the PASS status were committed, then the scan ran again (security-quality: PASS (409 changed files, 2 security scope(s)))
 Status: PASS
 
 ## Entry points reviewed: 6
@@ -46,4 +46,9 @@ Status: PASS
 
 ## Scan output
 
-PLACEHOLDER2
+Command: `bun run check:security -- --base cb69d27293 --head HEAD` (base = merge base with `origin/staging`), run after the commit of the PASS status.
+
+```
+security-quality: PASS (409 changed files, 2 security scope(s))
+```
+
