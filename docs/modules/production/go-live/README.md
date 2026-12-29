@@ -25,7 +25,7 @@ This file holds the conditions for that day, the steps before and after it, and 
 
 - **Problem 1.** Five slices go live on one day: P1, P2, P3 with P4, the rework, and the opname of returned goods. P0b and P8 come before them. Each has its own conditions, and nobody has the whole list.
 - **Problem 2.** The stock of a Warehouse is right only when each movement in and out of it is in ERP. Three flows stand outside the slices: vendor goods into GM, shipments out of Gudang Pusat, and returned goods of shops.
-- **Problem 3.** The user wants no double work. But five slices measure their success in a parallel run, and a parallel run is double work.
+- **Problem 3.** The user wants no double work. But five slices measured their success in a parallel run, and a parallel run is double work. They follow this plan since 2026-12-29.
 - **Who has it.** Admin Produksi, the staff of GP, GM, and Gudang Pusat, Purchasing, and QC. The SA, who decides about the first day.
 - **Outcome.** From the first day on, production works in ERP only. The opening stock comes from a count, and each later difference has a cause.
 - **Success signal.** The first month-end opname after the first day finds no more differences than the count of November (BR19).
@@ -388,14 +388,15 @@ Assumptions:
 
 ## Changes to other slices
 
-These documents are Ready on their own branches. They change only after the user agrees.
+These documents are Ready on their own branches. The user agreed on 2026-12-29, and each change stands on its branch since that day. P7 has no document yet, so its change goes into the roadmap.
 
-- **Success signals of P1, P2, P3, P8, and the rework.** They say "in the parallel run". They become "in the rehearsal, and in the daily count after the first day" (BR10, BR18).
-- **P8, Deadline and "Before the parallel run".** P8 is live before the rehearsal, not before a parallel run. GP and GM type their BAs in ERP from the first day on (BR1). The list of missing items stays, and 36 items join it (BR7).
-- **P8 BR15.** The first codes name the six Warehouses of `mandalika` only. The other two deployments need codes too, or "Adjust" stays there (G12).
-- **P0b, the merged recipe list.** Three of its materials are missing in ERP and not in the list of 76: `HTME-HOL`, `HTMP-GOR`, and `HTMP-HOL`. They come with the 36 items of BR7.
-- **P8 W8.** Paper BAs and BAs of ERP no longer exist side by side, because no BA is typed in two places.
-- **P1, Out of scope.** "The parallel run starts with new requests" becomes "the first day starts with new requests".
+- **Success signals of P1, P2, P3, P8, and the rework.** They said "in the parallel run". Now they name the rehearsal (BR10). P2 and P3 also name the daily count, because it covers the stock of GM and GP only (BR18). P1 compares no date, because a request of the rehearsal has the day of its typing (BR9).
+- **P8, Deadline and "Before the rehearsal".** P8 is live before the rehearsal, not before a parallel run. GP and GM type their BAs in ERP from the first day on (BR1). The list of missing items stays, and 36 items join it (BR7).
+- **P8, OQ2 and OQ5.** They block nothing now, because the opening count takes the place of the balance of December (BR14, BR16).
+- **P8, the list for `ARC`.** The first codes of P8 BR15 name the six Warehouses of `mandalika` only. The other two deployments need codes too, or "Adjust" stays there (G12).
+- **P0b, the merged recipe list.** 31 of its materials are missing in ERP, on 102 lines of 73 recipes. 28 of them are in the list of 76. The other three come with the 36 items of BR7: `HTME-HOL`, `HTMP-GOR`, and `HTMP-HOL`.
+- **P8 W8.** Paper BAs and BAs of ERP do not run side by side, because no BA is typed in two places. They meet in one month only after an outage or a way back (BR21, BR22).
+- **P1, Out of scope.** "The parallel run starts with new requests" is now "the first day starts with new requests".
 - **Opname Return, "P13, the cutover", and Rework, "P13, the cutover".** "Saldo Awal" comes first only for a product without stock in ERP (BR14). It refuses each item that the item release has brought in.
 - **P7, the need of production.** Its source is the average shipments of DRP, not the product forecast (Q8). Question no. 42 for the production team stays, because it asks about today.
 - **Rework, OQ2 (no. 30 and 31).** Returned goods of shops wait for the opname in step 1 (BR26). The answer decides if that is good enough.
@@ -418,6 +419,8 @@ These documents are Ready on their own branches. They change only after the user
 Ready: 2026-12-29, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7).
 
 Added after the user said Ready, without a new rule or example: the check of `staging` at `0534effa2`, the finding on the two papers of a vendor delivery, and Risk 3.
+
+Also on 2026-12-29, approved by the user: the documents of the other slices follow this plan ("Changes to other slices").
 
 SA hand-off (2026-12-29, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 26 rules, 32 examples, 7 abuse cases, and 12 conditions. Each user answer (Q1–Q14) is in the docs. A1 to A9 stay assumptions: the user saw them and changed none. There is no `ui.md`, because there is no screen. The repo check scripts did not run, because Bun is not installed here.
