@@ -83,7 +83,9 @@ const save = () => fireEvent.click(screen.getByRole("button", { name: "Simpan Pe
 // F1-R1-F7: the submit handler is async; wait for it to end inside `act` before a zero-call assertion.
 const saveAndSettle = async () => { await act(async () => { save(); await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 const valueOf = (label: string, index = 0) => (screen.getAllByLabelText(label)[index] as HTMLInputElement).value;
-const sentBodies = () => cancelMock.mock.calls.map((call) => call[1]);
+// BR23: every cancel carries the key of one attempt. The bodies below hold the rest; `sentKeys` holds the keys.
+const sentBodies = () => cancelMock.mock.calls.map((call) => { const { idempotency_key: _key, ...rest } = call[1] as { idempotency_key: string; expected_version: number; reason: string; cancellations: Array<{ cancel_unit?: string }> }; return rest; });
+const sentKeys = () => cancelMock.mock.calls.map((call) => (call[1] as { idempotency_key: string }).idempotency_key);
 const lineRow = (item_slug: string, cancel_qty: number, allocation_cancellations: Array<{ work_order_id: number; cancel_qty: number }>, manual_cancel_qty: number) =>
     ({ item_slug, cancel_qty, allocation_cancellations, manual_cancel_qty, cancel_unit: "LINE" });
 
@@ -411,6 +413,8 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         expect(detailMock).toHaveBeenCalledTimes(1);
         expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
         expect(sentBodies()).toEqual([sentBodies()[0], sentBodies()[0]]);
+        // FQ08: "Kirim Ulang" sends the key of the first send.
+        expect(sentKeys()[1]).toBe(sentKeys()[0]);
         expect(within(sentLine()).getByText("WO #41 (12/2026) · dibatalkan 100 PCS · sisa 0 ROLL")).toBeDefined();
         expect(within(sentLine()).queryByRole("checkbox")).toBeNull();
         expect(onOpenChange).not.toHaveBeenCalledWith(false);

@@ -289,6 +289,116 @@ describe("purchase_order_revisions (BR19, BR21)", () => {
     });
 });
 
+const CLOSED = { decided_by: "pu3@test.local", decided_at: "2026-12-29T00:00:00Z" };
+
+describe("purchase_order_revisions_decision_check (BR19, D13)", () => {
+    test("refuses a PENDING revision with decided_at and decided_by", async () => {
+        const po = await newPo();
+
+        await expectRefused(() => insertRevision(po, CLOSED), CHECK_VIOLATION, "purchase_order_revisions_decision_check");
+    });
+
+    test("refuses a RETURNED revision without decided_at and decided_by", async () => {
+        const po = await newPo();
+
+        await expectRefused(() => insertRevision(po, { status: "RETURNED", close_reason: "wrong price" }), CHECK_VIOLATION, "purchase_order_revisions_decision_check");
+    });
+
+    test("refuses a RETURNED revision with decided_at but no decided_by", async () => {
+        const po = await newPo();
+
+        await expectRefused(
+            () => insertRevision(po, { status: "RETURNED", close_reason: "wrong price", decided_at: CLOSED.decided_at }),
+            CHECK_VIOLATION,
+            "purchase_order_revisions_decision_check",
+        );
+    });
+
+    test("accepts a PENDING revision without a decision and a RETURNED revision with both fields", async () => {
+        const po = await newPo();
+
+        await insertRevision(po);
+        await insertRevision(po, { status: "RETURNED", close_reason: "wrong price", ...CLOSED });
+    });
+});
+
+describe("purchase_order_revisions_snapshot_check (BR19, D13)", () => {
+    test("refuses an APPLIED revision without before_snapshot", async () => {
+        const po = await newPo();
+
+        await expectRefused(() => insertRevision(po, { ...APPLIED, before_snapshot: null }), CHECK_VIOLATION, "purchase_order_revisions_snapshot_check");
+    });
+
+    test("refuses an APPLIED revision without after_snapshot", async () => {
+        const po = await newPo();
+
+        await expectRefused(() => insertRevision(po, { ...APPLIED, after_snapshot: null }), CHECK_VIOLATION, "purchase_order_revisions_snapshot_check");
+    });
+
+    test("refuses a PENDING revision with a snapshot", async () => {
+        const po = await newPo();
+
+        await expectRefused(() => insertRevision(po, { after_snapshot: "{}" }), CHECK_VIOLATION, "purchase_order_revisions_snapshot_check");
+    });
+
+    test("accepts an APPLIED revision with both snapshots and a PENDING revision with none", async () => {
+        const po = await newPo();
+
+        await insertRevision(po, APPLIED);
+        await insertRevision(po);
+    });
+});
+
+describe("the foreign keys of 20261231070100 (D13)", () => {
+    // These cases keep the foreign keys on. The parent rows they need are written with the keys off first.
+    const FOREIGN_KEY_VIOLATION = "23503";
+    const missingId = (): string => randomUUID();
+
+    async function realSupplierId(): Promise<number> {
+        const code = uniq("S").slice(0, 15);
+        await insertRow(client, "suppliers", { code, slug: uniq("pu3-sup"), name: "PU3 supplier" });
+        return (await client.query<{ id: number }>("SELECT id FROM suppliers WHERE code = $1", [code])).rows[0]!.id;
+    }
+
+    test("purchase_orders.split_from_po_id refuses an unknown PO", async () => {
+        const supplierId = await realSupplierId();
+
+        await expectRefused(
+            () => insertRow(client, "purchase_orders", { id: randomUUID(), slug: uniq("pu3-po"), supplier_id: supplierId, exchange_rate: 1, split_from_po_id: missingId() }),
+            FOREIGN_KEY_VIOLATION,
+            "purchase_orders_split_from_po_id_fkey",
+        );
+    });
+
+    test("purchase_order_signed_documents.po_id refuses an unknown PO", async () => {
+        await expectRefused(() => insertRow(client, "purchase_order_signed_documents", documentRow(missingId())), FOREIGN_KEY_VIOLATION, "purchase_order_signed_documents_po_id_fkey");
+    });
+
+    test("purchase_order_signed_documents.revision_id refuses an unknown revision", async () => {
+        const po = await newPo();
+
+        await expectRefused(
+            () => insertRow(client, "purchase_order_signed_documents", documentRow(po, { source: "REVISION", revision_id: missingId() })),
+            FOREIGN_KEY_VIOLATION,
+            "purchase_order_signed_documents_revision_id_fkey",
+        );
+    });
+
+    test("purchase_order_revisions.po_id refuses an unknown PO", async () => {
+        await expectRefused(() => insertRow(client, "purchase_order_revisions", revisionRow(missingId())), FOREIGN_KEY_VIOLATION, "purchase_order_revisions_po_id_fkey");
+    });
+
+    test("purchase_order_revisions.child_po_id refuses an unknown PO", async () => {
+        const po = await newPo();
+
+        await expectRefused(
+            () => insertRow(client, "purchase_order_revisions", revisionRow(po, { ...APPLIED, type: "SPLIT", child_po_id: missingId() })),
+            FOREIGN_KEY_VIOLATION,
+            "purchase_order_revisions_child_po_id_fkey",
+        );
+    });
+});
+
 describe("purchase_orders (BR26)", () => {
     test("refuses revision_no -1", async () => {
         await expectRefused(() => newPo({ revision_no: -1 }), CHECK_VIOLATION, "purchase_orders_revision_no_check");

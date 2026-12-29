@@ -84,7 +84,7 @@ export function PurchaseOrderDetailSummary({ po }: { po: ResponsePurchaseOrderDT
               {SOURCE_PRESENTATION[po.source]?.label ?? po.source}
             </span>
           </Fact>
-          <Fact label="Versi">{po.version}</Fact>
+          <Fact label="Versi Data">{po.version}</Fact>
         </dl>
       </div>
     </section>

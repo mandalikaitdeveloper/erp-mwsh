@@ -615,3 +615,57 @@ describe("PurchaseOrderDetailActions menu Lainnya (PU2)", () => {
         expect(screen.queryByRole("menuitem", { name: "Hapus Draf" })).toBeNull();
     });
 });
+
+// PU3 T50 (transaction-control ui.md → PO detail, BR21, AC29): a waiting revision keeps "Ubah PO" and blocks a second cancel.
+describe("PurchaseOrderDetailActions with a waiting revision (PU3)", () => {
+    const pendingRevision: NonNullable<ResponsePurchaseOrderDTO["pending_revision"]> = {
+        slug: "rev-1", type: "AMEND", reason: "Salah input harga", requested_by: "a@test.local", requested_by_name: "Budi",
+        requested_at: new Date("2026-12-30T02:10:00.000Z"), viewer_can_decide: false, viewer_can_withdraw: false,
+    };
+    const ordered = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => ({ ...po, status: "ORDERED", ...over });
+    const onAmend = vi.fn();
+    const onCancel = vi.fn();
+    const renderActions = (target: ResponsePurchaseOrderDTO) => render(
+        <PurchaseOrderDetailActions
+            po={target} canEdit={false} canDelete={false} canOrder canPublish={false} approvalEnabled settingsReady settingsError={false}
+            onRetrySettings={vi.fn()} canAmend canApprove={false} showApprovalControls={false} onPrint={vi.fn()} onOpenEditor={vi.fn()}
+            onOrder={vi.fn()} onApprove={vi.fn()} onRequestCorrection={vi.fn()} onAmend={onAmend} onCancel={onCancel} onDeleted={vi.fn()}
+        />,
+        { wrapper },
+    );
+    const openMenu = async () => {
+        fireEvent.keyDown(screen.getByRole("button", { name: /aksi lainnya/i }), { key: "Enter" });
+        await screen.findAllByRole("menuitem");
+    };
+
+    test.each(["ORDERED", "PARTIALLY_RECEIVED"] as const)("AC29: on a %s PO with a waiting revision, Ubah PO stays enabled and opens the sheet", (status) => {
+        onAmend.mockClear();
+        renderActions(ordered({ status, pending_revision: pendingRevision }));
+        const button = screen.getByRole("button", { name: "Ubah PO" });
+        expect(button.hasAttribute("disabled")).toBe(false);
+        fireEvent.click(button);
+        expect(onAmend).toHaveBeenCalledTimes(1);
+    });
+
+    test("BR21: Batalkan Sisa is disabled with 'Revisi lain masih menunggu persetujuan' and does not open the dialog", async () => {
+        onCancel.mockClear();
+        renderActions(ordered({ pending_revision: pendingRevision }));
+        await openMenu();
+        const item = screen.getByRole("menuitem", { name: /Batalkan Sisa/ });
+        expect(item.getAttribute("aria-disabled")).toBe("true");
+        expect(within(item).getByText("Revisi lain masih menunggu persetujuan")).toBeDefined();
+        fireEvent.click(item);
+        expect(onCancel).not.toHaveBeenCalled();
+    });
+
+    test.each([{ pending_revision: null }, {}])("without a waiting revision (%j) Batalkan Sisa is enabled and opens the dialog", async (patch) => {
+        onCancel.mockClear();
+        renderActions(ordered(patch));
+        await openMenu();
+        const item = screen.getByRole("menuitem", { name: "Batalkan Sisa" });
+        expect(item.getAttribute("aria-disabled")).toBeNull();
+        expect(screen.queryByText("Revisi lain masih menunggu persetujuan")).toBeNull();
+        fireEvent.click(item);
+        expect(onCancel).toHaveBeenCalledTimes(1);
+    });
+});

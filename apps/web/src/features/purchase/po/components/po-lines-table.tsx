@@ -7,6 +7,7 @@ import { PoItemTypeChip } from "./po-item-type-chip";
 import { TableCell, TableHead } from "@/components/ui/table";
 import { RM_WORK_ORDER_PRIORITY_LABELS } from "../po.labels";
 import { sourceUnitText } from "../po-source-unit-text";
+import { PO_REVISION_LINE_MARKER } from "../po-blocker-text";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseOrderChargeResponseDTO } from "@erp/shared/purchase/po/po.schema";
 
@@ -35,6 +36,8 @@ type PurchaseOrderLinesTableProps = {
     recommendationLines?: ResponsePurchaseOrderDTO["recommendation_lines"];
     /** Priority, its origin, the allocated quantity, and the above-allocation flag per line slug (BR3, BR4, BR6, BR19). */
     lineDetails?: ResponsePurchaseOrderDTO["line_details"];
+    /** Slugs of the lines that hold a WO of a unit in revision: each shows the marker (transaction-control BR15, AC21). */
+    revisionLineSlugs?: ReadonlySet<string>;
 };
 
 type LineDetail = NonNullable<ResponsePurchaseOrderDTO["line_details"]>[string];
@@ -52,7 +55,7 @@ const manualMarker = (detail: LineDetail, manualQty: number): string | null => {
 export function PurchaseOrderLinesTable({
     items,
     currency,
-    totals, charges = [], corrected, itemExtras, recommendationLines, lineDetails,
+    totals, charges = [], corrected, itemExtras, recommendationLines, lineDetails, revisionLineSlugs,
 }: PurchaseOrderLinesTableProps) {
     const showSource = recommendationLines !== undefined && Object.keys(recommendationLines).length > 0;
     // One cell after the last column of a footer row keeps the footer under the same columns.
@@ -118,6 +121,9 @@ export function PurchaseOrderLinesTable({
                                         <span className="font-semibold text-foreground">{priorityText(detail)}</span>
                                         {marker !== null && <span className="rounded-full border border-border bg-muted px-2 py-0.5 font-semibold">{marker}</span>}
                                     </span>
+                                )}
+                                {revisionLineSlugs?.has(item.slug) && (
+                                    <span className="mt-1 block w-fit rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[10px] font-semibold text-warning">{PO_REVISION_LINE_MARKER}</span>
                                 )}
                                 <PurchaseOrderProdevNote projections={prodevSources.get(item.slug)} />
                             </td>

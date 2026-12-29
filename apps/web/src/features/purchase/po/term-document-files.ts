@@ -24,13 +24,7 @@ export function defaultTermDocumentTitle(fileName: string): string {
 export const defaultTermDocumentType = (termStatus: "PAID" | "UNPAID"): PurchaseOrderTermDocumentTypeDTO =>
     termStatus === "PAID" ? "PAYMENT_PROOF" : "SUPPLIER_INVOICE";
 
-export function formatFileSize(bytes: number): string {
-    const units = ["B", "KB", "MB"] as const;
-    let value = bytes;
-    let unit = 0;
-    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
-    return `${value.toLocaleString("id-ID", { maximumFractionDigits: 1 })} ${units[unit]}`;
-}
+export { formatFileSize } from "@/components/ui/file-dropzone";
 
 export const TERM_DOCUMENT_TYPE_LABELS: Record<PurchaseOrderTermDocumentTypeDTO, string> = {
     SUPPLIER_INVOICE: "Invoice Supplier",

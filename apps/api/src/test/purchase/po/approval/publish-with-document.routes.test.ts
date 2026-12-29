@@ -4,6 +4,7 @@ import app from "../../../../app.js";
 import prisma from "../../../../config/prisma.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { signedFile } from "../../../fixtures/signed-document.js";
+import { actAsTokenFor, cleanupActAsPair, codeOf, createActAsPair, endActAs } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { SUBMITTER, useApproveWorld } from "./approve-with-document.fixture.js";
 
 // T13: POST /:slug/submit with the setting off takes the signed document (AC9, AC37 submit, BR6, BR27).
@@ -51,6 +52,24 @@ describe("401 and 403 first", () => {
         const po = await draft();
         expect((await submitForm(tokens.read, po.slug, { version: po.version })).status).toBe(403);
         expect(putSpy).not.toHaveBeenCalled();
+    });
+
+    test("AB5: an act-as session that holds the order and publish keys answers 403 ACT_AS_BLOCKED: no row, no object, the PO stays DRAFT", async () => {
+        setFlag(false);
+        const po = await draft();
+        const perms = ["purchase:po:local:order", "purchase:po:local:publish"];
+        const { actor, target } = await createActAsPair(perms);
+        try {
+            const actAsToken = await actAsTokenFor(actor, target, perms);
+            const res = await submitForm(actAsToken, po.slug, { version: po.version });
+            expect([res.status, await codeOf(res)]).toEqual([403, "ACT_AS_BLOCKED"]);
+            expect(putSpy).not.toHaveBeenCalled();
+            expect(await signedRows(po.id)).toHaveLength(0);
+            expect(await statusOf(po.slug)).toBe("DRAFT");
+        } finally {
+            await endActAs(actor);
+            await cleanupActAsPair();
+        }
     });
 });
 

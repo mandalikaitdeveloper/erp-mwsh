@@ -8,12 +8,16 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { POPaymentTermsCard } from "./po-payment-terms-card";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
+import { recommendationRevisionLineSlugs } from "../po-blocker-text";
 import { PoChargeBreakdownCard } from "./po-charge-breakdown-card";
 import { PurchaseOrderReceiptHistory, type PurchaseOrderReceiptDTO, type PurchaseOrderReceiptItemDTO } from "./po-receipt-history";
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
 import { PoHistorySection } from "./po-history-section";
 import { PoSupplierChangesSection } from "./po-supplier-changes-section";
+import { PoSplitAbFamily } from "./po-split-ab-family";
+import { SignedDocumentCard } from "../signed-document/components/signed-document-card";
+import { ApprovalProgressSection } from "../signed-document/components/approval-progress-section";
 import { lineItemName, lineSku } from "../po-item-display";
 import { PurchaseOrderApprovalHistory } from "./po-approval-history";
 import { PurchaseOrderCorrectionsTable } from "./po-corrections-table";
@@ -148,9 +152,11 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
   // Anchors only to sections that have content for this PO.
   const sections: PoDetailSectionLink[] = [
+    { id: "po-signed-document", label: "Dokumen PO TTD CSCO" },
     { id: "po-lines", label: "Baris PO" },
     ...(po.status === "DRAFT" || po.status === "PENDING_APPROVAL" ? [] : [{ id: "po-receiving", label: "Penerimaan" }]),
     { id: "po-charges", label: "Biaya dan Termin" },
+    { id: "po-approval-progress", label: "Progres Persetujuan" },
     ...((po.approvals ?? []).length > 0 ? [{ id: "po-approval", label: "Persetujuan" }] : []),
     { id: "po-history", label: "Riwayat" },
   ];
@@ -211,6 +217,12 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
         </p>
       )}
 
+      {/* BR4, AC12: the active signed PO document; the line "PO Split A/B" names the other POs of a split family (BR26). */}
+      <PoDetailSection id="po-signed-document" label="Dokumen PO TTD CSCO">
+      <SignedDocumentCard poSlug={po.slug} document={po.signed_document} />
+      <PoSplitAbFamily split={po.split} currentSlug={po.slug} />
+      </PoDetailSection>
+
       {/* BR21, AC31: the supplier changes sit above the lines in every status while the PO has such a row. */}
       <PoSupplierChangesSection changes={po.supplier_changes} />
 
@@ -244,6 +256,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             itemExtras={po.item_extras}
             recommendationLines={po.recommendation_lines}
             lineDetails={po.line_details}
+            revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)}
           />
         </CardContent>
       </Card>
@@ -277,6 +290,10 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
          onCloseSavedBanner={() => setPaymentSaved(false)}
        />
 
+      </PoDetailSection>
+
+      <PoDetailSection id="po-approval-progress" label="Progres Persetujuan">
+      <ApprovalProgressSection slug={po.slug} />
       </PoDetailSection>
 
       <PoDetailSection id="po-approval" label="Persetujuan">

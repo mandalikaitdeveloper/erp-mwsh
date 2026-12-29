@@ -102,7 +102,7 @@ const writers: Writer[] = [
         name: "approve",
         send: service.approvePurchaseOrder,
         answer: { slug: "po-a" },
-        run: ({ action }) => action.approve.mutateAsync({ slug: "po-a", body: { expected_version: 2, expected_exchange_rate_history_id: "s1", idempotency_key: KEY } }),
+        run: ({ action }) => action.approve.mutateAsync({ slug: "po-a", body: { expected_version: 2, expected_exchange_rate_history_id: "s1", idempotency_key: KEY, document: new File(["x"], "ttd.pdf", { type: "application/pdf" }) } }),
         saved: [...PURCHASE_AND_FORECAST, PREVIEW_A],
         refused: [PREVIEW_A],
     },
