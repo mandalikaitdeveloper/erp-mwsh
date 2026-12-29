@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Info } from "lucide-react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useSetAtom } from "jotai";
@@ -123,11 +124,21 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     };
     // LQ-F1: a reload after a conflict resets the inputs. The message below stays until the user edits an input or closes the dialog.
     const [conflictReloaded, setConflictReloaded] = useState(false);
+    // BR21: a 409 PO_REVISION_PENDING. The Alert stays until the user edits an input or closes the dialog.
+    const [revisionPending, setRevisionPending] = useState(false);
     useEffect(() => {
-        if (!open) setConflictReloaded(false);
+        if (!open) {
+            setConflictReloaded(false);
+            setRevisionPending(false);
+        }
     }, [open]);
     useEffect(() => {
-        const subscription = form.watch((_values, info) => { if (info.type === "change") setConflictReloaded(false); });
+        const subscription = form.watch((_values, info) => {
+            if (info.type === "change") {
+                setConflictReloaded(false);
+                setRevisionPending(false);
+            }
+        });
         return () => subscription.unsubscribe();
     }, [form]);
     const reloadAndAdopt = () => reload().then((latest) => {
@@ -137,7 +148,9 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     }).catch(() => undefined);
 
     const handleFailure = (error: ApiClientError, command: PurchaseOrderCommand) => {
-        if (error.status === 409 || apiErrorCode(error) === "STALE_PURCHASE_ORDER_VERSION") {
+        // BR21: another revision waits. The PO did not change, so the dialog keeps its inputs and shows the Alert; no reload.
+        if (apiErrorCode(error) === "PO_REVISION_PENDING") return setRevisionPending(true);
+        if (error.status === 409|| apiErrorCode(error) === "STALE_PURCHASE_ORDER_VERSION") {
             // The notice stays when the GET fails; its button retries (AC23).
             markStale();
             void reloadAndAdopt();
@@ -180,7 +193,8 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     };
 
     const finish = () => {
-        notify({ title: "Purchase Order", message: "PO disimpan." });
+        // BR23: the cancel only asks; the Approver PO decides.
+        notify({ title: "Purchase Order", message: "Pembatalan diajukan untuk persetujuan" });
         onOpenChange(false);
     };
     const submit = form.handleSubmit(async (values) => {
@@ -253,6 +267,13 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                         Batalkan sisa komitmen per baris dalam satuan baris PO. Total alokasi + manual harus sama dengan qty batal.
                     </DialogDescription>
                 </DialogHeader>
+                <Alert role="note" className="rounded-md border-info/25 bg-info/10 text-info">
+                    <Info aria-hidden="true" />
+                    <AlertDescription className="text-xs text-info">
+                        Pembatalan menunggu persetujuan Approver PO. Sampai disetujui, PO berjalan seperti sekarang.
+                    </AlertDescription>
+                </Alert>
+                {revisionPending && <Alert variant="destructive"><AlertDescription>Revisi lain masih menunggu persetujuan</AlertDescription></Alert>}
                 {uncertain && <MutationOutcomeNotice title="Status penyimpanan belum pasti" description={poOutcomeDescription(cancel.reloadError, cancel.error)}
                     actionLabel="Periksa Data" onAction={() => void checkData()} disabled={cancel.isSaving || checkingData} />}
                 {resendPayload && (
@@ -303,8 +324,8 @@ export function CancelDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                             {uncertain ? "Tutup" : "Batal"}
                         </Button>
                         {uncertain ? cancel.canResend && <Button type="button" size="sm" disabled={cancel.isSaving || checkingData} onClick={() => void resend()}>Kirim Ulang</Button> : (
-                            <Button type="submit" size="sm" variant="success" disabled={cancel.isSaving || isReloading || isStale || retryingRead}>
-                                {cancel.isSaving ? "Memproses..." : "Simpan Pembatalan"}
+                            <Button type="submit" size="sm" variant="destructive" disabled={cancel.isSaving || isReloading || isStale || retryingRead}>
+                                {cancel.isSaving ? "Memproses..." : "Ajukan Pembatalan"}
                             </Button>
                         )}
                     </div>

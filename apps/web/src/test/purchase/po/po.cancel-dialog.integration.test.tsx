@@ -158,7 +158,7 @@ function expectSplit(dialog: HTMLElement, po: ResponsePurchaseOrderDTO, allocati
     expect(field(dialog, "Jumlah dibatalkan").value).toBe(String(total));
 }
 
-const save = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Simpan Pembatalan" }));
+const save = (dialog: HTMLElement) => fireEvent.click(within(dialog).getByRole("button", { name: "Ajukan Pembatalan" }));
 const saveAndSettle = async (dialog: HTMLElement) => { await act(async () => { save(dialog); await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 
 /**
@@ -175,7 +175,7 @@ function linesTableCell(column: string): string {
 /** After a 200: the toast, the closed dialog, the "after" detail in the cache, and the screen that stays (AC34). */
 async function expectAfter(step: FixtureStep) {
     const after = parsePo(step.response);
-    await waitFor(() => expect(store.get(notificationAtom).message).toBe("PO disimpan."));
+    await waitFor(() => expect(store.get(notificationAtom).message).toBe("Pembatalan diajukan untuk persetujuan"));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull());
     await waitFor(() => expect(client.getQueryData<ResponsePurchaseOrderDTO>(purchasePoKeys.detail(after.slug))).toEqual(after));
     if (after.status === "CANCELLED") {
@@ -299,8 +299,8 @@ describe("PO cancel dialog, the 'Batalkan sisa' checkbox on each close step (N17
         const message = await within(dialog).findByText(refusal.message);
         expect(message.closest("[data-cancel-line]")?.getAttribute("data-cancel-line")).toBe(line.slug);
         expect(screen.getByRole("dialog", { name: "Batalkan Sisa PO" })).toBeDefined();
-        expect(store.get(notificationAtom).message).not.toBe("PO disimpan.");
-        expect(within(dialog).getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", false);
+        expect(store.get(notificationAtom).message).not.toBe("Pembatalan diajukan untuk persetujuan");
+        expect(within(dialog).getByRole("button", { name: "Ajukan Pembatalan" })).toHaveProperty("disabled", false);
     });
 
     test("C11 and C13 name their partial offer: 40 PCS and 70 PCS (AC26)", async () => {
@@ -342,7 +342,7 @@ describe("PO cancel dialog, values that only the browser can break (N17)", () =>
         await waitFor(() => expect(cancelCallsOf(po.slug)).toHaveLength(1));
         await waitFor(() => expect(linesTableCell("Dibatalkan")).toBe("0,01"));
         expect(linesTableCell("Open")).toBe("0");
-        expect(store.get(notificationAtom).message).toBe("PO disimpan.");
+        expect(store.get(notificationAtom).message).toBe("Pembatalan diajukan untuk persetujuan");
     });
 
     test("C7 (AC12): the close of 0.02 ends the PO as CANCELLED and the summary shows", async () => {
