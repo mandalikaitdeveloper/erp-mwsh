@@ -8,7 +8,7 @@ import { ParamPurchaseOrderDeletionAuditSchema, QueryPurchaseOrderDeletionAuditS
 import { deleteDraftHandler, deletedDraftDetailHandler, listDeletedDraftsHandler } from "./deleted-draft.controller.js";
 import workOrderReturnRoute from "../work-order-return/work-order-return.route.js";
 
-const deletedDraftRoute =new Hono<{ Variables: { user: RequestUser } }>();
+const deletedDraftRoute = new Hono<{ Variables: { user: RequestUser } }>();
 const readPermissions = [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead] as const;
 const deletePermissions = [PERMISSIONS.purchase.fragranceDelete, PERMISSIONS.purchase.importDelete, PERMISSIONS.purchase.localDelete] as const;
 const slugSchema = ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true });
