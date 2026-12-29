@@ -13,7 +13,7 @@ import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs } from "../s
 import { insertSignOffRow } from "../sign-off/recommendation-flow.fixtures.js";
 import { actionRowsOf, lifecycleNow, logsContaining, rowsOf, shapeOf, stageNow, unitBody } from "./recommendation.action.fixtures.js";
 import { ACTOR_EMAIL, KEY, cleanupT27, codeOf, createValidRateSnapshot, dataOf, removeValidSnapshot, tokenWith } from "./recommendation.fixtures.js";
-import { approvedUnit, otherUnitId, postRevise, reviseBody, seedPoLine, seedWorkOrder } from "./recommendation.revise.fixtures.js";
+import { approvedUnit, otherUnitId, postRevise, reviseBody, seedPoLine, seedWorkOrder, setPoState } from "./recommendation.revise.fixtures.js";
 
 // T32 (be-core): POST /api/app/forecast/recommendation/revise (BR12, BR15, BR16, BR19, BR22, BR25, S02, S11, D12, D14, AB5, AC16k,
 // AC21, AC22, AC23k, AC35, AC45, N9, N10, PJ4, PM4, PO2, PN4). Every unit of this file sits in 2068, far from the periods of the
@@ -167,46 +167,33 @@ describe("released: the revise", () => {
     expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
   });
 
-  test("AC21, AB5: a WO on an active Draft PO answers 409 RECOMMENDATION_HAS_OPEN_PO and lists the PO with its supplier, status, and open quantity; nothing changes", async () => {
+  test("BR12, AC18 (was AC21, AB5): a WO on an active Draft PO no longer blocks; the revise answers 200, counts the draft WO, and the allocation stays for the approve to adjust", async () => {
     const unit = unitOf("FFO", 1);
     const { approver, seeded, poLines } = await approvedUnit(unit, { lines: [{ wo: 0, quantity: 10, settled: false }] });
     const body = reviseBody(unit, approver.id);
 
     const res = await postRevise(body, submitToken);
 
-    const error = (await res.json()) as { code: string; details: { blocking_pos: unknown[] } };
-    expect([res.status, error.code]).toEqual([409, "RECOMMENDATION_HAS_OPEN_PO"]);
-    // D2 (merge CODE r1): the entry names the SKU and the unit of its PO line.
-    const lineItem = await prisma.item.findUniqueOrThrow({ where: { id: seeded[0]!.item.id }, select: { sku: true, unit: { select: { name: true } } } });
-    expect(error.details.blocking_pos).toEqual([
-      {
-        po_slug: poLines[0]!.po.slug, po_number: null, supplier_name: poLines[0]!.supplier.name, status: "DRAFT", open_qty: 10,
-        item_sku: lineItem.sku, unit_name: lineItem.unit.name,
-      },
-    ]);
-    await unchanged(unit, seeded.map((entry) => entry.order.id), body.idempotency_key);
+    expect(res.status).toBe(200);
+    expect(await parseResult(res)).toMatchObject({ stage: "REVISION_REQUIRED", linked_work_order_count: 0, draft_adjust_work_order_count: 1 });
+    expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
+    expect((await workOrderOf(seeded[0]!.order.id)).status).toBe("DRAFT");
+    expect(await prisma.pOWorkOrderAllocation.count({ where: { po_item_id: poLines[0]!.item.id } })).toBe(1);
   });
 
-  test("R2-F1: the 409 entry shows the snapshot SKU and unit of the PO line, and the master values when the snapshot is empty", async () => {
+  test("BR12, BR13 (was R2-F1): a WO on a PENDING_APPROVAL PO revises and counts as linked, whatever the snapshot of its PO line holds", async () => {
     const unit = unitOf("FFO", 11);
-    const { approver, seeded, poLines } = await approvedUnit(unit, { lines: [{ wo: 0, quantity: 10, settled: false }] });
-    const lineItem = await prisma.item.findUniqueOrThrow({ where: { id: seeded[0]!.item.id }, select: { sku: true, unit: { select: { name: true } } } });
+    const { approver, poLines } = await approvedUnit(unit, { lines: [{ wo: 0, quantity: 10, settled: false }] });
     await prisma.purchaseOrderItem.updateMany({ where: { po_id: poLines[0]!.po.id }, data: { rm_code_snapshot: "T34-OLD-SKU", rm_uom_snapshot: "T34-OLD-UNIT" } });
+    await setPoState(poLines[0]!.po.id, "PENDING_APPROVAL", "T42-R2F1");
 
-    const withSnapshot = await postRevise(reviseBody(unit, approver.id), submitToken);
+    const res = await postRevise(reviseBody(unit, approver.id), submitToken);
 
-    const first = (await withSnapshot.json()) as { details: { blocking_pos: Array<{ item_sku: string | null; unit_name: string | null }> } };
-    expect(first.details.blocking_pos.map((po) => [po.item_sku, po.unit_name])).toEqual([["T34-OLD-SKU", "T34-OLD-UNIT"]]);
-
-    await prisma.purchaseOrderItem.updateMany({ where: { po_id: poLines[0]!.po.id }, data: { rm_code_snapshot: "", rm_uom_snapshot: null } });
-
-    const withoutSnapshot = await postRevise(reviseBody(unit, approver.id), submitToken);
-
-    const second = (await withoutSnapshot.json()) as { details: { blocking_pos: Array<{ item_sku: string | null; unit_name: string | null }> } };
-    expect(second.details.blocking_pos.map((po) => [po.item_sku, po.unit_name])).toEqual([[lineItem.sku, lineItem.unit.name]]);
+    expect(res.status).toBe(200);
+    expect(await parseResult(res)).toMatchObject({ linked_work_order_count: 1, draft_adjust_work_order_count: 0 });
   });
 
-  test("C3-R1-F4, C3-R2-F2: one PO with two open lines (10 and 3) in two different units lists one entry per line with its own open quantity, never a sum of 13", async () => {
+  test("BR12, BR13 (was C3-R1-F4, C3-R2-F2): one Ordered PO with open lines of two WOs in two units counts two linked WOs, one per WO, never one per PO", async () => {
     const unit = unitOf("FFO", 10);
     const { approver, seeded, poLines } = await approvedUnit(unit, { quantities: [10, 3], lines: [{ wo: 0, quantity: 10, settled: false }] });
     const second = seeded[1]!;
@@ -223,22 +210,15 @@ describe("released: the revise", () => {
       data: { work_order_id: second.order.id, po_item_id: line.id, allocated_qty: 3, created_by: "t34.fixture@wosg.test", recommendation_sign_off_id: approver.id, work_order_priority: "NON_PRIORITY" },
     });
 
+    await setPoState(poLines[0]!.po.id, "ORDERED", "T42-C3R1F4");
+
     const res = await postRevise(reviseBody(unit, approver.id), submitToken);
 
-    const error = (await res.json()) as { code: string; details: { blocking_pos: Array<{ po_slug: string; open_qty: number; item_sku: string | null; unit_name: string | null }> } };
-    expect([res.status, error.code]).toEqual([409, "RECOMMENDATION_HAS_OPEN_PO"]);
-    expect(error.details.blocking_pos.map((po) => po.po_slug)).toEqual([poLines[0]!.po.slug, poLines[0]!.po.slug]);
-    expect(error.details.blocking_pos.map((po) => po.open_qty).sort((left, right) => left - right)).toEqual([3, 10]);
-    // D2 (merge CODE r1): each entry names the SKU and the unit of its own line.
-    const firstSku = await prisma.item.findUniqueOrThrow({ where: { id: seeded[0]!.item.id }, select: { sku: true, unit: { select: { name: true } } } });
-    const secondSku = await prisma.item.findUniqueOrThrow({ where: { id: second.item.id }, select: { sku: true } });
-    const secondUnit = await prisma.unit.findUniqueOrThrow({ where: { id: secondUnitId }, select: { name: true } });
-    expect([...error.details.blocking_pos].sort((left, right) => left.open_qty - right.open_qty).map((po) => [po.open_qty, po.item_sku, po.unit_name])).toEqual([
-      [3, secondSku.sku, secondUnit.name], [10, firstSku.sku, firstSku.unit.name],
-    ]);
+    expect(res.status).toBe(200);
+    expect(await parseResult(res)).toMatchObject({ linked_work_order_count: 2, draft_adjust_work_order_count: 0 });
   });
 
-  test("BR15: every linked PO with open quantity is listed, a settled PO is not listed, and a CANCELLED PO never blocks", async () => {
+  test("BR12, BR13 (was BR15): a Draft PO counts as draft-adjust, a CANCELLED PO and a settled PO count in neither number, and no PO blocks", async () => {
     const unit = unitOf("FFO", 1);
     const { approver, seeded, poLines } = await approvedUnit(unit, {
       quantities: [30, 20, 10, 8],
@@ -252,11 +232,10 @@ describe("released: the revise", () => {
 
     const res = await postRevise(body, submitToken);
 
-    const error = (await res.json()) as { code: string; details: { blocking_pos: Array<{ po_slug: string; open_qty: number; status: string }> } };
-    expect([res.status, error.code]).toEqual([409, "RECOMMENDATION_HAS_OPEN_PO"]);
-    expect(error.details.blocking_pos.map((po) => [po.po_slug, po.open_qty, po.status])).toEqual(
-      [poLines[0]!.po.slug, extra.po.slug].sort().map((slug) => [slug, slug === poLines[0]!.po.slug ? 10 : 4, "DRAFT"]),
-    );
+    expect(res.status).toBe(200);
+    // WO 0 and WO 3 hold Draft allocations; WO 1 sits on a CANCELLED PO and WO 2 on a settled (cancelled) line.
+    expect(await parseResult(res)).toMatchObject({ linked_work_order_count: 0, draft_adjust_work_order_count: 2 });
+    expect(extra.po.id).not.toBe(poLines[0]!.po.id);
   });
 
   test("AC22: Purchase deleted the Draft PO with a reason, so the allocation is gone; the revise then ends the unit in REVISION_REQUIRED", async () => {

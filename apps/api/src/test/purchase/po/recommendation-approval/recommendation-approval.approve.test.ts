@@ -23,7 +23,7 @@ import { approvePurchaseOrderData, submitCompleteDraft } from "../po-gate.fixtur
 import type { RequestUser } from "../../../../types/index.js";
 import { LAUNCH } from "../../../prodev/prodev.seed.js";
 import {
-    addItem, cleanupDecidedPos, createSnapshot, draftPosOf, groupUnitOf, holdRows, holdUnit, only, refOf, signedEntry, sleep, waitingUnit, waitUntilBlocked,
+    addItem, cleanupDecidedPos, createSnapshot, draftPosOf, groupUnitOf, holdRows, holdUnit, markPoLinked, only, refOf, signedEntry, sleep, waitingUnit, waitUntilBlocked,
     type ItemSpec,
 } from "./recommendation-approval.fixtures.js";
 
@@ -241,7 +241,8 @@ describe("approve writes (flow.md → Approve algorithm, step 6)", () => {
         const unit = discontinueUnit(10, YEAR);
         const { items, entry } = await waitingUnit(unit, [{ suffix: "M1", quantity: 100, supplierId: a.id, price: 12.3456, minBuy: 100 }]);
         const woId = items[0]!.workOrder.id;
-        await createPoLine({ key: "held", supplierId: a.id, currency: "IDR", itemId: items[0]!.item.id, allocations: [{ workOrderId: woId, qty: 60 }] });
+        const { po: heldPo } = await createPoLine({ key: "held", supplierId: a.id, currency: "IDR", itemId: items[0]!.item.id, allocations: [{ workOrderId: woId, qty: 60 }] });
+        await markPoLinked(heldPo.id);
         const linkBefore = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: items[0]!.item.id } });
 
         await approve([entry]);
@@ -320,7 +321,8 @@ describe("approve writes (flow.md → Approve algorithm, step 6)", () => {
         const unit = discontinueUnit(3, YEAR + 1);
         const item = await createCandidateItem("RV1", a.id);
         const wo = await createFlowWorkOrder({ itemId: item.id, quantity: 100, month: unit.month, year: unit.year, status: "APPROVED" });
-        const { item: oldLine } = await createPoLine({ key: "rev", supplierId: a.id, currency: "IDR", itemId: item.id, allocations: [], orderedQty: 100 });
+        const { po: revPo, item: oldLine } = await createPoLine({ key: "rev", supplierId: a.id, currency: "IDR", itemId: item.id, allocations: [], orderedQty: 100 });
+        await markPoLinked(revPo.id);
         const staged = await setRecommendationStage(unit, "REVISION_REQUIRED", {
             allocations: [{ workOrderId: wo.id, poItemId: oldLine.id, allocatedQty: 100, cancelledQty: 40 }],
         });

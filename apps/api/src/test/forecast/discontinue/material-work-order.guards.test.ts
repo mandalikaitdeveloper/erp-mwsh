@@ -44,10 +44,13 @@ async function seed(target: number | null) {
     return { fg, a };
 }
 let counter = 0;
+/** An allocation on a RECEIVED PO line: on the floor of BR16 (not DRAFT, not CANCELLED) and not a link of BR13 (PU3 T42). */
 async function allocate(itemId: string, workOrderId: number, qty: number, cancelledQty = 0) {
     counter += 1;
     const supplier = await createSupplier(`dw${counter}`, "LOCAL");
-    return createPoLine({ key: `dw${counter}`, supplierId: supplier.id, currency: "IDR", itemId, allocations: [{ workOrderId, qty, cancelledQty }] });
+    const created = await createPoLine({ key: `dw${counter}`, supplierId: supplier.id, currency: "IDR", itemId, allocations: [{ workOrderId, qty, cancelledQty }] });
+    await prisma.purchaseOrder.update({ where: { id: created.po.id }, data: { status: "RECEIVED" } });
+    return created;
 }
 const identityOf = (row: { unit_scope: string | null; unit_planning_group: string | null; unit_prodev_projection_id: string | null }) =>
     [row.unit_scope, row.unit_planning_group, row.unit_prodev_projection_id];

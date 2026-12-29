@@ -69,13 +69,19 @@ export async function coveredUnit(unit: SignOffUnit, key: string, supplierId: nu
     const allocated = options.allocated ?? quantity;
     const itemType = (await prisma.item.findUniqueOrThrow({ where: { id: item.id }, select: { type: true } })).type;
     const workOrder = await createFlowWorkOrder({ itemId: item.id, quantity, month: unit.month, year: unit.year, status: "APPROVED", itemType });
-    const { item: line } = await createPoLine({ key, supplierId, currency: "IDR", itemId: item.id, allocations: [], orderedQty: allocated });
+    const { po, item: line } = await createPoLine({ key, supplierId, currency: "IDR", itemId: item.id, allocations: [], orderedQty: allocated });
+    // The allocation is LINKED (PU3 BR13): its PO is submitted, so the approve keeps it and makes a line only for the remainder (BR10).
+    // An allocation on a Draft PO is adjusted instead (BR16); `recommendation-approval.draft-adjust.test.ts` covers that.
+    await markPoLinked(po.id);
     await setRecommendationStage(unit, "REVISION_REQUIRED", { allocations: [{ workOrderId: workOrder.id, poItemId: line.id, allocatedQty: allocated }] });
     const fingerprint = (await loadUnitContent(prisma, unit)).fingerprint;
     const maker = await insertSignOffRow(unit, { role: "MAKER", fingerprint });
     const entry: RecommendationApproveEntryDTO = { mode: "SIGNED", unit: refOf(unit), fingerprint, maker_sign_off_id: maker.id };
     return { item, wo: workOrder, line, entry };
 }
+
+/** A PO that holds a linked allocation: submitted, so a revise approve never adjusts it (transaction-control BR13, BR16). */
+export const markPoLinked = (poId: string) => prisma.purchaseOrder.update({ where: { id: poId }, data: { status: "PENDING_APPROVAL" } });
 
 /** The EMPTY entry that the screen sends for a new-flow unit without a WO above 0 and without a sign-off row. */
 export async function emptyEntry(unit: SignOffUnit, lifecycleId: string | null = null): Promise<RecommendationApproveEntryDTO> {

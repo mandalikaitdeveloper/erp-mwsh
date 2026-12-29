@@ -3,6 +3,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
+import { assertNotBelowAllocated, findFloorAllocationQuantities } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
@@ -212,19 +213,20 @@ describe("AC23f: the WO floor follows the allocation that a real PO cancel store
         const allocation = await prisma.pOWorkOrderAllocation.findUniqueOrThrow({ where: { id: state.allocationId }, select: { allocated_qty: true, cancelled_qty: true, cancelled_line_qty: true } });
         expect([allocation.allocated_qty.toNumber(), allocation.cancelled_qty.toNumber(), allocation.cancelled_line_qty.toNumber()]).toEqual([200, 100, 1]);
 
-        // At the floor: the save works (the held quantity is 200 − 100 = 100 PCS, in the item unit). The allocation stays as the cancel left it.
-        const atFloor = await saveWorkOrder(state, 100);
-        expect(atFloor.status).toBe(200);
-        expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: state.workOrder.id }, select: { quantity: true } })).quantity.toNumber()).toBe(100);
+        // BR13: the line still has open quantity on an ORDERED PO, so the PO links the WO. Both saves answer 409 and the WO stays at 200.
+        // The old assertion (a save at the floor works, one below answers 422) moved to the floor reader below (A16, BR16).
+        for (const quantity of [100, 99]) {
+            const refused = await saveWorkOrder(state, quantity);
+            expect(refused.status).toBe(409);
+            expect((await errorOf(refused)).code).toBe("WORK_ORDER_LINKED_TO_PO");
+        }
+        expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: state.workOrder.id }, select: { quantity: true } })).quantity.toNumber()).toBe(200);
         const after = await prisma.pOWorkOrderAllocation.findUniqueOrThrow({ where: { id: state.allocationId }, select: { allocated_qty: true, cancelled_qty: true } });
         expect([after.allocated_qty.toNumber(), after.cancelled_qty.toNumber()]).toEqual([200, 100]);
-
-        // Below the floor of 100 PCS: refused with the floor in the message, and the WO stays at 100.
-        const below = await saveWorkOrder(state, 99);
-        expect(below.status).toBe(422);
-        const refused = await errorOf(below);
-        expect(refused.code).toBe("WORK_ORDER_BELOW_ALLOCATED");
-        expect(refused.message).toContain("(100)");
-        expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: state.workOrder.id }, select: { quantity: true } })).quantity.toNumber()).toBe(100);
+        // The floor is the held quantity, 200 − 100 = 100 PCS in the item unit (A16), and the refusal of a save below it keeps its text.
+        const floor = await findFloorAllocationQuantities(prisma, [state.workOrder.id]);
+        expect(floor.get(state.workOrder.id)?.toNumber()).toBe(100);
+        expect(() => assertNotBelowAllocated(floor, state.workOrder.id, 99)).toThrow("(100)");
+        expect(() => assertNotBelowAllocated(floor, state.workOrder.id, 100)).not.toThrow();
     }, 90_000);
 });

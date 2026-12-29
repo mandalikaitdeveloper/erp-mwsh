@@ -3,6 +3,7 @@ import { BadRequestError, ConflictError, ForbiddenError, NotFoundError, Validati
 import type { ResponseForecastRmWorkOrderDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import type { RequestRmWorkOrderCorrectionDTO, ResponseRmWorkOrderDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import { RECOMMENDATION_APPROVAL_ERROR_CODE } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { loadSupplierCoverageForItems } from "../../../../../lib/purchase-coverage/coverage.js";
 import { generalWorkOrderSql } from "./rm-work-order-source.shared.js";
 import { findApproverSnapshot } from "../../internal/sign-off/sign-off.shared.js";
 import { APPROVE_GATE, CORRECTION_GATE, assertWorkOrderUnits, type LockedWorkOrderUnits } from "../../internal/sign-off/recommendation-gate.shared.js";
@@ -72,6 +73,72 @@ export const findHeldAllocationQuantities = async (
     });
     const zero = new Prisma.Decimal(0);
     return new Map(rows.map((row) => [row.work_order_id, (row._sum.allocated_qty ?? zero).minus(row._sum.cancelled_qty ?? zero)]));
+};
+
+/**
+ * The floor of a WO quantity: the sum of (allocated − cancelled) over the allocations on POs that are not `DRAFT` and not
+ * `CANCELLED` (BR16, api.md → WO writers). A Draft allocation leaves the floor, because the approve of the revised unit
+ * cuts it (BR12). A WO without such an allocation is not in the map. One grouped read, whatever the number of WOs (D09).
+ */
+export const findFloorAllocationQuantities = async (
+    tx: Prisma.TransactionClient,
+    workOrderIds: readonly number[],
+): Promise<Map<number, Prisma.Decimal>> => {
+    if (workOrderIds.length === 0) return new Map();
+    const rows = await tx.pOWorkOrderAllocation.groupBy({
+        by: ["work_order_id"],
+        where: { work_order_id: { in: [...workOrderIds] }, po_item: { po: { status: { notIn: ["DRAFT", "CANCELLED"] } } } },
+        _sum: { allocated_qty: true, cancelled_qty: true },
+    });
+    const zero = new Prisma.Decimal(0);
+    return new Map(rows.map((row) => [row.work_order_id, (row._sum.allocated_qty ?? zero).minus(row._sum.cancelled_qty ?? zero)]));
+};
+
+type LinkedAllocationRow = { work_order_id: number; po_item_id: string; po_ref: string };
+
+/**
+ * The WOs that a PO links (BR13): an allocation with (allocated − cancelled) > 0 on a PO in `PENDING_APPROVAL`, `ORDERED`, or
+ * `PARTIALLY_RECEIVED` whose line has open quantity above 0. Returns the PO numbers per WO (the slug for a PO without a number),
+ * sorted. The caller holds the WO rows, so a submit that committed while the writer waited counts (flow.md → WO writers).
+ */
+export const findLinkedPoNumbers = async (
+    tx: Prisma.TransactionClient,
+    workOrderIds: readonly number[],
+): Promise<Map<number, string[]>> => {
+    if (workOrderIds.length === 0) return new Map();
+    const rows = await tx.$queryRaw<LinkedAllocationRow[]>(Prisma.sql`
+        SELECT a.work_order_id, a.po_item_id, COALESCE(po.po_number, po.slug) AS po_ref
+        FROM "po_work_order_allocations" a
+        JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
+        JOIN "purchase_orders" po ON po.id = poi.po_id
+        WHERE a.work_order_id = ANY(${[...workOrderIds]}::int[])
+          AND a.allocated_qty - a.cancelled_qty > 0
+          AND po.status IN ('PENDING_APPROVAL', 'ORDERED', 'PARTIALLY_RECEIVED')`);
+    if (rows.length === 0) return new Map();
+    const coverage = await loadSupplierCoverageForItems(tx, [...new Set(rows.map((row) => row.po_item_id))]);
+    const openLines = new Set(coverage.filter((line) => line.open_qty.greaterThan(0)).map((line) => line.po_item_id));
+    const linked = new Map<number, Set<string>>();
+    for (const row of rows) {
+        if (!openLines.has(row.po_item_id)) continue;
+        linked.set(row.work_order_id, (linked.get(row.work_order_id) ?? new Set<string>()).add(row.po_ref));
+    }
+    return new Map([...linked].map(([workOrderId, refs]) => [workOrderId, [...refs].sort()]));
+};
+
+/** 409 WORK_ORDER_LINKED_TO_PO when a PO links one of the WOs (BR13, AC20); `details.po_numbers` lists the POs. */
+export const assertNotLinkedToPo = async (tx: Prisma.TransactionClient, workOrderIds: readonly number[]): Promise<void> =>
+    assertNoneLinked(await findLinkedPoNumbers(tx, workOrderIds), workOrderIds);
+
+/** Pure form of `assertNotLinkedToPo` for a writer that read the map under its locks and plans in memory (Discontinue save). */
+export const assertNoneLinked = (linked: ReadonlyMap<number, string[]>, workOrderIds: readonly number[]): void => {
+    const hits = workOrderIds.flatMap((id) => linked.get(id) ?? []);
+    if (hits.length === 0) return;
+    const poNumbers = [...new Set(hits)].sort();
+    throw new ConflictError(
+        `Work Order masih terhubung ke PO ${poNumbers.join(", ")}. Kembalikan PO ke Revisi atau batalkan qty terbukanya dulu.`,
+        RECOMMENDATION_APPROVAL_ERROR_CODE.WORK_ORDER_LINKED_TO_PO,
+        { po_numbers: poNumbers },
+    );
 };
 
 /**
