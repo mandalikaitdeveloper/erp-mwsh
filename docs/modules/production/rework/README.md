@@ -31,7 +31,7 @@ It also covers half-made goods: pieces that are filled but not packed.
 - **Problem 5.** Nobody sees where a returned piece came from, so nobody knows if QC must test it.
 - **Who has it.** Admin Produksi, who plans the rework. The staff of Gudang FG, who hold the goods. The staff of GP, who repair them. QC, who tests goods that came back.
 - **Outcome.** Each reworked piece leaves "Gudang Return" once and comes back as good stock once. Each failed piece stands in "Gudang Reject".
-- **Success signal.** In the parallel run, good stock plus return stock plus reject stock of an FG does not change through a rework.
+- **Success signal.** In the rehearsal before the first day, good stock plus return stock plus reject stock of an FG does not change through a rework. The go-live plan describes the rehearsal (`docs/modules/production/go-live/README.md` BR9 and BR10, on `feature/production-go-live`).
 - **Go-live rule (user, P1).** The spreadsheet closes at once. P1, P2, P3 with P4, and this file go live together, with the opname of RETURN (A17).
 - **Affected modules and data.** `production`, `item-stock` with its transfers and outlets, and P8. Read only: recipe, `item`, `warehouse/supply`.
 
@@ -299,7 +299,7 @@ QA scope: report needed: black box AC1–AC38, white box BR1–BR32.
 | C10 | Non-functional, privacy, compliance | Clear | At most 14 runs a day in the workbook; W2 for the test. No personal data |
 | C11 | Impact on modules and the contract | Clear | Changes to other slices; For `ARC` |
 | C12 | Terminology | Clear | Terms. `docs/product-context.md` needs an update before the code (For `ARC`) |
-| C13 | Completion signal | Clear | AC1–AC38; the parallel run |
+| C13 | Completion signal | Clear | AC1–AC38; the rehearsal |
 
 ## Clarifications
 
@@ -353,7 +353,7 @@ Q9 took the place of A2, and Q11 took the place of A9 and A11. The user confirme
 They do not block the design. The numbers in brackets are the numbers in the question file of the production team.
 
 - **OQ1 (no. 2a).** Was the rework of 18 December a change from glossy to matte ONL? — blocks: nothing. It shows how often BR7 is needed
-- **OQ2 (no. 30 and 31).** Where do most rework goods come from, and where are shop returns recorded today? — blocks: nothing. It decides the opening stock of "Gudang Return"
+- **OQ2 (no. 30 and 31).** Where do most rework goods come from, and where are shop returns recorded today? — blocks: nothing. It decides the opening stock of "Gudang Return". In the first step of the go-live, shop returns come into ERP with the monthly opname (Go-live BR26). The answer shows if that is often enough
 - **OQ3 (no. 32).** What happens today to pieces that fail? — blocks: nothing. BR24 covers each answer
 - **OQ4 (no. 33).** Does the liquid stay in the bottle, or is it poured into a new one? — blocks: nothing. BR25 covers a refill with new oil
 - **OQ5 (QC).** What does QC check on a returned piece, and does a rework with new oil need a second test after it? — blocks: nothing now (W2). Q13 answers no. 2b of the question file, and Q16 answers the question about the minutes
@@ -381,7 +381,7 @@ Item-stock and stock-opname are in `staging` already. BR2 to BR4 are built with 
 - **P8 BR3, BR7, and BR16.** A TC BA can work on RETURN, once per pair and origin (BR7).
 - **Item-stock BR65 to BR80.** Each RETURN quantity gets an origin (BR2 to BR4), also at outlets and in transfers. Follow-up 4 is done by this file, after the release.
 - **Stock-opname (item-stock Follow-up 6).** The file Opname Return owns this change. It counts RETURN per origin and REJECT. It cannot start while a production is started or its output waits for the count (W6).
-- **P13, the cutover.** A20 is a step of the go-live. The first opname after "Saldo Awal" brings in RETURN with its origin (Opname Return BR21). "Saldo Awal" does not change.
+- **P13, the cutover.** A20 is a step of the go-live. The opening opname brings in RETURN with its origin (Go-live BR14, Opname Return BR21). "Saldo Awal" does not change, and it comes first only for a product without stock in ERP.
 
 ## For `ARC`
 
@@ -406,12 +406,15 @@ Ready: 2026-12-25, Epheyy (SA) — the Definition of Ready holds (`feature-disco
 Change after the Ready (2026-12-28, approved by the user with the Ready of the opname of Gudang Return): the opname has its own file.
 - Changed: BR3, BR16, BR20, BR28, W1, W6, AC3, one line of the scope, "Changes to other slices", and Risk 2. New: W13. No rule or example is new.
 - P1 BR30 now puts a rework behind each other request of the same date (Opname Return Q10).
-- The lesson L655 of this branch is L669 now, because `staging` used L655 for another lesson. Its rule also covers a reversal and a late entry.
+- The lesson L655 of this branch is L684 now, because `staging` used L655 for another lesson, and later L669 too. Its rule also covers a reversal and a late entry.
+
+Change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): a rehearsal takes the place of the parallel run, because the spreadsheet closes at once.
+- Changed: the success signal, C13, OQ2, and the line "P13, the cutover". No rule or example changed.
 
 SA hand-off (2026-12-25, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 32 rules, 38 examples, and 8 abuse cases. Each user answer (Q1–Q16, A1–A20) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
 - **What is new for ERP:** a balance of RETURN per origin (BR2). A way from RETURN to GOOD (BR1). A finish that puts half-made pieces into RETURN (BR27). One save for a step of many requests (BR30). One new key, `production:rework:test`.
-- **Read first:** the changes to P3. They touch its finish, its reopening, and its status "Selesai". P3 without them counts the materials of half-made goods twice when an opname comes in between (W6, lesson L669).
+- **Read first:** the changes to P3. They touch its finish, its reopening, and its status "Selesai". P3 without them counts the materials of half-made goods twice when an opname comes in between (W6, lesson L684).
 - **Risk 1, finished code:** the origin changes the balance, the transfers, and the condition documents of item-stock, which are in `staging` (W7).
 - **Risk 2, the opname:** the go-live also needs the opname of returned goods (W1, A17). It is Ready since 2026-12-28, on `feature/stock-opname-return`.
 - **Risk 3, the shelves:** the test depends on the origin, and the origin depends on separate shelves (W11).
