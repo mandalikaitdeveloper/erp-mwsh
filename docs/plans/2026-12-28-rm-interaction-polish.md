@@ -159,3 +159,12 @@ Preserve report keys, staging export order and saved visibility. Keep other host
 | GREEN | T3a | codex:gpt-6 | 222 UI, 370 logic and 13 architecture tests passed. | Group movement, reload, reset, detail preservation and report visibility. |
 | FE self-review | T3a | codex:gpt-6 | TypeScript, conventions and UI greps passed. Seven unrelated warnings remain. | Chrome FP Import showed one right pin, aligned fields, separate Detail and the original center rail. |
 | Security | T3a | codex:gpt-6 | No open findings. | [Frontend evidence](../reviews/2026-12-29-rm-v3-fe-security.md) |
+
+### E15 follow-up — WO purchase summary, PO details and history
+
+The user requested a clearer order, shorter history and clearer section names on 2026-12-29.
+Keep the approved responsive RM scope, inline FE execution and stop before push.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T2a | fe | FE | ui | Recommendation unit tabs, purchase totals, draft PO, history, related tests and E15 | frontend-design, frontend-ui, frontend-testing, frontend-security-review, frontend-verify | Check section order, grants, lazy reads, five recent events per page, notes and paging. Preserve other hosts. Inspect the local panel. | T2 |
