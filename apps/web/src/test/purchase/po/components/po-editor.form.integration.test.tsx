@@ -164,6 +164,30 @@ describe("PurchaseOrderEditor as one page", () => {
     });
 });
 
+// BB74 (QA): a replace 409 that is not a version conflict shows its own message and keeps the typed values (BR8).
+describe("other 409 on a saved draft", () => {
+    test("WORK_ORDER_ALLOCATION_OVERFLOW shows its message, not the stale-draft notice", async () => {
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Jumlah alokasi melebihi Work Order yang disetujui", { code: "WORK_ORDER_ALLOCATION_OVERFLOW" }));
+        renderEditor(draft());
+        fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(replaceDraftMock).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: expect.stringContaining("Alokasi melebihi sisa Work Order") }));
+        expect(screen.queryByText(/Draft sudah diubah orang lain/)).toBeNull();
+        expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeNull();
+        expect((screen.getByLabelText("Catatan") as HTMLTextAreaElement).value).toBe("Catatan saya");
+        expect((screen.getByRole("button", { name: "Simpan Draf" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    test("an unknown 409 code shows the server message and no notice", async () => {
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Draf bentrok dengan data lain", { code: "SOME_OTHER_CONFLICT" }));
+        renderEditor(draft());
+        fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
+        await waitFor(() => expect(setAtomMock).toHaveBeenCalledWith({ message: "Draf bentrok dengan data lain" }));
+        expect(screen.queryByRole("button", { name: "Muat Ulang" })).toBeNull();
+    });
+});
+
 describe("stale version (409)", () => {
     const conflict = async () => {
         fireEvent.click(await screen.findByRole("button", { name: "Simpan Draf" }));
@@ -172,7 +196,7 @@ describe("stale version (409)", () => {
 
     test("keeps the unsaved edits in view and applies them on request", async () => {
         detailMock.mockResolvedValue(draft({ version: 2, notes: "Dari pengguna lain" }));
-        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
         renderEditor(draft());
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
         await conflict();
@@ -191,7 +215,7 @@ describe("stale version (409)", () => {
     test("names a material that only the saved version has", async () => {
         const twoLines = buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1250), { ...rmLineSeed("rm-b", 4, 900), name: "RM B Baru" }] });
         detailMock.mockResolvedValue({ ...draft({ version: 2 }), items: twoLines.items });
-        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
         renderEditor(draft());
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
         await conflict();
@@ -202,7 +226,7 @@ describe("stale version (409)", () => {
 
     test("a failed explicit reload keeps the edits and the conflict, says so locally, and recovers with the fresh version and a review", async () => {
         detailMock.mockRejectedValueOnce(new ApiClientError(500, "Gagal memuat"));
-        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
         renderEditor(draft());
         fireEvent.change(screen.getByLabelText("Catatan"), { target: { value: "Catatan saya" } });
         await conflict();
