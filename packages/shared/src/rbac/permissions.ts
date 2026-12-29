@@ -91,6 +91,8 @@ const CATALOG = {
     // recommendation-approval (api.md → Keys): level 1 and level 2 of the Recommendation approval, every unit scope.
     submit: { key: "forecast:rm:submit", description: "Ajukan dan revisi Rekomendasi RM, atur Priority WO" },
     approve: { key: "forecast:rm:approve", description: "Setujui, tolak, dan konfirmasi kosong Rekomendasi RM" },
+    // purchase-estimate (api.md → Keys): reads every unit and every supplier price of the Estimasi Pembelian page.
+    purchaseEstimateRead: { key: "forecast:rm:purchase-estimate:read", description: "Lihat Estimasi Pembelian per unit Rekomendasi (harga supplier dan total)" },
   },
   production: {
     recipeRead: { key: "production:recipe:read", description: "Lihat resep (BOM) produksi dan detail bahan" },

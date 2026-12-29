@@ -74,6 +74,7 @@ export const PERMISSION_PREREQUISITES = {
   // Every Recommendation screen guard needs the read key (recommendation-approval api.md → Provisioning).
   "forecast:rm:submit": ["forecast:rm:read"],
   "forecast:rm:approve": ["forecast:rm:read"],
+  "forecast:rm:purchase-estimate:read": ["forecast:rm:read"],
   "production:recipe:read": [],
   "production:recipe:write": ["production:recipe:read"],
   "prodev:read": [],

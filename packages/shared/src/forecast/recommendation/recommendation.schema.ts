@@ -78,6 +78,8 @@ export const RECOMMENDATION_HISTORY_EVENT = [
   "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
   // PU3 (transaction-control api.md → History): a WO return and a Draft PO adjustment of the revised unit.
   "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED",
+  // purchase-estimate BR17: the release move of an unfinished legacy unit to the new flow.
+  "LEGACY_MOVED",
 ] as const;
 export const RecommendationHistoryEventSchema = z.enum(RECOMMENDATION_HISTORY_EVENT);
 export type RecommendationHistoryEventDTO = z.infer<typeof RecommendationHistoryEventSchema>;
@@ -573,3 +575,82 @@ export const ResponseRecommendationPurchaseTotalsSchema = zPaginated(ResponseRec
   summary: z.object({ wo_count: count, fully_allocated_count: count, open_count: count }),
 });
 export type ResponseRecommendationPurchaseTotalsDTO = z.infer<typeof ResponseRecommendationPurchaseTotalsSchema>;
+
+// --- GET unit/purchase-estimate (purchase-estimate api.md → Query, Response) ---
+
+// The four unit fields of GET unit; no page and no take (README C7). Strict: an unknown field is a 400 (AB2).
+export const QueryRecommendationPurchaseEstimateSchema = z.strictObject(unitQueryFields).check(checkRecommendationUnitKey);
+export type QueryRecommendationPurchaseEstimateDTO = z.infer<typeof QueryRecommendationPurchaseEstimateSchema>;
+
+// Wire numbers carry at most 2 decimals (api.md → Money rules, Wire); the server rounds before it sends.
+const wireAmount = z.number().finite().refine((value) => Math.round(value * 100) / 100 === value, "Angka maksimal 2 desimal");
+const wireQuantity = wireAmount.nonnegative();
+
+export const RECOMMENDATION_ESTIMATE_ROWS_STATE = ["AVAILABLE", "NOT_APPROVED", "LEGACY_OPEN"] as const;
+export const RECOMMENDATION_ESTIMATE_RATE_SOURCE = ["SNAPSHOT", "LIVE"] as const;
+
+// One rate: the snapshot of the WO, or the latest master row (api.md → Money rules).
+export const ResponseRecommendationPurchaseEstimateRateSchema = z.object({
+  value: z.number().finite().positive(),
+  source: z.enum(RECOMMENDATION_ESTIMATE_RATE_SOURCE),
+  fetched_at: zDate,
+  stale: z.boolean(),
+});
+export type ResponseRecommendationPurchaseEstimateRateDTO = z.infer<typeof ResponseRecommendationPurchaseEstimateRateSchema>;
+
+// The price group is null as a whole when the item has no preferred supplier ("Belum ada harga", BR4).
+export const ResponseRecommendationPurchaseEstimateRowSchema = z.object({
+  work_order_id: z.number().int().positive(),
+  item_id: z.guid(), sku: z.string(), name: z.string(),
+  quantity: wireQuantity,
+  unit_name: z.string(),
+  allocated_qty: wireQuantity,
+  remaining_qty: wireQuantity,
+  supplier_name: z.string().nullable(),
+  unit_price: wireAmount.nonnegative().nullable(),
+  currency: z.string().nullable(),
+  min_buy: wireQuantity.nullable(),
+  estimate: wireAmount.nonnegative().nullable(),
+  rate: ResponseRecommendationPurchaseEstimateRateSchema.nullable(),
+  idr_value: wireAmount.nonnegative().nullable(),
+});
+export type ResponseRecommendationPurchaseEstimateRowDTO = z.infer<typeof ResponseRecommendationPurchaseEstimateRowSchema>;
+
+export const ResponseRecommendationPurchaseEstimateOptionSchema = z.object({
+  unit: RecommendationUnitRefSchema,
+  label: z.string(),
+  kind_group: z.enum(RECOMMENDATION_SIGN_OFF_SCOPE),
+});
+export type ResponseRecommendationPurchaseEstimateOptionDTO = z.infer<typeof ResponseRecommendationPurchaseEstimateOptionSchema>;
+
+export const ResponseRecommendationPurchaseEstimateTotalsSchema = z.object({
+  by_currency: z.array(z.object({ currency: z.string(), amount: wireAmount.nonnegative() })),
+  // 0 when no row has a price; null when missing_rate_currencies is not empty.
+  idr_total: wireAmount.nonnegative().nullable(),
+  missing_rate_currencies: z.array(z.string()),
+  rate_sources: z.array(ResponseRecommendationPurchaseEstimateRateSchema.extend({ currency: z.string() })),
+  row_count: count,
+  priced_count: count,
+  unpriced_count: count,
+});
+export type ResponseRecommendationPurchaseEstimateTotalsDTO = z.infer<typeof ResponseRecommendationPurchaseEstimateTotalsSchema>;
+
+export const ResponseRecommendationPurchaseEstimateSchema = z.object({
+  unit: RecommendationUnitRefSchema,
+  label: z.string(),
+  unit_options: z.array(ResponseRecommendationPurchaseEstimateOptionSchema),
+  flow: RecommendationFlowSchema,
+  // The approval stage for RECOMMENDATION; null for LEGACY.
+  stage: RecommendationApprovalStageSchema.nullable(),
+  // Boolean for LEGACY; null otherwise.
+  legacy_finished: z.boolean().nullable(),
+  rows_state: z.enum(RECOMMENDATION_ESTIMATE_ROWS_STATE),
+  maker: RecommendationMakerSchema.nullable(),
+  approver: RecommendationApproverSchema.nullable(),
+  // True when the content fingerprint differs from the active level-1 row (SIGN_OFF_STALE rule); false without a row.
+  maker_stale: z.boolean(),
+  // Empty unless rows_state is AVAILABLE.
+  rows: z.array(ResponseRecommendationPurchaseEstimateRowSchema),
+  totals: ResponseRecommendationPurchaseEstimateTotalsSchema,
+});
+export type ResponseRecommendationPurchaseEstimateDTO = z.infer<typeof ResponseRecommendationPurchaseEstimateSchema>;

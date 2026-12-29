@@ -202,6 +202,15 @@ test("registers the Recommendation approval keys with the read dependency and th
   expect(permissionLevel("forecast:rm:approve")).toBe("full");
 });
 
+test("registers the Estimasi Pembelian read key with the read dependency and the view level (purchase-estimate api.md → Keys)", () => {
+  expect(PERMISSIONS.forecastRm.purchaseEstimateRead).toBe("forecast:rm:purchase-estimate:read");
+  expect(isValidPermissionKey("forecast:rm:purchase-estimate:read")).toBe(true);
+  expect(permissionPrerequisites("forecast:rm:purchase-estimate:read")).toEqual(["forecast:rm:read"]);
+  expect(permissionLevel("forecast:rm:purchase-estimate:read")).toBe("view");
+  const entry = getAllPermissions().find((permission) => permission.key === "forecast:rm:purchase-estimate:read");
+  expect(entry?.description).toBe("Lihat Estimasi Pembelian per unit Rekomendasi (harga supplier dan total)");
+});
+
 test("registers the Forecast FG horizon permission with its read dependency", () => {
   expect(PERMISSIONS.forecast.horizonSettings).toBe("forecast:horizon-settings");
   expect(isValidPermissionKey("forecast:horizon-settings")).toBe(true);

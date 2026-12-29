@@ -100,6 +100,7 @@ export const PERMISSION_LEVELS = {
   "forecast:rm:buffer": "full",
   "forecast:rm:submit": "manage",
   "forecast:rm:approve": "full",
+  "forecast:rm:purchase-estimate:read": "view",
   "production:recipe:read": "view",
   "production:recipe:write": "manage",
   "prodev:read": "view",

@@ -54,6 +54,12 @@ describe("warehouse:stock:read level", () => {
         expect(PERMISSION_LEVELS["warehouse:stock:read"]).toBe("view");
     });
 
+    test("forecast:rm:purchase-estimate:read is view by the default rule and has an explicit entry (BR10)", () => {
+        expect(defaultPermissionLevel("forecast:rm:purchase-estimate:read")).toBe("view");
+        expect(permissionLevel("forecast:rm:purchase-estimate:read")).toBe("view");
+        expect((PERMISSION_LEVELS as Record<string, string>)["forecast:rm:purchase-estimate:read"]).toBe("view");
+    });
+
     test("a scoped Warehouse key has no registry level and falls to the default rule", () => {
         expect(Object.keys(PERMISSION_LEVELS)).not.toContain("warehouse:read:gfg-sby");
     });
