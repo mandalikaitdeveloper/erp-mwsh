@@ -1,3 +1,4 @@
+import type { MoveColumn } from "./column-pinning";
 import { useRef, useState } from "react";
 import type { Column } from "@tanstack/react-table";
 import { ArrowLeftToLine, ArrowRightToLine, Pin, PinOff, Check } from "lucide-react";
@@ -11,11 +12,11 @@ const choices = [
     { side: false, label: "Lepas pin", icon: PinOff },
 ] as const;
 
-export function ColumnPinControl<TData>({ column }: { column: Column<TData> }) {
+export function ColumnPinControl<TData>({ column, move }: { column: Column<TData>; move?: MoveColumn }) {
     const [open, setOpen] = useState(false);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const gridRef = useRef<HTMLTableElement | null>(null);
-    const label = typeof column.columnDef.header === "string" ? column.columnDef.header : column.id;
+    const label = typeof column.columnDef.header === "string" ? column.columnDef.header : column.columnDef.meta?.label ?? column.id;
     const pinned = column.getIsPinned();
 
     return (
@@ -29,6 +30,16 @@ export function ColumnPinControl<TData>({ column }: { column: Column<TData> }) {
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={(event) => {
                         gridRef.current = event.currentTarget.closest("table");
+                        // Keyboard activation can reopen a menu after the column moved behind a pinned edge.
+                        if (move && !pinned && event.detail === 0) {
+                            const row = event.currentTarget.closest("tr");
+                            const left = row?.querySelector('[data-pin-edge="left"]')?.getBoundingClientRect().right;
+                            const right = row?.querySelector('[data-pin-edge="right"]')?.getBoundingClientRect().left;
+                            const rect = event.currentTarget.getBoundingClientRect();
+                            if (rect.left <= (left ?? 0) || rect.right >= (right ?? window.innerWidth)) {
+                                event.currentTarget.scrollIntoView?.({ block: "nearest", inline: "center" });
+                            }
+                        }
                         event.stopPropagation();
                     }}>
                     <Pin className={cn("size-3", pinned === "right" && "-rotate-90")} />
@@ -47,12 +58,17 @@ export function ColumnPinControl<TData>({ column }: { column: Column<TData> }) {
                     <Button key={action} type="button" variant="ghost" size="sm"
                         aria-label={`${action} ${label}`} aria-pressed={pinned === side}
                         className="h-8 w-full justify-start gap-2 px-2 text-xs font-medium"
-                        onClick={() => { column.pin(side); setOpen(false); }}>
+                        onClick={() => { if (move) move(column.id, side); else column.pin(side); setOpen(false); }}>
                         <Icon className="size-3.5" />
                         {action}
                         {pinned === side && <Check className="ml-auto size-3 text-primary" />}
                     </Button>
                 ))}
+                {move && [-1, 1].map(step => <Button type="button" key={step} size="sm" variant="ghost"
+                    className="h-8 w-full justify-start px-2 text-xs"
+                    onClick={() => { move(column.id, pinned, step); setOpen(false); }}>
+                    Geser {step < 0 ? "kiri" : "kanan"}
+                </Button>)}
             </PopoverContent>
         </Popover>
     );

@@ -48,6 +48,7 @@ export type RecommendationReviseDialogUnit = RecommendationDialogUnit & {
 };
 
 export interface RecommendationDialogBase {
+    responsive?: boolean;
     /** The attempt slot of the host that stays mounted: the unit panel or the Sheet (L547). */
     slot: RecommendationCommandSlot;
     onClose: () => void;
@@ -233,7 +234,7 @@ export function RecommendationConfirmEmptyDialog(props: RecommendationDialogProp
             title={entries.length === 1
                 ? `Konfirmasi ${first.label} kosong?`
                 : `Konfirmasi ${entries.length} unit kosong ${formatSignOffPeriod(first.unit.month, first.unit.year)}?`}
-            description="Tidak ada Draft PO yang dibuat."
+            description={props.responsive ? "Tidak ada WO dengan jumlah di atas nol. Draft PO tidak akan dibuat." : "Tidak ada Draft PO yang dibuat."}
             action="confirm-empty"
             outcome={outcome}
             confirmDisabled={limitReason !== null}
@@ -303,8 +304,8 @@ export function RecommendationReviseDialog(props: RecommendationSingleUnitDialog
  * The dialogs that the unit panel opens for its five actions (the four of T55 and "Setujui" of T56). The panel gives the
  * open action and the attempt slot; each dialog mounts only while its action is open, so one open is one key.
  */
-export function RecommendationSignedDialogs({ action, view, slot, onClose, onReload, refreshQueryKeys }: RecommendationPanelDialogContext) {
-    const base = { slot, onClose, onReload, refreshQueryKeys };
+export function RecommendationSignedDialogs({ responsive, action, view, slot, onClose, onReload, refreshQueryKeys }: RecommendationPanelDialogContext) {
+    const base = { responsive, slot, onClose, onReload, refreshQueryKeys };
     const unit: RecommendationDialogUnit = {
         unit: view.unit, label: view.label, fingerprint: view.fingerprint, lifecycle_id: view.lifecycle_id, work_order_count: view.totals.work_order_count,
     };

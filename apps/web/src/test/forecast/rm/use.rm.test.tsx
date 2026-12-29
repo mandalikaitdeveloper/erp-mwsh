@@ -39,7 +39,7 @@ import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import {
   useActionRunForecastRm,
   useForecastRmRunStatus,
-  useForecastRmTableState,
+  useForecastRmTableState, useApplyRmFilters,
   useActionForecastRmWorkOrder,
   useForecastRmWorkOrderHistory,
   useForecastRmModelHistory,
@@ -380,4 +380,12 @@ describe("RM finalize, unfinalize, and legacy WO writes refresh the Recommendati
     expectRecommendationReadsNotFetchedAgain(reads);
     reads.stop();
   });
+});
+test("applies a complete filter draft in one navigation and retains period and sort", () => {
+    navigateMock.mockClear();
+    const { result } = renderHook(() => useApplyRmFilters(), { wrapper });
+    result.current({ category_slugs: "glass", priority: "PRIORITY", status: undefined, work_order_review: undefined });
+    expect(navigateMock).toHaveBeenCalledTimes(1);
+    expect(navigateMock.mock.calls[0]![0].search({ page: 4, start_month: 9, sortOrder: "desc", status: "DRAFT" }))
+      .toEqual({ page: 1, start_month: 9, sortOrder: "desc", category_slugs: "glass", priority: "PRIORITY", status: undefined, work_order_review: undefined });
 });

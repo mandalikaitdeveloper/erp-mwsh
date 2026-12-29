@@ -329,6 +329,11 @@ Aturan:
   a filter dialog may show its filters in two columns by the width of its
   own body (container query `@md`, 28rem), so a narrow pane also gets two
   columns; one column stays on a phone.
+  For sticky toolbars inside the padded main, compensate for its padding with `-top-4 md:-top-6`.
+  Use an opaque background in search and selection modes. Scroll the page at phone and desktop widths.
+  Check that no rows appear between the app header and the toolbar ([L682](lessons/L682-sticky-toolbar-scroll-padding.md)).
+  Give full-width notices padding on the parent. Keep header actions in normal flow.
+  Check that each notice stays inside its card and clear of the actions ([L683](lessons/L683-responsive-card-action-spacing.md)).
 
 ## Elevation & Depth
 
@@ -918,6 +923,8 @@ jangan menambah yang baru.
 
 | Aturan | Lokasi |
 | --- | --- |
+| DS-B01 | [RM Recommendation](modules/forecast/recommendation-responsive/ui.md), FFO, FP Import, FP Local and Kertas Tester only. Selection mode keeps both Aksi and eligible Ajukan Rekomendasi solid blue. |
+| DS-B02 | [RM Recommendation](modules/forecast/recommendation-responsive/ui.md), FFO, FP Import, FP Local and Kertas Tester only. Unduh groups CSV and Print PDF before Pengaturan at every width. |
 | DS-N02 native `type="date"` | `features/outlet/view/components/view-filters.tsx` |
 | DS-N02 native `type="radio"` (butuh `RadioGroup`) | `features/purchase/po/components/po-status-radio.tsx`, `features/inventory/fg/builder/components/supplier-form-section.tsx`, `features/inventory/rm/components/rm-supplier-table.tsx` |
 | DS-N02 `<progress>` | `features/forecast/recipe/import/components/sections/execute-section.tsx` |
