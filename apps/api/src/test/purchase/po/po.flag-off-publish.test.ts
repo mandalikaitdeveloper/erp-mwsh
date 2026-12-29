@@ -2,11 +2,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, set
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { createDraft, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
-import { submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
-import { approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate } from "./po-gate.fixture.js";
+import { approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate, submitWithFixtureDocument as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 

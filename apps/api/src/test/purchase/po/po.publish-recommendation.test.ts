@@ -1,13 +1,12 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
-import { submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { createSigner, type SignerFixture } from "../../forecast/sign-off/sign-off.fixtures.js";
 import { discontinueUnit } from "../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { postJson, tokenFor } from "../../forecast/sign-off/sign-off.route-helpers.js";
-import { approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate } from "./po-gate.fixture.js";
+import { approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate, submitWithFixtureDocument as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { createSupplier } from "./candidates/prodev-source.fixture.js";
 import { APPROVE_URL, cleanupDeleteFlow } from "./recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { only, waitingUnit } from "./recommendation-approval/recommendation-approval.fixtures.js";

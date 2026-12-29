@@ -6,6 +6,7 @@ import * as approvalService from "../../../modules/application/purchase/po/appro
 import type { ParsedSignedDocument } from "../../../modules/application/purchase/po/signed-document/signed-document.upload.shared.js";
 import type { RequestPurchaseOrderApproveDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
+import { readEffectiveApprovalPolicy } from "../../../modules/application/purchase/internal/purchase-approval-policy.shared.js";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 
@@ -74,7 +75,31 @@ type Decision<T extends (slug: string, body: never, ...rest: never[]) => unknown
 
 /** Submit and return the PO detail, not the replay envelope; for suites that test other rules than BR13. */
 export const submitPurchaseOrderData: Decision<typeof approvalService.submitPurchaseOrder> = async (slug, body, actor, actorEmail) =>
-    (await approvalService.submitPurchaseOrder(slug, withDecisionKey(body), actor, actorEmail)).data;
+    (await submitWithFixtureDocument(slug, withDecisionKey(body), actor, actorEmail)).data;
+
+/**
+ * PU3 BR6 (L673): with the approval setting off, the submit publishes and needs the signed document; with it on, a document
+ * is refused. This helper reads the setting and attaches the fixture document only when it is off, so an old test keeps its
+ * meaning. A test of the document rule itself calls the service with its own arguments.
+ */
+export const submitWithFixtureDocument = async (...args: [slug: string, body: Parameters<typeof approvalService.submitPurchaseOrder>[1], actor: RequestUser, actorEmail: string]) => {
+    stubSignedDocumentStorage();
+    const policy = await readEffectiveApprovalPolicy(prisma);
+    return approvalService.submitPurchaseOrder(...args, policy.po_approval_enabled ? undefined : fixtureSignedDocument());
+};
+
+/**
+ * The request init of `POST /:slug/submit`. With the setting off (PU3 BR6) it is multipart with the text fields and the fixture
+ * document; with the setting on it is the JSON body of today. `token` null sends no Authorization header. `as` forces the form
+ * (a test that replays an earlier JSON request after the setting changed sends the same body again).
+ */
+export const submitRequestInit = async (token: string | null, body: Record<string, unknown>, as?: "json" | "form"): Promise<RequestInit> => {
+    const authorization: Record<string, string> = token === null ? {} : { Authorization: `Bearer ${token}` };
+    if (as === "json" || (as === undefined && (await readEffectiveApprovalPolicy(prisma)).po_approval_enabled)) {
+        return { method: "POST", headers: { "content-type": "application/json", ...authorization }, body: JSON.stringify(body) };
+    }
+    return { method: "POST", headers: authorization, body: approveForm(body) };
+};
 
 const FIXTURE_PDF = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(55, 0x61)]);
 
