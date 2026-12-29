@@ -14,6 +14,7 @@ This file says how production moves from the monthly workbook to ERP. It does no
 - P3 with P4, the production result: branch `feature/production-result`, `docs/modules/production/result/README.md`. "P3 BRn" points to it.
 - The rework: branch `feature/production-rework`, `docs/modules/production/rework/README.md`. "Rework BRn" points to it.
 - P8, the stock adjustment (BA): branch `feature/stock-adjustment-ba`, `docs/modules/warehouse/stock-adjustment/README.md`. "P8 BRn" points to it.
+- The reports, part one of P9: branch `feature/production-reports`, `docs/modules/production/report/README.md`. "Report BRn" points to it.
 - The opname of returned goods: branch `feature/stock-opname-return`, `docs/modules/warehouse/stock-opname-return/README.md`. "Opname Return BRn" points to it.
 
 ## Purpose
@@ -23,7 +24,7 @@ This file holds the conditions for that day, the steps before and after it, and 
 
 ## Problem and impact
 
-- **Problem 1.** Five slices go live on one day: P1, P2, P3 with P4, the rework, and the opname of returned goods. P0b and P8 come before them. Each has its own conditions, and nobody has the whole list.
+- **Problem 1.** Six slices go live on one day: P1, P2, P3 with P4, the rework, the opname of returned goods, and the reports. P0b and P8 come before them. Each has its own conditions, and nobody has the whole list.
 - **Problem 2.** The stock of a Warehouse is right only when each movement in and out of it is in ERP. Three flows stand outside the slices: vendor goods into GM, shipments out of Gudang Pusat, and returned goods of shops.
 - **Problem 3.** The user wants no double work. But five slices measured their success in a parallel run, and a parallel run is double work. They follow this plan since 2026-12-29.
 - **Who has it.** Admin Produksi, the staff of GP, GM, and Gudang Pusat, Purchasing, and QC. The SA, who decides about the first day.
@@ -103,7 +104,7 @@ Known defects of the workbook, read from 22 to 24 December. They make the workbo
 ## Weak points of the request
 
 1. **W1. No date can be promised.** Release 1 is not live, and no slice of this file is built. The timeline counts back from the first day.
-2. **W2. Five slices start on one day.** A wrong number can come from each of them. The rehearsal, a light first day, and the daily count reduce this.
+2. **W2. Six slices start on one day.** A wrong number can come from each of them. The rehearsal, a light first day, and the daily count reduce this.
 3. **W3. ERP shows too much finished stock until step 2.** The output comes in each day, but goods for the outlets go out only at the next opname. A forecast in the middle of a month then reads too much (BR5).
 4. **W4. Gudang Pusat types one number twice until step 2:** the counted output in ERP, and the arrival in its own file.
 5. **W5. Production depends on Purchasing and QC.** GM can send only what it has in ERP (P2 BR11). A delivery outside ERP stops a production (BR6). In the last month before the first day, each delivery is typed twice: in ERP, and in `INCOMING`.
@@ -124,7 +125,7 @@ Known defects of the workbook, read from 22 to 24 December. They make the workbo
 | First day | The first workday on which production works in ERP only. "H" in the timeline |
 | Count day | The last workday before the first day, without production. The workbook closes, and the opnames give the opening stock |
 | Live server | The server that the staff uses, with the build of `main` |
-| Go-live release | The release to the live server with P1, P2, P3 with P4, the rework, and the opname of returned goods. P0b and P8 are live before it |
+| Go-live release | The release to the live server with P1, P2, P3 with P4, the rework, the opname of returned goods, and the reports. P0b and P8 are live before it |
 | Rehearsal | Three past workdays, typed again on the staging server |
 | Step 1, step 2 | Step 1 moves production, GP, and GM. Step 2 moves the shipments of the FG Warehouses |
 | Backup | An empty copy of the last workbook, and the download of the evening before |
@@ -136,14 +137,15 @@ Known defects of the workbook, read from 22 to 24 December. They make the workbo
 | Actor | Part in the go-live | Keys on the first day |
 |---|---|---|
 | SA | Decides go or no-go, and the way back. Collects the proof of each condition | Read keys of all slices |
-| Admin Produksi | Saves requests and material requests | `production:request:write`, `production:material-request:write` |
+| Admin Produksi | Saves requests and material requests | `production:request:write`, `production:material-request:write`, `production:report:read`, `production:damage-kind:write` |
 | Second person at GP | Accepts requests, receives materials, approves a BA of GP and a BA Ganti Bahan | `production:request:accept`, `production:material-request:receive`, `production:result:approve-replacement`, `warehouse:stock-adjustment:approve` |
 | Recorder at GP | Starts and finishes a production | `production:result:write` |
 | Staff of GM | Sends materials, receives oil and `Penyerahan` | `production:material-request:deliver`, `qc:penyerahan:receive` |
 | Staff of Gudang Pusat | Counts the output, sends products and returned goods to GP, receives `Penyerahan` | `production:result:receive`, `production:material-request:deliver`, `qc:penyerahan:receive`, and the keys of today for Gudang Return |
 | QC | Tests returned goods, releases vendor goods | `production:rework:test`, and the QC keys of today |
 | PIC and approver of an opname | Two different people per Warehouse (Opname Return BR12) | `warehouse:opname:write`, `warehouse:opname:approve` |
-| Purchasing | Each delivery has a PO | The PO keys of today |
+| Purchasing | Each delivery has a PO. Reads the damage from vendors | The PO keys of today, `production:report:read` |
+| Manager | Reads the reports | `production:report:read` |
 | `ARC` | Releases, settings, runbook, support | Administrator |
 
 This file adds no permission key. Each read key and each Warehouse scope stands in the document of its slice.
@@ -174,7 +176,7 @@ In step 2, with its own discovery:
 Out of scope:
 - **Old documents.** No request, result, or BA of an old month comes into ERP.
 - **The deployments `flamboyan` and `performance`** (A1).
-- **A new screen or report.** P9, P5, P6, and P7 come later.
+- **The stock recap per Warehouse and the daily print.** They are part two of P9 and come later, as P5, P6, and P7.
 - **Outlet stock.** Outlets keep their own way.
 
 ## The tabs of the workbook
@@ -186,13 +188,13 @@ Out of scope:
 | `SIMULATION`, `Input_DB`, `Sheet14` | The stock check of P1, the proposal of P2 |
 | `BOM` | Resep (BOM), with the data of P0b |
 | `PRODUCTION`, `RETUR BIBIT` | Material requests and returns of oil (P2) |
-| `PRODUCTION WAREHOUSE`, `REKAP STOCK` | Stok RM and Stok FG: Daftar, Ringkasan, and Kartu Stok |
+| `PRODUCTION WAREHOUSE`, `REKAP STOCK` | Stok RM and Stok FG: Daftar, Ringkasan, and Kartu Stok. A recap per Warehouse and flow comes with part two of P9 |
 | `INCOMING` | PO, "Terima Fisik", QC, and `Penyerahan` |
 | `LOG ADJUSTMENT`, `ADJUSTMENT IN GP`, `GOOD ISSUE PRODUCT`, `SEND TO OTHERS` | BA (P8) |
-| `PRODUCTION OUTPUT` | Results (P3). The total of a month: Ringkasan of Stok FG, column "Masuk" |
-| `OUTPUT REWORK`, `RETUR` | The rework, and Gudang Return per origin |
-| `REJECT PRODUCTION`, `REJECT SEPT` | Broken materials per cause (P3) |
-| `STOCK DISCONTINUE`, `DISCONTINUE` | Stok RM, after the import of BR7 |
+| `PRODUCTION OUTPUT` | Results (P3). The totals: Laporan Produksi, tab "Hasil" (Report BR2, BR10). The column "Masuk" of Ringkasan is not the output, because it also holds BAs and opname gains |
+| `OUTPUT REWORK`, `RETUR` | The rework, its total in "Hasil" (Report BR5), and Gudang Return per origin |
+| `REJECT PRODUCTION`, `REJECT SEPT` | Laporan Produksi, tab "Kemasan": per material, and per Bagian and kind (Report BR12, BR27) |
+| `STOCK DISCONTINUE`, `DISCONTINUE` | Stok RM, after the import of BR7. A filter for Discontinue comes with part two of P9 |
 | `FD`, `FORECASTING`, `BASE FORECASTING`, `FORECAST`, `FFO` | Forecast and Recommendation of ERP |
 | `FCST` | No place on the first day. The planned quantity will come from DRP (Changes to other slices) |
 | `DB` | The minutes per piece in P1. The pieces per carton wait for P6 |
@@ -257,12 +259,13 @@ Settings of G6:
 | Kode gudang | One for each live STANDARD Warehouse, before "Adjust" ends | P8 BR15, BR25 |
 | "Kembali setiap hari" | On for the category "Fragrance Oil" | P2 BR29 |
 | Carton item | `BUK-P`, with stock at GP | P3 BR18 |
+| Lists of Bagian and kinds of damage | The first entries, confirmed by the production team | Report BR25, BR29; OQ9 |
 
 ## Timeline
 
 | When | Step | Who |
 |---|---|---|
-| Now, before release 1 | Decide G1. Import the 76 and the 36 missing items (BR7). Get the answers for questions no. 1, 3, 4, 34, 36, 37, and 46 to 48 | SA |
+| Now, before release 1 | Decide G1. Import the 76 and the 36 missing items (BR7). Get the answers for questions no. 1, 3, 4, 34, 36, 37, and 46 to 49 | SA |
 | After release 1 | Set the marks and the routes. Set the status Discontinue (BR7). Look for stock at a Warehouse that nobody uses (OQ2). Release P0b and P8 when each is ready (G12) | `ARC`, SA |
 | H − 1 month | Each vendor delivery passes ERP (BR6, BR25). Staff of the three places learn their screens | Purchasing, QC, GM, Gudang Pusat, SA |
 | H − 3 weeks | Save a copy of the workbook on four evenings in a row. The first copy is the opening stock of the rehearsal | SA |
@@ -385,6 +388,7 @@ Assumptions:
 - **OQ6 (production team, no. 1, 3, 4).** The recipes of 11 products that GP made in December. — blocks: G5
 - **OQ7 (production team, no. 34, 36, 37, 46).** How long the count takes, how many people and devices each place has, which tab somebody reads each day, and the shelves per origin. — blocks: G9, G10
 - **OQ8 (production team, no. 47).** Does nobody use the 57 materials that stand in no recipe and did not move in December? — blocks: the status Discontinue in G4
+- **OQ9 (production team, no. 49).** Which kinds of damage are in the first list, and which Bagian does each propose? — blocks: G6
 
 ## Changes to other slices
 
@@ -400,6 +404,8 @@ These documents are Ready on their own branches. The user agreed on 2026-12-29, 
 - **Opname Return, "P13, the cutover", and Rework, "P13, the cutover".** "Saldo Awal" comes first only for a product without stock in ERP (BR14). It refuses each item that the item release has brought in.
 - **P7, the need of production.** Its source is the average shipments of DRP, not the product forecast (Q8). Question no. 42 for the production team stays, because it asks about today.
 - **Rework, OQ2 (no. 30 and 31).** Returned goods of shops wait for the opname in step 1 (BR26). The answer decides if that is good enough.
+- **The reports (part one of P9).** They belong to the go-live release (user 2026-12-29). The sheet closes on the first day, and no screen of ERP had its totals. They have their own QA report (G7).
+- **P3 and the rework.** Each Rusak Produksi gets a Bagian, and a kind when the recorder knows it (P3 BR60). The first days of the rehearsal need this entry too.
 - **Step 2.** A new row in `docs/prd/README.md` with the status `idea`.
 
 ## For `ARC`
@@ -422,6 +428,10 @@ Added after the user said Ready, without a new rule or example: the check of `st
 
 Also on 2026-12-29, approved by the user: the documents of the other slices follow this plan ("Changes to other slices").
 
+Change after the Ready (2026-12-29, approved by the user with the Ready of the reports): the reports go live on the first day.
+- **Corrected:** the tab map said that the column "Masuk" of Ringkasan is the output of a month. That was wrong (lesson L688).
+- Changed: Problem 1, W2, one term, three rows of keys, one line of the scope, five rows of the tab map, and the settings of G6. New: OQ9. No rule or example changed.
+
 SA hand-off (2026-12-29, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 26 rules, 32 examples, 7 abuse cases, and 12 conditions. Each user answer (Q1–Q14) is in the docs. A1 to A9 stay assumptions: the user saw them and changed none. There is no `ui.md`, because there is no screen. The repo check scripts did not run, because Bun is not installed here.
 - **Urgent, OQ1:** the stock of GM can still hold the wrong count of 2 December. The purchase recommendation reads it now, so this does not wait for the go-live.
@@ -432,6 +442,6 @@ SA hand-off (2026-12-29, holder Epheyy, SA executor Claude Code in this session)
 - **Risk 2, P8 reaches further than production:** it ends "Adjust" at each Warehouse of the three deployments (W11, G12).
 - **Risk 3, the papers of a delivery:** a vendor without a Packing List stops the receipt, and then GM cannot send the material (W5, G3). Purchasing can ask each vendor for it before BR6 starts.
 - **Risk 4, three Warehouses in one day:** a count that is not approved on the count day delays the start of GP (AB7, BR17).
-- **Not blocking the runbook:** OQ4 to OQ8. OQ5 blocks only step 2.
+- **Not blocking the runbook:** OQ4 to OQ9. OQ5 blocks only step 2.
 - **Open for `ARC`:** the list "For `ARC`" above, and OQ1 to OQ3.
 - **Next:** `ARC`.
