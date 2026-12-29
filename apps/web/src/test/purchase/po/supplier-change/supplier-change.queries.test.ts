@@ -31,8 +31,8 @@ describe("supplier change query factory", () => {
         optionsMock.mockResolvedValue({ line_count: 2, suppliers: [] });
         const client = newClient();
 
-        await client.fetchQuery(supplierChangeQueries.supplierOptions("po-a", ["line-a", "line-b"]));
-        await client.fetchQuery(supplierChangeQueries.supplierOptions("po-a", undefined));
+        await client.query(supplierChangeQueries.supplierOptions("po-a", ["line-a", "line-b"]));
+        await client.query(supplierChangeQueries.supplierOptions("po-a", undefined));
 
         expect(optionsMock.mock.calls).toEqual([["po-a", { line_slugs: "line-a,line-b" }], ["po-a", {}]]);
     });
@@ -58,8 +58,8 @@ describe("supplier change query factory", () => {
         const options = supplierChangeQueries.preview("po-a", BODY);
 
         expect(options.staleTime).toBe(0);
-        await client.fetchQuery(options);
-        await client.fetchQuery(options);
+        await client.query(options);
+        await client.query(options);
 
         expect(previewMock.mock.calls).toEqual([["po-a", BODY], ["po-a", BODY]]);
     });

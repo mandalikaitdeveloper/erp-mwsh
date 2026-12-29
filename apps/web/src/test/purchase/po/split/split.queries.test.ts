@@ -38,8 +38,8 @@ describe("split query factory", () => {
         const options = splitQueries.preview("po-a", BODY);
 
         expect(options.staleTime).toBe(0);
-        await client.fetchQuery(options);
-        await client.fetchQuery(options);
+        await client.query(options);
+        await client.query(options);
 
         expect(previewMock.mock.calls).toEqual([["po-a", BODY], ["po-a", BODY]]);
     });

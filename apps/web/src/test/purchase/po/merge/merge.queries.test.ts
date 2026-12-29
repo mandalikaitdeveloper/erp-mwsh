@@ -38,8 +38,8 @@ describe("merge query factory", () => {
         const options = mergeQueries.preview(BODY);
 
         expect(options.staleTime).toBe(0);
-        await client.fetchQuery(options);
-        await client.fetchQuery(options);
+        await client.query(options);
+        await client.query(options);
 
         expect(previewMock.mock.calls).toEqual([[BODY], [BODY]]);
     });
@@ -50,7 +50,7 @@ describe("merge query factory", () => {
         const feed = poQueries.feed({ search: "dpo" });
 
         expect(feed.staleTime).toBe(30_000);
-        await client.fetchInfiniteQuery(feed);
+        await client.infiniteQuery(feed);
 
         expect(listMock.mock.calls).toEqual([[{ search: "dpo", page: 1, take: 25 }]]);
     });
