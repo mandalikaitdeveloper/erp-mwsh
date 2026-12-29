@@ -420,38 +420,36 @@ describe("GET unit: PO blockers of an APPROVED unit (BR15, BR17, BR18)", () => {
     return { unit, po, supplier, line: { item_sku: lineItem.sku, unit_name: lineItem.unit.name } };
   }
 
-  test("Given a Draft PO of the unit, then DRAFT_PO_CREATED and DRAFT_PO_OPEN list it with a null po_number and the open quantity", async () => {
+  // T43, D17 (BR12): the revise no longer refuses for an open PO, so the three open-PO causes are not emitted. DRAFT_PO_CREATED stays
+  // and lists the POs; the other PO causes below stay in the shared enum only.
+  const GONE = ["DRAFT_PO_OPEN", "PO_PENDING_APPROVAL", "PO_OPEN_QTY"];
+
+  test("Given a Draft PO of the unit, then only DRAFT_PO_CREATED lists it with a null po_number and the open quantity", async () => {
     const { unit, po, supplier, line } = await approvedWithPo(1, "t27v", "DRAFT", null);
 
     const read = await readUnit(unit);
 
     const pos = [{ po_slug: po.slug, po_number: null, supplier_name: supplier.name, status: "DRAFT" as const, open_qty: 10, ...line }];
     expect(blockerOf(read, "DRAFT_PO_CREATED")).toEqual({ cause: "DRAFT_PO_CREATED", owners: ["PURCHASE"], action: "VIEW_DRAFT_PO", pos });
-    expect(blockerOf(read, "DRAFT_PO_OPEN")).toEqual({ cause: "DRAFT_PO_OPEN", owners: ["PURCHASE"], action: "DELETE_DRAFT_WITH_REASON", pos });
-    expect(causesOf(read)).not.toContain("PO_PENDING_APPROVAL");
-    expect(causesOf(read)).not.toContain("PO_OPEN_QTY");
+    expect(causesOf(read).filter((cause) => GONE.includes(cause))).toEqual([]);
   });
 
-  test("Given a PO that waits for the commercial approval, then PO_PENDING_APPROVAL lists it", async () => {
+  test("Given a PO that waits for the commercial approval, then DRAFT_PO_CREATED lists it and PO_PENDING_APPROVAL is not emitted", async () => {
     const { unit, po, supplier, line } = await approvedWithPo(2, "t27w", "PENDING_APPROVAL", "PO-T27-0002");
 
     const read = await readUnit(unit);
 
-    expect(blockerOf(read, "PO_PENDING_APPROVAL")).toEqual({
-      cause: "PO_PENDING_APPROVAL", owners: ["PURCHASE"], action: "REQUEST_CORRECTION_THEN_DELETE",
-      pos: [{ po_slug: po.slug, po_number: "PO-T27-0002", supplier_name: supplier.name, status: "PENDING_APPROVAL", open_qty: 10, ...line }],
-    });
+    expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos).toEqual([{ po_slug: po.slug, po_number: "PO-T27-0002", supplier_name: supplier.name, status: "PENDING_APPROVAL", open_qty: 10, ...line }]);
+    expect(causesOf(read).filter((cause) => GONE.includes(cause))).toEqual([]);
   });
 
-  test("Given an ordered PO with quantity open, then PO_OPEN_QTY lists the PO with its number, supplier, status, and open_qty", async () => {
+  test("Given an ordered PO with quantity open, then DRAFT_PO_CREATED lists the PO with its number, supplier, status, and open_qty and PO_OPEN_QTY is not emitted", async () => {
     const { unit, po, supplier, line } = await approvedWithPo(3, "t27x", "ORDERED", "PO-T27-0003");
 
     const read = await readUnit(unit);
 
-    expect(blockerOf(read, "PO_OPEN_QTY")).toEqual({
-      cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY",
-      pos: [{ po_slug: po.slug, po_number: "PO-T27-0003", supplier_name: supplier.name, status: "ORDERED", open_qty: 10, ...line }],
-    });
+    expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos).toEqual([{ po_slug: po.slug, po_number: "PO-T27-0003", supplier_name: supplier.name, status: "ORDERED", open_qty: 10, ...line }]);
+    expect(causesOf(read).filter((cause) => GONE.includes(cause))).toEqual([]);
   });
 
   test("R2-F1 Given a PO line whose snapshot SKU and unit differ from the master, then the blocker shows the snapshot values like the PO detail", async () => {
@@ -460,7 +458,7 @@ describe("GET unit: PO blockers of an APPROVED unit (BR15, BR17, BR18)", () => {
 
     const read = await readUnit(unit);
 
-    expect(blockerOf(read, "PO_OPEN_QTY")?.pos?.map((entry) => [entry.item_sku, entry.unit_name])).toEqual([["T27-OLD-SKU", "T27-OLD-UNIT"]]);
+    expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos?.map((entry) => [entry.item_sku, entry.unit_name])).toEqual([["T27-OLD-SKU", "T27-OLD-UNIT"]]);
   });
 
   test("R2-F1 Given a PO line with an empty snapshot, then the blocker falls back to the master SKU and unit name", async () => {
@@ -469,7 +467,7 @@ describe("GET unit: PO blockers of an APPROVED unit (BR15, BR17, BR18)", () => {
 
     const read = await readUnit(unit);
 
-    expect(blockerOf(read, "PO_OPEN_QTY")?.pos?.map((entry) => [entry.item_sku, entry.unit_name])).toEqual([[line.item_sku, line.unit_name]]);
+    expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos?.map((entry) => [entry.item_sku, entry.unit_name])).toEqual([[line.item_sku, line.unit_name]]);
   });
 
   test("AC22 Given a PO that was cancelled in full, then it never blocks and no PO cause shows", async () => {
@@ -543,7 +541,7 @@ describe("C2-R1-F1: one response reads one snapshot", () => {
 });
 
 describe("C2-R1-F3: the PO blockers read the allocations of every approval cycle (BR15, BR24)", () => {
-  test("a PO of the first approval with quantity open still blocks after a second approval made a new Draft PO: PO_OPEN_QTY lists the first PO, DRAFT_PO_CREATED lists both", async () => {
+  test("a PO of the first approval with quantity open still shows after a second approval made a new Draft PO: DRAFT_PO_CREATED lists both (D17: no PO_OPEN_QTY)", async () => {
     const { unit, items, orders } = await ffoUnit(11, [10, 5], "T34P");
     const firstSupplier = await createSupplier("t34p1", "LOCAL");
     const first = await createPoLine({ key: "t34p1", supplierId: firstSupplier.id, currency: "IDR", itemId: items[0]!.id, allocations: [{ workOrderId: orders[0]!.id, qty: 10 }] });
@@ -557,7 +555,7 @@ describe("C2-R1-F3: the PO blockers read the allocations of every approval cycle
 
     const read = await readUnit(unit);
 
-    expect(blockerOf(read, "PO_OPEN_QTY")?.pos?.map((po) => po.po_slug)).toEqual([first.po.slug]);
+    expect(causesOf(read)).not.toContain("PO_OPEN_QTY");
     expect(blockerOf(read, "DRAFT_PO_CREATED")?.pos?.map((po) => po.po_slug).sort()).toEqual([first.po.slug, second.po.slug].sort());
   });
 
@@ -577,10 +575,11 @@ describe("C2-R1-F3: the PO blockers read the allocations of every approval cycle
 
 describe("C2-R2-F1, R3-F1: every PO cause keeps the open quantity of each PO line in its own unit (BR15, BR24)", () => {
   // The PO has two lines (10 and 3, two units). Each PO cause lists the PO once per line, never once with 13. The Sheet counts one PO.
+  // T43, D17: DRAFT_PO_CREATED is the only PO cause now, whatever the PO status.
   const CAUSES_OF = {
-    ORDERED: ["DRAFT_PO_CREATED", "PO_OPEN_QTY"],
-    DRAFT: ["DRAFT_PO_CREATED", "DRAFT_PO_OPEN"],
-    PENDING_APPROVAL: ["DRAFT_PO_CREATED", "PO_PENDING_APPROVAL"],
+    ORDERED: ["DRAFT_PO_CREATED"],
+    DRAFT: ["DRAFT_PO_CREATED"],
+    PENDING_APPROVAL: ["DRAFT_PO_CREATED"],
   } as const;
   for (const status of ["ORDERED", "DRAFT", "PENDING_APPROVAL"] as const) test(`a ${status} PO with a line of 10 and a line of 3 in another unit lists two entries in each of ${CAUSES_OF[status].join(" and ")}, and the Sheet counts one PO`, async () => {
     const { unit, items, orders } = await ffoUnit(9, [10, 3], "T34R");

@@ -146,10 +146,16 @@ const assertProjectionExists = async (tx: Prisma.TransactionClient, unit: SignOf
 /** GET unit: the panel read of one unit in both flows (api.md → Request and response shape). */
 export const getUnit = async (actor: RequestUser, query: QueryRecommendationUnitDTO): Promise<ResponseRecommendationUnitDTO> => {
     const unit = readableUnitOf(actor, query);
-    const read = await readOnly(async (tx) => {
+    const { read, impact } = await readOnly(async (tx) => {
         await assertProjectionExists(tx, unit);
         const states = await statesInSnapshot(tx, [unit]);
-        return (await loadUnitReads(tx, [unit], states)).get(unitKeyOf(unit)) as UnitRead;
+        const unitRead = (await loadUnitReads(tx, [unit], states)).get(unitKeyOf(unit)) as UnitRead;
+        // BR13, BR16: the WOs that a revise touches. Set for a unit of the new flow that is APPROVED or in revision (REVISION_REQUIRED),
+        // null otherwise. One helper call in the same snapshot (D09); the revise write uses the same helper.
+        const { state } = unitRead;
+        const revising = state.flow === "RECOMMENDATION" && (state.approvalStage === "APPROVED" || state.approvalStage === "REVISION_REQUIRED");
+        const counts = revising ? await countReviseImpact(tx, state.workOrderIds) : null;
+        return { read: unitRead, impact: counts ? { linked_work_order_count: counts.linked, draft_adjust_work_order_count: counts.draftAdjust } : null };
     });
     return {
         unit: unitRef(unit),
@@ -162,6 +168,7 @@ export const getUnit = async (actor: RequestUser, query: QueryRecommendationUnit
         approver: read.approver,
         reject_note: read.rejectNote,
         blockers: read.blockers,
+        revise_impact: impact,
         ...mapState(read.state, read),
     } as ResponseRecommendationUnitDTO;
 };
