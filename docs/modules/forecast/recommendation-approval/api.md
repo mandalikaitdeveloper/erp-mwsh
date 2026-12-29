@@ -41,14 +41,12 @@ Who may do what, per source of WO (Q36, A13):
   scope key from the `kind` of the request **before** it looks up the unit id, so a Projection that does not exist and a
   Projection the user may not read both answer 403 (S3-R2-F5, S05, AC50). Only a holder of a key of the scope gets 404 for an unknown
   id. A user without any of these keys gets 403 for any unit id (AB10).
-- The old Prodev sign-off routes (`prodev/sign-off/sign-off.route.ts:15-16`) keep `prodev:manage` for legacy units.
-- `forecast:rm:finalize` keeps only the period lock. The sign routes of wo-signature keep it for legacy units.
+- The Estimasi Pembelian job removed the old sign routes of Prodev, RM, and Discontinue ([purchase-estimate README BR14](../purchase-estimate/README.md)).
+  Only their `GET` sign-off views stay, with the read key of the scope, for a finished legacy unit (BR12).
+- `forecast:rm:finalize` keeps only the period lock.
 - **Removed by the Estimasi Pembelian job** ([purchase-estimate README BR15](../purchase-estimate/README.md)): the six keys
   below leave the registry and every role in one data migration, so the "stay in the registry" text is history. A seventh
   key, `forecast:rm:purchase-estimate:read`, is new ([purchase-estimate api.md → Keys](../purchase-estimate/api.md#keys)).
-- The six keys `purchase:po:<fragrance|local|import>:candidate-approve` and `:candidate-correction`
-  (`permissions.ts:161-162,173-174,188-189`) stay in the registry. They open legacy units only while BR27 holds. A
-  later chore removes them (Q38).
 - Cross-track item: the `fe` track adds both new keys to `SCOPE_DEFINITIONS` of
   `apps/web/src/features/rbac/permission/permission-scopes.ts`, or the test "covers the static registry without
   falling back to unknown" fails (`backend-auth` checklist A, step 7).

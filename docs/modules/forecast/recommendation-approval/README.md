@@ -105,8 +105,12 @@ PO automatically at the second approval.
 | PPIC | Edit the Prodev WO quantity, discard a Prodev WO, manage the Projection | `prodev:manage` (existing, unchanged, Q36) | Prodev Projection | implemented |
 | Manager SC | Approve and sign level 2, bulk approve, reject, confirm empty. The role also holds the read key that opens the Recommendation screens and the month approval panel (the RM route guard needs `forecast:rm:read`) | `forecast:rm:approve` (new), `forecast:rm:read` (existing); `prodev:read` for the Prodev screen | every unit (A13) | implemented (`docs/plans/2026-12-24-recommendation-approval.md`) |
 | Purchase | Work on the Draft PO, submit it for approval, delete a Draft PO with a reason, cancel an ordered PO line | existing `purchase:po:<category>:*` keys | PO category | implemented |
-| PPIC, Manager SC | Read the Kandidat WO page (purchase totals). PU1: the read is the unit panel tab "Total Pembelian" | `forecast:rm:submit` or `forecast:rm:approve` | every unit | implemented (`docs/plans/2026-12-24-recommendation-approval.md`); PU1 tab implemented (`docs/plans/2026-12-28-purchase-draft-po-core.md`) |
-| Purchase (legacy) | Approve, correct, and "Tambah ke PO" for a legacy unit until BR27 closes | `purchase:po:<category>:candidate-approve` and `:candidate-correction` | legacy units only | implemented |
+| PPIC, Manager SC | Read the Kandidat WO page (purchase totals). PU1: the read is the unit panel tab "Total Pembelian" | `forecast:rm:submit` or `forecast:rm:approve` | every unit | implemented (`docs/plans/2026-12-24-recommendation-approval.md`); PU1 tab implemented (`docs/plans/2026-12-28-purchase-draft-po-core.md`); the Kandidat WO page removed by `docs/plans/2026-12-29-ppic-purchase-estimate.md` (purchase-estimate BR14) |
+| Purchase (legacy) | Approve, correct, and "Tambah ke PO" for a legacy unit until BR27 closes | `purchase:po:<category>:candidate-approve` and `:candidate-correction` | legacy units only | removed by `docs/plans/2026-12-29-ppic-purchase-estimate.md` (purchase-estimate BR11, BR14, BR15): open legacy units move to this flow at release |
+
+History: the Estimasi Pembelian job ran the chore below in one release ([purchase-estimate README BR11–BR15](../purchase-estimate/README.md)).
+It moves the unfinished legacy units to this flow instead of waiting for BR27, and the purchase totals read moved to the
+page Estimasi Pembelian. The paragraph below records the earlier plan.
 
 `forecast:rm:finalize` keeps only the period lock. The six keys `purchase:po:<fragrance|local|import>:candidate-approve`
 and `:candidate-correction` serve legacy units only and close by BR27. Removing them is a later chore (Q38). The chore
