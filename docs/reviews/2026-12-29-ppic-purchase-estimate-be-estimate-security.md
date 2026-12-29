@@ -2,17 +2,17 @@
 
 Scope: apps/api/src/lib/money.ts, apps/api/src/modules/application/forecast/recommendation
 Skill: backend-security-review
-Findings: 1 open finding, not a security defect: F1 (T02/T11, test) the guard route test fails for the new route (see Findings below). No Must-fix security finding.
-Remediation: F1: add `KEY.purchaseEstimateRead` (`PERMISSIONS.forecastRm.purchaseEstimateRead`) to the token of the test `every GET registration of the folder answers 503` in `recommendation-guard.routes.test.ts`. The file is outside the be-estimate ownership: the orchestrator assigns the fix.
-Re-review: pending the F1 fix. Run `bun run --cwd apps/api test ./src/test/forecast/recommendation ./src/test/lib` and `bun run check:security` again after it.
-Status: OPEN
+Findings: 1 finding, not a security defect: F1 (T02/T11, test) the guard route test failed for the new route. F1 is closed (see Findings below). No Must-fix security finding.
+Remediation: F1 closed in commit b0f58f49ec: `KEY.purchaseEstimateRead` (`forecast:rm:purchase-estimate:read`, from the `PERMISSIONS.forecastRm.purchaseEstimateRead` registry key) is in the `KEY` map of `recommendation.fixtures.ts` and in the token of the test `every GET registration of the folder answers 503`.
+Re-review: after b0f58f49ec. `bun run --cwd apps/api test ./src/test/forecast/recommendation ./src/test/lib` exit 0 (948 pass, 0 fail); typecheck:heap exit 0; check:arch exit 0 (131 pass). `bun run check:security` (base abb5cda1d3) reports 0 findings; its only evidence errors are the frontend scope (changed `apps/web` files come from the contract commit, the evidence of the fe track covers them) and, before this edit, the missing `Status: PASS`.
+Status: PASS
 
-Diff reviewed: `git diff 4fd23bfb7f..HEAD -- apps/api` at HEAD 8cb631ccec (contract commit e176bd7268 and its merge excluded).
-Verification of T11: typecheck:heap exit 0; check:arch exit 0 (131 pass); scoped test run 947 pass, 1 fail (F1).
+Diff reviewed: `git diff 4fd23bfb7f..HEAD -- apps/api` at HEAD 8cb631ccec (contract commit e176bd7268 and its merge excluded), plus the F1 fix commit b0f58f49ec (test files only).
+Verification of T11: typecheck:heap exit 0; check:arch exit 0 (131 pass); scoped test run 948 pass, 0 fail after F1.
 
 ## Findings
 
-### F1 — guard test misses the new key (🟡 should fix, T02)
+### F1 — guard test misses the new key (🟡 should fix, T02) — CLOSED in b0f58f49ec
 `recommendation-guard.routes.test.ts:117` builds its token with four keys. The new route `GET /unit/purchase-estimate` needs
 `forecast:rm:purchase-estimate:read`, so the token gets 403 instead of 503 and the test fails on `/unit/purchase-estimate`.
 The route order is correct (`requirePerm`, then `requireReleased`, then `validate`), so the product code needs no change.
