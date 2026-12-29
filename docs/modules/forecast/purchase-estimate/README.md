@@ -1,8 +1,8 @@
 # Estimasi Pembelian (PPIC purchase estimate) and the legacy Kandidat WO take-down
 
-Status: ready (discovery)
+Status: designed (plan PENDING)
 Owner modules: backend `apps/api/src/modules/application/forecast/` (new report) and `apps/api/src/modules/application/purchase/po/candidates/` (take-down), contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/` and `apps/web/src/features/purchase/po/candidates/`
-Base path: `PENDING (feature-design)`
+Base path: `/api/app/forecast/recommendation/unit/purchase-estimate` (read); removed paths in [api.md](api.md#removed-endpoints)
 Plans: `PENDING (feature-plan)`
 
 ## Purpose
@@ -144,7 +144,7 @@ Out of scope:
 | BR13 | The move of BR11 runs once and is idempotent: a second run changes no row. It never deletes a WO, an allocation, a PO, or a sign-off. It works both when the PU1 cutover already ran (staging server) and when it did not (production). It is rehearsed on a production clone before the release. | production DB never reset (project memory); recommendation BR20 (R17) | release step | planned |
 | BR14 | The page "Kandidat WO Lama", its redirect routes, and its sidebar item are removed; `/purchase/candidates` shows the not-found page. Every old endpoint of recommendation BR27 and the read `GET candidates/<category>` are removed. | user 2026-12-29 (R1 Q1 of round 0, R1 Q1); draft-po-management BR16, BR17 | route + API | planned |
 | BR15 | The six candidate keys leave the registry and every role, in one data migration that keeps the order of the other keys and is idempotent. | draft-po-management BR16; `20261214120000_remove_handover_role_permissions` | migration + registry | planned |
-| BR16 | Draft POs that the old "Tambah ke PO" created stay unchanged with their lines and allocations; Purchase continues them in the PO flow. | recommendation BR28; draft-po-management BR1 | none (existing) | planned |
+| BR16 | The release step leaves the Draft POs that the old "Tambah ke PO" created unchanged with their lines and allocations; Purchase continues them in the PO flow. After the move, the first approve of the moved unit adjusts them like every draft allocation of the unit (PU3 BR16, BR17). | recommendation BR28; draft-po-management BR1 | none (existing) | planned |
 | BR17 | The move writes one history event per moved unit ("Dipindahkan dari alur lama") with the time and the release actor, on the unit history of the Recommendation screen. | recommendation BR22, BR25; S02 | release step | planned |
 
 ### Rule changes of other modules
@@ -160,26 +160,26 @@ Out of scope:
 
 | ID | Rule | Given / when / then | Screen | Covered by |
 |---|---|---|---|---|
-| AC1 | BR1 | Given a PPIC role with the new key, when the user opens the PPIC sidebar group, then the item "Estimasi Pembelian" shows and opens the page. | `PENDING` | UI test |
-| AC2 | BR1 | Given a token with `forecast:rm:read` and without the new key, when it calls the report read, then 403; the sidebar item is hidden and the route guard redirects. | `PENDING` | route test + UI test |
-| AC3 | BR2 | Given no search params on 2027-01-15, when the page opens, then the month is January 2027 and the unit is FFO. | `PENDING` | logic test |
-| AC4 | BR3 | Given an APPROVED unit FFO January 2027 with WOs A (10,000 PCS, APPROVED), B (200 KG, APPROVED), and C (quantity 0), when PPIC reads it, then 2 rows show (A and B). | `PENDING` | service test |
-| AC5 | BR4, BR5 | Given WO A 10,000 PCS with preferred price Rp1,500 IDR and WO B 200 KG with preferred price USD 12.50 and a WO snapshot rate USD 16,250, then A estimates Rp15,000,000, B estimates USD 2,500.00 = Rp40,625,000, and "Setara IDR" is Rp55,625,000. | `PENDING` | service test |
-| AC6 | BR4, BR5 | Given WO D whose item has no preferred supplier in the same unit as A and B, then row D shows "Belum ada harga" and the title reads "Subtotal Estimasi" with 1 row without a price; the sums stay as AC5. | `PENDING` | service test |
-| AC7 | BR5 | Given WO E with price CNY 100 and quantity 10, no WO snapshot, and no CNY master rate, then "Setara IDR" is empty and "Kurs CNY belum tersedia" shows. | `PENDING` | service test |
-| AC8 | BR5 | Given WO B with snapshot rate 16,250 and a live USD rate of 16,400, then B uses 16,250. | `PENDING` | service test |
-| AC9 | BR6 | Given unit FFO January 2027 signed at level 1 by "Rina (PPIC)" and at level 2 by "Budi (Manager SC)", when PPIC prints, then "Dibuat Oleh" shows Rina, "Diketahui Oleh" shows Budi, "Disetujui Oleh" shows "( Direktur / CSCO )". | `PENDING` | logic test + visual |
-| AC10 | BR7, BR12 | Given a finished legacy unit FP Local November 2026, when PPIC opens it, then the label "Alur lama" shows, its APPROVED WOs are rows, and the print has empty boxes "( PPIC )" and "( Manager SC )". | `PENDING` | service test + visual |
-| AC11 | BR8 | Given a row whose item name starts with "=", when PPIC exports CSV, then the cell is written formula-safe and the CSV holds the visible columns only. | `PENDING` | logic test |
-| AC12 | BR9 | Given unit FP Import January 2027 at WAITING_APPROVAL, when PPIC opens it, then no rows show, the text "Unit belum disetujui Manager SC" shows, and CSV and Print are disabled with that reason. | `PENDING` | UI test |
+| AC1 | BR1 | Given a PPIC role with the new key, when the user opens the PPIC sidebar group, then the item "Estimasi Pembelian" shows and opens the page. | `/forecast/purchase-estimate` | UI test |
+| AC2 | BR1 | Given a token with `forecast:rm:read` and without the new key, when it calls the report read, then 403; the sidebar item is hidden and the route guard redirects. | `/forecast/purchase-estimate` | route test + UI test |
+| AC3 | BR2 | Given no search params on 2027-01-15, when the page opens, then the month is January 2027 and the unit is FFO. | `/forecast/purchase-estimate` | logic test |
+| AC4 | BR3 | Given an APPROVED unit FFO January 2027 with WOs A (10,000 PCS, APPROVED), B (200 KG, APPROVED), and C (quantity 0), when PPIC reads it, then 2 rows show (A and B). | `/forecast/purchase-estimate` | service test |
+| AC5 | BR4, BR5 | Given WO A 10,000 PCS with preferred price Rp1,500 IDR and WO B 200 KG with preferred price USD 12.50 and a WO snapshot rate USD 16,250, then A estimates Rp15,000,000, B estimates USD 2,500.00 = Rp40,625,000, and "Setara IDR" is Rp55,625,000. | `/forecast/purchase-estimate` | service test |
+| AC6 | BR4, BR5 | Given WO D whose item has no preferred supplier in the same unit as A and B, then row D shows "Belum ada harga" and the title reads "Subtotal Estimasi" with 1 row without a price; the sums stay as AC5. | `/forecast/purchase-estimate` | service test |
+| AC7 | BR5 | Given WO E with price CNY 100 and quantity 10, no WO snapshot, and no CNY master rate, then "Setara IDR" is empty and "Kurs CNY belum tersedia" shows. | `/forecast/purchase-estimate` | service test |
+| AC8 | BR5 | Given WO B with snapshot rate 16,250 and a live USD rate of 16,400, then B uses 16,250. | `/forecast/purchase-estimate` | service test |
+| AC9 | BR6 | Given unit FFO January 2027 signed at level 1 by "Rina (PPIC)" and at level 2 by "Budi (Manager SC)", when PPIC prints, then "Dibuat Oleh" shows Rina, "Diketahui Oleh" shows Budi, "Disetujui Oleh" shows "( Direktur / CSCO )". | `/forecast/purchase-estimate` (print) | logic test + visual |
+| AC10 | BR7, BR12 | Given a finished legacy unit FP Local November 2026, when PPIC opens it, then the label "Alur lama" shows, its APPROVED WOs are rows, and the print has empty boxes "( PPIC )" and "( Manager SC )". | `/forecast/purchase-estimate` (screen and print) | service test + visual |
+| AC11 | BR8 | Given a row whose item name starts with "=", when PPIC exports CSV, then the cell is written formula-safe and the CSV holds the visible columns only. | `/forecast/purchase-estimate` (CSV) | logic test |
+| AC12 | BR9 | Given unit FP Import January 2027 at WAITING_APPROVAL, when PPIC opens it, then no rows show, the text "Unit belum disetujui Manager SC" shows, and CSV and Print are disabled with that reason. | `/forecast/purchase-estimate` | UI test |
 | AC13 | BR10 | Given role PPIC with `forecast:rm:submit`, role Manager SC with `forecast:rm:approve`, and role Gudang with neither, when the migration runs twice, then PPIC and Manager SC hold the new key once and Gudang is unchanged. | - | migration test |
 | AC14 | BR11 | Given an unfinished legacy unit FP Local November 2026 with WO A 1,000 APPROVED and 400 allocated on an ORDERED PO, when the release step runs, then the unit is DRAFT, WO A is DRAFT with a `RESET` row, and the allocation of 400 stays. | - | script test |
-| AC15 | BR11 | Given AC14 after the move, when PPIC sets WO A to 300, then the change is refused with the floor of 400; when PPIC sets 400, it saves. | Recommendation | service test |
-| AC16 | BR11 | Given AC14 after the move with WO A at 1,000, when PPIC submits and Manager SC approves, then one Draft PO line of 600 is created for WO A. | Recommendation | service test |
-| AC17 | BR11, BR17 | Given a legacy unit with an active old maker sign-off, when the release step runs, then the sign-off ends, stays in history, and the unit history shows "Dipindahkan dari alur lama". | Recommendation | script test |
+| AC15 | BR11 | Given AC14 after the move, when PPIC sets WO A to 300, then the change is refused with the floor of 400; when PPIC sets 400, it saves. | `/forecast/rm` unit panel | service test |
+| AC16 | BR11 | Given AC14 after the move with WO A at 1,000, when PPIC submits and Manager SC approves, then one Draft PO line of 600 is created for WO A. | `/forecast/rm` unit panel | service test |
+| AC17 | BR11, BR17 | Given a legacy unit with an active old maker sign-off, when the release step runs, then the sign-off ends, stays in history, and the unit history shows "Dipindahkan dari alur lama". | `/forecast/rm` unit panel, tab Riwayat | script test |
 | AC18 | BR13 | Given the release step already ran, when it runs again, then no row changes; the counts of WOs, allocations, POs, and sign-offs are equal before and after the first run. | - | script test + rehearsal |
 | AC19 | BR13 | Given a database where the PU1 cutover did not run, when the release runs, then no unit stays unfinished legacy and the new flow holds every unit. | - | script test + rehearsal |
-| AC20 | BR14 | Given any user, when the browser opens `/purchase/candidates`, then the not-found page shows; when a client calls `POST /api/app/purchase/po/candidates/fragrance/work-order/approve-bulk`, then 404. | - | route test + UI test |
+| AC20 | BR14 | Given any user, when the browser opens `/purchase/candidates`, then the not-found page shows; when a client calls `POST /api/app/purchase/po/candidates/fragrance/work-order/approve-bulk`, then 404. | `/purchase/candidates` (not-found page) | route test + UI test |
 | AC21 | BR15 | Given role Purchase with `purchase:po:local:read`, `purchase:po:local:candidate-approve`, `purchase:po:local:write`, when the migration runs, then the role holds `purchase:po:local:read`, `purchase:po:local:write` in that order, and the RBAC editor saves the role. | - | migration test |
 | AC22 | BR16 | Given a legacy Draft PO with a line allocated 200 to WO A, when the release step runs, then the draft, its line, and its allocation are unchanged. | - | script test |
 
@@ -195,6 +195,45 @@ QA scope: report needed: black box AC1–AC22, white box BR1–BR17.
 | AB4 | Cross-scope read | A key holder reads any unit | Allowed: the key scope is every unit (Actors table); no organization scope exists (S09) | S05 | route test | planned |
 | AB5 | Release step twice or in parallel | Two runs of the move start together | One run moves; the other changes nothing (lock, idempotent) | D14, R17 | script test | planned |
 | AB6 | Old key still sent | A client keeps calling an old endpoint with a candidate key | 404 (route removed); the key exists in no role | BR14, BR15 | route test | planned |
+
+## Design choices
+
+Each choice applies a decision of the discovery or the default that the code supports. None changes a BR or AC text.
+Screen choices U1–U16 are in [ui.md](ui.md#screen-design-decisions). Status of every choice: `planned (plan PENDING)`.
+
+| ID | Choice | Options considered | Decision | Reason | Rule IDs |
+|---|---|---|---|---|---|
+| D1 | Page place | a tab in the unit panel; a child of "Forecast RM"; an own page | own route `/forecast/purchase-estimate`, sidebar group PPIC after "Discontinue", feature folder `apps/web/src/features/forecast/purchase-estimate/` | user R1 Q1, BR1; one answer sets module, route, menu, and key | L237, FA01 |
+| D2 | Read owner and path | a new folder `forecast/purchase-estimate/`; the Purchase module; the Recommendation folder | `GET /api/app/forecast/recommendation/unit/purchase-estimate` in `forecast/recommendation/`, new file `recommendation.purchase-estimate.shared.ts` | the folder owns the unit state, the unit read, and the snapshot wrapper; a new folder would import them across features; `forecast/` owns the units | A01, A02 |
+| D3 | Unit options | a second read; `GET units` (needs `forecast:rm:approve`); options in the same read | the read returns `unit_options` of the month | one read per filter change; PPIC needs no Prodev key; the key reads every unit | AB4, S05, D09 |
+| D4 | Key | reuse `forecast:rm:submit`/`:approve` as `unit/purchase-totals` does; `forecast:rm:purchase-estimate` | `forecast:rm:purchase-estimate:read`, level `view`, depends on `forecast:rm:read`, own scope entry; grant migration M3 and the runbook line | user R1 Q3 (a new key); the last segment `read` gives the level `view` by default | BR10, S01, L339 |
+| D5 | Money | compute in the browser (old page); compute on the server | the server computes each row estimate, IDR value, and total in `Prisma.Decimal`, half up to 2 decimals per row; totals are sums of the rounded rows; JSON numbers after a safe-integer check; `round2` moves to `apps/api/src/lib/` | the printed rows add up to the printed total; prices are authority data | S10, D07, FD09, A08, L373 |
+| D6 | Rate | one rate per currency; per row | per row: the WO approval snapshot, else the latest master row (`getLatest` rule), with source, date, and stale flag | the rule of the old print (`candidates.totals.ts:64-86`) | BR5 |
+| D7 | Rows and signers | always show rows; rows only for approved units | `rows_state` `AVAILABLE` for an APPROVED new-flow unit and a finished legacy unit, else no rows; a legacy unit returns no signers | BR3, BR7, BR9 | S10 |
+| D8 | CSV and print | server `POST …/report/csv` and `/report/print`; browser from the read | browser, from the one read: CSV formula-safe with `escapeSpreadsheetFormula`, print with `printSignatureBoxes` | AC11 and AB3 name a logic test; the read holds every row, every server amount, and the signers | BR8, S18, FS03 |
+| D9 | Legacy marker | delete the legacy row; a second table; a column | nullable `moved_at` on `recommendation_legacy_units`; `findLegacyUnitKeys` reads `moved_at IS NULL`, and every flow decision goes through it | legacy rows are never deleted (recommendation data.md); one column keeps the cutover record | D11, BR11, BR12 |
+| D10 | End of old sign-offs | `REVISED` (revise); `REVOKED`; a new value | new `end_reason` `LEGACY_MOVED` and new unit event `LEGACY_MOVED` | the stage is computed: `REVISED` gives REVISION_REQUIRED, not DRAFT; `REVOKED` writes a false "dibatalkan" history row; the new value gives DRAFT and one history row | BR11, BR17, D06 |
+| D11 | Release step | a SQL migration; a bun script | `bun run --cwd apps/api recommendation:legacy-move --actor <email> [--apply]`: one transaction, release setting row lock first, unit locks, the revise lock order, guarded writes, dry run by default | the unit content of a General WO needs code; same shape as `recommendation:legacy-backfill` | BR13, D12, D14, AB5 |
+| D12 | Revision mechanics | call `reviseUnit`; reuse its parts | reuse `findLinkedLines`, `lockLinkedPurchaseOrders`, `lockWorkOrderRows`, and `resetApprovedWorkOrders` (a form for many units) | `reviseUnit` needs an APPROVED new-flow unit, an approver id, and an idempotency key | BR11, D09 |
+| D13 | Take-down scope | remove the page only; remove every legacy-only path | remove the page, every BR27 old endpoint (also the maker sign and revoke), the legacy WO actions on the web, and the candidate keys; keep the GET sign-off views, `resolveUnitFlows`, and the closure guard of the allocation gate | none of the old paths can act after the move; the allocation gate refuses a new-flow allocation with the same guard (recommendation BR28) | BR14, BR15, Coding guideline 6 |
+| D14 | Key removal | `LIKE 'purchase:po:%:candidate-%'`; an exact list | M4 with the exact six keys, order kept, idempotent; registry, seed, and migration in one release | the role save refuses a key outside the registry | BR15, D11 |
+| D15 | Finished legacy display | unchanged; read-only with a label | the unit panel shows "Alur lama" and the read-only sign-off view, no old action | BR12 | DS-O03 |
+
+## SOP decisions
+
+| Rule | Decision | Reason |
+|---|---|---|
+| D10, FD04 | No paging: all rows of one unit and month in one read; URL state `month`, `year`, `kind`, `key` | user 2026-12-29 (R4); the row count is bounded by one unit |
+| S05, S09 | The new key reads every unit; no scope check after the key; no organization scope | user R1 Q3; AB4 |
+| S10, D07 | The server computes every amount with `Prisma.Decimal`, half up to 2 decimals | D5 |
+| A02, A08 | The read uses Prisma on `item_suppliers`, `exchange_rate_history`, and `po_work_order_allocations`; no import of `purchase/`; `round2` moves to `src/lib/` | [flow.md → Cross-module reads](flow.md#cross-module-reads) |
+| S18 | Export: the read key; rows of one unit only; formula-safe CSV in the browser | D8, AB3 |
+| D11 | Never delete legacy units, sign-offs, or events; the move ends and marks rows | BR13 |
+| D12, D13 | Guarded writes with a count check; one `LEGACY_MOVED` event per unit by partial unique index; a CHECK on its shape | [data.md → Data rules](data.md#data-rules) |
+| D14 | Move lock order: release setting row, unit locks, supplier rows, PO rows, WO rows | [flow.md → Lock order](flow.md#lock-order) |
+| J01, J02 | No queue: the move is a release script, the read is a request | the move runs once with the API stopped |
+| S02 | No new mutating handler. The move writes the history rows of BR17 (sign-off ends, `RESET` rows, the unit event) with the release actor | BR17 |
+| H06 | Breaking: the removed endpoints and the new history event value. Deploy API and web together | [api.md → Contract changes](api.md#contract-changes) |
 
 ## Coverage
 
@@ -241,6 +280,20 @@ QA scope: report needed: black box AC1–AC22, white box BR1–BR17.
 - Q (R4): List loading mode of "Estimasi Pembelian"? → A: all rows of the unit and month in one read, no paging. (user)
 - ASSUMPTION-A3: the defaults of BR2 (current month, first unit FFO) follow the old page (`candidates.legacy-search.ts:22-25`).
 
+### Session 2026-12-29 (design)
+
+The user ordered "lanjutkan sampai PR push" (2026-12-29): no further questions; the orchestrator decides the safe option and
+records the reason (project rule: autonomous after the order).
+
+- Q1 (E1): Does the first approve of a moved unit adjust the old "Tambah ke PO" drafts (PU3 BR16)? → A: yes. One rule for
+  every draft keeps PU3 BR17 (no second line for one need). BR16 now holds at the release only, as its text says. (orchestrator
+  decision under the user order)
+- Q2 (E3): Moved units of a finalized RM period → A: BR11 stays (move every unfinished unit). The script prints the count per
+  finalized period; the release runbook adds the unfinalize step by Admin Forecast for those periods. No code change to the
+  finalize rules. (orchestrator decision under the user order)
+- Q3 (E6): Moved Prodev units of a Projection that is not `OPEN` → A: the rehearsal lists them; the release note names each
+  one for a decision per Projection. No build change. (orchestrator decision under the user order)
+
 ## Ready
 
 Ready: 2026-12-29, user (SA = Mikael). The Definition of Ready holds. Next: SA writes the `ui.md` requirements
@@ -248,4 +301,4 @@ Ready: 2026-12-29, user (SA = Mikael). The Definition of Ready holds. Next: SA w
 
 ## Open questions
 
-- None.
+- None. The design questions Q1–Q3 are decided in Clarifications → Session 2026-12-29 (design).
