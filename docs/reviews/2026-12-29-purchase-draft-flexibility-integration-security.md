@@ -69,5 +69,5 @@ None. Each change was read against the checklist:
 
 Findings: none.
 Remediation: none needed.
-Re-review: pending the scan output (recorded in the next commit).
+Re-review: `bun run check:security -- --base a26f39deb5bc26eab7ca456b938604705b4c914b --head HEAD` on commit `7ed1d4ff1a`: `security-quality: PASS (211 changed files, 2 security scope(s))`.
 Status: PASS
