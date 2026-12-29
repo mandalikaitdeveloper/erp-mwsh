@@ -101,11 +101,13 @@ describe("PO cards on small screens (AC14, ui.md: a checkbox in each card)", () 
     });
 });
 
-describe("PO card identifier without a po_number (ui.md: Draf (belum bernomor))", () => {
-    test("the card shows 'Draf (belum bernomor)' and names the checkbox by that label plus the supplier", () => {
+describe("PO card identifier without a po_number", () => {
+    test("distinguishes drafts by slug and includes the supplier in each checkbox name", () => {
         renderList(true);
-        expect(screen.getAllByText("Draf (belum bernomor)")).toHaveLength(3);
-        expect(screen.queryByText(/Draft po-/)).toBeNull();
-        expect(screen.getByRole("checkbox", { name: "Pilih Draf (belum bernomor) Supplier 1" })).toBeDefined();
+        for (const row of rows) {
+            expect(screen.getByText(`Draft ${row.slug}`)).toBeDefined();
+            expect(screen.getByRole("checkbox", { name: `Pilih Draft ${row.slug} ${row.supplier.name}` })).toBeDefined();
+        }
+        expect(screen.queryByText("Draf (belum bernomor)")).toBeNull();
     });
 });

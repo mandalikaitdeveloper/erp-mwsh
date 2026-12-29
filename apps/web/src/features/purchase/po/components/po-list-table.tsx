@@ -15,7 +15,7 @@ import { PurchaseOrderBulkSubmitAction, withoutSubmitted } from "./po-bulk-submi
 import { PurchaseOrderMergeAction } from "./po-list-header";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { formatPoListNumberLabel } from "../po-number-label";
+import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 type Row = ResponsePurchaseOrderDTO;
@@ -73,9 +73,9 @@ export function PurchaseOrderListTable({
                     {hasAll(purchaseCapabilityPermissions(row.original.category, "read")) ? <Link
                         to="/purchase/po/$slug"
                         params={{ slug: row.original.slug }}
-                        className="font-bold text-info hover:underline"
+                        className="font-bold uppercase text-info hover:underline"
                     >
-                        {formatPoListNumberLabel(row.original)}
+                        {formatPoNumberLabel(row.original)}
                     </Link> : null}
                     <PurchaseOrderRowState po={row.original} />
                 </div>

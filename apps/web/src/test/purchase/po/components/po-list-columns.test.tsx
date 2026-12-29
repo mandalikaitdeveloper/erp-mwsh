@@ -39,7 +39,7 @@ describe("PO list columns: Sumber and Priority (BR3, BR4, L525)", () => {
         expect(headers().slice(1)).toEqual([
             "Nomor / Draf", "Supplier", "Tanggal PO", "Sumber", "Priority", "Status", "Item", "Qty Pesan", "Detail",
         ]);
-        const cells = screen.getByText("Draf (belum bernomor)").closest("tr")!.cells;
+        const cells = screen.getByText("Draft a").closest("tr")!.cells;
         expect(cells[2].textContent).toContain(po("a").supplier.name);
         expect(cells[0].dataset.pinSide).toBe("left");
         expect(cells[1].dataset.pinSide).toBe("left");
@@ -126,7 +126,7 @@ describe("PO list card shows the same badges and states", () => {
 
     test("the checkbox name is the visible label plus the supplier for a draft, and the number for a numbered PO", () => {
         const view = render(<PurchaseOrderListCard po={po("a", { po_number: null, status: "DRAFT" })} onSelectedChange={() => {}} />);
-        expect(screen.getByRole("checkbox", { name: "Pilih Draf (belum bernomor) Supplier A" })).toBeDefined();
+        expect(screen.getByRole("checkbox", { name: "Pilih Draft a Supplier A" })).toBeDefined();
         view.unmount();
         render(<PurchaseOrderListCard po={po("b", { status: "DRAFT" })} onSelectedChange={() => {}} />);
         expect(screen.getByRole("checkbox", { name: "Pilih PO-b" })).toBeDefined();

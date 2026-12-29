@@ -9,7 +9,7 @@ import { PurchaseOrderRowState } from "./po-list-states";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { purchaseCapabilityPermissions } from "@erp/shared/rbac/purchase-capabilities";
-import { formatPoListNumberLabel } from "../po-number-label";
+import { formatPoNumberLabel } from "../po-number-label";
 import { PurchaseOrderItemsDialog } from "./po-items-dialog";
 
 /**
@@ -24,7 +24,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false, selected = fal
 }) {
     const { hasAll } = usePermissions();
     const canRead = hasAll(purchaseCapabilityPermissions(po.category, "read"));
-    const label = formatPoListNumberLabel(po);
+    const label = formatPoNumberLabel(po);
     return (
         <article className={cn("min-w-0 rounded-md border bg-card px-3 pb-3 pt-1 sm:px-4", selected && "border-primary bg-muted")}>
             <div className="flex min-h-11 items-center gap-2">
@@ -41,7 +41,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false, selected = fal
                     <Link
                         to="/purchase/po/$slug"
                         params={{ slug: po.slug }}
-                        className="flex min-h-11 min-w-0 items-center text-xs font-bold text-info hover:underline [overflow-wrap:anywhere] sm:text-sm"
+                        className="flex min-h-11 min-w-0 items-center text-xs font-bold uppercase text-info hover:underline [overflow-wrap:anywhere] sm:text-sm"
                     >
                         {label}
                     </Link>
