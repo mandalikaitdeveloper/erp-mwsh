@@ -4,7 +4,7 @@ Scope: apps/api/src/lib/money.ts, apps/api/src/modules/application/forecast/reco
 Skill: backend-security-review
 Findings: 1 finding, not a security defect: F1 (T02/T11, test) the guard route test failed for the new route. F1 is closed (see Findings below). No Must-fix security finding.
 Remediation: F1 closed in commit b0f58f49ec: `KEY.purchaseEstimateRead` (`forecast:rm:purchase-estimate:read`, from the `PERMISSIONS.forecastRm.purchaseEstimateRead` registry key) is in the `KEY` map of `recommendation.fixtures.ts` and in the token of the test `every GET registration of the folder answers 503`.
-Re-review: after b0f58f49ec. `bun run --cwd apps/api test ./src/test/forecast/recommendation ./src/test/lib` exit 0 (948 pass, 0 fail); typecheck:heap exit 0; check:arch exit 0 (131 pass). `bun run check:security` (base abb5cda1d3) reports 0 findings; its only evidence errors are the frontend scope (changed `apps/web` files come from the contract commit, the evidence of the fe track covers them) and, before this edit, the missing `Status: PASS`.
+Re-review: after the CODE review fixes c1be-fix1 (row bound S22, commit `fix(forecast): bound the purchase estimate read at 2,000 rows`). `bun run --cwd apps/api test ./src/test/forecast/recommendation ./src/test/lib` exit 0 (952 pass, 0 fail); typecheck:heap exit 0; check:arch exit 0 (131 pass); check:conventions exit 0 (0 error, 1 existing warn in another module). Before that, after b0f58f49ec: test exit 0 (948 pass, 0 fail). `bun run check:security` (base abb5cda1d3) reports 0 findings; its only evidence errors are the frontend scope (changed `apps/web` files come from the contract commit, the evidence of the fe track covers them) and, before this edit, the missing `Status: PASS`.
 Status: PASS
 
 Diff reviewed: `git diff 4fd23bfb7f..HEAD -- apps/api` at HEAD 8cb631ccec (contract commit e176bd7268 and its merge excluded), plus the F1 fix commit b0f58f49ec (test files only).
@@ -17,6 +17,17 @@ Verification of T11: typecheck:heap exit 0; check:arch exit 0 (131 pass); scoped
 `forecast:rm:purchase-estimate:read`, so the token gets 403 instead of 503 and the test fails on `/unit/purchase-estimate`.
 The route order is correct (`requirePerm`, then `requireReleased`, then `validate`), so the product code needs no change.
 Risk: a red test. A red test hides a real regression in the 503 guard. Fix: add the key to the token list.
+
+### Row bound (S22, D10) — CODE review finding c1be-s1-F1, CLOSED
+The read had no hard bound on the rows. `PURCHASE_ESTIMATE_MAX_ROWS = 2_000` is exported from `recommendation.purchase-estimate.shared.ts`.
+`loadUnitPurchaseEstimate` counts the WO ids of the unit (the snapshot state) before `loadSourceRows`. Above the bound it throws
+`ValidationError(…, 422, "PURCHASE_ESTIMATE_TOO_LARGE")` and loads nothing. The bound is a defaulted parameter, so production behaviour is unchanged.
+Tests (`recommendation.purchase-estimate.test.ts`, `recommendation.purchase-estimate.routes.test.ts`):
+- `the row bound (S22, D10) > the bound is 2,000 rows`
+- `the row bound (S22, D10) > Given one WO above the bound, then the read throws PURCHASE_ESTIMATE_TOO_LARGE (422) and loads nothing`
+- `the row bound (S22, D10) > Given exactly the bound, then the read passes`
+- `GET unit/purchase-estimate: the row bound (S22, D10) > Given 2,001 APPROVED WOs in the unit, then 422 PURCHASE_ESTIMATE_TOO_LARGE; with 2,000 the read passes` (real route, 2,001 seeded WOs, no seam)
+Also closed: c1be-s2-F1 (T02). The validation route tests now assert that each invalid input names its field (`month`, `year`, `kind`, `key`, the unknown field) in the zod `details`.
 
 ## Routes reviewed: 1 new, plus the sibling registrations of `recommendation.route.ts`
 
@@ -38,7 +49,7 @@ changed and each keeps its `requirePerm` or `requireAnyPerm`.
 - Money (S12, D07, D13): Decimal arithmetic on a precision-40 clone, half-up rounding through `lib/money.ts`. `wire()` checks the
   safe-integer bound before `toNumber()` (L373). No float arithmetic.
 - Integrity (S13, S17): the read writes nothing. No activity log row is needed for a GET (the controller comment states it).
-- Resource use (S22, D10): the read takes no `take` because the row set is the WOs of one unit, bounded by the unit. The unit options
+- Resource use (S22, D10): the read takes no `take`; the row set is the WOs of one unit, now hard-bounded at 2,000 (see "Row bound"). The unit options
   come from the existing `enumerateUnits` for one month. All reads share one read-only snapshot (`readOnly`). No new list is unbounded by month.
 - Logs (S03): no new secret field.
 - Configuration (S04, S07): no new env variable, no new dependency (check:audit not needed).
