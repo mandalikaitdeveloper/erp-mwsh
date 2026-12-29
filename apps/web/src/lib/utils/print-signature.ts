@@ -11,6 +11,9 @@ export const ACKNOWLEDGER_TITLE = "Diketahui Oleh";
 // The role captions of the old blank form.
 export const ACKNOWLEDGER_CAPTION = "( Head Dept / Manager )";
 export const DIRECTOR_CAPTION = "( Direktur / CSCO )";
+// The captions of a finished legacy unit in the purchase estimate print (BR7): wet signatures of PPIC and Manager SC.
+export const PPIC_CAPTION = "( PPIC )";
+export const MANAGER_SC_CAPTION = "( Manager SC )";
 export const UNSIGNED_NOTE = "Belum ditandatangani";
 export const STALE_NOTE = "Belum ditandatangani — isi berubah setelah ditandatangani";
 
@@ -107,6 +110,13 @@ export const directorBox = (): PrintSignatureBox => ({ title: APPROVER_TITLE, na
 export const printSignatureBoxes = (maker: PrintSignatureBox, approverSignOff: ApproverSignOffDTO | null): PrintSignatureBox[] => [
     maker,
     acknowledgerBox(approverSignOff),
+    directorBox(),
+];
+
+/** A finished legacy unit (purchase estimate BR7): two empty boxes with the role captions for wet signatures, then the fixed director box. */
+export const legacyFinishedSignatureBoxes = (): PrintSignatureBox[] => [
+    { title: SIGNER_TITLE, name: null, at: null, imageUrl: null, note: PPIC_CAPTION },
+    { title: ACKNOWLEDGER_TITLE, name: null, at: null, imageUrl: null, note: MANAGER_SC_CAPTION },
     directorBox(),
 ];
 

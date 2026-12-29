@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { ApproverSignOffDTO, ResponseSignOffDTO } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import {
+    MANAGER_SC_CAPTION,
     PAINTED_PRINT_TRIGGER,
     PARTIAL_PRINT_NOTE,
+    PPIC_CAPTION,
+    legacyFinishedSignatureBoxes,
     SIGNATURE_BLOCK_CSS,
     formatSignOffPeriod,
     recommendationSignatureBoxes,
@@ -293,5 +296,20 @@ describe("Diketahui Oleh comes from the approver sign-off (AC49, BR15, BR30)", (
         expect(boxes[0]).toMatchObject({ note: "Belum ditandatangani" });
         expect(boxes[1]).toMatchObject({ note: "( Head Dept / Manager )" });
         expect(boxes[2]).toMatchObject({ note: "( Direktur / CSCO )" });
+    });
+});
+
+describe("legacyFinishedSignatureBoxes (purchase estimate BR7)", () => {
+    it("has the captions of the wet signatures", () => {
+        expect(PPIC_CAPTION).toBe("( PPIC )");
+        expect(MANAGER_SC_CAPTION).toBe("( Manager SC )");
+    });
+
+    it("gives two empty boxes with the role captions and the fixed director box", () => {
+        expect(legacyFinishedSignatureBoxes()).toEqual([
+            { title: "Dibuat Oleh", name: null, at: null, imageUrl: null, note: "( PPIC )" },
+            { title: "Diketahui Oleh", name: null, at: null, imageUrl: null, note: "( Manager SC )" },
+            { title: "Disetujui Oleh", name: null, at: null, imageUrl: null, note: "( Direktur / CSCO )" },
+        ]);
     });
 });
