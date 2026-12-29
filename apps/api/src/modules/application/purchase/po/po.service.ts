@@ -1716,12 +1716,15 @@ async function collectWorkOrders(
     tx: Prisma.TransactionClient,
     lockedRows: readonly LockedWorkOrderRow[],
     items: ReadonlyArray<{ allocations?: ReadonlyArray<{ work_order_id: number }> }>,
+    // BR15 (T44): the WOs whose status the check reads. The replace passes the target set of the allocation gate (a new or changed
+    // allocation), so a kept allocation of a WO that a revise set back to DRAFT passes. Absent: every WO of the request.
+    statusChecked?: ReadonlySet<number>,
 ): Promise<Map<number, { rm_id: string | null; item_id: string | null; quantity: Prisma.Decimal; month: number; year: number }>> {
     const ids = requestWorkOrderIds(items);
     await assertRequestWorkOrdersLocked(tx, lockedRows, ids);
     const lockedById = new Map(lockedRows.map((row) => [row.id, row]));
     const locked = ids.map((id) => lockedById.get(id) as LockedWorkOrderRow);
-    const unapproved = locked.find((row) => row.status !== "APPROVED");
+    const unapproved = locked.find((row) => row.status !== "APPROVED" && (statusChecked === undefined || statusChecked.has(row.id)));
     if (unapproved) {
         throw new ValidationError(
             `Work Order ${unapproved.id} belum disetujui`,
@@ -2903,7 +2906,8 @@ export const replaceDraft = async (
             });
             assertPurchaseExchangeRate(exchangeRate);
 
-            const workOrderInfos = await collectWorkOrders(tx, lockedWorkOrders, body.items);
+            // BR15: "Other edits of the draft stay allowed": only a new or changed allocation needs an APPROVED WO.
+            const workOrderInfos = await collectWorkOrders(tx, lockedWorkOrders, body.items, allocationGateTargets({ request: requestAllocations(body), stored: storedAllocations }));
             // BR12, BR28: a kept Recommendation allocation keeps its APPROVER row and its Priority snapshot.
             const validated = withRecommendationColumns(
                 validateDraftItems(
