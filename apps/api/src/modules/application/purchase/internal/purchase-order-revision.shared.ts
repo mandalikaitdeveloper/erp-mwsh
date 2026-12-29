@@ -52,6 +52,11 @@ export type RevisionLockInput = {
     action: Extract<PurchaseOrderAction, "amend" | "order" | "approve">;
     /** Every PO that the action touches. A request passes `expectedVersion`; the approve of a waiting revision passes none (BR21). */
     purchaseOrders: ReadonlyArray<{ slug: string; expectedVersion?: number }>;
+    /**
+     * The Split A/B approve locks the whole family but only the PO of the revision must be open: the status check (step 4) reads
+     * this PO alone. The other family POs are locked for the next letter and may have any status (flow.md → Split numbering).
+     */
+    statusSlug?: string;
     /** Called after each step with its number. A test uses it to record the order and to act between two steps. */
     onStep?: (step: RevisionLockStep) => Promise<void> | void;
 };
@@ -116,7 +121,8 @@ export const lockOrderedPurchaseOrders = async (tx: Prisma.TransactionClient, in
         assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), action);
         purchaseOrders.push(po);
     }
-    if (purchaseOrders.some((po) => !REVISION_PO_STATUSES.includes(po.status))) throw new ValidationError(STATUS_MESSAGE);
+    const checked = input.statusSlug === undefined ? purchaseOrders : purchaseOrders.filter((po) => po.slug === input.statusSlug);
+    if (checked.some((po) => !REVISION_PO_STATUSES.includes(po.status))) throw new ValidationError(STATUS_MESSAGE);
     const expected = new Map(input.purchaseOrders.map((po) => [po.slug, po.expectedVersion] as const));
     const stale = purchaseOrders.filter((po) => expected.get(po.slug) !== undefined && expected.get(po.slug) !== po.version).map((po) => po.slug).sort(compareText);
     if (stale.length > 0) throw new ConflictError("Versi Purchase Order sudah berubah; muat ulang data", "STALE_PURCHASE_ORDER_VERSION", { slugs: stale });

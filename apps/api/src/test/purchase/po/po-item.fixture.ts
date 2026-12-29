@@ -68,6 +68,8 @@ export function poItemFixture(prefix: string) {
         await prisma.purchaseTrackingProduction.deleteMany({ where: { po: mine } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: mine } });
         await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: mine } });
+        // PU3: a revision of an amend restricts its PO (data.md → `purchase_order_revisions`).
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po: mine } });
         await prisma.purchaseOrder.deleteMany({ where: mine });
         await planning.cleanup();
         await prisma.loggingActivity.deleteMany({ where: { email: PO_ITEM_ACTOR } });

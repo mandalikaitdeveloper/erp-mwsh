@@ -5,6 +5,7 @@ import prisma from "../../../../config/prisma.js";
 import { env } from "../../../../config/env.js";
 import { createDraft, replaceDraft } from "../../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../../fixtures/revision.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
@@ -52,6 +53,7 @@ async function cleanup(): Promise<void> {
     const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
     await prisma.qCIncoming.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -163,8 +165,14 @@ const registryOf = async (poId: string) =>
         .map((row) => ({ po_number: row.po_number, current: row.current_po_id !== null }));
 const storedOf = (slug: string) => prisma.purchaseOrder.findUniqueOrThrow({ where: { slug }, select: { po_date: true, po_number: true, version: true } });
 
-/** Every amend of these tests sends a fresh idempotency key, as one sheet open does (BR17, N6). */
+/**
+ * Every amend of these tests sends a fresh idempotency key, as one sheet open does (BR17, N6). A change of the PO date or the
+ * PO number is a request that waits for approval (PU3 BR20), so `amend` applies it the way the approve does (the fixture);
+ * `amendRequest` is the endpoint service.
+ */
 const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">, by: RequestUser = system) =>
+    amendNowForTest(slug, { ...body, idempotency_key: randomUUID() }, by, EDITOR);
+const amendRequest = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">, by: RequestUser = system) =>
     amendPurchaseOrder(slug, { ...body, idempotency_key: randomUUID() }, by, EDITOR);
 type AmendError = { statusCode?: number; code?: string; message?: string; details?: unknown };
 const amendError = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">): Promise<AmendError | null> =>

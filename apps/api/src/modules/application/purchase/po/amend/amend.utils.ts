@@ -21,6 +21,25 @@ export type ExistingAmendTerm = {
 
 export type AmendTermInput = { slug?: string; amount: number; due_date: Date };
 
+/**
+ * The incoming terms of a re-plan on a new supplier payable (T32 AC43, T34 Split A/B): a term with a payment keeps its amount;
+ * every other term keeps its share of the unpaid part and takes the new unpaid part (`payable` minus the paid terms).
+ */
+export const replanUnpaidTermInputs = (
+    existing: ReadonlyArray<Pick<ExistingAmendTerm, "slug" | "amount" | "due_date" | "paid_amount">>,
+    payable: Prisma.Decimal,
+): AmendTermInput[] => {
+    const isPaid = (term: Pick<ExistingAmendTerm, "paid_amount">): boolean => term.paid_amount.greaterThan(0);
+    const paidTotal = existing.filter(isPaid).reduce((sum, term) => sum.plus(term.amount), ZERO);
+    const oldUnpaid = existing.filter((term) => !isPaid(term)).reduce((sum, term) => sum.plus(term.amount), ZERO);
+    const newUnpaid = payable.minus(paidTotal);
+    return existing.map((term) => ({
+        slug: term.slug,
+        amount: isPaid(term) || oldUnpaid.isZero() ? term.amount.toNumber() : newUnpaid.mul(term.amount).div(oldUnpaid).toDecimalPlaces(2).toNumber(),
+        due_date: term.due_date,
+    }));
+};
+
 export type ResolvedAmendTerm = {
     slug: string;
     amount: Prisma.Decimal;

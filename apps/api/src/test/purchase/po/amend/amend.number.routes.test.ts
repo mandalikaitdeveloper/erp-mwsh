@@ -7,6 +7,7 @@ import { env } from "../../../../config/env.js";
 import { encryptAccess } from "../../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../../setup.js";
 import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
+import { amendNowForTest } from "../../../fixtures/revision.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
 
@@ -54,6 +55,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await fixture.cleanup();
     await prisma.supplier.deleteMany({ where: { code: { startsWith: CODE } } });
@@ -257,10 +259,13 @@ describe("PATCH /:slug/amend — the number change", () => {
     test("AC23, BR12: AUTOMATIC replaces an old number; the detail lists the old number as retired", async () => {
         const po = await numberedPo("LOCAL", "PO-202611-000124", "2026-11-26");
 
-        const res = await amendRequest(tokens.localAmend, po.slug, keyed({ expected_version: po.version, reason: "Format baru", po_number_change: { mode: "AUTOMATIC" } }));
-
+        // PU3 T31 (N10): a number change waits for approval; the route stores the request and the fixture applies it as the approve does.
+        const body = { expected_version: po.version, reason: "Format baru", po_number_change: { mode: "AUTOMATIC" } };
+        const res = await amendRequest(tokens.localAmend, po.slug, keyed(body));
         expect(res.status).toBe(200);
-        expect(await dataOf(res)).toMatchObject({ po_number: "POL20261126001", version: po.version + 1 });
+        expect(await dataOf(res)).toMatchObject({ po_number: "PO-202611-000124", version: po.version });
+        await amendNowForTest(po.slug, { ...body, idempotency_key: randomUUID() } as never, system, AMENDER);
+        expect(await storedOf(po.slug)).toMatchObject({ po_number: "POL20261126001", version: po.version + 1 });
         const detail = await app.request(`/api/app/purchase/po/${po.slug}`, { headers: { Authorization: `Bearer ${tokens.localAmend}` } });
         expect(detail.status).toBe(200);
         expect((await dataOf(detail)).retired_po_numbers).toEqual(["PO-202611-000124"]);
@@ -271,12 +276,13 @@ describe("PATCH /:slug/amend — the number change", () => {
 
         const res = await amendRequest(tokens.localAmend, po.slug, keyed({ expected_version: po.version, reason: "Salah tanggal", po_date: "2026-12-01" }));
 
+        // PU3 T31 (N10): the change waits for approval, so the PO keeps its number and version; the one activity log names the request.
         expect(res.status).toBe(200);
-        expect(await dataOf(res)).toMatchObject({ po_number: "POL20261201001", version: po.version + 1 });
+        expect(await dataOf(res)).toMatchObject({ po_number: "POL20261203001", version: po.version });
         const logs = await prisma.loggingActivity.findMany({ where: { email: AMENDER, activity: "UPDATE" }, select: { description: true } });
         expect(logs).toHaveLength(1);
-        expect(logs[0]?.description).toContain(`Purchase Order di-amend ${po.slug}`);
-        expect(logs[0]?.description).toContain("nomor POL20261203001→POL20261201001");
+        expect(logs[0]?.description).toContain(`Revisi Purchase Order diajukan ${po.slug}`);
+        expect(logs[0]?.description).toContain("po_date");
     });
 
     test("AC26: AUTOMATIC on a conforming number is 422 on po_number_change and keeps the number", async () => {
@@ -423,10 +429,13 @@ describe("PATCH /:slug/amend — the number change", () => {
     test("a legacy number answers 200 to AUTOMATIC and the detail reads the audit (BR16)", async () => {
         const po = await numberedPo("LOCAL", "PRO20260827001", "2026-08-27");
 
-        const res = await amendRequest(tokens.localAmend, po.slug, keyed({ expected_version: po.version, reason: "Format baru", po_number_change: { mode: "AUTOMATIC" } }));
+        // PU3 T31 (N10): the route stores the request; the fixture applies it as the approve does.
+        const body = { expected_version: po.version, reason: "Format baru", po_number_change: { mode: "AUTOMATIC" } };
+        const res = await amendRequest(tokens.localAmend, po.slug, keyed(body));
 
         expect(res.status).toBe(200);
-        expect((await dataOf(res)).po_number).toBe("POL20260827001");
+        expect((await dataOf(res)).po_number).toBe("PRO20260827001");
+        await amendNowForTest(po.slug, { ...body, idempotency_key: randomUUID() } as never, system, AMENDER);
         const detail = await app.request(`/api/app/purchase/po/${po.slug}`, { headers: { Authorization: `Bearer ${tokens.localAmend}` } });
         const entry = (await dataOf(detail)).timeline?.find((row) => row.type === "AMENDED");
         expect(entry).toMatchObject({ before: { po_number: "PRO20260827001" }, after: { po_number: "POL20260827001" } });
@@ -482,9 +491,13 @@ describe("PATCH /:slug/amend — races", () => {
         const responses = await Promise.all([first, second].map((po) =>
             amendRequest(fragranceAmend, po.slug, keyed({ expected_version: po.version, reason: "Nomor kantor", po_number_change: { mode: "MANUAL", sequence: "030" } }))));
 
-        expect(responses.map((res) => res.status).sort()).toEqual([200, 409]);
-        const loser = responses.find((res) => res.status === 409);
-        expect(loser ? (await errorOf(loser)).code : null).toBe("PURCHASE_ORDER_NUMBER_TAKEN");
+        // PU3 T31 (N10): a number change waits for approval. Both requests pass the lock; the one-owner rule holds at the apply, so the
+        // fixture applies each stored request the way the approve does. One apply owns 030; the other is 409.
+        expect(responses.map((res) => res.status)).toEqual([200, 200]);
+        const applied = await Promise.all([first, second].map((po) =>
+            amendNowForTest(po.slug, { expected_version: po.version, reason: "Nomor kantor", po_number_change: { mode: "MANUAL", sequence: "030" }, idempotency_key: randomUUID() } as never, system, AMENDER)
+                .then(() => 200, (error: { code?: string }) => (error.code === "PURCHASE_ORDER_NUMBER_TAKEN" ? 409 : 500))));
+        expect(applied.sort()).toEqual([200, 409]);
         const owners = await prisma.purchaseOrderNumber.findMany({ where: { series_key: "FOM:2026", series_value: 30 }, select: { po_id: true, po_number: true } });
         expect(owners).toHaveLength(1);
         expect(["FOM01102026-030", "FOM05102026-030"]).toContain(owners[0]?.po_number ?? "");
@@ -493,9 +506,12 @@ describe("PATCH /:slug/amend — races", () => {
     test("AC27, AB2 (po-number-edit): two parallel changes on one version give one 200 and one stale 409", async () => {
         const po = await numberedPo("LOCAL", "POL20261203001", "2026-12-03");
 
+        // PU3 T31 (N10): a change of the PO date waits for approval and leaves the version, so the stale check of two parallel
+        // changes runs on the ETA, which applies at once. Two waiting date requests answer 409 PO_REVISION_PENDING
+        // (`revision/revision.request.races.test.ts`).
         const [first, second] = await Promise.all([
-            amendRequest(tokens.localAmend, po.slug, keyed({ expected_version: po.version, reason: "Geser", po_date: "2026-12-01" })),
-            amendRequest(tokens.localAmend, po.slug, keyed({ expected_version: po.version, reason: "Geser", po_date: "2026-12-02" })),
+            amendRequest(tokens.localAmend, po.slug, keyed({ expected_version: po.version, reason: "Geser", expected_delivery_date: "2027-01-10" })),
+            amendRequest(tokens.localAmend, po.slug, keyed({ expected_version: po.version, reason: "Geser", expected_delivery_date: "2027-01-11" })),
         ]);
 
         expect([first.status, second.status].sort()).toEqual([200, 409]);
@@ -503,8 +519,10 @@ describe("PATCH /:slug/amend — races", () => {
         expect(await loser.json()).toMatchObject({ code: "STALE_PURCHASE_ORDER_VERSION" });
         const stored = await storedOf(po.slug);
         expect(stored.version).toBe(po.version + 1);
-        expect(["2026-12-01", "2026-12-02"]).toContain(dayOf(stored.po_date));
-        expect(await prisma.purchaseOrderNumber.count({ where: { po_id: po.id } })).toBe(2);
+        expect(["2027-01-10", "2027-01-11"]).toContain(dayOf(stored.expected_delivery_date as Date));
+        expect(dayOf(stored.po_date)).toBe("2026-12-03");
+        // The registry holds only the current number: no number moved (the old test counted the retired number too).
+        expect(await prisma.purchaseOrderNumber.count({ where: { po_id: po.id } })).toBe(1);
     });
 
     test("AB5 (po-number-edit): a po_number in the draft replace body does not write it", async () => {
