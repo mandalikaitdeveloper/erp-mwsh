@@ -1,11 +1,11 @@
 # Purchase — Transaction control (slice PU3)
 
-Status: planned (plan after design)
+Status: planned (`docs/plans/2026-12-29-purchase-transaction-control.md`)
 Owner modules: backend `apps/api/src/modules/application/purchase/po/` (approval, amend, deleted-draft, recommendation-approval) and
 `apps/api/src/modules/application/forecast/recommendation/`, contract `packages/shared/src/purchase/po/` and
 `packages/shared/src/forecast/`, frontend `apps/web/src/features/purchase/po/` and `apps/web/src/features/forecast/`
 Base path: `/api/app/purchase/po`, `/api/app/forecast/recommendation`
-Plans: `PENDING` (feature-plan)
+Plans: [`docs/plans/2026-12-29-purchase-transaction-control.md`](../../../plans/2026-12-29-purchase-transaction-control.md)
 
 Source: user request 2026-12-27 "Purchase — Scope Revisi dan Pengembangan" (cited as request §n), items 13–17: WO Revision
 Integration, Draft PO Cancellation, PO Revision, Purchase Approval Flow, Mandatory PO Document CSCO; plus the history rows of

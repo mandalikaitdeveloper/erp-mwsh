@@ -527,7 +527,7 @@ file, no new key).
 ## Execution Context
 
 - Tier: Full
-- Execution mode: `PENDING`
+- Execution mode: 1 (Full execution), start bundle approved by the user 2026-12-29 (design, plan, executors claude:sonnet kept)
 - Transport: orca
 - Orchestrator: claude:opus (Orca coordinator session)
 - Doc author: claude:opus (orchestrator session; design draft by an Opus subagent)
@@ -579,3 +579,4 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | PLAN review r2 | – | codex:gpt-6-luna high (read-only cli, 4 slices, row-by-row reading) | `d19b6f575c` | `codex exec -s read-only` p2-s1, p2-s2a, p2-s2b, p2-s3 | 0 | REVISE: p2-s2a-F1 medium (po.route.ts two owners), p2-s2b-F1 medium (WO return replay per actor), fixed `525e97d3c9`; `…-plan-r2.md` |
 | PLAN review r3 | – | codex:gpt-6-luna high (read-only cli, 2 delta slices) | `525e97d3c9` | `codex exec -s read-only` p3-s2a, p3-s2b | 0 | APPROVED; every slice APPROVED; `…-plan-r3.md` |
 | self-review ARC | – | claude:opus (orchestrator session, ARC holder) | `525e97d3c9` | `feature-plan` checklist and `references/plan-checks.md`; `feature-design` part B | 0 | Owner, REQUIRED SKILL, Rules, Verification on every row; hand-off order with self-review and hand-off rows; QA group complete; one owner per file after the fork (N4, N8); contract lock without `apps/api/src/` paths and with the turbo typecheck; Execution Context copies the roster, mode PENDING; every BR, AC, AB, D17–D19, and rule-change bullet in the Coverage matrix |
+| start bundle | T5 | user | `5ecd1d5b27` | AskUserQuestion: approve docs and plan, mode, executors | 0 | approved; mode 1; contract, be, and fe executors claude:sonnet; `base-branch.ts --fetch --require`: origin/staging `0534effa2a` already in HEAD |
