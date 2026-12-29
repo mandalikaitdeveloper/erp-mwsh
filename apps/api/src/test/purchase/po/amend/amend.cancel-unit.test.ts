@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../../config/prisma.js";
-import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../../fixtures/revision.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { poItemFixture } from "../po-item.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -84,7 +84,8 @@ async function storedState(po: SeededPo): Promise<{ po: { version: number; statu
     return { po: header, line: [line.ordered_qty.toFixed(2), line.manual_qty.toFixed(2), line.cancelled_qty.toFixed(2)], allocations };
 }
 
-const amendTo = (po: SeededPo, orderedQty: number) => amendPurchaseOrder(
+// PU3 T31 (N10): a quantity change is a request that waits for approval; the fixture applies it the way the approve does.
+const amendTo = (po: SeededPo, orderedQty: number) => amendNowForTest(
     po.slug, { idempotency_key: crypto.randomUUID(), expected_version: po.version, reason: "Kurangi qty", items: [{ item_slug: po.lineSlug, ordered_qty: orderedQty }] }, system, ACTOR,
 );
 const QTY_REFUSAL = { statusCode: 422, code: "VALIDATION_ERROR", details: [{ path: ["items", 0, "ordered_qty"] }] };

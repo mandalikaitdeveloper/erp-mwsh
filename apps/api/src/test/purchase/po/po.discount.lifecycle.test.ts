@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
-import { cancelPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import { previewPurchaseOrderApproval } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import { APPROVER, discountExceeds, makeDiscountFixture } from "./po-discount.fixture.js";
@@ -17,7 +17,7 @@ const money = (value: { toFixed: (digits: number) => string }) => value.toFixed(
 const itemOf = (slug: string) => prisma.purchaseOrderItem.findFirstOrThrow({ where: { po: { slug } }, select: { id: true, slug: true, cancelled_qty: true } });
 const cancelRemainder = async (slug: string, qty: number) => {
     const [po, item] = await Promise.all([fx.stored(slug), itemOf(slug)]);
-    return cancelPurchaseOrder(slug, {
+    return cancelRemainderForTest(slug, {
         expected_version: po.version, reason: "Sisa batal",
         cancellations: [{ item_slug: item.slug, cancel_qty: qty, allocation_cancellations: [], manual_cancel_qty: qty }],
     }, fx.system, fx.actor);

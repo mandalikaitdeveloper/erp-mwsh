@@ -745,3 +745,9 @@ Lesson ids on staging differ from main for these lessons:
 | L681 | 2026-12-28 | frontend | Load the current table defaults before persisting the marker that suppresses their first application. | pinning, defaults, preferences, hydration | active |
 | L682 | 2026-12-28 | frontend | Check sticky toolbar alignment against the scroll container edge after scrolling at each responsive padding breakpoint. | sticky, toolbar, padding, scroll, search | active |
 | L683 | 2026-12-28 | frontend | Use parent padding for full-width notices and reserve a layout row for header actions. | card, alert, overflow, button, grid, spacing | active |
+| L684 | 2026-12-29 | process | Anchor a plan edit on a unique line, never on a heading, and compare the line count after. | plan, truncation, anchor, heading, edit, line count, 240da5ad04 | active |
+| L685 | 2026-12-29 | review | State the exact diff line count, require read ranges up to N else void, and audit each log before APPROVED. | reviewer, luna, coverage, read ranges, saved diff, line 620, read-audit, APPROVED | active |
+| L686 | 2026-12-29 | backend | Assert a cross-track key set from one producer-owned fixture that the consumer test imports; never compare two literals. | cross-track, key set, fixture, producer, consumer, literal, f1-s2-F1 | active |
+| L687 | 2026-12-29 | process | Run the web typecheck with the API typecheck when a task removes a field from a shared DTO. | contract, removal, typecheck, web, turbo, 5335974072, 076e296b80 | active |
+| L688 | 2026-12-29 | process | After a live server restart, prove it by the port owner and probe the live port over HTTP. | qa, restart, port, lsof, stale | active |
+| L689 | 2026-12-29 | process | Name every env flag that the cases need in the QA scenario sheet; set it at server start. | qa, env, flag, scenario, PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED, 503, blocked, section | active |

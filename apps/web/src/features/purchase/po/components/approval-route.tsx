@@ -31,6 +31,8 @@ export function PurchaseOrderApprovalPage({ search }: { search: QueryPurchaseOrd
         setSearch: setSearchInput,
         category: search.category,
         setCategory: (c: string | null) => batchSet({ category: c ?? undefined, page: "1" }),
+        kind: search.kind,
+        setKind: (k: string | null) => batchSet({ kind: k ?? undefined, page: "1" }),
         page: search.page ?? 1,
         setPage: (p: number) => batchSet({ page: String(p) }),
         take: search.take ?? 25,
@@ -52,7 +54,7 @@ export function PurchaseOrderApprovalPage({ search }: { search: QueryPurchaseOrd
                 pageSize={state.take}
                 onPageChange={state.setPage}
                 onPageSizeChange={state.setTake}
-                filtered={Boolean(search.search || search.category)}
+                filtered={Boolean(search.search || search.category || search.kind)}
                 renderToolbar={(settings) => (
                     <PurchaseApprovalFilterBar
                         state={state}

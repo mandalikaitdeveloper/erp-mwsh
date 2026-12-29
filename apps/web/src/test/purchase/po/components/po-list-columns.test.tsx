@@ -31,7 +31,20 @@ describe("PO list columns: Sumber and Priority (BR3, BR4, L525)", () => {
         const list = headers();
         expect(list).toContain("Sumber");
         expect(list).toContain("Priority");
-        expect(list.indexOf("Sumber")).toBeGreaterThan(list.indexOf("Nomor"));
+        expect(list.indexOf("Sumber")).toBeGreaterThan(list.indexOf("Nomor / Draf"));
+    });
+
+    test("draft rows put the supplier next to the identifier and end with detail", () => {
+        renderTable([po("a", { status: "DRAFT", po_number: null })], true);
+        expect(headers().slice(1)).toEqual([
+            "Nomor / Draf", "Supplier", "Tanggal PO", "Sumber", "Priority", "Status", "Item", "Qty Pesan", "Detail",
+        ]);
+        const cells = screen.getByText("Draft a").closest("tr")!.cells;
+        expect(cells[2].textContent).toContain(po("a").supplier.name);
+        expect(cells[0].dataset.pinSide).toBe("left");
+        expect(cells[1].dataset.pinSide).toBe("left");
+        expect(cells[cells.length - 1].dataset.pinSide).toBe("right");
+        expect(cells[cells.length - 1].querySelector("a")?.getAttribute("data-to")).toBe("/purchase/po/$slug");
     });
 
     // AC3, AC22 (badge), AC4
@@ -113,7 +126,7 @@ describe("PO list card shows the same badges and states", () => {
 
     test("the checkbox name is the visible label plus the supplier for a draft, and the number for a numbered PO", () => {
         const view = render(<PurchaseOrderListCard po={po("a", { po_number: null, status: "DRAFT" })} onSelectedChange={() => {}} />);
-        expect(screen.getByRole("checkbox", { name: "Pilih Draf (belum bernomor) Supplier A" })).toBeDefined();
+        expect(screen.getByRole("checkbox", { name: "Pilih Draft a Supplier A" })).toBeDefined();
         view.unmount();
         render(<PurchaseOrderListCard po={po("b", { status: "DRAFT" })} onSelectedChange={() => {}} />);
         expect(screen.getByRole("checkbox", { name: "Pilih PO-b" })).toBeDefined();

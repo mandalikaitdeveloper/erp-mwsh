@@ -11,8 +11,25 @@ import { poPermission } from "../po-permissions";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { TableLoadError } from "@/components/table-load-error";
 import { formatPoNumberLabel } from "../po-number-label";
+import { PURCHASE_ORDER_APPROVAL_KIND_LABELS } from "../po.labels";
 
 type Row = ResponsePurchaseOrderDTO;
+
+const isRevisionRow = (row: Row): boolean => (row.approval_kind ?? "NEW_PO") !== "NEW_PO";
+
+/** A revision row opens the detail at its revision banner (ui.md → Approval inbox); a new PO opens the detail only. */
+const detailHash = (row: Row): string | undefined => (isRevisionRow(row) ? "revisi" : undefined);
+
+/** Who asked and when: the waiting revision for a revision row (BR21), else the submission of a new PO. */
+function requesterOf(row: Row): { name: string; at: Date | null } {
+    if (isRevisionRow(row) && row.pending_revision) {
+        return { name: row.pending_revision.requested_by_name ?? row.pending_revision.requested_by, at: new Date(row.pending_revision.requested_at) };
+    }
+    return {
+        name: row.pending_submission?.submitted_by ?? row.created_by,
+        at: row.pending_submission ? new Date(row.pending_submission.submitted_at) : null,
+    };
+}
 
 const FIXED_COLUMNS = { left: ["po_number"], right: ["actions"] };
 
@@ -38,6 +55,7 @@ function DetailLink({ po, withNumber = false }: { po: Row; withNumber?: boolean 
         <Link
             to="/purchase/po/$slug"
             params={{ slug: po.slug }}
+            hash={detailHash(po)}
             aria-label={`Lihat detail ${label}`}
             className="flex min-h-9 min-w-9 items-center justify-between gap-2 rounded font-bold text-info hover:underline focus-visible:ring-2 focus-visible:ring-ring max-lg:min-h-11"
         >
@@ -48,7 +66,7 @@ function DetailLink({ po, withNumber = false }: { po: Row; withNumber?: boolean 
 }
 
 function ApprovalCard({ po, canRead }: { po: Row; canRead: boolean }) {
-    const submission = po.pending_submission;
+    const requester = requesterOf(po);
     return (
         <article className="rounded-md border bg-card px-4 pb-4 pt-2 text-sm [overflow-wrap:anywhere]">
             {canRead ? <DetailLink po={po} withNumber /> : <h3 className="py-3 font-bold">{formatPoNumberLabel(po)}</h3>}
@@ -61,13 +79,15 @@ function ApprovalCard({ po, canRead }: { po: Row; canRead: boolean }) {
                 <p className="shrink-0 text-lg font-bold tabular-nums">{approvalTotal(po)}</p>
             </div>
             <dl className="mt-3 grid gap-y-1 border-t pt-3 text-xs sm:grid-cols-[auto_1fr] sm:gap-x-6 sm:gap-y-2 [&_dt]:font-semibold [&_dt]:text-muted-foreground max-sm:[&_dt:not(:first-child)]:mt-1">
+                <dt>Jenis</dt>
+                <dd>{PURCHASE_ORDER_APPROVAL_KIND_LABELS[po.approval_kind ?? "NEW_PO"]}</dd>
                 <dt>Tanggal PO</dt>
                 <dd>{formatCalendarDate(po.po_date)}</dd>
                 <dt>Diajukan oleh</dt>
-                <dd>{submission?.submitted_by ?? po.created_by}</dd>
-                {submission && <>
+                <dd>{requester.name}</dd>
+                {requester.at && <>
                     <dt>Waktu pengajuan</dt>
-                    <dd>{submission.submitted_at.toLocaleString("id-ID")}</dd>
+                    <dd>{requester.at.toLocaleString("id-ID")}</dd>
                 </>}
             </dl>
         </article>
@@ -110,13 +130,19 @@ export function PurchaseOrderApprovalTable({
             cell: ({ row: { original: po } }) => (
                 <div className="flex max-w-56 flex-col items-start gap-1 whitespace-normal font-bold [overflow-wrap:anywhere]">
                     {has(poPermission(po.category, "read")) ? (
-                        <Link to="/purchase/po/$slug" params={{ slug: po.slug }} className="text-info hover:underline">
+                        <Link to="/purchase/po/$slug" params={{ slug: po.slug }} hash={detailHash(po)} className="text-info hover:underline">
                             {formatPoNumberLabel(po)}
                         </Link>
                     ) : formatPoNumberLabel(po)}
                     <SupplierChange po={po} />
                 </div>
             ),
+        },
+        {
+            id: "approval_kind",
+            meta: { label: "Jenis" },
+            header: "Jenis",
+            cell: ({ row }) => PURCHASE_ORDER_APPROVAL_KIND_LABELS[row.original.approval_kind ?? "NEW_PO"],
         },
         {
             id: "date",
@@ -136,14 +162,15 @@ export function PurchaseOrderApprovalTable({
         {
             id: "requester",
             header: "Diajukan oleh",
-            cell: ({ row: { original: po } }) => (
-                <div className="max-w-64 whitespace-normal [overflow-wrap:anywhere]">
-                    <p>{po.pending_submission?.submitted_by ?? po.created_by}</p>
-                    {po.pending_submission && (
-                        <p className="text-[11px] text-muted-foreground">{po.pending_submission.submitted_at.toLocaleString("id-ID")}</p>
-                    )}
-                </div>
-            ),
+            cell: ({ row }) => {
+                const requester = requesterOf(row.original);
+                return (
+                    <div className="flex max-w-64 flex-col whitespace-normal [overflow-wrap:anywhere]">
+                        <span>{requester.name}</span>
+                        {requester.at && <span className="text-[11px] text-muted-foreground">{requester.at.toLocaleString("id-ID")}</span>}
+                    </div>
+                );
+            },
         },
         {
             id: "total_amount",

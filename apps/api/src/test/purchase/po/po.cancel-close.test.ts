@@ -3,8 +3,9 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
-import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
-import { cancelPurchaseOrder, detail, fetchReservedByWorkOrder } from "../../../modules/application/purchase/po/po.service.js";
+import { detail, fetchReservedByWorkOrder } from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
 import type { PurchaseOrderCancellationDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
@@ -131,12 +132,13 @@ const cancellation = (itemSlug: string, cancelQty: number, allocations: Array<[n
 /** A close with the empty split, the body of the new dialog (RA3). */
 const closeOf = (itemSlug: string, qty: number): PurchaseOrderCancellationDTO => cancellation(itemSlug, qty);
 const bodyOf = (version: number, cancellations: PurchaseOrderCancellationDTO[]) => ({ expected_version: version, reason: "Supplier tidak bisa kirim sisa", cancellations });
+// The cancel endpoint stores a request (T14); the effect of a cancel runs through the core of the approve.
 const cancelAs = async (po: { slug: string; id: string }, cancellations: PurchaseOrderCancellationDTO[]) =>
-    cancelPurchaseOrder(po.slug, bodyOf(await versionOf(po.id), cancellations), system, ACTOR);
+    cancelRemainderForTest(po.slug, bodyOf(await versionOf(po.id), cancellations), system, ACTOR);
 const patch = async (po: { slug: string; id: string }, cancellations: PurchaseOrderCancellationDTO[]) => app.request(`/api/app/purchase/po/${po.slug}/cancel`, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify(bodyOf(await versionOf(po.id), cancellations)),
+    body: JSON.stringify({ ...bodyOf(await versionOf(po.id), cancellations), idempotency_key: crypto.randomUUID() }),
 });
 
 // AC8 line: 2 ROLL at 100 PCS per ROLL, an allocation of 100 PCS, a manual part of 1 ROLL.
@@ -158,9 +160,8 @@ describe("BR7, BR9: a close with the empty split (server half of AC8)", () => {
     test("AC8 / AB10 control: the empty-split close of 2 ROLL without cancel_unit answers 200; the allocation stores 1 × 100 = 100 PCS and the reservation is 0", async () => {
         const po = await seedPo([ac8Line()]);
 
-        const res = await patch(po, [cancellation(po.items[0]!.slug, 2, [], 0, false)]);
+        await cancelAs(po, [cancellation(po.items[0]!.slug, 2, [], 0, false)]);
 
-        expect(res.status).toBe(200);
         expect(await lineCancelledOf(po.items[0]!.id)).toBe(2);
         expect(await allocationOf(po.allocationIds[0]![0]!)).toEqual([1, 100]);
         expect(await reservationsOf(po.woIds[0]!)).toEqual([0]);
@@ -326,10 +327,11 @@ describe("BR14: a closed allocation is skipped by a later close", () => {
     const secondLine = (): LineSeed => ({ ordered: 5, manual: 5, ratio: [1, 1], received: 1 });
     const amendTo = async (po: SeededPo, orderedQty: number) => {
         const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } });
-        return amendPurchaseOrder(po.slug, {
+        // PU3 (N10): a quantity change now waits for approval; the test needs the applied change of the old amend.
+        return amendNowForTest(po.slug, {
             idempotency_key: crypto.randomUUID(), expected_version: stored.version, reason: "Tambah qty",
             items: [{ item_slug: po.items[0]!.slug, ordered_qty: orderedQty }],
-        } as Parameters<typeof amendPurchaseOrder>[1], system, ACTOR);
+        } as Parameters<typeof amendNowForTest>[1], system, ACTOR);
     };
 
     test("AC27: after the first close (0; 0.03), (0; 0.03), (0.01; 0.04), (0; 0) the amend changes nothing; the second close stores (0.01; 0.10) on the fourth", async () => {

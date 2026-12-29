@@ -5,7 +5,7 @@ import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseApprovalCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
-import { PurchaseApprovalCorrectionFieldEnumSchema, PurchaseOrderTermDocumentTypeEnumSchema } from "@erp/shared/enums";
+import { PurchaseApprovalCorrectionFieldEnumSchema, PurchaseOrderRevisionTypeEnumSchema, PurchaseOrderTermDocumentTypeEnumSchema } from "@erp/shared/enums";
 import { ValidationError } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { toTermDocumentDTO, type TermDocumentRow } from "../po/term-document/term-document.utils.js";
@@ -135,6 +135,12 @@ export type PurchaseOrderDetailPayload = {
     number_series: PurchaseOrderNumberSeriesDTO | null;
     timeline: ResponsePurchaseOrderDTO["timeline"];
     timeline_legacy_skipped?: boolean;
+    // transaction-control BR4, BR19, BR21, BR26 (api.md → Response fields): the revision number, the active signed document,
+    // the waiting revision with its viewer flags, and the split family. A key with no data is `null` (BR8, AC12).
+    revision_no: number;
+    signed_document: ResponsePurchaseOrderDTO["signed_document"];
+    pending_revision: ResponsePurchaseOrderDTO["pending_revision"];
+    split: ResponsePurchaseOrderDTO["split"];
     charges: Array<{
         slug: string; label: string; charge_type: "PERCENT" | "FIXED";
         percent_value: Prisma.Decimal | null; amount: Prisma.Decimal; amount_idr: Prisma.Decimal;
@@ -412,6 +418,10 @@ export function mapPurchaseOrderDetail(
         po_date_rule: payload.po_date_rule,
         retired_po_numbers: payload.retired_po_numbers,
         number_series: payload.number_series,
+        revision_no: payload.revision_no,
+        signed_document: payload.signed_document,
+        pending_revision: payload.pending_revision,
+        split: payload.split,
         no_additional_charges: payload.po.no_additional_charges,
         vat_exempt: payload.po.vat_exempt,
         published_without_approval: publishedWithoutApproval(payload.approvals),
@@ -563,7 +573,7 @@ const paymentSummary = (payload: PurchaseOrderDetailPayload): { total_amount: nu
     return { total_amount: toMoneyNumber(total), paid_amount: toMoneyNumber(paid), remaining_amount: toMoneyNumber(total.sub(paid)) };
 };
 
-const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string().min(1) });
+const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string().min(1), signed_document_slug: z.string().nullish() });
 const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
@@ -602,7 +612,20 @@ const upgradeOldAmendItems = (side: unknown, lines: AmendAuditLineSnapshots): un
     });
     return { ...side, items };
 };
-const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus) });
+const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus), revision_no: z.number().int().positive().optional() });
+// PU3 (api.md → History rows): the timeline rows of a revision and a split keep the changed values in open JSON objects.
+const TimelineVersion = { version: z.number().int().min(0).optional() };
+const TimelineValuesSchema = z.object(TimelineVersion).catchall(z.json());
+const RevisionTypeSchema = PurchaseOrderRevisionTypeEnumSchema;
+const TimelineRefSchema = z.object({ po_id: z.string(), slug: z.string(), po_number: z.string() });
+const RevisionRequestedAfterSchema = z.object({ ...TimelineVersion, revision_slug: z.string(), type: RevisionTypeSchema, fields: z.array(z.string()) }).catchall(z.json());
+const RevisionClosedAfterSchema = z.object({ ...TimelineVersion, revision_slug: z.string(), type: RevisionTypeSchema }).catchall(z.json());
+const SplitAppliedAfterSchema = z.object({ ...TimelineVersion, split_to: TimelineRefSchema, revision_no: z.number().int().min(1), signed_document_slug: z.string().nullable() }).catchall(z.json());
+const SplitCreatedAfterSchema = z.object({ ...TimelineVersion, split_from: TimelineRefSchema, signed_document_slug: z.string().nullable() }).catchall(z.json());
+const requireReason = (type: string, reason: string | null): string => {
+    if (!reason?.trim()) throw new ValidationError(`Timeline ${type} wajib memiliki catatan`);
+    return reason;
+};
 const SUPPORTED_TIMELINE_TYPES = new Set([
     "SUBMITTED",
     "APPROVED",
@@ -625,6 +648,14 @@ const SUPPORTED_TIMELINE_TYPES = new Set([
     "SUPPLIER_CHANGED",
     "DRAFT_MERGED",
     "DRAFT_SPLIT",
+    // PU3 (BR19, BR27): the timeline shows the five types of an Ordered PO. The two draft types stay in View History (H06).
+    "REVISION_REQUESTED",
+    "REVISION_RETURNED",
+    "REVISION_WITHDRAWN",
+    "SPLIT_APPLIED",
+    "SPLIT_CREATED",
+    "WORK_ORDERS_RETURNED",
+    "DRAFT_ADJUSTED",
 ]);
 
 export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean =>
@@ -633,6 +664,8 @@ export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean 
 export function mapPurchaseOrderTimeline(
     rows: TimelinePayload,
     lines: AmendAuditLineSnapshots = new Map(),
+    /** The original name of each signed document of the PO, by slug: the APPROVED row names its document (QA BB25). */
+    documentNames: ReadonlyMap<string, string> = new Map(),
 ): ResponsePurchaseOrderDTO["timeline"] {
     return rows.map((row): PurchaseOrderTimelineEntry | null => {
         switch (row.type) {
@@ -643,7 +676,9 @@ export function mapPurchaseOrderTimeline(
             }
             case "APPROVED": {
                 const before = ApprovedBeforeSchema.parse(row.before);
-                const after = OrderedAfterSchema.parse(row.after);
+                const { signed_document_slug: documentSlug, ...ordered } = OrderedAfterSchema.parse(row.after);
+                const documentName = documentSlug ? documentNames.get(documentSlug) : undefined;
+                const after = documentName === undefined ? ordered : { ...ordered, signed_document_name: documentName };
                 return { type: "APPROVED", reason: null, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "CORRECTION_REQUESTED": {
@@ -660,7 +695,26 @@ export function mapPurchaseOrderTimeline(
             case "SUPPLIER_CHANGED":
             case "DRAFT_MERGED":
             case "DRAFT_SPLIT":
+            case "WORK_ORDERS_RETURNED":
+            case "DRAFT_ADJUSTED":
                 return null;
+            case "REVISION_REQUESTED": {
+                const reason = requireReason(row.type, row.reason);
+                return { type: "REVISION_REQUESTED", reason, actor: row.created_by, created_at: row.created_at, before: TimelineValuesSchema.parse(row.before), after: RevisionRequestedAfterSchema.parse(row.after) };
+            }
+            case "REVISION_RETURNED":
+            case "REVISION_WITHDRAWN": {
+                const reason = requireReason(row.type, row.reason);
+                return { type: row.type, reason, actor: row.created_by, created_at: row.created_at, before: TimelineValuesSchema.parse(row.before), after: RevisionClosedAfterSchema.parse(row.after) };
+            }
+            case "SPLIT_APPLIED": {
+                const reason = requireReason(row.type, row.reason);
+                return { type: "SPLIT_APPLIED", reason, actor: row.created_by, created_at: row.created_at, before: TimelineValuesSchema.parse(row.before), after: SplitAppliedAfterSchema.parse(row.after) };
+            }
+            case "SPLIT_CREATED": {
+                const reason = requireReason(row.type, row.reason);
+                return { type: "SPLIT_CREATED", reason, actor: row.created_by, created_at: row.created_at, before: TimelineValuesSchema.parse(row.before), after: SplitCreatedAfterSchema.parse(row.after) };
+            }
             case "ORDERED":
                 logger.warn("Skipping unsupported historical PurchaseOrderChange timeline type", { type: row.type, created_by: row.created_by, created_at: row.created_at });
                 return null;
@@ -705,7 +759,7 @@ export function mapPurchaseOrderTimeline(
                 const before = CancelledBodySchema.parse(row.before);
                 const after = CancelledBodySchema.parse(row.after);
                 if (!row.reason?.trim()) throw new ValidationError("Timeline REMAINDER_CANCELLED wajib memiliki catatan");
-                return { type: "REMAINDER_CANCELLED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before: { version: before.version, status: before.status }, after: { version: after.version, status: after.status } };
+                return { type: "REMAINDER_CANCELLED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before: { version: before.version, status: before.status }, after: { version: after.version, status: after.status, ...(after.revision_no === undefined ? {} : { revision_no: after.revision_no }) } };
             }
             default: {
                 const exhaustive: never = row.type;

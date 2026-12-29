@@ -75,7 +75,8 @@ describe("post-replay codes", () => {
     test("lists per action only the codes the server raises after its replay check (flow.md → Order of checks)", () => {
         expect(RECOMMENDATION_POST_REPLAY_CODES).toEqual({
             submit: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_EMPTY", "RECOMMENDATION_SUPPLIER_MISSING", "RECOMMENDATION_SUPPLIER_CHANGED"],
-            revise: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_HAS_OPEN_PO"],
+            // transaction-control BR12: the revise no longer refuses for an open PO.
+            revise: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE"],
             // T61 r1 (R2-R1-F3): T31 checks the batch bound under the unit locks, after the replay check, for both actions.
             reject: ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_BATCH_TOO_LARGE"],
             "confirm-empty": ["RECOMMENDATION_WRONG_STAGE", "SIGN_OFF_STALE", "RECOMMENDATION_NOT_EMPTY", "RECOMMENDATION_BATCH_TOO_LARGE"],

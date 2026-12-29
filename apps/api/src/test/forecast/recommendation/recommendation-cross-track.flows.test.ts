@@ -16,7 +16,7 @@ import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { markLegacyUnits, unitShape } from "../../fixtures/recommendation-units.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
-import { completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
+import { approveRequestInit, completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
 import { cleanupDeleteFlow, deleteDraftRequest, makeRecommendationDraft } from "../../purchase/po/recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { draftPosOf, only, refOf, waitingUnit } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
 import { cleanupCoverage } from "../../qc/incoming/incoming.coverage.fixture.js";
@@ -28,6 +28,7 @@ import { dataOf, getJson, postJson, tokenFor } from "../sign-off/sign-off.route-
 import { stageNow, unitBody } from "./recommendation.action.fixtures.js";
 import { postRevise, reviseBody } from "./recommendation.revise.fixtures.js";
 import { BASE, unitUrl } from "./recommendation.fixtures.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
 
 // T77 (integration, BE): the other flows of N17 end to end through the real endpoints on the merged branch (plan T77, PJ5, PJ6).
 // Each flow starts from a real approve or from the fixtures of the legacy units, then uses only routes. No sleep decides an order.
@@ -224,15 +225,14 @@ describe("AC15c: the line keeps PRIORITY after the PO closes, the unit is revise
         expect(submitted.status).toBe(200);
         const pending = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true, status: true } });
         expect(pending.status).toBe("PENDING_APPROVAL");
-        const ordered = await app.request(`/api/app/purchase/po/${po.slug}/approve`, { method: "POST", ...authed(correctorToken, { expected_version: pending.version, idempotency_key: crypto.randomUUID() }) });
+        const ordered = await app.request(`/api/app/purchase/po/${po.slug}/approve`, approveRequestInit(correctorToken, { expected_version: pending.version }));
         expect(ordered.status).toBe(200);
         const open = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true, status: true } });
         expect(open.status).not.toBe("DRAFT");
-        const cancelled = await app.request(`/api/app/purchase/po/${po.slug}/cancel`, {
-            method: "PATCH", ...authed(superToken, {
-                expected_version: open.version, reason: "Supplier kurang stok",
-                cancellations: [{ item_slug: line.slug, cancel_qty: 5, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrder.id, cancel_qty: 5 }] }],
-            }),
+        // T14 (BR23): the cancel endpoint stores a request; the effect runs through the core of the approve.
+        const cancelled = await cancelRemainderResponseForTest(po.slug, {
+            expected_version: open.version, reason: "Supplier kurang stok",
+            cancellations: [{ item_slug: line.slug, cancel_qty: 5, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrder.id, cancel_qty: 5 }] }],
         });
         expect(cancelled.status).toBe(200);
         expect(await openQtyOfPoLine(line.id)).toBe(0);

@@ -48,10 +48,13 @@ async function seed(quantity = 100, period: { month: number; year: number } = LA
     const wo = await createProdevWorkOrder({ itemId: base.item.id, projectionId: base.projection.id, quantity, ...period });
     return { ...base, wo };
 }
+/** An allocation on a RECEIVED PO line: on the floor of BR16 (not DRAFT, not CANCELLED) and not a link of BR13 (PU3 T42). */
 async function allocate(itemId: string, workOrderId: number, qty: number, cancelledQty = 0) {
     counter += 1;
     const supplier = await createSupplier(`pw${counter}`, "LOCAL");
-    return createPoLine({ key: `pw${counter}`, supplierId: supplier.id, currency: "IDR", itemId, allocations: [{ workOrderId, qty, cancelledQty }] });
+    const created = await createPoLine({ key: `pw${counter}`, supplierId: supplier.id, currency: "IDR", itemId, allocations: [{ workOrderId, qty, cancelledQty }] });
+    await prisma.purchaseOrder.update({ where: { id: created.po.id }, data: { status: "RECEIVED" } });
+    return created;
 }
 const upsertBody = (itemId: string, quantity: number, wo: { id: number; version: number } | null, period = LAUNCH) => ({
     idempotency_key: randomUUID(),

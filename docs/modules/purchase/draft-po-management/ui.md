@@ -105,7 +105,7 @@ Muat lebih banyak (25 dari 112) @muted
 | Old link mapping | URL `status` and `scope` of an old link | navigate, no request: `scope=open`, `scope=all`, `scope=lifecycle`, and a status after order open "Ordered"; `status=DRAFT` and `scope=draft` open "Draft"; no key opens "Draft" | – | AC21 |
 | Status filter (tab "Ordered" only) | – | filter → `GET /api/app/purchase/po?tab=ordered&status=<ORDERED\|PARTIALLY_RECEIVED\|RECEIVED>` | read key | AC20 |
 | Search, Kategori, Filter dialog, Reset | – | filter → same endpoint (`search`, `category`, `supplier_slug`, `item_id`, `po_month`, `po_year`, `payment_status`; existing) | read key | – |
-| Column "No. PO" (identifier) | `po_number` or "Draf (belum bernomor)"; below it one row state: "Revisi diminta" when `correction_requested`, else "<blocker_count> persyaratan belum terpenuhi" when `blocker_count` > 0 | open → `/purchase/po/$slug` | read key | AC2, AC12 |
+| Column "No. PO" (identifier) | Show `po_number` or `Draft {slug}` in the table and cards. Match the detail header. Show one row state below the identifier. "Revisi diminta" when `correction_requested`, else "<blocker_count> persyaratan belum terpenuhi" when `blocker_count` > 0 | open → `/purchase/po/$slug` | read key | AC2, AC12 |
 | Column "Sumber" | `source` → "Manual" (`MANUAL`) or "Work Order" (`FORECAST_WORK_ORDER`, `MIXED`) | read → same endpoint | read key | AC3, AC4, AC22 |
 | Column "Priority" | `priority_summary` → "Priority", "Non-Priority", "Mixed Priority"; "—" when null | read → same endpoint | read key | AC5, AC23 |
 | Other columns (existing) | `supplier.name`, `category`, `po_date`, `status`, `total_amount`, `item_count` | read → same endpoint | read key | – |

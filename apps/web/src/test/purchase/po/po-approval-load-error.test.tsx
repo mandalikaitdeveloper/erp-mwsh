@@ -193,6 +193,27 @@ describe("PO approvals list error state (BR3, D3 row 26)", () => {
     });
 });
 
+describe("PO approvals filter Jenis (PU3 T51, FD04)", () => {
+    it("shows the filter Jenis with the kind of the URL and asks the API for that kind, paged 25", async () => {
+        listApprovals.mockResolvedValue(pageOf(1, "Supplier Revisi"));
+
+        renderPage({ page: 1, take: 25, kind: "REVISION" });
+
+        expect(await screen.findByText("Supplier Revisi")).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: "Jenis" }).textContent).toBe("Revisi");
+        expect(listApprovals).toHaveBeenCalledWith({ page: 1, take: 25, kind: "REVISION" });
+    });
+
+    it("shows all kinds when the URL has no kind", async () => {
+        listApprovals.mockResolvedValue(pageOf(1, "Supplier Semua"));
+
+        renderPage({ page: 1, take: 25 });
+
+        expect(await screen.findByText("Supplier Semua")).toBeTruthy();
+        expect(screen.getByRole("combobox", { name: "Jenis" }).textContent).toBe("Semua Jenis");
+    });
+});
+
 describe("PO approvals list loading state (BR1, BR2, BR6)", () => {
     it("shows TableSkeleton in the table area on a first load, with the title and the search field", () => {
         listApprovals.mockReturnValue(new Promise(() => {}));

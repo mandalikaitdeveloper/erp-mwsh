@@ -42,11 +42,16 @@ async function seed(quantity = 100) {
     const wo = await createWorkOrder(rm.id, quantity);
     return { rm, wo };
 }
-/** An allocation row of the WO on a Draft PO line (the line holds the allocated quantity). */
+/**
+ * An allocation row of the WO on a RECEIVED PO line. The floor counts the allocations on POs that are not DRAFT and not
+ * CANCELLED (BR16, PU3 T42); RECEIVED is on the floor and not a link of BR13, so the 422 floor answer stays under test.
+ */
 async function allocate(itemId: string, workOrderId: number, qty: number, cancelledQty = 0) {
     counter += 1;
     const supplier = await createSupplier(`wg${counter}`, "LOCAL");
-    return createPoLine({ key: `wg${counter}`, supplierId: supplier.id, currency: "IDR", itemId, allocations: [{ workOrderId, qty, cancelledQty }] });
+    const created = await createPoLine({ key: `wg${counter}`, supplierId: supplier.id, currency: "IDR", itemId, allocations: [{ workOrderId, qty, cancelledQty }] });
+    await prisma.purchaseOrder.update({ where: { id: created.po.id }, data: { status: "RECEIVED" } });
+    return created;
 }
 const saveBody = (itemId: string, quantity: number, wo: { id: number; version: number } | null) => ({
     item_id: itemId, ...PERIOD, work_order_quantity: quantity, expected_work_order_id: wo?.id ?? null, expected_version: wo?.version ?? 0,

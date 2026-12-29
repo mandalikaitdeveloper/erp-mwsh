@@ -21,7 +21,7 @@ const CHARGE_OPTIONS = [{ value: "PERCENT", label: "Persentase" }, { value: "FIX
 
 export const INACTIVE_CATEGORY_NOTICE = "Jenis biaya nonaktif memakai perlakuan tersimpan pada pratinjau. Nilai akhir dihitung oleh server.";
 
-export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, onChange, currency, rowAmounts, sectionError, inactiveCategoryNotice }: {
+export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, onChange, currency, rowAmounts, sectionError, inactiveCategoryNotice, readOnly = false }: {
     charges: AmendState["charges"];
     currencyChanged: boolean;
     picker: ReturnType<typeof useChargeCategorySelector>;
@@ -35,6 +35,8 @@ export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, on
     sectionError: string | null;
     // A row has a category outside the active masters: its preview keeps the stored pair (BR8).
     inactiveCategoryNotice: boolean;
+    // A waiting revision locks every charge control (BB35, ui.md → Ubah PO).
+    readOnly?: boolean;
 }) {
     const { control } = useFormContext<AmendFormValues>();
     // One id per row, in row order. Add and remove keep it aligned; a length change from outside (reset) is padded or cut.
@@ -62,30 +64,30 @@ export function AmendCharges({ charges, currencyChanged, picker, fieldErrors, on
     return <section className="flex flex-col gap-3" aria-label="Biaya">
         <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-[10px] font-extrabold uppercase text-muted-foreground">Biaya</h3>
-            <Button type="button" variant="outline" size="sm" className="rounded-md border-info/25 text-info shadow-none hover:bg-info/10" onClick={addCharge}>
+            <Button type="button" variant="outline" size="sm" className="rounded-md border-info/25 text-info shadow-none hover:bg-info/10" disabled={readOnly} onClick={addCharge}>
                 <Plus className="size-4" />Tambah biaya
             </Button>
         </div>
         {charges.length === 0 && <Card className="py-0 rounded-md border-dashed border-border bg-muted/30 shadow-none"><CardContent className="p-4 text-xs text-muted-foreground">Belum ada biaya tambahan.</CardContent></Card>}
         {charges.map((charge, index) => <Card key={rowIds.current[index]} className="py-0 rounded-md border-border shadow-none"><CardContent className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[170px_minmax(0,1fr)_160px_120px_32px] sm:items-end">
             <div className="col-span-2 flex min-w-0 flex-col gap-1.5 sm:col-span-1">
-                <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} label={`Jenis biaya ${index + 1}`} options={picker.options} isLoading={picker.isLoading} loadFailed={picker.error !== null} error={fieldError(`charges.${index}.category_slug`)} onValueChange={(slug) => applyCategory(index, slug)} />
+                <PoChargeCategorySelect name={`charges.${index}.category_slug`} control={control} label={`Jenis biaya ${index + 1}`} options={picker.options} isLoading={picker.isLoading} loadFailed={picker.error !== null} disabled={readOnly} error={fieldError(`charges.${index}.category_slug`)} onValueChange={(slug) => applyCategory(index, slug)} />
                 {charge.billed_by === "THIRD_PARTY" && <span className="w-fit rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning">Pihak ketiga</span>}
             </div>
             <div className="col-span-2 flex min-w-0 flex-col gap-1.5 sm:col-span-1">
-                <InputForm name={`charges.${index}.label`} control={control} label="Label biaya" aria-label={`Label biaya ${index + 1}`} error={fieldError(`charges.${index}.label`)} onChange={(event) => update(index, { label: event.target.value })} className="bg-card text-xs" />
+                <InputForm name={`charges.${index}.label`} control={control} label="Label biaya" aria-label={`Label biaya ${index + 1}`} error={fieldError(`charges.${index}.label`)} readOnly={readOnly} onChange={(event) => update(index, { label: event.target.value })} className="bg-card text-xs" />
             </div>
             <div className="flex min-w-0 flex-col gap-1.5">
-                <SelectForm name={`charges.${index}.charge_type`} control={control} label={`Tipe biaya ${index + 1}`} options={CHARGE_OPTIONS} onValueChange={(value) => {
+                <SelectForm name={`charges.${index}.charge_type`} control={control} label={`Tipe biaya ${index + 1}`} options={CHARGE_OPTIONS} disabled={readOnly} onValueChange={(value) => {
                     if ((value === "PERCENT" || value === "FIXED") && value !== charge.charge_type) update(index, { charge_type: value, value: "" });
                 }} />
             </div>
             <div className="flex min-w-0 flex-col gap-1.5">
-                <InputForm name={`charges.${index}.value`} control={control} label={charge.charge_type === "PERCENT" ? "Persentase (%)" : "Nominal"} inputMode="decimal" aria-label={`Nilai biaya ${index + 1}`} error={fieldError(`charges.${index}.${charge.charge_type === "PERCENT" ? "percent_value" : "fixed_amount"}`)} onChange={(event) => update(index, { value: event.target.value })}
+                <InputForm name={`charges.${index}.value`} control={control} label={charge.charge_type === "PERCENT" ? "Persentase (%)" : "Nominal"} inputMode="decimal" aria-label={`Nilai biaya ${index + 1}`} error={fieldError(`charges.${index}.${charge.charge_type === "PERCENT" ? "percent_value" : "fixed_amount"}`)} readOnly={readOnly} onChange={(event) => update(index, { value: event.target.value })}
                     className={`bg-card text-right text-xs tabular-nums ${currencyChanged && charge.charge_type === "FIXED" ? "border-warning" : ""}`} />
             </div>
             <div className="col-span-2 flex justify-end sm:col-span-1">
-                <Button type="button" variant="destructive" size="icon" className="size-8 rounded-md shadow-none" aria-label={`Hapus biaya ${index + 1}`} onClick={() => removeCharge(index)}><Trash2 className="size-4" /></Button>
+                <Button type="button" variant="destructive" size="icon" className="size-8 rounded-md shadow-none" aria-label={`Hapus biaya ${index + 1}`} disabled={readOnly} onClick={() => removeCharge(index)}><Trash2 className="size-4" /></Button>
             </div>
             <div className="col-span-2 flex items-baseline justify-end gap-2 text-xs sm:col-span-5">
                 <span className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Jumlah</span>

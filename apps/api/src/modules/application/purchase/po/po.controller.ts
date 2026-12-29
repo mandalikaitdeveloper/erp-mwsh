@@ -3,7 +3,7 @@ import { sendSuccess } from "../../../../lib/api.response.js";
 import { getValidated } from "../../../../lib/validator.js";
 import { logActivity } from "../../../../lib/activity-logger.js";
 import * as poService from "./po.service.js";
-import { RequestPurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema, type RequestPurchaseOrderDraftCreateSchema, type RequestPurchaseOrderDraftReplaceSchema } from "./po.schema.js";
+import type { RequestPurchaseOrderCancelSchema, RequestPurchaseOrderFinancialsSchema, RequestPurchaseOrderDraftCreateSchema, RequestPurchaseOrderDraftReplaceSchema } from "./po.schema.js";
 import { z } from "zod";
 import type {
     ParamPurchaseOrderDTO,
@@ -64,9 +64,10 @@ export const updateDraftFinancialsHandler = async (c: PurchaseContext) => {
 
 export const cancelHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<Required<Pick<z.output<typeof RequestPurchaseOrderSchema>, "expected_version" | "reason" | "cancellations">>>(c, "json");
+    const body = getValidated<z.output<typeof RequestPurchaseOrderCancelSchema>>(c, "json");
     const actor = c.get("user");
-    const data = await poService.cancelPurchaseOrder(slug, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Purchase Order dibatalkan ${slug}`);
+    const { data, replayed } = await poService.cancelPurchaseOrder(slug, body, actor);
+    // S02: a replay writes no second activity log row.
+    if (!replayed) await logActivity(c, "UPDATE", `Pembatalan sisa PO ${slug} diajukan`);
     return sendSuccess(c, data, 200);
 };

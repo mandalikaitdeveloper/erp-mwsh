@@ -89,7 +89,11 @@ export const PurchaseOrderSource = ["FORECAST_WORK_ORDER", "MANUAL", "MIXED"] as
 // Wire-only authorization category derived from the current Supplier. This is
 // intentionally not a Prisma enum or PurchaseOrder column.
 export const PurchaseOrderCategory = ["FRAGRANCE", "IMPORT", "LOCAL"] as const;
-export const PurchaseOrderChangeType = ["SUBMITTED", "APPROVED", "CORRECTION_REQUESTED", "ORDERED", "AMENDED", "REMAINDER_CANCELLED", "PAYMENT_TERMS_AMENDED", "PAYMENT_TERM_PAID", "PAYMENT_TERM_UNPAID", "PAYMENT_TERM_DOCUMENT_ADDED", "PAYMENT_TERM_DOCUMENT_REMOVED", "PAYMENT_RECORDED", "PAYMENT_CANCELLED", "DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED", "SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT"] as const;
+export const PurchaseOrderChangeType = ["SUBMITTED", "APPROVED", "CORRECTION_REQUESTED", "ORDERED", "AMENDED", "REMAINDER_CANCELLED", "PAYMENT_TERMS_AMENDED", "PAYMENT_TERM_PAID", "PAYMENT_TERM_UNPAID", "PAYMENT_TERM_DOCUMENT_ADDED", "PAYMENT_TERM_DOCUMENT_REMOVED", "PAYMENT_RECORDED", "PAYMENT_CANCELLED", "DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED", "SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT", "REVISION_REQUESTED", "REVISION_RETURNED", "REVISION_WITHDRAWN", "SPLIT_APPLIED", "SPLIT_CREATED", "WORK_ORDERS_RETURNED", "DRAFT_ADJUSTED"] as const;
+// Prisma enums PurchaseOrderSignedDocumentSource, PurchaseOrderRevisionType, PurchaseOrderRevisionStatus (transaction-control data.md → Enums).
+export const PurchaseOrderSignedDocumentSource = ["APPROVE", "PUBLISH", "REVISION", "SPLIT_ORIGIN", "SPLIT_CHILD"] as const;
+export const PurchaseOrderRevisionType = ["AMEND", "SPLIT", "CANCEL_REMAINDER"] as const;
+export const PurchaseOrderRevisionStatus = ["PENDING", "APPLIED", "RETURNED", "WITHDRAWN"] as const;
 export const PurchaseOrderTermDocumentType = ["SUPPLIER_INVOICE", "PAYMENT_PROOF", "OTHER"] as const;
 export const PurchaseOrderChargeType = ["PERCENT", "FIXED"] as const;
 export const PurchaseChargeTreatment = ["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE", "DISCOUNT"] as const;
@@ -98,7 +102,7 @@ export const PurchaseOrderPaymentStatus = ["UNPAID", "PARTIALLY_PAID", "PAID"] a
 export const PurchaseOrderPaymentTermStatus = ["UNPAID", "PAID"] as const;
 export const PURCHASE_ORDER_PAYMENT_RECORD_STATUS = ["ACTIVE", "CANCELLED"] as const;
 export const PURCHASE_ORDER_PAYMENT_SOURCE = ["MANUAL", "LEGACY"] as const;
-export const NotificationType = ["PO_PAYMENT_RECORDED", "QC_COUNT_DIFFERENCE", "QC_RECEIVE_DIFFERENCE", "PO_PAYMENT_TERM_REMINDER"] as const;
+export const NotificationType = ["PO_PAYMENT_RECORDED", "QC_COUNT_DIFFERENCE", "QC_RECEIVE_DIFFERENCE", "PO_PAYMENT_TERM_REMINDER", "RECOMMENDATION_WO_RETURNED", "DRAFT_PO_ADJUSTED"] as const;
 export const PurchaseReceiptType = ["RECEIPT", "REVERSAL"] as const;
 export const PurchaseTrackingProductionStage = ["WAITING", "IN_PRODUCTION", "READY_TO_SHIP"] as const;
 // Receipt flow. Each array matches the Prisma enum with the same name (enum parity).
@@ -197,7 +201,7 @@ export const QCSamplingStandardEventType = ["CREATED", "UPDATED", "PUBLISHED", "
 // RM Work Order and RM planning. Each array matches the Prisma enum with the same name (enum parity).
 export const RMWorkOrderStatus = ["DRAFT", "APPROVED"] as const;
 export const RmPlanningGroup = ["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const;
-export const RMWorkOrderChangeType = ["CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET", "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED", "PRIORITY_UPDATED"] as const;
+export const RMWorkOrderChangeType = ["CREATED", "QUANTITY_UPDATED", "APPROVED", "RESET", "CORRECTION_UPDATED", "CORRECTION_CLEARED", "PO_ALLOCATED", "PRIORITY_UPDATED", "PO_RETURNED"] as const;
 
 // z.enum wrappers + DTOs
 export const StatusEnumSchema = z.enum(STATUS);
@@ -242,6 +246,9 @@ export const PurchaseApprovalCorrectionOutcomeEnumSchema = z.enum(PurchaseApprov
 export const PurchaseOrderSourceEnumSchema = z.enum(PurchaseOrderSource);
 export const PurchaseOrderCategoryEnumSchema = z.enum(PurchaseOrderCategory);
 export const PurchaseOrderChangeTypeEnumSchema = z.enum(PurchaseOrderChangeType);
+export const PurchaseOrderSignedDocumentSourceEnumSchema = z.enum(PurchaseOrderSignedDocumentSource);
+export const PurchaseOrderRevisionTypeEnumSchema = z.enum(PurchaseOrderRevisionType);
+export const PurchaseOrderRevisionStatusEnumSchema = z.enum(PurchaseOrderRevisionStatus);
 export const PurchaseOrderChargeTypeEnumSchema = z.enum(PurchaseOrderChargeType);
 export const PurchaseChargeTreatmentEnumSchema = z.enum(PurchaseChargeTreatment);
 export const PurchaseChargeBilledByEnumSchema = z.enum(PurchaseChargeBilledBy);
@@ -346,6 +353,9 @@ export type PurchaseApprovalCorrectionOutcomeDTO = z.infer<typeof PurchaseApprov
 export type PurchaseOrderSourceDTO = z.infer<typeof PurchaseOrderSourceEnumSchema>;
 export type PurchaseOrderCategoryDTO = z.infer<typeof PurchaseOrderCategoryEnumSchema>;
 export type PurchaseOrderChangeTypeDTO = z.infer<typeof PurchaseOrderChangeTypeEnumSchema>;
+export type PurchaseOrderSignedDocumentSourceDTO = z.infer<typeof PurchaseOrderSignedDocumentSourceEnumSchema>;
+export type PurchaseOrderRevisionTypeDTO = z.infer<typeof PurchaseOrderRevisionTypeEnumSchema>;
+export type PurchaseOrderRevisionStatusDTO = z.infer<typeof PurchaseOrderRevisionStatusEnumSchema>;
 export type PurchaseOrderChargeTypeDTO = z.infer<typeof PurchaseOrderChargeTypeEnumSchema>;
 export type PurchaseChargeTreatmentDTO = z.infer<typeof PurchaseChargeTreatmentEnumSchema>;
 export type PurchaseChargeBilledByDTO = z.infer<typeof PurchaseChargeBilledByEnumSchema>;
@@ -420,4 +430,4 @@ export const RECOMMENDATION_SIGN_OFF_ROLE = ["MAKER", "APPROVER"] as const;
 // Prisma enum RMWorkOrderPriority (recommendation-approval BR2).
 export const RM_WORK_ORDER_PRIORITY = ["PRIORITY", "NON_PRIORITY"] as const;
 // Prisma enum RecommendationUnitEventType (recommendation-approval BR22, A25).
-export const RECOMMENDATION_UNIT_EVENT_TYPE = ["DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN", "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT"] as const;
+export const RECOMMENDATION_UNIT_EVENT_TYPE = ["DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN", "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT", "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED"] as const;

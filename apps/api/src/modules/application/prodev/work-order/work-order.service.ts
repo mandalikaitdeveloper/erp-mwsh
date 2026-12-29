@@ -7,7 +7,7 @@ import { WRITER_GATE } from "../../forecast/internal/sign-off/recommendation-gat
 import { assertUnitStage, endStaleEmptyConfirmations, lockUnits } from "../../forecast/internal/sign-off/recommendation-stage.shared.js";
 import { changeRowUnitIdentityOf, type ChangeRowUnitIdentity } from "../../forecast/internal/sign-off/recommendation-unit-identity.shared.js";
 import type { SignOffUnit } from "../../forecast/internal/sign-off/sign-off-content.shared.js";
-import { assertNotBelowAllocated as assertHeldNotAbove, findHeldAllocationQuantities } from "../../forecast/rm/internal/rm-work-order.shared.js";
+import { assertNotBelowAllocated as assertHeldNotAbove, assertNotLinkedToPo, findFloorAllocationQuantities } from "../../forecast/rm/internal/rm-work-order.shared.js";
 import { PLANNED_COMPONENT_SQL } from "../internal/prodev.component.shared.js";
 import { finishedProjection, lockOpenProjection, lockProjection, staleVersion } from "../internal/prodev.lock.shared.js";
 import {
@@ -63,7 +63,10 @@ const assertNotBelowAllocated = async (
     changes: ReadonlyArray<{ workOrderId: number; quantity: number }>,
 ): Promise<void> => {
     if (changes.length === 0) return;
-    const held = await findHeldAllocationQuantities(tx, changes.map((change) => change.workOrderId));
+    const ids = changes.map((change) => change.workOrderId);
+    // BR13: a WO that a PO links keeps its quantity. The check runs under the WO row locks of the caller.
+    await assertNotLinkedToPo(tx, ids);
+    const held = await findFloorAllocationQuantities(tx, ids);
     for (const change of changes) assertHeldNotAbove(held, change.workOrderId, change.quantity);
 };
 const snapshot = (order: { quantity: Prisma.Decimal; status: string; version: number }) => ({

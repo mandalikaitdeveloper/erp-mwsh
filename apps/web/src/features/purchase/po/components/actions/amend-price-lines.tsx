@@ -10,9 +10,13 @@ import type { SupplierCurrencyDTO } from "@erp/shared";
 import { SelectForm } from "@/components/ui/form/select";
 import { usePurchaseOrderItemOptions } from "@/features/purchase/po/use.po";
 import { unitEquivalenceText, unitOptionLabel } from "../form/po-editor-defaults";
-import { amendQtyError, type AmendLine, type AmendFormValues } from "./amend-form";
+import { amendLineSplitError, amendQtyError, type AmendLine, type AmendFormValues } from "./amend-form";
 
 export const UNIT_LOCKED_HINT = "Satuan terkunci setelah ada pengiriman";
+
+// The message at the cell of "Qty ke PO B": the server answer (422 PO_SPLIT_QTY_EXCEEDED, by line slug) or the local check (AC33).
+export const splitMessage = (line: AmendLine, fieldErrors: Record<string, string>): string | null =>
+    fieldErrors[`split.${line.slug}`] ?? amendLineSplitError(line.splitQty, line.splittableQty);
 
 // The qty and price typed per unit while the drawer is open, keyed by line slug and unit id.
 type UnitValueMemory = Map<string, { qty: string; price: string }>;
@@ -27,11 +31,12 @@ function unitPatch(line: AmendLine, unitId: number, unitName: string, memory: Un
     return { unitId, unitName, ...(kept ?? stored), syncMasterPrice: false };
 }
 
-function AmendUnitField({ line, index, supplierSlug, memory, onChange }: {
+function AmendUnitField({ line, index, supplierSlug, memory, readOnly, onChange }: {
     line: AmendLine;
     index: number;
     supplierSlug: string | undefined;
     memory: MutableRefObject<UnitValueMemory>;
+    readOnly: boolean;
     onChange: (index: number, patch: Partial<AmendLine>) => void;
 }) {
     const { control } = useFormContext<AmendFormValues>();
@@ -54,7 +59,7 @@ function AmendUnitField({ line, index, supplierSlug, memory, onChange }: {
         control={control}
         label="Satuan"
         options={units}
-        disabled={line.unitLocked || option === undefined}
+        disabled={line.unitLocked || option === undefined || readOnly}
         isLoading={isLoading && !line.unitLocked}
         description={line.unitLocked ? UNIT_LOCKED_HINT : undefined}
         onValueChange={(value) => {
@@ -66,10 +71,14 @@ function AmendUnitField({ line, index, supplierSlug, memory, onChange }: {
     </>;
 }
 
-export function AmendPriceLines({ lines, currency, supplierSlug, syncHint, fieldErrors, onChange }: {
+export function AmendPriceLines({ lines, currency, supplierSlug, syncHint, fieldErrors, readOnly = false, showSplit = false, onChange }: {
     lines: AmendLine[];
     currency: SupplierCurrencyDTO;
     supplierSlug?: string;
+    // Price, quantity, unit, and the master price sync are read-only in a split and while another revision waits (U8, BR21).
+    readOnly?: boolean;
+    // The column "Qty ke PO B" (BR24): off while a revision waits; a line shows it only when the detail gives its movable quantity.
+    showSplit?: boolean;
     // Tells that the master link takes the PO currency with the price (BR7).
     syncHint: string;
     fieldErrors: Record<string, string>;
@@ -99,16 +108,16 @@ export function AmendPriceLines({ lines, currency, supplierSlug, syncHint, field
                         {line.minQty > 0 && <p className="text-[11px] text-muted-foreground">Minimal {line.minQty.toLocaleString("id-ID")} (dibatalkan, diterima, atau di Incoming)</p>}
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <AmendUnitField line={line} index={index} supplierSlug={supplierSlug} memory={memory} onChange={onChange} />
+                        <AmendUnitField line={line} index={index} supplierSlug={supplierSlug} memory={memory} readOnly={readOnly} onChange={onChange} />
                         {fieldErrors[`items.${index}.unit_id`] && <p role="alert" className="text-xs text-destructive">{fieldErrors[`items.${index}.unit_id`]}</p>}
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <InputForm name={`lines.${index}.qty`} control={control} label="Qty pesan" inputMode="decimal" aria-label={`Qty pesan ${line.label}`}
+                        <InputForm name={`lines.${index}.qty`} control={control} label="Qty pesan" inputMode="decimal" aria-label={`Qty pesan ${line.label}`} readOnly={readOnly}
                             aria-invalid={Boolean(qtyError)} error={qtyError ? { message: qtyError } : undefined}
                             onChange={(event) => onChange(index, { qty: event.target.value })} className="bg-card text-right text-xs tabular-nums" />
                     </div>
                     <div className="flex min-w-0 flex-col gap-1.5">
-                        <InputForm name={`lines.${index}.price`} control={control} label="Harga baru" inputMode="decimal" aria-label={`Harga baru ${line.label}`}
+                        <InputForm name={`lines.${index}.price`} control={control} label="Harga baru" inputMode="decimal" aria-label={`Harga baru ${line.label}`} readOnly={readOnly}
                             aria-invalid={Boolean(fieldErrors[`items.${index}.unit_price`])} error={fieldErrors[`items.${index}.unit_price`] ? { message: fieldErrors[`items.${index}.unit_price`] } : undefined}
                             onChange={(event) => onChange(index, { price: event.target.value })} className="bg-card text-right text-xs tabular-nums"
                             suffix={<span className="text-[11px] text-muted-foreground">{CURRENCY_SYMBOL[currency]}</span>} />
@@ -119,7 +128,7 @@ export function AmendPriceLines({ lines, currency, supplierSlug, syncHint, field
                     </div>
                     <FormField control={control} name={`lines.${index}.syncMasterPrice`} render={({ field }) => <FormItem className="sm:col-span-4">
                         <div className="flex items-center gap-2">
-                            <FormControl><Checkbox checked={changed && inItemUnit && field.value} disabled={!changed || !inItemUnit}
+                            <FormControl><Checkbox checked={changed && inItemUnit && field.value} disabled={!changed || !inItemUnit || readOnly}
                                 onCheckedChange={(checked) => { field.onChange(checked === true); onChange(index, { syncMasterPrice: checked === true }); }}
                                 aria-label={`Simpan ke harga master ${line.label}`} /></FormControl>
                             <FormLabel className="text-[10px] font-extrabold uppercase text-muted-foreground">Simpan ke harga master{!changed ? " (ubah harga dulu)" : !inItemUnit ? " (hanya satuan item)" : ""}</FormLabel>
@@ -128,6 +137,12 @@ export function AmendPriceLines({ lines, currency, supplierSlug, syncHint, field
                     </FormItem>} />
                     {["item_slug", "sync_master_price"].map((field) => fieldErrors[`items.${index}.${field}`]).filter(Boolean).map((message) =>
                         <p key={message} className="text-xs text-destructive sm:col-span-4">{message}</p>)}
+                    {showSplit && line.splittableQty !== null && <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-5 sm:max-w-[220px]">
+                        <InputForm name={`lines.${index}.splitQty`} control={control} label="Qty ke PO B" inputMode="decimal" aria-label={`Qty ke PO B ${line.label}`}
+                            description={`maks. ${line.splittableQty.toLocaleString("id-ID")}`}
+                            error={splitMessage(line, fieldErrors) ? { message: splitMessage(line, fieldErrors) ?? "" } : undefined}
+                            onChange={(event) => onChange(index, { splitQty: event.target.value })} className="bg-card text-right text-xs tabular-nums" />
+                    </div>}
                 </CardContent>
             </Card>;
         })}

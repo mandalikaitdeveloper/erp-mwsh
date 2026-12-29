@@ -15,6 +15,7 @@ import {
   RECOMMENDATION_UNIT_CAUSE,
   RECOMMENDATION_UNITS_FILTER,
   RecommendationUnitSchema,
+  RecommendationWorkOrderLinkedDetailsSchema,
   RequestRecommendationConfirmEmptySchema,
   RequestRecommendationRejectSchema,
   RequestRecommendationReviseSchema,
@@ -48,6 +49,8 @@ describe("enums and codes (data.md → Enums, api.md → Request and response sh
     expect([...RECOMMENDATION_UNIT_CAUSE]).toEqual([
       "LEGACY", "WRONG_STAGE", "SIGN_OFF_STALE", "RM_PERIOD_FINALIZED", "SUPPLIER_MISSING", "SUPPLIER_CHANGED",
       "RATE_MISSING", "OPEN_PO", "NOT_EMPTY", "EMPTY", "ALREADY_APPROVED", "QUANTITY_OVER_LIMIT",
+      // PU3 (transaction-control api.md → Endpoints, the approve): the adjustment of a Draft PO does not convert exactly.
+      "DRAFT_ADJUSTMENT_NOT_EXACT",
     ]);
     expect([...RECOMMENDATION_HISTORY_EVENT]).toEqual([
       "SUBMITTED", "APPROVED", "REJECTED", "REVISED", "EMPTY_CONFIRMED", "EMPTY_ENDED",
@@ -55,6 +58,8 @@ describe("enums and codes (data.md → Enums, api.md → Request and response sh
       "WO_CREATED", "WO_QUANTITY_UPDATED", "WO_PRIORITY_UPDATED", "WO_APPROVED", "WO_RESET",
       "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
       "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
+      // PU3 (T6, L148): the WO return and the draft adjustment.
+      "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED",
     ]);
   });
 
@@ -63,15 +68,17 @@ describe("enums and codes (data.md → Enums, api.md → Request and response sh
     expect([...RECOMMENDATION_UNIT_EVENT_TYPE]).toEqual([
       "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
       "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
+      "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED",
     ]);
   });
 
   test("the new error codes of api.md → Error cases", () => {
     expect(Object.keys(RECOMMENDATION_APPROVAL_ERROR_CODE).sort()).toEqual([
       "IDEMPOTENCY_CONFLICT", "RECOMMENDATION_ALLOCATION_LOCKED", "RECOMMENDATION_BATCH_TOO_LARGE", "RECOMMENDATION_EMPTY",
-      "RECOMMENDATION_FLOW_UNIT", "RECOMMENDATION_GROUPING_REQUIRED", "RECOMMENDATION_HAS_OPEN_PO", "RECOMMENDATION_LEGACY_CLOSED",
+      "RECOMMENDATION_FLOW_UNIT", "RECOMMENDATION_GROUPING_REQUIRED", "RECOMMENDATION_LEGACY_CLOSED",
       "RECOMMENDATION_LEGACY_UNIT", "RECOMMENDATION_LOCK_SET_CHANGED", "RECOMMENDATION_NOT_EMPTY", "RECOMMENDATION_RATE_MISSING",
-      "RECOMMENDATION_SUPPLIER_CHANGED", "RECOMMENDATION_SUPPLIER_MISSING", "RECOMMENDATION_WRONG_STAGE", "WORK_ORDER_BELOW_ALLOCATED",
+      "RECOMMENDATION_SUPPLIER_CHANGED", "RECOMMENDATION_SUPPLIER_MISSING", "RECOMMENDATION_WO_ALLOCATION_EXCEEDED",
+      "RECOMMENDATION_WRONG_STAGE", "WORK_ORDER_BELOW_ALLOCATED", "WORK_ORDER_LINKED_TO_PO",
     ]);
     for (const [key, value] of Object.entries(RECOMMENDATION_APPROVAL_ERROR_CODE)) expect<string>(value).toBe(key);
   });
@@ -332,5 +339,68 @@ describe("purchase totals (purchase draft-po-management api.md → Purchase tota
     expect(ok(ResponseRecommendationPurchaseTotalsSchema, response)).toBe(true);
     expect(ok(ResponseRecommendationPurchaseTotalsSchema, { ...response, summary: { wo_count: 1 } })).toBe(false);
     expect(ok(ResponseRecommendationPurchaseTotalsSchema, { ...response, items: [{ ...row, remaining_qty: -1 }] })).toBe(false);
+  });
+});
+
+describe("PU3 transaction control (api.md → Response fields, Error cases)", () => {
+  const maker = { sign_off_id: SIGN_OFF, signer_name: "PPIC", signer_email: "ppic@example.com", signature_url: null, signed_at: "2027-01-05T08:00:00.000Z" };
+  const unitRead = {
+    unit: ffo, label: "FFO Januari 2027", empty: false, fingerprint, lifecycle_id: SIGN_OFF,
+    totals: { work_order_count: 3, priority_count: 1, non_priority_count: 2 },
+    maker, approver: null, reject_note: null, blockers: [],
+    flow: "RECOMMENDATION", stage: "APPROVED", legacy_finished: null,
+  };
+
+  test("revise_impact is optional on GET unit: null or the two counts", () => {
+    expect(ok(ResponseRecommendationUnitSchema, unitRead)).toBe(true);
+    expect(ok(ResponseRecommendationUnitSchema, { ...unitRead, revise_impact: null })).toBe(true);
+    const impact = { linked_work_order_count: 2, draft_adjust_work_order_count: 1 };
+    expect(ResponseRecommendationUnitSchema.parse({ ...unitRead, revise_impact: impact }).revise_impact).toEqual(impact);
+    expect(ok(ResponseRecommendationUnitSchema, { ...unitRead, revise_impact: { linked_work_order_count: -1, draft_adjust_work_order_count: 0 } })).toBe(false);
+    expect(ok(ResponseRecommendationUnitSchema, { ...unitRead, revise_impact: { linked_work_order_count: 1 } })).toBe(false);
+  });
+
+  test("the revise response gains the two optional counts (BR12)", () => {
+    const base = { unit: ffo, stage: "REVISION_REQUIRED", ended_sign_off_ids: [SIGN_OFF], reset_work_order_count: 2, replayed: false };
+    expect(ok(ResponseRecommendationReviseSchema, base)).toBe(true);
+    expect(ResponseRecommendationReviseSchema.parse({ ...base, linked_work_order_count: 1, draft_adjust_work_order_count: 0 }).linked_work_order_count).toBe(1);
+    expect(ok(ResponseRecommendationReviseSchema, { ...base, linked_work_order_count: -1 })).toBe(false);
+    expect(ok(ResponseRecommendationReviseSchema, { ...base, draft_adjust_work_order_count: 1.5 })).toBe(false);
+  });
+
+  test("a purchase-totals row gains po_state, linked_po_numbers, and returned as optional keys (BR11, BR14)", () => {
+    const row = {
+      work_order_id: 412, item_id: ITEM, sku: "FG0001", name: "Parfum A", status: "APPROVED",
+      quantity: 100, allocated_qty: 60, remaining_qty: 40, unit_name: "L",
+    };
+    const response = (extra: object) => ({ items: [{ ...row, ...extra }], total: 1, page: 1, take: 20, summary: { wo_count: 1, fully_allocated_count: 0, open_count: 1 } });
+    expect(ok(ResponseRecommendationPurchaseTotalsSchema, response({}))).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseTotalsSchema, response({ po_state: null, linked_po_numbers: [], returned: null }))).toBe(true);
+    for (const po_state of ["LINKED", "DRAFT_ADJUST", "RETURNED"]) {
+      expect(ok(ResponseRecommendationPurchaseTotalsSchema, response({ po_state }))).toBe(true);
+    }
+    expect(ok(ResponseRecommendationPurchaseTotalsSchema, response({ po_state: "OPEN" }))).toBe(false);
+    const returned = { reason: "Salah qty", actor_name: "Buyer", at: "2027-01-06T08:00:00.000Z", po_label: "PO-202701-000001" };
+    const parsed = ResponseRecommendationPurchaseTotalsSchema.parse(response({ po_state: "RETURNED", linked_po_numbers: ["PO-1"], returned }));
+    expect(parsed.items[0]?.returned?.po_label).toBe("PO-202701-000001");
+    expect(ok(ResponseRecommendationPurchaseTotalsSchema, response({ returned: { reason: "x" } }))).toBe(false);
+  });
+
+  test("the history row takes the two new events (AC26)", () => {
+    const row = {
+      id: "e2", event: "DRAFT_PO_WO_RETURNED", occurred_at: "2027-01-06T08:00:00.000Z", actor_email: "buyer@example.com", actor_name: "Buyer",
+      sign_off_id: SIGN_OFF, work_order_id: null, item: null, before: null, after: null,
+      po_slug: "po-1", po_number: null, supplier_name: "Supplier A", note: "Salah qty", unit_known: true,
+    };
+    const list = (event: string) => ({ items: [{ ...row, event }], total: 1, page: 1, take: 20 });
+    expect(ok(ResponseRecommendationHistoryListSchema, list("DRAFT_PO_WO_RETURNED"))).toBe(true);
+    expect(ok(ResponseRecommendationHistoryListSchema, list("DRAFT_PO_ADJUSTED"))).toBe(true);
+    expect(ok(ResponseRecommendationHistoryListSchema, list("DRAFT_PO_RETURNED"))).toBe(false);
+  });
+
+  test("the details of WORK_ORDER_LINKED_TO_PO name at least one PO number", () => {
+    expect(RecommendationWorkOrderLinkedDetailsSchema.parse({ po_numbers: ["PO-1", "PO-2"] }).po_numbers).toHaveLength(2);
+    expect(ok(RecommendationWorkOrderLinkedDetailsSchema, { po_numbers: [] })).toBe(false);
+    expect(ok(RecommendationWorkOrderLinkedDetailsSchema, {})).toBe(false);
   });
 });

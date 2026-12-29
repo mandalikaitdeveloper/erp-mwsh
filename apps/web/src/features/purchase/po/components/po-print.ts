@@ -4,7 +4,7 @@ import { escapeHtml } from "@/lib/utils/print-signature";
 import { brand } from "@/lib/brand";
 import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO } from "@erp/shared";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { formatPoNumberLabel } from "../po-number-label";
+import type { PurchaseOrderRevisionPrintModelDTO, PurchaseOrderRevisionSplitReadDTO } from "@erp/shared/purchase/po/revision/revision.schema";
 import { formatDeduction } from "../po-discount";
 import { itemUnitEquivalent, lineItemName, lineSku, lineUnitName } from "../po-item-display";
 import { purchaseOrderStatusLabel } from "../po.labels";
@@ -25,7 +25,9 @@ type PrintCharge = {
 };
 type PrintTerm = { percent: string; dueDate: string; status: string; amount: number };
 type PrintModel = {
-  currency: Currency; rateText: string; numberLabel: string; statusLabel: string; unsaved: boolean; supplier: string;
+  currency: Currency; rateText: string; numberLabel: string;
+  /** A small text under the number (the proposed print: "Usulan Rev <n>"). Empty for a normal print. */
+  numberNote: string; statusLabel: string; unsaved: boolean; supplier: string;
   poDate: string; shippingDate: string; notes: string; lines: PrintLine[]; terms: PrintTerm[]; charges: PrintCharge[];
   chargeDiscount: { amount: number; amountIdr: number } | undefined;
   subtotal: number; payable: number; payableIdr: number;
@@ -34,11 +36,19 @@ type PrintModel = {
 const rateTextOf = (currency: Currency, rate: number | undefined): string =>
   currency === "IDR" ? currency : `${currency} / IDR${rate === undefined ? "" : ` · ${formatExchangeRate(rate)}`}`;
 
+/** BR5: a PO without a number prints the status text in the number cell. BR19: a revision above 0 adds " Rev <n>". */
+export const PO_PENDING_NUMBER_TEXT = "Menunggu Persetujuan";
+function printNumberLabel(po: Pick<ResponsePurchaseOrderDTO, "po_number" | "revision_no">): string {
+  if (po.po_number === null) return PO_PENDING_NUMBER_TEXT;
+  return po.revision_no !== undefined && po.revision_no >= 1 ? `${po.po_number} Rev ${po.revision_no}` : po.po_number;
+}
+
 function toPrintModel(po: ResponsePurchaseOrderDTO): PrintModel {
   return {
     currency: po.currency,
     rateText: rateTextOf(po.currency, po.exchange_rate),
-    numberLabel: formatPoNumberLabel(po),
+    numberLabel: printNumberLabel(po),
+    numberNote: "",
     statusLabel: purchaseOrderStatusLabel(po.status),
     unsaved: false,
     supplier: `${po.supplier.name} (${po.supplier.code})`,
@@ -109,6 +119,7 @@ function previewToPrintModel(values: PurchaseOrderFormValues, context: PoPreview
     currency,
     rateText: rateTextOf(currency, currency === "IDR" ? undefined : rate),
     numberLabel: "",
+    numberNote: "",
     statusLabel: purchaseOrderStatusLabel("DRAFT"),
     unsaved: context.unsaved,
     supplier: context.supplier ? `${context.supplier.name} (${context.supplier.code})` : "",
@@ -237,9 +248,17 @@ function renderCharges(title: string, charges: PrintCharge[], currency: Currency
     <tbody>${rows}</tbody>${footer}</table>`;
 }
 
-function renderPurchaseOrderPrintHtml(po: PrintModel): string {
-  const poLabel = po.numberLabel;
-  const companyName = import.meta.env.VITE_PO_PRINT_COMPANY_NAME?.trim() || brand.name;
+/** The PO Number cell: the number text, and the small note under it when the print has one. */
+function renderNumberField(po: PrintModel): string {
+  const note = po.numberNote ? `<small>${escapeHtml(po.numberNote)}</small>` : "";
+  return `<div><dt>PO Number</dt><dd>${escapeHtml(po.numberLabel)}${note}</dd></div>`;
+}
+
+const companyNameOf = (): string => import.meta.env.VITE_PO_PRINT_COMPANY_NAME?.trim() || brand.name;
+
+/** One PO document: header to signature boxes. A split proposal prints two of them in one page flow (BR25). */
+function renderPurchaseOrderDocument(po: PrintModel): string {
+  const companyName = companyNameOf();
   const companyContact = [
     import.meta.env.VITE_PO_PRINT_ADDRESS,
     import.meta.env.VITE_PO_PRINT_PHONE,
@@ -256,77 +275,14 @@ function renderPurchaseOrderPrintHtml(po: PrintModel): string {
     ["Estimated Arrival Date", arrivalDates.every((date) => date === firstArrivalDate) ? firstArrivalDate : ""],
   ]);
 
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <title>${escapeHtml(poLabel || "Draf PO")} - ${escapeHtml(companyName)}</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { max-width: 210mm; margin: 0 auto; padding: 12mm; font: 10pt/1.28 Arial, sans-serif; }
-    h1, h2, p, dl, dd { margin: 0; }
-    h1 { margin-bottom: 3mm; font-size: 22pt; text-align: right; }
-    h2 { font-size: 10pt; }
-    small { display: block; font-size: 8pt; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 0.75mm 1.6mm; border: 1px solid; text-align: left; vertical-align: top; }
-    th { font-weight: 700; }
-    dd, td, th, .company, .notes { overflow-wrap: anywhere; }
-    .num { text-align: right; font-variant-numeric: tabular-nums; }
-    .header, .bill-fields, .summary { display: grid; gap: 3mm; }
-    .header { grid-template-columns: 1fr 1.2fr; align-items: start; margin-bottom: 3mm; }
-    .company { padding-top: 1mm; font-weight: 700; text-transform: uppercase; }
-    .company-contact { margin-bottom: 1mm; font-size: 9pt; white-space: pre-line; overflow-wrap: anywhere; }
-    .metadata { display: grid; grid-template-columns: 1fr 1fr; }
-    .metadata dt, .metadata dd { text-align: center; }
-    .metadata dd { font-weight: 700; }
-    .bar, dt { padding: 0.45mm 1.5mm; font-weight: 700; }
-    .bill, .shipping, .signature-area { border: 1px solid; }
-    .bill > .bar { text-align: center; }
-    .bill-fields { grid-template-columns: 2fr 3fr; gap: 2mm; padding: 2mm; }
-    .bill-fields dl { display: grid; gap: 0.8mm; }
-    dd { min-height: 4.3mm; padding: 0.3mm 1.5mm; border: 1px solid; }
-    .shipping { display: grid; grid-template-columns: 2fr 1.7fr 1.2fr; margin-top: 2mm; }
-    .products { table-layout: fixed; }
-    .products td { height: 4.5mm; }
-    .summary { grid-template-columns: 2fr 3fr; gap: 2mm; margin-top: 2mm; align-items: start; }
-    .notes { padding: 1.4mm; min-height: 9mm; white-space: pre-wrap; border: 1px solid; }
-    .total-row { font-weight: 700; }
-    .charges { margin-top: 2mm; }
-    .signature-area { margin-top: 2mm; table-layout: fixed; }
-    .signature-area th { text-align: center; }
-    .signature-area td { height: 21mm; }
-    .toolbar { display: flex; gap: 2mm; margin-bottom: 5mm; }
-    /* Use the approved company form palette in the preview and PDF. */
-    h1 { color: #123262; }
-    .bar, .metadata dt, .shipping dt, .products th { background: #123262; color: #fff; }
-    .bill-fields, .charges thead { background: #e0eaf5; }
-    dd { background: #fff; }
-    th, td, dd, .bill, .shipping, .notes, .signature-area { border-color: #ccc; }
-    @media print {
-      @page { size: A4 portrait; margin: 10mm; }
-      body { max-width: none; margin: 0; padding: 0; color: #151515; background: #fff;
-        print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-      .toolbar { display: none; }
-      thead { display: table-header-group; }
-      tr, .header, .bill, .shipping, .closing, .signature-area { break-inside: avoid; }
-    }
-  </style>
-</head>
-<body>
-  <div class="toolbar">
-    <button onclick="window.print()">Cetak / Simpan PDF</button>
-    <button onclick="window.close()">Tutup</button>
-  </div>
+  return `<div class="document">
   <header class="header">
     <div><p class="company">${escapeHtml(companyName)}</p>
       ${companyContact ? `<p class="company-contact">${escapeHtml(companyContact)}</p>` : ""}
       <small>${escapeHtml(po.statusLabel)}</small>
       ${po.unsaved ? "<small>Belum disimpan</small>" : ""}
       ${shippingDate ? `<small>Expected Shipping Date: ${escapeHtml(shippingDate)}</small>` : ""}</div>
-    <div><h1>PURCHASE ORDER</h1><dl class="metadata">${renderFields([
-      ["Date", po.poDate], ["PO Number", poLabel],
-    ])}</dl></div>
+    <div><h1>PURCHASE ORDER</h1><dl class="metadata">${renderFields([["Date", po.poDate]])}${renderNumberField(po)}</dl></div>
   </header>
   <section class="bill">
     <h2 class="bar">BILL TO</h2>
@@ -368,6 +324,79 @@ function renderPurchaseOrderPrintHtml(po: PrintModel): string {
       <tbody><tr><td></td><td></td><td></td></tr></tbody>
     </table>
   </div>
+  </div>`;
+}
+
+/** The print page: the shared head and styles, then one document per model (two for a split proposal, BR25). */
+function renderPurchaseOrderPrintHtml(models: PrintModel[]): string {
+  const companyName = companyNameOf();
+  const poLabel = models.map((model) => model.numberLabel).filter(Boolean).join(" / ");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(poLabel || "Draf PO")} - ${escapeHtml(companyName)}</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { max-width: 210mm; margin: 0 auto; padding: 12mm; font: 10pt/1.28 Arial, sans-serif; }
+    h1, h2, p, dl, dd { margin: 0; }
+    h1 { margin-bottom: 3mm; font-size: 22pt; text-align: right; }
+    h2 { font-size: 10pt; }
+    small { display: block; font-size: 8pt; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 0.75mm 1.6mm; border: 1px solid; text-align: left; vertical-align: top; }
+    th { font-weight: 700; }
+    dd, td, th, .company, .notes { overflow-wrap: anywhere; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .header, .bill-fields, .summary { display: grid; gap: 3mm; }
+    .header { grid-template-columns: 1fr 1.2fr; align-items: start; margin-bottom: 3mm; }
+    .company { padding-top: 1mm; font-weight: 700; text-transform: uppercase; }
+    .company-contact { margin-bottom: 1mm; font-size: 9pt; white-space: pre-line; overflow-wrap: anywhere; }
+    .metadata { display: grid; grid-template-columns: 1fr 1fr; }
+    .metadata dt, .metadata dd { text-align: center; }
+    .metadata dd { font-weight: 700; }
+    .bar, dt { padding: 0.45mm 1.5mm; font-weight: 700; }
+    .bill, .shipping, .signature-area { border: 1px solid; }
+    .bill > .bar { text-align: center; }
+    .bill-fields { grid-template-columns: 2fr 3fr; gap: 2mm; padding: 2mm; }
+    .bill-fields dl { display: grid; gap: 0.8mm; }
+    dd { min-height: 4.3mm; padding: 0.3mm 1.5mm; border: 1px solid; }
+    .shipping { display: grid; grid-template-columns: 2fr 1.7fr 1.2fr; margin-top: 2mm; }
+    .products { table-layout: fixed; }
+    .products td { height: 4.5mm; }
+    .summary { grid-template-columns: 2fr 3fr; gap: 2mm; margin-top: 2mm; align-items: start; }
+    .notes { padding: 1.4mm; min-height: 9mm; white-space: pre-wrap; border: 1px solid; }
+    .total-row { font-weight: 700; }
+    .charges { margin-top: 2mm; }
+    .signature-area { margin-top: 2mm; table-layout: fixed; }
+    .signature-area th { text-align: center; }
+    .signature-area td { height: 21mm; }
+    .document + .document { margin-top: 12mm; }
+    .toolbar { display: flex; gap: 2mm; margin-bottom: 5mm; }
+    /* Use the approved company form palette in the preview and PDF. */
+    h1 { color: #123262; }
+    .bar, .metadata dt, .shipping dt, .products th { background: #123262; color: #fff; }
+    .bill-fields, .charges thead { background: #e0eaf5; }
+    dd { background: #fff; }
+    th, td, dd, .bill, .shipping, .notes, .signature-area { border-color: #ccc; }
+    @media print {
+      @page { size: A4 portrait; margin: 10mm; }
+      body { max-width: none; margin: 0; padding: 0; color: #151515; background: #fff;
+        print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .toolbar { display: none; }
+      thead { display: table-header-group; }
+      tr, .header, .bill, .shipping, .closing, .signature-area { break-inside: avoid; }
+      .document + .document { margin-top: 0; break-before: page; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button onclick="window.print()">Cetak / Simpan PDF</button>
+    <button onclick="window.close()">Tutup</button>
+  </div>
+  ${models.map(renderPurchaseOrderDocument).join("\n")}
   <script>
     window.addEventListener("load", () => {
       setTimeout(() => window.print(), 200);
@@ -379,10 +408,108 @@ function renderPurchaseOrderPrintHtml(po: PrintModel): string {
 
 /** Open the formal PO document in the shared print host (AC47). */
 export function printPurchaseOrder(po: ResponsePurchaseOrderDTO): Promise<void> {
-  return printHtmlInHost(async () => renderPurchaseOrderPrintHtml(toPrintModel(po)));
+  return printHtmlInHost(async () => renderPurchaseOrderPrintHtml([toPrintModel(po)]));
+}
+
+const textOf = (value: unknown): string => (typeof value === "string" || typeof value === "number" ? String(value) : "");
+const numberOf = (value: unknown): number => {
+  const parsed = typeof value === "number" ? value : Number(textOf(value));
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+const TREATMENTS: readonly PurchaseChargeTreatmentDTO[] = ["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE", "DISCOUNT"];
+
+/**
+ * The print model of one proposed state (api.md → Revision read, `proposed`). The rows are loose JSON. The reader reads exactly the keys
+ * that the backend writes (`printModelOf`, revision.proposed.shared.ts; test: po.cross-track-keys.test.ts). That model holds no SKU,
+ * arrival date, manual reason, or IDR amount: the SKU, the arrival, and the reason come from the current PO line (matched by
+ * `line_slug`), and the IDR amounts from the amount and the rate. A charge row carries its category (`category_slug`, `category_name`,
+ * `treatment`, `billed_by`); only an older stored row without them takes the category of the current charge of the same label.
+ */
+function proposedToPrintModel(po: ResponsePurchaseOrderDTO, proposed: PurchaseOrderRevisionPrintModelDTO, numberLabel: string, numberNote: string): PrintModel {
+  const header = proposed.header;
+  const currency: Currency = (["IDR", "USD", "CNY", "EUR", "JPY"] as const).find((code) => code === header.currency) ?? po.currency;
+  const rate = typeof header.exchange_rate === "number" ? header.exchange_rate : po.exchange_rate;
+  const idrOf = (amount: number): number => (currency === "IDR" ? amount : round2(amount * (rate ?? 1)));
+  const currentLines = new Map((po.items ?? []).map((item) => [item.slug, item] as const));
+  const lines = proposed.lines.map((line): PrintLine => {
+    const current = currentLines.get(textOf(line.line_slug));
+    const lineTotal = numberOf(line.line_total);
+    return {
+      sku: current === undefined ? "—" : lineSku(current),
+      name: textOf(line.item_name) || "—",
+      arrival: current === undefined ? formatPrintDate("") : formatPrintDate(current.estimated_arrival_date),
+      reason: current === undefined ? null : po.item_extras?.[current.slug]?.manual_reason ?? null,
+      qty: textOf(line.ordered_qty),
+      itemUnitQty: null,
+      unit: textOf(line.unit) || "—",
+      unitPrice: formatUnitPrice(numberOf(line.unit_price), currency),
+      amount: formatCurrencyAmount(lineTotal, currency),
+      amountIdr: currency === "IDR" ? null : formatIdr(idrOf(lineTotal)),
+    };
+  });
+  const currentCharges = new Map((po.charges ?? []).map((charge) => [charge.label, charge] as const));
+  const charges = proposed.charges.map((charge): PrintCharge => {
+    const current = currentCharges.get(textOf(charge.label));
+    const amount = numberOf(charge.amount);
+    // The category comes from the row (printModelOf writes it); an older stored row without it falls back to the current charge.
+    const treatment = TREATMENTS.find((value) => value === charge.treatment) ?? current?.treatment;
+    const billedBy = charge.billed_by === "THIRD_PARTY" || charge.billed_by === "SUPPLIER" ? charge.billed_by : current?.billed_by;
+    return {
+      label: textOf(charge.label), categorySlug: textOf(charge.category_slug) || (current?.category.slug ?? ""),
+      categoryName: textOf(charge.category_name) || (current?.category.name ?? ""),
+      treatment, billedBy,
+      percentValue: charge.percent_value === null || charge.percent_value === undefined ? null : numberOf(charge.percent_value),
+      amount, amountIdr: idrOf(amount),
+    };
+  });
+  const payable = numberOf(header.supplier_payable_amount);
+  const supplierName = textOf(header.supplier_name);
+  return {
+    currency,
+    rateText: rateTextOf(currency, rate),
+    numberLabel,
+    numberNote,
+    statusLabel: purchaseOrderStatusLabel(po.status),
+    unsaved: false,
+    supplier: supplierName ? `${supplierName} (${po.supplier.code})` : `${po.supplier.name} (${po.supplier.code})`,
+    poDate: formatPrintDate(textOf(header.po_date) || po.po_date),
+    shippingDate: formatPrintDate(textOf(header.expected_delivery_date)),
+    notes: textOf(header.notes),
+    lines,
+    terms: proposed.payment_terms.map((term) => ({
+      percent: textOf(term.percent_of_total),
+      dueDate: formatPrintDate(textOf(term.due_date)),
+      status: "",
+      amount: numberOf(term.amount),
+    })),
+    charges,
+    chargeDiscount: undefined,
+    subtotal: numberOf(header.subtotal_amount),
+    payable,
+    payableIdr: idrOf(payable),
+  };
+}
+
+/**
+ * Open the proposed state of a waiting revision (U14, BR21): "Menunggu Persetujuan" in the number cell and "Usulan Rev <n>" under it.
+ * A split prints PO A and PO B as two documents in one print (BR25). It writes nothing and sends no request.
+ */
+export function printProposedPurchaseOrder(
+  po: ResponsePurchaseOrderDTO,
+  revision: { proposed: PurchaseOrderRevisionPrintModelDTO; split: Pick<PurchaseOrderRevisionSplitReadDTO, "proposed_b"> | null },
+): Promise<void> {
+  return printHtmlInHost(async () => {
+    const note = `Usulan Rev ${(po.revision_no ?? 0) + 1}`;
+    if (!revision.split) return renderPurchaseOrderPrintHtml([proposedToPrintModel(po, revision.proposed, PO_PENDING_NUMBER_TEXT, note)]);
+    return renderPurchaseOrderPrintHtml([
+      proposedToPrintModel(po, revision.proposed, PO_PENDING_NUMBER_TEXT, `${note} · PO A`),
+      proposedToPrintModel(po, revision.split.proposed_b, PO_PENDING_NUMBER_TEXT, "Usulan PO B"),
+    ]);
+  });
 }
 
 /** Open the values on the page as a draft print (BR15, AC18). Saved or not, it writes nothing and sends no request. */
 export function printPurchaseOrderPreview(values: PurchaseOrderFormValues, context: PoPreviewContext): Promise<void> {
-  return printHtmlInHost(async () => renderPurchaseOrderPrintHtml(previewToPrintModel(values, context)));
+  return printHtmlInHost(async () => renderPurchaseOrderPrintHtml([previewToPrintModel(values, context)]));
 }

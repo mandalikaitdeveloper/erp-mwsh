@@ -92,6 +92,11 @@ No new permission key.
 
 ## Business rules
 
+**Change by PU3 (implemented)** ([transaction-control BR23](../transaction-control/README.md#business-rules)): a cancel of the
+open quantity of an Ordered PO is now a request (revision type `CANCEL_REMAINDER`). It waits for the Approver PO and
+does not lower `open_qty` until it is approved. At the approval the server runs the allocation math of this module unchanged
+(BR1–BR16), with the cancel room checked again. The cancel carries an `idempotency_key`.
+
 | ID | Rule | Source | Enforced in | Status |
 |---|---|---|---|---|
 | BR1 | The allocation `cancelled_qty` is in the item unit, like `allocated_qty`. The PO cancel keeps `cancel_qty`, `allocation_cancellations[].cancel_qty`, and `manual_cancel_qty` in the PO line unit. The cancel reads the frozen ratio of the PO line, never the unit master. | Q40 | service | implemented |

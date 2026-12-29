@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "@tanstack/react-router";
 import { createPortal } from "react-dom";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { PurchaseOrderListHeader } from "./po-list-header";
 import { usePurchaseOrderTableState, usePurchaseOrderViewMode } from "../use.po";
@@ -80,6 +79,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
     const category = activeOption?.value;
     const scopedSearch: PurchaseOrderListSearchDTO = { ...search, category };
     const visibleTabs = readableCategories.length > 0 ? PO_LIST_TABS : [];
+    const [atEnd, setAtEnd] = useState(false);
     const stageStrip = useRef<HTMLDivElement>(null);
     useEffect(() => {
         const strip = stageStrip.current;
@@ -134,6 +134,7 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
         if (activeDraftCategory !== undefined) openManual(activeDraftCategory);
         else setPickingCategory(true);
     };
+    const [countSlot, setCountSlot] = useState<HTMLDivElement | null>(null);
     const [columnSlot, setColumnSlot] = useState<HTMLDivElement | null>(null);
     const renderColumns = (settings: ReactNode) => columnSlot && createPortal(settings, columnSlot);
     const feedQuery = purchaseOrderFeedQuery(scopedSearch);
@@ -145,75 +146,93 @@ export function PurchaseOrderListPage({ search = {}, onPatchSearch }: PurchaseOr
                 categories={readableCategories}
                 onCategoryChange={(category) => patchSearch({ category })}
                 actions={draftCategories.length > 0 && (
-                    <Button size="sm" className="font-bold" onClick={createManual}>
-                        <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+                    <Button size="sm" className="h-9 font-bold max-lg:h-11" onClick={createManual}>
+                        <Plus className="size-4" aria-hidden />
                         Buat PO
                     </Button>
                 )}
             />
 
-            <Card className="min-w-0 gap-0 py-0 shadow-none">
-                <Tabs value={tab} onValueChange={(value) => switchTab(value as PurchaseOrderListTab)} className="min-w-0 gap-0">
-                    <div ref={stageStrip} className="overflow-x-auto border-b border-border px-3 sm:px-4">
-                        <TabsList aria-label="Status pesanan pembelian" className="h-auto justify-start gap-4 rounded-none bg-transparent p-0">
+            <Tabs value={tab} onValueChange={(value) => switchTab(value as PurchaseOrderListTab)} className="min-w-0 gap-0">
+                <div className="flex min-w-0 border-b bg-card">
+                    <div
+                        ref={stageStrip}
+                        className="min-w-0 flex-1 overflow-x-auto px-2 [scrollbar-width:none] sm:px-3"
+                        onScroll={({ currentTarget: strip }) => setAtEnd(strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1)}
+                    >
+                        <TabsList aria-label="Status pesanan pembelian" className="h-auto justify-start gap-3 sm:gap-5 rounded-none bg-transparent p-0">
                             {visibleTabs.map((option) => (
                                 <TabsTrigger key={option.value} value={option.value}
-                                    className="h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-1 text-muted-foreground focus-visible:ring-inset data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
+                                    className="h-11 flex-none rounded-none border-0 border-b-2 border-transparent px-1 text-xs text-muted-foreground focus-visible:ring-inset sm:text-[13px] data-[state=active]:font-semibold data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none">
                                     {option.label}
                                 </TabsTrigger>
                             ))}
                         </TabsList>
                     </div>
-                    <TabsContent value={tab} className="min-w-0 [&>[data-slot=card]]:border-0 [&>[data-slot=card]]:py-0">
-                        {activeOption && <div className="px-3 pb-2 pt-3 sm:px-4">
-                            <PurchaseOrderFilters table={table}>
-                                {lineStatus !== null && (
-                                    <div className="flex flex-wrap items-center gap-3">
-                                        <PurchaseOrderViewModeToggle
-                                            mode={viewMode}
-                                            onModeChange={(next) => {
-                                                if (next !== viewMode) setViewMode(next);
-                                            }}
-                                        />
-                                        {tab === "ordered" && (
-                                            <PurchaseOrderStatusRadio
-                                                status={itemView ? lineStatus : orderedFilterOf(search)}
-                                                statuses={ORDERED_STATUSES}
-                                                {...(itemView ? {} : { allLabel: "Semua" })}
-                                                onStatusChange={(status) => patchSearch({ tab: "ordered", status, scope: undefined })}
-                                            />
-                                        )}
-                                    </div>
-                                )}
-                                <div ref={setColumnSlot} className={itemView ? "empty:hidden" : "hidden empty:hidden lg:block"} />
-                            </PurchaseOrderFilters>
-                        </div>}
-                        {/* A token without a read key of any category has no tab and no list; the route guard answers 403 first. */}
-                        {activeOption && <CardContent className="px-3 pb-4 sm:px-4">
-                            {itemView && lineStatus !== null ? (
-                                <PurchaseOrderInfiniteLineList renderToolbar={renderColumns} status={lineStatus} query={feedQuery} />
-                            ) : (
-                                // The key follows the query: a change of tab, search, filter, or sort clears the row selection (ui.md).
-                                <PurchaseOrderInfiniteDocumentList
-                                    key={JSON.stringify(feedQuery)}
-                                    renderToolbar={renderColumns}
-                                    query={feedQuery}
-                                    selectable={SELECTABLE_TABS.includes(tab)}
-                                    emptyTitle={PO_LIST_EMPTY_TITLES[tab]}
-                                    emptyAction={tab === "draft" && draftCategories.length > 0 ? (
-                                        <Button type="button" variant="outline" size="sm" onClick={createManual}>Buat PO</Button>
-                                    ) : undefined}
-                                    filterActive={purchaseOrderFilterActive(table) || (tab === "ordered" && orderedFilterOf(search) !== undefined)}
-                                    onResetFilters={() => {
-                                        resetPurchaseOrderFilters(table);
-                                        if (tab === "ordered" && orderedFilterOf(search) !== undefined) patchSearch({ tab: "ordered", status: undefined, scope: undefined });
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="size-11 shrink-0 text-primary min-[500px]:hidden"
+                        aria-label={atEnd ? "Geser ke tab sebelumnya" : "Geser ke tab berikutnya"}
+                        onClick={() => {
+                            const strip = stageStrip.current;
+                            if (strip) strip.scrollLeft = atEnd ? 0 : strip.scrollWidth;
+                        }}
+                    >
+                        {atEnd ? <ChevronLeft aria-hidden /> : <ChevronRight aria-hidden />}
+                    </Button>
+                </div>
+                <TabsContent value={tab} className="min-w-0 space-y-3">
+                    {activeOption && <PurchaseOrderFilters table={table} count={<div ref={setCountSlot} className="order-last w-full empty:hidden sm:order-first sm:mr-auto sm:w-auto" />}>
+                        {lineStatus !== null && (
+                            <div className="flex flex-wrap items-center gap-3">
+                                <PurchaseOrderViewModeToggle
+                                    mode={viewMode}
+                                    onModeChange={(next) => {
+                                        if (next !== viewMode) setViewMode(next);
                                     }}
                                 />
-                            )}
-                        </CardContent>}
-                    </TabsContent>
-                </Tabs>
-            </Card>
+                                {tab === "ordered" && (
+                                    <PurchaseOrderStatusRadio
+                                        status={itemView ? lineStatus : orderedFilterOf(search)}
+                                        statuses={ORDERED_STATUSES}
+                                        {...(itemView ? {} : { allLabel: "Semua" })}
+                                        onStatusChange={(status) => patchSearch({ tab: "ordered", status, scope: undefined })}
+                                    />
+                                )}
+                            </div>
+                        )}
+                        <div ref={setColumnSlot} className={itemView ? "empty:hidden" : "hidden empty:hidden lg:block"} />
+                    </PurchaseOrderFilters>}
+                    {/* A token without a read key of any category has no tab and no list; the route guard answers 403 first. */}
+                    {activeOption && <div className="min-w-0">
+                        {itemView && lineStatus !== null ? (
+                            <PurchaseOrderInfiniteLineList renderToolbar={renderColumns} status={lineStatus} query={feedQuery} />
+                        ) : (
+                            // The key follows the query: a change of tab, search, filter, or sort clears the row selection (ui.md).
+                            <PurchaseOrderInfiniteDocumentList
+                                key={JSON.stringify(feedQuery)}
+                                renderCount={(total) => countSlot && createPortal(
+                                    <h2 className="text-sm font-bold tabular-nums">PO <span className="font-medium text-muted-foreground">({total})</span></h2>,
+                                    countSlot,
+                                )}
+                                renderToolbar={renderColumns}
+                                query={feedQuery}
+                                selectable={SELECTABLE_TABS.includes(tab)}
+                                emptyTitle={PO_LIST_EMPTY_TITLES[tab]}
+                                emptyAction={tab === "draft" && draftCategories.length > 0 ? (
+                                    <Button type="button" variant="outline" size="sm" onClick={createManual}>Buat PO</Button>
+                                ) : undefined}
+                                filterActive={purchaseOrderFilterActive(table) || (tab === "ordered" && orderedFilterOf(search) !== undefined)}
+                                onResetFilters={() => {
+                                    resetPurchaseOrderFilters(table);
+                                    if (tab === "ordered" && orderedFilterOf(search) !== undefined) patchSearch({ tab: "ordered", status: undefined, scope: undefined });
+                                }}
+                            />
+                        )}
+                    </div>}
+                </TabsContent>
+            </Tabs>
 
             <PoManualCategoryDialog
                 open={pickingCategory}

@@ -1,6 +1,5 @@
-import { Prisma, type ItemType, type PurchaseOrderStatus } from "@prisma/client";
-import type { RecommendationBlockingPoDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
-import { loadSupplierCoverageForItems } from "../../../../lib/purchase-coverage/coverage.js";
+import { Prisma, type ItemType } from "@prisma/client";
+import { findLinkedPoNumbers } from "../rm/internal/rm-work-order.shared.js";
 import { changeRowUnitIdentityOf } from "../internal/sign-off/recommendation-unit-identity.shared.js";
 import type { SignOffUnit } from "../internal/sign-off/sign-off-content.shared.js";
 import { chunked } from "./recommendation.read.shared.js";
@@ -8,8 +7,8 @@ import { chunked } from "./recommendation.read.shared.js";
 /**
  * The steps of the revise that need the PO side (recommendation-approval flow.md → Lock order, row Revise; → Revise and the
  * open quantity check). The service runs them in this order, after the unit lock (2): `lockLinkedPurchaseOrders` takes the
- * supplier rows (3) and then the PO rows (4), both `FOR SHARE` in ascending id; `loadBlockingPos` reads the open quantity after
- * those locks; the WO rows (7) come from `lockWorkOrderRows` of the bulk helpers.
+ * supplier rows (3) and then the PO rows (4), both `FOR SHARE` in ascending id; `countReviseImpact` reads the linked and Draft
+ * allocations after those locks; the WO rows (7) come from `lockWorkOrderRows` of the bulk helpers.
  */
 
 type LinkedLine = { po_id: string; po_item_id: string; supplier_id: number };
@@ -44,48 +43,22 @@ export const lockLinkedPurchaseOrders = async (tx: Prisma.TransactionClient, lin
     }
 };
 
-type PoHeaderRow = { id: string; slug: string; po_number: string | null; status: PurchaseOrderStatus; supplier_name: string };
-type LineFactRow = { id: string; item_sku: string | null; unit_name: string | null };
-
-const wireQuantity = (value: Prisma.Decimal): number => Number(value.toFixed(2)) + 0;
-
 /**
- * The PO lines that block a revise (BR15): a line of a PO that is not CANCELLED and has open quantity. The refusal lists each
- * PO line with its own `open_qty` in the unit of that line (flow.md → Revise and the open quantity check; C3-R1-F4). Two
- * lines of one PO in different units (10 kg and 3 PCS) are two entries, never a sum of 13. It reads after the PO locks, so a
- * receipt or a cancel that committed while the revise waited counts. Sorted by PO slug, then by line id.
+ * The WOs that a revise touches on the PO side (BR12, flow.md → Revise and the WO lock). `linked` counts the WOs that a PO links
+ * (BR13: they cannot change quantity or Priority in the revision). `draftAdjust` counts the WOs with an allocation on a Draft
+ * PO (BR16: the approve of the revised unit adjusts them). A WO with both is in both counts. It reads after the PO and WO
+ * locks, so a submit that committed while the revise waited counts as linked (AB6).
  */
-export const loadBlockingPos = async (tx: Prisma.TransactionClient, lines: readonly LinkedLine[]): Promise<RecommendationBlockingPoDTO[]> => {
-    if (lines.length === 0) return [];
-    const coverage = await loadSupplierCoverageForItems(tx, [...new Set(lines.map((line) => line.po_item_id))]);
-    const openLines = coverage.filter((row) => row.open_qty.greaterThan(0));
-    if (openLines.length === 0) return [];
-    const headers = await tx.$queryRaw<PoHeaderRow[]>(Prisma.sql`
-        SELECT po.id, po.slug, po.po_number, po.status, supplier.name AS supplier_name
-        FROM "purchase_orders" po JOIN "suppliers" supplier ON supplier.id = po.supplier_id
-        WHERE po.id = ANY(${[...new Set(openLines.map((row) => row.po_id))]}::text[]) AND po.status <> 'CANCELLED'`);
-    const headerById = new Map(headers.map((header) => [header.id, header]));
-    // D2, R2-F1: the SKU and the unit of each open line come from the line snapshots, like the PO detail; the master values
-    // answer only when a snapshot is empty. A field is null only when its snapshot is empty and the master value is missing.
-    const lineFacts = await tx.$queryRaw<LineFactRow[]>(Prisma.sql`
-        SELECT poi.id, COALESCE(NULLIF(poi.rm_code_snapshot, ''), item.sku) AS item_sku, COALESCE(NULLIF(poi.rm_uom_snapshot, ''), unit.name) AS unit_name
-        FROM "purchase_order_items" poi
-        LEFT JOIN "items" item ON item.id = poi.item_id
-        LEFT JOIN "units" unit ON unit.id = poi.unit_id
-        WHERE poi.id = ANY(${openLines.map((row) => row.po_item_id)}::text[])`);
-    const factsById = new Map(lineFacts.map((fact) => [fact.id, fact]));
-    return openLines
-        .flatMap((row) => { const header = headerById.get(row.po_id); return header ? [{ header, line: row }] : []; })
-        .sort((left, right) => left.header.slug.localeCompare(right.header.slug) || left.line.po_item_id.localeCompare(right.line.po_item_id))
-        .map(({ header, line }) => ({
-            po_slug: header.slug,
-            po_number: header.po_number,
-            supplier_name: header.supplier_name,
-            status: header.status,
-            open_qty: wireQuantity(line.open_qty),
-            item_sku: factsById.get(line.po_item_id)?.item_sku ?? null,
-            unit_name: factsById.get(line.po_item_id)?.unit_name ?? null,
-        }));
+export const countReviseImpact = async (tx: Prisma.TransactionClient, workOrderIds: readonly number[]): Promise<{ linked: number; draftAdjust: number }> => {
+    if (workOrderIds.length === 0) return { linked: 0, draftAdjust: 0 };
+    const linked = await findLinkedPoNumbers(tx, workOrderIds);
+    const [draft] = await tx.$queryRaw<Array<{ count: number }>>(Prisma.sql`
+        SELECT COUNT(DISTINCT a.work_order_id)::int AS count
+        FROM "po_work_order_allocations" a
+        JOIN "purchase_order_items" poi ON poi.id = a.po_item_id
+        JOIN "purchase_orders" po ON po.id = poi.po_id
+        WHERE a.work_order_id = ANY(${[...workOrderIds]}::int[]) AND a.allocated_qty - a.cancelled_qty > 0 AND po.status = 'DRAFT'`);
+    return { linked: linked.size, draftAdjust: draft?.count ?? 0 };
 };
 
 type LockedOrderRow = { id: number; item_id: string; item_type: ItemType; month: number; year: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; version: number };

@@ -608,68 +608,27 @@ describe("Mulai Revisi dialog (AC21, AC22, BR15, ui.md → Mulai Revisi dialog)"
         await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
-    test("409 HAS_OPEN_PO shows the blocking POs with their owner and action, and the footer holds only Tutup (AC21)", async () => {
-        posts[REVISE_PATH] = () => {
-            throw rejection(409, "RECOMMENDATION_HAS_OPEN_PO", { details: { blocking_pos: [
-                { po_slug: "dpo-1", po_number: null, supplier_name: "PT Wangi", status: "DRAFT", open_qty: 40, item_sku: null, unit_name: null },
-                { po_slug: "po-2", po_number: "PO-0012", supplier_name: "PT Botol", status: "PENDING_APPROVAL", open_qty: 10, item_sku: null, unit_name: null },
-                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 5, item_sku: null, unit_name: null },
-            ] } });
-        };
+    // transaction-control BR12 (AC18, AC19): the old open-PO blocking list is gone; the dialog shows two info lines from `revise_impact`.
+    test("AC19: shows the linked WO count and the draft WO count, and no blocking list", async () => {
+        unitResponse = newFlowUnit({ stage: "APPROVED", ...withMaker("Rina PPIC"), ...approver, revise_impact: { linked_work_order_count: 2, draft_adjust_work_order_count: 3 } });
         const open = await openRevise();
-        click("Mulai Revisi", open);
-
-        expect(await within(open).findByText("Revisi belum bisa dimulai. PO berikut masih punya qty terbuka.")).toBeTruthy();
-        const list = within(open).getByRole("list", { name: "PO yang menahan revisi" });
-        const items = within(list).getAllByRole("listitem").map((item) => item.textContent ?? "");
-        expect(items[0]).toContain("Draft");
-        expect(items[0]).toContain("PT Wangi");
-        expect(items[0]).toContain("Hapus draft dengan alasan");
-        expect(items[1]).toContain("PO-0012");
-        expect(items[1]).toContain("Minta koreksi, lalu hapus draft");
-        expect(items[2]).toContain("Batalkan qty PO");
-        expect(within(open).getAllByText(/Pemilik: Purchase/).length).toBeGreaterThan(0);
-        expect(within(open).queryByRole("button", { name: "Mulai Revisi" })).toBeNull();
-        expect(within(open).getByRole("button", { name: "Tutup" })).toBeTruthy();
+        expect(within(open).getByText("2 WO terhubung ke PO dan terkunci selama revisi")).toBeTruthy();
+        expect(within(open).getByText("3 WO di Draft PO akan disesuaikan setelah disetujui")).toBeTruthy();
+        expect(within(open).queryByRole("list", { name: "PO yang menahan revisi" })).toBeNull();
+        expect(within(open).getByRole("button", { name: "Mulai Revisi" })).toBeTruthy();
     });
 
-    test("409 HAS_OPEN_PO groups the entries of one PO by po_slug: one card per PO, each line under it with its own quantity (ARC item)", async () => {
-        posts[REVISE_PATH] = () => {
-            throw rejection(409, "RECOMMENDATION_HAS_OPEN_PO", { details: { blocking_pos: [
-                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 10, item_sku: "RM-010", unit_name: "KG" },
-                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 3, item_sku: "RM-003", unit_name: "PCS" },
-                { po_slug: "po-4", po_number: "PO-0014", supplier_name: "PT Botol", status: "ORDERED", open_qty: 5, item_sku: "RM-005", unit_name: "LTR" },
-            ] } });
-        };
+    test("AC18: a unit with only Draft PO WOs shows the draft line alone", async () => {
+        unitResponse = newFlowUnit({ stage: "APPROVED", ...withMaker("Rina PPIC"), ...approver, revise_impact: { linked_work_order_count: 0, draft_adjust_work_order_count: 1 } });
         const open = await openRevise();
-        click("Mulai Revisi", open);
-
-        const list = await within(open).findByRole("list", { name: "PO yang menahan revisi" });
-        const items = within(list).getAllByRole("listitem").map((item) => item.textContent ?? "");
-        expect(items).toHaveLength(2);
-        expect(items[0]).toContain("PO-0013");
-        expect(items[0]).toContain("RM-010: 10 KG");
-        expect(items[0]).toContain("RM-003: 3 PCS");
-        expect(items[1]).toContain("PO-0014");
-        expect(items[1]).toContain("RM-005: 5 LTR");
+        expect(within(open).getByText("1 WO di Draft PO akan disesuaikan setelah disetujui")).toBeTruthy();
+        expect(within(open).queryByText(/terhubung ke PO dan terkunci/)).toBeNull();
     });
 
-    test("F1-R1-F5 (FU07, DS-W03): the blocking PO shows the standard status label, for one line and for several lines", async () => {
-        posts[REVISE_PATH] = () => {
-            throw rejection(409, "RECOMMENDATION_HAS_OPEN_PO", { details: { blocking_pos: [
-                { po_slug: "po-2", po_number: "PO-0012", supplier_name: "PT Botol", status: "PENDING_APPROVAL", open_qty: 10, item_sku: null, unit_name: null },
-                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 10, item_sku: "RM-010", unit_name: "KG" },
-                { po_slug: "po-3", po_number: "PO-0013", supplier_name: "PT Kemasan", status: "ORDERED", open_qty: 3, item_sku: "RM-003", unit_name: "PCS" },
-            ] } });
-        };
+    test("a null or missing revise_impact shows no info line", async () => {
         const open = await openRevise();
-        click("Mulai Revisi", open);
-        const list = await within(open).findByRole("list", { name: "PO yang menahan revisi" });
-        const items = within(list).getAllByRole("listitem").map((item) => item.textContent ?? "");
-        expect(items[0]).toContain("Status Menunggu Persetujuan");
-        expect(items[0]).not.toContain("PENDING_APPROVAL");
-        expect(items[1]).toContain("Status Dipesan");
-        expect(items[1]).not.toContain("ORDERED");
+        expect(within(open).queryByText(/terhubung ke PO dan terkunci/)).toBeNull();
+        expect(within(open).queryByText(/Draft PO akan disesuaikan/)).toBeNull();
     });
 
     test("409 stale shows the Alert with Muat Ulang", async () => {

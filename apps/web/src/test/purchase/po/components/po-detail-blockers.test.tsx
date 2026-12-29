@@ -177,6 +177,45 @@ describe("PO detail blockers (BR10, BR11)", () => {
     });
 });
 
+describe("PO detail blocker of a unit in revision (transaction-control AC21, BR15)", () => {
+    const inRevision = (unitLabel: string, itemSlugs: string[], workOrderIds: number[]): Blocker => ({
+        cause: "RECOMMENDATION_IN_REVISION",
+        owners: ["PPIC"],
+        action: "WAIT_PPIC_REVISION",
+        item_slugs: itemSlugs,
+        details: { unit_label: unitLabel, work_order_ids: workOrderIds },
+    });
+    const twoLines = (blockers: Blocker[]): ResponsePurchaseOrderDTO => ({
+        ...buildPurchaseOrder({ itemLines: [rmLineSeed("rm-a", 10, 1000), rmLineSeed("rm-b", 5, 1000)] }),
+        slug: "po-rev",
+        version: 3,
+        blockers,
+    });
+
+    test("AC21: the strip shows the cause with the unit label, owner PPIC, the action, and no link", () => {
+        heldPermissions.add("purchase:po:local:order");
+        render(<PurchaseOrderDetail po={twoLines([inRevision("RM Lokal Jan 2027", ["poi-rm-a"], [1])])} />, { wrapper });
+        const strip = screen.getByText("Menunggu revisi PPIC (RM Lokal Jan 2027)").closest("li")!;
+        expect(strip.textContent).toContain("Pemilik: PPIC");
+        expect(strip.textContent).toContain("Aksi: Tunggu persetujuan revisi Rekomendasi");
+        expect(within(strip).queryByRole("link")).toBeNull();
+        expect(within(strip).queryByRole("button")).toBeNull();
+    });
+
+    test("AC21: one row per unit shows, and only the line of a unit in revision shows the line marker", () => {
+        render(<PurchaseOrderDetail po={twoLines([inRevision("Unit A", ["poi-rm-a"], [1]), inRevision("Unit B", ["poi-rm-a"], [2])])} />, { wrapper });
+        expect(screen.getByText("Menunggu revisi PPIC (Unit A)")).toBeDefined();
+        expect(screen.getByText("Menunggu revisi PPIC (Unit B)")).toBeDefined();
+        expect(within(screen.getByText("RM-A").closest("tr")!).getByText("Menunggu revisi PPIC")).toBeDefined();
+        expect(within(screen.getByText("RM-B").closest("tr")!).queryByText("Menunggu revisi PPIC")).toBeNull();
+    });
+
+    test("a PO without that cause shows no line marker", () => {
+        render(<PurchaseOrderDetail po={twoLines([])} />, { wrapper });
+        expect(screen.queryByText("Menunggu revisi PPIC")).toBeNull();
+    });
+});
+
 describe("PO detail line markers (BR3, BR14, BR6)", () => {
     const woPo = () => ({
         ...buildPurchaseOrder({ itemLines: [{ ...rmLineSeed("rm-a", 12000, 100), }, rmLineSeed("rm-b", 5, 100)] }),

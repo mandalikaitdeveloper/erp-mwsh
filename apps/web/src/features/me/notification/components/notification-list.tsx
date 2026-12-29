@@ -22,10 +22,12 @@ function reminderStageOf(offsetDays: number): string {
 }
 
 /** The second line of a row. A payment shows its amount; a count difference shows its transport and item, and no amount (lot-inspection BR34). */
-function detailOf({ po, payment, count_difference: difference, receive_difference: received, payment_term_reminder: reminder, created_at }: ResponseNotificationDTO): string {
+function detailOf({ po, payment, count_difference: difference, receive_difference: received, payment_term_reminder: reminder, recommendation_unit: unit, created_at }: ResponseNotificationDTO): string {
     const parts = [
         reminder && reminderStageOf(reminder.offset_days),
-        po.po_number ?? "-",
+        po.po_number,
+        // The two Recommendation revision types name the unit (transaction-control ui.md → Bell popover).
+        unit?.label,
         reminder && `Termin ${reminder.term_number}`,
         reminder && reminder.due_date.split("-").reverse().join("/"),
         reminder && formatCurrencyAmount(reminder.remaining_amount, reminder.currency),

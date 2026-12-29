@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, setSystemTime } from "bun:test";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
-import { cancelPurchaseOrder, createDraft, detail, list, listApprovals, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
+import { createDraft, detail, list, listApprovals, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { deleteDraft } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
 import { approvePurchaseOrderData as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
@@ -30,6 +31,7 @@ let warehouseId = "";
 async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: `WOL${RUN}` } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -163,7 +165,7 @@ describe("BR12 WO locks of the allocation writers (AC15)", () => {
         const item = ordered.items?.[0];
         if (!item) throw new Error("ordered PO has no item");
 
-        const cancelled = await expectWaitsOnWorkOrderLock(() => cancelPurchaseOrder(draft.slug, {
+        const cancelled = await expectWaitsOnWorkOrderLock(() => cancelRemainderForTest(draft.slug, {
             expected_version: ordered.version, reason: "Supplier kurang stok",
             cancellations: [{ item_slug: item.slug, cancel_qty: 10, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: 10 }] }],
         }, system, ACTOR));

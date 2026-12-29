@@ -9,7 +9,7 @@ import { formatExchangeRate, formatWib } from "@/lib/utils";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import { RM_WORK_ORDER_PRIORITY_LABELS } from "../po.labels";
 import { usePurchaseOrderHistory } from "../use.po";
-import { PO_HISTORY_TYPE_LABELS } from "./po-timeline";
+import { PO_HISTORY_TYPE_LABELS, splitTitle } from "./po-timeline";
 
 type Currency = ResponsePurchaseOrderDTO["currency"];
 type Change = ResponsePurchaseOrderHistoryRowDTO["changes"][number];
@@ -99,8 +99,12 @@ function formatValue(field: string, value: Value, currency: Currency): string {
     return amount.toLocaleString("id-ID", { maximumFractionDigits: 4 });
 }
 
-function changeText(change: Change, currency: Currency, lineLabels: Record<string, string> | undefined): string {
+function changeText(change: Change, currency: Currency, lineLabels: Record<string, string> | undefined, rowType?: string): string {
     const isLine = change.line_slug !== null;
+    // An adjustment by a revision reads "<item>: <before> → <after>" (ui.md → History type texts, AC26).
+    if (rowType === "DRAFT_ADJUSTED" && isLine && change.field === "ordered_qty") {
+        return `${lineLabels?.[change.line_slug!] ?? change.line_slug}: ${formatValue(change.field, change.before, currency)} → ${formatValue(change.field, change.after, currency)}`;
+    }
     const label = (isLine ? LINE_FIELD_LABELS : HEADER_FIELD_LABELS)[change.field] ?? change.field;
     const prefix = isLine && lineLabels?.[change.line_slug!] ? `${lineLabels[change.line_slug!]} · ` : "";
     return `${prefix}${label}: ${formatValue(change.field, change.before, currency)} → ${formatValue(change.field, change.after, currency)}`;
@@ -143,17 +147,55 @@ function actionText(change: Change, row: ResponsePurchaseOrderHistoryRowDTO, lin
     return null;
 }
 
+// transaction-control (ui.md → History type texts). These fields feed the title or one sentence below; they never show as a raw value.
+const REVISION_KEYS = new Set(["revision_no", "revision_slug", "signed_document_slug", "signed_document_slug_b", "signed_document_name", "fields"]);
+const PU3_SENTENCE_FIELDS = new Set(["type", "source", "work_orders"]);
+const REVISION_TYPE_TEXT: Record<string, string> = { AMEND: "Revisi", SPLIT: "Split A/B", CANCEL_REMAINDER: "Cancel Sisa" };
+
+const fieldAfter = (row: ResponsePurchaseOrderHistoryRowDTO, field: string): Value =>
+    row.changes.find((change) => change.field === field && change.line_slug === null)?.after ?? null;
+const poNumberOf = (value: Value): string | null => {
+    const parsed = readJson(value);
+    return isRecord(parsed) ? textOf(parsed.po_number) : null;
+};
+
+/** The title of a row: "Rev <n>" in front of an amend or a cancel only with `revision_no` (BR19); a split row names the other PO. */
+function titleOf(row: ResponsePurchaseOrderHistoryRowDTO): string {
+    const base = PO_HISTORY_TYPE_LABELS[row.type] ?? row.type;
+    const revisionNo = fieldAfter(row, "revision_no");
+    if ((row.type === "AMENDED" || row.type === "REMAINDER_CANCELLED") && revisionNo !== null && revisionNo !== "") return `Rev ${revisionNo} · ${base}`;
+    if (row.type === "SPLIT_APPLIED") return splitTitle(row.type, poNumberOf(fieldAfter(row, "split_to"))) ?? base;
+    if (row.type === "SPLIT_CREATED") return splitTitle(row.type, poNumberOf(fieldAfter(row, "split_from"))) ?? base;
+    return base;
+}
+
+/** The sentences of the transaction-control types: the revision type, the WOs of a return, the source of an adjustment, the document of an approve. */
+function revisionTexts(row: ResponsePurchaseOrderHistoryRowDTO): string[] {
+    const texts: string[] = [];
+    const type = textOf(fieldAfter(row, "type"));
+    if (type !== null) texts.push(`Jenis: ${REVISION_TYPE_TEXT[type] ?? type}`);
+    const orders = recordsOf(fieldAfter(row, "work_orders"));
+    if (orders.length > 0) texts.push(orders.map((order) => `WO ${String(order.work_order_id)}: ${formatValue("quantity", order.quantity as Value, "IDR")}`).join(", "));
+    if (textOf(fieldAfter(row, "source")) === "RECOMMENDATION_REVISION") texts.push("Sumber: Revisi Recommendation");
+    if (row.type === "APPROVED" && textOf(fieldAfter(row, "signed_document_name")) !== null) texts.push(`Dokumen TTD: ${String(fieldAfter(row, "signed_document_name"))}`);
+    return texts;
+}
+
 function HistoryRow({ row, currency, lineLabels }: { row: ResponsePurchaseOrderHistoryRowDTO; currency: Currency; lineLabels: Record<string, string> | undefined }) {
     // A change with no value on either side is no change to show (also for an old row that stored empty values).
-    const nonEmpty = row.changes.filter((change) => !(isEmptyValue(change.before) && isEmptyValue(change.after)));
+    // The PU3 keys of the title and sentences leave the generic list (`split_to` of a PU3 split row is an object, not the PU2 draft list).
+    const isTransactionControlKey = (change: Change): boolean =>
+        change.line_slug === null && (REVISION_KEYS.has(change.field) || PU3_SENTENCE_FIELDS.has(change.field)
+            || (row.type === "SPLIT_APPLIED" && change.field === "split_to") || (row.type === "SPLIT_CREATED" && change.field === "split_from"));
+    const nonEmpty = row.changes.filter((change) => !(isEmptyValue(change.before) && isEmptyValue(change.after)) && !isTransactionControlKey(change));
     // A `supplier` change stays a plain value when it holds a slug (a draft saved before PU2 stores the slug as text).
     const isAction = (change: Change): boolean => ACTION_FIELDS.has(change.field) && (change.field !== "supplier" || isRecord(readJson(change.before)) || isRecord(readJson(change.after)));
     const shown = nonEmpty.filter((change) => !isAction(change));
-    const actions = nonEmpty.filter(isAction).map((change) => actionText(change, row, lineLabels)).filter((text): text is string => text !== null);
+    const actions = [...revisionTexts(row), ...nonEmpty.filter(isAction).map((change) => actionText(change, row, lineLabels)).filter((text): text is string => text !== null)];
     return (
         <li className="rounded-md border border-border p-3">
             <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold">{PO_HISTORY_TYPE_LABELS[row.type] ?? row.type}</span>
+                <span className="text-sm font-semibold">{titleOf(row)}</span>
                 <span className="text-xs text-muted-foreground">{formatWib(row.created_at)}</span>
             </div>
             <p className="mt-1 text-xs text-muted-foreground">Oleh {row.actor_name ?? row.actor}</p>
@@ -165,7 +207,7 @@ function HistoryRow({ row, currency, lineLabels }: { row: ResponsePurchaseOrderH
             {(actions.length > 0 || shown.length > 0) && (
                 <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
                     {actions.map((text, index) => <p key={`action-${index}`}>{text}</p>)}
-                    {shown.map((change, index) => <p key={`${change.line_slug ?? "po"}-${change.field}-${index}`}>{changeText(change, currency, lineLabels)}</p>)}
+                    {shown.map((change, index) => <p key={`${change.line_slug ?? "po"}-${change.field}-${index}`}>{changeText(change, currency, lineLabels, row.type)}</p>)}
                 </div>
             )}
             {/* A supplier change holds a required note (BR21); the other types hold an optional reason. */}

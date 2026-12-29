@@ -6,6 +6,7 @@ import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderApprovalSchema,
     RequestPurchaseOrderSchema,
+    RequestPurchaseOrderCancelSchema,
     RequestPurchaseOrderFinancialsSchema,
     RequestPurchaseOrderDraftCreateFieldsSchema,
     RequestPurchaseOrderDraftReplaceFieldsSchema,
@@ -68,13 +69,8 @@ const createDraftSchema = RequestPurchaseOrderDraftCreateFieldsSchema
 const replaceDraftSchema = RequestPurchaseOrderDraftReplaceFieldsSchema
     .extend({ destination_warehouse_slug: RequestPurchaseOrderSchema.shape.destination_warehouse_slug, idempotency_key: z.unknown().optional(), ...droppedComputedKeys })
     .strict();
-// `.required()` would wrap `reason` in a nonoptional check with the Zod default text, so the shared reason is used without its optional wrapper (AC12).
-const cancelSchema = RequestPurchaseOrderSchema.pick({
-    expected_version: true,
-    cancellations: true,
-}).required({ expected_version: true, cancellations: true }).extend({
-    reason: RequestPurchaseOrderSchema.shape.reason.unwrap(),
-});
+// BR23: the cancel is a request with a key (S11); the shared schema holds the body and the required `idempotency_key`.
+const cancelSchema = RequestPurchaseOrderCancelSchema;
 
 poRoute.get("/", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderSchema, 400), listHandler);
 poRoute.get("/approvals", requireAnyPerm(...approvePermissions), validate("query", QueryPurchaseOrderApprovalSchema, 400), listApprovalsHandler);

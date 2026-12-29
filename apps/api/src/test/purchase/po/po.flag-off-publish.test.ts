@@ -2,11 +2,10 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, set
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { createDraft, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
-import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
-import { completeDraftForGate } from "./po-gate.fixture.js";
+import { approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate, submitWithFixtureDocument as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 
@@ -42,6 +41,8 @@ async function cleanup(): Promise<void> {
     const poIds = pos.map((po) => po.id);
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });

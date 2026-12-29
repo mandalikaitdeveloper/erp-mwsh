@@ -10,7 +10,7 @@ import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { SUPPLIER_PREFIX, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
-import { completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
+import { approveRequestInit, completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { cleanupDeleteFlow, deleteDraftRequest, makeRecommendationDraft } from "../../purchase/po/recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { addItem, groupUnitOf, refOf } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
@@ -20,6 +20,7 @@ import { createSigner } from "../sign-off/sign-off.fixtures.js";
 import { dataOf, postJson, tokenFor } from "../sign-off/sign-off.route-helpers.js";
 import { fingerprintNow, lifecycleNow, stageNow, unitBody } from "./recommendation.action.fixtures.js";
 import { postRevise, putLineOnItemOf, reviseBody } from "./recommendation.revise.fixtures.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
 
 // T76 (integration, BE): the revise flows of N17 end to end through the real endpoints on the merged branch (plan T76, PJ6, P1-R7-F2).
 // A flow starts from an APPROVED unit (the stage fixture or a real approve), then uses only routes: the revise, the WO save of T24, the submit,
@@ -139,11 +140,10 @@ type LineSpec = { quantity: number; cancel?: number; receive: number; order?: "C
 
 const cancelRequest = async (po: ItemQcPo, lineIndex: number, workOrderId: number, quantity: number): Promise<Response> => {
     const current = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
-    return app.request(`/api/app/purchase/po/${po.po_slug}/cancel`, {
-        method: "PATCH", ...authed(superToken, {
-            expected_version: current.version, reason: "Supplier kurang stok",
-            cancellations: [{ item_slug: po.po_item_slugs[lineIndex], cancel_qty: quantity, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: quantity }] }],
-        }),
+    // T14 (BR23): the cancel endpoint stores a request; the effect runs through the core of the approve.
+    return cancelRemainderResponseForTest(po.po_slug, {
+        expected_version: current.version, reason: "Supplier kurang stok",
+        cancellations: [{ item_slug: po.po_item_slugs[lineIndex]!, cancel_qty: quantity, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: quantity }] }],
     });
 };
 
@@ -307,25 +307,20 @@ describe("AC23, AC23d, AC23e: the revise, the WO save, the submit, and the appro
 });
 
 describe("AC22: the revise before and after the draft delete (BR15, BR17)", () => {
-    test("AC22 / M76-2: Given a unit with a Draft PO from a real approve, the revise answers 409 RECOMMENDATION_HAS_OPEN_PO with the draft; after the draft delete with a reason through the route, the revise sets the unit to REVISION_REQUIRED", async () => {
+    test("AC22 / M76-2, BR12: Given a unit with a Draft PO from a real approve, the revise succeeds with the draft open and counts 1 draft-adjust WO; the draft and its allocation stay; the draft delete with a reason through the route still works in the revision", async () => {
         const unit = discontinueUnit(1, YEAR);
         const draft = await makeRecommendationDraft({ year: YEAR, months: [1], approveToken });
         const approver = await approverOf(unit);
 
-        // The control first (PS2): the draft is open, so the revise is refused and writes nothing.
-        const refused = await postRevise(reviseBody(unit, approver.id), ppicToken);
-        expect(refused.status).toBe(409);
-        const body = await errorOf(refused);
-        expect(body.code).toBe("RECOMMENDATION_HAS_OPEN_PO");
-        expect(body.details).toMatchObject({ blocking_pos: [{ po_slug: draft.po.slug, status: "DRAFT", open_qty: 5 }] });
-        expect(await stageNow(unit)).toBe("APPROVED");
+        // BR12: the open draft no longer blocks the revise (before PU3 an open draft refused the revise with 409).
+        const revised = await postRevise(reviseBody(unit, approver.id), ppicToken);
+        expect(revised.status).toBe(200);
+        expect(await dataOf(revised)).toMatchObject({ stage: "REVISION_REQUIRED", linked_work_order_count: 0, draft_adjust_work_order_count: 1 });
+        expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
+        expect(await prisma.pOWorkOrderAllocation.count({ where: { po_item: { po_id: draft.po.id } } })).toBe(1);
 
         const deleted = await deleteDraftRequest(draft.po.slug, { expected_version: draft.po.version, reason: "Salah supplier" }, deleteToken);
         expect(deleted.status).toBe(200);
-
-        const revised = await postRevise(reviseBody(unit, approver.id), ppicToken);
-        expect(revised.status).toBe(200);
-        expect((await dataOf<{ stage: string }>(revised)).stage).toBe("REVISION_REQUIRED");
         expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
         expect(await prisma.purchaseOrder.count({ where: { id: draft.po.id } })).toBe(0);
         expect(await prisma.pOWorkOrderAllocation.count({ where: { po_item: { po_id: draft.po.id } } })).toBe(0);
@@ -355,9 +350,7 @@ describe("AC36: the submitter of a PO cannot approve it, and the PO leaves the u
         expect(decisionsBefore.approvals).toHaveLength(1);
 
         // The same account approves with the current version: 403, and the PO, its approval row, and its change rows stay as they were.
-        const selfApprove = await app.request(`/api/app/purchase/po/${slug}/approve`, {
-            method: "POST", ...authed(submitterToken, { expected_version: pending.version, idempotency_key: crypto.randomUUID() }),
-        });
+        const selfApprove = await app.request(`/api/app/purchase/po/${slug}/approve`, approveRequestInit(submitterToken, { expected_version: pending.version }));
         expect(selfApprove.status).toBe(403);
         expect((await errorOf(selfApprove)).message).toBe("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
         expect(await state()).toEqual(pending);

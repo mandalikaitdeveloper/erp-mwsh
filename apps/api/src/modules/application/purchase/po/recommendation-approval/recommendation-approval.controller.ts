@@ -19,7 +19,13 @@ const logEntriesOf = (data: ResponseRecommendationApproveDTO): ActivityEntry[] =
         const label = withoutControlText(row.label);
         if (row.result === "APPROVED") {
             const slugs = row.draft_pos.map((po) => po.po_slug).join(", ");
-            return [{ activity: "CREATE", description: `Setujui Rekomendasi RM ${label}: ${row.draft_pos.length} Draft PO${slugs ? ` (${slugs})` : ""}` }];
+            // BR27, BR16: one row per unit; the Draft POs that the approve adjusted or deleted go in the same description (slugs only).
+            const adjusted = (row.adjusted_draft_pos ?? []).map((po) => po.po_slug).join(", ");
+            const deleted = (row.deleted_draft_po_slugs ?? []).join(", ");
+            return [{
+                activity: "CREATE",
+                description: `Setujui Rekomendasi RM ${label}: ${row.draft_pos.length} Draft PO${slugs ? ` (${slugs})` : ""}${adjusted ? `; disesuaikan: ${adjusted}` : ""}${deleted ? `; dihapus: ${deleted}` : ""}`,
+            }];
         }
         if (row.result === "CONFIRMED_EMPTY") return [{ activity: "CREATE", description: `Konfirmasi kosong Rekomendasi RM ${label}` }];
         return [];

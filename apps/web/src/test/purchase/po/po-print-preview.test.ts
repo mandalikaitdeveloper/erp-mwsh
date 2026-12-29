@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { printPurchaseOrderPreview, type PoPreviewContext } from "@/features/purchase/po/components/po-print";
+import { printProposedPurchaseOrder, printPurchaseOrder, printPurchaseOrderPreview, type PoPreviewContext } from "@/features/purchase/po/components/po-print";
+import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderRevisionPrintModelDTO } from "@erp/shared/purchase/po/revision/revision.schema";
+import { buildPurchaseOrder } from "./fixtures";
 import { buildDefaultValues, defaultLine } from "@/features/purchase/po/components/form/po-editor-defaults";
 import type { PurchaseOrderFormValues } from "@/features/purchase/po/components/form/po.form.schema";
 
@@ -101,5 +104,125 @@ describe("PO print preview (BR15, AC18)", () => {
     test("the loader hands the HTML to the print host in the click task, before any await", () => {
         void printPurchaseOrderPreview(twoLines(), context());
         expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
+    });
+});
+
+const pendingPo = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => ({
+    ...buildPurchaseOrder({ status: "PENDING_APPROVAL" }),
+    po_number: null,
+    ...over,
+});
+
+const printModel = (over: { notes?: string; itemName?: string; supplierName?: string } = {}): PurchaseOrderRevisionPrintModelDTO => ({
+    header: {
+        po_date: "2026-12-28T00:00:00.000Z", expected_delivery_date: "2027-01-10T00:00:00.000Z", currency: "IDR", exchange_rate: 1,
+        notes: over.notes ?? "Catatan usulan", supplier_name: over.supplierName ?? "Heliconia Supplier",
+        subtotal_amount: 10000, supplier_payable_amount: 10000,
+    },
+    // The keys are the ones that the BE writes (`printModelOf`); po.cross-track-keys.test.ts holds the literal list.
+    lines: [{ line_slug: "poi-1", item_name: over.itemName ?? "Rose Absolute", unit: "PCS", ordered_qty: "5.0000", cancelled_qty: 0, unit_price: "2000", line_total: 10000 }],
+    charges: [],
+    payment_terms: [{ percent_of_total: 100, due_date: "2027-01-30", amount: 10000 }],
+});
+
+describe("PO print number cell and proposed print (BR5, BR19, BR21, BR25, AC8)", () => {
+    beforeEach(() => {
+        host.printHtmlInHost.mockClear();
+        for (const name of ["NAME", "ADDRESS", "PHONE", "EMAIL"]) vi.stubEnv(`VITE_PO_PRINT_${name}`, "");
+    });
+    afterEach(() => vi.unstubAllEnvs());
+
+    test("AC8: a PO without a number prints Menunggu Persetujuan in the PO Number cell, and the number after the approve", async () => {
+        await printPurchaseOrder(pendingPo());
+        expect(await html()).toContain("<dt>PO Number</dt><dd>Menunggu Persetujuan</dd>");
+
+        await printPurchaseOrder(pendingPo({ status: "ORDERED", po_number: "POL20270110001" }));
+        const out = await html();
+        expect(out).toContain("<dt>PO Number</dt><dd>POL20270110001</dd>");
+        expect(out).not.toContain("Draft po-new");
+    });
+
+    test("BR19: Rev 2 prints the number with Rev 2, Rev 0 or no revision prints no Rev", async () => {
+        await printPurchaseOrder(pendingPo({ status: "ORDERED", po_number: "POL20270110001", revision_no: 2 }));
+        expect(await html()).toContain("<dt>PO Number</dt><dd>POL20270110001 Rev 2</dd>");
+
+        await printPurchaseOrder(pendingPo({ status: "ORDERED", po_number: "POL20270110001", revision_no: 0 }));
+        expect(await html()).not.toContain("Rev");
+
+        await printPurchaseOrder(pendingPo({ status: "ORDERED", po_number: "POL20270110001" }));
+        expect(await html()).not.toContain("Rev");
+    });
+
+    test("the signature boxes stay on the PO print", async () => {
+        await printPurchaseOrder(pendingPo());
+        const out = await html();
+        for (const label of ["Sign of Director", "Sign of CSCO", "Sign of Purchaser"]) expect(out).toContain(label);
+    });
+
+    test("BR21: the proposed print shows Menunggu Persetujuan and Usulan Rev <n> under it, from the proposed state", async () => {
+        const po = pendingPo({ status: "ORDERED", po_number: "POL20270110001", revision_no: 1 });
+        await printProposedPurchaseOrder(po, { proposed: printModel(), split: null });
+
+        const out = await html();
+        expect(out).toContain("<dt>PO Number</dt><dd>Menunggu Persetujuan<small>Usulan Rev 2</small></dd>");
+        expect(out).toContain("Rose Absolute");
+        expect(out).toContain("Catatan usulan");
+        expect(out).toContain("Heliconia Supplier");
+        expect(out).toContain("Sign of CSCO");
+        expect(out.match(/PURCHASE ORDER<\/h1>/g)).toHaveLength(1);
+    });
+
+    test("BR25: a proposed split prints two documents, PO A and PO B", async () => {
+        const po = pendingPo({ status: "ORDERED", po_number: "POL20270110001", revision_no: 0 });
+        const split = {
+            lines: [], charges: [], terms_b_mode: "COPY_PATTERN" as const, terms_b: [],
+            proposed_b: printModel({ itemName: "Jasmine B" }),
+        };
+        await printProposedPurchaseOrder(po, { proposed: printModel({ itemName: "Rose A" }), split });
+
+        const out = await html();
+        expect(out.match(/PURCHASE ORDER<\/h1>/g)).toHaveLength(2);
+        expect(out).toContain("Usulan Rev 1 · PO A");
+        expect(out).toContain("Usulan PO B");
+        expect(out).toContain("Rose A");
+        expect(out).toContain("Jasmine B");
+        expect(out.match(/Sign of CSCO/g)).toHaveLength(2);
+    });
+
+    test("L595: every text of the proposed print is escaped, numbers too", async () => {
+        const model = printModel({ notes: "<script>alert(1)</script>", itemName: "<img src=x>", supplierName: "A&B" });
+        model.lines[0] = { ...model.lines[0]!, ordered_qty: "<b>5</b>", unit_price: "<i>1</i>" };
+        model.payment_terms[0] = { ...model.payment_terms[0]!, percent_of_total: "<u>100</u>" };
+        await printProposedPurchaseOrder(pendingPo({ po_number: "PO<1>", revision_no: 1 }), { proposed: model, split: null });
+
+        const out = await html();
+        expect(out).not.toContain("<script>alert(1)</script>");
+        expect(out).not.toContain("<img src=x>");
+        expect(out).not.toContain("<b>5</b>");
+        expect(out).not.toContain("<u>100</u>");
+        expect(out).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+        expect(out).toContain("&lt;img src=x&gt;");
+        expect(out).toContain("A&amp;B");
+    });
+
+    test("L595: the label and the category keys of a proposed charge row are escaped (FS03)", async () => {
+        const model = printModel();
+        model.charges = [{
+            label: "<b>label</b>", charge_type: "FIXED", percent_value: null, amount: 7,
+            category_slug: "<s>slug</s>", category_name: "<img src=x>", treatment: "LANDED_COST", billed_by: "SUPPLIER",
+        }];
+        await printProposedPurchaseOrder(pendingPo({ po_number: "PO<1>", revision_no: 1 }), { proposed: model, split: null });
+
+        const out = await html();
+        expect(out).not.toContain("<img src=x>");
+        expect(out).not.toContain("<b>label</b>");
+        expect(out).toContain("&lt;img src=x&gt;");
+        expect(out).toContain("&lt;b&gt;label&lt;/b&gt;");
+    });
+
+    test("the proposed print is a loader for the print host in the click task, and sends no request", () => {
+        void printProposedPurchaseOrder(pendingPo(), { proposed: printModel(), split: null });
+        expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
+        expect(api.apiFetch).not.toHaveBeenCalled();
     });
 });

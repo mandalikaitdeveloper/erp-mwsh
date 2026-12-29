@@ -51,6 +51,11 @@ export async function seedPoLine(itemId: string, workOrderId: number, quantity: 
   return { ...created, supplier };
 }
 
+/** Moves the PO of a fixture line to `status` with a number, so a WO allocation on it is a linked or a floor allocation (BR13, BR12). */
+export async function setPoState(poId: string, status: "DRAFT" | "PENDING_APPROVAL" | "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED", poNumber: string | null = null): Promise<void> {
+  await prisma.purchaseOrder.update({ where: { id: poId }, data: { status, po_number: poNumber } });
+}
+
 /** The settled state of a PO line (BR15: open quantity 0): the whole line quantity cancelled, the PO CANCELLED. */
 export async function settleLine(lineId: string, quantity: number): Promise<void> {
   await cancelPoOfLine(lineId, quantity);

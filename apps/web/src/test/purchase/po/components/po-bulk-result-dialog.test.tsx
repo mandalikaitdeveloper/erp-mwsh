@@ -103,3 +103,25 @@ describe("PO_INCOMPLETE uses the blocker texts of the detail (ui.md → Hasil di
         expect(within(cell).queryByText("Tanggal kirim wajib diisi")).toBeNull();
     });
 });
+
+// PU3 T51 (BR6, ui.md U17): with the approval setting off, a bulk request carries no document, so each failed draft names the single path.
+describe("SIGNED_DOCUMENT_REQUIRED: each result row shows the single-publish hint (BR6)", () => {
+    const HINT = "Terbitkan satu per satu dengan Dokumen PO TTD CSCO";
+
+    test("each row with the code reads the hint", () => {
+        renderResult(response([row({ slug: "a", code: "SIGNED_DOCUMENT_REQUIRED" }), row({ slug: "b", code: "SIGNED_DOCUMENT_REQUIRED" })]));
+        expect(screen.getAllByText(HINT)).toHaveLength(2);
+    });
+
+    test("a row with another cause keeps its own text", () => {
+        renderResult(response([row({ slug: "n", code: "NOT_FOUND" })]));
+        expect(screen.getByText("PO tidak ditemukan")).toBeDefined();
+        expect(screen.queryByText(HINT)).toBeNull();
+    });
+
+    test("SUBMIT_REJECTED keeps the message of the server", () => {
+        renderResult(response([row({ slug: "a", code: "SUBMIT_REJECTED", message: "Dokumen PO TTD CSCO wajib dilampirkan" })]));
+        expect(screen.getByText("Dokumen PO TTD CSCO wajib dilampirkan")).toBeDefined();
+        expect(screen.queryByText(HINT)).toBeNull();
+    });
+});

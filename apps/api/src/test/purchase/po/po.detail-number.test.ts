@@ -7,7 +7,8 @@ import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { createDraft, detail, list, resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
-import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import type { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -45,6 +46,8 @@ async function cleanup(): Promise<void> {
     await prisma.qCIncoming.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseReceiptItem.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseReceipt.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -111,7 +114,7 @@ async function orderedPo(poDate: Date, items: DraftLine[]): Promise<{ id: string
 
 // BR17, N6: one sheet open sends one idempotency key.
 const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) =>
-    amendPurchaseOrder(slug, { ...body, idempotency_key: randomUUID() }, system, EDITOR);
+    amendNowForTest(slug, { ...body, idempotency_key: randomUUID() }, system, EDITOR);
 
 async function addQcIncoming(poId: string, status: "AWAITING_RECEIPT" | "CANCELLED" = "AWAITING_RECEIPT"): Promise<void> {
     await prisma.qCIncoming.create({ data: {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { zDate } from "../../lib/boundary.js";
+import { zDate, zQueryNumber } from "../../lib/boundary.js";
 import { hasMaxDecimals } from "../../lib/decimal.js";
 import { UnitPriceSchema } from "../../lib/unit-price.js";
 import { PurchaseApprovalPolicyRevisionSchema } from "../po/settings.schema.js";
@@ -15,7 +15,6 @@ import {
 
 // One key per dialog open (BR13). Required since T18: the web sends it on every submit and approve (plan N7).
 const DecisionIdempotencyKeySchema = z.uuid("Idempotency key harus UUID");
-
 export const RequestPurchaseOrderSubmitSchema = z.object({
   expected_version: z.number().int().positive(),
   idempotency_key: DecisionIdempotencyKeySchema,
@@ -23,14 +22,27 @@ export const RequestPurchaseOrderSubmitSchema = z.object({
 }).strict();
 export type RequestPurchaseOrderSubmitDTO = z.input<typeof RequestPurchaseOrderSubmitSchema>;
 
-export const RequestPurchaseOrderApproveSchema = z.object({
-  expected_version: z.number().int().positive(),
+// PU3 (transaction-control api.md → Approve with document): the approve and the setting-off submit send multipart/form-data.
+// These schemas parse the text parts only. The controller reads the `document` file part itself, so a text part named
+// `document` is a 400 here (strict). A form sends "" for an empty field: it counts as absent. The JSON approve schema is removed (T79); the JSON submit schema stays for the setting-on submit.
+const FormVersionSchema = zQueryNumber.pipe(z.number().int().positive());
+const emptyAsAbsent = (value: string): string | undefined => (value === "" ? undefined : value);
+
+export const RequestPurchaseOrderApproveFormSchema = z.object({
+  expected_version: FormVersionSchema,
   idempotency_key: DecisionIdempotencyKeySchema,
-  // Ignored since approve locks the draft rate (2026-10-23); kept optional so an open tab of the
-  // previous web build, which still sends it, is not rejected by .strict().
-  expected_exchange_rate_history_id: z.string().min(1).nullable().optional(),
 }).strict();
-export type RequestPurchaseOrderApproveDTO = z.input<typeof RequestPurchaseOrderApproveSchema>;
+export type RequestPurchaseOrderApproveFormDTO = z.input<typeof RequestPurchaseOrderApproveFormSchema>;
+
+export const RequestPurchaseOrderSubmitFormSchema = z.object({
+  expected_version: FormVersionSchema,
+  idempotency_key: DecisionIdempotencyKeySchema,
+  expected_policy_revision: z.string().transform(emptyAsAbsent).pipe(PurchaseApprovalPolicyRevisionSchema.optional()).optional(),
+}).strict();
+export type RequestPurchaseOrderSubmitFormDTO = z.input<typeof RequestPurchaseOrderSubmitFormSchema>;
+
+/** The approve request after the form parse (T79: the old JSON approve schema is gone). The web builds it; the service takes it. */
+export type RequestPurchaseOrderApproveDTO = z.output<typeof RequestPurchaseOrderApproveFormSchema>;
 
 // Precision rules mirror po.schema.ts (cannot import it: po.schema imports this file).
 const CorrectionQuantity = z.number().finite().min(0.01).max(1_000_000_000).refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");
@@ -153,3 +165,23 @@ export const ResponsePurchaseApprovalSchema = z.object({
   corrections: z.array(ResponsePurchaseApprovalCorrectionSchema),
 }).strict();
 export type ResponsePurchaseApprovalDTO = z.infer<typeof ResponsePurchaseApprovalSchema>;
+
+// PU3 (transaction-control api.md → Approval progress, BR7): `GET /:slug/approval-progress`, steps in the order of the table.
+export const APPROVAL_PROGRESS_STEP_KEY = ["PPIC_SIGNATURE", "MANAGER_SC_SIGNATURE", "SUBMIT", "PO_APPROVAL_DOCUMENT", "ORDERED"] as const;
+export const APPROVAL_PROGRESS_STEP_STATUS = ["DONE", "WAITING", "PENDING", "SKIPPED"] as const;
+// The two signature steps of one source unit together are the Recommendation Approval; the other steps have no group.
+export const APPROVAL_PROGRESS_GROUP = ["RECOMMENDATION_APPROVAL"] as const;
+
+export const ResponsePurchaseOrderApprovalProgressSchema = z.object({
+  steps: z.array(z.object({
+    key: z.enum(APPROVAL_PROGRESS_STEP_KEY),
+    group: z.enum(APPROVAL_PROGRESS_GROUP).nullable(),
+    label: z.string(),
+    status: z.enum(APPROVAL_PROGRESS_STEP_STATUS),
+    actor_name: z.string().nullable(),
+    at: zDate.nullable(),
+    // The unit label of a signature step, the document name of the approval step; else null.
+    detail: z.string().nullable(),
+  }).strict()),
+}).strict();
+export type ResponsePurchaseOrderApprovalProgressDTO = z.infer<typeof ResponsePurchaseOrderApprovalProgressSchema>;

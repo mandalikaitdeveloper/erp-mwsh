@@ -34,6 +34,8 @@ export const purchasePoKeys = {
     // Prefix (slug only) for invalidation; the query itself is keyed per PO version.
     approvalPreview: (slug: string) => [...purchasePoKeys.all, "approval-preview", slug] as const,
     approvalPreviewAt: (slug: string, version: number) => [...purchasePoKeys.approvalPreview(slug), version] as const,
+    // The step list of one PO (BR7); a PO write invalidates the PO root, so it reads again after each decision.
+    approvalProgress: (slug: string) => [...purchasePoKeys.all, "approval-progress", slug] as const,
 };
 
 // The POs that an answer proved gone. The mark is an entry of the query cache under the PO root (R8-F1): the "Coba lagi" of the
@@ -84,6 +86,13 @@ export const poQueries = {
         queryOptions({
             queryKey: purchasePoKeys.approvalPreviewAt(slug, version),
             queryFn: () => poService.getPurchaseOrderApprovalPreview(slug),
+            staleTime: 0,
+        }),
+    // The steps move with every signature, submit, and approval: read them fresh at each open.
+    approvalProgress: (slug: string) =>
+        queryOptions({
+            queryKey: purchasePoKeys.approvalProgress(slug),
+            queryFn: () => poService.getApprovalProgress(slug),
             staleTime: 0,
         }),
     list: (query: QueryPurchaseOrderDTO) =>
