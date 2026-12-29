@@ -12,7 +12,7 @@ import { revisionViewerFlags } from "../../internal/purchase-order-revision.shar
 import { assertPurchaseOrderPermission } from "../../internal/purchase-order.shared.js";
 import type { StoredSplitRequest } from "./revision.classify.shared.js";
 import { buildRevisionChanges, viewOfSnapshot, type PurchaseOrderView } from "./revision.compare.shared.js";
-import { applyAmendFields, applyCancelFields, planSplitProposal, printModelOf, type ProposalLookups } from "./revision.proposed.shared.js";
+import { applyAmendFields, applyCancelFields, planSplitProposal, printModelOf, type CategoryNames, type ProposalLookups } from "./revision.proposed.shared.js";
 import type { PurchaseOrderSnapshot } from "./revision.snapshot.shared.js";
 
 // The revision reads (transaction-control api.md → Revision read; README BR19, BR21, BR25, BR28). Both reads are pure reads: a waiting
@@ -129,6 +129,14 @@ const loadLookups = async (db: Db, request: Rec): Promise<ProposalLookups> => {
     };
 };
 
+/** The slug and the name of every charge category that the given states use. One query. */
+const loadCategoryNames = async (db: Db, views: readonly PurchaseOrderView[]): Promise<CategoryNames> => {
+    const ids = [...new Set(views.flatMap((view) => view.charges.map((charge) => charge.category.id)))];
+    if (ids.length === 0) return new Map();
+    const rows = await db.purchaseChargeCategory.findMany({ where: { id: { in: ids } }, select: { id: true, slug: true, name: true } });
+    return new Map(rows.map((row) => [row.id, { slug: row.slug, name: row.name }] as const));
+};
+
 type Compared = {
     changes: PurchaseOrderRevisionChangeDTO[];
     proposed: ResponsePurchaseOrderRevisionDetailDTO["proposed"];
@@ -162,10 +170,11 @@ const compareRevision = async (db: Db, po: LoadedPo, revision: PurchaseOrderRevi
         const firstSplit = po.split_base_number === null;
         const numberA = snapshots?.after.header.po_number ?? (firstSplit && current.header.po_number !== null ? `${current.header.po_number}-A` : current.header.po_number);
         const proposal = planSplitProposal(base, stored, new Map(rows.map((row) => [row.id, row.slug] as const)), { a: numberA, b: child?.po_number ?? null });
+        const names = await loadCategoryNames(db, [proposal.a, proposal.b]);
         return {
             changes: snapshots === null ? buildRevisionChanges(current, proposal.a) : buildRevisionChanges(snapshots.before, snapshots.after),
-            proposed: waiting ? printModelOf(proposal.a) : null,
-            split: { ...proposal.read, proposed_b: printModelOf(proposal.b) },
+            proposed: waiting ? printModelOf(proposal.a, names) : null,
+            split: { ...proposal.read, proposed_b: printModelOf(proposal.b, names) },
         };
     }
 
@@ -176,7 +185,7 @@ const compareRevision = async (db: Db, po: LoadedPo, revision: PurchaseOrderRevi
     }
     const lookups = await loadLookups(db, request);
     const after = applyAmendFields(current, asRec(request.after), lookups);
-    if (waiting) return { changes: buildRevisionChanges(current, after), proposed: printModelOf(after), split: null };
+    if (waiting) return { changes: buildRevisionChanges(current, after), proposed: printModelOf(after, await loadCategoryNames(db, [after])), split: null };
     return { changes: buildRevisionChanges(applyAmendFields(current, asRec(request.before), lookups), after), proposed: null, split: null };
 };
 

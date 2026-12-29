@@ -8,6 +8,11 @@ export const PRIORITY_LABELS: Record<WorkOrderPriority, string> = {
     NON_PRIORITY: "Non-Priority",
 };
 
+export const RM_PRIORITY_LABELS: Record<WorkOrderPriority, string> = {
+    PRIORITY: "Prioritas",
+    NON_PRIORITY: "Nonprioritas",
+};
+
 export const PRIORITY_OPTIONS: { label: string; value: WorkOrderPriority }[] = RM_WORK_ORDER_PRIORITY.map((value) => ({
     value,
     label: PRIORITY_LABELS[value],

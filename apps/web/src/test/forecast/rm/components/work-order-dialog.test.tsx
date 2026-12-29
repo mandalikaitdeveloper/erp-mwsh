@@ -236,6 +236,28 @@ describe("WorkOrderDialog", () => {
         expect(quantityInput().value).toBe("40");
     });
 
+    // transaction-control BR13, AC20: a WO that a PO links answers 409; the toast names the PO and the two ways out.
+    test("AC20: the 409 WORK_ORDER_LINKED_TO_PO shows the PO number and the way out as a toast, and the dialog stays open", async () => {
+        saveDraft.mockRejectedValue(new ApiClientError(409, "server text", {
+            success: false, code: "WORK_ORDER_LINKED_TO_PO", message: "server text", details: { po_numbers: ["PO-0012"] },
+        }));
+        const store = createStore();
+        const onOpenChange = vi.fn();
+        render(
+            <JotaiProvider store={store}>
+                <QueryClientProvider client={new QueryClient()}>
+                    <WorkOrderDialog row={row} month={1} year={2026} onOpenChange={onOpenChange} onOpenHistory={vi.fn()} locked={false} />
+                </QueryClientProvider>
+            </JotaiProvider>,
+        );
+        fireEvent.change(quantityInput(), { target: { value: "80" } });
+        fireEvent.click(screen.getByRole("button", { name: "Simpan Draft" }));
+
+        await waitFor(() => expect(store.get(errorAtom).message)
+            .toBe("WO terhubung ke PO PO-0012. Minta koreksi PO atau batalkan sisa PO terlebih dahulu"));
+        expect(onOpenChange).not.toHaveBeenCalled();
+    });
+
     test("uses the displayed Rekomendasi as the default order quantity", () => {
         renderDialog();
 

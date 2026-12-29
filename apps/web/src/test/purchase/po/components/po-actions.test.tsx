@@ -669,3 +669,92 @@ describe("PurchaseOrderDetailActions with a waiting revision (PU3)", () => {
         expect(onCancel).toHaveBeenCalledTimes(1);
     });
 });
+
+// PU3 T76 (transaction-control ui.md → PO detail): the header decision actions and the WO return item.
+describe("PurchaseOrderDetailActions revision decision and WO return (PU3 T76)", () => {
+    const pending = (over: Partial<NonNullable<ResponsePurchaseOrderDTO["pending_revision"]>> = {}): NonNullable<ResponsePurchaseOrderDTO["pending_revision"]> => ({
+        slug: "rev-1", type: "AMEND", reason: "Salah input harga", requested_by: "a@test.local", requested_by_name: "Budi",
+        requested_at: new Date("2026-12-30T02:10:00.000Z"), viewer_can_decide: true, viewer_can_withdraw: false, ...over,
+    });
+    const withAllocation = {
+        "item-1": { source_units: [{ label: "RM Lokal Jan 2027", allocations: [{ work_order_id: 11, allocated_qty: "10" }] }] },
+    } as unknown as ResponsePurchaseOrderDTO["recommendation_lines"];
+    const onApproveRevision = vi.fn();
+    const onReturnRevision = vi.fn();
+    const onReturnWorkOrders = vi.fn();
+    const renderActions = (target: ResponsePurchaseOrderDTO, extra: { canReturnWorkOrders?: boolean; canDelete?: boolean } = {}) => render(
+        <PurchaseOrderDetailActions
+            po={target} canEdit canDelete={extra.canDelete ?? true} canOrder={false} canPublish={false} approvalEnabled settingsReady settingsError={false}
+            onRetrySettings={vi.fn()} canAmend={false} canApprove={false} showApprovalControls={false} onPrint={vi.fn()} onOpenEditor={vi.fn()}
+            onOrder={vi.fn()} onApprove={vi.fn()} onRequestCorrection={vi.fn()} onAmend={vi.fn()} onCancel={vi.fn()} onDeleted={vi.fn()}
+            onApproveRevision={onApproveRevision} onReturnRevision={onReturnRevision}
+            canReturnWorkOrders={extra.canReturnWorkOrders ?? true} onReturnWorkOrders={onReturnWorkOrders}
+        />,
+        { wrapper },
+    );
+    const openMenu = async () => {
+        fireEvent.keyDown(screen.getByRole("button", { name: /aksi lainnya/i }), { key: "Enter" });
+        await screen.findAllByRole("menuitem");
+    };
+    beforeEach(() => { onApproveRevision.mockClear(); onReturnRevision.mockClear(); onReturnWorkOrders.mockClear(); });
+
+    test("BR21, AC28: Setujui Revisi and Kembalikan Revisi show with viewer_can_decide and call their handlers", () => {
+        renderActions({ ...po, status: "ORDERED", pending_revision: pending() });
+        fireEvent.click(screen.getByRole("button", { name: "Setujui Revisi" }));
+        fireEvent.click(screen.getByRole("button", { name: "Kembalikan Revisi" }));
+        expect(onApproveRevision).toHaveBeenCalledTimes(1);
+        expect(onReturnRevision).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+        ["viewer_can_decide false", { pending_revision: pending({ viewer_can_decide: false }) }],
+        ["no waiting revision", { pending_revision: null }],
+        ["pending_revision absent", {}],
+    ])("AB1: both revision actions are hidden with %s", (_name, patch) => {
+        renderActions({ ...po, status: "ORDERED", ...patch });
+        expect(screen.queryByRole("button", { name: "Setujui Revisi" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kembalikan Revisi" })).toBeNull();
+    });
+
+    test("AB1: both revision actions are hidden under act-as", async () => {
+        const { createStore, Provider } = await import("jotai");
+        const { actAsTokenAtom } = await import("@/features/auth/auth.store");
+        const store = createStore();
+        store.set(actAsTokenAtom, "act-as-token");
+        render(
+            <Provider store={store}>
+                <PurchaseOrderDetailActions
+                    po={{ ...po, status: "ORDERED", pending_revision: pending() }} canEdit canDelete canOrder={false} canPublish={false} approvalEnabled settingsReady settingsError={false}
+                    onRetrySettings={vi.fn()} canAmend={false} canApprove={false} showApprovalControls={false} onPrint={vi.fn()} onOpenEditor={vi.fn()}
+                    onOrder={vi.fn()} onApprove={vi.fn()} onRequestCorrection={vi.fn()} onAmend={vi.fn()} onCancel={vi.fn()} onDeleted={vi.fn()}
+                    onApproveRevision={onApproveRevision} onReturnRevision={onReturnRevision}
+                />
+            </Provider>,
+            { wrapper },
+        );
+        expect(screen.queryByRole("button", { name: "Setujui Revisi" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kembalikan Revisi" })).toBeNull();
+    });
+
+    test("AC13: a DRAFT with a Recommendation allocation lists Kembalikan WO ke PPIC above Hapus Draf and opens the dialog", async () => {
+        renderActions({ ...po, status: "DRAFT", po_number: null, recommendation_lines: withAllocation });
+        await openMenu();
+        const names = screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
+        expect(names.indexOf("Kembalikan WO ke PPIC")).toBeGreaterThanOrEqual(0);
+        expect(names.indexOf("Kembalikan WO ke PPIC")).toBeLessThan(names.indexOf("Hapus Draf"));
+        expect(names.at(-1)).toBe("Hapus Draf");
+        fireEvent.click(screen.getByRole("menuitem", { name: "Kembalikan WO ke PPIC" }));
+        expect(onReturnWorkOrders).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([
+        ["a draft without a Recommendation allocation", { status: "DRAFT" as const, recommendation_lines: undefined }, true],
+        ["a draft whose lines hold no allocation", { status: "DRAFT" as const, recommendation_lines: { "item-1": { source_units: [{ label: "U", allocations: [] }] } } as unknown as ResponsePurchaseOrderDTO["recommendation_lines"] }, true],
+        ["a PO that is not a draft", { status: "ORDERED" as const, recommendation_lines: withAllocation }, true],
+        ["an account without the write key (BR9 fail-closed)", { status: "DRAFT" as const, recommendation_lines: withAllocation }, false],
+    ])("hidden for %s", async (_name, patch, canReturn) => {
+        renderActions({ ...po, po_number: null, ...patch }, { canReturnWorkOrders: canReturn });
+        await openMenu();
+        expect(screen.queryByRole("menuitem", { name: "Kembalikan WO ke PPIC" })).toBeNull();
+    });
+});

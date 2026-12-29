@@ -116,12 +116,13 @@ const pendingPo = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurcha
 const printModel = (over: { notes?: string; itemName?: string; supplierName?: string } = {}): PurchaseOrderRevisionPrintModelDTO => ({
     header: {
         po_date: "2026-12-28T00:00:00.000Z", expected_delivery_date: "2027-01-10T00:00:00.000Z", currency: "IDR", exchange_rate: 1,
-        notes: over.notes ?? "Catatan usulan", supplier: { id: "s1", name: over.supplierName ?? "Heliconia Supplier" },
-        subtotal_amount: 10000, supplier_payable_amount: 10000, supplier_payable_amount_idr: 10000,
+        notes: over.notes ?? "Catatan usulan", supplier_name: over.supplierName ?? "Heliconia Supplier",
+        subtotal_amount: 10000, supplier_payable_amount: 10000,
     },
-    lines: [{ item_sku: "RM-A", item_name: over.itemName ?? "Rose Absolute", unit: "PCS", ordered_qty: "5.0000", unit_price: "2000", line_total: 10000, line_total_idr: 10000 }],
+    // The keys are the ones that the BE writes (`printModelOf`); po.cross-track-keys.test.ts holds the literal list.
+    lines: [{ line_slug: "poi-1", item_name: over.itemName ?? "Rose Absolute", unit: "PCS", ordered_qty: "5.0000", cancelled_qty: 0, unit_price: "2000", line_total: 10000 }],
     charges: [],
-    payment_terms: [{ percent_of_total: 100, due_date: "2027-01-30T00:00:00.000Z", amount: 10000, status: "UNPAID" }],
+    payment_terms: [{ percent_of_total: 100, due_date: "2027-01-30", amount: 10000 }],
 });
 
 describe("PO print number cell and proposed print (BR5, BR19, BR21, BR25, AC8)", () => {
@@ -202,6 +203,21 @@ describe("PO print number cell and proposed print (BR5, BR19, BR21, BR25, AC8)",
         expect(out).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
         expect(out).toContain("&lt;img src=x&gt;");
         expect(out).toContain("A&amp;B");
+    });
+
+    test("L595: the label and the category keys of a proposed charge row are escaped (FS03)", async () => {
+        const model = printModel();
+        model.charges = [{
+            label: "<b>label</b>", charge_type: "FIXED", percent_value: null, amount: 7,
+            category_slug: "<s>slug</s>", category_name: "<img src=x>", treatment: "LANDED_COST", billed_by: "SUPPLIER",
+        }];
+        await printProposedPurchaseOrder(pendingPo({ po_number: "PO<1>", revision_no: 1 }), { proposed: model, split: null });
+
+        const out = await html();
+        expect(out).not.toContain("<img src=x>");
+        expect(out).not.toContain("<b>label</b>");
+        expect(out).toContain("&lt;img src=x&gt;");
+        expect(out).toContain("&lt;b&gt;label&lt;/b&gt;");
     });
 
     test("the proposed print is a loader for the print host in the click task, and sends no request", () => {

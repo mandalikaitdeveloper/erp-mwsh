@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PRIORITY_LABELS } from "@/features/forecast/rm/components/priority-labels";
+import { PRIORITY_LABELS, RM_PRIORITY_LABELS } from "@/features/forecast/rm/components/priority-labels";
 import { PURCHASE_ORDER_STATUS_LABELS } from "@/features/purchase/po/po.labels";
 import { formatQuantity } from "@/lib/utils";
 import { useRecommendationDraftPos } from "../use.recommendation";
@@ -24,7 +24,7 @@ function PoCell({ row, canRead }: { row: ResponseRecommendationDraftPoDTO; canRe
 }
 
 /** The tab "Draft PO per WO": one row for each allocation of the unit (BR22, AC29, AC57). The Priority is the snapshot of the allocation (AC15c). */
-export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUnitDTO }) {
+export function RecommendationDraftPoTab({ unit, responsive }: { responsive?: boolean; unit: QueryRecommendationUnitDTO }) {
     const [page, setPage] = useState(1);
     const query = useRecommendationDraftPos({ ...unit, page, take: PAGE_SIZE });
     const { has } = usePermissions();
@@ -32,7 +32,7 @@ export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUn
 
     if (query.isLoading || pastEnd) {
         return (
-            <div aria-label="Memuat Draft PO" aria-busy="true" className="flex flex-col gap-2">
+            <div aria-label={responsive ? "Memuat rincian PO" : "Memuat Draft PO"} aria-busy="true" className="flex flex-col gap-2">
                 <Skeleton className="h-8 w-full" />
                 <Skeleton className="h-8 w-full" />
             </div>
@@ -42,7 +42,7 @@ export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUn
         return (
             <Alert variant="destructive">
                 <AlertDescription className="flex items-center justify-between gap-3">
-                    <span>Draft PO tidak dapat dimuat</span>
+                    <span>{responsive ? "Rincian PO" : "Draft PO"} tidak dapat dimuat</span>
                     <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Coba Lagi</Button>
                 </AlertDescription>
             </Alert>
@@ -51,7 +51,7 @@ export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUn
     if (query.data.items.length === 0) {
         return (
             <div className="flex flex-col items-center gap-1 py-6 text-center">
-                <p className="text-sm font-medium text-foreground">Belum ada Draft PO</p>
+                <p className="text-sm font-medium text-foreground">{responsive ? "Belum ada PO" : "Belum ada Draft PO"}</p>
                 <p className="text-xs text-muted-foreground">Draft PO dibuat saat Manager SC menyetujui</p>
             </div>
         );
@@ -63,9 +63,9 @@ export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUn
                     <TableRow>
                         <TableHead>WO</TableHead>
                         <TableHead>Item</TableHead>
-                        <TableHead className="text-right">Qty</TableHead>
-                        <TableHead>Priority</TableHead>
-                        <TableHead className="text-right">Dialokasikan</TableHead>
+                        <TableHead className="text-right">{responsive ? "Kebutuhan WO" : "Qty"}</TableHead>
+                        <TableHead>{responsive ? "Prioritas" : "Priority"}</TableHead>
+                        <TableHead className="text-right">{responsive ? "Jumlah di PO" : "Dialokasikan"}</TableHead>
                         <TableHead>PO</TableHead>
                         <TableHead>Supplier</TableHead>
                         <TableHead>Status PO</TableHead>
@@ -80,7 +80,7 @@ export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUn
                                 <span className="block text-sm">{row.name}</span>
                             </TableCell>
                             <TableCell className="text-right tabular-nums">{formatQuantity(row.quantity)}</TableCell>
-                            <TableCell>{PRIORITY_LABELS[row.work_order_priority]}</TableCell>
+                            <TableCell>{(responsive ? RM_PRIORITY_LABELS : PRIORITY_LABELS)[row.work_order_priority]}</TableCell>
                             <TableCell className="text-right tabular-nums">{formatQuantity(row.allocated_qty)}</TableCell>
                             <TableCell><PoCell row={row} canRead={has(PO_READ_KEY[row.po_category])} /></TableCell>
                             <TableCell>{row.supplier_name}</TableCell>
@@ -89,7 +89,7 @@ export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUn
                     ))}
                 </TableBody>
             </Table>
-            <RecommendationPager page={page} take={PAGE_SIZE} total={query.data.total} onPageChange={setPage} />
+            <RecommendationPager page={page} take={PAGE_SIZE} total={query.data.total} onPageChange={setPage} compact={responsive} />
         </>
     );
 }

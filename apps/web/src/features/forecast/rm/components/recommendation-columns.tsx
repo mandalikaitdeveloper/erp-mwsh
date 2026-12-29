@@ -1,6 +1,6 @@
-import type { Cell, ColumnDef } from "@tanstack/react-table";
+import { flexRender, type Cell, type ColumnDef } from "@tanstack/react-table";
 import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
-import { ClipboardCheck, LockKeyhole } from "lucide-react";
+import { ChevronRight, ClipboardCheck, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/auth/can";
@@ -19,7 +19,7 @@ import { SortableHeader } from "@/components/ui/table/sortable";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
 import { workOrderUnboughtMark } from "./work-order-unbought";
 import { RM_SAFETY_HINT_DESCRIPTION } from "./rm-safety-hint";
-import { PriorityCell, PriorityMenu, ReasonMenuItem, workOrderWriteReason, type PriorityMenuContext } from "./priority-controls";
+import { DirectPriority, PriorityCell, PriorityMenu, ReasonMenuItem, workOrderWriteReason, type PriorityMenuContext } from "./priority-controls";
 
 function Quantity({ value, danger = false }: { value: number | null; danger?: boolean }) {
     return <span className={cn("text-sm font-bold tabular-nums", danger ? "text-destructive" : "text-foreground")}>{value === null ? "—" : formatRmQuantity(value)}</span>;
@@ -90,6 +90,7 @@ function NeedCells({ row, periods, onEdit, readOnly = false }: {
 }
 
 const REVIEW_LABELS: Record<WorkOrderReviewState, string> = { none: "Belum ada", pending: "Pending", correction: "Koreksi", approved: "Approved" };
+const RM_REVIEW_LABELS = { ...REVIEW_LABELS, pending: "Menunggu", approved: "Disetujui" };
 const REVIEW_PILL: Record<WorkOrderReviewState, string> = {
     none: "border-border bg-muted text-muted-foreground",
     pending: "border-border bg-muted text-foreground",
@@ -104,10 +105,10 @@ const REVIEW_STRIP: Partial<Record<WorkOrderReviewState, string>> = {
 };
 
 // Approval and correction run in the Purchase candidate dialog, gated by the permission of the RM's purchase category.
-function WorkOrderReviewCell({ row, readOnly, onReview }: { row: ResponseForecastRmDTO; readOnly?: boolean; onReview?: (row: ResponseForecastRmDTO) => void }) {
+export function WorkOrderReviewCell({ row, readOnly, onReview, responsive }: { responsive?: boolean; row: ResponseForecastRmDTO; readOnly?: boolean; onReview?: (row: ResponseForecastRmDTO) => void }) {
     const state = workOrderReviewState(row);
     const category = row.planning?.purchase_category ?? null;
-    const pill = <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", REVIEW_PILL[state])}>{REVIEW_LABELS[state]}</span>;
+    const pill = <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", REVIEW_PILL[state])}>{(responsive ? RM_REVIEW_LABELS : REVIEW_LABELS)[state]}</span>;
     // Review is open while the period has no Work Order or a DRAFT one; APPROVED closes it.
     if (row.work_order_status === "APPROVED" || readOnly || !onReview) return pill;
     if (!category) return <div className="flex flex-col gap-1">{pill}<span className="text-[9px] text-muted-foreground">Supplier prioritas belum valid</span></div>;
@@ -147,7 +148,57 @@ function RowActionMenu({ subject, unit, workOrder, hasAllocation, onReset }: {
 export const hasProdevReservation = (rows: readonly ResponseForecastRmDTO[] | undefined): boolean =>
     rows?.some((row) => (row.prodev_reservation ?? 0) > 0) ?? false;
 
+export const RM_FIXED_PINS = {left:["select","sku","name"],right:["actions"]};
+export const RM_DEFAULT_PINNING = {left:[],right:["workorder"]};
+
+export const RM_DISPLAY_ORDER = ["sku","name","net_stock","forecast-values","total_need","recommendation",
+    "moq","recipe_safety_stock_avg","current_stock_open_po","prodev_reservation","sales-history","lead_time",
+    "open_po_monthly","total_po","note",...RM_DEFAULT_PINNING.right,...RM_FIXED_PINS.right];
+
+const WORK_FIELDS = [
+    { id: "workorder", label: "Qty" },
+    { id: "work_order_priority", label: "Prioritas" },
+    { id: "recommendation_correction", label: "Koreksi" },
+    { id: "work_order_review", label: "Status" },
+];
+const workGrid = "grid w-full min-w-[24rem] grid-cols-[5rem_7.75rem_minmax(4.25rem,1fr)_6rem] items-center gap-1 text-center";
+
+/** Keep the original fields for the detail sheet. Only the desktop grid moves them as one column. */
+export function groupWorkOrderColumns(columns: ColumnDef<ResponseForecastRmDTO>[]): ColumnDef<ResponseForecastRmDTO>[] {
+    const fields = WORK_FIELDS.map(field => ({
+        ...field, column: columns.find(column => column.id === field.id)!,
+    }));
+    const qty = fields[0]!.column;
+    const group: ColumnDef<ResponseForecastRmDTO> = {
+        id: "workorder", enableHiding: false,
+        meta: {
+            ...qty.meta, label: "Work Order",
+            reportColumnIds: ["work_order_priority", "workorder", "recommendation_correction"],
+            headerClassName: cn(qty.meta?.headerClassName,
+                "[&>div]:relative [&>div]:mx-0 [&_[data-column-grip]]:absolute [&_[data-column-grip]]:top-1",
+                "[&_[data-column-pin-trigger]]:absolute [&_[data-column-pin-trigger]]:right-0 [&_[data-column-pin-trigger]]:top-0"),
+        },
+        header: () => <div className="w-full text-center">
+            <div className="leading-6">Work Order</div>
+            <div className={cn(workGrid, "mt-1 border-t border-border pt-2 font-semibold")}>
+                {fields.map(field => <span key={field.id}>{field.label}</span>)}
+            </div>
+        </div>,
+        cell: context => <div className={cn(workGrid, "whitespace-normal [overflow-wrap:anywhere]")}>
+            {fields.map(({ id, label, column }) => <div key={id} role="group" aria-label={label}
+                className="min-w-0 [&>.flex]:justify-center [&>button]:h-auto [&>button]:min-h-8 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:px-1.5">
+                {id === "work_order_priority" && context.row.original.work_order_id == null
+                    ? "—" : flexRender(column.cell, context)}
+            </div>)}
+        </div>,
+    };
+    return columns.flatMap(column => column === qty ? [group] : fields.some(field => field.column === column) ? [] : [column]);
+}
+
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
+    responsive?: boolean;
+    onNote?: (target:{row: ResponseForecastRmDTO; history:boolean}) => void;
+    onDetail?: (id: string) => void;
     onEditHorizon: (row: ResponseForecastRmDTO) => void;
     onReviewWorkOrder?: (row: ResponseForecastRmDTO) => void;
     group?: string;
@@ -162,9 +213,12 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
 }): ColumnDef<ResponseForecastRmDTO>[] {
     const columns: ColumnDef<ResponseForecastRmDTO>[] = [
         // ui.md: "SKU" is the first data column (DS-G02); "Nama" carries the FG or RM chip (BR19).
-        { id: "sku", enableHiding: false, meta: { label: "SKU" }, header: () => <SortableHeader label="SKU" sortKey="sku" activeSortBy={options.sortBy} activeSortOrder={options.sortOrder} onSort={options.onSort ?? (() => {})} />, cell: ({ row }) => <span className="font-mono text-sm font-bold text-foreground">{row.original.sku}</span> },
+        { id: "sku", enableHiding: false, meta: { label: "SKU" }, header: () => <SortableHeader label="SKU" sortKey="sku" activeSortBy={options.sortBy} activeSortOrder={options.sortOrder} onSort={options.onSort ?? (() => {})} />, cell: ({ row }) => <span className={options.responsive ? "block max-w-24 whitespace-normal text-xs font-bold text-foreground [overflow-wrap:anywhere]" : "font-mono text-sm font-bold text-foreground"}>{row.original.sku}</span> },
         { id: "name", enableHiding: false, meta: { label: "Nama" }, header: "Nama", size: 220, cell: ({ row }) => <div className="flex flex-col gap-0.5">
-            <ItemNameCell row={row.original} />
+            {options.responsive ? <div className="w-28 whitespace-normal [overflow-wrap:anywhere] xl:w-48">
+                <strong className="text-xs text-foreground">{row.original.name}</strong>
+                <p className="text-[10px] text-muted-foreground">{[row.original.item_type,row.original.uom].filter(Boolean).join(" · ")}</p>
+            </div> : <ItemNameCell row={row.original} />}
             {row.original.planning && !row.original.planning.supplier_priority_valid && <p className="text-[9px] text-destructive">Supplier prioritas tidak valid</p>}
         </div> },
         { id: "moq", header: "MOQ", cell: ({ row }) => <Quantity value={row.original.moq} /> },
@@ -218,11 +272,17 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
         })}</div></div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
         // rm-notes: the note of the read month (periods[0], plan N8).
-        { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
+        { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell onOpenNote={options.onNote ? history => options.onNote?.({row:row.original,history}) : undefined} itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },
     ];
     const workOrderColumns: ColumnDef<ResponseForecastRmDTO>[] = [
         // The id is the report key of the Discontinue material list too (BR2); a row with no WO shows "–".
-        { id: "work_order_priority", meta: { label: "Priority" }, header: "Priority", cell: ({ row }) => <PriorityCell priority={row.original.work_order_priority} /> },
+        { id: "work_order_priority", meta: { label: options.responsive ? "Prioritas" : "Priority" }, header: options.responsive ? "Prioritas" : "Priority", cell: ({ row }) => {
+            const { work_order_id, work_order_version, work_order_priority, sku } = row.original;
+            return options.responsive && work_order_id != null && work_order_version != null
+                ? <DirectPriority subject={sku} priority={work_order_priority}
+                    targets={[{ work_order_id, expected_version: work_order_version }]} />
+                : options.responsive && work_order_id == null ? <span>Tanpa WO</span> : <PriorityCell responsive={options.responsive} priority={work_order_priority} />;
+        } },
         { id: "workorder", header: "Qty WO", cell: ({ row }) => {
             const { work_order_status: status, work_order_quantity: quantity } = row.original;
             const label = status && quantity !== null ? formatRmQuantity(quantity) : "Buat WO";
@@ -238,7 +298,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             const { work_order_id } = row.original;
             const failure = work_order_id == null ? undefined : options.approvalFailures?.get(work_order_id);
             return <div className="space-y-1">
-                <WorkOrderReviewCell row={row.original} readOnly={options.readOnly} onReview={options.onReviewWorkOrder} />
+                <WorkOrderReviewCell responsive={options.responsive} row={row.original} readOnly={options.readOnly} onReview={options.onReviewWorkOrder} />
                 {failure && <p role="alert" className="max-w-40 whitespace-normal text-xs text-destructive">{failure}</p>}
             </div>;
         } },
@@ -263,6 +323,18 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
                 hasAllocation={has_allocation} onReset={onResetWorkOrder ? () => onResetWorkOrder(row.original) : undefined} />;
         },
     };
+    if (options.responsive) {
+        const detail: ColumnDef<ResponseForecastRmDTO> = {
+            id:"actions", header:"Detail", cell: ({row}) => <Button size="icon" variant="ghost" className="size-8 text-primary"
+                data-rm-detail={row.original.item_id} aria-label={`Lihat rincian ${row.original.sku}`}
+                onClick={() => options.onDetail?.(row.original.item_id)}><ChevronRight/></Button>,
+        };
+        return [...columns,...workOrderColumns,detail].map(column => {
+            const fixed = RM_FIXED_PINS.left.includes(column.id!) || RM_FIXED_PINS.right.includes(column.id!);
+            const required = fixed || RM_DEFAULT_PINNING.right.includes(column.id!);
+            return {...withMeta(column), ...(required && {enableHiding:false}), ...(fixed && {enablePinning:false})};
+        });
+    }
     return [
         ...columns.map(withMeta),
         { id: "work_order", header: "Work Order", meta: { headerClassName: "px-3 py-1.5 text-[9px] uppercase" }, columns: workOrderColumns.map(withMeta) },

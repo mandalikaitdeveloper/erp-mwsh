@@ -8,6 +8,7 @@ import type { ParamPurchaseOrderDTO } from "../po.schema.js";
 import { ValidationError } from "../../../../../lib/errors.js";
 import { isMultipartRequest, readSignedDocumentPart, type ParsedSignedDocument } from "../signed-document/signed-document.upload.shared.js";
 import { RequestPurchaseOrderApproveFormSchema, RequestPurchaseOrderSubmitFormSchema, type RequestPurchaseOrderBulkSubmitDTO, type RequestPurchaseOrderCorrectionDTO, type RequestPurchaseOrderSubmitDTO, type ResponsePurchaseOrderBulkSubmitDTO } from "./approval.schema.js";
+import { readApprovalProgress } from "./approval-progress.shared.js";
 import * as approvalService from "./approval.service.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
@@ -101,7 +102,13 @@ export const approvalPreviewHandler = async (c: PurchaseContext) => {
     return sendSuccess(c, data, 200);
 };
 
-export const requestCorrectionHandler = async (c: PurchaseContext) => {
+// BR7 (api.md → Approval progress): a read, so no activity log. The service-level read key check sits in the shared read.
+export const approvalProgressHandler = async (c: PurchaseContext) => {
+    const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
+    return sendSuccess(c, await readApprovalProgress(slug, c.get("user")), 200);
+};
+
+export const requestCorrectionHandler =async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
     const body = getValidated<RequestPurchaseOrderCorrectionDTO>(c, "json");
     const actor = c.get("user");

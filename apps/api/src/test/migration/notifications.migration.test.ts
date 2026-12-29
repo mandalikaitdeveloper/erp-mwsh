@@ -325,3 +325,87 @@ describe("20261222090100_qc_receive_notification", () => {
     expect(checks.map((row) => row.conname)).toEqual(["notifications_source_check", "qc_incoming_items_receive_reference_qty_check"]);
   });
 });
+
+// purchase transaction-control T24 (BR11, BR18): the real 20261231070200 migration is applied to the test database.
+// Every case runs in one transaction that ends with ROLLBACK, as the cases above do.
+describe("20261231070200_po_transaction_control_notification_source", () => {
+  const NEW_TYPES = ["RECOMMENDATION_WO_RETURNED", "DRAFT_PO_ADJUSTED"] as const;
+
+  async function insertUnitEvent(suffix: string): Promise<string> {
+    const id = `${tag}-ue-${suffix}`;
+    await client.query(
+      `INSERT INTO "recommendation_unit_events" ("id", "scope", "month", "year", "event_type", "actor_email", "work_order_id")
+       VALUES ($1, 'DISCONTINUE'::"RecommendationSignOffScope", 12, 2026, 'WO_MOVED_IN'::"RecommendationUnitEventType", 'qa@test.local', 1)`,
+      [id],
+    );
+    return id;
+  }
+
+  async function insertSourceRow(f: Fixture, slug: string, type: string, poId: string | null, unitEventId: string | null): Promise<void> {
+    await client.query(
+      `INSERT INTO "notifications" ("id", "slug", "account_id", "type", "po_id", "unit_event_id", "category")
+       VALUES ($1::TEXT, $1::VARCHAR, $2, $3::"NotificationType", $4, $5, 'IMPORT')`,
+      [`${tag}-${slug}`, f.accountId, type, poId, unitEventId],
+    );
+  }
+
+  it("accepts each new type with a unit event and no PO", async () => {
+    for (const type of NEW_TYPES) {
+      const error = await errorOf(async (f) => insertSourceRow(f, "n1", type, null, await insertUnitEvent("a")));
+      expect(error).toBeNull();
+    }
+  });
+
+  it("refuses each new type that also holds a po_id", async () => {
+    for (const type of NEW_TYPES) {
+      const error = await errorOf(async (f) => insertSourceRow(f, "n1", type, f.poId, await insertUnitEvent("a")));
+      expect({ type, code: error?.code, constraint: error?.constraint }).toEqual({ type, code: "23514", constraint: "notifications_source_check" });
+    }
+  });
+
+  it("refuses each new type without a unit event", async () => {
+    for (const type of NEW_TYPES) {
+      const error = await errorOf((f) => insertSourceRow(f, "n1", type, null, null));
+      expect({ type, code: error?.code, constraint: error?.constraint }).toEqual({ type, code: "23514", constraint: "notifications_source_check" });
+    }
+  });
+
+  it("refuses an old type with a null po_id or with a unit event", async () => {
+    const withoutPo = await errorOf(async (f) => {
+      await client.query(
+        `INSERT INTO "notifications" ("id", "slug", "account_id", "type", "po_id", "payment_id", "category")
+         VALUES ($1::TEXT, $1::VARCHAR, $2, 'PO_PAYMENT_RECORDED'::"NotificationType", NULL, $3, 'IMPORT')`,
+        [`${tag}-n1`, f.accountId, f.paymentId],
+      );
+    });
+    expect({ code: withoutPo?.code, constraint: withoutPo?.constraint }).toEqual({ code: "23514", constraint: "notifications_source_check" });
+    const withEvent = await errorOf(async (f) => {
+      const eventId = await insertUnitEvent("a");
+      await client.query(
+        `INSERT INTO "notifications" ("id", "slug", "account_id", "type", "po_id", "payment_id", "unit_event_id", "category")
+         VALUES ($1::TEXT, $1::VARCHAR, $2, 'PO_PAYMENT_RECORDED'::"NotificationType", $3, $4, $5, 'IMPORT')`,
+        [`${tag}-n1`, f.accountId, f.poId, f.paymentId, eventId],
+      );
+    });
+    expect({ code: withEvent?.code, constraint: withEvent?.constraint }).toEqual({ code: "23514", constraint: "notifications_source_check" });
+  });
+
+  it("refuses a second notification of one account for the same unit event", async () => {
+    const error = await errorOf(async (f) => {
+      const eventId = await insertUnitEvent("a");
+      await insertSourceRow(f, "n1", "RECOMMENDATION_WO_RETURNED", null, eventId);
+      await insertSourceRow(f, "n2", "DRAFT_PO_ADJUSTED", null, eventId);
+    });
+    expect({ code: error?.code, constraint: error?.constraint }).toEqual({ code: "23505", constraint: "notifications_account_id_unit_event_id_key" });
+  });
+
+  it("refuses to delete a unit event that has a notification (Restrict)", async () => {
+    const error = await errorOf(async (f) => {
+      const eventId = await insertUnitEvent("a");
+      await insertSourceRow(f, "n1", "RECOMMENDATION_WO_RETURNED", null, eventId);
+      await client.query(`DELETE FROM "recommendation_unit_events" WHERE "id" = $1`, [eventId]);
+    });
+    expect(RESTRICT_SQLSTATES).toContain(error?.code ?? null);
+    expect(error?.constraint).toBe("notifications_unit_event_id_fkey");
+  });
+});

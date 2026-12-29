@@ -135,6 +135,12 @@ export type PurchaseOrderDetailPayload = {
     number_series: PurchaseOrderNumberSeriesDTO | null;
     timeline: ResponsePurchaseOrderDTO["timeline"];
     timeline_legacy_skipped?: boolean;
+    // transaction-control BR4, BR19, BR21, BR26 (api.md → Response fields): the revision number, the active signed document,
+    // the waiting revision with its viewer flags, and the split family. A key with no data is `null` (BR8, AC12).
+    revision_no: number;
+    signed_document: ResponsePurchaseOrderDTO["signed_document"];
+    pending_revision: ResponsePurchaseOrderDTO["pending_revision"];
+    split: ResponsePurchaseOrderDTO["split"];
     charges: Array<{
         slug: string; label: string; charge_type: "PERCENT" | "FIXED";
         percent_value: Prisma.Decimal | null; amount: Prisma.Decimal; amount_idr: Prisma.Decimal;
@@ -412,6 +418,10 @@ export function mapPurchaseOrderDetail(
         po_date_rule: payload.po_date_rule,
         retired_po_numbers: payload.retired_po_numbers,
         number_series: payload.number_series,
+        revision_no: payload.revision_no,
+        signed_document: payload.signed_document,
+        pending_revision: payload.pending_revision,
+        split: payload.split,
         no_additional_charges: payload.po.no_additional_charges,
         vat_exempt: payload.po.vat_exempt,
         published_without_approval: publishedWithoutApproval(payload.approvals),

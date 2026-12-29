@@ -3,7 +3,9 @@ import {
     type RequestPurchaseOrderAmendDTO,
 } from "@erp/shared/purchase/po/amend/amend.schema";
 import type { SupplierCurrencyDTO } from "@erp/shared";
-import type { AmendCalcCharge } from "./po-amend-calc";
+import type { PurchaseOrderRevisionOutcomeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
+import { toAmendSplitAbRequest, type AmendSplitAbFormValues } from "./revision/amend-split-ab-form.schema";
+import type { AmendCalcCharge, SplitChargeMode } from "./po-amend-calc";
 import { toChangedFlags, type PoChargeFlags } from "./po-flags";
 
 export type AmendCharge = AmendCalcCharge & { label: string; category_slug: string };
@@ -93,6 +95,53 @@ export function buildPurchaseOrderAmendPayload(input: {
     // Validate the wire body but return the input form so dates stay YYYY-MM-DD strings.
     RequestPurchaseOrderAmendSchema.parse({ ...payload, idempotency_key: "00000000-0000-4000-8000-000000000000" });
     return payload;
+}
+
+const FORM_KEY_FOR_SCHEMA_CHECK = "00000000-0000-4000-8000-000000000000";
+const isBlankOrZero = (text: string): boolean => text.trim() === "" || (/^\d+([.,]\d+)?$/.test(text.trim()) && Number(text.trim().replace(",", ".")) === 0);
+
+/**
+ * The body of a split (BR24, BR28, FS09). The server finds the type from `split_lines`; the client sends no flag and no other
+ * change field. A line without a quantity for PO B is left out. The key is added by the hook.
+ */
+export function buildPurchaseOrderSplitPayload(input: {
+    expectedVersion: number;
+    reason: string;
+    lines: ReadonlyArray<{ slug: string; quantity: string }>;
+    charges: ReadonlyArray<{ slug: string; mode: SplitChargeMode }>;
+    termsB: AmendSplitAbFormValues["terms_b"];
+}): Omit<RequestPurchaseOrderAmendDTO, "idempotency_key"> {
+    const body = toAmendSplitAbRequest({
+        expected_version: input.expectedVersion,
+        reason: input.reason,
+        split_lines: input.lines.filter((line) => !isBlankOrZero(line.quantity)).map((line) => ({ item_slug: line.slug, quantity: line.quantity })),
+        split_charges: input.charges.map((charge) => ({ charge_slug: charge.slug, mode: charge.mode })),
+        terms_b: input.termsB,
+    });
+    RequestPurchaseOrderAmendSchema.parse({ ...body, idempotency_key: FORM_KEY_FOR_SCHEMA_CHECK });
+    return body;
+}
+
+export type AmendOutcomeKind = "APPLIED" | "PENDING" | "SPLIT";
+
+// The fields that wait for the approval (BR20, api.md → Revision classification).
+const WAITING_FIELDS = ["items", "currency", "exchange_rate", "charges", "no_additional_charges", "vat_exempt", "po_date", "po_number_change"] as const;
+
+/**
+ * The hint of the outcome before the save (U9). The server decides from the stored PO (S10); this uses the same field list.
+ * `payableChanged`: the supplier payable moves, so payment terms are no longer a change that applies at once.
+ */
+export function predictAmendOutcome(body: Omit<RequestPurchaseOrderAmendDTO, "idempotency_key">, payableChanged: boolean): AmendOutcomeKind {
+    if (body.split_lines !== undefined) return "SPLIT";
+    if (WAITING_FIELDS.some((field) => field in body)) return "PENDING";
+    return body.payment_terms !== undefined && payableChanged ? "PENDING" : "APPLIED";
+}
+
+/** The success toast of an amend from its `revision_outcome` (BR19, BR21). An older response without it keeps the old text. */
+export function amendOutcomeMessage(outcome: PurchaseOrderRevisionOutcomeDTO | null | undefined): string {
+    if (!outcome) return "PO disimpan.";
+    if (outcome.status === "APPLIED") return `Rev ${outcome.revision_no} berlaku`;
+    return outcome.type === "SPLIT" ? "Split A/B diajukan untuk persetujuan" : "Revisi diajukan untuk persetujuan";
 }
 
 /** The server answer for a manual number another PO or a retired number holds (BR10, BR11). */

@@ -57,6 +57,25 @@ describe("counts of the action (AC9, AC16c, AC64, ui.md → Hasil dialog)", () =
         expect([countOf("Disetujui"), countOf("Sudah disetujui"), countOf("Kosong dikonfirmasi"), countOf("Draft PO dibuat"), countOf("Dilewati")]).toEqual(["3", "1", "2", "2", "4"]);
     });
 
+    // transaction-control BR16 (AC22): the drafts that the approve adjusted show as one count, only when there is one.
+    test("Setujui shows '<n> Draft PO disesuaikan' for the adjusted drafts of the units, and no label without any", () => {
+        const draft = (slug: string) => ({ po_slug: slug, po_category: "LOCAL", supplier_name: `PT ${slug}` });
+        const { unmount } = render(<RecommendationResult action="approve" response={approve([
+            approveRow({ adjusted_draft_pos: [draft("a"), draft("b")] }), approveRow({ unit: { ...RM_UNIT, month: 2 }, adjusted_draft_pos: [draft("c")] }),
+        ], { approved_count: 2 })} />);
+        expect(screen.getByText("Draft PO disesuaikan", { selector: "dt" }).nextElementSibling?.textContent).toBe("3");
+        unmount();
+        render(<RecommendationResult action="approve" response={approve([approveRow()], { approved_count: 1 })} />);
+        expect(screen.queryByText("Draft PO disesuaikan", { selector: "dt" })).toBeNull();
+    });
+
+    test("a skipped unit with DRAFT_ADJUSTMENT_NOT_EXACT shows the cause, the owner PPIC, and the action (AC25)", () => {
+        render(<RecommendationResult action="approve" response={approve([approveRow({ result: "SKIPPED", cause: "DRAFT_ADJUSTMENT_NOT_EXACT" })], { skipped_count: 1 })} />);
+        const row = screen.getByText("FFO Januari 2027").closest("tr") as HTMLElement;
+        expect(row.textContent).toContain("Penyesuaian Draft PO tidak bulat pada satuan baris. Ubah qty WO.");
+        expect(row.textContent).toContain("Pemilik: PPIC");
+    });
+
     test("Tolak shows only rejected_count and skipped_count (AC64: 2 rejected, 1 skipped)", () => {
         render(<RecommendationResult action="reject" response={reject([resultRow({ result: "REJECTED" }), resultRow({ result: "SKIPPED", cause: "WRONG_STAGE", current_stage: "APPROVED" })], { rejected_count: 2, skipped_count: 1 })} />);
         expect(countLabels()).toEqual(["Ditolak", "Dilewati"]);

@@ -75,18 +75,13 @@ export const blockersOf = (facts: BlockerFacts): RecommendationBlockerDTO[] => {
         blockers.push({ cause: "SUPPLIER_MISSING", owners: ["PURCHASE"], action: "SET_PREFERRED_SUPPLIER", rows: [...facts.supplierRows].sort(byItem) });
     }
     if (stage === "APPROVED" && facts.pos.length > 0) {
-        // `facts.pos` holds one entry per PO line (C2-R2-F1, R3-F1). Every PO cause keeps that shape (`blocking_pos[]`, api.md): the
-        // open quantity of each entry is the open quantity of its line in the unit of the line, because two lines of one PO can have
-        // different units and a sum would mix them. The list is in the order of the loader (PO slug, then line). A reader that
-        // needs the POs once counts distinct `po_slug` (`draft_po_count`).
-        const withStatus = (status: UnitPo["status"]) => facts.pos.filter((po) => po.status === status);
-        const running = facts.pos.filter((po) => po.status !== "DRAFT" && po.status !== "PENDING_APPROVAL" && po.open_qty > 0);
+        // `facts.pos` holds one entry per PO line (C2-R2-F1, R3-F1): `pos[]` keeps that shape, and the open quantity of each entry is the
+        // open quantity of its line in the unit of the line, because two lines of one PO can have different units and a sum would mix
+        // them. The list is in the order of the loader (PO slug, then line). A reader that needs the POs once counts distinct `po_slug`
+        // (`draft_po_count`). D17 (BR12): the revise no longer refuses for a Draft, a pending, or an Ordered PO, so `DRAFT_PO_OPEN`,
+        // `PO_PENDING_APPROVAL`, and `PO_OPEN_QTY` are not emitted. The enum values stay for stored payloads (H06); the WO labels of
+        // BR14 (`po_state`) carry the link information.
         blockers.push({ cause: "DRAFT_PO_CREATED", owners: ["PURCHASE"], action: "VIEW_DRAFT_PO", pos: [...facts.pos] });
-        if (withStatus("DRAFT").length > 0) blockers.push({ cause: "DRAFT_PO_OPEN", owners: ["PURCHASE"], action: "DELETE_DRAFT_WITH_REASON", pos: withStatus("DRAFT") });
-        if (withStatus("PENDING_APPROVAL").length > 0) {
-            blockers.push({ cause: "PO_PENDING_APPROVAL", owners: ["PURCHASE"], action: "REQUEST_CORRECTION_THEN_DELETE", pos: withStatus("PENDING_APPROVAL") });
-        }
-        if (running.length > 0) blockers.push({ cause: "PO_OPEN_QTY", owners: ["PURCHASE"], action: "CANCEL_PO_QTY", pos: running });
     }
     const order = (blocker: RecommendationBlockerDTO): number => RECOMMENDATION_BLOCKER_CAUSE.indexOf(blocker.cause);
     return blockers.sort((left, right) => order(left) - order(right));

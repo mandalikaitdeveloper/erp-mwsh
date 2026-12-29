@@ -13,6 +13,9 @@ import { findApprovalRateSnapshot, workOrderPeriodKey } from "../../../forecast/
 import { WORK_ORDER_QUANTITY_MAX } from "@erp/shared/forecast/rm/rm-forecast.numeric";
 import { fetchReservedByWorkOrder } from "../po.service.js";
 import type { PlanLine } from "./recommendation-approval.plan.shared.js";
+import {
+    planWorkOrderAdjustment, readDraftAdjustScope, readDraftAllocations, type AllocationChange, type UnitDraftAdjustment,
+} from "./recommendation-approval.draft-adjust.shared.js";
 
 /**
  * The classification of the entries of an approve and of its preview (docs/modules/forecast/recommendation-approval/flow.md
@@ -57,6 +60,8 @@ export type ClassifiedEntry = {
             workOrderCount: number;
             workOrderIds: number[];
             lines: PlanLine[];
+            /** BR16: the draft allocations of the WOs of a revised unit and their changes. Absent before the content checks. */
+            adjustment?: UnitDraftAdjustment;
         }
         | { type: "EMPTY" }
         | SkippedOutcome;
@@ -196,6 +201,8 @@ export type ApproveLockScope = {
     workOrderIds: number[];
     periods: Array<{ itemId: string; month: number; year: number }>;
     supplierOfItem: Map<string, Map<string, number>>;
+    /** The Draft POs that hold an allocation of a WO of an open unit (BR16, flow.md → Draft adjustment, step 2): lock 4 takes them. */
+    draftPoIds: string[];
 };
 
 export const readApproveLockScope = async (
@@ -208,13 +215,18 @@ export const readApproveLockScope = async (
         return { entry, unit, outcome: classifyByState(entry, unitStateOf(states, unit)) ?? { type: "SIGNED", workOrderCount: 0, workOrderIds: [], lines: [] } };
     });
     const open = openEntriesOf(classified);
-    const scope: ApproveLockScope = { supplierIds: [], itemIds: [], workOrderIds: [], periods: [], supplierOfItem: new Map() };
+    const scope: ApproveLockScope = { supplierIds: [], itemIds: [], workOrderIds: [], periods: [], supplierOfItem: new Map(), draftPoIds: [] };
     if (open.length === 0) return scope;
     const content = await readContent(db, open, states);
     const supplierIds = new Set<number>();
     const itemIds = new Set<string>();
     const periods = new Map<string, { itemId: string; month: number; year: number }>();
     const workOrderIds = new Set<number>();
+    // BR16: a WO of a revised unit may hold an allocation on a Draft PO, also a WO at 0. Its draft, supplier, item, and WO row join the lock set.
+    const drafts = await readDraftAdjustScope(db, open.flatMap((item) => workOrdersOf(unitStateOf(states, item.unit), content.workOrders).all.map((row) => row.id)));
+    for (const id of drafts.supplierIds) supplierIds.add(id);
+    for (const id of drafts.itemIds) itemIds.add(id);
+    for (const id of drafts.workOrderIds) workOrderIds.add(id);
     for (const item of open) {
         const { all, positive } = workOrdersOf(unitStateOf(states, item.unit), content.workOrders);
         const supplierOfItem = new Map<string, number>();
@@ -233,6 +245,7 @@ export const readApproveLockScope = async (
     scope.itemIds = [...itemIds];
     scope.workOrderIds = [...workOrderIds];
     scope.periods = [...periods.values()];
+    scope.draftPoIds = drafts.poIds;
     return scope;
 };
 
@@ -297,17 +310,36 @@ export const classifyEntries = async (
     }
 
     // Step 4: the line of a WO is its quantity minus what the non-CANCELLED POs already reserve, cut down to the item unit; a line of 0 or below is not made.
-    const passingWorkOrders = passing.flatMap((item) => workOrdersOf(unitStateOf(states, item.unit), workOrders).positive);
+    // BR16: the reads cover every WO of the unit, also a WO at 0, because a draft allocation of a WO at 0 is cut to 0. A WO with a draft
+    // allocation gets no remainder line: the draft adjustment owns its quantity (a new line only for a WO with no draft allocation).
+    const passingWorkOrders = passing.flatMap((item) => workOrdersOf(unitStateOf(states, item.unit), workOrders).all);
     const reserved = new Map<number, Prisma.Decimal>();
     for (const part of chunk(passingWorkOrders.map((row) => row.id), CHUNK)) {
         for (const [id, total] of await fetchReservedByWorkOrder(db, part)) reserved.set(id, total);
     }
+    const draftsOfWorkOrder = await readDraftAllocations(db, passingWorkOrders.map((row) => row.id));
     const built = passing.map((item) => {
-        const { positive } = workOrdersOf(unitStateOf(states, item.unit), workOrders);
+        const { all, positive } = workOrdersOf(unitStateOf(states, item.unit), workOrders);
+        const adjustment: UnitDraftAdjustment = { changes: [], approvedByWorkOrder: new Map() };
+        let notExact = false;
+        for (const row of all) {
+            const drafts = draftsOfWorkOrder.get(row.id);
+            if (!drafts) continue;
+            // The floor of BR12 is what non-draft POs hold: the reserved quantity minus the draft allocations.
+            const draftTotal = drafts.reduce((sum, allocation) => sum.plus(allocation.allocatedQty), new Prisma.Decimal(0));
+            const itemType = items.get(row.item_id)?.type ?? "RM";
+            const planned: AllocationChange[] | null = planWorkOrderAdjustment({
+                quantity: row.quantity, priority: row.priority, allocations: drafts,
+                nonDraftReserved: (reserved.get(row.id) ?? new Prisma.Decimal(0)).minus(draftTotal), floor: (quantity) => floorToItemUnit(quantity, itemType),
+            });
+            if (planned === null) { notExact = true; break; }
+            adjustment.changes.push(...planned);
+            adjustment.approvedByWorkOrder.set(row.id, row.quantity);
+        }
         const lines = positive.flatMap((row): PlanLine[] => {
             const link = links.get(row.item_id)?.[0];
             const info = items.get(row.item_id);
-            if (!link || !info) return [];
+            if (!link || !info || draftsOfWorkOrder.has(row.id)) return [];
             const remaining = floorToItemUnit(row.quantity.minus(reserved.get(row.id) ?? 0), info.type);
             if (!remaining.gt(0)) return [];
             return [{
@@ -315,14 +347,19 @@ export const classifyEntries = async (
                 priority: row.priority, quantity: remaining, minBuy: link.minBuy, month: row.month, year: row.year,
             }];
         });
-        return { item, positive, lines };
+        return { item, positive, lines, adjustment, notExact };
     });
 
     // Step 3.6 after step 4: only a non-IDR line that is made needs the rate. One snapshot per request, as the approve locks once
     // (flow.md step 6.1). Null when no valid snapshot exists. A unit with no line, or only IDR lines, never needs it (A2-R1-F3).
     const needsRate = built.some((entry) => entry.lines.some((line) => line.currency !== "IDR"));
     const snapshot = options.snapshot !== undefined ? options.snapshot : needsRate ? await findApprovalRateSnapshot(db) : null;
-    for (const { item, positive, lines } of built) {
+    for (const { item, positive, lines, adjustment, notExact } of built) {
+        // BR16, flow.md → Draft adjustment step 3: a change that does not convert exactly into the line unit writes nothing for the unit.
+        if (notExact) {
+            item.outcome = skipped("DRAFT_ADJUSTMENT_NOT_EXACT", unitStateOf(states, item.unit));
+            continue;
+        }
         // BE-R2-F3 (BR28): a line above the bound of a PO line would fail the Draft PO write and roll the batch back, so the unit is
         // skipped before it (a WO above the bound exists only from before the contract bound or from a write that skipped it).
         if (lines.some((line) => line.quantity.gt(WORK_ORDER_QUANTITY_MAX))) {
@@ -334,7 +371,7 @@ export const classifyEntries = async (
             item.outcome = skipped("RATE_MISSING", unitStateOf(states, item.unit), rowsOf(foreign.map((line) => line.itemId), "RATE_MISSING"));
             continue;
         }
-        item.outcome = { type: "SIGNED", workOrderCount: positive.length, workOrderIds: positive.map((row) => row.id), lines };
+        item.outcome = { type: "SIGNED", workOrderCount: positive.length, workOrderIds: positive.map((row) => row.id), lines, adjustment };
     }
     return classified;
 };

@@ -261,6 +261,27 @@ describe("AC28: a waiting row compares the current PO with the request applied i
     });
 });
 
+describe("T74 follow-up 1: the proposed charges carry their category", () => {
+    test("a waiting AMEND with an added charge returns category_slug, category_name, treatment, and billed_by on the proposed charge", async () => {
+        const po = await seed();
+        await prisma.purchaseChargeCategory.upsert({
+            where: { slug: "revread-freight" }, update: {}, create: { slug: "revread-freight", name: "Ongkir revread", treatment: "LANDED_COST", billed_by: "SUPPLIER" },
+        });
+        const pending = await request(po, {
+            charges: [{ label: "Ongkir baru", charge_type: "FIXED", fixed_amount: 5000, category_slug: "revread-freight" }],
+            payment_terms: [{ amount: 3_001_500, due_date: "2027-01-10" }, { amount: 7_003_500, due_date: "2027-02-09" }],
+        });
+        expect(pending.status).toBe("PENDING");
+
+        const detail = await read(po, pending.slug);
+
+        expect(detail.proposed?.charges).toEqual([{
+            label: "Ongkir baru", charge_type: "FIXED", percent_value: null, amount: 5000,
+            category_slug: "revread-freight", category_name: "Ongkir revread", treatment: "LANDED_COST", billed_by: "SUPPLIER",
+        }]);
+    });
+});
+
 describe("AC34 read, BR25, BR28: a split row", () => {
     test("a waiting split returns the lines, the charges with their modes, the terms of PO B, and the proposed state of PO B", async () => {
         const po = await seed();
@@ -288,6 +309,10 @@ describe("AC34 read, BR25, BR28: a split row", () => {
         expect(body.proposed_b.lines).toHaveLength(1);
         expect(body.proposed_b.lines[0]).toMatchObject({ line_slug: po.po_item_slugs[0]!, ordered_qty: 5000, unit_price: 1000 });
         expect(body.proposed_b.charges).toHaveLength(2);
+        // T74 follow-up 1: each print charge row names its category, so the print can show the category of a charge.
+        for (const row of body.proposed_b.charges) {
+            expect(row).toMatchObject({ category_slug: "revread-freight", category_name: "Ongkir revread", treatment: "LANDED_COST", billed_by: "SUPPLIER" });
+        }
         expect(body.proposed_b.payment_terms).toHaveLength(2);
         // PO A after the split: the moved quantity leaves the line and the totals follow.
         expect(detail.changes).toContainEqual({ group: "LINE", key: "ordered_qty", label: expect.any(String), line_slug: po.po_item_slugs[0]!, before: 10_000, after: 5000 });

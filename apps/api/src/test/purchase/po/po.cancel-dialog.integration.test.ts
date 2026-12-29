@@ -254,7 +254,8 @@ const normalize = (value: unknown, path: string[] = []): unknown => {
     const key = path[path.length - 1] ?? "";
     if (typeof value === "string") {
         if (TIMESTAMP.test(value)) return "<timestamp>";
-        if (key === "requestId" || key === "revision_slug" || isRandomIdentity(path)) return `<${key}>`;
+        // T73: the waiting revision of the detail (`pending_revision.slug`) is a random identity like `revision_slug`.
+        if (key === "requestId" || key === "revision_slug" || (key === "slug" && path.includes("pending_revision")) || isRandomIdentity(path)) return `<${key}>`;
         return value;
     }
     if (typeof value === "number" && isClockValue(path)) return "<now>";
