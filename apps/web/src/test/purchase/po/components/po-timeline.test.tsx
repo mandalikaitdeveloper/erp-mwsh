@@ -215,3 +215,26 @@ describe("PurchaseOrderTimeline transaction-control types (ui.md → History typ
         expect(screen.queryByText("Disesuaikan oleh revisi Rekomendasi")).toBeNull();
     });
 });
+
+// BB25 (transaction-control AC37, ui.md:179-184): "Rev <n>" in front of an applied revision, and the document name of the approval.
+describe("PurchaseOrderTimeline revision number and document name (BB25)", () => {
+    const base = { reason: "Revisi", actor: "a@x.id", created_at: new Date("2026-10-13") };
+
+    test("AMENDED and REMAINDER_CANCELLED show 'Rev <n>' only when revision_no is present", () => {
+        render(<PurchaseOrderTimeline timeline={[
+            { ...base, type: "AMENDED", before: { version: 2, expected_delivery_date: null }, after: { version: 3, expected_delivery_date: null, revision_no: 2 } },
+            { ...base, type: "REMAINDER_CANCELLED", before: { version: 3, status: "ORDERED" }, after: { version: 4, status: "ORDERED", revision_no: 3 } },
+            { ...base, type: "AMENDED", before: { version: 4, expected_delivery_date: null }, after: { version: 5, expected_delivery_date: null } },
+        ]} />);
+        expect(screen.getByText("Rev 2 · PO Diubah")).toBeDefined();
+        expect(screen.getByText("Rev 3 · Sisa PO Dibatalkan")).toBeDefined();
+        expect(screen.getAllByText("PO Diubah")).toHaveLength(1);
+    });
+
+    test("APPROVED shows the signed document name when the row holds it", () => {
+        render(<PurchaseOrderTimeline timeline={[
+            { ...base, reason: null, type: "APPROVED", before: { status: "PENDING_APPROVAL", version: 2 }, after: { status: "ORDERED", version: 3, po_number: "PO-1", signed_document_name: "po-ttd.pdf" } },
+        ]} />);
+        expect(screen.getByText("Dokumen TTD: po-ttd.pdf")).toBeDefined();
+    });
+});

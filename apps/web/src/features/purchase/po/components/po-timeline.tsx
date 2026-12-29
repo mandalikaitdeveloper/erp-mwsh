@@ -77,6 +77,16 @@ type TimelineEntry = NonNullable<ResponsePurchaseOrderDTO["timeline"]>[number];
 const splitNumberOf = (entry: TimelineEntry): string | null =>
     entry.type === "SPLIT_APPLIED" ? entry.after.split_to.po_number : entry.type === "SPLIT_CREATED" ? entry.after.split_from.po_number : null;
 
+/** BB25 (ui.md:179): the applied revision of an AMENDED or REMAINDER_CANCELLED row; absent on an immediate change. */
+const revisionNoOf = (entry: TimelineEntry): number | null =>
+    (entry.type === "AMENDED" || entry.type === "REMAINDER_CANCELLED") && typeof entry.after.revision_no === "number" ? entry.after.revision_no : null;
+
+const titleOf = (entry: TimelineEntry, publishedWithoutApproval: boolean): string => {
+    const base = publishedWithoutApproval && entry.type === "APPROVED" ? PUBLISHED_WITHOUT_APPROVAL_LABEL : splitTitle(entry.type, splitNumberOf(entry)) ?? TIMELINE_LABELS[entry.type] ?? entry.type;
+    const revisionNo = revisionNoOf(entry);
+    return revisionNo === null ? base : `Rev ${revisionNo} · ${base}`;
+};
+
 export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currency = "IDR", publishedWithoutApproval = false }: { timeline: ResponsePurchaseOrderDTO["timeline"]; legacySkipped?: boolean; currency?: ResponsePurchaseOrderDTO["currency"]; publishedWithoutApproval?: boolean }) {
     if ((timeline ?? []).length === 0) {
         return <p className="text-xs text-muted-foreground">{legacySkipped ? "Riwayat lama tidak ditampilkan." : "Belum ada riwayat perubahan."}</p>;
@@ -86,7 +96,7 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
             {(timeline ?? []).map((entry, index) => (
                 <li key={index} className="rounded-md border border-border p-3">
                     <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-bold uppercase">{publishedWithoutApproval && entry.type === "APPROVED" ? PUBLISHED_WITHOUT_APPROVAL_LABEL : splitTitle(entry.type, splitNumberOf(entry)) ?? TIMELINE_LABELS[entry.type] ?? entry.type}</span>
+                        <span className="font-mono text-xs font-bold uppercase">{titleOf(entry, publishedWithoutApproval)}</span>
                         <span className="text-xs text-muted-foreground">
                             {new Date(entry.created_at).toLocaleString("id-ID")}
                         </span>
@@ -99,6 +109,9 @@ export function PurchaseOrderTimeline({ timeline, legacySkipped = false, currenc
                         <p className="mt-1 font-mono text-[11px] text-muted-foreground">
                             v{entry.before.version} → v{entry.after.version}
                         </p>
+                    )}
+                    {entry.type === "APPROVED" && entry.after.signed_document_name && (
+                        <p className="mt-1 text-xs text-muted-foreground">{`Dokumen TTD: ${entry.after.signed_document_name}`}</p>
                     )}
                     {(entry.type === "PAYMENT_TERM_DOCUMENT_ADDED" || entry.type === "PAYMENT_TERM_DOCUMENT_REMOVED") && (
                         <p className="mt-1 text-xs text-muted-foreground">{`${TERM_DOCUMENT_TYPE_LABELS[entry.after.document_type]} — ${entry.after.title}`}</p>
