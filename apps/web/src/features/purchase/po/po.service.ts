@@ -290,12 +290,11 @@ export const submitPurchaseOrder = (
     sendDecision(`${BASE}/${encodeURIComponent(slug)}/submit`, text, document, isCurrent);
 
 /**
- * The approve sends the signed document as multipart; the server refuses an approve without it (BR2, 422). `document` stays
- * optional in the type until the Setujui PO dialog holds the file (T48): without a file the call keeps the old JSON body.
+ * The approve always sends the signed document as multipart; the server refuses an approve without it (BR2, 422).
  */
 export const approvePurchaseOrder = (
     slug: string,
-    { document, ...text }: Pick<RequestPurchaseOrderApproveDTO, "expected_version" | "idempotency_key"> & { document?: File },
+    { document, ...text }: Pick<RequestPurchaseOrderApproveDTO, "expected_version" | "idempotency_key"> & { document: File },
     isCurrent?: () => boolean,
 ): Promise<ResponsePurchaseOrderDTO> =>
     sendDecision(`${BASE}/${encodeURIComponent(slug)}/approve`, text, document, isCurrent);

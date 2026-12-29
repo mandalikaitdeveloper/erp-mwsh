@@ -25,9 +25,8 @@ export type PurchaseOrderCommandResponse = ResponsePurchaseOrderDTO & { revision
 // same file keeps the key through a resend, and another file after a refusal gets a new one (U16).
 export type PurchaseOrderCommand =
     | { kind: "amend"; body: Omit<RequestPurchaseOrderAmendDTO, "idempotency_key"> }
-    // BR2: the approve holds the signed document; the dialog keeps its button off until a file is set. The type keeps `document`
-    // optional until T48 moves the dialog to the file: the server refuses an approve without it (422).
-    | { kind: "approve"; body: Pick<RequestPurchaseOrderApproveDTO, "expected_version"> & { document?: File } }
+    // BR2: the approve always holds the signed document; the dialog keeps its button off until a file is set.
+    | { kind: "approve"; body: Pick<RequestPurchaseOrderApproveDTO, "expected_version"> & { document: File } }
     // BR6: with the approval setting off the submit holds the document; with it on, no file is sent.
     | { kind: "submit"; body: Omit<RequestPurchaseOrderSubmitDTO, "idempotency_key"> & { document?: File } }
     // BR23: the cancel of the open quantity is a revision, so it carries the key of one attempt.

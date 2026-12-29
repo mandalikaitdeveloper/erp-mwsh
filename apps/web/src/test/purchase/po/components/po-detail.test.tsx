@@ -225,7 +225,7 @@ describe("PurchaseOrderDetail", () => {
     test("an approve attempt hides the amend actions", () => {
         function Harness() {
             const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
-            return <><button type="button" onClick={() => slot.claim({ key: "key", payload: { kind: "approve", body: { expected_version: 3 } }, identity: purchaseOrderCommandIdentity("", po.slug), target: { slug: po.slug, kind: "approve" }, postReplayCodes: [] })}>Start approve</button><PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" } }} slot={slot} /></>;
+            return <><button type="button" onClick={() => slot.claim({ key: "key", payload: { kind: "approve", body: { expected_version: 3, document: new File(["x"], "ttd.pdf", { type: "application/pdf" }) } }, identity: purchaseOrderCommandIdentity("", po.slug), target: { slug: po.slug, kind: "approve" }, postReplayCodes: [] })}>Start approve</button><PurchaseOrderDetail po={{ ...po, status: "ORDERED", number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" } }} slot={slot} /></>;
         }
         render(<Harness />, { wrapper });
         expect(screen.getByRole("button", { name: "Ubah tanggal dan nomor PO" })).toBeDefined();

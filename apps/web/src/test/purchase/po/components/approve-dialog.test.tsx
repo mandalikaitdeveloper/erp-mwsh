@@ -125,7 +125,7 @@ describe("ApproveDialog", () => {
         function Harness() {
             const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
             if (!slot.get() && !slot.committedKey) {
-                slot.claim({ key: "key", payload: { kind: "approve", body: { expected_version: 2 } }, identity: purchaseOrderCommandIdentity("", pending.slug), target: { slug: pending.slug, kind: "approve" }, postReplayCodes: [] });
+                slot.claim({ key: "key", payload: { kind: "approve", body: { expected_version: 2, document: signedPdf() } }, identity: purchaseOrderCommandIdentity("", pending.slug), target: { slug: pending.slug, kind: "approve" }, postReplayCodes: [] });
                 slot.markUncertain("key", new ApiOutcomeUnknownError("network", new TypeError("offline")));
             }
             return <><button type="button" onClick={() => slot.release("key", true)}>Commit attempt</button><ApproveDialog open onOpenChange={close} po={pending} slot={slot} /></>;
