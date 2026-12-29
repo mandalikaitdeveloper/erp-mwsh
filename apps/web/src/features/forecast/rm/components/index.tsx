@@ -21,7 +21,6 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { WorkOrderDialog } from "./work-order-dialog";
-import { RecommendationWorkOrderDialog } from "./recommendation-work-order-dialog";
 import { ModelHistoryDialog } from "./model-history-dialog";
 import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
@@ -35,7 +34,7 @@ import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanni
 import { isRecommendationGroup, planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { RmSignOff } from "./rm-sign-off";
-import { isLegacyApprovalOpen, isUnitLocked } from "@/components/signature/unit-stage";
+import { isUnitLocked } from "@/components/signature/unit-stage";
 import { RecommendationUnitPanel } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
 import { RecommendationSignedDialogs } from "@/features/forecast/recommendation/components/recommendation-signed-dialogs";
 import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
@@ -48,8 +47,6 @@ import { RmSelectionReview } from "./rm-selection-review";
 import { RecommendationActions, RecommendationDownloads, RmPeriodActions, rmCommands, PlanningToolbar } from "./planning-toolbar";
 import { RmFilterRow, RmListEmpty, RmPeriodToolbar, RmSearch, RmSettings } from "./rm-filter-row";
 import { PriorityContext, useRmPriority } from "./priority-controls";
-import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
-import { BulkApproveDialog } from "@/features/purchase/po/candidates/components/bulk-approve-dialog";
 import { BulkMaterialDialog, type RmBulkAction } from "./bulk-material-dialog";
 import { NeedOverrideDialog } from "./need-override-dialog";
 import { BulkHorizonDialog } from "./bulk-horizon-dialog";
@@ -70,7 +67,6 @@ export function ForecastRmList() {
     const [horizonRow, setHorizonRow] = useState<ResponseForecastRmDTO | null>(null);
     const [needTarget, setNeedTarget] = useState<{ row: ResponseForecastRmDTO; period: { month: number; year: number } } | null>(null);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
-    const [reviewItemId, setReviewItemId] = useState<string | null>(null);
     const { data: forecasts, meta, isLoading, isFetching, isError, refetch } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
@@ -113,8 +109,6 @@ export function ForecastRmList() {
         const results = await Promise.all([refetch(), unitQuery.refetch()]);
         return results.every(result => result?.isSuccess);
     });
-    // The old approval and correction controls open only for a legacy unit that has not finished (BR21, BR27, AC59).
-    const legacyApprovalOpen = isLegacyApprovalOpen(unitRead);
 
     const selection = selectPlanningRows(unavailable ? [] : forecasts ?? [], rowSelection);
     const selectionKey = JSON.stringify([user?.id,table.priority,planningSelectionKey(table.queryParams, fgForecastActive)]);
@@ -123,11 +117,8 @@ export function ForecastRmList() {
         setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null); setFinalizeOpen(false); setUnfinalizeOpen(false);
-        setHistoryRow(null); setReviewItemId(null);
+        setHistoryRow(null);
     }, [selectionKey]);
-    // Bulk WO approval of the selected rows of this page (wo-single-approval AC24); the key drops results of an old view.
-    const approvalViewKey = JSON.stringify([user?.id, selectionKey]);
-    const bulkApprove = useRecommendationBulkApprove(table.group ? selectedRows : [], approvalViewKey, { month: table.start_month, year: table.start_year });
     const priorityTargets = selectedRows.flatMap((row) =>
         row.work_order_id != null && row.work_order_version != null ? [{ work_order_id: row.work_order_id, expected_version: row.work_order_version }] : []);
     const changeVisibility = (hidden: boolean) => {
@@ -184,9 +175,9 @@ export function ForecastRmList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ item_id: row.item_id, sku: row.sku, name: row.name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, responsive, onDetail: setDetailId, onNote:responsive ? setNote : undefined, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: legacyApprovalOpen ? (row) => setReviewItemId(row.item_id) : undefined, showProdevReservation, approvalFailures: bulkApprove.failures, period: { month: table.start_month, year: table.start_year }, onResetWorkOrder: setWorkOrderRow }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, responsive, onDetail: setDetailId, onNote:responsive ? setNote : undefined, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, showProdevReservation, period: { month: table.start_month, year: table.start_year }, onResetWorkOrder: setWorkOrderRow }) : getForecastRmColumns(options);
         },
-        [periods, openPoPeriods, table.start_month, table.start_year, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures, legacyApprovalOpen, responsive],
+        [periods, openPoPeriods, table.start_month, table.start_year, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, responsive],
     );
 
     const gridColumns = useMemo(() => responsive ? groupWorkOrderColumns(columns) : columns, [responsive, columns]);
@@ -237,19 +228,19 @@ export function ForecastRmList() {
             <RmSelectionReview selection={reportSelection} rows={unavailable ? undefined : forecasts} invalidated={!!isFetching && !isLoading} page={table.queryParams.page ?? 1}
                 order={JSON.stringify([table.sortBy,table.sortOrder,table.queryParams.take])} jump={table.setPage}/>
             {downloads}
-            <RecommendationActions key={JSON.stringify([selectionKey,selectedIds,priorityTargets,selection,legacyApprovalOpen,priority.reason])}
+            <RecommendationActions key={JSON.stringify([selectionKey,selectedIds,priorityTargets,selection,priority.reason])}
                 priority={priority} targets={priorityTargets} count={selectedRows.length} elsewhere={selectedIds.length-selectedRows.length}
                 hideCount={selection.hideItemIds.length} unhideCount={selection.unhideItemIds.length}
                 onSuccess={() => reportSelection.clearSelectionIfCurrent(rowSelection)}
                 onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility}
                 onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked}
                 isPending={visibilityMutation.isPending || horizonMutation.isPending} canAdjust={canAdjust}
-                approvalAction={table.group && legacyApprovalOpen ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined} picker={close => {
+                picker={close => {
                     const {horizonAction, materialActions} = commands(close);
                     return <>{horizonAction}{materialActions}</>;
                 }}/>
             {!selectedRows.length && <span className="w-full text-xs">Aksi hanya untuk RM di halaman ini. Buka halaman pilihan.</span>}
-            {!canAdjust && !priority.allowed && !legacyApprovalOpen && <span className="w-full text-xs">Tidak ada akses aksi.</span>}
+            {!canAdjust && !priority.allowed && <span className="w-full text-xs">Tidak ada akses aksi.</span>}
         </> : <div className="flex min-w-0 flex-1 items-center gap-1 lg:min-w-[min(32rem,100%)] lg:justify-end lg:gap-2">
             <RmSearch table={table}/>
             {downloads}
@@ -312,7 +303,7 @@ export function ForecastRmList() {
                                 key={table.group ? "recommendation" : "master"}
                                 tableId={table.group ? "rm-recommendation-table-v1" : "forecast-rm-table-v2"}
                                 showPagination={!listState}
-                                alternateBody={listState ?? (responsive && narrow ? <RmRecommendationCards rows={forecasts ?? []} failures={bulkApprove.failures} selection={reportSelection}
+                                alternateBody={listState ?? (responsive && narrow ? <RmRecommendationCards rows={forecasts ?? []} selection={reportSelection}
                                     compact={compact} onDetail={setDetailId} onWorkOrder={setWorkOrderRow}/> : undefined)}
                                 centerPins={responsive ? RM_FIXED_PINS : undefined}
                                 defaultPinning={responsive ? RM_DEFAULT_PINNING : undefined}
@@ -343,7 +334,7 @@ export function ForecastRmList() {
                     {table.group && (
                         <RecommendationUnitPanel responsive={responsive}
                             unit={{ kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year }}
-                            renderLegacy={(legacyFinished) => <RmSignOff group={table.group!} month={table.start_month} year={table.start_year} legacyFinished={legacyFinished} />}
+                            renderLegacy={() => <RmSignOff group={table.group!} month={table.start_month} year={table.start_year} />}
                             renderDialog={(context) => <RecommendationSignedDialogs {...context} />}
                         />
                     )}
@@ -375,12 +366,6 @@ export function ForecastRmList() {
                 onOpenHistory={() => setHistoryRow(workOrderRow)}
                 locked={unitLocked}
                 lockStage={unitStage}
-            />
-            <RecommendationWorkOrderDialog
-                row={legacyApprovalOpen ? (forecasts?.find((row) => row.item_id === reviewItemId) ?? null) : null}
-                month={table.start_month}
-                year={table.start_year}
-                onOpenChange={(open) => !open && setReviewItemId(null)}
             />
             {!fgForecastActive && !table.group && <ModelHistoryDialog row={modelHistoryRow} onOpenChange={(open) => !open && setModelHistoryRow(null)} />}
             <WorkOrderHistoryDialog

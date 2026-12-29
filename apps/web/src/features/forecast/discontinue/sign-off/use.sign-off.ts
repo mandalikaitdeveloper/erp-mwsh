@@ -10,12 +10,9 @@ import * as signOffService from "./sign-off.service";
 
 export const useDiscontinueSignOff = (params: QueryDiscontinueSignOffDTO | null) => useQuery(discontinueSignOffQueries.view(params));
 
-export const useActionDiscontinueSignOff = () =>
-    useActionSignOffMutation<RequestDiscontinueSignOffDTO>(DISCONTINUE_SIGN_OFF_KEY, signOffService.signDiscontinue, "Rekomendasi ditandatangani");
-export const useActionDiscontinueRevokeSignOff = () =>
-    useActionSignOffMutation<RequestDiscontinueRevokeDTO>(DISCONTINUE_SIGN_OFF_KEY, signOffService.revokeDiscontinue, "Tanda tangan dibatalkan");
-
+// removed in T30 with the candidates feature
 export const useActionDiscontinueApproverSignOff = () =>
     useActionSignOffMutation<RequestDiscontinueSignOffDTO>(DISCONTINUE_SIGN_OFF_KEY, signOffService.signDiscontinueApprover, "Rekomendasi diketahui");
+// removed in T30 with the candidates feature
 export const useActionDiscontinueApproverRevokeSignOff = () =>
     useActionSignOffMutation<RequestDiscontinueRevokeDTO>(DISCONTINUE_SIGN_OFF_KEY, signOffService.revokeDiscontinueApprover, "Tanda tangan approver dibatalkan");

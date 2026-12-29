@@ -15,15 +15,11 @@ import * as signOffService from "./sign-off.service";
 
 export const useProdevSignOff = (id: string | null, params: QueryProdevSignOffDTO | null) => useQuery(prodevSignOffQueries.view(id, params));
 
-export const useActionProdevSignOff = (id: string) =>
-    useActionSignOffMutation<RequestProdevSignOffDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.sign(id, body), "Rekomendasi ditandatangani");
-
-export const useActionProdevRevokeSignOff = (id: string) =>
-    useActionSignOffMutation<RequestProdevRevokeDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.revoke(id, body), "Tanda tangan dibatalkan");
-
+// removed in T30 with the candidates feature
 export const useActionProdevApproverSignOff = (id: string) =>
     useActionSignOffMutation<RequestProdevSignOffDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.signApprover(id, body), "Rekomendasi diketahui");
 
+// removed in T30 with the candidates feature
 export const useActionProdevApproverRevokeSignOff = (id: string) =>
     useActionSignOffMutation<RequestProdevRevokeDTO>(PRODEV_SIGN_OFF_KEY, (body) => signOffService.revokeApprover(id, body), "Tanda tangan approver dibatalkan");
 

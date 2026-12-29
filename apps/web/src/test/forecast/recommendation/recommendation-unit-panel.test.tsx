@@ -393,6 +393,24 @@ describe("the legacy flow keeps the old panel (BR20, ui.md:37)", () => {
         expect(screen.queryByRole("region", { name: "Rekomendasi unit" })).toBeNull();
     });
 
+    test("BR12, AC10: a finished legacy unit shows the label Alur lama; an unfinished legacy unit and a new-flow unit do not", async () => {
+        unitResponse = legacyUnit(true);
+        const finished = renderPanel();
+        expect(await screen.findByText("Alur lama")).toBeTruthy();
+        finished.unmount();
+
+        unitResponse = legacyUnit(false);
+        const open = renderPanel();
+        await screen.findByText("panel lama, selesai=false");
+        expect(screen.queryByText("Alur lama")).toBeNull();
+        open.unmount();
+
+        unitResponse = newFlowUnit();
+        renderPanel();
+        await loaded();
+        expect(screen.queryByText("Alur lama")).toBeNull();
+    });
+
     test("AC59: a finished legacy unit says so, names Purchase and PPIC, and tells the old panel to hide its controls", async () => {
         unitResponse = legacyUnit(true, { blockers: [blocker({ cause: "LEGACY_FINISHED", owners: ["PURCHASE", "PPIC"], action: "NO_ACTION" })] });
         const { renderLegacy } = renderPanel();

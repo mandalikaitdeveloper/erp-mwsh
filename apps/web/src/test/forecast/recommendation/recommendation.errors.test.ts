@@ -79,7 +79,7 @@ describe("recommendationErrorMessage", () => {
     it.each([
         [409, "RM_PERIOD_FINALIZED", "approve", "Periode sudah di-finalize. Buka periode (Unfinalize) dulu."],
         [409, "RECOMMENDATION_GROUPING_REQUIRED", "approve", "Pengelompokan belum dipilih. Pilih Gabung atau Pisah."],
-        [409, "RECOMMENDATION_LEGACY_UNIT", "submit", "Unit masih memakai alur lama. Selesaikan di halaman Kandidat WO."],
+        [409, "RECOMMENDATION_LEGACY_UNIT", "submit", "Unit ini memakai alur lama dan sudah selesai. Unit hanya dapat dibaca."],
         [422, "RECOMMENDATION_SUPPLIER_MISSING", "submit", "Supplier belum tersedia untuk sebagian item. Lengkapi supplier, lalu coba lagi."],
         [422, "RECOMMENDATION_RATE_MISSING", "approve", "Kurs belum tersedia. Perbarui kurs, lalu coba lagi."],
         [422, "RECOMMENDATION_EMPTY", "submit", "Unit ini tidak punya WO dengan qty. Gunakan Konfirmasi Kosong."],

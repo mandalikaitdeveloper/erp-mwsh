@@ -20,6 +20,7 @@ interface SignDialogProps {
     unavailable?: boolean;
 }
 
+// removed in T30 with the candidates feature
 export function SignDialog({ open, onOpenChange, unitLabel, stale, onReload, onConfirm, isPending, asApprover = false, unavailable = false }: SignDialogProps) {
     return (
         <ConfirmDialog
@@ -65,6 +66,7 @@ interface RevokeDialogProps {
     isPending: boolean;
 }
 
+// removed in T30 with the candidates feature
 export function RevokeDialog({ open, onOpenChange, unitLabel, signerName, onConfirm, isPending }: RevokeDialogProps) {
     return (
         <ConfirmDialog

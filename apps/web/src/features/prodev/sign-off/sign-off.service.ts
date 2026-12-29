@@ -16,15 +16,11 @@ const path = (id: string): string => `${BASE}/${encodeURIComponent(id)}/sign-off
 export const get = (id: string, params: QueryProdevSignOffDTO): Promise<ResponseSignOffDTO> =>
     parseView(apiFetch<unknown>(path(id), { searchParams: params }));
 
-export const sign = (id: string, body: RequestProdevSignOffDTO): Promise<ResponseSignOffDTO> =>
-    parseView(apiFetch<unknown>(path(id), { method: "POST", json: body }));
-
-export const revoke = (id: string, body: RequestProdevRevokeDTO): Promise<ResponseSignOffDTO> =>
-    parseView(apiFetch<unknown>(`${path(id)}/revoke`, { method: "POST", json: body }));
-
 // Approver sign-off "Diketahui" (BR26).
+// removed in T30 with the candidates feature
 export const signApprover = (id: string, body: RequestProdevSignOffDTO): Promise<ResponseSignOffDTO> =>
     parseView(apiFetch<unknown>(`${path(id)}/approver`, { method: "POST", json: body }));
 
+// removed in T30 with the candidates feature
 export const revokeApprover = (id: string, body: RequestProdevRevokeDTO): Promise<ResponseSignOffDTO> =>
     parseView(apiFetch<unknown>(`${path(id)}/approver/revoke`, { method: "POST", json: body }));

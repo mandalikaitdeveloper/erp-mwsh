@@ -33,22 +33,10 @@ describe("prodev sign-off service transport", () => {
         ]);
     });
 
-    it("signs with the fingerprint in the body", async () => {
-        apiFetchMock.mockResolvedValueOnce(WIRE_VIEW);
-        const body = { month: 11, year: 2026, fingerprint: FINGERPRINT };
-
-        await signOffService.sign("12", body);
-
-        expect(apiFetchMock.mock.calls).toEqual([["/prodev/projections/12/sign-off", { method: "POST", json: body }]]);
-    });
-
-    it("revokes without a fingerprint", async () => {
-        apiFetchMock.mockResolvedValueOnce(WIRE_VIEW);
-        const body = { month: 11, year: 2026 };
-
-        await signOffService.revoke("12", body);
-
-        expect(apiFetchMock.mock.calls).toEqual([["/prodev/projections/12/sign-off/revoke", { method: "POST", json: body }]]);
+    // D13, BR14: the maker sign and revoke endpoints answer 404, so the service has no call for them.
+    it("exports no maker sign or revoke call", () => {
+        expect(Object.keys(signOffService)).not.toContain("sign");
+        expect(Object.keys(signOffService)).not.toContain("revoke");
     });
 
     it("encodes the Projection id in the path", async () => {

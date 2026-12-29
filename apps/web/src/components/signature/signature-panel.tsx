@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSignatureImageRetry } from "@/features/me/signature/use.signature";
 import { StagePill } from "./stage-pill";
-import { NOT_ALL_APPROVED_HINT, signatureActions } from "./unit-stage";
 import { ACKNOWLEDGER_CAPTION, ACKNOWLEDGER_TITLE, APPROVER_TITLE, DIRECTOR_CAPTION, SIGNER_TITLE, STALE_NOTE, UNSIGNED_NOTE, formatSignatureDate, safeSignatureSrc, type SignerSource } from "@/lib/utils/print-signature";
 
 type ImageRefetch = () => void | Promise<unknown>;
@@ -132,19 +131,10 @@ export interface SignaturePanelProps {
     isLoading: boolean;
     isError: boolean;
     onRetry: ImageRefetch;
-    /** The user holds the sign key of the unit (UX only; the backend decides). */
-    canSign: boolean;
-    onSignClick: () => void;
-    onRevokeClick: () => void;
-    /** The user holds a candidate-approve key mapped to the unit (UX only; the backend decides). */
-    canApprove: boolean;
-    onApproverSignClick: () => void;
-    onApproverRevokeClick: () => void;
 }
 
-/** The signer box, the approver boxes, and the sign and revoke buttons of one Recommendation unit (ui.md → Signature panel). */
-export function SignaturePanel({ embedded, view, isLoading, isError, onRetry, canSign, onSignClick, onRevokeClick, canApprove, onApproverSignClick, onApproverRevokeClick }: SignaturePanelProps) {
-    const actions = view ? signatureActions({ stage: view.stage, allApproved: view.all_approved, canSign, canApprove }) : { maker: null, approver: null };
+/** The signer box and the approver boxes of one Recommendation unit. Read only: it has no sign, revoke, or approver control (BR12, D15). */
+export function SignaturePanel({ embedded, view, isLoading, isError, onRetry }: SignaturePanelProps) {
     return (
         <section aria-label="Tanda tangan" className={embedded ? "contents" : "flex flex-col gap-3"}>
             {!embedded && <div className="flex items-center gap-2">
@@ -165,33 +155,11 @@ export function SignaturePanel({ embedded, view, isLoading, isError, onRetry, ca
                     </AlertDescription>
                 </Alert>
             ) : (
-                <>
-                    <SignatureGrid compact={embedded}>
-                        <MakerBox view={view} onImageRefetch={onRetry} />
-                        <ApproverBoxes approverSignOff={view.approver_sign_off} onImageRefetch={onRetry} />
-                    </SignatureGrid>
-                    {actions.maker || actions.approver ? (
-                        <LegacyActions embedded={embedded} header={actions.maker === "sign"}>
-                            {actions.maker === "sign" ? <Button type="button" variant={embedded ? "default" : "outline"} size="sm" onClick={onSignClick}>Tandatangani</Button> : null}
-                            {actions.maker === "revoke" ? <Button type="button" variant="ghost" size="sm" onClick={onRevokeClick}>Batalkan tanda tangan</Button> : null}
-                            {actions.approver === "sign" ? <Button type="button" variant="outline" size="sm" onClick={onApproverSignClick}>Tandatangani (Diketahui)</Button> : null}
-                            {actions.approver === "sign-disabled" ? (
-                                <>
-                                    <Button type="button" variant="outline" size="sm" disabled>Tandatangani (Diketahui)</Button>
-                                    <span className="text-xs text-muted-foreground">{NOT_ALL_APPROVED_HINT}</span>
-                                </>
-                            ) : null}
-                            {actions.approver === "revoke" ? <Button type="button" variant="ghost" size="sm" onClick={onApproverRevokeClick}>Batalkan tanda tangan</Button> : null}
-                        </LegacyActions>
-                    ) : null}
-                </>
+                <SignatureGrid compact={embedded}>
+                    <MakerBox view={view} onImageRefetch={onRetry} />
+                    <ApproverBoxes approverSignOff={view.approver_sign_off} onImageRefetch={onRetry} />
+                </SignatureGrid>
             )}
         </section>
     );
-}
-
-function LegacyActions({ embedded, header, children }: { embedded?: boolean; header: boolean; children: ReactNode }) {
-    return embedded
-        ? <SignatureCardActions header={header}>{children}</SignatureCardActions>
-        : <div className="flex flex-wrap items-center gap-2">{children}</div>;
 }

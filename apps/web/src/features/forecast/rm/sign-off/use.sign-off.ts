@@ -18,10 +18,11 @@ import { isLegacyClosed, isSignOffStale, signOffErrorMessage } from "./sign-off.
 // 1. READ — a null input gates the query (skipToken).
 export const useRmSignOff = (params: QueryRmSignOffDTO | null) => useQuery(rmSignOffQueries.view(params));
 
-// 2. ACTION — sign and revoke. Both refetch the view of their unit.
+// 2. ACTION — the approver sign and revoke of the candidates page; both refetch the view of their unit.
 // A stale conflict keeps the sign dialog open with its own Alert, so it sets no global error
 // and does not refetch: the "Muat ulang" button does (ui.md → Sign dialog).
 // Exported for the Discontinue and Prodev sign-off hooks (FA03 allows another feature's hooks); `rootKey` is the query root to refetch.
+// removed in T30 with the candidates feature
 export function useActionSignOffMutation<TRequest>(
     rootKey: string,
     mutationFn: (body: TRequest) => Promise<ResponseSignOffDTO>,
@@ -53,12 +54,9 @@ export function useActionSignOffMutation<TRequest>(
     });
 }
 
-export const useActionRmSignOff = () =>
-    useActionSignOffMutation<RequestRmSignOffDTO>(RM_SIGN_OFF_KEY, signOffService.signRm, "Rekomendasi ditandatangani");
-export const useActionRmRevokeSignOff = () =>
-    useActionSignOffMutation<RequestRmRevokeDTO>(RM_SIGN_OFF_KEY, signOffService.revokeRm, "Tanda tangan dibatalkan");
-
+// removed in T30 with the candidates feature
 export const useActionRmApproverSignOff = () =>
     useActionSignOffMutation<RequestRmSignOffDTO>(RM_SIGN_OFF_KEY, signOffService.signRmApprover, "Rekomendasi diketahui");
+// removed in T30 with the candidates feature
 export const useActionRmApproverRevokeSignOff = () =>
     useActionSignOffMutation<RequestRmRevokeDTO>(RM_SIGN_OFF_KEY, signOffService.revokeRmApprover, "Tanda tangan approver dibatalkan");

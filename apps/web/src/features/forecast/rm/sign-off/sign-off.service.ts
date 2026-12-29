@@ -15,15 +15,11 @@ const BASE = "/forecast/rm/sign-off";
 export const getRm = (params: QueryRmSignOffDTO): Promise<ResponseSignOffDTO> =>
     parseView(apiFetch<unknown>(BASE, { searchParams: params }));
 
-export const signRm = (body: RequestRmSignOffDTO): Promise<ResponseSignOffDTO> =>
-    parseView(apiFetch<unknown>(BASE, { method: "POST", json: body }));
-
-export const revokeRm = (body: RequestRmRevokeDTO): Promise<ResponseSignOffDTO> =>
-    parseView(apiFetch<unknown>(`${BASE}/revoke`, { method: "POST", json: body }));
-
 // Approver sign-off "Diketahui" (BR26): same bodies as the maker; the server checks the mapped candidate-approve key.
-export const signRmApprover = (body: RequestRmSignOffDTO): Promise<ResponseSignOffDTO> =>
+// removed in T30 with the candidates feature
+export const signRmApprover =(body: RequestRmSignOffDTO): Promise<ResponseSignOffDTO> =>
     parseView(apiFetch<unknown>(`${BASE}/approver`, { method: "POST", json: body }));
 
+// removed in T30 with the candidates feature
 export const revokeRmApprover = (body: RequestRmRevokeDTO): Promise<ResponseSignOffDTO> =>
     parseView(apiFetch<unknown>(`${BASE}/approver/revoke`, { method: "POST", json: body }));
