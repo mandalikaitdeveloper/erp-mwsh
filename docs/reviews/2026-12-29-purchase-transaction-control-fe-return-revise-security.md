@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po/work-order-return, apps/web/src/feature
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: no fixes were needed; the scan output is in "Scan output" below (security-quality: PASS (29 changed files, 1 security scope(s)))
+Re-review: after the CODE review r1 fix 88008829e2 (the preview refetch keeps Kembalikan disabled); no security finding; the scan output is in "Scan output" below (security-quality: PASS (29 changed files, 1 security scope(s)))
 Status: PASS
 
 ## Entry points reviewed: 4
