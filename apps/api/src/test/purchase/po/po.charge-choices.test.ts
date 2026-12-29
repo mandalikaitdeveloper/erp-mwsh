@@ -27,6 +27,7 @@ async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });

@@ -35,6 +35,7 @@ const cleanupFixtures = async (): Promise<void> => {
     const poIds = [...new Set([...createdPoIds, ...stalePos.map((po) => po.id)])];
     if (poIds.length > 0) {
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
         await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });

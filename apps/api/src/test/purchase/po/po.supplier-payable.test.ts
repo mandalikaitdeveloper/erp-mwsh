@@ -26,6 +26,7 @@ async function cleanup() {
         await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });

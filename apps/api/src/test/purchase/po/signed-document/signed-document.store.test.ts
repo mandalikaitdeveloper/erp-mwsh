@@ -7,9 +7,16 @@ import {
     insertSignedDocument, withSignedDocumentObject,
 } from "../../../../modules/application/purchase/po/signed-document/signed-document.store.shared.js";
 import { signedFile, useSignedDocumentFixture } from "../../../fixtures/signed-document.js";
-import { ACTOR, orderedWithTerms } from "../term-document/term-document.fixture.js";
+import { ACTOR, orderedWithTerms as seedOrderedWithTerms } from "../term-document/term-document.fixture.js";
 
 const { putSpy, deleteSpy } = useSignedDocumentFixture();
+
+// The seed approve stores its own signed document (PU3 BR2, T12). These tests start from an Ordered PO with no document row.
+const orderedWithTerms = async () => {
+    const po = await seedOrderedWithTerms();
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: po.id } });
+    return po;
+};
 
 const sha = (file: File) => file.arrayBuffer().then((buf) => createHash("sha256").update(Buffer.from(buf)).digest("hex"));
 

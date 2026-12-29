@@ -5,7 +5,7 @@ import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import prisma from "../../../config/prisma.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID, LEGACY_CHARGE_CATEGORY_SLUG } from "../../setup.js";
-import { completeDraftForGate } from "./po-gate.fixture.js";
+import { approveRequestInit, completeDraftForGate } from "./po-gate.fixture.js";
 import {
     QueryPurchaseOrderLineSchema,
     QueryPurchaseOrderSchema,
@@ -88,6 +88,7 @@ async function cleanupPurchaseFixtures() {
     await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: poSuppliers } } });
     await prisma.purchaseReceipt.deleteMany({ where: { po: poSuppliers } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: poSuppliers } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: poSuppliers } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order: poSuppliers } });
     await prisma.notification.deleteMany({ where: { po: poSuppliers } });
     await prisma.purchaseOrderPayment.deleteMany({ where: { po: poSuppliers } });
@@ -101,6 +102,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
@@ -117,6 +119,7 @@ async function cleanupPurchaseFixtures() {
     await prisma.purchaseApprovalCorrection.deleteMany({
         where: { approval: { purchase_order: { supplier: { slug: FRAGRANCE_SUP_SLUG } } } },
     });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier: { slug: FRAGRANCE_SUP_SLUG } } } });
     await prisma.purchaseApproval.deleteMany({
         where: { purchase_order: { supplier: { slug: FRAGRANCE_SUP_SLUG } } },
     });
@@ -628,11 +631,7 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(ordered).toMatchObject({ status: "PENDING_APPROVAL", po_number: null });
 
         const approvalToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "kepala@example.com" });
-        const approveRes = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
-            method: "POST",
-            headers: json(approvalToken),
-            body: JSON.stringify({ expected_version: ordered.version, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }),
-        });
+        const approveRes = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, approveRequestInit(approvalToken, { expected_version: ordered.version }));
         expect(approveRes.status).toBe(200);
         const approved = (await approveRes.json()).data;
 
@@ -677,9 +676,7 @@ describe("purchase PO HTTP lifecycle", () => {
         expect(order.status).toBe(200);
         const pending = (await order.json()).data;
         const approveToken = await encryptAccess({ sub: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], is_system: true, email: "kepala@example.com" });
-        const approval = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
-            method: "POST", headers: json(approveToken), body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }),
-        });
+        const approval = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, approveRequestInit(approveToken, { expected_version: pending.version }));
         expect(approval.status).toBe(200);
         const approved = (await approval.json()).data;
         const before = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, include: { payment_terms: true, changes: true } });
@@ -965,11 +962,7 @@ describe("purchase PO boundary and domain errors", () => {
             body: JSON.stringify({ expected_version: draft.version, idempotency_key: crypto.randomUUID() }),
         });
         const pending = (await order.json()).data;
-        const approve = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, {
-            method: "POST",
-            headers: json(approveToken),
-            body: JSON.stringify({ expected_version: pending.version, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }),
-        });
+        const approve = await app.request(`/api/app/purchase/po/${draft.slug}/approve`, approveRequestInit(approveToken, { expected_version: pending.version }));
         expect(approve.status).toBe(200);
         return (await approve.json()).data;
     }

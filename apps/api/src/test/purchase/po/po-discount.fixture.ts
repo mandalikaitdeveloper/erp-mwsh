@@ -33,6 +33,7 @@ export function makeDiscountFixture(prefix: string) {
         await prisma.purchaseOrderItem.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
         await items.cleanup();
         await prisma.supplier.deleteMany({ where: { code } });

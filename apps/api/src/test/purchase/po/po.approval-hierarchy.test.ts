@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import prisma from "../../../config/prisma.js";
 import app from "../../../app.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { approvePurchaseOrderData as approvePurchaseOrder, requestCorrectionData as requestPurchaseOrderCorrection, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
+import { approveForm, approvePurchaseOrderData as approvePurchaseOrder, requestCorrectionData as requestPurchaseOrderCorrection, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
 import { createDraft, detail, listApprovals } from "../../../modules/application/purchase/po/po.service.js";
 import { poItemFixture } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -66,6 +66,7 @@ async function cleanupPurchase() {
     const poIds = pos.map((po) => po.id);
     if (poIds.length > 0) {
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
         await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -177,9 +178,10 @@ describe("routes (AC16)", () => {
     test("approve by a lower-rank approve-key holder returns 200; the submitter gets 403 on approve and request-correction", async () => {
         const slug = await pendingPo("sys");
         const tokenOf = (key: string) => encryptAccess({ sub: ids[`acc:${key}`]!, role: "staff", perms: [APPROVE, "purchase:po:local:read"], is_system: false, email: email(key) });
-        const send = async (key: string, path: string, body: object, target = slug) => app.request(`/api/app/purchase/po/${target}${path}`, {
-            method: "POST", headers: { Authorization: `Bearer ${await tokenOf(key)}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
-        });
+        // PU3 BR2: the approve is multipart with the fixture document.
+        const send = async (key: string, path: string, body: Record<string, unknown>, target = slug) => app.request(`/api/app/purchase/po/${target}${path}`, path === "/approve"
+            ? { method: "POST", headers: { Authorization: `Bearer ${await tokenOf(key)}` }, body: approveForm(body) }
+            : { method: "POST", headers: { Authorization: `Bearer ${await tokenOf(key)}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
         const mine = await pendingPo("mgr-finance");
         const approveRes = await send("mgr-finance", "/approve", { expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key: crypto.randomUUID() }, mine);
         expect(approveRes.status).toBe(403);

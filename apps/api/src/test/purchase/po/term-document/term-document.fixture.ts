@@ -31,6 +31,7 @@ async function cleanup() {
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: state.supplierId } } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: state.supplierId } } });
         await prisma.purchaseOrderItem.deleteMany({ where });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: state.supplierId } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: state.supplierId } });
         await prisma.itemSupplier.deleteMany({ where: { supplier_id: state.supplierId } });
         await prisma.supplier.delete({ where: { id: state.supplierId } });
@@ -40,11 +41,15 @@ async function cleanup() {
     if (state.warehouseId) { await prisma.warehouse.deleteMany({ where: { id: state.warehouseId } }); state.warehouseId = ""; }
 }
 
+// The spies of the file that runs now. The approve of `orderedWithTerms` puts the signed document (PU3 BR2); the seed hides that put from the test.
+let activeSpies: { putSpy: { mockClear(): unknown }; deleteSpy: { mockClear(): unknown } } | null = null;
+
 /** Registers S3 spies (spyOn, file-scoped — not mock.module) and per-test fixtures for the calling test file. */
 export function useTermDocumentFixture() {
     const putSpy = spyOn(s3Lib, "putObject").mockImplementation(async () => {});
     const deleteSpy = spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
     const presignSpy = spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://s3.test/${key}`);
+    activeSpies = { putSpy, deleteSpy };
     // The caller registers this at collection time, so the restore runs when the calling file ends (L617).
     afterAll(() => { putSpy.mockRestore(); deleteSpy.mockRestore(); presignSpy.mockRestore(); });
     beforeEach(async () => {
@@ -75,6 +80,8 @@ export async function orderedWithTerms() {
     const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
     const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
     await clearChargeChoices(draft.slug);
+    activeSpies?.putSpy.mockClear();
+    activeSpies?.deleteSpy.mockClear();
     const terms = await prisma.purchaseOrderPaymentTerm.findMany({ where: { po: { slug: draft.slug } }, orderBy: { sort_order: "asc" } });
     const id = (await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug } })).id;
     return { slug: draft.slug, id, version: approved.version, terms };

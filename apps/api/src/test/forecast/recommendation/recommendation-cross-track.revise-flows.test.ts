@@ -10,7 +10,7 @@ import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { SUPPLIER_PREFIX, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
-import { completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
+import { approveRequestInit, completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { cleanupDeleteFlow, deleteDraftRequest, makeRecommendationDraft } from "../../purchase/po/recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { addItem, groupUnitOf, refOf } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
@@ -355,9 +355,7 @@ describe("AC36: the submitter of a PO cannot approve it, and the PO leaves the u
         expect(decisionsBefore.approvals).toHaveLength(1);
 
         // The same account approves with the current version: 403, and the PO, its approval row, and its change rows stay as they were.
-        const selfApprove = await app.request(`/api/app/purchase/po/${slug}/approve`, {
-            method: "POST", ...authed(submitterToken, { expected_version: pending.version, idempotency_key: crypto.randomUUID() }),
-        });
+        const selfApprove = await app.request(`/api/app/purchase/po/${slug}/approve`, approveRequestInit(submitterToken, { expected_version: pending.version }));
         expect(selfApprove.status).toBe(403);
         expect((await errorOf(selfApprove)).message).toBe("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
         expect(await state()).toEqual(pending);
