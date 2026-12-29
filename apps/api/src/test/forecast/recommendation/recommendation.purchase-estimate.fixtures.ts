@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import type { RecommendationStage, StageSigner } from "../../fixtures/recommendation-units.js";
 import { createItemRm, createWorkOrder, setPreferred } from "../sign-off/sign-off.fixtures.js";
-import { createPoLine } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createPoLine } from "../../fixtures/legacy-move.fixture.js";
 
 // Fixtures of the Estimasi Pembelian read (purchase-estimate T8): preferred supplier rows with a price, exchange-rate rows
 // (the WO snapshot and the master row), and allocations. It builds on the sign-off fixtures (items and WOs of the "WOSG-" prefix)

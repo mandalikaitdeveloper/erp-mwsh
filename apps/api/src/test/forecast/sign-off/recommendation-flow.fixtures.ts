@@ -8,7 +8,7 @@ import { ACTOR, cleanupSignOff, cleanupUnitFixtures } from "./sign-off.fixtures.
 
 // Fixtures of the T11 tests (recommendation approval, be-basis): new-flow stages, the flow of the content read, and
 // legacy sign-offs written with a fingerprint that the test computes by hand. Sign-off rows carry "@wosg.test", so
-// `cleanupSignOff` removes them; PO rows carry the supplier prefix of `prodev-source.fixture.ts`.
+// `cleanupSignOff` removes them; PO rows carry the supplier prefix of `legacy-move.fixture.ts`.
 export type DiscontinueUnit = Extract<SignOffUnit, { scope: "DISCONTINUE" }>;
 export const discontinueUnit = (month: number, year: number): DiscontinueUnit => ({ scope: "DISCONTINUE", month, year });
 /** The period of a unit, for `createWorkOrder` of `sign-off.fixtures.ts` (it spreads the period into the row). */
