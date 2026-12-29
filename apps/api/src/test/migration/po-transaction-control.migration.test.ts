@@ -310,6 +310,10 @@ describe("purchase_orders (BR26)", () => {
         await expectRefused(() => newPo({ split_suffix: "A" }), CHECK_VIOLATION, "purchase_orders_split_pair_check");
     });
 
+    test("refuses a base number without a suffix", async () => {
+        await expectRefused(() => newPo({ split_base_number: "POL20261201002" }), CHECK_VIOLATION, "purchase_orders_split_pair_check");
+    });
+
     test("refuses two POs with one base number and one letter", async () => {
         await newPo({ split_base_number: "POL20261201003", split_suffix: "A" });
 
