@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 import { DataTable } from "@/components/ui/table/data";
 
 type Row = { code: string; name: string; qty: number };
@@ -43,6 +43,20 @@ describe("DataTable preference persistence", () => {
         expect(stored("late-pinning")).toEqual({ left: ["qty"], right: [] });
     });
 
+    test("center reset clears saved order including absent columns across remount", async () => {
+        localStorage.setItem("center-order", '["qty","later","name","code"]');
+        const table = <DataTable tableId="center" centerPins={{left:[],right:[]}} columns={columns} data={data}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}}/>;
+        const first = render(table);
+        expect(headers()).toEqual(["qty","name","code"]);
+        fireEvent.click(screen.getByRole("button",{name:"Kolom"}));
+        fireEvent.click(await screen.findByRole("button",{name:"Reset ke Default"}));
+        expect(stored("center-order")).toEqual([]);
+        first.unmount();
+        render(table);
+        expect(headers()).toEqual(["code","name","qty"]);
+    });
+
     test("a user order change is saved and keeps saved ids of columns not rendered yet", async () => {
         localStorage.setItem("user-order", '["qty","later","name","code"]');
         render(view("user"));
@@ -64,4 +78,49 @@ describe("DataTable preference persistence", () => {
         expect(stored("two-visibility")).toEqual({ name: false });
         expect(stored("two-order")).toEqual(["qty", "code", "name"]);
     });
+});
+
+test.each([false, true])("previews a drag without saving it and honors reduced motion = %s", reduced => {
+    localStorage.clear();
+    const animate = vi.fn(() => ({cancel: vi.fn()}));
+    const bounds = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+        const cell = this.closest("th,td") as HTMLTableCellElement | null;
+        return new DOMRect((cell?.cellIndex ?? 0) * 80, 0, 80, 30);
+    });
+    vi.stubGlobal("matchMedia", (query: string) => ({matches: query.includes("reduced-motion") ? reduced : true}));
+    try {
+        const {container} = render(<DataTable tableId="motion" centerPins={{left:["code"],right:[]}}
+            columns={columns} data={data} page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}}/>);
+        const name = screen.getByRole("columnheader", {name:"Nama"});
+        const qty = screen.getByRole("columnheader", {name:"Qty"});
+        const cell = container.querySelector('td[data-column-id="qty"]')!;
+        Object.defineProperty(cell, "animate", {value: animate});
+        fireEvent.dragStart(name);
+        fireEvent.dragOver(qty);
+        expect(animate.mock.calls.length > 0).toBe(!reduced);
+        expect(headers()).toEqual(["code","name","qty"]);
+        fireEvent.dragEnd(name);
+        expect(stored("motion-order")).toBeNull();
+        fireEvent.dragStart(name);
+        fireEvent.drop(qty);
+        expect(headers()).toEqual(["code","qty","name"]);
+        expect(stored("motion-order")).toEqual(["code","qty","name"]);
+    } finally {
+        bounds.mockRestore();
+        vi.unstubAllGlobals();
+    }
+});
+
+test("moves a center header onto either fixed edge and releases the whole leaf", () => {
+    render(<DataTable tableId="edges" centerPins={{left:["code"],right:["qty"]}} columns={columns} data={data}
+        page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+    const header = (name: string) => screen.getByText(name).closest("th")!;
+    for (const [edge, side] of [["Kode","left"],["Qty","right"]]) {
+        fireEvent.dragStart(header("Nama"));
+        fireEvent.drop(header(edge));
+        expect(header("Nama").dataset.pinSide).toBe(side);
+    }
+    fireEvent.click(screen.getByRole("button",{name:"Atur pin Nama"}));
+    fireEvent.click(screen.getByRole("button",{name:"Lepas pin Nama"}));
+    expect(header("Nama").dataset.pinSide).toBeUndefined();
 });

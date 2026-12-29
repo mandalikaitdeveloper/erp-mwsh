@@ -1,21 +1,62 @@
 import { useState } from "react";
-import type { QueryRecommendationUnitDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { ChevronDown } from "lucide-react";
+import type { QueryRecommendationUnitDTO, ResponseRecommendationHistoryRowDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatWib } from "@/lib/utils";
 import { useRecommendationHistory } from "../use.recommendation";
-import { HISTORY_EVENT_LABELS, HISTORY_UNKNOWN_UNIT_NOTE, historyChangeLines, historyReference } from "./recommendation-history-text";
+import { HISTORY_EVENT_LABELS, HISTORY_UNKNOWN_UNIT_NOTE, RM_HISTORY_EVENT_LABELS, historyActor, historyChangeLines, historyNote, historyReference } from "./recommendation-history-text";
 import { RecommendationPager, useLastValidPage } from "./recommendation-pager";
 
-const PAGE_SIZE = 20;
+function HistoryEntry({ row }: { row: ResponseRecommendationHistoryRowDTO }) {
+    const [showReason, setShowReason] = useState(false);
+    const reference = historyReference(row);
+    const note = historyNote(row);
+    const draftAction = row.event === "DRAFT_PO_MERGED" || row.event === "DRAFT_PO_SPLIT" || row.event === "DRAFT_PO_SUPPLIER_CHANGED";
+    const changes = historyChangeLines(row.before, row.after, true);
+    return (
+        <li className="relative min-w-0 space-y-1 py-3 pl-5 text-xs [overflow-wrap:anywhere]">
+            <span aria-hidden="true" className="absolute top-4 left-0 size-2 rounded-full bg-primary" />
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <span className="text-sm font-semibold">{RM_HISTORY_EVENT_LABELS[row.event]}</span>
+                <span className="flex flex-wrap gap-x-2 text-muted-foreground">
+                    <span>{historyActor(row)}</span>
+                    <time dateTime={new Date(row.occurred_at).toISOString()}>{formatWib(row.occurred_at)}</time>
+                </span>
+            </div>
+            {(reference || changes.length > 0) && (
+                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    {reference && <span className="text-muted-foreground">{reference}</span>}
+                    {changes.map(line => <span key={line} className="font-medium text-primary tabular-nums">{line}</span>)}
+                </div>
+            )}
+            {!row.unit_known && <p className="italic text-muted-foreground">{HISTORY_UNKNOWN_UNIT_NOTE}</p>}
+            {note && (draftAction ? (
+                <p className="whitespace-pre-wrap text-muted-foreground">{note}</p>
+            ) : (
+                <Collapsible open={showReason} onOpenChange={setShowReason}>
+                    <CollapsibleTrigger asChild>
+                        <Button type="button" variant="ghost" size="sm" className="group max-sm:h-11 px-0 text-xs text-primary">
+                            {showReason ? "Tutup Alasan" : "Lihat Alasan"}
+                            <ChevronDown className="group-data-[state=open]:rotate-180" />
+                        </Button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="rounded-md bg-muted p-3 whitespace-pre-wrap">{note}</CollapsibleContent>
+                </Collapsible>
+            ))}
+        </li>
+    );
+}
 
 /** The tab "Riwayat": sign-off events, WO changes, and the lifecycle of the Draft POs, newest first (BR22, AC41, AC47, AC48). */
-export function RecommendationHistoryTab({ unit }: { unit: QueryRecommendationUnitDTO }) {
+export function RecommendationHistoryTab({ unit, responsive }: { unit: QueryRecommendationUnitDTO; responsive?: boolean }) {
+    const take = responsive ? 5 : 20;
     const [page, setPage] = useState(1);
-    const query = useRecommendationHistory({ ...unit, page, take: PAGE_SIZE });
-    const { pastEnd } = useLastValidPage(page, query.data?.total, PAGE_SIZE, setPage);
+    const query = useRecommendationHistory({ ...unit, page, take });
+    const { pastEnd } = useLastValidPage(page, query.data?.total, take, setPage);
 
     if (query.isLoading || pastEnd) {
         return (
@@ -36,7 +77,21 @@ export function RecommendationHistoryTab({ unit }: { unit: QueryRecommendationUn
         );
     }
     if (query.data.items.length === 0) {
-        return <p className="py-6 text-center text-sm font-medium text-foreground">Belum ada riwayat</p>;
+        return <p className="py-6 text-center text-sm font-medium text-foreground">{responsive ? "Belum ada perubahan" : "Belum ada riwayat"}</p>;
+    }
+    const pager = <RecommendationPager page={page} take={take} total={query.data.total} onPageChange={setPage} compact={responsive} />;
+    if (responsive) {
+        return (
+            <>
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                    {(page - 1) * take + 1}–{(page - 1) * take + query.data.items.length} dari {query.data.total} aktivitas · Terbaru di atas
+                </p>
+                <ol className="divide-y">
+                    {query.data.items.map(row => <HistoryEntry key={row.id} row={row} />)}
+                </ol>
+                {pager}
+            </>
+        );
     }
     return (
         <>
@@ -52,18 +107,17 @@ export function RecommendationHistoryTab({ unit }: { unit: QueryRecommendationUn
                 <TableBody>
                     {query.data.items.map((row) => {
                         const reference = historyReference(row);
-                        // The sentence of a merge row names the main draft already; its note would print it twice.
-                        const showNote = row.note && !(row.event === "DRAFT_PO_MERGED" && reference !== null && row.note.startsWith("Digabung ke "));
+                        const note = historyNote(row);
                         return (
                             <TableRow key={row.id}>
                                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatWib(row.occurred_at)}</TableCell>
                                 <TableCell className="font-medium">{HISTORY_EVENT_LABELS[row.event]}</TableCell>
-                                <TableCell>{row.actor_name ?? row.actor_email}</TableCell>
+                                <TableCell>{historyActor(row)}</TableCell>
                                 <TableCell>
                                     <div className="flex flex-col gap-0.5 text-sm">
                                         {reference ? <span>{reference}</span> : null}
                                         {historyChangeLines(row.before, row.after).map((line) => <span key={line}>{line}</span>)}
-                                        {showNote ? <span className="text-muted-foreground">{row.note}</span> : null}
+                                        {note ? <span className="text-muted-foreground">{note}</span> : null}
                                         {row.unit_known ? null : <span className="text-xs italic text-muted-foreground">{HISTORY_UNKNOWN_UNIT_NOTE}</span>}
                                     </div>
                                 </TableCell>
@@ -72,7 +126,7 @@ export function RecommendationHistoryTab({ unit }: { unit: QueryRecommendationUn
                     })}
                 </TableBody>
             </Table>
-            <RecommendationPager page={page} take={PAGE_SIZE} total={query.data.total} onPageChange={setPage} />
+            {pager}
         </>
     );
 }
