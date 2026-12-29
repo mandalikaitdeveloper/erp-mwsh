@@ -13,6 +13,8 @@ import {
   PURCHASE_ORDER_BLOCKER_ACTION,
   PURCHASE_ORDER_BULK_OUTCOME,
   RequestPurchaseOrderSchema,
+  RequestPurchaseOrderCancelSchema,
+  PoRecommendationInRevisionDetailsSchema,
   RequestPurchaseOrderDeleteSchema,
   RequestPurchaseOrderPaymentCreateSchema,
   RequestPurchaseOrderPaymentCancelSchema,
@@ -34,6 +36,7 @@ import {
 } from "./po.schema.js";
 import type { CancelCapacityDTO, PurchaseOrderCancellationDTO } from "./po.schema.js";
 import {
+  PurchaseOrderChangeType,
   PurchaseChargeTreatmentEnumSchema,
   PurchaseOrderChargeTypeEnumSchema,
   PurchaseOrderPaymentStatusEnumSchema,
@@ -1695,6 +1698,8 @@ describe("PU1 contract lock (draft-po-management api.md)", () => {
       "SUPPLIER_NOT_LINKED", "SUPPLIER_PRICE_MISSING", "CURRENCY_ADJUSTMENT_NEEDED", "INCOMPATIBLE_SUPPLIER",
       "CURRENCY_MISMATCH", "PAID_TERM", "LEGACY_LINE", "RESULT_OVER_LIMIT", "SAME_ITEM_OTHER_MONTH_WO",
       "SAME_ITEM_OTHER_WO", "UNALLOCATED_QUANTITY", "QUANTITY_MISMATCH", "NOT_MIXED_PRIORITY", "ONE_ACTIVE_PO_PER_MONTH",
+      // PU3 (transaction-control api.md → Blocker)
+      "RECOMMENDATION_IN_REVISION",
     ]);
     expect([...PURCHASE_ORDER_BLOCKER_OWNER]).toEqual(["PURCHASE_STAFF", "PO_APPROVER", "PPIC"]);
     expect([...PURCHASE_ORDER_BLOCKER_ACTION]).toEqual([
@@ -1703,6 +1708,7 @@ describe("PU1 contract lock (draft-po-management api.md)", () => {
       "PICK_ACTIVE_SUPPLIER", "ADD_SUPPLIER_LINK", "FILL_PRICE", "FILL_PRICE_IN_DRAFT_CURRENCY", "PICK_SAME_SUPPLIER",
       "PICK_SAME_CURRENCY", "REMOVE_DRAFT_FROM_SELECTION", "REDUCE_DRAFTS", "PPIC_REVISION", "SPLIT_PER_WO",
       "ALLOCATE_ALL_QUANTITY", "MATCH_ORIGINAL_QUANTITY", "USE_LINE_SPLIT", "MOVE_MANUAL_LINES",
+      "WAIT_PPIC_REVISION",
     ]);
     expect([...PURCHASE_ORDER_BULK_OUTCOME]).toEqual(["SUBMITTED", "PUBLISHED", "FAILED"]);
   });
@@ -1717,6 +1723,14 @@ describe("PU1 contract lock (draft-po-management api.md)", () => {
     for (const type of ["SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT"]) {
       expect(PurchaseOrderChangeTypeEnumSchema.safeParse(type).success).toBe(true);
     }
+  });
+
+  test("the seven PU3 change types exist after the PU2 types (D06)", () => {
+    expect([...PurchaseOrderChangeType].slice(-10)).toEqual([
+      "SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT",
+      "REVISION_REQUESTED", "REVISION_RETURNED", "REVISION_WITHDRAWN", "SPLIT_APPLIED", "SPLIT_CREATED",
+      "WORK_ORDERS_RETURNED", "DRAFT_ADJUSTED",
+    ]);
   });
 
   test("PU2: the PO response keeps supplier_changes and supplier_changed optional (H06)", () => {
@@ -1766,5 +1780,139 @@ describe("PU1 contract lock (draft-po-management api.md)", () => {
 
   test("RequestPurchaseOrderSchema stays unchanged (L212)", () => {
     expect(RequestPurchaseOrderSchema.safeParse({ ...manualDraft, items: [] }).success).toBe(false);
+  });
+});
+
+// PU3 (docs/modules/purchase/transaction-control/api.md → Response fields, Error cases; plan N2).
+describe("PU3 transaction control: PO contract additions", () => {
+  const shape = ResponsePurchaseOrderSchema.shape;
+  const pendingRevision = {
+    slug: "rev-1", type: "AMEND", reason: "Harga naik", requested_by: "staff@test.local", requested_by_name: "Staff",
+    requested_at: "2027-01-05T08:00:00.000Z", viewer_can_decide: true, viewer_can_withdraw: false,
+  };
+  const signedDocument = {
+    slug: "sd-1", revision_no: 0, original_name: "po-ttd.pdf", mime_type: "application/pdf", size_bytes: 1024,
+    uploaded_by: "boss@test.local", uploaded_by_name: "Boss", uploaded_at: "2027-01-05T08:00:00.000Z",
+  };
+
+  test("the detail keys stay optional (H06, L212)", () => {
+    for (const key of ["revision_no", "signed_document", "pending_revision", "split", "approval_kind"] as const) {
+      expect(shape[key].safeParse(undefined).success).toBe(true);
+    }
+    expect(shape.revision_no.safeParse(0).success).toBe(true);
+    expect(shape.revision_no.safeParse(-1).success).toBe(false);
+  });
+
+  test("signed_document is null or the row of api.md", () => {
+    expect(shape.signed_document.safeParse(null).success).toBe(true);
+    expect(shape.signed_document.safeParse(signedDocument).success).toBe(true);
+    expect(shape.signed_document.safeParse({ ...signedDocument, mime_type: "image/webp" }).success).toBe(false);
+    expect(shape.signed_document.safeParse({ ...signedDocument, file_key: "purchase-signed-documents/x" }).success).toBe(false);
+  });
+
+  test("pending_revision is null or the summary of the waiting revision", () => {
+    expect(shape.pending_revision.safeParse(null).success).toBe(true);
+    expect(shape.pending_revision.safeParse(pendingRevision).success).toBe(true);
+    expect(shape.pending_revision.safeParse({ ...pendingRevision, type: "OTHER" }).success).toBe(false);
+    expect(shape.pending_revision.safeParse({ ...pendingRevision, viewer_can_decide: undefined }).success).toBe(false);
+  });
+
+  test("split is null or the family ordered by suffix", () => {
+    const split = {
+      base_number: "PO-202701-000001", suffix: "A",
+      family: [{ slug: "po-a", po_number: "PO-202701-000001-A", status: "ORDERED" }, { slug: "po-b", po_number: "PO-202701-000001-B", status: "ORDERED" }],
+    };
+    expect(shape.split.safeParse(null).success).toBe(true);
+    expect(shape.split.safeParse(split).success).toBe(true);
+    expect(shape.split.safeParse({ ...split, suffix: "a" }).success).toBe(false);
+    expect(shape.split.safeParse({ ...split, family: [] }).success).toBe(false);
+  });
+
+  test("approval_kind takes the four kinds", () => {
+    for (const kind of ["NEW_PO", "REVISION", "SPLIT", "CANCEL_REMAINDER"]) expect(shape.approval_kind.safeParse(kind).success).toBe(true);
+    expect(shape.approval_kind.safeParse("AMEND").success).toBe(false);
+  });
+
+  test("items[].splittable_qty is a decimal string or null", () => {
+    const item = shape.items.unwrap().element.shape.splittable_qty;
+    expect(item.safeParse(undefined).success).toBe(true);
+    expect(item.safeParse(null).success).toBe(true);
+    expect(item.safeParse("12.50").success).toBe(true);
+    expect(item.safeParse(12.5).success).toBe(false);
+    expect(item.safeParse("-1").success).toBe(false);
+    expect(item.safeParse("abc").success).toBe(false);
+  });
+
+  test("recommendation_lines source units may list allocations with a decimal string quantity", () => {
+    const lines = shape.recommendation_lines.unwrap();
+    const unit = (extra: object) => ({ "line-1": { priority: "PRIORITY", source_units: [{ label: "FFO Januari 2027", work_order_ids: [7], ...extra }] } });
+    expect(lines.safeParse(unit({})).success).toBe(true);
+    expect(lines.safeParse(unit({ allocations: [{ work_order_id: 7, allocated_qty: "10.5" }] })).success).toBe(true);
+    expect(lines.safeParse(unit({ allocations: [{ work_order_id: 7, allocated_qty: 10.5 }] })).success).toBe(false);
+    expect(lines.safeParse(unit({ allocations: [{ work_order_id: 0, allocated_qty: "1" }] })).success).toBe(false);
+  });
+
+  test("a detail blocker takes the cause RECOMMENDATION_IN_REVISION with its details keys (L676)", () => {
+    const blockers = shape.blockers.unwrap();
+    const row = {
+      cause: "RECOMMENDATION_IN_REVISION", owners: ["PPIC"], action: "WAIT_PPIC_REVISION", item_slugs: ["line-1"],
+      details: { unit_label: "FFO Januari 2027", work_order_ids: [7, 9] },
+    };
+    expect(blockers.safeParse([row]).success).toBe(true);
+    expect(blockers.safeParse([{ ...row, details: null }]).success).toBe(true);
+    expect(blockers.safeParse([{ cause: "IN_APPROVAL", owners: ["PO_APPROVER"], action: "VIEW_APPROVAL", item_slugs: [] }]).success).toBe(true);
+    expect(PoRecommendationInRevisionDetailsSchema.parse(row.details).work_order_ids).toEqual([7, 9]);
+    expect(PoRecommendationInRevisionDetailsSchema.safeParse({ unit_label: "FFO", work_order_ids: [9, 7] }).success).toBe(false);
+    expect(PoRecommendationInRevisionDetailsSchema.safeParse({ unit_label: "FFO", work_order_ids: [] }).success).toBe(false);
+    expect(PoRecommendationInRevisionDetailsSchema.safeParse({ unit_label: "", work_order_ids: [1] }).success).toBe(false);
+  });
+
+  test("the timeline maps the five PU3 types that an Ordered PO can hold (api.md → History rows, H06)", () => {
+    const at = "2027-01-05T08:00:00.000Z";
+    const entry = (type: string, reason: string | null, before: object, after: object) => ({ type, reason, actor: "staff@test.local", created_at: at, before, after });
+    const rows = [
+      entry("REVISION_REQUESTED", "Harga naik", { version: 3 }, { revision_slug: "rev-1", type: "AMEND", fields: ["unit_price"] }),
+      entry("REVISION_RETURNED", "Harga salah", {}, { revision_slug: "rev-1", type: "AMEND" }),
+      entry("REVISION_WITHDRAWN", "Tidak jadi", {}, { revision_slug: "rev-1", type: "SPLIT" }),
+      entry("SPLIT_APPLIED", "Pisah kiriman", { po_number: "PO-1" }, { po_number: "PO-1-A", split_to: { po_id: "p2", slug: "po-b", po_number: "PO-1-B" }, revision_no: 1, signed_document_slug: "sd-1" }),
+      entry("SPLIT_CREATED", "Pisah kiriman", { version: 0 }, { split_from: { po_id: "p1", slug: "po-a", po_number: "PO-1-A" }, signed_document_slug: "sd-2" }),
+    ];
+    for (const row of rows) expect(PurchaseOrderTimelineEntrySchema.safeParse(row).success).toBe(true);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ ...rows[0], reason: null }).success).toBe(false);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ ...rows[0], after: { revision_slug: "rev-1" } }).success).toBe(false);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ ...rows[4], after: { signed_document_slug: "sd-2" } }).success).toBe(false);
+    // `version` keeps its number type on both sides, so the existing "v1 → v2" line of the web timeline still type-checks (N3).
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ ...rows[0], before: { version: "3" } }).success).toBe(false);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse({ ...rows[0], after: { ...rows[0]?.after, version: "4" } }).success).toBe(false);
+    const withVersions = PurchaseOrderTimelineEntrySchema.parse({ ...rows[0], after: { ...rows[0]?.after, version: 4 } });
+    expect(withVersions.after.version).toBe(4);
+    // The draft types stay out of the timeline, as PU1 does for DRAFT_* (H06).
+    expect(PurchaseOrderTimelineEntrySchema.safeParse(entry("WORK_ORDERS_RETURNED", "x", {}, {})).success).toBe(false);
+    expect(PurchaseOrderTimelineEntrySchema.safeParse(entry("DRAFT_ADJUSTED", "x", {}, {})).success).toBe(false);
+  });
+
+  test("the approvals query takes kind (api.md → Endpoints)", () => {
+    expect(QueryPurchaseOrderApprovalSchema.parse({ kind: "REVISION" }).kind).toBe("REVISION");
+    expect(QueryPurchaseOrderApprovalSchema.parse({}).kind).toBeUndefined();
+    expect(QueryPurchaseOrderApprovalSchema.safeParse({ kind: "AMEND" }).success).toBe(false);
+  });
+
+  test("the cancel request needs expected_version, cancellations, reason, and a UUID idempotency_key (N2, N3)", () => {
+    const body = {
+      expected_version: 3, reason: "Supplier tidak sanggup",
+      cancellations: [{ item_slug: "line-1", cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 }],
+      idempotency_key: "8b3c1d2e-0f6a-4b7c-9d8e-1a2b3c4d5e6f",
+    };
+    expect(RequestPurchaseOrderCancelSchema.safeParse(body).success).toBe(true);
+    for (const missing of ["expected_version", "reason", "cancellations", "idempotency_key"]) {
+      expect(RequestPurchaseOrderCancelSchema.safeParse({ ...body, [missing]: undefined }).success).toBe(false);
+    }
+    expect(RequestPurchaseOrderCancelSchema.safeParse({ ...body, idempotency_key: "nope" }).success).toBe(false);
+    expect(RequestPurchaseOrderCancelSchema.safeParse({ ...body, extra: 1 }).success).toBe(false);
+    expect(RequestPurchaseOrderCancelSchema.safeParse({ ...body, reason: "   " }).success).toBe(false);
+    expect(RequestPurchaseOrderCancelSchema.safeParse({ ...body, cancellations: [] }).success).toBe(false);
+    // The schema has no object-level refinement, so it is its own unrefined base (L397): `.pick` and `.omit` work.
+    const { idempotency_key: _key, ...withoutKey } = body;
+    expect(RequestPurchaseOrderCancelSchema.omit({ idempotency_key: true }).safeParse(withoutKey).success).toBe(true);
   });
 });

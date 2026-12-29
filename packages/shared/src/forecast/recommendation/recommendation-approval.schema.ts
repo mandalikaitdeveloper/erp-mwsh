@@ -84,6 +84,10 @@ export type RecommendationApproveDraftPoDTO = z.infer<typeof RecommendationAppro
 export const ResponseRecommendationApproveResultSchema = ResponseRecommendationActionResultSchema.extend({
   // The Draft POs that this unit got in the first run; a replay keeps them (AC16c).
   draft_pos: z.array(RecommendationApproveDraftPoSchema),
+  // PU3 (BR16), additive (L034): the Draft POs of the unit that the approve adjusted, and the slugs of the drafts that it deleted
+  // because no line was left. Optional so a response from before PU3 still parses.
+  adjusted_draft_pos: z.array(RecommendationApproveDraftPoSchema).optional(),
+  deleted_draft_po_slugs: z.array(z.string()).optional(),
 });
 export type ResponseRecommendationApproveResultDTO = z.infer<typeof ResponseRecommendationApproveResultSchema>;
 

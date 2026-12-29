@@ -27,9 +27,13 @@ test("wo-single-approval: amend and publish keys per category; order no longer c
     const publish = PERMISSIONS.purchase[`${leaf}Publish`];
     expect(amend).toBe(`purchase:po:${category}:amend`);
     expect(publish).toBe(`purchase:po:${category}:publish`);
-    expect(description(amend)).toBe(`Ubah PO terbit ${category}`);
+    // PU3 (transaction-control api.md → Permission key descriptions): text only, no new key.
+    expect(description(amend)).toBe(`Ajukan, tarik revisi, dan split PO terbit ${category}`);
     expect(description(publish)).toBe(`Terbitkan PO tanpa approval ${category}`);
-    expect(description(`purchase:po:${category}:order`)).toBe(`Order dan cancel Purchase Order ${category}`);
+    expect(description(`purchase:po:${category}:order`)).toBe(`Order dan cancel Purchase Order ${category}, ajukan dan tarik pembatalan sisa`);
+    expect(description(`purchase:po:${category}:approve`)).toBe(
+      `Approve atau minta koreksi Purchase Order ${category}, setujui revisi, split, dan pembatalan sisa`,
+    );
   }
 });
 

@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { RequestPurchaseOrderAmendSchema } from "./amend.schema.js";
+import {
+  PURCHASE_SPLIT_CHARGE_MODE,
+  PURCHASE_SPLIT_TERMS_B_MODE,
+  RequestPurchaseOrderAmendBaseSchema,
+  RequestPurchaseOrderAmendSchema,
+} from "./amend.schema.js";
 
 // po-number-format T16 (BR17): every amend sends one idempotency key.
 const base = { expected_version: 3, reason: "Supplier revisi harga", idempotency_key: "4c1e0b3a-9d2f-4a7b-8e6c-5f0a1b2c3d4e" };
@@ -268,5 +273,98 @@ describe("S4-1: amend line unit (BR6, BR24, AC27)", () => {
         ...base, items: [{ item_slug: "poi-1", unit_id, ordered_qty: 1, unit_price: 1 }],
       }).success).toBe(false);
     }
+  });
+});
+
+// PU3 (transaction-control api.md → Revision classification, BR24, BR28): the split fields of the amend.
+describe("RequestPurchaseOrderAmendSchema: split_lines, split_charges, terms_b (PU3)", () => {
+  const split = { ...base, split_lines: [{ item_slug: "poi-1", quantity: 40 }] };
+
+  test("accepts a split with only split_lines (charges and terms take their defaults at the server)", () => {
+    const parsed = RequestPurchaseOrderAmendSchema.parse(split);
+    expect(parsed.split_lines).toEqual([{ item_slug: "poi-1", quantity: 40 }]);
+    expect(parsed.split_charges).toBeUndefined();
+    expect(parsed.terms_b).toBeUndefined();
+  });
+
+  test("accepts split_charges with each mode and terms_b COPY_PATTERN or MANUAL", () => {
+    for (const mode of ["KEEP_ON_A", "MOVE_TO_B", "DIVIDE"]) {
+      expect(RequestPurchaseOrderAmendSchema.safeParse({ ...split, split_charges: [{ charge_slug: "chg-1", mode }] }).success).toBe(true);
+    }
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...split, split_charges: [] }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({ ...split, terms_b: { mode: "COPY_PATTERN" } }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendSchema.safeParse({
+      ...split, terms_b: { mode: "MANUAL", payment_terms: [{ amount: 500, due_date: "2027-02-01" }, { amount: 500, due_date: "2027-03-01" }] },
+    }).success).toBe(true);
+  });
+
+  test("refuses an empty split_lines, a duplicate item, more than 100 rows, and a quantity of 0 or over two decimals", () => {
+    const rows = Array.from({ length: 101 }, (_, index) => ({ item_slug: `poi-${index}`, quantity: 1 }));
+    for (const split_lines of [
+      [], [{ item_slug: "poi-1", quantity: 1 }, { item_slug: "poi-1", quantity: 2 }], rows,
+      [{ item_slug: "poi-1", quantity: 0 }], [{ item_slug: "poi-1", quantity: 1.005 }], [{ item_slug: "poi-1", quantity: 1, extra: 1 }],
+    ]) expect(RequestPurchaseOrderAmendSchema.safeParse({ ...base, split_lines }).success).toBe(false);
+  });
+
+  test("refuses a bad charge mode, a duplicate charge slug, and more than 20 split_charges", () => {
+    const many = Array.from({ length: 21 }, (_, index) => ({ charge_slug: `chg-${index}`, mode: "KEEP_ON_A" }));
+    for (const split_charges of [
+      [{ charge_slug: "chg-1", mode: "SPLIT" }],
+      [{ charge_slug: "chg-1", mode: "KEEP_ON_A" }, { charge_slug: "chg-1", mode: "MOVE_TO_B" }],
+      many,
+      [{ charge_slug: "", mode: "KEEP_ON_A" }],
+    ]) expect(RequestPurchaseOrderAmendSchema.safeParse({ ...split, split_charges }).success).toBe(false);
+  });
+
+  test("refuses terms_b with a bad mode, MANUAL without terms, COPY_PATTERN with terms, or more than 20 terms", () => {
+    const term = { amount: 100, due_date: "2027-02-01" };
+    for (const terms_b of [
+      { mode: "OTHER" },
+      { mode: "MANUAL" },
+      { mode: "MANUAL", payment_terms: [] },
+      { mode: "MANUAL", payment_terms: Array.from({ length: 21 }, () => term) },
+      { mode: "MANUAL", payment_terms: [{ slug: "pot-1", ...term }] },
+      { mode: "COPY_PATTERN", payment_terms: [term] },
+    ]) expect(RequestPurchaseOrderAmendSchema.safeParse({ ...split, terms_b }).success).toBe(false);
+  });
+
+  test("split_charges and terms_b come only with split_lines (400)", () => {
+    const withCharges = RequestPurchaseOrderAmendSchema.safeParse({ ...base, expected_delivery_date: "2027-02-01", split_charges: [{ charge_slug: "chg-1", mode: "MOVE_TO_B" }] });
+    expect(withCharges.success).toBe(false);
+    expect(withCharges.error?.issues[0]?.path).toEqual(["split_charges"]);
+    const withTerms = RequestPurchaseOrderAmendSchema.safeParse({ ...base, expected_delivery_date: "2027-02-01", terms_b: { mode: "COPY_PATTERN" } });
+    expect(withTerms.success).toBe(false);
+    expect(withTerms.error?.issues[0]?.path).toEqual(["terms_b"]);
+  });
+
+  test("split_lines excludes every change field; the issue sits on split_lines (ui.md U8)", () => {
+    for (const extra of [
+      { expected_delivery_date: "2027-02-01" }, { expected_delivery_date: null }, { po_date: "2027-01-05" }, { currency: "IDR", exchange_rate: 1 },
+      { exchange_rate: 1 }, { items: [{ item_slug: "poi-1", unit_price: 5 }] }, { charges: [] }, { payment_terms: [{ amount: 1, due_date: "2027-02-01" }] },
+      { no_additional_charges: true }, { vat_exempt: false }, { po_number_change: { mode: "AUTOMATIC" } },
+    ]) {
+      const parsed = RequestPurchaseOrderAmendSchema.safeParse({ ...split, ...extra });
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues.some((issue) => issue.path[0] === "split_lines")).toBe(true);
+    }
+  });
+
+  test("the split request keeps reason, expected_version, and idempotency_key required", () => {
+    for (const missing of ["reason", "expected_version", "idempotency_key"]) {
+      expect(RequestPurchaseOrderAmendSchema.safeParse({ ...split, [missing]: undefined }).success).toBe(false);
+    }
+  });
+
+  test("the unrefined base is exported beside the refined schema (L397)", () => {
+    expect(RequestPurchaseOrderAmendBaseSchema.shape.split_lines).toBeDefined();
+    expect(RequestPurchaseOrderAmendBaseSchema.shape.terms_b).toBeDefined();
+    // The base has no mix refinement: a derived schema can re-state its own.
+    expect(RequestPurchaseOrderAmendBaseSchema.safeParse({ ...split, vat_exempt: true }).success).toBe(true);
+    expect(RequestPurchaseOrderAmendBaseSchema.pick({ expected_version: true, split_lines: true }).safeParse({ expected_version: 1, split_lines: split.split_lines }).success).toBe(true);
+  });
+
+  test("the wire enums of the split", () => {
+    expect([...PURCHASE_SPLIT_CHARGE_MODE]).toEqual(["KEEP_ON_A", "MOVE_TO_B", "DIVIDE"]);
+    expect([...PURCHASE_SPLIT_TERMS_B_MODE]).toEqual(["COPY_PATTERN", "MANUAL"]);
   });
 });
