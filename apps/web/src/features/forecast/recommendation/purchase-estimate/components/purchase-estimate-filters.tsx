@@ -26,9 +26,9 @@ const FIXED_RM_GROUPS: readonly (readonly [key: string, label: string])[] = [
     ["FFO", "FFO"], ["FP_IMPORT", "FP Import"], ["FP_LOCAL", "FP Local"], ["TESTER", "Kertas Tester"],
 ];
 
-export const fallbackUnitOptions = (period: Pick<PurchaseEstimateSearch, "month" | "year">): UnitOption[] => [
-    ...FIXED_RM_GROUPS.map(([key, label]): UnitOption => ({ unit: { kind: "RM_GROUP", key, ...period }, label, kind_group: "RM_GROUP" })),
-    { unit: { kind: "DISCONTINUE", key: "DISCONTINUE", ...period }, label: "Discontinue", kind_group: "DISCONTINUE" },
+export const fallbackUnitOptions = ({ month, year }: Pick<PurchaseEstimateSearch, "month" | "year">): UnitOption[] => [
+    ...FIXED_RM_GROUPS.map(([key, label]): UnitOption => ({ unit: { kind: "RM_GROUP", key, month, year }, label, kind_group: "RM_GROUP" })),
+    { unit: { kind: "DISCONTINUE", key: "DISCONTINUE", month, year }, label: "Discontinue", kind_group: "DISCONTINUE" },
 ];
 
 export function PurchaseEstimateFilters({ search, options, onChange }: {
@@ -37,6 +37,8 @@ export function PurchaseEstimateFilters({ search, options, onChange }: {
     onChange: (next: PurchaseEstimateSearch) => void;
 }) {
     const selected = optionValue(search);
+    // The trigger shows this label only: Radix would otherwise join the text of every item (placeholder when none matches).
+    const selectedLabel = options.find((item) => optionValue(item.unit) === selected)?.label ?? "Pilih Unit";
     return (
         <div className="flex flex-col gap-3 rounded-md border border-border bg-muted/50 p-4 md:flex-row md:items-end">
             <div className="flex flex-col gap-1.5">
@@ -56,7 +58,7 @@ export function PurchaseEstimateFilters({ search, options, onChange }: {
                         if (option && value !== selected) onChange({ ...search, kind: option.unit.kind, key: option.unit.key });
                     }}
                 >
-                    <SelectTrigger aria-label="Unit" className="h-9 w-full bg-card text-xs md:w-64"><SelectValue placeholder="Pilih Unit" /></SelectTrigger>
+                    <SelectTrigger aria-label="Unit" className="h-9 w-full bg-card text-xs md:w-64"><SelectValue placeholder="Pilih Unit">{selectedLabel}</SelectValue></SelectTrigger>
                     <SelectContent>
                         {GROUPS.map((group) => {
                             const inGroup = options.filter((item) => item.kind_group === group.kind);
