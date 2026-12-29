@@ -93,8 +93,8 @@ sequenceDiagram
 ```
 
 Replay key of the approve (S11, L232; api.md → Idempotency): scope `po:<po id>:approve:<actor id>` in
-`purchase_order_decision_requests`; `request_hash` = the existing `decisionRequestKey` inputs (`expected_version`, optional
-`expected_policy_revision`) plus `document_sha256`; the stored first result is the PO detail. The same key with another hash
+`purchase_order_decision_requests`; `request_hash` = hash of `{ expected_version, document_sha256 }` (the approve passes only
+`expected_version` to `decisionRequestKey` today, `approval.service.ts:424`; the document hash is the new input); the stored first result is the PO detail. The same key with another hash
 answers 409 `IDEMPOTENCY_CONFLICT`, at the lookup before the lock and again inside the lock. The setting-off submit and the
 revision approve use the same rule with their own scopes.
 
