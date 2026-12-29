@@ -8,6 +8,7 @@ import { requireAnyPerm } from "../../../../../middleware/permission.js";
 import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import type { RequestUser } from "../../../../../types/index.js";
 import { ParamPurchaseOrderSchema } from "../po.schema.js";
+import signedDocumentRoute from "../signed-document/signed-document.route.js";
 import { RequestPurchaseOrderBulkSubmitSchema, RequestPurchaseOrderCorrectionSchema, RequestPurchaseOrderSubmitSchema } from "./approval.schema.js";
 import { approvalPreviewHandler, approveHandler, bulkSubmitHandler, requestCorrectionHandler, submitHandler } from "./approval.controller.js";
 
@@ -44,5 +45,7 @@ approvalRoute.post(
     approveHandler,
 );
 approvalRoute.post("/:slug/request-correction", requireAnyPerm(...approvePermissions), forbidActAs, validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderCorrectionSchema, 400), requestCorrectionHandler);
+// N8: the document reads mount here, after the existing handlers and before the `/:slug` handlers of po.route.ts.
+approvalRoute.route("/", signedDocumentRoute);
 
 export default approvalRoute;
