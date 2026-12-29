@@ -1,5 +1,4 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
@@ -8,7 +7,7 @@ import {
 } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { approverRevoke, approverSignOff, type ApproverActor } from "../../../modules/application/forecast/internal/sign-off/sign-off.approver.shared.js";
 import { revokeSignOff, signOff, viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
-import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
+import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { ResponseSignOffSchema } from "@erp/shared/forecast/sign-off/sign-off.schema";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
@@ -26,6 +25,14 @@ afterAll(() => mock.restore());
 // Workflow change (2026-11-24): stages, approver sign-off, revoke guards, lock helper, legacy helper (BR21-BR27, BR30).
 const FFO: SignOffUnit = { scope: "RM_GROUP", group: "FFO", ...PERIOD };
 const LOCAL: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", ...PERIOD };
+// A PO allocation of 40 on the WO, written through the Draft PO create (the removed "Tambah ke PO" path wrote it the same way).
+const allocateTo = async (itemId: string, supplierSlug: string, workOrderId: number, actor: RequestUser) => {
+  const unitId = (await prisma.item.findUniqueOrThrow({ where: { id: itemId }, select: { unit_id: true } })).unit_id;
+  return createDraft({
+    supplier_slug: supplierSlug, po_date: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 15)),
+    items: [{ item_id: itemId, unit_id: unitId, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: workOrderId, allocated_qty: 40 }] }],
+  }, actor, undefined, actor.email);
+};
 const KEY = { fragrance: "purchase:po:fragrance:candidate-approve", local: "purchase:po:local:candidate-approve", import: "purchase:po:import:candidate-approve" };
 
 // The old sign-off functions work only for an unfinished legacy unit (recommendation approval BR20, BR27): FFO and
@@ -239,10 +246,7 @@ describe("approver revoke (BR27) and maker revoke (BR23)", () => {
     await approverSign(LOCAL, approver, [KEY.local]);
     const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
     const system: RequestUser = { id: "system", role: "staff", perms: [], email: "wosg.po@wosg.test", is_system: true };
-    await addToDraft("LOCAL", rm.id, {
-      supplier_slug: link.supplier.slug, qty: 40, unit_price: 1000, currency: "IDR",
-      work_order_id: wo.id, expected_work_order_version: wo.version, ...PERIOD, idempotency_key: randomUUID(),
-    }, system, system.email);
+    await allocateTo(rm.id, link.supplier.slug, wo.id, system);
 
     await expect(approverRevoke(prisma, LOCAL, approverActor(approver, [KEY.local]))).rejects.toMatchObject({ statusCode: 409, code: "RECOMMENDATION_HAS_PO" });
     expect((await computeUnitStage(prisma, LOCAL)).stage).toBe("DIRILIS");
@@ -337,10 +341,7 @@ describe("legacy Work Orders (BR30)", () => {
     await approverSign(LOCAL, approver, [KEY.local]);
     const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
     const system: RequestUser = { id: "system", role: "staff", perms: [], email: "wosg.po@wosg.test", is_system: true };
-    await addToDraft("LOCAL", rm.id, {
-      supplier_slug: link.supplier.slug, qty: 40, unit_price: 1000, currency: "IDR",
-      work_order_id: wo.id, expected_work_order_version: wo.version, ...PERIOD, idempotency_key: randomUUID(),
-    }, system, system.email);
+    await allocateTo(rm.id, link.supplier.slug, wo.id, system);
     expect((await findLegacyWorkOrderIds(prisma, [wo.id])).size).toBe(0);
 
     const original = await releasedAt();

@@ -8,7 +8,7 @@ import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { KEY, tokenWith } from "../../forecast/recommendation/recommendation.fixtures.js";
 import { postRevise, reviseBody, stampAllocations } from "../../forecast/recommendation/recommendation.revise.fixtures.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { cleanupRecommendationFlow } from "../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { PERIOD, createWorkOrder } from "../../forecast/sign-off/sign-off.fixtures.js";

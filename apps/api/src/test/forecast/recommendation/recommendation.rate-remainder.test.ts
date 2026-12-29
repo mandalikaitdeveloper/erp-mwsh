@@ -6,7 +6,7 @@ import { approveRecommendation, previewApproval } from "../../../modules/applica
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupRecommendationStages, deleteSignOffRows } from "../../fixtures/recommendation-units.js";
 import { cleanupDecidedPos, markPoLinked, signedEntry } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
-import { cleanupPurchaseProdev, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { cleanupPurchaseProdev, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { itemPlanningFixture } from "../rm/fixtures/item-planning.fixture.js";
 import { createFlowWorkOrder, discontinueUnit } from "../sign-off/recommendation-flow.fixtures.js";
 import { WOSG } from "../sign-off/sign-off.fixtures.js";

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import prisma from "../../../../config/prisma.js";
-import { legacyRm } from "../../../fixtures/legacy-rows.js";
+import prisma from "../../../config/prisma.js";
+import { legacyRm } from "../../fixtures/legacy-rows.js";
 
 const prefix = "rm-rate-lock-mig-";
 const actor = "rate-lock-migration@test.local";
@@ -32,7 +32,7 @@ afterEach(clean);
 
 describe("rm_work_orders exchange-rate lock backfill", () => {
   test("migration file contains the backfill statement", async () => {
-    const sql = await Bun.file(new URL("../../../../../prisma/migrations/20261011220000_rm_work_order_rate_lock/migration.sql", import.meta.url)).text();
+    const sql = await Bun.file(new URL("../../../../prisma/migrations/20261011220000_rm_work_order_rate_lock/migration.sql", import.meta.url)).text();
     expect(sql.replace(/\s+/g, " ")).toContain(BACKFILL_SQL.replace(/\s+/g, " "));
   });
 

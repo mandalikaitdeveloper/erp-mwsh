@@ -8,7 +8,7 @@ import { markLegacyUnits, setRecommendationStage } from "../../../fixtures/recom
 import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { dataOf, postJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { createItemRm, createSigner, createWorkOrder, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
-import { createSupplier } from "../candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import {
     addItem, cleanupApproveFlow, createSnapshot, draftPosOf, emptyEntry, groupUnitOf, holdRows, holdUnit, only, refOf, sleep, waitingUnit, waitUntilBlocked,
 } from "./recommendation-approval.fixtures.js";

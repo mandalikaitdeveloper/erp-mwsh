@@ -11,7 +11,7 @@ import { countingTx } from "../../fixtures/counting-tx.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
-import { createCandidateItem, createPoLine, createSupplier, type PurchaseCategory } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createCandidateItem, createPoLine, createSupplier, type PurchaseCategory } from "../../fixtures/legacy-move.fixture.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { createSigner, type SignerFixture } from "./sign-off.fixtures.js";
 import { cleanupActivity, codeOf, postJson, tokenFor } from "./sign-off.route-helpers.js";

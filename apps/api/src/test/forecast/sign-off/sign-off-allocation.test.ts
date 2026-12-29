@@ -1,10 +1,9 @@
 import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { signOff, viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
-import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
+import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
@@ -43,16 +42,11 @@ describe("AC16: a PO allocation does not move the fingerprint", () => {
     } });
     const link = await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } });
 
-    const { data: draft } = await addToDraft(
-      "LOCAL",
-      rm.id,
-      {
-        supplier_slug: link.supplier.slug, qty: 40, unit_price: 1000, currency: "IDR",
-        work_order_id: wo.id, expected_work_order_version: wo.version, ...PERIOD, idempotency_key: randomUUID(),
-      },
-      system,
-      system.email,
-    );
+    const unitId = (await prisma.item.findUniqueOrThrow({ where: { id: rm.id }, select: { unit_id: true } })).unit_id;
+    const draft = await createDraft({
+      supplier_slug: link.supplier.slug, po_date: new Date(Date.UTC(PERIOD.year, PERIOD.month - 1, 15)),
+      items: [{ item_id: rm.id, unit_id: unitId, ordered_qty: 40, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: wo.id, allocated_qty: 40 }] }],
+    }, system, undefined, system.email);
 
     expect(draft.slug).toBeTruthy();
     expect(await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: wo.id } })).toBe(1);

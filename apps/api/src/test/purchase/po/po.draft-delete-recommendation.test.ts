@@ -5,7 +5,7 @@ import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { discontinueUnit } from "../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { dataOf, postJson, tokenFor } from "../../forecast/sign-off/sign-off.route-helpers.js";
 import { createSigner, type SignerFixture } from "../../forecast/sign-off/sign-off.fixtures.js";
-import { createSupplier } from "./candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { APPROVE_URL, cleanupDeleteFlow, deleteDraftRequest, makeRecommendationDraft } from "./recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { only, waitingUnit } from "./recommendation-approval/recommendation-approval.fixtures.js";
 

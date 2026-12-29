@@ -7,7 +7,7 @@ import { loadUnitContent, unitKeyOf, type SignOffUnit } from "../../../modules/a
 import { resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { cleanupDeleteFlow } from "../../purchase/po/recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { addItem, groupUnitOf, refOf } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";

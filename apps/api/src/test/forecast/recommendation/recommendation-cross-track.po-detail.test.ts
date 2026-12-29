@@ -5,7 +5,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
-import { createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { APPROVE_URL, cleanupDeleteFlow } from "../../purchase/po/recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { only, waitingUnit, type ItemSpec } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
 import { discontinueUnit } from "../sign-off/recommendation-flow.fixtures.js";

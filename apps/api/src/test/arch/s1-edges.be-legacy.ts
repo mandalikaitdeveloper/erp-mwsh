@@ -9,4 +9,7 @@ import type { S1EdgeSegment } from "./s1-allowed-edges.js";
 // T48: seven more imports through E2: `candidates.units.shared.ts` the legacy closing guard (1), `candidates.totals.shared.ts` the stage
 // helpers and the `SignOffUnit` type (2), and `candidates.approvers.service.ts` the release guard, the legacy closing guard, the stage
 // helpers, and the `SignOffUnit` type (4). The other new symbols join imports that already exist. No new edge.
-export const S1_EDGES_BE_LEGACY: S1EdgeSegment = { track: "be-legacy", edges: [], coveredImportChange: 10 };
+// T17 (purchase-estimate be-legacy): the take-down deletes the folders candidates and suppliers of `purchase/po`. It removes the
+// 10 covered imports that T47 and T48 added, and 8 more of the base count (the E3 import of `rm-work-order.shared` and the E2 imports
+// of the old candidate files): 18 in total, 75 before and 57 after on the arch count. The edge E3 is deleted (it would be stale).
+export const S1_EDGES_BE_LEGACY: S1EdgeSegment = { track: "be-legacy", edges: [], coveredImportChange: -8 };

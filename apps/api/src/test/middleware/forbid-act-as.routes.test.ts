@@ -24,13 +24,7 @@ const BR7_ROUTES = [
     "POST /api/app/purchase/po/:slug/revisions/:revision_slug/return",
     // Receipt flow BE security F1 (S14): the REJECT follow-up decision is a business decision with a separation-of-duties check.
     "POST /api/app/purchase/po/:slug/reject-followups/:followupSlug",
-    "POST /api/app/purchase/po/candidates/fragrance/work-order/approve-bulk",
-    "POST /api/app/purchase/po/candidates/general/local/work-order/approve-bulk",
-    "POST /api/app/purchase/po/candidates/general/import/work-order/approve-bulk",
-    "POST /api/app/purchase/po/candidates/fragrance/:item_id/work-order/approve",
-    "POST /api/app/purchase/po/candidates/general/local/:item_id/work-order/approve",
-    "POST /api/app/purchase/po/candidates/general/import/:item_id/work-order/approve",
-    // S3b-1 (AC17b): approve of an item Work Order from the Recommendation, the same rule as the Purchase candidate approve.
+    // S3b-1 (AC17b): approve of an item Work Order from the Recommendation (the Purchase candidate approve routes are removed, BR14).
     "POST /api/app/forecast/rm/workorder/:item_id/approve",
     // WO signatures: the signer and its stored signature image come from the token account, never from act-as.
     "POST /api/app/forecast/rm/sign-off",

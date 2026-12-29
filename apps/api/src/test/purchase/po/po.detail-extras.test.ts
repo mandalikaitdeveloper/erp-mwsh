@@ -1,5 +1,4 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
-import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { z } from "zod";
 import app from "../../../app.js";
@@ -7,7 +6,6 @@ import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createDraft, detail } from "../../../modules/application/purchase/po/po.service.js";
 import { amendNowForTest } from "../../fixtures/revision.js";
-import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
@@ -213,23 +211,6 @@ describe("AC34 / BR17: amend_choice_changes", () => {
     test("a PO without a flag amend has []", async () => {
         const draft = await draftOf([woLine(0, 100)]);
         expect((await detail(draft.slug, system)).amend_choice_changes).toEqual([]);
-    });
-});
-
-describe("AC30: the candidate add-to-draft rebuild keeps manual_reason", () => {
-    test("a stored reason on another line is still stored and returned after add-to-draft", async () => {
-        const draft = await draftOf([woLine(0, 80, { manual_qty: 0, manual_reason: "Sisa stok gudang" })]);
-        const wo = await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrderIds[1]! } });
-
-        await addToDraft("LOCAL", RM_ITEMS[1]!.id, {
-            supplier_slug: SLUG, qty: 10, unit_price: 1000, currency: "IDR",
-            work_order_id: wo.id, expected_work_order_version: wo.version, month: wo.month, year: wo.year, idempotency_key: randomUUID(),
-        }, system, ACTOR);
-
-        const response = await detail(draft.slug, system);
-        const kept = response.items?.find((item) => item.item?.sku === RM_ITEMS[0]?.sku);
-        expect(response.items).toHaveLength(2);
-        expect(response.item_extras?.[kept?.slug ?? ""]?.manual_reason).toBe("Sisa stok gudang");
     });
 });
 

@@ -315,9 +315,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            900
-          ],
           "ordered_covered": [
             100
           ],
@@ -1105,9 +1102,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000
-          ],
           "ordered_covered": [
             0
           ],
@@ -1832,9 +1826,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000
-          ],
           "ordered_covered": [
             0
           ],
@@ -2162,9 +2153,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000
-          ],
           "ordered_covered": [
             0
           ],
@@ -2951,9 +2939,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            999.67
-          ],
           "ordered_covered": [
             0.33
           ],
@@ -3706,9 +3691,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000
-          ],
           "ordered_covered": [
             0
           ],
@@ -4551,9 +4533,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            999.99
-          ],
           "ordered_covered": [
             0.01
           ],
@@ -5306,9 +5285,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000
-          ],
           "ordered_covered": [
             0
           ],
@@ -6151,9 +6127,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000
-          ],
           "ordered_covered": [
             0
           ],
@@ -6906,9 +6879,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000
-          ],
           "ordered_covered": [
             0
           ],
@@ -7794,11 +7764,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000,
-            1000,
-            1000
-          ],
           "ordered_covered": [
             0,
             0,
@@ -8723,11 +8688,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000,
-            999.92,
-            999.91
-          ],
           "ordered_covered": [
             0,
             0.08,
@@ -9756,11 +9716,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000,
-            999.95,
-            999.95
-          ],
           "ordered_covered": [
             0,
             0.05,
@@ -10810,12 +10765,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000,
-            1000,
-            999.96,
-            999.96
-          ],
           "ordered_covered": [
             0,
             0,
@@ -11774,9 +11723,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            900
-          ],
           "ordered_covered": [
             100
           ],
@@ -12052,9 +11998,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            940
-          ],
           "ordered_covered": [
             60
           ],
@@ -12841,9 +12784,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            1000
-          ],
           "ordered_covered": [
             0
           ],
@@ -13693,9 +13633,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            900
-          ],
           "ordered_covered": [
             100
           ],
@@ -14029,9 +13966,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            940
-          ],
           "ordered_covered": [
             60
           ],
@@ -14959,9 +14893,6 @@
             "split": null,
             "viewer_can_decide": false
           },
-          "kandidat_remaining": [
-            970
-          ],
           "ordered_covered": [
             30
           ],

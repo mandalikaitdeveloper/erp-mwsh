@@ -8,7 +8,7 @@ import * as recommendationService from "../../../modules/application/prodev/reco
 import { traceStatements } from "../../fixtures/statements.js";
 import { countByStatement } from "../../forecast/recommendation/recommendation.fixtures.js";
 import { cleanupT27 } from "../../forecast/recommendation/recommendation.fixtures.js";
-import { createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { createRmItem, pinSalesHistoryMonths } from "../prodev.fixtures.js";
 import { createProdevWorkOrder, seedProjection } from "../prodev.seed.js";
 

@@ -13,7 +13,7 @@ import { countingTx } from "../../fixtures/counting-tx.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
-import { createCandidateItem, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createCandidateItem, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { LAUNCH, createProdevWorkOrder, createRmItem, seedProjection } from "../../prodev/prodev.seed.js";
 import { ACTOR, PERIOD, createItemRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
 import {

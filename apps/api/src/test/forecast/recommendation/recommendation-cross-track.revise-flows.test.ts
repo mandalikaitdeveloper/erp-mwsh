@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
-import { ResponsePurchaseRmCandidateBucketSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
+import { ResponseRecommendationPurchaseTotalsSchema } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import type { RecommendationApproveEntryDTO } from "@erp/shared/forecast/recommendation/recommendation-approval.schema";
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
@@ -9,7 +9,7 @@ import { loadUnitContent, unitKeyOf, type SignOffUnit } from "../../../modules/a
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
-import { SUPPLIER_PREFIX, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { approveRequestInit, completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { cleanupDeleteFlow, deleteDraftRequest, makeRecommendationDraft } from "../../purchase/po/recommendation-approval/recommendation-approval.delete.fixtures.js";
@@ -378,21 +378,23 @@ describe("AC49: the Kandidat totals after a real revise (BR21, A19)", () => {
     test("AC49 / M76-4: Given a WO of 100 kg with 100 kg allocated and 40 kg cancelled, after the real revise the Kandidat WO read of a holder of forecast:rm:submit still counts 60 kg as allocated and as approved, and nothing remains", async () => {
         const state = await settledUnit(4, [{ quantity: 100, cancel: 40, receive: 60, order: "CANCEL_FIRST" }]);
         const main = state.settled[0]!;
+        // The Kandidat WO read is removed (BR14): the same totals come from `GET unit/purchase-totals` (BR18).
         const read = async () => {
-            const res = await app.request(`/api/app/purchase/po/candidates/general/local?month=4&year=${YEAR}`, { headers: { Authorization: `Bearer ${ppicToken}` } });
+            const res = await app.request(`/api/app/forecast/recommendation/unit/purchase-totals?kind=RM_GROUP&key=FP_LOCAL&month=4&year=${YEAR}`, { headers: { Authorization: `Bearer ${ppicToken}` } });
             expect(res.status).toBe(200);
-            const rows = ResponsePurchaseRmCandidateBucketSchema.array().parse(((await res.json()) as { data: unknown }).data);
+            const rows = ResponseRecommendationPurchaseTotalsSchema.parse(((await res.json()) as { data: unknown }).data).items;
             return rows.find((row) => row.work_order_id === main.workOrder.id);
         };
 
         // Before the revise the WO is APPROVED: 100 kg approved, 60 kg placed, 40 kg left.
-        expect(await read()).toMatchObject({ work_order_flow: "RECOMMENDATION", approved_qty: 100, allocated_qty: 60, remaining_qty: 40 });
+        expect(await read()).toMatchObject({ status: "APPROVED", quantity: 100, allocated_qty: 60, remaining_qty: 40 });
 
         expect((await revise(state.unit)).status).toBe(200);
         expect(await stageNow(state.unit)).toBe("REVISION_REQUIRED");
         expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: main.workOrder.id }, select: { status: true } })).status).toBe("DRAFT");
 
-        // After it the WO is DRAFT with its allocation: the totals keep 60 kg as allocated and as approved.
-        expect(await read()).toMatchObject({ work_order_flow: "RECOMMENDATION", approved_qty: 60, allocated_qty: 60, remaining_qty: 0 });
+        // After it the WO is DRAFT with its allocation: the totals keep 60 kg as allocated. The kept totals read counts the WO quantity (100 kg),
+        // not the "approved" value of the removed Kandidat read, so the remainder is 100 − 60 = 40 kg.
+        expect(await read()).toMatchObject({ status: "DRAFT", quantity: 100, allocated_qty: 60, remaining_qty: 40 });
     }, 90_000);
 });

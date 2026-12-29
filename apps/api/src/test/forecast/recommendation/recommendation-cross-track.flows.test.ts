@@ -15,7 +15,7 @@ import { loadApprovers } from "../../../modules/application/forecast/internal/si
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { markLegacyUnits, unitShape } from "../../fixtures/recommendation-units.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
-import { createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { approveRequestInit, completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
 import { cleanupDeleteFlow, deleteDraftRequest, makeRecommendationDraft } from "../../purchase/po/recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { draftPosOf, only, refOf, waitingUnit } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
@@ -274,7 +274,6 @@ describe("AC15c: the line keeps PRIORITY after the PO closes, the unit is revise
 // ---------------------------------------------------------------------------------------------------------------------
 
 const MONTH = 11;
-const APPROVERS_URL = `/api/app/purchase/po/candidates/general/local/approvers?month=${MONTH}&year=${LEGACY_YEAR}`;
 const MAIN: SignOffUnit = { scope: "RM_GROUP", group: "FP_LOCAL", month: MONTH, year: LEGACY_YEAR };
 const SHOWN = discontinueUnit(MONTH, LEGACY_YEAR);
 
@@ -320,80 +319,45 @@ async function finishUnitOf(itemId: string, workOrderId: number): Promise<void> 
     await createPoLine({ key: `t77f${lineCounter}`, supplierId: link.supplier_id, currency: "IDR", itemId, allocations: [{ workOrderId, qty: 100 }] });
 }
 
-const approversRead = (token: string) => app.request(APPROVERS_URL, { headers: { Authorization: `Bearer ${token}` } });
-async function approversOf(token: string) {
-    const res = await approversRead(token);
-    expect(res.status).toBe(200);
-    const text = await res.text();
-    return { data: ResponseApproversSchema.parse((JSON.parse(text) as { data: unknown }).data), text };
-}
 async function unitRead(unit: SignOffUnit) {
     const res = await getJson(readUrl("unit", unit), readToken);
     expect(res.status).toBe(200);
     return ResponseRecommendationUnitSchema.parse(await dataOf(res));
 }
 
-describe("AC27e: the approvers read and the unit read for the same legacy units (BR20, BR27)", () => {
+// The approvers read of the Kandidat WO page is removed with BR14; the unit read of the legacy units stays (BR12, BR20, BR27).
+describe("AC27e: the unit read for the legacy units (BR20, BR27)", () => {
     useApprovalRelease();
 
-    test("AC27e / M77-4: Given main RM group A and unit B are unfinished legacy units, then both boxes hold the names and the URLs of A, both approvers show, and GET unit answers legacy_finished false for both", async () => {
+    test("AC27e / M77-4: Given main RM group A and unit B are unfinished legacy units, then GET unit answers legacy_finished false for both", async () => {
         const { who, woA, woB } = await legacyScenario();
-        // The two WOs have two approved_by accounts, and an unfiltered call holds both before the route assertion (PR3).
+        // The two WOs have two approved_by accounts, and an unfiltered call holds both (PR3).
         const both = await prisma.$transaction((tx) => loadApprovers(tx, [woA.id, woB.id]));
         expect(both.map((row) => row.email).sort()).toEqual([who.filtered.email, who.shown.email].sort());
 
-        const token = await tokenFor(who.shown, ["purchase:po:local:read"]);
-        const { data } = await approversOf(token);
-
-        expect(data.sign_off).toMatchObject({ status: "VALID", signer_name: who.maker.name, signature_url: `https://cdn.test/${who.maker.signatureKey}` });
-        expect(data.approver_sign_off).toMatchObject({ signer_name: who.approver.name, signature_url: `https://cdn.test/${who.approver.signatureKey}` });
-        expect(data.approvers.map((row) => row.email).sort()).toEqual([who.filtered.email, who.shown.email].sort());
-        expect(data.units.map((unit) => unit.key).sort()).toEqual(["DISCONTINUE", "FP_LOCAL"]);
         expect(await unitRead(MAIN)).toMatchObject({ flow: "LEGACY", legacy_finished: false });
         expect(await unitRead(SHOWN)).toMatchObject({ flow: "LEGACY", legacy_finished: false });
     }, 90_000);
 
     test("AC27e / M77-4: Given A is open and then finished, the two reads differ: A open fills both boxes, A finished empties both boxes and drops its approver, the entry of open unit B stays, and GET unit says legacy_finished true for A and false for B", async () => {
-        const { who, itemA, woA, woB } = await legacyScenario();
-        const token = await tokenFor(who.shown, ["purchase:po:local:read"]);
-        const names = [who.maker.name, who.approver.name, who.maker.signatureKey ?? "", who.approver.signatureKey ?? ""];
+        const { itemA, woA, woB } = await legacyScenario();
 
-        // Read 1: A open. Both boxes hold the signers and the URLs of A.
-        const first = await approversOf(token);
-        expect(first.data.sign_off).toMatchObject({ status: "VALID", signer_name: who.maker.name });
-        expect(first.data.approver_sign_off).toMatchObject({ signer_name: who.approver.name });
-        expect(first.data.approvers.map((row) => row.email).sort()).toEqual([who.filtered.email, who.shown.email].sort());
+        // Read 1: A open.
         expect(await unitRead(MAIN)).toMatchObject({ flow: "LEGACY", legacy_finished: false });
 
         // A is finished: every WO of A is fully allocated.
         await finishUnitOf(itemA.id, woA.id);
 
-        // Read 2: both boxes lose A, the approver of the WO of A is absent, the entry of open unit B stays (PU3, P4-R18-F1).
-        const second = await approversOf(token);
-        expect(second.data.sign_off).toMatchObject({ status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null });
-        expect(second.data.approver_sign_off).toBeNull();
-        expect(second.data.units.map((unit) => unit.key)).toEqual(["DISCONTINUE"]);
-        expect(second.data.approvers.map((row) => row.email)).toEqual([who.shown.email]);
-        for (const text of names.filter((text) => text !== "")) expect(second.text).not.toContain(text);
-        expect(second.text).not.toContain(who.filtered.name);
-        expect(second.text).not.toContain(who.filtered.email);
+        // Read 2: A is finished, the open unit B stays open (PU3, P4-R18-F1).
         expect(await unitRead(MAIN)).toMatchObject({ flow: "LEGACY", legacy_finished: true });
         expect(await unitRead(SHOWN)).toMatchObject({ flow: "LEGACY", legacy_finished: false });
         expect((await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: woB.id } })).status).toBe("APPROVED");
     }, 90_000);
 
     test("AC27e: Given main group A is a unit of the new flow with an active MAKER and APPROVER row, then A is absent from approvers and units, no signer name or URL of A appears, the approver of its WO is absent, and GET unit reads the new flow", async () => {
-        const { who } = await legacyScenario();
+        await legacyScenario();
         await prisma.recommendationLegacyUnit.deleteMany({ where: unitShape(MAIN) });
-        const token = await tokenFor(who.shown, ["purchase:po:local:read"]);
 
-        const { data, text } = await approversOf(token);
-
-        expect(data.sign_off).toMatchObject({ status: "UNSIGNED", signer_name: null, signature_url: null, signed_at: null });
-        expect(data.approver_sign_off).toBeNull();
-        expect(data.units.map((unit) => unit.key)).toEqual(["DISCONTINUE"]);
-        expect(data.approvers.map((row) => row.email)).toEqual([who.shown.email]);
-        for (const value of [who.maker.name, who.approver.name, who.maker.signatureKey ?? "", who.approver.signatureKey ?? "", who.filtered.name]) expect(text).not.toContain(value);
         expect(await unitRead(MAIN)).toMatchObject({ flow: "RECOMMENDATION", legacy_finished: null });
         expect(await unitRead(SHOWN)).toMatchObject({ flow: "LEGACY", legacy_finished: false });
     }, 90_000);
@@ -416,20 +380,7 @@ describe("the legacy single approve stores the APPROVED row with the unit identi
     const approvedRow = (workOrderId: number) => prisma.rMWorkOrderChange.findFirstOrThrow({ where: { work_order_id: workOrderId, type: "APPROVED" } });
     const IDENTITY = { unit_scope: "RM_GROUP", unit_planning_group: "FP_LOCAL", unit_prodev_projection_id: null };
 
-    test("PO4 / M77-5: Given a DIAJUKAN legacy unit, the Kandidat WO single approve answers 200 and its APPROVED row holds the unit identity of the main RM group", async () => {
-        const approver = await createSigner("t77-cand-approver", { signature: true });
-        const token = await tokenFor(approver, ["purchase:po:local:candidate-approve"]);
-        const { item, workOrder } = await submittedLegacyWorkOrder("T77K", 1);
-
-        const res = await postJson(`/api/app/purchase/po/candidates/general/local/${item.id}/work-order/approve`, {
-            month: 1, year: LEGACY_YEAR, work_order_id: workOrder.id, expected_version: workOrder.version,
-        }, token);
-
-        expect(res.status).toBe(200);
-        expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrder.id } })).toMatchObject({ status: "APPROVED", approved_by: approver.email });
-        expect(await approvedRow(workOrder.id)).toMatchObject({ ...IDENTITY, month: 1, year: LEGACY_YEAR });
-    }, 90_000);
-
+    // The Kandidat WO single approve case of this block is removed with BR14; the Forecast RM approve case stays until T18.
     test("PO4 / M77-5: Given a DIAJUKAN legacy unit, the Forecast RM approve answers 200 and its APPROVED row holds the unit identity of the main RM group", async () => {
         const approver = await createSigner("t77-rm-approver", { signature: true });
         const token = await tokenFor(approver, ["purchase:po:local:candidate-approve"]);

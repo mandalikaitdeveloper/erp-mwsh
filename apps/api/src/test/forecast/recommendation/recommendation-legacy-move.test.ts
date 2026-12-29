@@ -8,7 +8,7 @@ import { unitKeyOf, type SignOffUnit } from "../../../modules/application/foreca
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
 import { statementsOf } from "../../fixtures/statements.js";
-import { createCandidateItem, createOpenProjection, createPoLine, createProdevWo, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createCandidateItem, createOpenProjection, createPoLine, createProdevWo, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { createItemRm, createSigner, createWorkOrder, deleteRm, releaseUnitsOf, type SignerFixture } from "../sign-off/sign-off.fixtures.js";
 import { createFlowWorkOrder } from "../sign-off/recommendation-flow.fixtures.js";
 import { BASE, KEY, cleanupT27, dataOf, get, tokenWith } from "./recommendation.fixtures.js";
