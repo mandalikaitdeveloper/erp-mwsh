@@ -140,3 +140,15 @@ Retain the previous axis during small diagonal fluctuations. Cancel queued movem
 All 159 affected UI tests and 36 logic tests passed. TypeScript passed. Conventions reported seven unrelated warnings.
 Chrome recorded ten offset changes for the same 120 px step and no diagonal reversal. Four 100 px steps still moved 400 px.
 All 67 simulated input checks passed at 1024 and 1440 px. See local evidence in `.design-board/qa/rm-v3/scroll/`.
+
+### T3 amendment — Work Order group
+
+Plan approved by the user on 2026-12-29. Keep inline execution, the existing FE owner and the stop before push.
+Use one desktop Work Order header with Qty, Prioritas, Koreksi and Status. Keep Detail separate.
+Use the saved Qty WO position for the group. Default and reset to the right when the center has room.
+Keep one grip and pin menu. Retain the 200 px center guard and the grouped movement of monthly series.
+Preserve report keys, staging export order and saved visibility. Keep other hosts, mobile cards and server actions unchanged.
+
+| # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
+|---|---|---|---|---|---|---|---|
+| T3a | fe | FE | ui | RM recommendation columns, table report projection, component tests, E4 and security evidence | frontend-design, frontend-ui, frontend-testing, frontend-security-review, frontend-verify | FU05, FU09, DS-T02. Test grouped controls, release, reload, reset, CSV and PDF. Inspect the local grid. | T3 |
