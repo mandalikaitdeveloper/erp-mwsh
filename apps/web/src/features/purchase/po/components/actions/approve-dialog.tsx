@@ -7,8 +7,9 @@ import { useActionPurchaseOrderCommand, type PurchaseOrderCommand, type Purchase
 import { useCommandAttemptSlot } from "@/hooks/use-command-attempt-slot";
 import { MutationOutcomeNotice } from "@/components/ui/mutation-outcome-notice";
 import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
-import { apiErrorCode } from "@/lib/api";
-import { poOutcomeDescription, poFailureMessage } from "@/features/purchase/po/po-command-outcome";
+import { ApiClientError, apiErrorCode } from "@/lib/api";
+import { AccessRefusedError, poOutcomeDescription, poFailureMessage } from "@/features/purchase/po/po-command-outcome";
+import { SIGNED_DOCUMENT_REQUIRED_HINT, SignedDocumentField, isSignedDocumentRefusal } from "./signed-document-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { getPreviousOutcomes } from "@/features/purchase/po/po-corrections";
 import { PoCorrectionOutcomes } from "../po-correction-outcomes";
@@ -20,6 +21,8 @@ import { formatCurrencyAmount, formatIdr, formatExchangeRate } from "@/lib/utils
 import { useSetAtom } from "jotai";
 import { notificationAtom } from "@/shared/store";
 
+
+const FORBIDDEN_MESSAGE = "Anda tidak dapat menyetujui PO ini";
 
 export function ApproveDialog({
     open,
@@ -48,6 +51,9 @@ export function ApproveDialog({
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    // The signed document is part of the approve (BR2): it lives with the dialog open, never on the PO before the approve (BR3).
+    const [file, setFile] = useState<File | null>(null);
+    const [fileError, setFileError] = useState<string | null>(null);
     const [closeConfirm, setCloseConfirm] = useState(false);
     const notify = useSetAtom(notificationAtom);
     const preview = usePurchaseOrderApprovalPreview(po.slug, currentVersion, open && !uncertain);
@@ -69,21 +75,33 @@ export function ApproveDialog({
     useEffect(() => {
         if (open) setErrorMessage(null);
     }, [open, po.slug, po.version]);
+    useEffect(() => {
+        setFile(null);
+        setFileError(null);
+    }, [open, po.slug]);
 
     const rejection = approve.postReplayRejection ?? approve.firstSendFailure;
     useEffect(() => {
         if (!rejection) return;
-        setErrorMessage(rejection.error.message);
-        if (apiErrorCode(rejection.error) === "STALE_PURCHASE_ORDER_VERSION") markStale();
+        const error = rejection.error;
+        if (isSignedDocumentRefusal(error)) setFileError(error.message);
+        else if (error instanceof ApiClientError && error.status === 403 && !(error instanceof AccessRefusedError)) setErrorMessage(FORBIDDEN_MESSAGE);
+        else setErrorMessage(error.message);
+        if (apiErrorCode(error) === "STALE_PURCHASE_ORDER_VERSION") markStale();
         approve.acknowledge(rejection.key);
     }, [rejection?.key]);
+    const changeFile = (next: File | null) => {
+        setFile(next);
+        setFileError(null);
+    };
     const finish = (data: ResponsePurchaseOrderDTO) => {
         onOpenChange(false);
-        notify({ title: "PO Disetujui", message: `Nomor PO ${data.po_number} berhasil diterbitkan.` });
+        notify({ title: "PO disetujui", message: `PO disetujui. Nomor PO ${data.po_number} terbit.` });
     };
     const submit = async () => {
+        if (file === null) return;
         setErrorMessage(null);
-        try { const result = await approve.submit({ kind: "approve", body: { expected_version: currentVersion } }); if (result.sent) finish(result.response); } catch { /* The slot holds the outcome. */ }
+        try { const result = await approve.submit({ kind: "approve", body: { expected_version: currentVersion, document: file } }); if (result.sent) finish(result.response); } catch { /* The slot holds the outcome. */ }
     };
     const resend = async () => {
         try { const result = await approve.resend(); if (result.sent) finish(result.response); } catch { /* The slot holds the outcome. */ }
@@ -93,6 +111,7 @@ export function ApproveDialog({
         if (approve.isSaving) return;
         if (uncertain) return setCloseConfirm(true);
         approve.discard();
+        changeFile(null);
         onOpenChange(false);
     };
     const description = poOutcomeDescription(approve.reloadError, approve.error);
@@ -175,14 +194,16 @@ export function ApproveDialog({
                 </div>}
                 {!uncertain && <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />}
 
+                {!uncertain && <SignedDocumentField file={file} onFileChange={changeFile} error={fileError ?? undefined} disabled={approve.isSaving} />}
                 {!uncertain && (errorMessage || failureMessage) && <Alert variant="destructive"><AlertDescription>{errorMessage ?? failureMessage}</AlertDescription></Alert>}
                 <div className="flex items-center justify-end gap-2">
+                    {!uncertain && file === null && <p className="mr-auto text-[11px] text-muted-foreground">{SIGNED_DOCUMENT_REQUIRED_HINT}</p>}
                     <Button variant="outline" size="sm" disabled={approve.isSaving} onClick={() => requestClose(false)}>
                         {uncertain ? "Tutup" : "Batal"}
                     </Button>
                     {uncertain ? approve.canResend && <Button size="sm" disabled={approve.isSaving} onClick={() => void resend()}>Kirim Ulang</Button> :
-                        <Button size="sm" variant="default" disabled={approve.isSaving || isReloading || isStale || !canApprove} onClick={() => void submit()}>
-                            {approve.isSaving ? "Memproses..." : "Setujui"}
+                        <Button size="sm" variant="default" disabled={approve.isSaving || isReloading || isStale || !canApprove || file === null || fileError !== null} onClick={() => void submit()}>
+                            {approve.isSaving ? "Menyetujui..." : "Setujui"}
                         </Button>}
                 </div>
             </DialogContent>

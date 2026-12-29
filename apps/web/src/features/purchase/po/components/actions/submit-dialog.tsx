@@ -23,6 +23,7 @@ import { buildSubmitChecklist, incompleteKeyMessage, parseIncompleteKeys } from 
 import { PoConflictNotice } from "../form/po-conflict-notice";
 import { useConflictReload } from "./use-conflict-reload";
 import { SubmitFinancialsRecap } from "./submit-financials-recap";
+import { SIGNED_DOCUMENT_REQUIRED_HINT, SignedDocumentField, isSignedDocumentRefusal } from "./signed-document-field";
 
 /**
  * "Ajukan Approval" with the approval flag on, "Terbitkan PO" with it off (BR3). The checklist reads
@@ -64,6 +65,13 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
     const [modeChanged, setModeChanged] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [serverMissing, setServerMissing] = useState<string[] | null>(null);
+    // With the approval setting off the publish holds the signed document (BR6). With it on, no file is sent.
+    const [file, setFile] = useState<File | null>(null);
+    const [fileError, setFileError] = useState<string | null>(null);
+    useEffect(() => {
+        setFile(null);
+        setFileError(null);
+    }, [open, po.slug]);
     useEffect(() => {
         if (!open) {
             setConfirmed(null);
@@ -109,6 +117,8 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
             void refreshAfterConflict(po.slug).catch(() => undefined);
             setServerMissing(keys);
             setErrorMessage(keys.length > 0 ? null : error.message);
+        } else if (isSignedDocumentRefusal(error)) {
+            setFileError(error.message);
         } else if (isApprovalPolicyConflict(error)) {
             const payload = rejection.attempt.payload;
             if (payload.kind === "submit") setRejectedRevision(payload.body.expected_policy_revision ?? null);
@@ -121,10 +131,18 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
         submitPurchaseOrder.acknowledge(rejection.key);
     }, [rejection?.key]);
     const finish = (data: ResponsePurchaseOrderDTO) => { onOpenChange(false); notify({ title: "Purchase Order", message: publishing ? `PO ${data.po_number ?? ""} diterbitkan.`.replace("  ", " ") : "PO diajukan untuk persetujuan." }); };
+    const changeFile = (next: File | null) => {
+        setFile(next);
+        setFileError(null);
+    };
+    // Only the publish branch holds a file; a mode that changed to "on" leaves a picked file unsent.
+    const needsDocument = publishing;
+    const documentMissing = needsDocument && (file === null || fileError !== null);
     const submit = async () => {
-        if (confirmed === null) return;
+        if (confirmed === null || (!confirmed.enabled && file === null)) return;
         setErrorMessage(null);
-        const command = { kind: "submit" as const, body: { expected_version: currentVersion, expected_policy_revision: confirmed.revision } };
+        const document = confirmed.enabled || file === null ? {} : { document: file };
+        const command = { kind: "submit" as const, body: { expected_version: currentVersion, expected_policy_revision: confirmed.revision, ...document } };
         // The slot keeps the displayed mode without changing the wire-body key fingerprint.
         Object.defineProperty(command, "policyEnabled", { value: confirmed.enabled, enumerable: false });
         try { const result = await submitPurchaseOrder.submit(command); if (result.sent) finish(result.response); } catch { /* The slot holds the outcome. */ }
@@ -137,6 +155,7 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
         if (submitPurchaseOrder.isSaving) return;
         if (uncertain) return setCloseConfirm(true);
         submitPurchaseOrder.discard();
+        changeFile(null);
         onOpenChange(false);
     };
     const description = poOutcomeDescription(submitPurchaseOrder.reloadError, submitPurchaseOrder.error);
@@ -197,6 +216,7 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                         <AlertDescription className="text-xs">Anda tidak punya akses menerbitkan PO</AlertDescription>
                     </Alert>
                 )}
+                {!uncertain && publishing && canPublish && <SignedDocumentField file={file} onFileChange={changeFile} error={fileError ?? undefined} disabled={submitPurchaseOrder.isSaving} />}
                 {!uncertain && (errorMessage || failureMessage) && <Alert variant="destructive"><AlertDescription>{errorMessage ?? failureMessage}</AlertDescription></Alert>}
                 {!uncertain && policyReloadFailed && (
                     <Alert variant="destructive" className="py-2.5">
@@ -211,6 +231,9 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                     </Alert>
                 )}
                 <div className="flex items-center justify-end gap-2">
+                    {!uncertain && publishing && canPublish && file === null && !policyLoadFailed && !policyReloadFailed && (
+                        <p className="mr-auto text-[11px] text-muted-foreground">{SIGNED_DOCUMENT_REQUIRED_HINT}</p>
+                    )}
                     <Button variant="outline" size="sm" disabled={submitPurchaseOrder.isSaving} onClick={() => requestClose(false)}>
                         {uncertain ? "Tutup" : "Batal"}
                     </Button>
@@ -219,8 +242,8 @@ export function SubmitDialog({ open, onOpenChange, po, slot: suppliedSlot, onRef
                         <Button size="sm" disabled={policyQuery.isFetching} onClick={() => void policyQuery.refetch()}>{policyQuery.isFetching ? "Memuat ulang..." : "Coba lagi"}</Button>
                     )}
                     {!uncertain && !blockedByPublishKey && !policyLoadFailed && !policyReloadFailed && (
-                        <Button size="sm" disabled={!policyReady || submitPurchaseOrder.isSaving || isReloading || isStale || !complete} onClick={() => void submit()}>
-                            {!policyReady ? "Memuat pengaturan..." : submitPurchaseOrder.isSaving ? "Memproses..." : actionLabel}
+                        <Button size="sm" disabled={!policyReady || submitPurchaseOrder.isSaving || isReloading || isStale || !complete || documentMissing} onClick={() => void submit()}>
+                            {!policyReady ? "Memuat pengaturan..." : submitPurchaseOrder.isSaving ? (publishing ? "Menerbitkan..." : "Memproses...") : actionLabel}
                         </Button>
                     )}
                 </div>
