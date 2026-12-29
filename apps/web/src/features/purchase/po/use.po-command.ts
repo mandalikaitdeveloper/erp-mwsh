@@ -75,10 +75,13 @@ export function useActionPurchaseOrderCommand(options: {
             void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
         }
         void queryClient.invalidateQueries({ queryKey: [...purchasePoKeys.all, "approvals"], refetchType: "active" });
+        // BB15: the panel "Progres Persetujuan" of this PO is mounted on the detail. The root mark above never refetches it, and its
+        // steps move with this command, so an active read of it is fetched again.
+        void queryClient.invalidateQueries({ queryKey: purchasePoKeys.approvalProgress(options.slug), refetchType: "active" });
         // A committed command changes a blocker, the totals, or the history of a Recommendation unit (BR16, BR22). The
         // Kandidat WO root keeps its call above (refetchType none), so only the Recommendation reads are added.
         void invalidateRecommendationReads(queryClient);
-    }, [queryClient]);
+    }, [queryClient, options.slug]);
     // The one reload of the cancel after 409 (P2-R1-F5): a read that started before the write never counts as the reload.
     const refreshDetail = useCallback(async (): Promise<ResponsePurchaseOrderDTO> => {
         await queryClient.cancelQueries({ queryKey: purchasePoKeys.detail(options.slug), exact: true });
