@@ -12,4 +12,6 @@ import type { S1EdgeSegment } from "./s1-allowed-edges.js";
 // T17 (purchase-estimate be-legacy): the take-down deletes the folders candidates and suppliers of `purchase/po`. It removes the
 // 10 covered imports that T47 and T48 added, and 8 more of the base count (the E3 import of `rm-work-order.shared` and the E2 imports
 // of the old candidate files): 18 in total, 75 before and 57 after on the arch count. The edge E3 is deleted (it would be stale).
-export const S1_EDGES_BE_LEGACY: S1EdgeSegment = { track: "be-legacy", edges: [], coveredImportChange: -8 };
+// T18 (purchase-estimate be-legacy): the Prodev sign-off service no longer imports the approver sign file of the forecast
+// sign-off folder (E1), which T18 deletes: 1 more covered import goes, 56 after on the arch count.
+export const S1_EDGES_BE_LEGACY: S1EdgeSegment = { track: "be-legacy", edges: [], coveredImportChange: -9 };

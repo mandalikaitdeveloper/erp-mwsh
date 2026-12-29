@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, mock, spyOn, test } from "bun:t
 import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
-import { signOff, viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
+import { viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
@@ -34,7 +34,11 @@ describe("AC16: a PO allocation does not move the fingerprint", () => {
     // A legacy unit with an open WO (recommendation approval BR20, BR27): the old maker sign works for it.
     await markLegacyUnits([LOCAL_UNIT]);
     const signed = (await loadUnitContent(prisma, LOCAL_UNIT)).fingerprint;
-    await signOff(prisma, LOCAL_UNIT, signed, planner.actor);
+    // The old maker sign was removed (purchase-estimate BR14): the fixture writes the MAKER row the sign made.
+    await prisma.recommendationSignOff.create({ data: {
+      scope: "RM_GROUP", month: PERIOD.month, year: PERIOD.year, planning_group: "FP_LOCAL", fingerprint: signed,
+      role: "MAKER", signer_account_id: planner.actor.id, signer_email: planner.email, signer_name: "PlannerA",
+    } });
     // BR28: an allocation needs a DIRILIS unit, so the approver row exists (the maker row stays the signer under test).
     await prisma.recommendationSignOff.create({ data: {
       scope: "RM_GROUP", month: PERIOD.month, year: PERIOD.year, planning_group: "FP_LOCAL", fingerprint: signed,

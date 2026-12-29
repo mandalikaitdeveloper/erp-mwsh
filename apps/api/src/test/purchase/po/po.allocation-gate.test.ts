@@ -4,7 +4,6 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
-import { approverRevoke } from "../../../modules/application/forecast/internal/sign-off/sign-off.approver.shared.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { createDraft, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
@@ -186,20 +185,7 @@ describe("AB11: allocation against approver revoke", () => {
     expect(await outcome).toBe("RECOMMENDATION_NOT_RELEASED");
     expect(await allocations(wo.id)).toBe(0);
   });
-
-  test("a revoke waits for a running allocation (SHARED unit lock) and then ends the approver row", async () => {
-    const { wo } = await approvedWorkOrder("AL8");
-    await releaseUnitsOf([wo.id]);
-    const hold = await holdLock((tx) => lockUnits(tx, [LOCAL], "SHARED"));
-    const revoker = { id: TEST_STAFF_ID, email: EMAIL, perms: ["purchase:po:local:candidate-approve"], is_system: false };
-    const outcome = approverRevoke(prisma, LOCAL, revoker).then(() => "ok", (error: { code?: string }) => error.code ?? "error");
-    await waitForLockWaiters(1);
-
-    await hold.release();
-
-    expect(await outcome).toBe("ok");
-    await withdrawUnitsOf([wo.id]);
-  });
+  // The approver revoke waited for a running allocation on the SHARED unit lock; the function was removed (purchase-estimate BR14, L234).
 });
 
 // T14 (recommendation approval be-basis): the allocation gate seam (README BR20, BR27, BR28, AC45; api.md → Changed

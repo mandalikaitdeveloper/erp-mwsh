@@ -363,38 +363,7 @@ describe("AC27e: the unit read for the legacy units (BR20, BR27)", () => {
     }, 90_000);
 });
 
-// ---------------------------------------------------------------------------------------------------------------------
-// The single legacy approve through both routes (PO4)
-// ---------------------------------------------------------------------------------------------------------------------
-
-describe("the legacy single approve stores the APPROVED row with the unit identity through both routes (BR20, BR22, A29, PO4)", () => {
-    useApprovalRelease();
-
-    /** A DRAFT General WO of a FP_LOCAL item in a DIAJUKAN legacy unit of `month`. */
-    async function submittedLegacyWorkOrder(key: string, month: number) {
-        const item = await createItemRm(key, "FP_LOCAL");
-        const workOrder = await createWorkOrder(item.id, 100, { period: { month, year: LEGACY_YEAR } });
-        await submitUnitsOf([workOrder.id]);
-        return { item, workOrder };
-    }
-    const approvedRow = (workOrderId: number) => prisma.rMWorkOrderChange.findFirstOrThrow({ where: { work_order_id: workOrderId, type: "APPROVED" } });
-    const IDENTITY = { unit_scope: "RM_GROUP", unit_planning_group: "FP_LOCAL", unit_prodev_projection_id: null };
-
-    // The Kandidat WO single approve case of this block is removed with BR14; the Forecast RM approve case stays until T18.
-    test("PO4 / M77-5: Given a DIAJUKAN legacy unit, the Forecast RM approve answers 200 and its APPROVED row holds the unit identity of the main RM group", async () => {
-        const approver = await createSigner("t77-rm-approver", { signature: true });
-        const token = await tokenFor(approver, ["purchase:po:local:candidate-approve"]);
-        const { item, workOrder } = await submittedLegacyWorkOrder("T77R", 2);
-
-        const res = await postJson(`/api/app/forecast/rm/workorder/${item.id}/approve`, {
-            month: 2, year: LEGACY_YEAR, work_order_id: workOrder.id, expected_version: workOrder.version,
-        }, token);
-
-        expect(res.status).toBe(200);
-        expect(await prisma.rMWorkOrder.findUniqueOrThrow({ where: { id: workOrder.id } })).toMatchObject({ status: "APPROVED", approved_by: approver.email });
-        expect(await approvedRow(workOrder.id)).toMatchObject({ ...IDENTITY, month: 2, year: LEGACY_YEAR });
-    }, 90_000);
-});
+// The single legacy approve through both routes (PO4) was removed with the Kandidat WO and Forecast RM approve routes (BR14, L234).
 
 // ---------------------------------------------------------------------------------------------------------------------
 // AC8b: a unit that changed under the lock, the approve refused, then the reject
