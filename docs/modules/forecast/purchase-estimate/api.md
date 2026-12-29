@@ -97,6 +97,7 @@ Coding guideline 3), and `purchase-order.shared.ts` re-exports it so its importe
 | 401 | `UNAUTHORIZED` | No or expired token |
 | 403 | `FORBIDDEN` | The token lacks `forecast:rm:purchase-estimate:read`, also with `forecast:rm:read` (AC2, AB1) |
 | 404 | `NOT_FOUND` | `kind` = `PRODEV` and the Projection does not exist (read inside the snapshot, as `assertProjectionExists`, `recommendation.service.ts:139-144`) |
+| 422 | `PURCHASE_ESTIMATE_TOO_LARGE` | The unit holds more than `PURCHASE_ESTIMATE_MAX_ROWS` (2,000) APPROVED WOs (Limits; S22, D10). Message "Unit ini punya lebih dari 2.000 WO yang disetujui; estimasi tidak dapat dimuat." The page shows its load-failed state (ui.md) |
 | 503 | `RECOMMENDATION_NOT_RELEASED` | `approval_released_at` is null (`requireReleased`, recommendation BR20) |
 
 A unit that is not APPROVED is not an error: 200 with `rows_state` = `NOT_APPROVED` (README BR9).
@@ -108,6 +109,10 @@ A unit that is not APPROVED is not an error: 200 with `rows_state` = `NOT_APPROV
 - A fixed number of statements, whatever the row count (D09): the unit state, the unit read (label and signers), the
   unit options, the WO rows with item, unit, and preferred supplier, the allocation sums, the snapshot rows by id, and
   the latest master row.
+- Hard row bound (S22, D10; be-estimate CODE review c1be-s1-F1): at most `PURCHASE_ESTIMATE_MAX_ROWS` = 2,000 WOs per read. The
+  service counts the WO ids of the unit from the snapshot before it loads any row; above the bound it answers 422
+  `PURCHASE_ESTIMATE_TOO_LARGE` and loads nothing. A unit holds at most one WO per item, period, and source (unique indexes
+  `rm_work_orders_*_item_period_key`), so the bound is far above a real unit (development data: 163 for the largest period).
 - No paging (SOP D10): the rows of one unit only. No server CSV or print endpoint: the browser builds both from this
   read ([ui.md](ui.md#screen-design-decisions) U11, U12).
 
