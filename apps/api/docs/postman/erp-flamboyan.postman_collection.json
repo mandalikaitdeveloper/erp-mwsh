@@ -261,6 +261,21 @@
       "description": "Slug of a second DRAFT of the same supplier and currency as purchase_po_slug (Merge Draft PO, Merge Preview)."
     },
     {
+      "key": "po_charge_slug",
+      "value": "",
+      "description": "Slug of a FIXED charge of purchase_po_slug (Amend PO (split A/B), split_charges)."
+    },
+    {
+      "key": "purchase_po_revision_slug",
+      "value": "",
+      "description": "Slug of a PO Revision of purchase_po_slug (Transaction control folder). Read it from GET /revisions."
+    },
+    {
+      "key": "purchase_po_document_slug",
+      "value": "",
+      "description": "Slug of a signed PO document of purchase_po_slug (Transaction control folder). Read it from GET /signed-documents."
+    },
+    {
       "key": "purchase_po_version_2",
       "value": "1",
       "description": "Version of purchase_po_slug_2, from its PO detail."
@@ -20426,7 +20441,7 @@
                     "revise"
                   ]
                 },
-                "description": "PPIC starts a revision of an APPROVED unit (BR15, BR16). Body: idempotency_key, unit, approver_sign_off_id (the active level-2 row the screen read). Needs forecast:rm:submit; act-as is allowed (Q39, a revise is not a signature). Ends the MAKER and the APPROVER row (REVISED), sets the APPROVED WOs of the unit to DRAFT with one RESET change row each, and creates no sign-off row. 409 RECOMMENDATION_HAS_OPEN_PO (blocking_pos[] with item_sku and unit_name) while a linked PO line has open quantity; 409 RECOMMENDATION_WRONG_STAGE, SIGN_OFF_STALE, IDEMPOTENCY_CONFLICT, RECOMMENDATION_LEGACY_UNIT."
+                "description": "PPIC starts a revision of an APPROVED unit (BR15, BR16). Body: idempotency_key, unit, approver_sign_off_id (the active level-2 row the screen read). Needs forecast:rm:submit; act-as is allowed (Q39, a revise is not a signature). Ends the MAKER and the APPROVER row (REVISED), sets the APPROVED WOs of the unit to DRAFT with one RESET change row each, and creates no sign-off row. The revise no longer refuses a unit with open PO lines (PU3 BR12); a WO on a non-draft PO stays locked and its writers answer 409 WORK_ORDER_LINKED_TO_PO. The response has linked_work_order_count and draft_adjust_work_order_count. 409 RECOMMENDATION_WRONG_STAGE, SIGN_OFF_STALE, IDEMPOTENCY_CONFLICT, RECOMMENDATION_LEGACY_UNIT."
               },
               "response": [
                 {
@@ -20575,55 +20590,6 @@
                     }
                   ],
                   "body": "{\n  \"success\": false,\n  \"error\": \"ForbiddenError\",\n  \"message\": \"Anda tidak punya izin untuk aksi ini\",\n  \"code\": \"FORBIDDEN\",\n  \"requestId\": \"<request id>\"\n}"
-                },
-                {
-                  "name": "409 RECOMMENDATION_HAS_OPEN_PO",
-                  "originalRequest": {
-                    "method": "POST",
-                    "header": [
-                      {
-                        "key": "Authorization",
-                        "value": "Bearer {{access_token}}",
-                        "type": "text"
-                      },
-                      {
-                        "key": "Content-Type",
-                        "value": "application/json",
-                        "type": "text"
-                      }
-                    ],
-                    "body": {
-                      "mode": "raw",
-                      "raw": "{\n  \"idempotency_key\": \"{{$guid}}\",\n  \"unit\": {\n    \"kind\": \"RM_GROUP\",\n    \"key\": \"FFO\",\n    \"month\": 1,\n    \"year\": 2027\n  },\n  \"approver_sign_off_id\": \"7c1e5a52-3b1f-4f0a-9d7e-1a2b3c4d5e02\"\n}",
-                      "options": {
-                        "raw": {
-                          "language": "json"
-                        }
-                      }
-                    },
-                    "url": {
-                      "raw": "{{base_url}}/api/app/forecast/recommendation/revise",
-                      "host": [
-                        "{{base_url}}"
-                      ],
-                      "path": [
-                        "api",
-                        "app",
-                        "forecast",
-                        "recommendation",
-                        "revise"
-                      ]
-                    }
-                  },
-                  "status": "Conflict",
-                  "code": 409,
-                  "header": [
-                    {
-                      "key": "Content-Type",
-                      "value": "application/json"
-                    }
-                  ],
-                  "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Unit ini masih punya PO dengan qty terbuka\",\n  \"code\": \"RECOMMENDATION_HAS_OPEN_PO\",\n  \"details\": {\n    \"blocking_pos\": [\n      {\n        \"po_slug\": \"po-2027-001\",\n        \"po_number\": \"PO/2027/001\",\n        \"supplier_name\": \"PT Parfum Jaya\",\n        \"status\": \"ORDERED\",\n        \"open_qty\": 40,\n        \"item_sku\": \"RM-0001\",\n        \"unit_name\": \"KG\"\n      }\n    ]\n  },\n  \"requestId\": \"<request id>\"\n}"
                 },
                 {
                   "name": "409 RECOMMENDATION_WRONG_STAGE",
@@ -24288,7 +24254,7 @@
                     "submit"
                   ]
                 },
-                "description": "Requires purchase:po:<category>:order; with the effective approval mode disabled also purchase:po:<category>:publish (403 without it). idempotency_key (UUID) is required; same key + same body replays, a different body returns 409 IDEMPOTENCY_CONFLICT. Read the policy revision before submit. Replace inherited:enabled with the returned revision. A stale policy revision returns 409. 422 PO_INCOMPLETE lists all missing fields in details.missing. Flag on: 200 PENDING_APPROVAL. Flag off: 200 ORDERED with po_number and an auto-published approval row.",
+                "description": "Requires purchase:po:<category>:order; with the effective approval mode disabled also purchase:po:<category>:publish (403 without it). idempotency_key (UUID) is required; same key + same body replays, a different body returns 409 IDEMPOTENCY_CONFLICT. Read the policy revision before submit. Replace inherited:enabled with the returned revision. A stale policy revision returns 409. 422 PO_INCOMPLETE lists all missing fields in details.missing. Flag on: 200 PENDING_APPROVAL. Flag off: 200 ORDERED with po_number and an auto-published approval row. PU3 BR6: with the approval setting off, send multipart/form-data with the part document (signed PO document, PDF, JPG, or PNG, up to 50 MB) and the text parts expected_version, expected_policy_revision, idempotency_key; without a file 422 SIGNED_DOCUMENT_REQUIRED. With the setting on, a multipart submit with a file returns 400 SIGNED_DOCUMENT_NOT_EXPECTED and the JSON body stays valid. Bulk submit with the setting off fails each draft with SIGNED_DOCUMENT_REQUIRED.",
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"expected_policy_revision\": \"inherited:enabled\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
@@ -24821,6 +24787,49 @@
               "response": []
             },
             {
+              "name": "Amend PO (split A/B)",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{access_token}}",
+                    "type": "text"
+                  },
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json",
+                    "type": "text"
+                  }
+                ],
+                "url": {
+                  "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/amend",
+                  "host": [
+                    "{{base_url}}"
+                  ],
+                  "path": [
+                    "api",
+                    "app",
+                    "purchase",
+                    "po",
+                    "{{purchase_po_slug}}",
+                    "amend"
+                  ]
+                },
+                "description": "PU3 BR24, BR28: split an ORDERED or PARTIALLY_RECEIVED PO into PO A and PO B with split_lines ({item_slug, quantity}). Optional split_charges ({charge_slug, mode}: KEEP_ON_A default, MOVE_TO_B, DIVIDE) and terms_b ({mode: COPY_PATTERN} default, or {mode: MANUAL, payment_terms}). split_lines excludes every other change field (400). The request creates a PENDING revision of type SPLIT; the Approver PO approves it with two documents (POST /revisions/{slug}/approve). Requires purchase:po:<category>:amend. 422 PO_SPLIT_QTY_EXCEEDED (details.lines[] with max_quantity), 409 PO_REVISION_PENDING, 422 PO_SPLIT_LETTER_LIMIT, 422 PO_SPLIT_NUMBER_LOCKED. The response is the PO detail plus revision_outcome {revision_slug, type, status, revision_no}. Without split_lines the same endpoint classifies an amend: a change of price, quantity, unit, currency, rate, charge, VAT, PO date, or PO number is PENDING; ETA, notes, or same-payable terms apply at once with the next revision_no.",
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Pisah pengiriman\",\n  \"split_lines\": [\n    { \"item_slug\": \"{{po_item_slug}}\", \"quantity\": 5000 }\n  ],\n  \"split_charges\": [\n    { \"charge_slug\": \"{{po_charge_slug}}\", \"mode\": \"DIVIDE\" }\n  ],\n  \"terms_b\": { \"mode\": \"COPY_PATTERN\" }\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                }
+              },
+              "response": []
+            },
+            {
               "name": "Cancel PO",
               "request": {
                 "method": "PATCH",
@@ -24850,10 +24859,10 @@
                     "cancel"
                   ]
                 },
-                "description": "Cancel open quantity of ORDERED or PARTIALLY_RECEIVED PO lines (docs/modules/purchase/po-cancel-allocation-unit/api.md). Requires purchase:po:<category>:order. expected_version is an integer. All quantities in the body are in the PO line unit; the server converts each allocation cancel to the item unit with the frozen line ratio. Each cancellation sends cancel_unit \"LINE\"; a cancellation with allocation entries and no cancel_unit gets 422 \"Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan.\" (a stale tab of the old web). The 200 example is the C7 close step of the integration fixture (po.cancel-dialog.fixture.json): a close of 0.02 UNIT with the empty split, on a line with the ratio 3/2 and three allocations; its request and its response are the same step. A partial cancel (cancel_qty below open_qty) must stay inside cancel_capacity[item slug].room_qty of the PO detail and must split into allocation_cancellations (at most cancel_capacity[item slug].allocations[work_order_id] each) plus manual_cancel_qty. A close (cancel_qty equal to open_qty) may send the empty split (allocation_cancellations [], manual_cancel_qty 0); the server derives the split. A close is refused with 422 when the line has an active Incoming or a receipt that QC did not count (room_qty below open_qty). Check order: 403 without the order permission of any PO category (before the body); 400 VALIDATION_ERROR on a bad body, on a missing or empty reason, or on a duplicate item_slug or work_order_id; 404 for an unknown PO; 403 without the order permission of the PO category; 404 for an old PO with an RM line; 422 without cancel_unit (above, one detail with the path [\"root\"]); 409 STALE_PURCHASE_ORDER_VERSION; 422 on the status and the cancel rules. A cancellation without allocation entries (manual only, or the empty split of a close) needs no cancel_unit. The example body uses the collection variables purchase_po_slug, purchase_po_version, po_item_slug, and forecast_work_order_id. Set forecast_work_order_id to the numeric work_order_id of one allocation of the PO line (items[].allocations[].work_order_id of the PO detail).",
+                "description": "PU3 BR23: this is a cancel REQUEST (PO Revision of type CANCEL_REMAINDER). It needs idempotency_key (UUID). Nothing is cancelled and open_qty does not drop until the Approver PO approves it (POST /revisions/{slug}/approve, no document). 409 PO_REVISION_PENDING while another revision waits. Cancel open quantity of ORDERED or PARTIALLY_RECEIVED PO lines (docs/modules/purchase/po-cancel-allocation-unit/api.md). Requires purchase:po:<category>:order. expected_version is an integer. All quantities in the body are in the PO line unit; the server converts each allocation cancel to the item unit with the frozen line ratio. Each cancellation sends cancel_unit \"LINE\"; a cancellation with allocation entries and no cancel_unit gets 422 \"Halaman sudah usang. Muat ulang halaman, lalu ulangi pembatalan.\" (a stale tab of the old web). The 200 example is the C7 close step of the integration fixture (po.cancel-dialog.fixture.json): a close of 0.02 UNIT with the empty split, on a line with the ratio 3/2 and three allocations; its request and its response are the same step. A partial cancel (cancel_qty below open_qty) must stay inside cancel_capacity[item slug].room_qty of the PO detail and must split into allocation_cancellations (at most cancel_capacity[item slug].allocations[work_order_id] each) plus manual_cancel_qty. A close (cancel_qty equal to open_qty) may send the empty split (allocation_cancellations [], manual_cancel_qty 0); the server derives the split. A close is refused with 422 when the line has an active Incoming or a receipt that QC did not count (room_qty below open_qty). Check order: 403 without the order permission of any PO category (before the body); 400 VALIDATION_ERROR on a bad body, on a missing or empty reason, or on a duplicate item_slug or work_order_id; 404 for an unknown PO; 403 without the order permission of the PO category; 404 for an old PO with an RM line; 422 without cancel_unit (above, one detail with the path [\"root\"]); 409 STALE_PURCHASE_ORDER_VERSION; 422 on the status and the cancel rules. A cancellation without allocation entries (manual only, or the empty split of a close) needs no cancel_unit. The example body uses the collection variables purchase_po_slug, purchase_po_version, po_item_slug, and forecast_work_order_id. Set forecast_work_order_id to the numeric work_order_id of one allocation of the PO line (items[].allocations[].work_order_id of the PO detail).",
                 "body": {
                   "mode": "raw",
-                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"reason\": \"Batal sisa\",\n  \"cancellations\": [\n    {\n      \"item_slug\": \"{{po_item_slug}}\",\n      \"cancel_qty\": 1,\n      \"allocation_cancellations\": [\n        { \"work_order_id\": {{forecast_work_order_id}}, \"cancel_qty\": 1 }\n      ],\n      \"manual_cancel_qty\": 0,\n      \"cancel_unit\": \"LINE\"\n    }\n  ]\n}",
+                  "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"idempotency_key\": \"{{$guid}}\",\n  \"reason\": \"Batal sisa\",\n  \"cancellations\": [\n    {\n      \"item_slug\": \"{{po_item_slug}}\",\n      \"cancel_qty\": 1,\n      \"allocation_cancellations\": [\n        { \"work_order_id\": {{forecast_work_order_id}}, \"cancel_qty\": 1 }\n      ],\n      \"manual_cancel_qty\": 0,\n      \"cancel_unit\": \"LINE\"\n    }\n  ]\n}",
                   "options": {
                     "raw": {
                       "language": "json"
@@ -26747,6 +26756,513 @@
               "response": []
             },
             {
+              "name": "Transaction control",
+              "description": "PU3 (docs/modules/purchase/transaction-control/api.md): signed PO document reads, approval progress, PO Revision read, approve, return, and withdraw, and the return of Work Orders of a Draft PO to PPIC. Deploy the API and the web together (H06). New error codes: SIGNED_DOCUMENT_REQUIRED, SIGNED_DOCUMENT_INVALID, SIGNED_DOCUMENT_NOT_EXPECTED, PO_REVISION_PENDING, PO_REVISION_NOT_PENDING, PO_REVISION_GUARD_FAILED, PO_REVISION_LIMIT, PO_SPLIT_QTY_EXCEEDED, PO_SPLIT_LETTER_LIMIT, PO_SPLIT_NUMBER_LOCKED, WORK_ORDER_RETURN_INVALID_STATUS, WORK_ORDER_LINKED_TO_PO, RECOMMENDATION_WO_ALLOCATION_EXCEEDED. Approve of a PO: see the item Approve PO.",
+              "item": [
+                {
+                  "name": "List Signed Documents",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/signed-documents",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "signed-documents"
+                      ]
+                    },
+                    "description": "Every signed PO document of the PO, newest first (BR4). Exactly one is active. Requires purchase:po:<category>:read of the PO category (403 or 404 otherwise, AB4)."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Download Signed Document",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/signed-documents/{{purchase_po_document_slug}}/download",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "signed-documents",
+                        "{{purchase_po_document_slug}}",
+                        "download"
+                      ]
+                    },
+                    "description": "Presigned inline URL of one signed document. Requires purchase:po:<category>:read of the PO category."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Get Approval Progress",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/approval-progress",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "approval-progress"
+                      ]
+                    },
+                    "description": "Steps PPIC_SIGNATURE, MANAGER_SC_SIGNATURE (group RECOMMENDATION_APPROVAL), SUBMIT, PO_APPROVAL_DOCUMENT, ORDERED with status DONE, WAITING, PENDING, or SKIPPED (BR7). SUBMIT is SKIPPED for an ORDERED PO without an approval row. Requires purchase:po:<category>:read."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "List PO Revisions",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/revisions",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "revisions"
+                      ]
+                    },
+                    "description": "Revisions of the PO, newest first (BR19): type AMEND, SPLIT, or CANCEL_REMAINDER; status PENDING, APPLIED, RETURNED, or WITHDRAWN. Requires purchase:po:<category>:read."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Get PO Revision",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/revisions/{{purchase_po_revision_slug}}",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "revisions",
+                        "{{purchase_po_revision_slug}}"
+                      ]
+                    },
+                    "description": "One revision with changes[] (before, after), proposed (print model of a pending revision), split, viewer_can_decide, and viewer_can_withdraw. proposed.charges[] and split.proposed_b.charges[] carry category_slug, category_name (null when the category was deleted later), treatment, and billed_by. Requires purchase:po:<category>:read."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Approve PO Revision",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "multipart/form-data",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/revisions/{{purchase_po_revision_slug}}/approve",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "revisions",
+                        "{{purchase_po_revision_slug}}",
+                        "approve"
+                      ]
+                    },
+                    "description": "Approve a PENDING revision. Multipart: document (required for AMEND and SPLIT, the signed document of PO A), document_b (required for SPLIT, PO B), idempotency_key. A CANCEL_REMAINDER takes no file (400 SIGNED_DOCUMENT_NOT_EXPECTED). Requires purchase:po:<category>:approve; not under act-as; the requester and the PO creator get 403. No expected_version. 409 PO_REVISION_NOT_PENDING, 409 PO_REVISION_GUARD_FAILED (details.code, details.message), 422 SIGNED_DOCUMENT_REQUIRED, 422 SIGNED_DOCUMENT_INVALID, 413 FILE_TOO_LARGE, 422 PO_SPLIT_QTY_EXCEEDED.",
+                    "body": {
+                      "mode": "formdata",
+                      "formdata": [
+                        {
+                          "key": "document",
+                          "type": "file",
+                          "src": "",
+                          "description": "Signed PO document of PO A (AMEND, SPLIT)"
+                        },
+                        {
+                          "key": "document_b",
+                          "type": "file",
+                          "src": "",
+                          "description": "Signed PO document of PO B (SPLIT only)"
+                        },
+                        {
+                          "key": "idempotency_key",
+                          "value": "{{$guid}}",
+                          "type": "text"
+                        }
+                      ]
+                    }
+                  },
+                  "response": [
+                    {
+                      "name": "422 SIGNED_DOCUMENT_REQUIRED",
+                      "originalRequest": {
+                        "method": "POST",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          }
+                        ],
+                        "url": {
+                          "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/revisions/{{purchase_po_revision_slug}}/approve",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "purchase",
+                            "po",
+                            "{{purchase_po_slug}}",
+                            "revisions",
+                            "{{purchase_po_revision_slug}}",
+                            "approve"
+                          ]
+                        }
+                      },
+                      "status": "Unprocessable Entity",
+                      "code": 422,
+                      "_postman_previewlanguage": "json",
+                      "header": [
+                        {
+                          "key": "Content-Type",
+                          "value": "application/json"
+                        }
+                      ],
+                      "body": "{\n  \"success\": false,\n  \"error\": \"UnprocessableEntityError\",\n  \"message\": \"<message from the API>\",\n  \"code\": \"SIGNED_DOCUMENT_REQUIRED\"\n}"
+                    },
+                    {
+                      "name": "409 PO_REVISION_NOT_PENDING",
+                      "originalRequest": {
+                        "method": "POST",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          }
+                        ],
+                        "url": {
+                          "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/revisions/{{purchase_po_revision_slug}}/approve",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "purchase",
+                            "po",
+                            "{{purchase_po_slug}}",
+                            "revisions",
+                            "{{purchase_po_revision_slug}}",
+                            "approve"
+                          ]
+                        }
+                      },
+                      "status": "Conflict",
+                      "code": 409,
+                      "_postman_previewlanguage": "json",
+                      "header": [
+                        {
+                          "key": "Content-Type",
+                          "value": "application/json"
+                        }
+                      ],
+                      "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"<message from the API>\",\n  \"code\": \"PO_REVISION_NOT_PENDING\"\n}"
+                    },
+                    {
+                      "name": "409 PO_REVISION_GUARD_FAILED",
+                      "originalRequest": {
+                        "method": "POST",
+                        "header": [
+                          {
+                            "key": "Authorization",
+                            "value": "Bearer {{access_token}}",
+                            "type": "text"
+                          }
+                        ],
+                        "url": {
+                          "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/revisions/{{purchase_po_revision_slug}}/approve",
+                          "host": [
+                            "{{base_url}}"
+                          ],
+                          "path": [
+                            "api",
+                            "app",
+                            "purchase",
+                            "po",
+                            "{{purchase_po_slug}}",
+                            "revisions",
+                            "{{purchase_po_revision_slug}}",
+                            "approve"
+                          ]
+                        }
+                      },
+                      "status": "Conflict",
+                      "code": 409,
+                      "_postman_previewlanguage": "json",
+                      "header": [
+                        {
+                          "key": "Content-Type",
+                          "value": "application/json"
+                        }
+                      ],
+                      "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"<message from the API>\",\n  \"code\": \"PO_REVISION_GUARD_FAILED\",\n  \"details\": {\n    \"code\": \"<guard code>\",\n    \"message\": \"<guard message>\"\n  }\n}"
+                    }
+                  ]
+                },
+                {
+                  "name": "Return PO Revision",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/revisions/{{purchase_po_revision_slug}}/return",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "revisions",
+                        "{{purchase_po_revision_slug}}",
+                        "return"
+                      ]
+                    },
+                    "description": "Return a PENDING revision with a reason (1 to 500 characters); the PO stays unchanged. Requires purchase:po:<category>:approve; not under act-as; the requester and the PO creator get 403. 409 PO_REVISION_NOT_PENDING.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"reason\": \"Harga tidak sesuai kesepakatan\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Withdraw PO Revision",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/revisions/{{purchase_po_revision_slug}}/withdraw",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "revisions",
+                        "{{purchase_po_revision_slug}}",
+                        "withdraw"
+                      ]
+                    },
+                    "description": "Withdraw a PENDING revision, split, or cancel with a reason (BR29). Requires the request key of the type in the PO category: purchase:po:<category>:amend (AMEND, SPLIT) or :order (CANCEL_REMAINDER). 409 PO_REVISION_NOT_PENDING when it is already closed.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"reason\": \"Salah input\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Preview Work Order Return",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/work-order-returns/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "work-order-returns",
+                        "preview"
+                      ]
+                    },
+                    "description": "Impact of returning WOs of a DRAFT PO to PPIC (BR10): work_orders[] with outcome RETURNED or KEPT, lines[], draft_deleted. Writes nothing. Requires purchase:po:<category>:delete of the PO category AND the write key of the Recommendation category of the allocation (fail-closed). 409 WORK_ORDER_RETURN_INVALID_STATUS when the PO is not DRAFT.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"work_order_ids\": [\n    {{forecast_work_order_id}}\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Return Work Orders to PPIC",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/work-order-returns",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "work-order-returns"
+                      ]
+                    },
+                    "description": "Kembalikan WO ke PPIC (BR9, BR11). Only the Recommendation allocations of the named WOs leave the DRAFT PO; a line with no quantity left is removed; an empty draft is deleted with its audit. Writes a unit event, a PO history row, one activity log row, and a bell notification to every account that holds forecast:rm:submit. Requires purchase:po:<category>:delete AND the write key of the Recommendation category of the allocation (fail-closed). 409 WORK_ORDER_RETURN_INVALID_STATUS, 409 STALE_PURCHASE_ORDER_VERSION, 400 on work_order_ids.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"work_order_ids\": [\n    {{forecast_work_order_id}}\n  ],\n  \"reason\": \"Qty berubah\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                }
+              ]
+            },
+            {
               "name": "Approve PO",
               "request": {
                 "method": "POST",
@@ -26758,7 +27274,8 @@
                   },
                   {
                     "key": "Content-Type",
-                    "value": "application/json"
+                    "value": "multipart/form-data",
+                    "type": "text"
                   }
                 ],
                 "url": {
@@ -26775,15 +27292,27 @@
                     "approve"
                   ]
                 },
-                "description": "Requires purchase:po:<category>:approve. idempotency_key (UUID) is required; a retry with the same key and body replays the first result, a different body returns 409 IDEMPOTENCY_CONFLICT. The completeness gate runs again: 422 PO_INCOMPLETE with details.missing. 409 PURCHASE_ORDER_INVALID_STATUS when the PO is not PENDING_APPROVAL. 403 for the creator or submitter (SoD), a system account included; no rank or division check (receipt flow BR11). 409 STALE_VERSION. 200 ORDERED PO with po_number. Recommendation approval: the commercial approval writes one PO_ALLOCATED row per PO and unit in the unit history (with the PO number).",
+                "description": "PU3 BR2: the body is multipart/form-data with one signed PO document (Dokumen PO TTD CSCO: PDF, JPG, or PNG, up to 50 MB) in the part document, and the text parts expected_version and idempotency_key. Requires purchase:po:<category>:approve. A retry with the same key and file replays the first result, a different body or file returns 409 IDEMPOTENCY_CONFLICT. 422 SIGNED_DOCUMENT_REQUIRED without a file; 422 SIGNED_DOCUMENT_INVALID for another type by content; 413 FILE_TOO_LARGE above 50 MB; 400 for any other part. The completeness gate runs again: 422 PO_INCOMPLETE with details.missing. 409 PURCHASE_ORDER_INVALID_STATUS when the PO is not PENDING_APPROVAL. 403 for the creator or submitter (SoD), a system account included; no rank or division check (receipt flow BR11). 409 STALE_PURCHASE_ORDER_VERSION. 200 ORDERED PO with po_number and signed_document. Recommendation approval: the commercial approval writes one PO_ALLOCATED row per PO and unit in the unit history (with the PO number). Deploy the API and the web together (H06).",
                 "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"expected_version\": 2,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
+                  "mode": "formdata",
+                  "formdata": [
+                    {
+                      "key": "document",
+                      "type": "file",
+                      "src": "",
+                      "description": "Signed PO document, PDF, JPG, or PNG, up to 50 MB"
+                    },
+                    {
+                      "key": "expected_version",
+                      "value": "2",
+                      "type": "text"
+                    },
+                    {
+                      "key": "idempotency_key",
+                      "value": "{{$guid}}",
+                      "type": "text"
                     }
-                  }
+                  ]
                 }
               },
               "response": [

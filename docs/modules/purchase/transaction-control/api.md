@@ -6,7 +6,7 @@ and the route files in `apps/api/src/modules/application/purchase/po/` and
 `apps/api/src/modules/application/forecast/`. This file lists endpoints, permissions, and error cases. It does not copy Zod
 fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. Base path: `/api/app/purchase/po`.
 
-Status of every row: `planned` (plan after design). Screens: [ui.md](ui.md). Rules: [README](README.md). Fields:
+Status of every row: `implemented` (records closed at T81, 2026-12-29). Screens: [ui.md](ui.md). Rules: [README](README.md). Fields:
 [data.md](data.md). Flows: [flow.md](flow.md). Base contracts: PU1 ([draft-po-management api.md](../draft-po-management/api.md))
 and PU2 (`draft-flexibility/api.md`, merges first).
 
@@ -18,32 +18,32 @@ S10). `<category>` is the key category of a PO (`fragrance`, `import`, `local`),
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| POST | `/:slug/approve` (changed) | Approve a `PENDING_APPROVAL` PO. The body becomes `multipart/form-data` with the signed document ([Approve with document](#approve-with-document)) | `requireAnyPerm(approve keys)`, `forbidActAs`; the service checks `:approve` of the category | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
-| POST | `/:slug/submit` (changed) | Submit a draft. With the approval setting off, the body is multipart with the document and the submit publishes (BR6) | `requireAnyPerm(order keys)`, `forbidActAs`; `:publish` when it publishes (existing) | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
-| POST | `/bulk-submit` (changed) | With the setting off, each draft fails with `SIGNED_DOCUMENT_REQUIRED` (a bulk request carries no document) | existing | 200 | existing | planned |
-| GET | `/:slug/signed-documents` | Every signed document of the PO, newest first (BR4) | `requireAnyPerm(read keys)`; the service checks `:read` of the category before the lookup (AB4) | 200 | 401, 403, 404 | planned |
-| GET | `/:slug/signed-documents/:document_slug/download` | Presigned URL of one document (`inline`) | as above | 200 | 401, 403, 404 | planned |
-| GET | `/:slug/approval-progress` | Steps of BR7 ([Approval progress](#approval-progress)) | as above | 200 | 401, 403, 404 | planned |
-| PATCH | `/:slug/amend` (changed) | Submit a PO Revision: the server classifies it as applied at once or pending (BR19, BR20); `split_lines` makes it a split with `split_charges` and `terms_b` (BR24, BR28) | existing (`:amend`) | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| PATCH | `/:slug/cancel` (changed) | Request a cancel of the open quantity: a pending revision of type `CANCEL_REMAINDER` (BR23) | existing (`:order`) | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| GET | `/:slug/revisions` | Revisions of the PO, newest first (BR19) | read keys, as above | 200 | 401, 403, 404 | planned |
-| GET | `/:slug/revisions/:revision_slug` | One revision: compare rows, the proposed snapshot of a pending row, split lines ([Revision read](#revision-read)) | read keys, as above | 200 | 401, 403, 404 | planned |
-| POST | `/:slug/revisions/:revision_slug/approve` | Approve a pending revision; multipart with the document (AMEND), two documents (SPLIT), or none (CANCEL_REMAINDER) | `requireAnyPerm(approve keys)`, `forbidActAs`; service `:approve` | 200 | 400, 401, 403, 404, 409, 413, 422 | planned |
-| POST | `/:slug/revisions/:revision_slug/return` | Return a pending revision with a reason (BR21) | as above | 200 | 400, 401, 403, 404, 409 | planned |
-| POST | `/:slug/revisions/:revision_slug/withdraw` | Withdraw a pending revision, split, or cancel with a reason (BR29) ([Revision withdraw](#revision-withdraw)) | `requireAnyPerm(amend keys, order keys)`; the service checks `:amend` (`AMEND`, `SPLIT`) or `:order` (`CANCEL_REMAINDER`) of the PO category | 200 | 400, 401, 403, 404, 409 | planned |
-| POST | `/:slug/work-order-returns/preview` | Impact of returning the named WOs (BR10); writes nothing | `requireAnyPerm(delete keys)`; service `:delete` of the category | 200 | 400, 401, 403, 404, 409 | planned |
-| POST | `/:slug/work-order-returns` | Return WOs of a draft to PPIC (BR9, BR11) | as above | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| GET | `/:slug` (existing) | Detail gains `revision_no`, `signed_document`, `pending_revision`, `split`, `items[].splittable_qty`, the blocker cause `RECOMMENDATION_IN_REVISION` ([Response fields](#response-fields-additive)) | existing | 200 | existing | planned |
-| GET | `/approvals` (existing) | Rows of PENDING_APPROVAL POs and of POs with a pending revision; query `kind`; rows gain `approval_kind`, `pending_revision` | existing | 200 | existing | planned |
-| GET | `/:slug/history` (existing) | Rows of the new types ([History rows](#history-rows)) | existing | 200 | existing | planned |
-| POST | `/api/app/forecast/recommendation/revise` (existing) | The open-PO refusal ends (BR12); the response gains `linked_work_order_count`, `draft_adjust_work_order_count` | existing (`forecast:rm:submit`) | 200 | 400, 401, 403, 409, 413 (409 `RECOMMENDATION_HAS_OPEN_PO` removed) | planned |
-| PUT | `/api/app/forecast/rm/workorder` and the Priority, Prodev, and Discontinue WO writers (existing) | Refuse a WO locked by BR13; the floor reads non-draft allocations only ([WO writers](#wo-writers)) | existing | existing | existing + 409 `WORK_ORDER_LINKED_TO_PO` | planned |
-| GET | `/api/app/forecast/recommendation/unit` (existing) | Gains `revise_impact` (counts of BR13 and BR16 WOs; APPROVED and revision stages) | existing | 200 | existing | planned |
-| GET | `/api/app/forecast/recommendation/unit/purchase-totals` (existing) | Rows gain `po_state`, `linked_po_numbers[]`, `returned` (BR11, BR14); a returned DRAFT WO is a row too | existing | 200 | existing | planned |
-| GET | `/api/app/forecast/recommendation/unit/history` (existing) | Rows of the new event types `DRAFT_PO_WO_RETURNED` and `DRAFT_PO_ADJUSTED` | existing | 200 | existing | planned |
-| POST | `/api/app/purchase/po/recommendation-approval/preview` (existing) | `skipped[]` gains the cause `DRAFT_ADJUSTMENT_NOT_EXACT` | existing (`forecast:rm:approve`) | 200 | existing | planned |
-| POST | `/api/app/purchase/po/recommendation-approval/approve` (existing) | Adjusts the Draft POs of revised units (BR16); each unit result gains `adjusted_draft_pos[]` and `deleted_draft_po_slugs[]`; a unit whose adjustment does not convert exactly is `SKIPPED` with the new cause `DRAFT_ADJUSTMENT_NOT_EXACT` (also in the preview `skipped[]`) | existing (`forecast:rm:approve`) | 200 | existing | planned |
-| GET | `/api/app/me/notifications` (existing) | Rows of the new types; `recommendation_unit` (optional) | self-service (S01); the read filter of the new types ([Notifications](#notifications)) | 200 | existing | planned |
+| POST | `/:slug/approve` (changed) | Approve a `PENDING_APPROVAL` PO. The body becomes `multipart/form-data` with the signed document ([Approve with document](#approve-with-document)) | `requireAnyPerm(approve keys)`, `forbidActAs`; the service checks `:approve` of the category | 200 | 400, 401, 403, 404, 409, 413, 422 | implemented |
+| POST | `/:slug/submit` (changed) | Submit a draft. With the approval setting off, the body is multipart with the document and the submit publishes (BR6) | `requireAnyPerm(order keys)`, `forbidActAs`; `:publish` when it publishes (existing) | 200 | 400, 401, 403, 404, 409, 413, 422 | implemented |
+| POST | `/bulk-submit` (changed) | With the setting off, each draft fails with `SIGNED_DOCUMENT_REQUIRED` (a bulk request carries no document) | existing | 200 | existing | implemented |
+| GET | `/:slug/signed-documents` | Every signed document of the PO, newest first (BR4) | `requireAnyPerm(read keys)`; the service checks `:read` of the category before the lookup (AB4) | 200 | 401, 403, 404 | implemented |
+| GET | `/:slug/signed-documents/:document_slug/download` | Presigned URL of one document (`inline`) | as above | 200 | 401, 403, 404 | implemented |
+| GET | `/:slug/approval-progress` | Steps of BR7 ([Approval progress](#approval-progress)) | as above | 200 | 401, 403, 404 | implemented |
+| PATCH | `/:slug/amend` (changed) | Submit a PO Revision: the server classifies it as applied at once or pending (BR19, BR20); `split_lines` makes it a split with `split_charges` and `terms_b` (BR24, BR28) | existing (`:amend`) | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| PATCH | `/:slug/cancel` (changed) | Request a cancel of the open quantity: a pending revision of type `CANCEL_REMAINDER` (BR23) | existing (`:order`) | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| GET | `/:slug/revisions` | Revisions of the PO, newest first (BR19) | read keys, as above | 200 | 401, 403, 404 | implemented |
+| GET | `/:slug/revisions/:revision_slug` | One revision: compare rows, the proposed snapshot of a pending row, split lines ([Revision read](#revision-read)) | read keys, as above | 200 | 401, 403, 404 | implemented |
+| POST | `/:slug/revisions/:revision_slug/approve` | Approve a pending revision; multipart with the document (AMEND), two documents (SPLIT), or none (CANCEL_REMAINDER) | `requireAnyPerm(approve keys)`, `forbidActAs`; service `:approve` | 200 | 400, 401, 403, 404, 409, 413, 422 | implemented |
+| POST | `/:slug/revisions/:revision_slug/return` | Return a pending revision with a reason (BR21) | as above | 200 | 400, 401, 403, 404, 409 | implemented |
+| POST | `/:slug/revisions/:revision_slug/withdraw` | Withdraw a pending revision, split, or cancel with a reason (BR29) ([Revision withdraw](#revision-withdraw)) | `requireAnyPerm(amend keys, order keys)`; the service checks `:amend` (`AMEND`, `SPLIT`) or `:order` (`CANCEL_REMAINDER`) of the PO category | 200 | 400, 401, 403, 404, 409 | implemented |
+| POST | `/:slug/work-order-returns/preview` | Impact of returning the named WOs (BR10); writes nothing | `requireAnyPerm(delete keys)`; service `:delete` of the category and the Recommendation write key of the allocation (fail-closed) | 200 | 400, 401, 403, 404, 409 | implemented |
+| POST | `/:slug/work-order-returns` | Return WOs of a draft to PPIC (BR9, BR11) | as above | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| GET | `/:slug` (existing) | Detail gains `revision_no`, `signed_document`, `pending_revision`, `split`, `items[].splittable_qty`, the blocker cause `RECOMMENDATION_IN_REVISION` ([Response fields](#response-fields-additive)) | existing | 200 | existing | implemented |
+| GET | `/approvals` (existing) | Rows of PENDING_APPROVAL POs and of POs with a pending revision; query `kind`; rows gain `approval_kind`, `pending_revision` | existing | 200 | existing | implemented |
+| GET | `/:slug/history` (existing) | Rows of the new types ([History rows](#history-rows)) | existing | 200 | existing | implemented |
+| POST | `/api/app/forecast/recommendation/revise` (existing) | The open-PO refusal ends (BR12); the response gains `linked_work_order_count`, `draft_adjust_work_order_count` | existing (`forecast:rm:submit`) | 200 | 400, 401, 403, 409, 413 (409 `RECOMMENDATION_HAS_OPEN_PO` removed) | implemented |
+| PUT | `/api/app/forecast/rm/workorder` and the Priority, Prodev, and Discontinue WO writers (existing) | Refuse a WO locked by BR13; the floor reads non-draft allocations only ([WO writers](#wo-writers)) | existing | existing | existing + 409 `WORK_ORDER_LINKED_TO_PO` | implemented |
+| GET | `/api/app/forecast/recommendation/unit` (existing) | Gains `revise_impact` (counts of BR13 and BR16 WOs; APPROVED and revision stages) | existing | 200 | existing | implemented |
+| GET | `/api/app/forecast/recommendation/unit/purchase-totals` (existing) | Rows gain `po_state`, `linked_po_numbers[]`, `returned` (BR11, BR14); a returned DRAFT WO is a row too | existing | 200 | existing | implemented |
+| GET | `/api/app/forecast/recommendation/unit/history` (existing) | Rows of the new event types `DRAFT_PO_WO_RETURNED` and `DRAFT_PO_ADJUSTED` | existing | 200 | existing | implemented |
+| POST | `/api/app/purchase/po/recommendation-approval/preview` (existing) | `skipped[]` gains the cause `DRAFT_ADJUSTMENT_NOT_EXACT` | existing (`forecast:rm:approve`) | 200 | existing | implemented |
+| POST | `/api/app/purchase/po/recommendation-approval/approve` (existing) | Adjusts the Draft POs of revised units (BR16); each unit result gains `adjusted_draft_pos[]` and `deleted_draft_po_slugs[]`; a unit whose adjustment does not convert exactly is `SKIPPED` with the new cause `DRAFT_ADJUSTMENT_NOT_EXACT` (also in the preview `skipped[]`) | existing (`forecast:rm:approve`) | 200 | existing | implemented |
+| GET | `/api/app/me/notifications` (existing) | Rows of the new types; `recommendation_unit` (optional) | self-service (S01); the read filter of the new types ([Notifications](#notifications)) | 200 | existing | implemented |
 
 Route order: `/:slug/signed-documents`, `/:slug/revisions`, `/:slug/work-order-returns`, and `/:slug/approval-progress` mount
 in sub-routers before the `/:slug` handlers, as the PU1 sub-routers (`po.route.ts:79-92`).
@@ -125,6 +125,7 @@ per PO ([data.md](data.md#bounds)); no paging.
 | `changes[]` | `{ group (HEADER, LINE, CHARGE, TERM), key, label, line_slug or null, before, after }`; `before` and `after` are a string, a number, a boolean, or `null` | `APPLIED`: `before_snapshot` vs `after_snapshot`. `PENDING`: the current PO vs the stored request, computed on read ([flow.md](flow.md#compare-view)) |
 | `proposed` | the PO print model of the proposed state (header, lines, charges, terms) or `null` for `APPLIED`, `RETURNED`, `WITHDRAWN`, and `CANCEL_REMAINDER` | computed on read from the current PO and the request |
 | `split` | `null` unless `type` = `SPLIT`: `lines[]` of `{ item_slug, item_name, unit, quantity_a, quantity_b }`, `charges[]` of `{ charge_slug, label, charge_type, mode, amount_a, amount_b }` (percent charges with `mode` `null`), `terms_b_mode` (`COPY_PATTERN` or `MANUAL`), `terms_b[]` of `{ percent_of_total, due_date, amount }`, `proposed_b` (print model) | the request; the term pattern of PO A or the manual terms |
+| `proposed.charges[]`, `split.proposed_b.charges[]` | each row carries `category_slug`, `category_name`, `treatment`, `billed_by`; `category_name` is `null` when the charge category was deleted later | the charge category at read time |
 | `viewer_can_decide` | boolean | `:approve` of the category, not act-as, not the requester or the PO creator |
 | `viewer_can_withdraw` | boolean | `PENDING`, and the request key of the type (`:amend` or `:order`) of the category |
 
@@ -164,6 +165,10 @@ worklist (AC41). Act-as follows the request routes (allowed; the actor is the to
 | `reason` | missing, `null`, or empty after the strip → 400 (write only) | 1–500 characters (BR9) |
 | `idempotency_key` | – (write only, required) | UUID, lowercased |
 
+Permission (ARC record, T40): the return needs the `purchase:po:<category>:delete` key of the PO AND the write key of the
+Recommendation category of each returned allocation (fail-closed; `draft-action.locks.shared.ts:136`). A holder of only one of
+the two gets 403 and nothing changes.
+
 Preview response: `work_orders[]` of `{ work_order_id, item_name, unit, allocated_qty, outcome (RETURNED or KEPT) }`,
 `lines[]` of `{ line_slug, item_name, ordered_qty_before, ordered_qty_after, removed }`, `draft_deleted` (boolean). Write
 response: `{ po: { slug, version or null, deleted }, returned_work_order_ids[], replayed }` (slugs and ids only, L648).
@@ -201,6 +206,8 @@ source unit (BR7: together the Recommendation Approval) and `null` for the other
 | `SUBMIT` | always | the latest `purchase_approvals` row exists (a split PO B: its `SPLIT_CREATED` row) | `submitted_by`, `submitted_at` |
 | `PO_APPROVAL_DOCUMENT` | always | the latest approval row is `APPROVED` and the PO has a signed document of `revision_no` 0; `WAITING` while `PENDING_APPROVAL`; `SKIPPED` for a PO Ordered before the release without a document (BR8) | `decided_by`, `decided_at`; `detail` = document name |
 | `ORDERED` | always | `ordered_at` is set | `ordered_by`, `ordered_at` |
+
+`SUBMIT` is `SKIPPED` for an `ORDERED` PO that has no approval row (T27 behavior): such a PO never went through a submit.
 
 A step entry for a unit whose sign-off rows ended by a revise still shows the rows of the allocation (history, not the current
 stage). The read is set-based: one query per source (D09); a PO has at most 100 lines, so at most 100 units.
@@ -276,6 +283,12 @@ Each write writes one activity log row after the commit and only when `replayed`
 | revision withdraw | `UPDATE` | "Revisi PO <slug> ditarik (<type>)" |
 | work order return | `UPDATE` (or `DELETE` when the draft is deleted) | "WO dikembalikan ke PPIC dari <slug>: <ids>" |
 
+One action writes one activity log row. The description of the Recommendation approve (draft adjustment, BR16) names the
+adjusted and the deleted draft slugs in that one row.
+
+A cancel request (`PATCH /:slug/cancel`, revision type `CANCEL_REMAINDER`) does not lower `open_qty` until the Approver PO
+approves it. After a resend, the cancel dialog shows the line as still open.
+
 The previews write no activity log; each preview handler is named `previewHandler` (R002 exemption,
 `apps/api/scripts/conventions/r002-log-activity.ts:23-25`).
 
@@ -283,27 +296,27 @@ The previews write no activity log; each preview handler is named `previewHandle
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `VALIDATION_ERROR` | strict schemas; reason bounds; `split_lines` mixed with other fields | planned |
-| 400 | `SIGNED_DOCUMENT_NOT_EXPECTED` | a document part sent where none is expected: the submit with the approval setting on, `document` on a `CANCEL_REMAINDER` approve, `document_b` on a type other than `SPLIT`; no file is stored | planned |
-| 403 | `FORBIDDEN` | missing category key; the submitter or creator approves a PO, or the requester or PO creator decides a revision (AB1); act-as on a decision (AB5); a withdraw without the request key of the type (AC42) | planned |
-| 404 | `NOT_FOUND` | unknown PO, revision, or document slug; a PO outside every read category of the actor (S05) | planned |
-| 409 | `IDEMPOTENCY_CONFLICT` | same key, other body or file | planned (existing code) |
-| 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs (approve, submit, amend, cancel, and the WO return `POST /:slug/work-order-returns`; the revision return, approve, and withdraw carry no version) | planned (existing code) |
-| 409 | `PURCHASE_ORDER_INVALID_STATUS` | approve of a PO that is not `PENDING_APPROVAL` (existing) | planned (existing code) |
-| 409 | `PO_REVISION_PENDING` | a second waiting revision: an amend in the approval group, a split, or a cancel while a revision waits (AC29); an immediate amend is not refused (AC40) | planned |
-| 409 | `PO_REVISION_NOT_PENDING` | approve, return, or withdraw of a revision that is `APPLIED`, `RETURNED`, or `WITHDRAWN` (AC42) | planned |
-| 409 | `PO_REVISION_GUARD_FAILED` | a guard of the amend, cancel, or split fails at the approve on the current data; `details.code` and `details.message` carry the guard (AC31) | planned |
-| 409 | `WORK_ORDER_RETURN_INVALID_STATUS` | a return on a PO that is not `DRAFT` (AC15) | planned |
-| 409 | `RECOMMENDATION_WO_ALLOCATION_EXCEEDED` | Recommendation approve: an adjusted WO sum above its approved quantity after the writes (defect guard, BR17; no valid input reaches it) | planned |
-| 409 | `WORK_ORDER_LINKED_TO_PO` | a WO writer on a WO locked by BR13 (AC20) | planned |
-| 413 | `FILE_TOO_LARGE` | a multipart body above the route limit, or one file above 50 MB (AC4) | planned (existing code) |
-| 422 | `SIGNED_DOCUMENT_REQUIRED` | approve without `document`; split approve without `document_b`; setting-off submit without `document`; bulk submit draft with the setting off | planned |
-| 422 | `SIGNED_DOCUMENT_INVALID` | a type other than PDF, JPEG, PNG by content; two files in one part (AB8) | planned |
-| 422 | `PO_INCOMPLETE` | completeness gate (existing, AC6), now with `items[<slug>].recommendation_revision` (AC21) | planned (existing code) |
-| 422 | `PO_SPLIT_QTY_EXCEEDED` | a "Qty ke PO B" above the movable quantity; `details.lines[]` `{ item_slug, max_quantity }` (AC33) | planned |
-| 422 | `PO_REVISION_LIMIT` | the PO already holds 100 revisions ([data.md → Bounds](data.md#bounds)) | planned |
-| 422 | `PO_SPLIT_LETTER_LIMIT` | the family already uses the letter `Z` | planned |
-| 422 | `PO_SPLIT_NUMBER_LOCKED` | a `po_number_change`, or a `po_date` change that renumbers, on a PO of a split family ([flow.md](flow.md#split-numbering)) | planned |
+| 400 | `VALIDATION_ERROR` | strict schemas; reason bounds; `split_lines` mixed with other fields | implemented |
+| 400 | `SIGNED_DOCUMENT_NOT_EXPECTED` | a document part sent where none is expected: the submit with the approval setting on, `document` on a `CANCEL_REMAINDER` approve, `document_b` on a type other than `SPLIT`; no file is stored | implemented |
+| 403 | `FORBIDDEN` | missing category key; the submitter or creator approves a PO, or the requester or PO creator decides a revision (AB1); act-as on a decision (AB5); a withdraw without the request key of the type (AC42) | implemented |
+| 404 | `NOT_FOUND` | unknown PO, revision, or document slug; a PO outside every read category of the actor (S05) | implemented |
+| 409 | `IDEMPOTENCY_CONFLICT` | same key, other body or file | implemented (existing code) |
+| 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs (approve, submit, amend, cancel, and the WO return `POST /:slug/work-order-returns`; the revision return, approve, and withdraw carry no version) | implemented (existing code) |
+| 409 | `PURCHASE_ORDER_INVALID_STATUS` | approve of a PO that is not `PENDING_APPROVAL` (existing) | implemented (existing code) |
+| 409 | `PO_REVISION_PENDING` | a second waiting revision: an amend in the approval group, a split, or a cancel while a revision waits (AC29); an immediate amend is not refused (AC40) | implemented |
+| 409 | `PO_REVISION_NOT_PENDING` | approve, return, or withdraw of a revision that is `APPLIED`, `RETURNED`, or `WITHDRAWN` (AC42) | implemented |
+| 409 | `PO_REVISION_GUARD_FAILED` | a guard of the amend, cancel, or split fails at the approve on the current data; `details.code` and `details.message` carry the guard (AC31) | implemented |
+| 409 | `WORK_ORDER_RETURN_INVALID_STATUS` | a return on a PO that is not `DRAFT` (AC15) | implemented |
+| 409 | `RECOMMENDATION_WO_ALLOCATION_EXCEEDED` | Recommendation approve: an adjusted WO sum above its approved quantity after the writes (defect guard, BR17; no valid input reaches it) | implemented |
+| 409 | `WORK_ORDER_LINKED_TO_PO` | a WO writer on a WO locked by BR13 (AC20) | implemented |
+| 413 | `FILE_TOO_LARGE` | a multipart body above the route limit, or one file above 50 MB (AC4) | implemented (existing code) |
+| 422 | `SIGNED_DOCUMENT_REQUIRED` | approve without `document`; split approve without `document_b`; setting-off submit without `document`; bulk submit draft with the setting off | implemented |
+| 422 | `SIGNED_DOCUMENT_INVALID` | a type other than PDF, JPEG, PNG by content; two files in one part (AB8) | implemented |
+| 422 | `PO_INCOMPLETE` | completeness gate (existing, AC6), now with `items[<slug>].recommendation_revision` (AC21) | implemented (existing code) |
+| 422 | `PO_SPLIT_QTY_EXCEEDED` | a "Qty ke PO B" above the movable quantity; `details.lines[]` `{ item_slug, max_quantity }` (AC33) | implemented |
+| 422 | `PO_REVISION_LIMIT` | the PO already holds 100 revisions ([data.md → Bounds](data.md#bounds)) | implemented |
+| 422 | `PO_SPLIT_LETTER_LIMIT` | the family already uses the letter `Z` | implemented |
+| 422 | `PO_SPLIT_NUMBER_LOCKED` | a `po_number_change`, or a `po_date` change that renumbers, on a PO of a split family ([flow.md](flow.md#split-numbering)) | implemented |
 
 ## Consumers
 
@@ -343,7 +356,9 @@ koreksi Purchase Order <kategori>, setujui revisi, split, dan pembatalan sisa"; 
 
 ## Postman
 
-Before the plan approval this file describes the change; a plan task edits the collection (L655). Folder `Purchase / PO /
+Done at T81: the collection holds the folder `Purchase / PO / Transaction control`, the changed items, and the new error codes
+(L593). T79 removed `RECOMMENDATION_HAS_OPEN_PO`, its details schema, and the old JSON approve body, so the collection has no
+"409 RECOMMENDATION_HAS_OPEN_PO" example and no JSON approve body. Folder `Purchase / PO /
 Transaction control`: `POST /:slug/approve` (multipart example with `document`), `GET /:slug/signed-documents`,
 `GET /:slug/signed-documents/:document_slug/download`, `GET /:slug/approval-progress`, `GET /:slug/revisions`,
 `GET /:slug/revisions/:revision_slug`, `POST /:slug/revisions/:revision_slug/approve` (multipart, `document`, `document_b`),
@@ -356,4 +371,5 @@ Update the existing items `PATCH /:slug/amend` (split example with `split_lines`
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-29 | Design of PU3: approve and setting-off submit with the signed document, document reads, approval progress, revisions (classification, approve, return, withdraw, compare), split with charge and term choices, cancel as a revision, WO return, revise without the open-PO block, WO lock, draft adjustment, new notifications | yes (approve, cancel, enums): deploy API and web together | PENDING (feature-plan) |
+| 2026-12-29 | Design of PU3: approve and setting-off submit with the signed document, document reads, approval progress, revisions (classification, approve, return, withdraw, compare), split with charge and term choices, cancel as a revision, WO return, revise without the open-PO block, WO lock, draft adjustment, new notifications | yes (approve, cancel, enums): deploy API and web together | [Plan](../../../plans/2026-12-29-purchase-transaction-control.md); implemented, records closed at T81 |
+| 2026-12-29 | T79: `RECOMMENDATION_HAS_OPEN_PO`, its details schema, and the old JSON approve schema removed | yes (deploy together) | T79 |

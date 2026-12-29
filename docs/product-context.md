@@ -56,6 +56,10 @@ middleware, dan test yang relevan tersedia.
 | Outlet | Unit/lokasi operasional yang memiliki domain tersendiri. |
 | Supplier | Pihak pemasok yang digunakan oleh proses purchase. |
 | Purchase order (PO) | Dokumen/proses pembelian dengan aturan bisnis kanonis di dokumentasi purchase. |
+| Dokumen PO TTD CSCO | Dokumen PO yang ditandatangani CSCO di atas kertas (PDF, JPG, atau PNG, maksimal 50 MB). Approver PO melampirkannya di dialog Setujui PO; tanpa dokumen, PO tidak bisa menjadi Ordered. Satu dokumen aktif per PO: milik persetujuan terakhir; dokumen lama tetap bisa dibaca. Status: implemented (PU3, `docs/modules/purchase/transaction-control/`). |
+| PO Revision (Rev n) | Perubahan PO setelah Ordered dengan alasan, nomor revisi (Rev 1, Rev 2, …), snapshot sebelum perubahan, dan tampilan perbandingan. Perubahan harga, qty, satuan, mata uang, kurs, biaya, PPN, tanggal PO, atau nomor PO menunggu persetujuan Approver PO dengan dokumen TTD CSCO baru; PO berjalan di revisi lama sampai itu. Status: implemented (PU3). |
+| Kembalikan WO ke PPIC | Aksi Staff Purchase pada Draft PO: satu atau beberapa WO dikembalikan ke PPIC dengan alasan. Hanya alokasi WO itu yang keluar dari draft; WO lain tetap. Draft yang kosong dihapus dengan audit. Status: implemented (PU3). |
+| Split PO (A/B) | Pemisahan PO Ordered menjadi PO A dan PO B dengan nomor dasar yang sama (`<nomor>-A`, `<nomor>-B`), lewat sheet "Ubah PO" dan persetujuan Approver PO. Berbeda dari "Pisah Draft" (PU2) yang hanya untuk Draft PO. Status: implemented (PU3). |
 | RBAC | Kontrol akses berbasis role/position dan permission registry. |
 | Activity log | Rekam jejak aktivitas aplikasi; bukan pengganti audit/business rule spesifik domain. |
 | Prodev | Product development (R&D): perencanaan FG berstatus `NEW_LAUNCHING` sebelum FG punya penjualan sendiri (`docs/modules/prodev/`). |
