@@ -17,6 +17,7 @@ import { applyCancelRemainder, resolveDetail } from "../po.service.js";
 import { insertSignedDocument, withSignedDocumentObject } from "../signed-document/signed-document.store.shared.js";
 import type { ParsedSignedDocument } from "../signed-document/signed-document.upload.shared.js";
 import type { StoredSplitRequest } from "./revision.classify.shared.js";
+import { listPurchaseOrderRevisions, readPurchaseOrderRevision } from "./revision.read.shared.js";
 import { readPurchaseOrderSnapshot } from "./revision.snapshot.shared.js";
 import { applySplit } from "./split-ab.apply.shared.js";
 
@@ -391,3 +392,9 @@ export const returnPurchaseOrderRevision = (poSlug: string, revisionSlug: string
 /** BR29: a holder of the request key of the type in the PO category withdraws a waiting revision with a reason. */
 export const withdrawPurchaseOrderRevision = (poSlug: string, revisionSlug: string, input: RevisionReasonInput, actor: RequestUser, actorEmail: string): Promise<RevisionDecisionResult> =>
     closeRevision("withdraw", poSlug, revisionSlug, input, actor, actorEmail);
+
+/** `GET /:slug/revisions` (BR19): the controller never holds the database client (arch D1). */
+export const listRevisions = (poSlug: string, actor: RequestUser) => listPurchaseOrderRevisions(prisma, poSlug, actor);
+
+/** `GET /:slug/revisions/:revision_slug`: one row with the compare rows, the proposed state, and the split read. */
+export const readRevision = (poSlug: string, revisionSlug: string, actor: RequestUser) => readPurchaseOrderRevision(prisma, poSlug, revisionSlug, actor);
