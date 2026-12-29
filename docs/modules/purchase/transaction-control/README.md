@@ -458,7 +458,14 @@ Screen choices U1–U20 are in [ui.md](ui.md#screen-design-decisions). Status of
 
 Ready: 2026-12-29, user (Mikael, SA) — the Definition of Ready holds (`feature-discovery` step 7). ASSUMPTION-A1 and
 ASSUMPTION-A2 accepted at the Ready stop. Reopened by the design round 1 (D5–D7: BR1–BR8, BR21, BR24, BR25 and their
-examples); Ready again: 2026-12-29, user. Next: SA (`ui.md` requirements), then ARC.
+examples); Ready again: 2026-12-29, user.
+
+SA hand-off (2026-12-29, Mikael as SA, executor claude:opus-5-5 orchestrator session): part A of the `feature-design` self-review
+passed (every user answer in the docs; no invented rule; each AC testable; every screen has its flow entry and Elements table;
+Screen design decisions table before the Elements; no empty permission cell). DESIGN review APPROVED r4 at `90c495cff3`
+(`docs/reviews/2026-12-29-purchase-transaction-control-design-r1.md` … `-r4.md`). Open questions for ARC: none. The same
+holder holds ARC; the boundary continues to the ARC scope, as the user asked this session to run the slice end to end
+(2026-12-29). Next: ARC (plan).
 
 ## Open questions
 
