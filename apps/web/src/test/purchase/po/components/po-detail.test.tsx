@@ -67,6 +67,12 @@ vi.mock("jotai", async (importOriginal) => {
     const actual = await importOriginal<typeof import("jotai")>();
     return { ...actual, useSetAtom: () => notificationMock };
 });
+// PU3 T50: the detail mounts the document card and the approval progress; their hooks are mocked (FQ03).
+vi.mock("@/features/purchase/po/signed-document/use.signed-document", () => ({
+    useApprovalProgress: () => ({ isPending: false, isError: false, data: { steps: [] }, refetch: vi.fn() }),
+    useSignedDocuments: () => ({ isPending: true, isError: false, data: undefined, refetch: vi.fn() }),
+    useActionSignedDocumentView: () => ({ view: vi.fn(), isPending: false }),
+}));
 const printMock = vi.fn();
 vi.mock("@/features/purchase/po/components/po-print", () => ({
     printPurchaseOrder: (...args: unknown[]) => printMock(...args),
@@ -1016,7 +1022,7 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         expect(groups.length).toBeGreaterThanOrEqual(2);
         for (const group of groups) expect(group.querySelectorAll("dt").length).toBeLessThanOrEqual(5);
         expect(screen.getByText("Perkiraan Pengiriman")).toBeDefined();
-        expect(screen.getByText("Versi")).toBeDefined();
+        expect(screen.getByText("Versi Data")).toBeDefined();
     });
 
     test("section navigation lists the sections as anchors that point at real sections", () => {
@@ -1024,7 +1030,7 @@ describe("PurchaseOrderDetail object page layout (DS-F03, DS-F06, DS-B02)", () =
         const nav = screen.getByRole("navigation", { name: "Bagian PO" });
         const links = [...nav.querySelectorAll("a")];
         // Anchors exist only for sections with content: this PO has no approval history yet.
-        expect(links.map((link) => link.textContent)).toEqual(["Baris PO", "Penerimaan", "Biaya dan Termin", "Riwayat"]);
+        expect(links.map((link) => link.textContent)).toEqual(["Dokumen PO TTD CSCO", "Baris PO", "Penerimaan", "Biaya dan Termin", "Progres Persetujuan", "Riwayat"]);
         for (const link of links) expect(container.querySelector(link.getAttribute("href")!)).not.toBeNull();
     });
 
@@ -1201,5 +1207,86 @@ describe("PurchaseOrderDetail draft-flexibility (PU2 T52)", () => {
     test("the header shows no period line for a PO without recommendation_lines", () => {
         render(<PurchaseOrderDetail po={po} />, { wrapper });
         expect(screen.queryByText(/^Periode:/)).toBeNull();
+    });
+});
+
+// PU3 T50 (transaction-control ui.md → PO detail delta): the Rev label, "Versi Data", the document card, the split line, the section order.
+describe("PurchaseOrderDetail (PU3 delta)", () => {
+    const ordered = { ...po, status: "ORDERED" as const, po_number: "POL20270110001" };
+    const title = () => screen.getByRole("heading", { level: 1 }).textContent ?? "";
+
+    beforeEach(() => {
+        heldPermissions.clear();
+        heldPermissions.add("purchase:po:local:read");
+        navigateMock.mockReset();
+    });
+
+    test("AC27, AC28: the header shows 'Rev 2' beside the number", () => {
+        render(<PurchaseOrderDetail po={{ ...ordered, revision_no: 2 }} />, { wrapper });
+        expect(title()).toContain("POL20270110001");
+        expect(title()).toContain("Rev 2");
+        expect(title().indexOf("POL20270110001")).toBeLessThan(title().indexOf("Rev 2"));
+    });
+
+    test.each([{ revision_no: 0 }, {}])("the header shows no revision label at Rev 0 (%j)", (patch) => {
+        render(<PurchaseOrderDetail po={{ ...ordered, ...patch }} />, { wrapper });
+        expect(title()).not.toContain("Rev");
+    });
+
+    test("the summary fact 'Versi' is named 'Versi Data' and keeps the lock counter", () => {
+        render(<PurchaseOrderDetail po={{ ...ordered, version: 7, revision_no: 2 }} />, { wrapper });
+        const label = screen.getByText("Versi Data");
+        expect(label.parentElement?.textContent).toContain("7");
+        expect(screen.queryByText("Versi")).toBeNull();
+    });
+
+    test("PU2 U5: the section 'Perubahan Supplier' stays on the detail of a PENDING_APPROVAL PO", () => {
+        const supplier_changes = [{
+            created_at: new Date("2026-12-28T03:15:00.000Z"), actor: "budi@example.test", actor_name: "Budi",
+            from_supplier: { slug: "heliconia", name: "HELICONIA" }, to_supplier: { slug: "sinar", name: "SINAR" }, note: "Harga lebih murah",
+            moved_from: null, moved_to: null, currency_before: "IDR" as const, currency_after: "IDR" as const, lines: [],
+        }];
+        render(<PurchaseOrderDetail po={{ ...po, status: "PENDING_APPROVAL" as const, po_number: null, supplier_changes }} />, { wrapper });
+        expect(screen.getByRole("heading", { name: "Perubahan Supplier" })).toBeDefined();
+    });
+
+    test("AC34: a PO of a split family lists the family in the line 'PO Split A/B'", () => {
+        const split = {
+            base_number: "POL20270110001", suffix: "A",
+            family: [{ slug: "po-a", po_number: "POL20270110001-A", status: "PARTIALLY_RECEIVED" as const }, { slug: "po-b", po_number: "POL20270110001-B", status: "ORDERED" as const }],
+        };
+        render(<PurchaseOrderDetail po={{ ...ordered, po_number: "POL20270110001-A", revision_no: 1, split }} />, { wrapper });
+        const line = screen.getByRole("group", { name: "PO Split A/B" });
+        expect(line.textContent).toContain("POL20270110001-A (PO ini)");
+        expect(within(line).getByRole("link", { name: /POL20270110001-B/ })).toBeDefined();
+    });
+
+    test("a PO outside a split family has no 'PO Split A/B' line", () => {
+        render(<PurchaseOrderDetail po={{ ...ordered, split: null }} />, { wrapper });
+        expect(screen.queryByRole("group", { name: "PO Split A/B" })).toBeNull();
+    });
+
+    test("the section order is document, lines, receiving, charges and terms, progress, approval, history", () => {
+        const approvals = [buildApproval({ submission_no: 1, decision: "APPROVED", corrections: [] })] as unknown as ResponsePurchaseOrderDTO["approvals"];
+        render(<PurchaseOrderDetail po={{ ...ordered, approvals }} />, { wrapper });
+        const ids = ["po-signed-document", "po-lines", "po-receiving", "po-charges", "po-approval-progress", "po-approval", "po-history"];
+        const nodes = ids.map((id) => document.getElementById(id));
+        nodes.forEach((node, index) => expect(node, ids[index]).not.toBeNull());
+        for (let index = 1; index < nodes.length; index += 1) {
+            expect(nodes[index - 1]!.compareDocumentPosition(nodes[index]!) & Node.DOCUMENT_POSITION_FOLLOWING, `${ids[index - 1]} before ${ids[index]}`).toBeTruthy();
+        }
+        // The header and the summary come before the document card.
+        const summary = screen.getByRole("region", { name: "Fakta utama" });
+        expect(screen.getByRole("heading", { level: 1 }).compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(summary.compareDocumentPosition(nodes[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(nodes[0]!).getByRole("heading", { name: "Dokumen PO TTD CSCO" })).toBeDefined();
+        expect(within(nodes[4]!).getByRole("heading", { name: "Progres Persetujuan" })).toBeDefined();
+    });
+
+    test("the section links of the header name the document and the progress sections", () => {
+        render(<PurchaseOrderDetail po={ordered} />, { wrapper });
+        const nav = screen.getByRole("navigation", { name: "Bagian PO" });
+        expect(within(nav).getByRole("link", { name: "Dokumen PO TTD CSCO" }).getAttribute("href")).toBe("#po-signed-document");
+        expect(within(nav).getByRole("link", { name: "Progres Persetujuan" }).getAttribute("href")).toBe("#po-approval-progress");
     });
 });
