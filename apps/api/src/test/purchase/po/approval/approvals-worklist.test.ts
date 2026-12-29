@@ -175,20 +175,62 @@ describe("order and window (D10)", () => {
     });
 });
 
-describe("hard take on the candidate read (S22, D10; T29 F2)", () => {
-    test("the light read of the matching set sends LIMIT 5000", async () => {
+describe("the page is cut in the database (S22, D10; CODE r1 a1-s2-F1)", () => {
+    const statementsWithValues = async (run: () => Promise<unknown>): Promise<Array<{ text: string; values: number[] }>> => {
         const spy = spyOn(Client.prototype, "query");
         try {
-            await listApprovals(query(), approver);
-            const limited = spy.mock.calls.filter(([statement]) => {
+            await run();
+            return spy.mock.calls.flatMap(([statement]) => {
                 const config: unknown = statement;
-                if (typeof config !== "object" || config === null || !("text" in config) || !("values" in config)) return false;
-                return typeof config.text === "string" && config.text.includes("purchase_orders") && Array.isArray(config.values) && config.values.map(Number).includes(5000);
+                if (typeof config !== "object" || config === null || !("text" in config) || !("values" in config)) return [];
+                return typeof config.text === "string" && Array.isArray(config.values) ? [{ text: config.text, values: config.values.map(Number) }] : [];
             });
-            expect(limited).toHaveLength(1);
         } finally {
             spy.mockRestore();
         }
+    };
+
+    test("one statement carries the page LIMIT and OFFSET over the union, and no scan cap exists", async () => {
+        const statements = await statementsWithValues(() => listApprovals(query({ take: 7, page: 3 }), approver));
+        const paged = statements.filter((statement) => statement.text.includes("purchase_orders") && statement.text.includes("OFFSET") && statement.values.includes(7) && statement.values.includes(14));
+        expect(paged).toHaveLength(1);
+        expect(statements.some((statement) => statement.values.includes(5000))).toBe(false);
+    });
+
+    test("page 2 with take 2 holds the 3rd and 4th oldest across new POs and revisions, and the total counts all", async () => {
+        const first = await seedPo({ status: "PENDING_APPROVAL", updatedAt: new Date("2027-01-01T00:00:00Z") });
+        const second = await seedPo();
+        const third = await seedPo({ status: "PENDING_APPROVAL", updatedAt: new Date("2027-01-03T00:00:00Z") });
+        const fourth = await seedPo({ status: "PARTIALLY_RECEIVED" });
+        const fifth = await seedPo();
+        await prisma.purchaseOrderRevision.create({ data: pendingData(second.poId, { requested_at: new Date("2027-01-02T00:00:00Z") }) });
+        await prisma.purchaseOrderRevision.create({ data: pendingData(fourth.poId, { type: "SPLIT", requested_at: new Date("2027-01-04T00:00:00Z") }) });
+        await prisma.purchaseOrderRevision.create({ data: pendingData(fifth.poId, { type: "CANCEL_REMAINDER", requested_at: new Date("2027-01-05T00:00:00Z") }) });
+        const pageOne = await listApprovals(query({ take: 2, page: 1 }), approver);
+        const pageTwo = await listApprovals(query({ take: 2, page: 2 }), approver);
+        const pageThree = await listApprovals(query({ take: 2, page: 3 }), approver);
+        const pageNine = await listApprovals(query({ take: 2, page: 9 }), approver);
+        expect(pageOne.items.map((row) => row.slug)).toEqual([first.slug, second.slug]);
+        expect(pageTwo.items.map((row) => row.slug)).toEqual([third.slug, fourth.slug]);
+        expect(pageThree.items.map((row) => row.slug)).toEqual([fifth.slug]);
+        expect([pageOne.total, pageTwo.total, pageThree.total, pageNine.total]).toEqual([5, 5, 5, 5]);
+        expect(pageNine.items).toEqual([]);
+    });
+
+    test("search and the po_date sort apply in the same read", async () => {
+        const one = await seedPo();
+        const two = await seedPo();
+        await prisma.purchaseOrderRevision.create({ data: pendingData(one.poId) });
+        await prisma.purchaseOrderRevision.create({ data: pendingData(two.poId) });
+        await prisma.purchaseOrder.update({ where: { id: one.poId }, data: { po_date: new Date("2027-05-01T00:00:00Z") } });
+        await prisma.purchaseOrder.update({ where: { id: two.poId }, data: { po_date: new Date("2027-04-01T00:00:00Z") } });
+        const byDate = await listApprovals(query({ sort_by: "po_date", sort_order: "asc" }), approver);
+        expect(byDate.items.map((row) => row.slug)).toEqual([two.slug, one.slug]);
+        const bySearch = await listApprovals(query({ search: one.slug }), approver);
+        expect(bySearch.items.map((row) => row.slug)).toEqual([one.slug]);
+        expect(bySearch.total).toBe(1);
+        const byWildcard = await listApprovals(query({ search: "%" }), approver);
+        expect(byWildcard.total).toBe(0);
     });
 });
 

@@ -1158,8 +1158,62 @@ export const listLines = async (
 
     return { items, total, page, take: limit, query };
 };
-/** S22, D10: the hard cap of the light read of the matching set. Far above any real inbox; it bounds the memory of one request. */
-const APPROVAL_WORKLIST_SCAN_MAX = 5000;
+/** Code constants only: the category filters of the worklist read (`Prisma.raw` never takes client text). */
+const APPROVAL_CATEGORY_SQL: Record<PurchaseOrderCategoryDTO, Prisma.Sql> = {
+    FRAGRANCE: Prisma.sql`s.is_fragrance = true`,
+    IMPORT: Prisma.sql`(s.is_fragrance = false AND s.source = 'IMPORT')`,
+    LOCAL: Prisma.sql`(s.is_fragrance = false AND s.source = 'LOCAL')`,
+};
+const likePattern = (text: string): string => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
+
+/**
+ * S22, D10: one set-based read of the worklist. It unions the two sources (a new PO waits since its update, a revision since its
+ * request) under the same filters, orders by the chosen key then id, and cuts the page with LIMIT and OFFSET in the database.
+ * `total` counts the same set; a page beyond the end still returns it (one row with a null id).
+ */
+async function readApprovalPageIds(
+    query: QueryPurchaseOrderApprovalDTO,
+    actor: RequestUser,
+    categories: readonly PurchaseOrderCategoryDTO[],
+    skip: number,
+    limit: number,
+): Promise<{ ids: string[]; total: number }> {
+    const search = query.search?.trim();
+    const actorEmail = actor.email;
+    // F1 (BR11): a new PO of the approvable categories, except the viewer's own (SoD).
+    const newPo = Prisma.sql`(po.status = 'PENDING_APPROVAL'
+        AND LOWER(po.created_by) IS DISTINCT FROM LOWER(${actorEmail})
+        AND NOT EXISTS (SELECT 1 FROM "purchase_approvals" a WHERE a.purchase_order_id = po.id AND a.decision = 'PENDING' AND LOWER(a.submitted_by) = LOWER(${actorEmail})))`;
+    // BR21, BR23, BR25: an Ordered or partly received PO with a waiting revision. A SoD row stays; its flag is false.
+    const revisionType = query.kind === undefined || query.kind === "NEW_PO" ? undefined : REVISION_TYPE_BY_KIND[query.kind];
+    const revision = Prisma.sql`(po.status IN ('ORDERED', 'PARTIALLY_RECEIVED') AND r.id IS NOT NULL
+        ${revisionType === undefined ? Prisma.empty : Prisma.sql`AND r.type = ${revisionType}::"PurchaseOrderRevisionType"`})`;
+    const kindFilter = query.kind === undefined ? Prisma.sql`(${newPo} OR ${revision})` : query.kind === "NEW_PO" ? newPo : revision;
+    const searchFilter = search === undefined || search === ""
+        ? Prisma.empty
+        : Prisma.sql`AND (po.slug ILIKE ${likePattern(search)} OR po.po_number ILIKE ${likePattern(search)} OR EXISTS (
+              SELECT 1 FROM "purchase_order_items" i WHERE i.po_id = po.id AND (i.rm_code_snapshot ILIKE ${likePattern(search)} OR i.rm_name_snapshot ILIKE ${likePattern(search)})))`;
+    const sortBy = query.sort_by ?? "submitted_at";
+    const sortKey = sortBy === "po_date" ? Prisma.sql`po.po_date` : sortBy === "total_amount" ? Prisma.sql`po.total_amount` : Prisma.sql`COALESCE(r.requested_at, po.updated_at)`;
+    const direction = (query.sort_order ?? "desc") === "asc" ? Prisma.sql`ASC` : Prisma.sql`DESC`;
+    const rows = await prisma.$queryRaw<Array<{ total: bigint; id: string | null }>>(Prisma.sql`
+        WITH matched AS (
+            SELECT po.id, ${sortKey} AS sort_key
+            FROM "purchase_orders" po
+            JOIN "suppliers" s ON s.id = po.supplier_id
+            LEFT JOIN "purchase_order_revisions" r ON r.po_id = po.id AND r.status = 'PENDING'
+            WHERE (${Prisma.join(categories.map((category) => APPROVAL_CATEGORY_SQL[category]), " OR ")})
+              AND NOT EXISTS (SELECT 1 FROM "purchase_order_items" old_line WHERE old_line.po_id = po.id AND old_line.item_id IS NULL)
+              AND ${kindFilter}
+              ${searchFilter}
+        )
+        SELECT t.total, p.id
+        FROM (SELECT COUNT(*) AS total FROM matched) t
+        LEFT JOIN (SELECT id, sort_key FROM matched ORDER BY sort_key ${direction}, id ASC LIMIT ${limit} OFFSET ${skip}) p ON TRUE
+        ORDER BY p.sort_key ${direction}, p.id ASC
+    `);
+    return { ids: rows.flatMap((row) => (row.id === null ? [] : [row.id])), total: Number(rows[0]?.total ?? 0) };
+}
 const REVISION_KIND_BY_TYPE: Record<PurchaseOrderRevisionType, PurchaseOrderApprovalKindDTO> = {
     AMEND: "REVISION",
     SPLIT: "SPLIT",
@@ -1195,81 +1249,7 @@ export const listApprovals = async (
     if (query.category && !approveCategories.includes(query.category)) return empty();
 
     const categories = query.category ? [query.category] : approveCategories;
-    const search = query.search?.trim();
-    const categoryWhere = supplierCategoryWhere(categories);
-    const actorEmail = actor.email;
-    // F1 (BR11): a new PO of the approvable categories, except the viewer's own (SoD).
-    const newPoWhere: Prisma.PurchaseOrderWhereInput = {
-        status: "PENDING_APPROVAL",
-        NOT: [
-            { created_by: { equals: actorEmail, mode: "insensitive" } },
-            {
-                approvals: {
-                    some: {
-                        decision: "PENDING",
-                        submitted_by: { equals: actorEmail, mode: "insensitive" },
-                    },
-                },
-            },
-        ],
-    };
-    // BR21, BR23, BR25: an Ordered or partly received PO with a waiting revision. A SoD row stays; its flag is false.
-    const revisionType = query.kind === undefined || query.kind === "NEW_PO" ? undefined : REVISION_TYPE_BY_KIND[query.kind];
-    const revisionWhere: Prisma.PurchaseOrderWhereInput = {
-        status: { in: ["ORDERED", "PARTIALLY_RECEIVED"] },
-        revisions: { some: { status: "PENDING", ...(revisionType === undefined ? {} : { type: revisionType }) } },
-    };
-    const kindBranches = query.kind === undefined ? [newPoWhere, revisionWhere] : query.kind === "NEW_PO" ? [newPoWhere] : [revisionWhere];
-    const where: Prisma.PurchaseOrderWhereInput = {
-        supplier: { is: categoryWhere },
-        ...noOldLines,
-        AND: [
-            { OR: kindBranches },
-            ...(search
-                ? [{
-                      OR: [
-                          { slug: { contains: search, mode: "insensitive" as const } },
-                          { po_number: { contains: search, mode: "insensitive" as const } },
-                          {
-                              items: {
-                                  some: {
-                                      OR: [
-                                          { rm_code_snapshot: { contains: search, mode: "insensitive" as const } },
-                                          { rm_name_snapshot: { contains: search, mode: "insensitive" as const } },
-                                      ],
-                                  },
-                              },
-                          },
-                      ],
-                  }]
-                : []),
-        ],
-    };
-    const sortBy = query.sort_by ?? "submitted_at";
-    const sign = (query.sort_order ?? "desc") === "asc" ? 1 : -1;
-    // D10: the sort key lives on two tables (a new PO waits since its update, a revision since its request), so the page is
-    // cut from the light id rows of the matching set; the full rows load for the page only.
-    const candidates = await prisma.purchaseOrder.findMany({
-        where,
-        orderBy: { id: "asc" },
-        take: APPROVAL_WORKLIST_SCAN_MAX,
-        select: {
-            id: true,
-            updated_at: true,
-            po_date: true,
-            total_amount: true,
-            revisions: { where: { status: "PENDING" }, take: 1, select: { requested_at: true } },
-        },
-    });
-    const sortKey = (row: (typeof candidates)[number]): number | Prisma.Decimal =>
-        sortBy === "po_date" ? row.po_date.getTime() : sortBy === "total_amount" ? row.total_amount : (row.revisions[0]?.requested_at ?? row.updated_at).getTime();
-    const compareKeys = (left: number | Prisma.Decimal, right: number | Prisma.Decimal): number =>
-        typeof left === "number" && typeof right === "number" ? left - right : new Prisma.Decimal(left).cmp(right);
-    const pageIds = candidates
-        .sort((left, right) => sign * compareKeys(sortKey(left), sortKey(right)) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
-        .slice(skip, skip + limit)
-        .map((row) => row.id);
-    const total = candidates.length;
+    const { ids: pageIds, total } = await readApprovalPageIds(query, actor, categories, skip, limit);
     const loaded = await prisma.purchaseOrder.findMany({
         where: { id: { in: pageIds } },
         include: {
