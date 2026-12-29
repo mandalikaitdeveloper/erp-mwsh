@@ -114,6 +114,8 @@ export type PurchaseOrderDetailPayload = {
     line_details: NonNullable<ResponsePurchaseOrderDTO["line_details"]>;
     // recommendation-approval BR18, BR22: the Priority snapshot and the source units per line slug; only a line with a Recommendation allocation.
     recommendation_lines?: NonNullable<ResponsePurchaseOrderDTO["recommendation_lines"]>;
+    // draft-flexibility BR21 (api.md → Response fields): the SUPPLIER_CHANGED rows, oldest first; [] when none.
+    supplier_changes?: NonNullable<ResponsePurchaseOrderDTO["supplier_changes"]>;
     items: PurchaseOrderItemPayload[];
     receipts: ReceiptSummaryPayload[];
     qc?: SupplierCoverageSummary;
@@ -422,6 +424,7 @@ export function mapPurchaseOrderDetail(
             wo_open_qty: item.wo_open_qty === null ? null : toNumber(item.wo_open_qty),
         }])),
         amend_choice_changes: payload.amend_choice_changes,
+        ...(payload.supplier_changes && { supplier_changes: payload.supplier_changes }),
         // Additive (H06): the draft delete needs a reason when a line holds a Recommendation allocation (BR17).
         ...(payload.recommendation_lines && {
             has_recommendation_lines: Object.keys(payload.recommendation_lines).length > 0,
@@ -618,6 +621,10 @@ const SUPPORTED_TIMELINE_TYPES = new Set([
     "DRAFT_CREATED",
     "DRAFT_GENERATED",
     "DRAFT_UPDATED",
+    // Draft flexibility rows (PU2 BR15): View History reads them, the timeline does not (H06).
+    "SUPPLIER_CHANGED",
+    "DRAFT_MERGED",
+    "DRAFT_SPLIT",
 ]);
 
 export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean =>
@@ -650,6 +657,9 @@ export function mapPurchaseOrderTimeline(
             case "DRAFT_CREATED":
             case "DRAFT_GENERATED":
             case "DRAFT_UPDATED":
+            case "SUPPLIER_CHANGED":
+            case "DRAFT_MERGED":
+            case "DRAFT_SPLIT":
                 return null;
             case "ORDERED":
                 logger.warn("Skipping unsupported historical PurchaseOrderChange timeline type", { type: row.type, created_by: row.created_by, created_at: row.created_at });

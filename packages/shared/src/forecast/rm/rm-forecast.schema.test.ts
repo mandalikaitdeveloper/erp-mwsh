@@ -536,6 +536,19 @@ describe("Forecast RM contracts", () => {
     ).toBe(false);
   });
 
+  test("work_order_unbought is optional, kept when present, and bounded to 24 (PU2 BR25)", () => {
+    const shape = ResponseForecastRmSchema.shape.work_order_unbought;
+    const entry = { year: 2026, month: 7, work_order_quantity: 100, po_quantity: 40 };
+    expect(shape.safeParse(undefined).success).toBe(true);
+    expect(shape.safeParse([]).success).toBe(true);
+    expect(shape.safeParse([entry]).success).toBe(true);
+    expect(shape.safeParse([{ ...entry, po_quantity: -1 }]).success).toBe(false);
+    expect(shape.safeParse([{ ...entry, month: 13 }]).success).toBe(false);
+    expect(shape.safeParse([{ ...entry, work_order_quantity: Infinity }]).success).toBe(false);
+    expect(shape.safeParse(Array.from({ length: 24 }, () => entry)).success).toBe(true);
+    expect(shape.safeParse(Array.from({ length: 25 }, () => entry)).success).toBe(false);
+  });
+
   test("QueryForecastRmOpenPo mewajibkan month dan year, take maksimal 100", () => {
     expect(QueryForecastRmOpenPoSchema.safeParse({ month: 7, year: 2026 }).success).toBe(true);
     expect(QueryForecastRmOpenPoSchema.safeParse({ month: "7", year: "2026", page: "2", take: "50" }).success).toBe(true);

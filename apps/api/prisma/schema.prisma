@@ -114,6 +114,10 @@ enum PurchaseOrderChangeType {
   DRAFT_CREATED
   DRAFT_GENERATED
   DRAFT_UPDATED
+  // Draft flexibility (PU2): PO level, po_item_id NULL; the draft_row_check CHECK names these in the migration SQL.
+  SUPPLIER_CHANGED
+  DRAFT_MERGED
+  DRAFT_SPLIT
 }
 
 enum PurchaseOrderChargeType {
@@ -2263,6 +2267,22 @@ model PurchaseOrderBulkRequest {
   @@map("purchase_order_bulk_requests")
 }
 
+// Idempotency of the three PU2 draft actions (supplier change, merge, split): the row is the first write of the action
+// transaction, `response` is set in the same transaction and never changes after the commit (BR18).
+// No foreign key: a merge removes drafts that the stored result names, and a later draft delete must not touch it.
+// CHECK purchase_order_action_requests_hash_check (request_hash is 64 lowercase hex characters) is hand-written SQL in the migration.
+model PurchaseOrderActionRequest {
+  id                String   @id @default(uuid())
+  idempotency_scope String   @db.VarChar(100)
+  idempotency_key   String   @db.Uuid
+  request_hash      String   @db.VarChar(64)
+  response          Json?
+  created_at        DateTime @default(now())
+
+  @@unique([idempotency_scope, idempotency_key])
+  @@map("purchase_order_action_requests")
+}
+
 model PurchaseOrderDeletionAudit {
   id                String   @id @default(uuid())
   purchase_order_id String   @db.VarChar(36)
@@ -2556,8 +2576,9 @@ model POWorkOrderAllocation {
   recommendation_sign_off RecommendationSignOff? @relation(fields: [recommendation_sign_off_id], references: [id], onDelete: Restrict)
 
   @@unique([work_order_id, po_item_id])
-  // One allocation per WO per APPROVER row (BR12).
-  @@unique([work_order_id, recommendation_sign_off_id], where: raw("recommendation_sign_off_id IS NOT NULL"), map: "po_work_order_allocations_work_order_sign_off_key")
+  // A line holds at most one Recommendation allocation (PU2 BR12; draft-flexibility data.md → Allocation invariants).
+  // One WO may hold Recommendation allocations on several lines, so the old (work_order_id, sign-off) key is dropped.
+  @@unique([po_item_id], where: raw("recommendation_sign_off_id IS NOT NULL"), map: "po_work_order_allocations_line_recommendation_key")
   @@index([po_item_id])
   @@index([recommendation_sign_off_id])
   @@map("po_work_order_allocations")
@@ -3356,6 +3377,10 @@ enum RecommendationUnitEventType {
   DRAFT_PO_DELETED
   WO_MOVED_OUT
   WO_MOVED_IN
+  // Draft PO flexibility (PU2): the po_event_check CHECK names these in the migration SQL.
+  DRAFT_PO_SUPPLIER_CHANGED
+  DRAFT_PO_MERGED
+  DRAFT_PO_SPLIT
 }
 
 enum RmAnchorRole {

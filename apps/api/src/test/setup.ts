@@ -72,6 +72,8 @@ export async function resetDatabase(): Promise<void> {
   // The PO ETA row restricts its PO (PU4 T12): before the PO deletes.
   await prisma.purchaseTrackingPoEta.deleteMany();
   await prisma.purchaseOrderChange.deleteMany();
+  // PU2 action keys carry no FK to a PO (BR18); a scratch row would otherwise outlive the run.
+  await prisma.purchaseOrderActionRequest.deleteMany();
   // Tracking rows restrict their PO and PO Items (L144): changes, then allocations, then their
   // shipments, then production, all before PO Items and POs.
   await prisma.purchaseTrackingChange.deleteMany();

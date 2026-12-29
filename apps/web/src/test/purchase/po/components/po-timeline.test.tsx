@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import { screen, render } from "@testing-library/react";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
-import { PurchaseOrderTimeline } from "@/features/purchase/po/components/po-timeline";
+import { PO_HISTORY_TYPE_LABELS, PurchaseOrderTimeline } from "@/features/purchase/po/components/po-timeline";
 
 describe("PurchaseOrderTimeline", () => {
     test("renders ETA before and after for an amend event", () => {
@@ -164,5 +164,13 @@ describe("PurchaseOrderTimeline payment ledger events", () => {
 
         expect(screen.getByText("Pembayaran Dicatat")).toBeDefined();
         expect(screen.getByText("Pembayaran Dibatalkan")).toBeDefined();
+    });
+});
+
+describe("PO_HISTORY_TYPE_LABELS draft-flexibility types (PU2 T52, BR15)", () => {
+    test("names the three new history types", () => {
+        expect(PO_HISTORY_TYPE_LABELS.SUPPLIER_CHANGED).toBe("Supplier diganti");
+        expect(PO_HISTORY_TYPE_LABELS.DRAFT_MERGED).toBe("Draft digabung");
+        expect(PO_HISTORY_TYPE_LABELS.DRAFT_SPLIT).toBe("Draft dipisah");
     });
 });

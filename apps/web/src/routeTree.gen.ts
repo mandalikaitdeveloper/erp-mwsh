@@ -90,12 +90,15 @@ import { Route as applicationPurchaseDraftImportIndexRouteImport } from './app/(
 import { Route as applicationPurchaseDraftLocalIndexRouteImport } from './app/(application)/purchase/draft/local/index'
 import { Route as applicationPurchasePoSlugIndexRouteImport } from './app/(application)/purchase/po/$slug/index'
 import { Route as applicationPurchasePoSlugEditRouteImport } from './app/(application)/purchase/po/$slug/edit'
+import { Route as applicationPurchasePoSlugSplitRouteImport } from './app/(application)/purchase/po/$slug/split'
+import { Route as applicationPurchasePoSlugSupplierRouteImport } from './app/(application)/purchase/po/$slug/supplier'
 import { Route as applicationPurchasePoApprovalsIndexRouteImport } from './app/(application)/purchase/po/approvals/index'
 import { Route as applicationPurchasePoDeletedDraftsIndexRouteImport } from './app/(application)/purchase/po/deleted-drafts/index'
 import { Route as applicationPurchasePoDeletedDraftsIdRouteImport } from './app/(application)/purchase/po/deleted-drafts/$id'
 import { Route as applicationPurchasePoFragranceIndexRouteImport } from './app/(application)/purchase/po/fragrance/index'
 import { Route as applicationPurchasePoImportIndexRouteImport } from './app/(application)/purchase/po/import/index'
 import { Route as applicationPurchasePoLocalIndexRouteImport } from './app/(application)/purchase/po/local/index'
+import { Route as applicationPurchasePoMergeIndexRouteImport } from './app/(application)/purchase/po/merge/index'
 import { Route as applicationPurchasePoNewIndexRouteImport } from './app/(application)/purchase/po/new/index'
 import { Route as applicationPurchaseTrackingPoSlugIndexRouteImport } from './app/(application)/purchase/tracking/$poSlug/index'
 import { Route as applicationQcIncomingSlugIndexRouteImport } from './app/(application)/qc/incoming/$slug/index'
@@ -604,6 +607,18 @@ const applicationPurchasePoSlugEditRoute =
     path: '/purchase/po/$slug/edit',
     getParentRoute: () => applicationRouteRoute,
   } as any)
+const applicationPurchasePoSlugSplitRoute =
+  applicationPurchasePoSlugSplitRouteImport.update({
+    id: '/purchase/po/$slug/split',
+    path: '/purchase/po/$slug/split',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchasePoSlugSupplierRoute =
+  applicationPurchasePoSlugSupplierRouteImport.update({
+    id: '/purchase/po/$slug/supplier',
+    path: '/purchase/po/$slug/supplier',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
 const applicationPurchasePoApprovalsIndexRoute =
   applicationPurchasePoApprovalsIndexRouteImport.update({
     id: '/purchase/po/approvals/',
@@ -638,6 +653,12 @@ const applicationPurchasePoLocalIndexRoute =
   applicationPurchasePoLocalIndexRouteImport.update({
     id: '/purchase/po/local/',
     path: '/purchase/po/local/',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationPurchasePoMergeIndexRoute =
+  applicationPurchasePoMergeIndexRouteImport.update({
+    id: '/purchase/po/merge/',
+    path: '/purchase/po/merge/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchasePoNewIndexRoute =
@@ -918,6 +939,8 @@ export interface FileRoutesByFullPath {
   '/outlet/stock/transfer/new': typeof applicationOutletStockTransferNewRoute
   '/production/recipe/materials/$item_id': typeof applicationProductionRecipeMaterialsItem_idRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
+  '/purchase/po/$slug/split': typeof applicationPurchasePoSlugSplitRoute
+  '/purchase/po/$slug/supplier': typeof applicationPurchasePoSlugSupplierRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
   '/warehouse/stock/fg/import': typeof applicationWarehouseStockFgImportRoute
   '/warehouse/stock/rm/import': typeof applicationWarehouseStockRmImportRoute
@@ -943,6 +966,7 @@ export interface FileRoutesByFullPath {
   '/purchase/po/fragrance/': typeof applicationPurchasePoFragranceIndexRoute
   '/purchase/po/import/': typeof applicationPurchasePoImportIndexRoute
   '/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
+  '/purchase/po/merge/': typeof applicationPurchasePoMergeIndexRoute
   '/purchase/po/new/': typeof applicationPurchasePoNewIndexRoute
   '/purchase/tracking/$poSlug/': typeof applicationPurchaseTrackingPoSlugIndexRoute
   '/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
@@ -1040,6 +1064,8 @@ export interface FileRoutesByTo {
   '/outlet/stock/transfer/new': typeof applicationOutletStockTransferNewRoute
   '/production/recipe/materials/$item_id': typeof applicationProductionRecipeMaterialsItem_idRoute
   '/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
+  '/purchase/po/$slug/split': typeof applicationPurchasePoSlugSplitRoute
+  '/purchase/po/$slug/supplier': typeof applicationPurchasePoSlugSupplierRoute
   '/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
   '/warehouse/stock/fg/import': typeof applicationWarehouseStockFgImportRoute
   '/warehouse/stock/rm/import': typeof applicationWarehouseStockRmImportRoute
@@ -1065,6 +1091,7 @@ export interface FileRoutesByTo {
   '/purchase/po/fragrance': typeof applicationPurchasePoFragranceIndexRoute
   '/purchase/po/import': typeof applicationPurchasePoImportIndexRoute
   '/purchase/po/local': typeof applicationPurchasePoLocalIndexRoute
+  '/purchase/po/merge': typeof applicationPurchasePoMergeIndexRoute
   '/purchase/po/new': typeof applicationPurchasePoNewIndexRoute
   '/purchase/tracking/$poSlug': typeof applicationPurchaseTrackingPoSlugIndexRoute
   '/qc/incoming/$slug': typeof applicationQcIncomingSlugIndexRoute
@@ -1165,6 +1192,8 @@ export interface FileRoutesById {
   '/(application)/outlet/stock/transfer/new': typeof applicationOutletStockTransferNewRoute
   '/(application)/production/recipe/materials/$item_id': typeof applicationProductionRecipeMaterialsItem_idRoute
   '/(application)/purchase/po/$slug/edit': typeof applicationPurchasePoSlugEditRoute
+  '/(application)/purchase/po/$slug/split': typeof applicationPurchasePoSlugSplitRoute
+  '/(application)/purchase/po/$slug/supplier': typeof applicationPurchasePoSlugSupplierRoute
   '/(application)/purchase/po/deleted-drafts/$id': typeof applicationPurchasePoDeletedDraftsIdRoute
   '/(application)/warehouse/stock/fg/import': typeof applicationWarehouseStockFgImportRoute
   '/(application)/warehouse/stock/rm/import': typeof applicationWarehouseStockRmImportRoute
@@ -1190,6 +1219,7 @@ export interface FileRoutesById {
   '/(application)/purchase/po/fragrance/': typeof applicationPurchasePoFragranceIndexRoute
   '/(application)/purchase/po/import/': typeof applicationPurchasePoImportIndexRoute
   '/(application)/purchase/po/local/': typeof applicationPurchasePoLocalIndexRoute
+  '/(application)/purchase/po/merge/': typeof applicationPurchasePoMergeIndexRoute
   '/(application)/purchase/po/new/': typeof applicationPurchasePoNewIndexRoute
   '/(application)/purchase/tracking/$poSlug/': typeof applicationPurchaseTrackingPoSlugIndexRoute
   '/(application)/qc/incoming/$slug/': typeof applicationQcIncomingSlugIndexRoute
@@ -1290,6 +1320,8 @@ export interface FileRouteTypes {
     | '/outlet/stock/transfer/new'
     | '/production/recipe/materials/$item_id'
     | '/purchase/po/$slug/edit'
+    | '/purchase/po/$slug/split'
+    | '/purchase/po/$slug/supplier'
     | '/purchase/po/deleted-drafts/$id'
     | '/warehouse/stock/fg/import'
     | '/warehouse/stock/rm/import'
@@ -1315,6 +1347,7 @@ export interface FileRouteTypes {
     | '/purchase/po/fragrance/'
     | '/purchase/po/import/'
     | '/purchase/po/local/'
+    | '/purchase/po/merge/'
     | '/purchase/po/new/'
     | '/purchase/tracking/$poSlug/'
     | '/qc/incoming/$slug/'
@@ -1412,6 +1445,8 @@ export interface FileRouteTypes {
     | '/outlet/stock/transfer/new'
     | '/production/recipe/materials/$item_id'
     | '/purchase/po/$slug/edit'
+    | '/purchase/po/$slug/split'
+    | '/purchase/po/$slug/supplier'
     | '/purchase/po/deleted-drafts/$id'
     | '/warehouse/stock/fg/import'
     | '/warehouse/stock/rm/import'
@@ -1437,6 +1472,7 @@ export interface FileRouteTypes {
     | '/purchase/po/fragrance'
     | '/purchase/po/import'
     | '/purchase/po/local'
+    | '/purchase/po/merge'
     | '/purchase/po/new'
     | '/purchase/tracking/$poSlug'
     | '/qc/incoming/$slug'
@@ -1536,6 +1572,8 @@ export interface FileRouteTypes {
     | '/(application)/outlet/stock/transfer/new'
     | '/(application)/production/recipe/materials/$item_id'
     | '/(application)/purchase/po/$slug/edit'
+    | '/(application)/purchase/po/$slug/split'
+    | '/(application)/purchase/po/$slug/supplier'
     | '/(application)/purchase/po/deleted-drafts/$id'
     | '/(application)/warehouse/stock/fg/import'
     | '/(application)/warehouse/stock/rm/import'
@@ -1561,6 +1599,7 @@ export interface FileRouteTypes {
     | '/(application)/purchase/po/fragrance/'
     | '/(application)/purchase/po/import/'
     | '/(application)/purchase/po/local/'
+    | '/(application)/purchase/po/merge/'
     | '/(application)/purchase/po/new/'
     | '/(application)/purchase/tracking/$poSlug/'
     | '/(application)/qc/incoming/$slug/'
@@ -2167,6 +2206,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationPurchasePoSlugEditRouteImport
       parentRoute: typeof applicationRouteRoute
     }
+    '/(application)/purchase/po/$slug/split': {
+      id: '/(application)/purchase/po/$slug/split'
+      path: '/purchase/po/$slug/split'
+      fullPath: '/purchase/po/$slug/split'
+      preLoaderRoute: typeof applicationPurchasePoSlugSplitRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/po/$slug/supplier': {
+      id: '/(application)/purchase/po/$slug/supplier'
+      path: '/purchase/po/$slug/supplier'
+      fullPath: '/purchase/po/$slug/supplier'
+      preLoaderRoute: typeof applicationPurchasePoSlugSupplierRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
     '/(application)/purchase/po/approvals/': {
       id: '/(application)/purchase/po/approvals/'
       path: '/purchase/po/approvals'
@@ -2207,6 +2260,13 @@ declare module '@tanstack/react-router' {
       path: '/purchase/po/local'
       fullPath: '/purchase/po/local/'
       preLoaderRoute: typeof applicationPurchasePoLocalIndexRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/purchase/po/merge/': {
+      id: '/(application)/purchase/po/merge/'
+      path: '/purchase/po/merge'
+      fullPath: '/purchase/po/merge/'
+      preLoaderRoute: typeof applicationPurchasePoMergeIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/po/new/': {
@@ -2540,6 +2600,8 @@ interface applicationRouteRouteChildren {
   applicationOutletStockTransferNewRoute: typeof applicationOutletStockTransferNewRoute
   applicationProductionRecipeMaterialsItem_idRoute: typeof applicationProductionRecipeMaterialsItem_idRoute
   applicationPurchasePoSlugEditRoute: typeof applicationPurchasePoSlugEditRoute
+  applicationPurchasePoSlugSplitRoute: typeof applicationPurchasePoSlugSplitRoute
+  applicationPurchasePoSlugSupplierRoute: typeof applicationPurchasePoSlugSupplierRoute
   applicationPurchasePoDeletedDraftsIdRoute: typeof applicationPurchasePoDeletedDraftsIdRoute
   applicationWarehouseStockFgImportRoute: typeof applicationWarehouseStockFgImportRoute
   applicationWarehouseStockRmImportRoute: typeof applicationWarehouseStockRmImportRoute
@@ -2565,6 +2627,7 @@ interface applicationRouteRouteChildren {
   applicationPurchasePoFragranceIndexRoute: typeof applicationPurchasePoFragranceIndexRoute
   applicationPurchasePoImportIndexRoute: typeof applicationPurchasePoImportIndexRoute
   applicationPurchasePoLocalIndexRoute: typeof applicationPurchasePoLocalIndexRoute
+  applicationPurchasePoMergeIndexRoute: typeof applicationPurchasePoMergeIndexRoute
   applicationPurchasePoNewIndexRoute: typeof applicationPurchasePoNewIndexRoute
   applicationQcIncomingSlugIndexRoute: typeof applicationQcIncomingSlugIndexRoute
   applicationQcIssueSlugIndexRoute: typeof applicationQcIssueSlugIndexRoute
@@ -2678,6 +2741,9 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationProductionRecipeMaterialsItem_idRoute:
     applicationProductionRecipeMaterialsItem_idRoute,
   applicationPurchasePoSlugEditRoute: applicationPurchasePoSlugEditRoute,
+  applicationPurchasePoSlugSplitRoute: applicationPurchasePoSlugSplitRoute,
+  applicationPurchasePoSlugSupplierRoute:
+    applicationPurchasePoSlugSupplierRoute,
   applicationPurchasePoDeletedDraftsIdRoute:
     applicationPurchasePoDeletedDraftsIdRoute,
   applicationWarehouseStockFgImportRoute:
@@ -2720,6 +2786,7 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationPurchasePoFragranceIndexRoute,
   applicationPurchasePoImportIndexRoute: applicationPurchasePoImportIndexRoute,
   applicationPurchasePoLocalIndexRoute: applicationPurchasePoLocalIndexRoute,
+  applicationPurchasePoMergeIndexRoute: applicationPurchasePoMergeIndexRoute,
   applicationPurchasePoNewIndexRoute: applicationPurchasePoNewIndexRoute,
   applicationQcIncomingSlugIndexRoute: applicationQcIncomingSlugIndexRoute,
   applicationQcIssueSlugIndexRoute: applicationQcIssueSlugIndexRoute,

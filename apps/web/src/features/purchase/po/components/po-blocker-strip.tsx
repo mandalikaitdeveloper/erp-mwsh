@@ -28,6 +28,15 @@ function actionSlotOf(action: PurchaseOrderBlockerActionDTO, line: string | unde
     if (action === "VIEW_APPROVAL") {
         return <Button type="button" variant="link" size="sm" className="h-auto p-0 align-baseline" onClick={scrollToApproval}>{text}</Button>;
     }
+    // PU2 (ui.md → PO detail, AC7): on the detail, the action of an inactive supplier is the link to the Ganti Supplier page.
+    if (action === "CHANGE_SUPPLIER") {
+        if (mode.kind !== "detail" || mode.editSlug === null) return undefined;
+        return (
+            <Link to="/purchase/po/$slug/supplier" params={{ slug: mode.editSlug }} className="font-medium text-info underline underline-offset-2">
+                {text}
+            </Link>
+        );
+    }
     if (!isFieldAction(action)) return undefined;
     if (mode.kind === "editor") {
         return <Button type="button" variant="link" size="sm" className="h-auto p-0 align-baseline" onClick={() => mode.onFocus(action, line)}>{text}</Button>;

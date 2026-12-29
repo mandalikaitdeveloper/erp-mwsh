@@ -20,7 +20,7 @@ import { fetchItemPlanningScope, splitRmCategorySlugs } from "./rm-planning.scop
 import { loadItemPlanningSource, needOfMonth, type ItemPlanningNeed } from "./rm-planning.source.shared.js";
 import { shiftMonth } from "../../internal/forecast.period.utils.js";
 import { loadLiveStockOfItems } from "../../internal/forecast.stock.shared.js";
-import { fetchItemOpenPoLines, fetchItemOpenPoMonthlyMap, fetchItemOpenPoQuantityMap, fetchItemWorkOrderPoGapMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
+import { fetchItemOpenPoLines, fetchItemOpenPoMonthlyMap, fetchItemOpenPoQuantityMap, fetchItemWorkOrderPoGapMap, fetchItemWorkOrderUnboughtMap, fetchProdevSupplyMap } from "./rm-open-po.shared.js";
 import {
     PLAN_ITEM_SELECT,
     toSelectedPlanItem,
@@ -102,7 +102,7 @@ const buildItemRows = async (
     const { anchor } = ctx;
     const anchorPeriod = { month: anchor.month, year: anchor.year };
 
-    const [forecasts, safetyStocks, stockById, suppliers, workOrders, corrections, visibilities, notes, overrides, locked, groups, openPoById, prodevSupplyById, openPoMonthlyById, workOrderPoGapsById] =
+    const [forecasts, safetyStocks, stockById, suppliers, workOrders, corrections, visibilities, notes, overrides, locked, groups, openPoById, prodevSupplyById, openPoMonthlyById, workOrderPoGapsById, workOrderUnboughtById] =
         await Promise.all([
             db.rMForecast.findMany({ where: { item_id: { in: ids }, OR: readPeriods } }),
             db.rMSafetyStock.findMany({ where: { item_id: { in: ids }, OR: readPeriods } }),
@@ -135,6 +135,8 @@ const buildItemRows = async (
             // S12e BR23: the monthly Open PO and the Work Order PO gaps of `main`, on item PO lines (one read each per page).
             fetchItemOpenPoMonthlyMap(db, ids, anchor.year, anchor.month),
             fetchItemWorkOrderPoGapMap(db, ids, anchor.year, anchor.month),
+            // PU2 BR25: General WO months before the current business month that are not fully bought (one read per page).
+            fetchItemWorkOrderUnboughtMap(db, ids, anchor.year, anchor.month),
         ]);
 
     const forecastsByItem = new Map<string, typeof forecasts>();
@@ -191,6 +193,7 @@ const buildItemRows = async (
             correctionByItem.get(item.id) ?? null,
             ctx.buffer,
             workOrderPoGapsById.get(item.id) ?? [],
+            workOrderUnboughtById.get(item.id) ?? [],
         );
         response.note = notes.get(item.id) ?? null;
         if (engineUsage === null) response.recipe_safety_stock_avg = displayUsage.averages.get(item.id) ?? 0;

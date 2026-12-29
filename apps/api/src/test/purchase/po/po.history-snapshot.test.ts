@@ -152,3 +152,60 @@ describe("parseHistoryChanges", () => {
         expect(parseHistoryChanges("DRAFT_UPDATED", { lines: { "poi-a": "x" } }, { lines: {} })).toEqual([]);
     });
 });
+
+// PU2 T36 (BR15; api.md → History rows; AC24, AC33 read): the three new types map to changes[] with the fields of data.md.
+describe("parseHistoryChanges of the PU2 types", () => {
+    const supplier = (slug: string) => ({ id: 1, slug, name: slug.toUpperCase(), category: "LOCAL" });
+
+    test("SUPPLIER_CHANGED: the supplier, the line prices, and the moved lines", () => {
+        const changes = parseHistoryChanges("SUPPLIER_CHANGED",
+            { version: 1, header: { supplier: supplier("a") }, lines: { "poi-a": { unit_price: "1500.0000" } } },
+            { version: 2, header: { supplier: supplier("b") }, lines: { "poi-a": { unit_price: "1400.0000" } }, moved_lines: [{ line_slug: "poi-x", item_name: "Tutup", ordered_qty: "5.00" }], moved_to: "dpo-new" });
+
+        expect(changes).toEqual([
+            { field: "supplier", line_slug: null, before: JSON.stringify(supplier("a")), after: JSON.stringify(supplier("b")) },
+            { field: "moved_lines", line_slug: null, before: null, after: JSON.stringify([{ line_slug: "poi-x", item_name: "Tutup", ordered_qty: "5.00" }]) },
+            { field: "moved_to", line_slug: null, before: null, after: "dpo-new" },
+            { field: "unit_price", line_slug: "poi-a", before: "1500.0000", after: "1400.0000" },
+        ]);
+    });
+
+    test("AC33: DRAFT_MERGED lists merged_from and the received lines with ordered_qty and origin_slug", () => {
+        const changes = parseHistoryChanges("DRAFT_MERGED",
+            { version: 1, lines: { "poi-b": null } },
+            { version: 2, merged_from: [{ po_id: "p2", slug: "dpo-002", po_label: "DPO-002" }], lines: { "poi-b": { ordered_qty: "10.00", origin_slug: "dpo-002" } } });
+
+        expect(changes).toEqual([
+            { field: "merged_from", line_slug: null, before: null, after: JSON.stringify([{ po_id: "p2", slug: "dpo-002", po_label: "DPO-002" }]) },
+            { field: "ordered_qty", line_slug: "poi-b", before: null, after: "10.00" },
+            { field: "origin_slug", line_slug: "poi-b", before: null, after: "dpo-002" },
+        ]);
+    });
+
+    test("AC24: DRAFT_SPLIT on the origin shows 10,000 to 6,000 and split_to; the new draft shows split_from and its lines", () => {
+        const origin = parseHistoryChanges("DRAFT_SPLIT",
+            { version: 1, lines: { "poi-a": { ordered_qty: "10000.00" } } },
+            { version: 2, lines: { "poi-a": { ordered_qty: "6000.00" } }, split_to: [{ slug: "dpo-011" }] });
+        const created = parseHistoryChanges("DRAFT_SPLIT", { version: 0 },
+            { version: 1, split_from: { slug: "dpo-010", po_label: "DPO-010" }, lines: { "poi-n": { ordered_qty: "4000.00", unit_price: "1500.0000", origin_slug: "poi-a" } } });
+
+        expect(origin).toEqual([
+            { field: "split_to", line_slug: null, before: null, after: JSON.stringify([{ slug: "dpo-011" }]) },
+            { field: "ordered_qty", line_slug: "poi-a", before: "10000.00", after: "6000.00" },
+        ]);
+        expect(created).toEqual([
+            { field: "split_from", line_slug: null, before: null, after: JSON.stringify({ slug: "dpo-010", po_label: "DPO-010" }) },
+            { field: "ordered_qty", line_slug: "poi-n", before: null, after: "4000.00" },
+            { field: "unit_price", line_slug: "poi-n", before: null, after: "1500.0000" },
+            { field: "origin_slug", line_slug: "poi-n", before: null, after: "poi-a" },
+        ]);
+    });
+
+    test("a broken row of a new type gives changes [] and never throws", () => {
+        for (const type of ["SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT"] as const) {
+            expect(parseHistoryChanges(type, null, "text")).toEqual([]);
+            expect(parseHistoryChanges(type, { version: 1 }, { lines: [1] })).toEqual([]);
+            expect(parseHistoryChanges(type, { version: 1 }, { header: 5 })).toEqual([]);
+        }
+    });
+});

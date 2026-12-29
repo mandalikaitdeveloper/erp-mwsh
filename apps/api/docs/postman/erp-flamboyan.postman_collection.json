@@ -256,6 +256,21 @@
       "value": "1"
     },
     {
+      "key": "purchase_po_slug_2",
+      "value": "",
+      "description": "Slug of a second DRAFT of the same supplier and currency as purchase_po_slug (Merge Draft PO, Merge Preview)."
+    },
+    {
+      "key": "purchase_po_version_2",
+      "value": "1",
+      "description": "Version of purchase_po_slug_2, from its PO detail."
+    },
+    {
+      "key": "purchase_supplier_slug",
+      "value": "",
+      "description": "Slug of the new supplier of a supplier change: read it from suppliers[].slug of Supplier Options."
+    },
+    {
       "key": "forecast_work_order_id",
       "value": "",
       "description": "Numeric work_order_id of one allocation of the PO line: read it from items[].allocations[].work_order_id of the PO detail (GET /api/app/purchase/po/:slug). Set it before you send Cancel PO."
@@ -23857,6 +23872,308 @@
                     }
                   ],
                   "body": "{\n  \"success\": false,\n  \"error\": \"ConflictError\",\n  \"message\": \"Unit ini disetujui lewat approval Rekomendasi, bukan lewat alur lama\",\n  \"code\": \"RECOMMENDATION_FLOW_UNIT\",\n  \"requestId\": \"<request id>\"\n}"
+                }
+              ]
+            },
+            {
+              "name": "Draft flexibility",
+              "description": "PU2 (docs/modules/purchase/draft-flexibility/api.md): supplier change, merge, and split of Draft PO, each with a preview that writes nothing. Every route needs one of the purchase:po:<category>:write keys; the service checks the key of each draft category (S05). Act-as is allowed. Each write carries expected_version per touched draft and an idempotency_key (UUID): the same key and body replays the first result with replayed true; the same key with another body answers 409 IDEMPOTENCY_CONFLICT. A refusing cause answers 422 PO_ACTION_BLOCKED with details.blockers (every cause at once); a preview answers 200 with blockers[] and warnings[]. A stale version, or a draft that a parallel action removed, answers 409 STALE_PURCHASE_ORDER_VERSION with details.slugs.",
+              "item": [
+                {
+                  "name": "Supplier Options",
+                  "request": {
+                    "method": "GET",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/supplier-options",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "supplier-options"
+                      ],
+                      "query": [
+                        {
+                          "key": "line_slugs",
+                          "value": "{{po_item_slug}}",
+                          "disabled": true,
+                          "description": "Comma list of 1-100 line slugs of this draft. Missing = every line."
+                        }
+                      ]
+                    },
+                    "description": "BR3: active suppliers with an item_suppliers link to at least one named line, except the current supplier, only of the categories that the token may write. Preferred supplier of a named line first, then by name. Response 200: line_count, suppliers[] (slug, name, category, currency, covered_line_count, is_preferred_for[], links[] of line_slug, unit_price or null, currency). 400 bad query, 403 no :write of the PO category, 404 unknown draft."
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Supplier Change Preview",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/supplier-change/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "supplier-change",
+                        "preview"
+                      ]
+                    },
+                    "description": "BR1, BR2, BR3: the result of a supplier change without a write. line_slugs null = the whole draft; a part of the lines may add target { kind: NEW } or { kind: EXISTING, slug, expected_version }. Response 200: drafts[], lines[], targets[], blockers[], warnings[]. 400 strict body or the same supplier, 403 no :write of the PO category or of the new supplier category, 404 unknown draft, supplier, or target (a target of a category without :write counts as unknown), 409 stale version.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"supplier_slug\": \"{{purchase_supplier_slug}}\",\n  \"line_slugs\": null\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Supplier Change",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/supplier-change",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "supplier-change"
+                      ]
+                    },
+                    "description": "BR1, BR2, BR21: change the supplier of the whole draft (line_slugs null) or move lines to a new or an existing draft of the new supplier. note (1-500 characters) is required and becomes the SUPPLIER_CHANGED history reason. Response 200: origin { slug, version, line_count }, target { slug, version, created } or null, replayed. Errors: 400, 403, 404, 409 (STALE_PURCHASE_ORDER_VERSION, IDEMPOTENCY_CONFLICT, RECOMMENDATION_ALLOCATION_LOCKED, STALE_RM_WORK_ORDER), 422 PO_ACTION_BLOCKED or the PO date field error.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"supplier_slug\": \"{{purchase_supplier_slug}}\",\n  \"line_slugs\": null,\n  \"note\": \"Harga lebih murah\",\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Merge Preview",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/merge/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "merge",
+                        "preview"
+                      ]
+                    },
+                    "description": "BR7, BR9: the result of a merge without a write. drafts holds 2-10 unique { slug, expected_version }; main_slug is one of them. Response 200: drafts[], differences[] (field, line_slug, values[], result), result (lines, totals, payment_terms, priority_summary, periods), blockers[]. 400 strict body or bounds, 404 unknown draft or a draft of a category without :write (AB4), 409 stale version.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"drafts\": [\n    {\n      \"slug\": \"{{purchase_po_slug}}\",\n      \"expected_version\": {{purchase_po_version}}\n    },\n    {\n      \"slug\": \"{{purchase_po_slug_2}}\",\n      \"expected_version\": {{purchase_po_version_2}}\n    }\n  ],\n  \"main_slug\": \"{{purchase_po_slug}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Merge Draft PO",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/merge",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "merge"
+                      ]
+                    },
+                    "description": "BR7, BR8, BR13, BR22-BR24: the main draft receives every line of the other drafts; the other drafts go to Draft Logs with the reason Digabung ke <main>. reason is optional (at most 500 characters). Response 200: main { slug, version, line_count }, removed [{ slug, po_label }], replayed. Errors: 400, 403, 404 (AB4), 409, 422 PO_ACTION_BLOCKED.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"drafts\": [\n    {\n      \"slug\": \"{{purchase_po_slug}}\",\n      \"expected_version\": {{purchase_po_version}}\n    },\n    {\n      \"slug\": \"{{purchase_po_slug_2}}\",\n      \"expected_version\": {{purchase_po_version_2}}\n    }\n  ],\n  \"main_slug\": \"{{purchase_po_slug}}\",\n  \"reason\": null,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Split Preview",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/split/preview",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "split",
+                        "preview"
+                      ]
+                    },
+                    "description": "BR10, BR11: the result of a split without a write. kind LINES: 1-10 parts of { lines: [{ line_slug, quantity }] } and one keep row per named line; keep + parts must equal the line ordered_qty. kind PRIORITY: parts and keep missing or [] (needs a Mixed Priority draft). Response 200: drafts[] (slug or null, label, item_count, total_amount, priority_summary, source), blockers[]. 400 strict body or a quantity of 0, negative, or too fine, 403, 404, 409.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"kind\": \"LINES\",\n  \"parts\": [\n    {\n      \"lines\": [\n        { \"line_slug\": \"{{po_item_slug}}\", \"quantity\": 1 }\n      ]\n    }\n  ],\n  \"keep\": [\n    { \"line_slug\": \"{{po_item_slug}}\", \"quantity\": 1 }\n  ]\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
+                },
+                {
+                  "name": "Split Draft PO",
+                  "request": {
+                    "method": "POST",
+                    "header": [
+                      {
+                        "key": "Authorization",
+                        "value": "Bearer {{access_token}}",
+                        "type": "text"
+                      },
+                      {
+                        "key": "Content-Type",
+                        "value": "application/json",
+                        "type": "text"
+                      }
+                    ],
+                    "url": {
+                      "raw": "{{base_url}}/api/app/purchase/po/{{purchase_po_slug}}/split",
+                      "host": [
+                        "{{base_url}}"
+                      ],
+                      "path": [
+                        "api",
+                        "app",
+                        "purchase",
+                        "po",
+                        "{{purchase_po_slug}}",
+                        "split"
+                      ]
+                    },
+                    "description": "BR10, BR11, BR13, BR14: split by lines and quantity (kind LINES) or by Priority (kind PRIORITY). Each new draft copies the origin header, every charge row included: check the charges of each new draft before submit. Set keep and parts so that keep + parts = the line ordered_qty, else 422 UNALLOCATED_QUANTITY or QUANTITY_MISMATCH. reason is optional. Response 200: origin { slug, version, line_count }, created [{ slug, version, line_count }], replayed. Errors: 400, 403, 404, 409, 422.",
+                    "body": {
+                      "mode": "raw",
+                      "raw": "{\n  \"expected_version\": {{purchase_po_version}},\n  \"kind\": \"LINES\",\n  \"parts\": [\n    {\n      \"lines\": [\n        { \"line_slug\": \"{{po_item_slug}}\", \"quantity\": 1 }\n      ]\n    }\n  ],\n  \"keep\": [\n    { \"line_slug\": \"{{po_item_slug}}\", \"quantity\": 1 }\n  ],\n  \"reason\": null,\n  \"idempotency_key\": \"{{$guid}}\"\n}",
+                      "options": {
+                        "raw": {
+                          "language": "json"
+                        }
+                      }
+                    }
+                  },
+                  "response": []
                 }
               ]
             },

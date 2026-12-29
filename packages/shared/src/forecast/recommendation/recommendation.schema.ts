@@ -72,6 +72,7 @@ export const RECOMMENDATION_HISTORY_EVENT = [
   "SUBMITTED", "APPROVED", "REJECTED", "REVISED", "EMPTY_CONFIRMED", "EMPTY_ENDED",
   "WO_CREATED", "WO_QUANTITY_UPDATED", "WO_PRIORITY_UPDATED", "WO_APPROVED", "WO_RESET",
   "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
+  "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
 ] as const;
 export const RecommendationHistoryEventSchema = z.enum(RECOMMENDATION_HISTORY_EVENT);
 export type RecommendationHistoryEventDTO = z.infer<typeof RecommendationHistoryEventSchema>;

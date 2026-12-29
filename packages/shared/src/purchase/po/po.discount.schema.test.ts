@@ -143,6 +143,8 @@ describe("po-discount: error codes (api.md)", () => {
       PURCHASE_ORDER_NUMBER_TAKEN: "PURCHASE_ORDER_NUMBER_TAKEN",
       PURCHASE_ORDER_NUMBER_EXHAUSTED: "PURCHASE_ORDER_NUMBER_EXHAUSTED",
       PURCHASE_FRAGRANCE_PREFIX_NOT_SET: "PURCHASE_FRAGRANCE_PREFIX_NOT_SET",
+      // PU2 (T6, L148): 422 with `details.blockers` for the supplier change, merge, and split.
+      PO_ACTION_BLOCKED: "PO_ACTION_BLOCKED",
     });
   });
 });
