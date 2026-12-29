@@ -2,8 +2,7 @@ import { useState } from "react";
 import { useAtomValue } from "jotai";
 import { isActAsAtom } from "@/features/auth/auth.store";
 import { useNavigate } from "@tanstack/react-router";
-import { AlertCircle, Printer } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { AlertCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { POPaymentTermsCard } from "./po-payment-terms-card";
@@ -33,7 +32,7 @@ import { CancelPaymentDialog } from "./payment/cancel-payment-dialog";
 import { TermDocumentPanel } from "./term-documents/term-document-panel";
 import { PoDraftRequirements } from "./po-draft-requirements";
 import { PoDetailHeader, PoDetailSection, type PoDetailSectionLink } from "./po-detail-header";
-import { PurchaseOrderCancelledSources } from "./po-cancelled-sources";
+import { PurchaseOrderCancelledSummary, printDocument } from "./po-cancelled-summary";
 import { PurchaseOrderDetailActions } from "./po-detail-actions";
 import { PurchaseOrderQCCoverage } from "@/features/qc/incoming/components";
 import { PoRejectFollowups } from "./po-reject-followups";
@@ -43,11 +42,7 @@ import { RevisionSection } from "../revision/components/revision-section";
 import { PoRevisionDialogs, type PoRevisionDialogKind } from "./po-revision-dialogs";
 import { useRevision, useRevisions } from "../revision/use.revision";
 import { WorkOrderReturnDialog } from "../work-order-return/components/work-order-return-dialog";
-import { printPurchaseOrder } from "./po-print";
-import { printFailureMessage } from "@/lib/utils/print-host";
 import { usePageTitle } from "@/components/providers/page-title";
-import { PoTrackingLink } from "./po-tracking-link";
-import { formatPoNumberLabel } from "../po-number-label";
 import { useActionPurchaseOrder, usePurchaseSettings } from "../use.po";
 import { usePermissions } from "@/features/auth/use.permissions";
 import { poPermission, purchaseOrderDraftRoute, purchaseOrderLifecycleRoute } from "../po-permissions";
@@ -60,59 +55,6 @@ import type { PurchaseOrderCommand, PurchaseOrderCommandSlot, PurchaseOrderComma
 type CommandProps = { slot?: PurchaseOrderCommandSlot; editor?: PurchaseOrderCommand["kind"] | null; onEditorChange?: (editor: PurchaseOrderCommand["kind"] | null, closing?: PurchaseOrderCommand["kind"]) => void; onRefreshResult?: (fresh: boolean) => void;
   /** Set by the page while a background read of the PO failed (not a refused read): the cancel dialog shows it with a retry (R3-F1, R4-F1). */
   readFailure?: boolean };
-
-/** Starts the PO print in the click task; a print that cannot start shows its message inline (AC47). */
-function printDocument(po: ResponsePurchaseOrderDTO, setPrintError: (message: string | null) => void): void {
-  setPrintError(null);
-  printPurchaseOrder(po).catch((error: unknown) => setPrintError(printFailureMessage(error)));
-}
-
-function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO }) {
-  const [printError, setPrintError] = useState<string | null>(null);
-  const fields = [
-    ["PO Number", formatPoNumberLabel(po)],
-    ["PO Date", new Date(po.po_date).toLocaleDateString("id-ID")],
-    ["Supplier", po.supplier.name],
-    ["Category", po.category],
-    ["Status", po.status],
-    ["Cancelled At", po.cancelled_at ? new Date(po.cancelled_at).toLocaleDateString("id-ID") : "-"],
-  ] as const;
-
-  return (
-    <div className="flex flex-col gap-5">
-      <PoDetailHeader
-        po={po}
-        listRoute={purchaseOrderLifecycleRoute[po.category]}
-        actions={
-          <div className="flex flex-wrap items-center gap-2 md:justify-end">
-            <PoTrackingLink po={po} />
-            <Button size="sm" variant="outline" onClick={() => printDocument(po, setPrintError)}>
-              <Printer className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-              Cetak PDF
-            </Button>
-          </div>
-        }
-      />
-      <Card className="rounded-md border-border shadow-none">
-        <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {fields.map(([label, value]) => (
-            <div key={label}>
-              <p className="text-[10px] font-extrabold uppercase text-muted-foreground">{label}</p>
-              <p className="text-sm font-bold text-foreground">{value}</p>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-      <PoSupplierChangesSection changes={po.supplier_changes} />
-      <PurchaseOrderCancelledSources po={po} />
-      {printError && (
-        <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {printError}
-        </p>
-      )}
-    </div>
-  );
-}
 
 type EditorChange = NonNullable<CommandProps["onEditorChange"]>;
 
