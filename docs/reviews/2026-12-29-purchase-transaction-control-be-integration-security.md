@@ -1,0 +1,52 @@
+# Security review — purchase transaction control, be-integration track (T73, T74)
+
+Plan: `docs/plans/2026-12-29-purchase-transaction-control.md`, tasks T73 and T74.
+Diff: `git diff a2194117c6..HEAD -- apps/api` (the staging merge `0e481c9933`, the cross-track test `284280939b`, the golden re-record `e437c66116`). The tracks T66–T68 have their own security files.
+Reviewer: claude:claude-sonnet-5-5 (building session, flow §7). The CODE review by another model family follows.
+
+Scope: apps/api/src/test/purchase/po/transaction-control.cross-track.test.ts, apps/api/src/test/purchase/po/po.cancel-dialog.integration.test.ts, apps/api/src/test/purchase/po/po.cancel-dialog.fixture.json, apps/api/src/modules/application/forecast/recommendation/recommendation.history.shared.ts (staging merge resolution), and the cross-track paths of the merged routes (submit, revise, QC receive, revision approve, Recommendation approve)
+Skill: backend-security-review
+Findings: no high, medium, or low finding. The T73 files change no production code. F1 info (staging merge, S05): the history query of `recommendation.history.shared.ts` now emits `MAKER_REVOKED` and `APPROVER_REVOKED` for a revoked RM group sign-off. F2 info (test gap closed): the golden normalizer did not mask `pending_revision.slug`; fixed in `e437c66116`.
+Remediation: none needed for F1. F2 fixed in `e437c66116`.
+Re-review: `bun run check:security -- --base "$(git merge-base "$(bun scripts/base-branch.ts)" HEAD)" --head HEAD` (after `git fetch origin main staging`) last line: `security-quality: PASS (402 changed files, 2 security scope(s))`. Also: `bun run --cwd apps/api typecheck:heap` exit 0; `bun run --cwd apps/api check:arch` 131 pass, 0 fail; the folders `purchase/po`, `forecast/recommendation`, and `me/notification` in one run (`bun run --cwd apps/api test`, log `/tmp/purchase-revision/PU3/t74-folders.txt`): 3006 pass, 0 fail, 224 files; `po.cancel-dialog.integration.test.ts` twice after the re-record: 14 pass, 0 fail each.
+Status: PASS
+
+## 🔴 Must fix
+
+None.
+
+## 🟡 Should fix
+
+None.
+
+## Info
+
+1. **`recommendation.history.shared.ts` — the staging merge (S05, S22).**
+   The merge changed one production file of `apps/api`. The history union adds one row per revoked RM group sign-off (`end_reason = 'REVOKED'`), typed `<role>_REVOKED`. The change reads only; it uses the unit match of the same statement, no new input, no new route, no raw string interpolation (tagged template). The two types exist in `@erp/shared` (`MAKER_REVOKED`, `APPROVER_REVOKED`). The revise of PU3 ends a sign-off with `REVISED`, not `REVOKED`, so the two row families do not mix. The history routes test of staging covers it and runs green in the folder run.
+2. **The golden fixture — `pending_revision.slug` (T73).**
+   The recording held 34 random `rev-<uuid>` slugs, so a second run failed. The normalizer now masks the key `slug` under `pending_revision`, like `revision_slug`. The fixture holds no random identity. The diff against the T14 recording adds 270 optional keys (`revision_no`, `signed_document`, `pending_revision`, `split`, `items[].splittable_qty`), removes none, and changes no value.
+
+## Cross-track paths (checklist)
+
+| Path | Result |
+|---|---|
+| `POST /:slug/submit` against `POST /forecast/recommendation/revise` (AB6) | Either a submitted PO and a locked WO, or 422 `PO_INCOMPLETE`; never both. Both lock orders run through the routes. |
+| QC receive against `POST …/revisions/:revision_slug/approve` of a lowering revision (AB7) | The line never falls below the received quantity: receive first gives 409 `PO_REVISION_GUARD_FAILED`; approve first refuses the receive. |
+| Split of a Recommendation draft, revise, WO 120, Recommendation approve (AC22, BR16, BR17) | L5 goes 50 → 20, L1 stays 100, one `DRAFT_ADJUSTED` row, one bell for the order holder, the actor excluded. |
+| Immediate change while a revision waits (AC40, AC43, BR21, BR22) | The newer value wins; terms are re-planned for the new payable. |
+| Write routes of the slice (AC37, BR27) | One history row and one activity log row per success; a replay with the same key writes none (amend ×3, cancel request, approve, return, withdraw revision; WO return; revise; submit; PO approve). |
+| PU2 BR25–BR27 | `OPEN_PO_STATUS` is still `ORDERED`, `PARTIALLY_RECEIVED`; a PO with a waiting revision and PO B count as bought; `PENDING_APPROVAL` does not. |
+
+## Coverage (owasp.md)
+
+- Idempotency: not found — the replays above prove it on every write route of the slice.
+- Race conditions: not found — AB6 and AB7 hold the PO row from a second connection and decide the order by the lock queue (L379, L679). A probe that removed the BR15 gate, the BR22 floor, or the newest-first cut made the matching test fail.
+- N+1, SQL injection, CORS, secrets, logging of personal data: n/a — the T73 files are tests; they use tagged templates only and fake S3 spies.
+- A01 Access control: not found — the tests use tokens with exact keys (`purchase:po:local:amend`, `:order`, `:approve`, `:write`, `:delete`, the QC incoming keys); no `is_system` token is needed for the routes under test.
+- A08 Data integrity: not found — the sums of a WO equal the approved quantity after the adjust (BR17).
+
+## ✅ Checked, no issue
+
+- The test file writes only rows with its own prefixes and actors; its cleanup removes them (`PIQC-S-`, the T27 and approve-flow cleanups, the recipient accounts with their own prefix).
+- No `mock.module`, no `.skip`, no `.only`, no weakened assertion.
+- The golden fixture holds no token, email, or secret.
