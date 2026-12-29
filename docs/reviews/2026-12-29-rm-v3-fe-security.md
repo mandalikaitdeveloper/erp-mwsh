@@ -43,3 +43,15 @@ Status: PASS
 Only unpinned headers and cells in the active grid convert vertical wheel input. The event target must belong to the grid.
 The handler leaves browser zoom and the outward vertical gesture at either boundary available.
 The change adds no API request, data mutation, permission, storage or navigation.
+
+## Center wheel motion
+
+Scope: apps/web/src/components/ui/table, apps/web/src/test/components/table
+Skill: frontend-security-review
+Findings: No open findings.
+Remediation: None required.
+Re-review: Compared the motion and gesture handling against 299b1ceae. Each animation uses the grid's bounded local offset.
+Status: PASS
+
+The effect cancels its frame and removes input listeners on cleanup. Reduced motion bypasses animation.
+The changes add no server interaction, storage, navigation, permission or data exposure.

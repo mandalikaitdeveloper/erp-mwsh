@@ -63,7 +63,7 @@ describe("DataTable grid borders", () => {
         expect(scrollBox?.className).not.toMatch(/(^|\s)max-h-\[600px\](\s|$)/);
     });
 
-    test("pinned grid accepts trackpad and Shift-wheel input across the rail and cells without trapping vertical scroll or zoom", () => {
+    test("pinned grid accepts trackpad and Shift-wheel input across the rail and cells without trapping vertical scroll or zoom", async () => {
         const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
         const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
         try {
@@ -87,9 +87,9 @@ describe("DataTable grid borders", () => {
             expect(wheel(cell, { deltaX: 110, deltaY: 3 })).toBe(false);
             expect(box.scrollLeft).toBe(155);
             expect(wheel(cell, { deltaX: 0, deltaY: 110 })).toBe(false);
-            expect(box.scrollLeft).toBe(265);
+            await waitFor(() => expect(box.scrollLeft).toBe(265));
             expect(wheel(cell, { deltaY: -110 })).toBe(false);
-            expect(box.scrollLeft).toBe(155);
+            await waitFor(() => expect(box.scrollLeft).toBe(155));
             wheel(screen.getByRole("columnheader", { name: "Nama" }), { deltaX: -170 });
             expect(box.scrollLeft).toBe(0);
             wheel(cell, { deltaX: 1250 });
@@ -106,7 +106,73 @@ describe("DataTable grid borders", () => {
         }
     });
 
-    test("only center cells and headers turn vertical wheel input sideways until the corresponding edge", () => {
+    test("eases wheel steps, accumulates distance and yields to direct manipulation and reduced motion", () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+        const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
+        vi.useFakeTimers();
+        try {
+            render(<DataTable tableId="wheel-motion" columns={columns} data={[{ code: "001", name: "RM" }]}
+                centerPins={{ left: ["code"], right: [] }}
+                page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+            const box = screen.getByRole("table").parentElement!;
+            const cell = screen.getByRole("cell", { name: "RM" });
+            const wheel = (deltaY: number, deltaX = 0) => fireEvent.wheel(cell, { cancelable: true, deltaY, deltaX });
+            wheel(120);
+            wheel(-120);
+            vi.advanceTimersByTime(300);
+            expect(box.scrollLeft).toBe(0);
+            wheel(120);
+            vi.advanceTimersByTime(32);
+            expect(box.scrollLeft).toBeGreaterThan(0);
+            expect(box.scrollLeft).toBeLessThan(120);
+            wheel(120);
+            vi.advanceTimersByTime(300);
+            expect(box.scrollLeft).toBe(240);
+            wheel(120);
+            vi.advanceTimersByTime(32);
+            const midway = box.scrollLeft;
+            wheel(-80);
+            vi.advanceTimersByTime(300);
+            expect(box.scrollLeft).toBe(midway - 80);
+            wheel(120);
+            const rail = screen.getByRole("scrollbar");
+            fireEvent.keyDown(rail, { key: "Home" });
+            vi.advanceTimersByTime(300);
+            expect(box.scrollLeft).toBe(0);
+            vi.stubGlobal("matchMedia", () => ({ matches: true }));
+            wheel(120);
+            expect(box.scrollLeft).toBe(120);
+        } finally {
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+            width.mockRestore();
+            content.mockRestore();
+        }
+    });
+
+    test("small diagonal fluctuations keep the gesture direction until the other axis clearly dominates", () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+        const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
+        try {
+            render(<DataTable tableId="diagonal" columns={columns} data={[{ code: "001", name: "RM" }]}
+                centerPins={{ left: ["code"], right: [] }}
+                page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+            const box = screen.getByRole("table").parentElement!;
+            const cell = screen.getByRole("cell", { name: "RM" });
+            const wheel = (deltaX: number, deltaY: number) => fireEvent.wheel(cell, { cancelable: true, deltaX, deltaY });
+            wheel(0, 15);
+            wheel(-9, 8);
+            expect(box.scrollLeft).toBe(23);
+            wheel(-10, 1);
+            wheel(-8, 9);
+            expect(box.scrollLeft).toBe(5);
+        } finally {
+            width.mockRestore();
+            content.mockRestore();
+        }
+    });
+
+    test("only center cells and headers turn vertical wheel input sideways until the corresponding edge", async () => {
         const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
         const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
         try {
@@ -125,7 +191,7 @@ describe("DataTable grid borders", () => {
                 fireEvent.wheel(target, { cancelable: true, deltaY, ...init });
             expect(wheel(number, -80)).toBe(true);
             expect(wheel(number, 120, { deltaX: 2 })).toBe(false);
-            expect(box.scrollLeft).toBe(120);
+            await waitFor(() => expect(box.scrollLeft).toBe(120));
             for (const pinned of ["SKU", "001", "Detail", "Buka"]) {
                 expect(wheel(screen.getByText(pinned), 80)).toBe(true);
             }
@@ -133,12 +199,12 @@ describe("DataTable grid borders", () => {
             expect(wheel(number, 80, { cancelable: false })).toBe(true);
             expect(box.scrollLeft).toBe(120);
             expect(wheel(heading, -45)).toBe(false);
-            expect(box.scrollLeft).toBe(75);
+            await waitFor(() => expect(box.scrollLeft).toBe(75));
             expect(wheel(number, 850)).toBe(false);
-            expect(box.scrollLeft).toBe(800);
+            await waitFor(() => expect(box.scrollLeft).toBe(800));
             expect(wheel(number, 90)).toBe(true);
             expect(wheel(number, -100)).toBe(false);
-            expect(box.scrollLeft).toBe(700);
+            await waitFor(() => expect(box.scrollLeft).toBe(700));
         } finally {
             width.mockRestore();
             content.mockRestore();

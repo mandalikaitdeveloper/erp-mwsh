@@ -128,3 +128,15 @@ All 157 affected UI and 36 logic tests passed. TypeScript passed. Conventions re
 Chrome passed 31 direction and boundary checks in FP Import and 36 other interactions in FP Local.
 An initial fixed coordinate hit Total Need after pinning Net Stock and resizing. The final probe targets each rendered pinned cell.
 Browser checks used simulated input at 1024 and 1440 px. The local evidence stays in `.design-board/qa/rm-v3/scroll/`.
+
+### AC10 follow-up — center wheel motion
+
+The user reported jitter while scrolling. A single wheel event moved 120 px in one frame.
+The listener also recalculated the dominant axis for every sample. A diagonal gesture reversed twice in Chrome.
+Two failing grid tests reproduced the jump and reversal. A further check caught a reversal before the first frame.
+Ease large converted wheel steps toward one destination. Keep direct horizontal motion and honor reduced motion.
+Retain the previous axis during small diagonal fluctuations. Cancel queued movement on reversal or direct input.
+
+All 159 affected UI tests and 36 logic tests passed. TypeScript passed. Conventions reported seven unrelated warnings.
+Chrome recorded ten offset changes for the same 120 px step and no diagonal reversal. Four 100 px steps still moved 400 px.
+All 67 simulated input checks passed at 1024 and 1440 px. See local evidence in `.design-board/qa/rm-v3/scroll/`.

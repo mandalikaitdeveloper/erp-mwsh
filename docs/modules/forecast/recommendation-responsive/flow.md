@@ -47,6 +47,8 @@ Reject an oversized drop with an accessible reason. Temporarily suspend extra pi
 Restore them as space returns. If required anchors cannot fit, request a matched mockup iteration before shipping a fallback.
 Drive a single lower control from center scroll metrics. Synchronize wheel, touch and keyboard movement. Hide it without overflow.
 Over a center header or cell, wheel down moves right and wheel up moves left. Use the current pin positions after each move.
+Ease large vertical wheel steps unless the user prefers reduced motion. Keep direct horizontal gestures immediate.
+Retain the gesture axis during small diagonal fluctuations. Cancel unfinished movement when the user reverses direction or uses the keyboard or pointer.
 At either end, let the next outward wheel event scroll vertically. Pinned cells and the surrounding page retain vertical scrolling.
 Keep one accessible grid and logical reading order. Reuse the current preference model for report projection even on a cold mobile load.
 Never mount a hidden second table to supply report columns. Preserve focus, scroll anchor and drafts by item ID across layout changes.
