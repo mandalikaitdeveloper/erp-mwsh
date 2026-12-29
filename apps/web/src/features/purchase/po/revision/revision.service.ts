@@ -1,4 +1,5 @@
-import { ApiClientError, apiFetch } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
+import { explainTooLarge } from "../po-upload-errors";
 import { ResponsePurchaseOrderSchema, type ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import {
     ResponsePurchaseOrderRevisionDetailSchema,
@@ -24,14 +25,6 @@ export const listRevisions = (slug: string): Promise<ResponsePurchaseOrderRevisi
 export const getRevision = (slug: string, revisionSlug: string): Promise<ResponsePurchaseOrderRevisionDetailDTO> =>
     apiFetch<unknown>(revisionPath(slug, revisionSlug), { method: "GET" })
         .then((response) => ResponsePurchaseOrderRevisionDetailSchema.parse(response));
-
-// nginx rejects an oversize body with an HTML 413 that apiFetch cannot parse; say what happened instead of a generic error.
-const explainTooLarge = (error: unknown): never => {
-    if (error instanceof ApiClientError && error.status === 413) {
-        throw new ApiClientError(413, "File terlalu besar untuk diunggah ke server. Coba file yang lebih kecil.", error.body);
-    }
-    throw error;
-};
 
 /**
  * The multipart body of the approve (api.md → Revision approve and return): `document` for an amend or a split (PO A),

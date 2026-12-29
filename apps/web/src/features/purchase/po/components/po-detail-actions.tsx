@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
+import { useAtomValue } from "jotai";
 import {
     ArrowLeftRight,
     Ban,
@@ -9,7 +10,10 @@ import {
     Send,
     Split,
     Trash2,
+    Undo2,
 } from "lucide-react";
+import { isActAsAtom } from "@/features/auth/auth.store";
+import { hasWorkOrderAllocation } from "../work-order-return/work-order-return-gate";
 import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
@@ -53,6 +57,14 @@ export interface PurchaseOrderDetailActionsProps {
     /** The Hapus Draf dialog finished: the draft is gone (BR17). The screen leaves the detail. */
     onDeleted: () => void;
     attemptKind?: "amend" | "approve" | "submit" | "cancel" | null;
+    /** "Setujui Revisi": opens the dialog of the waiting revision (BR21). Shown with `pending_revision.viewer_can_decide`, never under act-as (AB1). */
+    onApproveRevision?: () => void;
+    /** "Kembalikan Revisi": same gate as "Setujui Revisi". */
+    onReturnRevision?: () => void;
+    /** The account holds the `:delete` key and the `:write` key of the PO category; the backend checks both (BR9, fail-closed). */
+    canReturnWorkOrders?: boolean;
+    /** "Kembalikan WO ke PPIC": opens the dialog (DRAFT with a Recommendation allocation only). */
+    onReturnWorkOrders?: () => void;
 }
 
 export function PurchaseOrderDetailActions({
@@ -76,9 +88,14 @@ export function PurchaseOrderDetailActions({
     onCancel,
     onDeleted,
     attemptKind = null,
+    onApproveRevision,
+    onReturnRevision,
+    canReturnWorkOrders = false,
+    onReturnWorkOrders,
 }: PurchaseOrderDetailActionsProps) {
     const [deleteOpen, setDeleteOpen] = useState(false);
     const navigate = useNavigate();
+    const actAs = useAtomValue(isActAsAtom);
 
     const isDraft = po.status === "DRAFT";
     const isPendingApproval = po.status === "PENDING_APPROVAL";
@@ -103,6 +120,9 @@ export function PurchaseOrderDetailActions({
     const showMoreCancel = !isDraft && canOrder && (po.items ?? []).some((item) => item.open_qty > 0) && (attemptKind === null || attemptKind === "cancel");
     const showMoreDelete = isDraft && canDelete;
     const cancelBlockedByRevision = po.pending_revision != null;
+    // The server decides who may decide a revision (`viewer_can_decide`: key, separation of duties); act-as never decides (AB1).
+    const showRevisionDecision = po.pending_revision?.viewer_can_decide === true && !actAs;
+    const showMoreReturnWorkOrders = isDraft && canReturnWorkOrders && hasWorkOrderAllocation(po);
 
     // PU2 (ui.md → PO detail): the draft actions open their own pages. A draft in approval shows only the refused supplier change (AC8).
     const showMoreSupplier = (isDraft || isPendingApproval) && canEdit;
@@ -110,7 +130,7 @@ export function PurchaseOrderDetailActions({
     const showMoreSplit = isDraft && canEdit && (po.items ?? []).length > 0;
     const showMorePriority = isDraft && canEdit && po.priority_summary === "MIXED";
 
-    const hasMore = showMorePrint || showMoreCancel || showMoreDelete || showMoreSupplier || showMoreMerge || showMoreSplit || showMorePriority;
+    const hasMore = showMorePrint || showMoreCancel || showMoreDelete || showMoreSupplier || showMoreMerge || showMoreSplit || showMorePriority || showMoreReturnWorkOrders;
 
     return (
         <div className="flex flex-wrap items-center gap-2 md:justify-end">
@@ -152,6 +172,17 @@ export function PurchaseOrderDetailActions({
                 <Button size="sm" variant="destructive" onClick={onRequestCorrection}>
                     Minta Koreksi
                 </Button>
+            )}
+
+            {showRevisionDecision && (
+                <>
+                    <Button size="sm" variant="success" onClick={onApproveRevision}>
+                        Setujui Revisi
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={onReturnRevision}>
+                        Kembalikan Revisi
+                    </Button>
+                </>
             )}
 
             {showAmend && (
@@ -226,7 +257,13 @@ export function PurchaseOrderDetailActions({
                                 Pisah Priority
                             </DropdownMenuItem>
                         )}
-                        {showMoreDelete && (showMoreSupplier || showMorePrint || showMoreCancel) && <DropdownMenuSeparator />}
+                        {(showMoreReturnWorkOrders || showMoreDelete) && (showMoreSupplier || showMorePrint || showMoreCancel) && <DropdownMenuSeparator />}
+                        {showMoreReturnWorkOrders && (
+                            <DropdownMenuItem onSelect={onReturnWorkOrders}>
+                                <Undo2 className="mr-2 size-4" aria-hidden />
+                                Kembalikan WO ke PPIC
+                            </DropdownMenuItem>
+                        )}
                         {showMoreDelete && (
                             <DropdownMenuItem
                                 className="text-destructive focus:text-destructive"

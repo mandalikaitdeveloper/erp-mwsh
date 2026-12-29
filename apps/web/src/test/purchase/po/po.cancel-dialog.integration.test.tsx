@@ -105,6 +105,8 @@ beforeEach(() => {
             return next();
         }
         if (server.detail !== undefined && path === detailPathOf(parsePo(server.detail).slug) && options?.method === undefined) return structuredClone(server.detail);
+        // T76: the detail of a PO with a waiting revision reads its revision list; the twin answers it empty.
+        if (path === `${detailPathOf(parsePo(server.detail ?? {}).slug)}/revisions` && options?.method === undefined) return { items: [] };
         if (path === "/master/exchange-rates") return { id: "a4d25d16-9fd5-497f-8cd2-560291cdfb55", base: "IDR", rates: {}, fetched_at: STAMP, stale: false };
         return { items: [], total: 0, page: 1, take: 100, query: {} };
     });
@@ -331,7 +333,8 @@ describe("PO cancel dialog, values that only the browser can break (N17)", () =>
         expect(cancelCallsOf(po.slug)).toEqual([expectedCall(step)]);
     });
 
-    test("C8 (AC13): the lines table shows Dibatalkan 0,01 and Open 0 after the close", async () => {
+    // T14 (BR21): the cancel of the open quantity is a request. The PO keeps its status and its quantities until an Approver PO decides.
+    test("C8 (AC13): after the close request the lines table keeps Dibatalkan 0 and Open 0,01, and the banner shows the waiting request", async () => {
         const step = fixture.cases.C8!.steps[0]!;
         server.patches.push(commits(step));
         const { po } = renderPage(step.before);
@@ -340,12 +343,13 @@ describe("PO cancel dialog, values that only the browser can break (N17)", () =>
         fireEvent.click(within(dialog).getByRole("checkbox", { name: "Batalkan sisa" }));
         save(dialog);
         await waitFor(() => expect(cancelCallsOf(po.slug)).toHaveLength(1));
-        await waitFor(() => expect(linesTableCell("Dibatalkan")).toBe("0,01"));
-        expect(linesTableCell("Open")).toBe("0");
+        expect(await screen.findByText("Revisi menunggu persetujuan")).toBeDefined();
+        expect(linesTableCell("Dibatalkan")).toBe("0");
+        expect(linesTableCell("Open")).toBe("0,01");
         expect(store.get(notificationAtom).message).toBe("Pembatalan diajukan untuk persetujuan");
     });
 
-    test("C7 (AC12): the close of 0.02 ends the PO as CANCELLED and the summary shows", async () => {
+    test("C7 (AC12): the close request of 0.02 keeps the PO active, and the banner shows the Cancel Sisa request", async () => {
         const step = fixture.cases.C7!.steps[0]!;
         server.patches.push(commits(step));
         const { po } = renderPage(step.before);
@@ -355,7 +359,9 @@ describe("PO cancel dialog, values that only the browser can break (N17)", () =>
         save(dialog);
         await waitFor(() => expect(cancelCallsOf(po.slug)).toEqual([expectedCall(step)]));
         expect(cancelCallsOf(po.slug)[0]![1]).toMatchObject({ json: { cancellations: [{ cancel_qty: 0.02, manual_cancel_qty: 0, allocation_cancellations: [] }] } });
-        expect(await screen.findByText("Cancelled At")).toBeDefined();
+        const banner = (await screen.findByText("Revisi menunggu persetujuan")).closest("[role=alert]") as HTMLElement;
+        expect(banner.textContent).toContain("Cancel Sisa");
+        expect(screen.queryByText("Cancelled At")).toBeNull();
     });
 });
 
@@ -384,13 +390,14 @@ describe("PO cancel dialog, a resend after a lost answer (AC22, AC23, AC34)", ()
         expect(await within(dialog).findByText(`Dibatalkan ${formatQuantityWithUnit(after.items![0]!.cancelled_qty, unit)}`)).toBeDefined();
         expect(detailReadsOf(po.slug)).toHaveLength(readsBefore + 1);
         expect(cancelCallsOf(po.slug)).toEqual([expectedCall(first), expectedCall(resend)]);
-        // The sent line is read-only: it has no input and no save choice.
-        expect(within(dialog).queryByLabelText("Manual")).toBeNull();
-        // AC34: the PO is CANCELLED, but the dialog still holds the page.
+        // T14: the first send stored a request, not a cancel. The PO stays active with open quantity and a waiting revision.
+        expect(after.status).toBe("ORDERED");
+        expect(after.pending_revision?.type).toBe("CANCEL_REMAINDER");
         expect(screen.getByRole("dialog", { name: "Batalkan Sisa PO" })).toBeDefined();
         expect(screen.queryByText("Cancelled At")).toBeNull();
         fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
-        expect(await screen.findByText("Cancelled At")).toBeDefined();
+        expect(await screen.findByText("Revisi menunggu persetujuan")).toBeDefined();
+        expect(screen.queryByText("Cancelled At")).toBeNull();
         expect(screen.queryByRole("dialog", { name: "Batalkan Sisa PO" })).toBeNull();
     });
 });
