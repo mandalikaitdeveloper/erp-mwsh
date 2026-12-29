@@ -7,7 +7,7 @@ import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.
 import { dataOf, postJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { createSigner, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../candidates/prodev-source.fixture.js";
-import { cleanupApproveFlow, holdUnit, only, waitUntilBlocked, waitingUnit, whileHeld } from "./recommendation-approval.fixtures.js";
+import { cleanupApproveFlow, holdUnit, only, waitingUnit, whileHeld } from "./recommendation-approval.fixtures.js";
 
 // PU2 T9 (N11, PLAN r1 p1-s2-F1; BR12, BR17): the migration 20261231060100 dropped the old key (work_order_id, recommendation_sign_off_id)
 // of po_work_order_allocations. The approve guards a repeat with the unit lock and the APPROVER row, not with an index. These cases
@@ -92,16 +92,17 @@ describe("approve guard without the old allocation key (N11)", () => {
     test("(c) held lock: a second session holds the unit lock while the approve starts; the approve waits, and after the release it writes one allocation per WO", async () => {
         const { supplier, unit, workOrderIds, entry } = await readyUnit(3, "kd-c");
         // EXCLUSIVE: `lockUnitsOfWorkOrderIds` takes SHARED on a new-flow unit, and the approve would not wait on it.
-        const holder = await holdUnit(unit, async () => undefined);
-
-        const { result, held } = await whileHeld(holder, async () => {
-            const pendingResult = approve(entry);
-            await waitUntilBlocked(holder.pid);
-            // While the lock is held, the approve has written nothing.
-            expect(await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: { in: workOrderIds } } })).toBe(0);
-            return pendingResult;
+        // `change` runs after `whileHeld` saw the approve wait and called `release()`, but before the holder commits: the lock is
+        // still held, so this read shows what the waiting approve wrote. One poller only (whileHeld): a second poller in `start`
+        // can miss the short blocked window under load and time out.
+        let allocationsWhileHeld = -1;
+        const holder = await holdUnit(unit, async () => {
+            allocationsWhileHeld = await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: { in: workOrderIds } } });
         });
 
+        const { result, held } = await whileHeld(holder, () => approve(entry));
+
+        expect(allocationsWhileHeld).toBe(0);
         expect(held.status).toBe("fulfilled");
         expect(result.status).toBe("fulfilled");
         if (result.status !== "fulfilled") return;
