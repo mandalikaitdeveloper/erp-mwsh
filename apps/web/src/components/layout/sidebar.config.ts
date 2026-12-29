@@ -42,6 +42,7 @@ import {
   ListChecks,
   Handshake,
   Banknote,
+  Calculator,
 } from "lucide-react";
 import { PERMISSIONS, type PermissionKey } from "@/shared/permissions";
 import { WAREHOUSE_READ_BASE, type ScopedKeyBase } from "@erp/shared/rbac/scoped-keys";
@@ -306,6 +307,13 @@ export const SIDEBAR_GROUPS: SidebarGroupConfig[] = [
         url: "/forecast/discontinue",
         icon: PackageX,
         perm: PERMISSIONS.forecastRm.read,
+      },
+      {
+        title: "Estimasi Pembelian",
+        keywords: ["estimasi pembelian", "purchase estimate", "total pembelian"],
+        url: "/forecast/purchase-estimate",
+        icon: Calculator,
+        perm: PERMISSIONS.forecastRm.purchaseEstimateRead,
       },
       {
         title: "Pengaturan Forecast",

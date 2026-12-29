@@ -176,7 +176,7 @@ describe("sidebar permission filtering", () => {
     it("places every menu in the group of its workflow step", () => {
         const topLevel: Record<string, string[]> = {
             "Data master": ["Finish Goods", "Raw Material", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
-            PPIC: ["Forecast FG", "Forecast RM", "Sementara", "Discontinue", "Pengaturan Forecast"],
+            PPIC: ["Forecast FG", "Forecast RM", "Sementara", "Discontinue", "Estimasi Pembelian", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
             Purchasing: ["Approval PO", "Pesanan Pembelian", "PO Tracking", "PO Delivery", "Purchase Payment", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan", "Standar Sampling"],
@@ -932,5 +932,24 @@ describe("sidebar sibling titles (stable React key)", () => {
         };
         groups.forEach((group) => walk(group.items, group.label ?? "group"));
         expect([...new Set(duplicates)]).toEqual([]);
+    });
+});
+
+describe("sidebar Estimasi Pembelian (BR1, AC1, AC2)", () => {
+    it("AC1: a key holder sees the item in PPIC after Discontinue, before Pengaturan Forecast", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.purchaseEstimateRead]));
+        const ppic = groupNamed(groups, "PPIC");
+        expect(ppic?.items.map((item) => item.title)).toEqual(["Estimasi Pembelian"]);
+        const full = groupNamed(SIDEBAR_GROUPS, "PPIC")?.items.map((item) => item.title) ?? [];
+        expect(full.indexOf("Estimasi Pembelian")).toBe(full.indexOf("Discontinue") + 1);
+        expect(full.indexOf("Pengaturan Forecast")).toBe(full.indexOf("Estimasi Pembelian") + 1);
+        expect(itemsOf(groups, "Estimasi Pembelian")[0]).toEqual(
+            expect.objectContaining({ url: "/forecast/purchase-estimate", perm: PERMISSIONS.forecastRm.purchaseEstimateRead }),
+        );
+    });
+
+    it("AC2: a token with forecast:rm:read only does not see the item", () => {
+        const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.forecastRm.read]));
+        expect(titlesOf(groups).has("Estimasi Pembelian")).toBe(false);
     });
 });
