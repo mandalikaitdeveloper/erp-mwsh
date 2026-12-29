@@ -264,7 +264,8 @@ describe("Ganti Supplier page: blockers and warnings (BR5, BR20)", () => {
         previewMock.mockResolvedValue(preview({ blockers: [blocker("CURRENCY_ADJUSTMENT_NEEDED", { item_slugs: ["poi-label"], details })] }));
         view();
         await pickSupplier();
-        expect((await screen.findAllByText("Currency membutuhkan penyesuaian")).length).toBeGreaterThan(0);
+        expect((await screen.findAllByText("Currency membutuhkan penyesuaian: Label")).length).toBeGreaterThan(0);
+        expect(screen.getByText("Currency link USD, currency draft IDR")).toBeTruthy();
         expect(primary().disabled).toBe(true);
     });
 

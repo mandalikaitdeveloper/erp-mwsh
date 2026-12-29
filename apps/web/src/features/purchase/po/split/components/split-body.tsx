@@ -155,11 +155,10 @@ function SplitForm({ po, kind }: { po: ResponsePurchaseOrderDTO; kind: PoSplitKi
                         : <p className="text-sm text-muted-foreground">Isi jumlah sampai Sisa 0 untuk melihat hasil.</p>}
                 </DraftActionPreviewRegion>
             </fieldset>
-            {!uncertain && (
-                <DraftActionFooter blockers={blockers} warnings={[]} previewLoading={preview.isLoading} disabledReason={disabledReason}
-                    reasonSlot={<TextareaForm name="reason" control={form.control} label="Alasan (opsional)" placeholder="Alasan pemisahan..." maxLength={500} error={form.formState.errors.reason} />}
-                    primary={{ label: "Pisahkan", pendingLabel: "Memisahkan...", pending: outcome.isSaving, onClick: () => void submit() }} />
-            )}
+            <DraftActionFooter blockers={uncertain ? [] : blockers} warnings={[]} previewLoading={preview.isLoading} disabledReason={disabledReason}
+                reasonSlot={uncertain ? undefined : <TextareaForm name="reason" control={form.control} label="Alasan (opsional)" placeholder="Alasan pemisahan..." maxLength={500} error={form.formState.errors.reason} />}
+                primary={{ label: "Pisahkan", pendingLabel: "Memisahkan...", pending: outcome.isSaving, hidden: uncertain, onClick: () => void submit() }}
+                cancel={{ dirty: form.formState.isDirty, uncertain, onLeave: () => void navigate({ to: "/purchase/po/$slug", params: { slug: po.slug } }), onDiscardKey: outcome.discard, disabled: outcome.isSaving }} />
         </Form>
     );
 }

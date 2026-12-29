@@ -586,3 +586,50 @@ describe("Gabungkan: confirm and submit", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 });
+
+describe("Gabung Draft page: Batal (shared footer)", () => {
+    const lost = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+    async function ready() {
+        renderPage(["po-1", "po-2", "po-3"]);
+        await screen.findByRole("table", { name: "Draft yang digabung" });
+        await waitFor(() => expect((screen.getByRole("button", { name: "Gabungkan" }) as HTMLButtonElement).disabled).toBe(false));
+    }
+
+    test("unchanged: Batal leaves to the detail of the main draft", async () => {
+        await ready();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-1" } });
+    });
+
+    test("changed: Batal asks Buang perubahan? and Buang leaves", async () => {
+        await ready();
+        fireEvent.change(screen.getByLabelText("Alasan (opsional)"), { target: { value: "Satu supplier" } });
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Buang perubahan?")).toBeTruthy();
+        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Buang" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-1" } });
+    });
+
+    test("uncertain: Tutup of the confirmation dialog asks Tutup tanpa memastikan status? and Batal keeps the key", async () => {
+        mergeMock.mockRejectedValueOnce(lost());
+        await ready();
+        fireEvent.click(screen.getByRole("button", { name: "Gabungkan" }));
+        const confirmDialog = await screen.findByRole("dialog");
+        fireEvent.click(within(confirmDialog).getByRole("button", { name: "Gabungkan" }));
+        await within(confirmDialog).findByText("Status penyimpanan belum pasti");
+        expect(within(confirmDialog).queryByRole("button", { name: "Batal" })).toBeNull();
+        fireEvent.click(within(confirmDialog).getByRole("button", { name: "Tutup" }));
+        const asking = (await screen.findByText("Tutup tanpa memastikan status?")).closest("[role='alertdialog'], [role='dialog']") as HTMLElement;
+        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(within(asking).getByRole("button", { name: "Batal" }));
+        await waitFor(() => expect(screen.queryByText("Tutup tanpa memastikan status?")).toBeNull());
+        // The key is kept: the lost attempt still shows, and Kirim Ulang resends the same request.
+        expect(within(confirmDialog).getByText("Status penyimpanan belum pasti")).toBeTruthy();
+        mergeMock.mockRejectedValueOnce(lost());
+        fireEvent.click(within(confirmDialog).getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(mergeMock).toHaveBeenCalledTimes(2));
+        expect(mergeMock.mock.calls[1]![0]).toEqual(mergeMock.mock.calls[0]![0]);
+    });
+});

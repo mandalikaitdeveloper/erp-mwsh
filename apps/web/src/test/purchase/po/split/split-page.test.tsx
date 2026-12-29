@@ -33,6 +33,7 @@ let refreshHook: ((fresh: boolean) => void) | undefined;
 const submitMock = vi.fn();
 const resendMock = vi.fn();
 const acknowledgeMock = vi.fn();
+const discardMock = vi.fn(() => true);
 let outcome: { status: string; error: unknown; canResend: boolean; resending: boolean; isSaving: boolean; reloadError: unknown; firstSendFailure: Rejection | null; postReplayRejection: Rejection | null };
 const idleOutcome = () => ({ status: "idle", error: null, canResend: false, resending: false, isSaving: false, reloadError: null, firstSendFailure: null, postReplayRejection: null });
 vi.mock("@/features/purchase/po/split/use.split", () => ({
@@ -40,7 +41,7 @@ vi.mock("@/features/purchase/po/split/use.split", () => ({
         previewInputs.push(input);
         return { data: input === null ? undefined : previewAnswer, error: null, isLoading: false, refetch: vi.fn() };
     },
-    useActionSplitDraft: (_slug: string, options?: { onRefreshResult?: (fresh: boolean) => void }) => ({ ...outcome, hookOptions: (refreshHook = options?.onRefreshResult), submit: submitMock, resend: resendMock, acknowledge: acknowledgeMock, checkData: vi.fn(), discard: vi.fn() }),
+    useActionSplitDraft: (_slug: string, options?: { onRefreshResult?: (fresh: boolean) => void }) => ({ ...outcome, hookOptions: (refreshHook = options?.onRefreshResult), submit: submitMock, resend: resendMock, acknowledge: acknowledgeMock, checkData: vi.fn(), discard: discardMock }),
 }));
 
 import { SplitPage } from "@/features/purchase/po/split/components/split-page";
@@ -78,6 +79,7 @@ beforeEach(() => {
     previewAnswer = { drafts: [], blockers: [] };
     outcome = idleOutcome();
     for (const mock of [navigateMock, submitMock, resendMock, acknowledgeMock]) mock.mockReset();
+    discardMock.mockClear();
     submitMock.mockResolvedValue({ sent: true, response: SUCCESS });
 });
 afterEach(() => cleanup());
@@ -310,5 +312,39 @@ describe("states (ui.md → States)", () => {
         fireEvent.change(screen.getByLabelText("Alasan (opsional)"), { target: { value: "Dua pengiriman" } });
         fireEvent.click(split());
         await waitFor(() => expect(submitMock).toHaveBeenCalledWith(expect.objectContaining({ reason: "Dua pengiriman" })));
+    });
+});
+
+describe("Pisah Draft page: Batal (shared footer)", () => {
+    test("unchanged: Batal leaves to the detail of the draft", () => {
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "dpo-010" } });
+    });
+
+    test("changed: Batal asks Buang perubahan? and Buang leaves", async () => {
+        renderPage();
+        type("Draft asal BOTOL · Botol 30 ml", 6000);
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Buang perubahan?")).toBeTruthy();
+        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Buang" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "dpo-010" } });
+    });
+
+    test("uncertain: Batal asks Tutup tanpa memastikan status?, keeps the key on Batal, drops it on Tutup", async () => {
+        outcome = { ...idleOutcome(), status: "uncertain", error: new ApiOutcomeUnknownError("network", new Error("offline")), canResend: true };
+        renderPage();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Tutup tanpa memastikan status?")).toBeTruthy();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+        expect(discardMock).not.toHaveBeenCalled();
+        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Tutup" }));
+        expect(discardMock).toHaveBeenCalledTimes(1);
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "dpo-010" } });
     });
 });

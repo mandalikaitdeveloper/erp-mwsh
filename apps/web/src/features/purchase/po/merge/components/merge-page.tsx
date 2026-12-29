@@ -183,6 +183,7 @@ function MergeBody({ po, slugs }: MergeBodyProps) {
                     </div>
                 )}
                 primary={{ label: "Gabungkan", pendingLabel: "Menggabungkan...", onClick: () => { setRefusal(null); setConfirmOpen(true); }, pending: merge.isSaving }}
+                cancel={{ dirty: reason !== "", uncertain, onLeave: () => void navigate({ to: "/purchase/po/$slug", params: { slug: po.slug } }), onDiscardKey: merge.discard, disabled: merge.isSaving }}
             />
             {answer !== undefined && (
                 <MergeConfirmDialog
