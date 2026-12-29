@@ -18,7 +18,7 @@ this file lists only what PU3 adds or changes.
 | U2 | Document upload place | Inside the existing approve dialog "Setujui PO" and, with the approval setting off, inside the existing submit dialog "Terbitkan PO". No upload elsewhere; no upload before the approve | A document section on the detail with its own upload; a step "Menunggu Dokumen CSCO" | README BR2, BR3, BR6 (user D5) |
 | U3 | Upload control | One dropzone `Card` per document (the term-document dropzone pattern, moved to `components/ui/` as `FileDropzone` because this is its second use), with a local preview: an `<img>` for JPG and PNG, an `<iframe>` of the object URL for PDF, file name and size. "Ganti File" and "Keluarkan" beside it | A plain file input; no preview | README BR2 ("preview"); Coding guideline 3 (second use moves to the shared place); DS-N04 |
 | U4 | Approve button state | "Setujui" stays disabled until a valid file is attached; the reason "Lampirkan Dokumen PO TTD CSCO" shows beside it. A file of another type or above 50 MB shows the field message and keeps the button disabled | Enable and fail on the server | README BR2 (user D5: disabled until a file is attached). The server refuses too (422) |
-| U5 | One approval worklist | The existing `/purchase/po/approvals` gains the column "Jenis" ("PO Baru", "Revisi", "Split", "Cancel Sisa") and a select "Jenis" in the existing filter bar. A revision row opens the PO detail at its revision banner | A second inbox for revisions | README D2 |
+| U5 | One approval worklist | The existing `/purchase/po/approvals` gains the column "Jenis" ("PO Baru", "Revisi", "Split A/B", "Cancel Sisa") and a select "Jenis" in the existing filter bar. A revision row opens the PO detail at its revision banner | A second inbox for revisions | README D2 |
 | U6 | Where a revision is decided | The PO detail. A pending revision shows a warning `Alert` banner under the header with "Lihat Perbandingan". For the Approver PO the header shows "Setujui Revisi" (primary) and "Kembalikan Revisi". For the requester and the other holders of the request key the banner shows "Tarik Revisi" (U19) | Decide from the worklist row | DS-B01, DS-B03; the PO approve is decided on the detail today |
 | U7 | Compare view | A read-only side panel "Perbandingan Revisi" (`Sheet`): one row per changed field "Field / Sebelum / Sesudah", grouped Header, Baris, Biaya, Termin. A split shows two columns "PO A" and "PO B" per line | A page; a dialog | DS-F04 (a read-only panel, no form); README BR19 |
 | U8 | Split entry | The existing sheet "Ubah PO" gains the column "Qty ke PO B" per line (user D6). Any "Qty ke PO B" above 0 makes the request a split: the other edit fields turn read-only with the hint "Split diajukan terpisah dari perubahan lain", and two split blocks show (U20) | A new split page | README BR24, BR28, D6, D9. Known deviation row DS-F04 below |
@@ -49,7 +49,7 @@ Approver PO (`purchase:po:<category>:read`, `:approve`). Entry point: `/purchase
 ```mermaid
 flowchart LR
   inbox["/purchase/po/approvals (column Jenis)"] -->|"row PO Baru"| detail["/purchase/po/$slug"]
-  inbox -->|"row Revisi, Split, Cancel Sisa"| detail
+  inbox -->|"row Revisi, Split A/B, Cancel Sisa"| detail
   detail -->|"Setujui PO"| approve{{"Setujui PO dialog with upload"}}
   detail -->|"Minta Koreksi (existing)"| correction{{"Minta Koreksi dialog"}}
   detail -->|"Lihat Perbandingan"| compare[/"Perbandingan Revisi panel"/]
@@ -154,7 +154,7 @@ Kembali | POL20270110001 Rev 2 | Ordered @success | Work Order @muted | Setujui 
 Lainnya: Batalkan Sisa | --- (DRAFT only: Kembalikan WO ke PPIC | Hapus Draf @destructive)
 Alert: Revisi menunggu persetujuan · Revisi · "Salah input harga" · Budi · 30 Des 2026 09:10 | Lihat Perbandingan | Tarik Revisi (pengaju) @warning
 Dokumen PO TTD CSCO: Ada @success | po-signed-rev1.pdf · Rev 1 · Andi · 29 Des 2026 15:02 | Lihat | Riwayat Dokumen
-PO Split: POL20270110001-A (PO ini) · POL20270110001-B @muted
+PO Split A/B: POL20270110001-A (PO ini) · POL20270110001-B @muted
 Progres Persetujuan: Recommendation Approval (Tanda tangan PPIC ✓ · Tanda tangan Manager SC ✓) | Diajukan ✓ | Persetujuan PO + dokumen ✓ | Ordered ✓
 Revisi PO: Table (Rev | Jenis | Status | Alasan | Diajukan | Diputuskan | Perbandingan) @table
 ```
@@ -163,13 +163,13 @@ Revisi PO: Table (Rev | Jenis | Status | Alasan | Diajukan | Diputuskan | Perban
 |---|---|---|---|---|
 | Header number and "Rev <n>" | `po_number`, `revision_no` (hidden at 0) | read → `GET /api/app/purchase/po/:slug` | read key | AC27, AC28 |
 | Fact "Versi Data" (renamed from "Versi") | `version` | same | read key | – |
-| Revision banner (`warning` `Alert`) | `pending_revision`: `type` text ("Revisi", "Split", "Cancel Sisa"), `reason`, `requested_by_name`, `requested_at`; text "Revisi menunggu persetujuan" | "Lihat Perbandingan" → Perbandingan Revisi panel; "Tarik Revisi" (`outline`, shown when `pending_revision.viewer_can_withdraw`) → Tarik Revisi dialog | read key; withdraw: `:amend` (revision, split) or `:order` (cancel) | AC28, AC32, AC33, AC41 |
+| Revision banner (`warning` `Alert`) | `pending_revision`: `type` text ("Revisi", "Split A/B", "Cancel Sisa"), `reason`, `requested_by_name`, `requested_at`; text "Revisi menunggu persetujuan" | "Lihat Perbandingan" → Perbandingan Revisi panel; "Tarik Revisi" (`outline`, shown when `pending_revision.viewer_can_withdraw`) → Tarik Revisi dialog | read key; withdraw: `:amend` (revision, split) or `:order` (cancel) | AC28, AC32, AC33, AC41 |
 | Setujui Revisi (`success`) and Kembalikan Revisi (`outline`) | shown when `pending_revision` is set and `pending_revision.viewer_can_decide` | → Setujui Revisi dialog; → Kembalikan Revisi dialog | `:approve`; hidden under act-as | AC28, AC32, AC34 |
 | Ubah PO (existing) | `ORDERED` or `PARTIALLY_RECEIVED`; stays enabled while `pending_revision` is set: the sheet then allows only ETA, notes, and terms without a payable change (BR21) | → Ubah PO sheet | `:amend` | AC27, AC29, AC40 |
 | Lainnya → Batalkan Sisa (existing) | `ORDERED` or `PARTIALLY_RECEIVED`; disabled with "Revisi lain masih menunggu persetujuan" while `pending_revision` is set (a cancel would be a second waiting revision, AC29) | → Batalkan Sisa dialog | `:order` | AC32 |
 | Lainnya → Kembalikan WO ke PPIC (new, `DRAFT` with at least one Recommendation allocation) | `recommendation_lines` of the detail (existing) | → Kembalikan WO ke PPIC dialog | `:delete` | AC13, AC16 |
 | Section "Dokumen PO TTD CSCO" | `signed_document`: status pill "Ada" (`success`) or "Belum ada" (muted, no blocker, AC12), `original_name`, `revision_no` ("Rev 0" shows as "Awal"), `uploaded_by_name`, `uploaded_at` | "Lihat" → `GET /api/app/purchase/po/:slug/signed-documents/:document_slug/download` then open the URL; "Riwayat Dokumen" → panel | read key | AC1, AC7, AC12 |
-| Line "PO Split" (only in a split family) | `split.family[]`: `po_number`, `slug`, `status`; this PO marked "(PO ini)"; each other PO a link when the viewer reads its category (same category always) | link → `/purchase/po/$slug` | read key | AC34, AC35 |
+| Line "PO Split A/B" (only in a split family) | `split.family[]`: `po_number`, `slug`, `status`; this PO marked "(PO ini)"; each other PO a link when the viewer reads its category (same category always) | link → `/purchase/po/$slug` | read key | AC34, AC35 |
 | Section "Progres Persetujuan" | per step of `GET …/approval-progress`: `group` (the two signature steps show under the heading "Recommendation Approval", one group per source unit), `label`, `status` ("Selesai", "Menunggu", "Belum", "Tidak ada"), `actor_name`, `at`, `detail` (unit label, document name) | read → `GET /api/app/purchase/po/:slug/approval-progress` | read key | AC10 |
 | Section "Revisi PO" (shown when `revision_no` ≥ 1 or a revision exists) | per row of `GET …/revisions`: "Rev <n>" (or "–" for a pending, returned, or withdrawn row), `type` text, `status` text ("Menunggu Persetujuan", "Berlaku", "Dikembalikan", "Ditarik"), `reason`, `requested_by_name` and `requested_at`, `decided_by_name` and `decided_at`, `close_reason` | "Lihat" → Perbandingan Revisi panel for that row | read key | AC7, AC27, AC28, AC41 |
 | Blocker strip, cause `RECOMMENDATION_IN_REVISION` (new) | "Menunggu revisi PPIC" / owner "PPIC" / action "Tunggu persetujuan revisi Rekomendasi" (plain text, no link); the line marker "Menunggu revisi PPIC" on each line of `item_slugs[]`; text values from `details` ([api.md](api.md#blocker)) | read → detail `blockers[]` | read key | AC21 |
@@ -190,7 +190,7 @@ Floorplan: read-only side panel (`Sheet`).
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Document rows, newest first | `original_name`, `revision_no`, `is_active` ("Aktif" pill), `uploaded_by_name`, `uploaded_at`, `mime_type`, `size_bytes`, `source` text ("Persetujuan PO", "Penerbitan langsung", "Revisi", "Split") | read → `GET /api/app/purchase/po/:slug/signed-documents` | read key | AC7 |
+| Document rows, newest first | `original_name`, `revision_no`, `is_active` ("Aktif" pill), `uploaded_by_name`, `uploaded_at`, `mime_type`, `size_bytes`, `source` text ("Persetujuan PO", "Penerbitan langsung", "Revisi", "Split A/B") | read → `GET /api/app/purchase/po/:slug/signed-documents` | read key | AC7 |
 | Lihat (per row) | – | `GET /api/app/purchase/po/:slug/signed-documents/:document_slug/download` | read key | AC7 |
 
 ### Kembalikan WO ke PPIC dialog
@@ -244,7 +244,7 @@ Batal | Simpan @success
 | Hasil (split only) | computed on the client from the line values, the charge choices, and the terms: quantity and payable per PO, the terms of PO B | – | – | AC34, AC38, AC39 |
 | Waiting-revision mode (new) | while `pending_revision` is set: every field except ETA, notes, and payment terms is read-only, "Qty ke PO B" is hidden, and the hint "Revisi lain masih menunggu persetujuan. Hanya ETA, catatan, dan termin tanpa perubahan nilai yang dapat diubah" shows | – | `:amend` | AC29, AC40 |
 | Outcome hint (new, U9) | "Perubahan ini langsung berlaku sebagai Rev <revision_no + 1>" or "Perubahan ini menunggu persetujuan Approver PO" from the changed fields | – | – | AC27, AC28 |
-| Simpan (`success`) | – | `PATCH /api/app/purchase/po/:slug/amend` (existing body; a split sends `split_lines[]` of `{ item_slug, quantity }`, `split_charges[]` of `{ charge_slug, mode }`, `terms_b`, and `reason` only); success → toast "Rev <n> berlaku" (applied), "Revisi diajukan untuk persetujuan" or "Split diajukan untuk persetujuan" (pending) from `revision_outcome` | `:amend` | AC27, AC28, AC29, AC33, AC38, AC39, AC40 |
+| Simpan (`success`) | – | `PATCH /api/app/purchase/po/:slug/amend` (existing body; a split sends `split_lines[]` of `{ item_slug, quantity }`, `split_charges[]` of `{ charge_slug, mode }`, `terms_b`, and `reason` only); success → toast "Rev <n> berlaku" (applied), "Revisi diajukan untuk persetujuan" or "Split A/B diajukan untuk persetujuan" (pending) from `revision_outcome` | `:amend` | AC27, AC28, AC29, AC33, AC38, AC39, AC40 |
 
 Messages. 409 `PO_REVISION_PENDING` (a second waiting revision) → sheet `Alert` "Revisi lain masih menunggu persetujuan". 422
 `PO_SPLIT_QTY_EXCEEDED` → at the cell. 400 on `terms_b.payment_terms` → at the terms editor. Other existing amend errors keep their mapping.
@@ -333,14 +333,15 @@ Floorplan: worklist (existing; paged, 25 per page, kept).
 
 ```wireframe
 Persetujuan PO @primary
-Cari | Kategori | Jenis (Semua, PO Baru, Revisi, Split, Cancel Sisa)
+Cari | Kategori | Jenis (Semua, PO Baru, Revisi, Split A/B, Cancel Sisa)
 Table: Nomor / Draf | Jenis | Tanggal | Supplier | Diajukan Oleh | Total | Aksi @table
 ```
 
 | Element | Data shown (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
-| Column "Jenis" (new, after the identifier) | `approval_kind` text: "PO Baru", "Revisi", "Split", "Cancel Sisa" | read → `GET /api/app/purchase/po/approvals?kind` | `:approve` | AC28, AC32, AC34 |
+| Column "Jenis" (new, after the identifier) | `approval_kind` text: "PO Baru", "Revisi", "Split A/B", "Cancel Sisa" | read → `GET /api/app/purchase/po/approvals?kind` | `:approve` | AC28, AC32, AC34 |
 | Columns "Diajukan Oleh", "Tanggal" (existing) | for a revision row: `pending_revision.requested_by_name`, `pending_revision.requested_at` | same | `:approve` | – |
+| Badge "Supplier diubah" (PU2, kept) | `supplier_changed` of the row (PU2 draft-flexibility U11); a revision row reads it from its PO | same | `:approve` | – |
 | Filter "Jenis" (new `Select`) | `kind` in the URL | filter → same endpoint | `:approve` | – |
 | Row action "Detail" (existing) | – | → `/purchase/po/$slug` (a revision row adds `#revisi`) | read key | – |
 

@@ -138,6 +138,7 @@ far below 1 MB.
 |---|---|---|
 | For each WO, Σ(allocated − cancelled) over non-cancelled POs ≤ the approved WO quantity | existing WO cap; the draft adjustment checks the sum per adjusted WO under the WO row locks and rolls back with 409 `RECOMMENDATION_WO_ALLOCATION_EXCEEDED` (a defect guard; no valid input reaches it) | a sum over many rows is not a CHECK (PU2 exception to D13) |
 | One draft line per WO need: the approve creates a new draft line only for a WO with no draft allocation | service rule in the Recommendation approve, under the unit EXCLUSIVE lock and the WO row locks | crosses POs and units |
+| A WO total may change only through the WO return (BR9), the draft adjustment (BR16), and the approved cancel of the open quantity (BR23) | each path writes its own history row; every other PU3 write keeps the PU2 sum check (`draft-flexibility/data.md` → Allocation invariants) | the PU2 invariant names these paths as its allowed exceptions (README → Rule changes) |
 | A WO return removes only the allocations of the named WOs; other allocations of the draft stay equal | service check after the writes (sum per untouched WO before and after), 422 `PO_ACTION_BLOCKED` `QUANTITY_MISMATCH` as PU2 | the PU2 sum check |
 | A split moves allocations with the quantity; Σ(allocated − cancelled) per WO over A and B is the same before and after | the same sum check, under the WO row locks | as above |
 | A line holds at most one Recommendation allocation | PU2 partial unique `po_work_order_allocations_line_recommendation_key` | unchanged; the split writes one row per moved allocation on its own PO B line |
@@ -211,14 +212,15 @@ deleted (it is born `ORDERED`).
 
 ## Migrations
 
-Two migrations, both data-preserving. The enum values commit before a CHECK names them (PostgreSQL refuses a new enum value in
+Three migrations, all data-preserving. The enum values commit before a CHECK names them (PostgreSQL refuses a new enum value in
 the transaction that added it). Folder names sort after the newest PU2 migration (`20261231060100_po_flexibility_core`,
 L138); the branch renames them at finish when `staging` has a newer one (L657).
 
 | Order | Migration | Change | Data effect |
 |---|---|---|---|
 | 1 | `20261231070000_po_transaction_control_enum_values` | `CREATE TYPE` for the three new enums; `ALTER TYPE … ADD VALUE` for `PurchaseOrderChangeType` (seven values), `RecommendationUnitEventType`, `RMWorkOrderChangeType`, `NotificationType` | none |
-| 2 | `20261231070100_po_transaction_control_core` | add `purchase_orders.revision_no` (`INTEGER NOT NULL DEFAULT 0`), `split_base_number`, `split_suffix`, `split_from_po_id` with their CHECKs, unique, and FK; create `purchase_order_signed_documents` and `purchase_order_revisions` with their CHECKs, partial uniques, and indexes; drop and add `purchase_order_changes_draft_row_check`, `recommendation_unit_events_po_event_check`, `notifications_source_check` with the new types; `ALTER TABLE notifications ALTER COLUMN po_id DROP NOT NULL`; add `notifications.unit_event_id` with FK, unique, and index; replace `purchase_order_numbers_series_guard()` ([Series guard](#series-guard)) | none: the new columns get defaults or null; no row changes. Every stored row has an old type and a non-null `po_id`, so it passes the widened CHECKs |
+| 2 | `20261231070100_po_transaction_control_core` | add `purchase_orders.revision_no` (`INTEGER NOT NULL DEFAULT 0`), `split_base_number`, `split_suffix`, `split_from_po_id` with their CHECKs, unique, and FK; create `purchase_order_signed_documents` and `purchase_order_revisions` with their CHECKs, partial uniques, and indexes; drop and add `purchase_order_changes_draft_row_check`, `recommendation_unit_events_po_event_check` with the new types (each CHECK keeps the PU2 values `SUPPLIER_CHANGED`, `DRAFT_MERGED`, `DRAFT_SPLIT`, `DRAFT_PO_SUPPLIER_CHANGED`, `DRAFT_PO_MERGED`, `DRAFT_PO_SPLIT`); replace `purchase_order_numbers_series_guard()` ([Series guard](#series-guard)) | none: the new columns get defaults or null; no row changes. Every stored row has an old type, so it passes the widened CHECKs |
+| 3 | `20261231070200_po_transaction_control_notification_source` | `ALTER TABLE notifications ALTER COLUMN po_id DROP NOT NULL`; add `notifications.unit_event_id` with FK Restrict, unique (`account_id`, `unit_event_id`), and index; drop and add `notifications_source_check` with the new types. A `be` task owns it with its readers, because a nullable change is not additive for `apps/api` (L212) | none: every stored notification has an old type and a non-null `po_id`, so it passes the widened CHECK |
 
 BR8 needs no backfill: a PO `ORDERED` before the release has no document row and shows "Belum ada"; a `PENDING_APPROVAL` PO
 follows the new approve. `revision_no` 0 is correct for every old PO: old `AMENDED` rows are history without a revision number

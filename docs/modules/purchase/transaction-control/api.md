@@ -283,7 +283,8 @@ The previews write no activity log; each preview handler is named `previewHandle
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `VALIDATION_ERROR` | strict schemas; reason bounds; `split_lines` mixed with other fields; a document part sent where none is expected (`SIGNED_DOCUMENT_NOT_EXPECTED`) | planned |
+| 400 | `VALIDATION_ERROR` | strict schemas; reason bounds; `split_lines` mixed with other fields | planned |
+| 400 | `SIGNED_DOCUMENT_NOT_EXPECTED` | a document part sent where none is expected: the submit with the approval setting on, `document` on a `CANCEL_REMAINDER` approve, `document_b` on a type other than `SPLIT`; no file is stored | planned |
 | 403 | `FORBIDDEN` | missing category key; the submitter or creator approves a PO, or the requester or PO creator decides a revision (AB1); act-as on a decision (AB5); a withdraw without the request key of the type (AC42) | planned |
 | 404 | `NOT_FOUND` | unknown PO, revision, or document slug; a PO outside every read category of the actor (S05) | planned |
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, other body or file | planned (existing code) |

@@ -51,7 +51,9 @@ a version, and an approval.
 ## Codebase findings
 
 Base: `origin/staging` `a26f39deb5` (2026-12-29). PU2 (`feature/purchase-draft-flexibility`, at QA) is read where it changes the
-same code. Gap notes: `/tmp/purchase-revision/PU3/gap/summary.md`.
+same code. PU2 merged to `staging` as `0534effa2a` (PR #1195); the branch merged it at `24afe84534`. Line
+numbers below are from `a26f39deb5`; files that PU2 changed (`deleted-draft.service.ts`, `po.service.ts`, `po.route.ts`) moved,
+so the plan cites the lines of the merged base. Gap notes: `/tmp/purchase-revision/PU3/gap/summary.md`.
 
 Exists:
 - PO statuses `DRAFT`, `PENDING_APPROVAL`, `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CANCELLED` (`schema.prisma:58-65`). The
@@ -220,6 +222,22 @@ Out of scope:
 - approval flow (`approval.service.ts:415-444`) → the approve request carries the signed document (BR2); the setting-off submit too (BR6).
 - wo-single-approval README:38-39 "Amend has no re-approval" → replaced by BR20–BR21.
 - po-cancel-allocation-unit → the cancel waits for approval (BR23); its allocation math stays.
+- draft-flexibility BR12 and `draft-flexibility/data.md` → Allocation invariants (a PU2 action keeps Σ(allocated − cancelled) per WO
+  equal) → kept for the PU2 actions. Three PU3 paths change a WO total on purpose and are the allowed exceptions: the WO return
+  (BR9, the total of a returned WO goes down), the draft adjustment at the Manager SC approve (BR16), and the approved cancel of
+  the open quantity (BR23). The split A/B (BR24) is no exception: it moves allocations from PO A to PO B and keeps each WO total
+  equal, checked like PU2.
+- recommendation BR28 sentence 3 (PU2 wording: an allocation moves between Draft POs only through a supplier change, a merge, or
+  a split) → extended: the draft adjustment (BR16) also moves draft allocations, and the split A/B moves allocations between two
+  `ORDERED` POs. Priority never changes.
+- draft-flexibility BR21 (approver flag "Supplier diubah") → kept: the worklist badge stays next to the new column "Jenis", and the
+  section "Perubahan Supplier" stays on the PO detail where the Setujui PO dialog opens (ui.md U5).
+- draft-flexibility BR25 (the mark "WO belum dibelikan" and its ordered set `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`) → kept:
+  this slice adds no PO status. A PO with a waiting revision keeps its status, and PO B of a split is `ORDERED`, so its
+  allocations count as bought.
+- recommendation blockers (`recommendation.blockers.shared.ts:84-89`) → an `APPROVED` unit no longer gets the causes
+  `DRAFT_PO_OPEN`, `PO_PENDING_APPROVAL`, and `PO_OPEN_QTY`, because they explain the revise refusal that BR12 ends.
+  `DRAFT_PO_CREATED` stays. The enum values stay in `@erp/shared` (no wire removal); design D17.
 - tracking-simplify BR20/BR21 → the PO ETA changes only when a revision applies (immediate or approved).
 
 ## Acceptance criteria
@@ -279,14 +297,14 @@ QA scope: report needed: black box AC1–AC43 (with AC20b) and AB1–AB8; white 
 
 | ID | Case | Attack | Expected result | Rule | Test | Status |
 |---|---|---|---|---|---|---|
-| AB1 | Self approval | The submitter of a PO or of a revision runs the approve or the revision approval | 403; nothing changes | S07 (separation of duties), BR1 | route test | planned |
+| AB1 | Self approval | The submitter of a PO or of a revision runs the approve or the revision approval | 403; nothing changes | S14 (separation of duties), BR1 | route test | planned |
 | AB2 | Double submit | The same approve (with its document), return, revision, split, or cancel request sent twice or in parallel | One effect; the second gets the stored first result or 409 | S11 | integrity test | planned |
 | AB3 | Category scope | A holder of `purchase:po:local:approve` approves an import PO, or uploads its document with only the local key | 403 | S05, `purchase-order.shared.ts:140-148` | route test | planned |
 | AB4 | Cross-scope read | A user without a read key of the PO category reads the document list or downloads a document | 403 or 404; no presigned URL | S09, S05 | route test | planned |
 | AB5 | Act-as decision | An approve or a revision approval under act-as | 403 | existing `forbidActAs` | route test | planned |
 | AB6 | Race: revise vs submit | PPIC revises U1 while Staff A submits a draft with a U1 line | Lock order decides: either the submit wins, the revise still succeeds, and the WO of that line is locked (BR13); or the revise wins and the submit answers 422 (BR15) | D12–D14 | held-lock integrity test | planned |
 | AB7 | Race: approval vs receipt | A receipt posts while the approve of a quantity-lowering revision runs | The approval re-checks under the PO lock; quantity never below received (BR22) | D12, BR22 | held-lock integrity test | planned |
-| AB8 | Forged file | A file with a PDF name but another content type, or a path in the file name | 422; the stored key is server-generated | S14 (uploads) | route test | planned |
+| AB8 | Forged file | A file with a PDF name but another content type, or a path in the file name | 422; the stored key is server-generated | S19 (uploads) | route test | planned |
 
 ## Coverage
 
@@ -303,7 +321,7 @@ QA scope: report needed: black box AC1–AC43 (with AC20b) and AB1–AB8; white 
 | C9 | Integrations and background work | Clear | S3 for the document (existing `lib/s3.ts`); bell notification (existing); no queue; a search by the base number in the PO list finds every PO of a split (BR26); the integration purchase-order API was removed in S4 |
 | C10 | Non-functional, privacy, compliance | Clear | 50 MB file limit (term-document precedent); audit rows (BR27); quantity and money invariants (BR17, BR22) |
 | C11 | Impact on modules and the contract | Clear | Rule changes of other modules; affected modules list; contract changes in design |
-| C12 | Terminology | Clear | user-approved new terms (rounds 1–4): "Dokumen PO TTD CSCO", "PO Revision (Rev n)", "Kembalikan WO ke PPIC", "Split PO (A/B)"; design writes them into the module docs, the plan copies them to `docs/product-context.md` (L366, L549) |
+| C12 | Terminology | Clear | user-approved new terms (rounds 1–4): "Dokumen PO TTD CSCO", "PO Revision (Rev n)", "Kembalikan WO ke PPIC", "Split A/B" (the split after Ordered; PU2 keeps "Pisah Draft", D18); design writes them into the module docs, the plan copies them to `docs/product-context.md` (L366, L549) |
 | C13 | Completion signal | Clear | AC1–AC43 and AB1–AB8, each a test or a QA black-box case |
 
 ## Design choices
@@ -328,6 +346,9 @@ Screen choices U1–U20 are in [ui.md](ui.md#screen-design-decisions). Status of
 | D13 | Body limit of the approve routes | one limit for all routes; a limit per route | 50 MB + 1 MB on the PO approve and the submit (413 `FILE_TOO_LARGE` above, AC4); 2 × 50 MB + 1 MB on the revision approve (a split carries two files), where the service answers the same 413 for one file above 50 MB | AC4 and the term-document precedent fix 413; one code for an oversized file on every route | S14, AC4 |
 | D15 | Withdraw endpoint | `DELETE` of the revision; a status PATCH; a POST action | `POST /:slug/revisions/:revision_slug/withdraw` (`reason`, `idempotency_key`), the request key of the type (`:amend` or `:order`) in the PO category, status `WITHDRAWN`, `REVISION_WITHDRAWN` history row, activity log | the revision row is history and never deleted (D11); a named action carries its own key and reason like approve and return | S05, S11, D11, BR29 |
 | D16 | Split charges and PO B terms | fixed rules; a choice per charge and for the terms | split request fields `split_charges[]` (`KEEP_ON_A` default, `MOVE_TO_B`, `DIVIDE`) and `terms_b` (`COPY_PATTERN` default, `MANUAL` rows of the amend term editor); stored in the revision request and checked again at the approve | user design round 2 (D9); no new page (D6); the stored choice keeps the compare view and the re-run equal | S10, BR24, BR28 |
+| D17 | Revise-refusal blocker causes after BR12 | keep them as information; drop them | the blockers helper stops emitting `DRAFT_PO_OPEN`, `PO_PENDING_APPROVAL`, `PO_OPEN_QTY` for an `APPROVED` unit; the enum values stay (additive contract, H06); the WO labels of BR14 carry the link information |
+| D18 | Name of the split after Ordered | "Split" as in the request; a name apart from the PU2 draft split | UI text "Split A/B" everywhere (worklist "Jenis", banner, toasts, family line). PU2 owns "Pisah Draft", `POST /:slug/split`, the page `/purchase/po/$slug/split`, and the history type `DRAFT_SPLIT`; PU3 uses `PATCH /:slug/amend` with `split_lines`, revision type `SPLIT`, history types `SPLIT_APPLIED` and `SPLIT_CREATED`, and no new route or page, so no API name clashes |
+| D19 | Quantity held by shipments in the movable quantity (BR24) | subtract shipments and coverage; subtract the larger of the two | blocked = max(Σ shipment item quantity of the line over every shipment row, `supplier_received` + `legacy_missing` + `active_incoming` + `uncounted_received`); movable = `ordered − cancelled − blocked`. The shipment form creates the QC incoming (shipment-arrival BR), so a sum would count the same goods twice; a shipment without `shipped_on` still holds its quantity ([flow.md → Split](flow.md#split)) |
 | D14 | Build tracks | one BE and one FE track; three BE and three FE tracks after the contract lock | contract → be-approval-doc, be-revision, be-return-revise → fe-approval-doc (owner of `FileDropzone` and `po-detail*`), fe-revision, fe-return-revise → qa ([flow.md → Build tracks](flow.md#build-tracks-proposal)) | three independent rule groups; one owner per shared file | L677, flow §6 |
 
 ## SOP decisions
@@ -336,10 +357,10 @@ Screen choices U1–U20 are in [ui.md](ui.md#screen-design-decisions). Status of
 |---|---|
 | D11 (delete strategy) | Documents and revisions are never deleted; a refused upload deletes its S3 object; an emptied draft keeps the hard delete with audit |
 | S05 (scope) | the category key of the PO for every read and write; 404 for a PO outside the read categories; `forecast:rm:submit` for the WO-return notification |
-| S07 (separation of duties) | the submitter and the creator cannot approve a PO; the requester and the PO creator cannot approve or return a revision; a withdraw is not a decision, so the requester may withdraw |
+| S14 (separation of duties) | the submitter and the creator cannot approve a PO; the requester and the PO creator cannot approve or return a revision; a withdraw is not a decision, so the requester may withdraw |
 | S10 (server-computed fields) | revision type, outcome, `revision_no`, split letter, movable quantity, divided charge amounts, copied terms, MIME type, size, hash, and S3 key are server values |
 | S11 (idempotency) | every write carries a key; replay before every state check, outside and inside the lock |
-| S14 (uploads) | content sniff (PDF, JPEG, PNG), 50 MB per file, server key, sanitized display name, presigned `inline` GET |
+| S19 (uploads) | content sniff (PDF, JPEG, PNG), 50 MB per file, server key, sanitized display name, presigned `inline` GET |
 | J02 (job or direct call) | direct synchronous calls; no queue |
 | D10 (list mode) | the approval worklist stays paged (take 25); no new list screen |
 | D12, D14 (concurrency) | `expected_version` where the user edits; the global lock order with the new step 4 in the Recommendation approve |

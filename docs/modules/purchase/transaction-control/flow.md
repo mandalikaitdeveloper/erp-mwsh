@@ -166,9 +166,11 @@ builds `changes[]` for both (the field keys and labels of BR20), so the dialog a
 
 ## Split
 
-Movable quantity of a line (BR24): `ordered − cancelled − supplier_received − legacy_missing − active_incoming −
-uncounted_received − in_active_shipment`, from `loadSupplierCoverage` and the shipment rows without a receipt
-(`loadUnshippedQty`, `tracking-eta-history.shared.ts:104`). The plan confirms which shipment states count as active.
+Movable quantity of a line (BR24, README D19): `ordered − cancelled − blocked`, where `blocked` = max(Σ shipment item
+quantity of the line over every shipment row, `supplier_received + legacy_missing + active_incoming + uncounted_received`).
+The coverage terms come from `loadSupplierCoverageForItems` (`lib/purchase-coverage/coverage.ts`); the shipment sum reads
+`purchase_tracking_shipment_items` of the line with or without `shipped_on`. The shipment form creates the QC incoming, so
+the larger value counts goods once; a planned shipment without `shipped_on` still holds its quantity.
 
 At the approve (under the family locks):
 
@@ -299,7 +301,7 @@ request (each ≤ 100 lines). The plan measures the time with 200 units (README 
 | `purchase/po` approval, revision, split services → `lib/s3.ts` | `putObject`, `deleteObject`, presigned GET | BR2, BR4 | planned |
 | `purchase/po` WO return → PU2 `removeDraftInTransaction` | internal helper, new mode `RETURN` | BR9 | planned |
 | `purchase/po` WO return → `rm_work_order_changes`, `recommendation_unit_events` | direct writes in the transaction (the draft delete precedent) | BR11 | planned |
-| `forecast/recommendation` approve → draft adjustment helper (`purchase/po/internal/`) | internal helper in the approve transaction; the same file owns the PO writes | BR16 | planned |
+| `forecast/recommendation` approve → draft adjustment helper (`purchase/internal/`) | internal helper in the approve transaction; the same file owns the PO writes | BR16 | planned |
 | `forecast/recommendation` approve → PU2 `removeDraftInTransaction` | mode `ADJUST` | BR16 | planned |
 | `purchase/po` submit gate → recommendation sign-off rows | read of the APPROVER row of each allocation | BR15 | planned |
 | `forecast/rm` WO writers → `po_work_order_allocations`, `purchase_orders` | read under the WO lock | BR13 | planned |
@@ -322,9 +324,9 @@ Prisma models before the parallel tracks start. Each file has one owner track (L
 | Track | Position | Scope | Owns |
 |---|---|---|---|
 | contract | ARC | Prisma models and both migrations, `@erp/shared` schemas and enums, error codes, parity | `apps/api/prisma/`, `packages/shared/src/purchase/po/{signed-document,revision,work-order-return}/`, enum lists |
-| be-approval-doc | BE | approve and setting-off submit with the document, document reads, approval progress, worklist union, bulk submit | `purchase/approval/`, `purchase/po/signed-document/` |
+| be-approval-doc | BE | approve and setting-off submit with the document, document reads, approval progress, worklist union, bulk submit | `purchase/po/approval/`, `purchase/po/signed-document/` |
 | be-revision | BE | amend classification (newer wins), revision rows, approve, return, withdraw, compare, split with charge and term choices, cancel as a revision, series guard SQL test | `purchase/po/amend/`, `purchase/po/revision/`, cancel in `po.service.ts` |
-| be-return-revise | BE | WO return, revise change, WO lock, floor, BR15 cause, draft adjustment, notifications | `purchase/po/work-order-return/`, `purchase/po/internal/draft-adjustment.shared.ts`, `forecast/recommendation/`, `forecast/rm/` writers, `lib/notification.ts`, `me/notification` read |
+| be-return-revise | BE | WO return, revise change, WO lock, floor, BR15 cause, draft adjustment, notifications | `purchase/po/work-order-return/`, `purchase/internal/draft-adjustment.shared.ts`, `forecast/recommendation/`, `forecast/rm/` writers, `lib/notification.ts`, `me/notification` read |
 | fe-approval-doc | FE | `FileDropzone` (shared, owner of `components/ui/file-dropzone.tsx`), Setujui PO and Terbitkan PO dialogs, document card and panel, progress section, inbox column and filter, print | `features/purchase/po/components/approval/`, print |
 | fe-revision | FE | Ubah PO sheet delta (split charges, PO B terms with the existing terms editor, waiting-revision mode), Batalkan Sisa delta, Revisi section, Perbandingan Revisi panel, Setujui, Kembalikan, and Tarik Revisi dialogs | `features/purchase/po/components/revision/`, amend sheet |
 | fe-return-revise | FE | Kembalikan WO dialog, Recommendation unit panel delta, bell types | `features/purchase/po/components/work-order-return/`, `features/forecast/recommendation/`, bell |
