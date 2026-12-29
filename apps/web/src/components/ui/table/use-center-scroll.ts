@@ -1,0 +1,72 @@
+import { useEffect, type RefObject } from "react";
+
+type Box = RefObject<HTMLDivElement | null>;
+
+/** The bottom rail is a sibling of the grid. Route both surfaces to the same horizontal offset. */
+export function useCenterScroll(surface: Box, box: Box, overflow: number) {
+    useEffect(() => {
+        const root = surface.current;
+        const grid = box.current;
+        if (!root || !grid || overflow <= 0) return;
+
+        const clamp = (x: number) => Math.max(0, Math.min(overflow, x));
+        // Some browsers round scrollLeft. Keep fractional trackpad movement between events.
+        let remainder = 0;
+        const wheel = (event: WheelEvent) => {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+            const dx = event.deltaX || (event.shiftKey ? event.deltaY : 0);
+            if (!dx || (!event.shiftKey && Math.abs(dx) <= Math.abs(event.deltaY))) return;
+            if (!event.cancelable && grid.contains(event.target as Node)) return;
+            event.preventDefault();
+            const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+                : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? grid.clientWidth : 1;
+            const next = clamp(grid.scrollLeft + dx * unit + remainder);
+            grid.scrollLeft = next;
+            remainder = next - grid.scrollLeft;
+        };
+
+        let drag: { id: number; x: number; y: number; left: number; active: boolean } | undefined;
+        const start = (event: PointerEvent) => {
+            const target = event.target;
+            if (event.pointerType !== "mouse" || event.button !== 0 || !(target instanceof Element)) return;
+            if (!target.closest("tbody td[data-column-id]:not([data-pin-side])")) return;
+            if (target.closest("button, input, textarea, select, a, label, [role=button], [contenteditable], [draggable=true]")) return;
+            drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: grid.scrollLeft, active: false };
+        };
+        const move = (event: PointerEvent) => {
+            if (!drag || event.pointerId !== drag.id) return;
+            const dx = event.clientX - drag.x;
+            if (!drag.active) {
+                const dy = Math.abs(event.clientY - drag.y);
+                if (dy >= 6 && dy > Math.abs(dx)) { drag = undefined; return; }
+                if (Math.abs(dx) < 6) return;
+                grid.setPointerCapture(event.pointerId);
+                grid.dataset.panning = "true";
+                drag.active = true;
+            }
+            grid.scrollLeft = clamp(drag.left - dx);
+        };
+        const end = () => {
+            drag = undefined;
+            delete grid.dataset.panning;
+        };
+
+        root.addEventListener("wheel", wheel, { passive: false });
+        grid.addEventListener("pointerdown", start);
+        grid.addEventListener("pointermove", move);
+        grid.addEventListener("lostpointercapture", end);
+        window.addEventListener("pointerup", end);
+        window.addEventListener("pointercancel", end);
+        window.addEventListener("blur", end);
+        return () => {
+            end();
+            root.removeEventListener("wheel", wheel);
+            grid.removeEventListener("pointerdown", start);
+            grid.removeEventListener("pointermove", move);
+            grid.removeEventListener("lostpointercapture", end);
+            window.removeEventListener("pointerup", end);
+            window.removeEventListener("pointercancel", end);
+            window.removeEventListener("blur", end);
+        };
+    }, [surface, box, overflow]);
+}

@@ -17,3 +17,16 @@ Status: PASS
 - Rendering. React escapes text from rows, makers and blockers. No new HTML injection, navigation target or storage.
 - Environment. No changes to authentication, tokens, service clients, backend code or dependency versions.
   Local browser checks used a disposable database and synthetic roles. No business transaction was submitted.
+
+## Center scrolling follow-up
+
+Scope: apps/web/src/components/ui/table, apps/web/src/test/components/table
+Skill: frontend-security-review
+Findings: No open findings.
+Remediation: None required.
+Re-review: Compared the input handling against f29ab8cbf. Only the responsive RM table opts into center pins.
+Status: PASS
+
+- Wheel and pointer offsets affect only the local scroll box. The handlers accept no dropped data and dispatch no commands.
+- Pointer panning excludes headers, pinned cells and interactive controls. Vertical input and browser zoom remain available.
+- The effect removes its listeners when the grid unmounts or loses overflow. No new permission, storage, endpoint or dependency.

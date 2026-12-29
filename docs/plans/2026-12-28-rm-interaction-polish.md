@@ -96,3 +96,22 @@ The local seed has no positive WO for the test period. Synthetic data covers rea
 The real list retains the additional eligible groups, blockers, dates and Draft PO counts.
 Only the four responsive RM hosts opt into the new page-size label. Other hosts keep the original controls.
 Browser evidence stays outside Git in `.design-board/qa/rm-v3/`. No approval, rejection or deletion was submitted.
+
+### V3 verification follow-up — AC10
+
+- Reproduce two-finger horizontal scrolling over the pinned RM table and the single bottom scrollbar.
+- Cover trackpad input, vertical scrolling and zoom in the grid test. Preserve the fixed columns, header movement and other tables.
+- Check the real local list at 1024 and 1440 px. Use the existing FE execution context and stop before push.
+
+The lower rail was outside the scrolling element. Horizontal wheel events there moved zero pixels in four of 30 local Chrome probes.
+The table body relied on native scrolling. Ordinary horizontal wheel input worked there, but dragging a plain cell did not pan.
+The shared surface now directs horizontal wheel and Shift-wheel input to the grid. Mouse dragging starts only on non-interactive center cells.
+Leave vertical scrolling, pinch zoom, touch panning, interactive controls and native header dragging available.
+
+| Stage | Agent | Verification |
+|---|---|---|
+| RED | codex:gpt-6 | Two grid tests observed 0 instead of 145 px on the rail and 0 instead of 120 px from a cell. |
+| GREEN | codex:gpt-6 | 156 UI and 36 logic tests passed. TypeScript passed. Conventions reported seven unrelated warnings. |
+| Browser | codex:gpt-6 | Chrome at 1024 and 1440 px passed 30 wheel probes and 36 input checks. FP Import passed four vertical and pin checks. |
+
+Use the Chrome input simulation evidence under `.design-board/qa/rm-v3/scroll/`. Physical trackpad behavior remains unverified.

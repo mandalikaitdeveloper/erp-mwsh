@@ -21,6 +21,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 
 import { ColumnSettings } from "./column-settings";
 import { DataTableGrid } from "./data-table-grid";
+import { useCenterScroll } from "./use-center-scroll";
 import { useColumnMotion } from "./use-column-motion";
 import { fitColumnPins, type MoveColumn, normalizePinning, type PinPreference } from "./column-pinning";
 import { useCenterMeasurements, useColumnPinning, usePinnedColumnLayout } from "./use-column-pinning";
@@ -144,6 +145,7 @@ function DataTableView<TData, TValue>({
     loadMore,
 }: DataTableProps<TData, TValue>) {
     const { pinning, isReady: pinningReady, setPinning, reset: resetPinning } = useColumnPinning(tableId, persistState, defaultPinning);
+    const scrollSurface = useRef<HTMLDivElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const sentinelRef = useRef<HTMLDivElement>(null);
     const [isOverflowing, setIsOverflowing] = useState(false);
@@ -302,6 +304,7 @@ function DataTableView<TData, TValue>({
     const normalizedPinning = normalizePinning(pinning, table.getAllLeafColumns().map((column) => column.id), enableMultiSelect);
     const size = useCenterMeasurements(containerRef, !!centerPins && !alternateBody,
         JSON.stringify([columnOrder, columnVisibility, normalizedPinning]), data);
+    useCenterScroll(scrollSurface, containerRef, centerPins && !alternateBody ? size.overflow : 0);
     const pins = centerPins ? fitColumnPins(normalizedPinning, centerPins, size.widths, size.width) : normalizedPinning;
     table.setOptions((options) => ({ ...options, state: { ...options.state, columnPinning: pins } }));
     const [warning, setWarning] = useState("");
@@ -453,7 +456,7 @@ function DataTableView<TData, TValue>({
 
             {warning && <p role="status" className="text-sm text-warning">{warning}</p>}
             {alternateBody ?? (
-            <div className="relative isolate overflow-hidden rounded border border-border bg-card shadow-sm">
+            <div ref={scrollSurface} className="relative isolate overflow-hidden rounded border border-border bg-card shadow-sm">
                 {/* Floating Selection toolbar */}
                 {renderSelectedActions && effectiveSelectedCount > 0 && (
                     <div className="absolute left-14 top-16 z-50 animate-in fade-in slide-in-from-left-4 duration-300 pointer-events-none">
@@ -479,7 +482,7 @@ function DataTableView<TData, TValue>({
                     ref={containerRef}
                     id={centerPins ? scrollBoxId : undefined}
                     // Short or landscape viewports: cap the box below the visible height so the footer and pagination stay reachable.
-                    className={`overflow-auto max-h-[min(600px,calc(100dvh-14rem))] ${fitContent ? "" : "min-h-56"} ${centerPins ? "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "scrollbar-thin scrollbar-thumb-border"}`}
+                    className={`overflow-auto max-h-[min(600px,calc(100dvh-14rem))] ${fitContent ? "" : "min-h-56"} ${centerPins ? "overscroll-x-contain data-[panning]:cursor-grabbing data-[panning]:select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" : "scrollbar-thin scrollbar-thumb-border"}`}
                 >
                     <DataTableGrid move={move} preview={motion.preview} table={table} columnOrder={columnOrder} enableReorder={enableReorder}
                         setColumnOrder={updateColumnOrder} renderSubComponent={renderSubComponent}
