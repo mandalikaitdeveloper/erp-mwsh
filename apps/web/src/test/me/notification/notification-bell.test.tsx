@@ -125,6 +125,21 @@ describe("NotificationBell button", () => {
         expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
     });
 
+    // q1-s3-F1 (BR18): the creator of a draft holds the write key of the category (POST /purchase/po, po.route.ts:89).
+    it.each(["purchase:po:fragrance:write", "purchase:po:import:write", "purchase:po:local:write"])("BR18: renders the bell for the draft creator key %s alone", (key) => {
+        state.keys = new Set([key]);
+        renderBell();
+        expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+    });
+
+    // The drafts of a Recommendation approve are created by system@system.local (recommendation-approval.write.shared.ts:25), so
+    // forecast:rm:approve alone makes no recipient and shows no bell.
+    it("BR18: forecast:rm:approve alone shows no bell", () => {
+        state.keys = new Set(["forecast:rm:approve"]);
+        const { container } = renderBell();
+        expect(container.textContent).toBe("");
+    });
+
     it("BR9, AC21: renders the bell for purchase:tracking:read without purchase:tracking:write", () => {
         state.keys = new Set(["purchase:tracking:read"]);
         renderBell();
