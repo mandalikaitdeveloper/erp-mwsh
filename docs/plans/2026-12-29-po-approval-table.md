@@ -31,15 +31,15 @@ Modules: [Purchase](../modules/purchase/README.md)
 
 ## Execution Context
 
-- Plan approved: PENDING
+- Plan approved: user, 2026-12-29 (Plan stop, mockups and browser checks approved)
 - Execution mode: 1 (after the Plan stop)
 - Transport: inline
-- Main executor: PENDING
+- Main executor: codex:gpt-6 (this session)
 - Code reviewer: none
 - Review cap: 0
 - Finish: stop before push
 - Team mode: team
-- Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=PENDING; QA=PENDING
+- Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=PENDING (team hand-off)
 
 ## Ledger
 
@@ -48,6 +48,6 @@ Modules: [Purchase](../modules/purchase/README.md)
 
 ## Record
 
-Verification and QA sign-off pending. Capture the baseline before T1 if the user approves browser checks.
+Browser checks approved with local fixtures. QA sign-off pending hand-off.
 
 Lessons: L018, L030, L682.
