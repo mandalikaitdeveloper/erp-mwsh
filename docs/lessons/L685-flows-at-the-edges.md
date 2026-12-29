@@ -1,4 +1,4 @@
-# L681 — List flows at the edges
+# L685 — List flows at the edges
 
 Date: 2026-12-28 · Area: docs · Source: execution · Status: active
 Keywords: stock, warehouse, flow, inflow, outflow, receipt, shipment, return, spreadsheet, cutover, go-live, discovery, production

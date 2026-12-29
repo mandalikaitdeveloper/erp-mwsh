@@ -34,3 +34,19 @@ export function getPinOffsets(pins: PinPreference, visibleIds: string[], widths:
     }
     return result;
 }
+
+export type MoveColumn = (id: string, side: "left" | "right" | false, target?: string | number) => void;
+
+/** Project saved extras into available space. Never write this projection back to storage. */
+export function fitColumnPins(saved: PinPreference, anchors: PinPreference, widths: ReadonlyMap<string, number>, width: number): PinPreference {
+    const fixed = new Set([...anchors.left, ...anchors.right]);
+    let space = (width || Infinity) - 200;
+    for (const id of fixed) space -= widths.get(id) ?? 0;
+    const fits = (id: string) => {
+        const size = widths.get(id) ?? 0;
+        if (fixed.has(id) || size > space) return false;
+        space -= size;
+        return true;
+    };
+    return { left: [...anchors.left, ...saved.left.filter(fits)], right: [...saved.right.filter(fits), ...anchors.right] };
+}

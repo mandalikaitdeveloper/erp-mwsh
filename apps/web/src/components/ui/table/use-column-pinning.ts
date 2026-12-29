@@ -78,10 +78,11 @@ function applyPinChange(previous: PinState, next: ColumnPinningState, wide: bool
 /** `defaultPinning` must be a stable reference (a module constant). */
 export function useColumnPinning(tableId: string | undefined, persistState: boolean, defaultPinning?: PinPreference) {
     const key = persistState && tableId ? `${tableId}-pinning` : undefined;
-    // Read after hydration; server and first client render have the same order.
-    const [stored, setStored] = useState<PinState & { key: string | undefined; ready: boolean }>(() => ({ key: undefined, ...defaultState(undefined), ready: false }));
+    // A mounted table can gain default pins. Reload before writing the one-time marker for them.
+    const preferenceId = JSON.stringify([key, defaultPinning]);
+    const [stored, setStored] = useState<PinState & { preferenceId: string }>(() => ({ preferenceId: "", ...defaultState(undefined) }));
     const [wide, setWide] = useState(isWideViewport);
-    const isReady = stored.ready && stored.key === key;
+    const isReady = stored.preferenceId === preferenceId;
     useEffect(() => {
         if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
         const query = window.matchMedia(WIDE_VIEWPORT);
@@ -91,8 +92,8 @@ export function useColumnPinning(tableId: string | undefined, persistState: bool
         return () => query.removeEventListener?.("change", update);
     }, []);
     useEffect(() => {
-        setStored((current) => current.ready && current.key === key ? current : { key, ...readPreference(key, defaultPinning), ready: true });
-    }, [key, defaultPinning]);
+        setStored((current) => current.preferenceId === preferenceId ? current : { preferenceId, ...readPreference(key, defaultPinning) });
+    }, [key, defaultPinning, preferenceId]);
     useEffect(() => {
         if (!key || !isReady) return;
         try {
@@ -104,14 +105,14 @@ export function useColumnPinning(tableId: string | undefined, persistState: bool
     }, [key, stored, isReady, defaultPinning]);
     const setPinning = useCallback((updater: Updater<ColumnPinningState>) => {
         setStored((current) => {
-            const previous = current.ready && current.key === key ? current : readPreference(key, defaultPinning);
+            const previous = current.preferenceId === preferenceId ? current : readPreference(key, defaultPinning);
             const shown = visiblePins(previous, wide);
             const next = applyPinChange(previous, typeof updater === "function" ? updater(shown) : updater, wide);
-            if (current.ready && current.key === key && JSON.stringify([current.value, current.hidden]) === JSON.stringify([next.value, next.hidden])) return current;
-            return { key, ...next, ready: true };
+            if (current.preferenceId === preferenceId && JSON.stringify([current.value, current.hidden]) === JSON.stringify([next.value, next.hidden])) return current;
+            return { preferenceId, ...next };
         });
-    }, [key, defaultPinning, wide]);
-    const reset = useCallback(() => setStored({ key, ...defaultState(defaultPinning), ready: true }), [key, defaultPinning]);
+    }, [key, defaultPinning, preferenceId, wide]);
+    const reset = useCallback(() => setStored({ preferenceId, ...defaultState(defaultPinning) }), [preferenceId, defaultPinning]);
     return { pinning: isReady ? visiblePins(stored, wide) : NO_PINS, isReady, setPinning, reset };
 }
 
@@ -157,4 +158,27 @@ export function usePinnedColumnLayout<TData>(containerRef: RefObject<HTMLDivElem
             window.removeEventListener("resize", measure);
         };
     }, [containerRef, left, right, revision, data]);
+}
+
+export function useCenterMeasurements(ref: RefObject<HTMLDivElement | null>, enabled: boolean, layout: string, data: unknown) {
+    const [size, setSize] = useState({width: 0, overflow: 0, widths: new Map<string, number>()});
+    useLayoutEffect(() => {
+        const box = ref.current;
+        if (!enabled || !box) return;
+        const cells = Array.from(box.querySelectorAll<HTMLElement>("thead th[data-column-id]"));
+        const measure = () => {
+            const widths = new Map(cells.map(cell => [cell.dataset.columnId!, cell.getBoundingClientRect().width]));
+            const width = box.clientWidth;
+            const overflow = Math.max(0, box.scrollWidth - width);
+            setSize(old => old.width === width && old.overflow === overflow && widths.size === old.widths.size
+                && [...widths].every(([id, value]) => value === old.widths.get(id)) ? old : {width, overflow, widths});
+        };
+        measure();
+        if (typeof ResizeObserver === "undefined") return;
+        const observer = new ResizeObserver(measure);
+        observer.observe(box);
+        cells.forEach(cell => observer.observe(cell));
+        return () => observer.disconnect();
+    }, [enabled, layout, data, ref]);
+    return size;
 }

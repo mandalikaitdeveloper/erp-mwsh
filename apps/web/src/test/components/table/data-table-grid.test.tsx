@@ -2,6 +2,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { Button } from "@/components/ui/button";
 import { DataTable } from "@/components/ui/table/data";
 
 type Row = { code: string; name: string };
@@ -62,6 +63,236 @@ describe("DataTable grid borders", () => {
         expect(scrollBox?.className).not.toMatch(/(^|\s)max-h-\[600px\](\s|$)/);
     });
 
+    test("pinned grid accepts trackpad and Shift-wheel input across the rail and cells without trapping vertical scroll or zoom", async () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+        const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
+        try {
+            render(<DataTable tableId="trackpad" columns={columns} data={[{ code: "001", name: "RM" }]}
+                centerPins={{ left: ["code"], right: [] }}
+                page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+            const rail = screen.getByRole("scrollbar", { name: "Gulir kolom tengah" });
+            const box = document.getElementById(rail.getAttribute("aria-controls")!)!;
+            const wheel = (target: Element, input: WheelEventInit) =>
+                fireEvent.wheel(target, { cancelable: true, ...input });
+            wheel(rail.firstElementChild!, { deltaX: 145, deltaY: 2 });
+            expect(box.scrollLeft).toBe(145);
+            fireEvent.scroll(box);
+            expect(rail.getAttribute("aria-valuenow")).toBe("145");
+            wheel(rail, { deltaX: -100 });
+            expect(box.scrollLeft).toBe(45);
+            expect(wheel(rail, { deltaX: 1, deltaY: 80 })).toBe(true);
+            expect(wheel(rail, { deltaX: 120, ctrlKey: true })).toBe(true);
+            expect(box.scrollLeft).toBe(45);
+            const cell = screen.getByRole("cell", { name: "RM" });
+            expect(wheel(cell, { deltaX: 110, deltaY: 3 })).toBe(false);
+            expect(box.scrollLeft).toBe(155);
+            expect(wheel(cell, { deltaX: 0, deltaY: 110 })).toBe(false);
+            await waitFor(() => expect(box.scrollLeft).toBe(265));
+            expect(wheel(cell, { deltaY: -110 })).toBe(false);
+            await waitFor(() => expect(box.scrollLeft).toBe(155));
+            wheel(screen.getByRole("columnheader", { name: "Nama" }), { deltaX: -170 });
+            expect(box.scrollLeft).toBe(0);
+            wheel(cell, { deltaX: 1250 });
+            expect(box.scrollLeft).toBe(800);
+            wheel(cell, { shiftKey: true, deltaY: -160 });
+            expect(box.scrollLeft).toBe(640);
+            wheel(cell, { shiftKey: true, deltaX: -60 });
+            expect(box.scrollLeft).toBe(580);
+            expect(wheel(cell, { deltaX: 60, metaKey: true })).toBe(true);
+            expect(box.scrollLeft).toBe(580);
+        } finally {
+            width.mockRestore();
+            content.mockRestore();
+        }
+    });
+
+    test("eases wheel steps, accumulates distance and yields to direct manipulation and reduced motion", () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+        const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
+        vi.useFakeTimers();
+        try {
+            render(<DataTable tableId="wheel-motion" columns={columns} data={[{ code: "001", name: "RM" }]}
+                centerPins={{ left: ["code"], right: [] }}
+                page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+            const box = screen.getByRole("table").parentElement!;
+            const cell = screen.getByRole("cell", { name: "RM" });
+            const wheel = (deltaY: number, deltaX = 0) => fireEvent.wheel(cell, { cancelable: true, deltaY, deltaX });
+            wheel(120);
+            wheel(-120);
+            vi.advanceTimersByTime(300);
+            expect(box.scrollLeft).toBe(0);
+            wheel(120);
+            vi.advanceTimersByTime(32);
+            expect(box.scrollLeft).toBeGreaterThan(0);
+            expect(box.scrollLeft).toBeLessThan(120);
+            wheel(120);
+            vi.advanceTimersByTime(300);
+            expect(box.scrollLeft).toBe(240);
+            wheel(120);
+            vi.advanceTimersByTime(32);
+            const midway = box.scrollLeft;
+            wheel(-80);
+            vi.advanceTimersByTime(300);
+            expect(box.scrollLeft).toBe(midway - 80);
+            wheel(120);
+            const rail = screen.getByRole("scrollbar");
+            fireEvent.keyDown(rail, { key: "Home" });
+            vi.advanceTimersByTime(300);
+            expect(box.scrollLeft).toBe(0);
+            vi.stubGlobal("matchMedia", () => ({ matches: true }));
+            wheel(120);
+            expect(box.scrollLeft).toBe(120);
+        } finally {
+            vi.unstubAllGlobals();
+            vi.useRealTimers();
+            width.mockRestore();
+            content.mockRestore();
+        }
+    });
+
+    test("small diagonal fluctuations keep the gesture direction until the other axis clearly dominates", () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+        const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
+        try {
+            render(<DataTable tableId="diagonal" columns={columns} data={[{ code: "001", name: "RM" }]}
+                centerPins={{ left: ["code"], right: [] }}
+                page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+            const box = screen.getByRole("table").parentElement!;
+            const cell = screen.getByRole("cell", { name: "RM" });
+            const wheel = (deltaX: number, deltaY: number) => fireEvent.wheel(cell, { cancelable: true, deltaX, deltaY });
+            wheel(0, 15);
+            wheel(-9, 8);
+            expect(box.scrollLeft).toBe(23);
+            wheel(-10, 1);
+            wheel(-8, 9);
+            expect(box.scrollLeft).toBe(5);
+        } finally {
+            width.mockRestore();
+            content.mockRestore();
+        }
+    });
+
+    test("only center cells and headers turn vertical wheel input sideways until the corresponding edge", async () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+        const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
+        try {
+            const cols: ColumnDef<Row>[] = [
+                { accessorKey: "code", header: "SKU" },
+                { accessorKey: "name", header: "Needs Buy", cell: () => <Button><span>120</span></Button> },
+                { id: "detail", header: "Detail", cell: () => "Buka" },
+            ];
+            render(<DataTable tableId="center-wheel" columns={cols} data={[{ code: "001", name: "RM" }]}
+                centerPins={{ left: ["code"], right: ["detail"] }}
+                page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+            const box = screen.getByRole("table").parentElement!;
+            const number = screen.getByText("120");
+            const heading = screen.getByRole("columnheader", { name: "Needs Buy" });
+            const wheel = (target: Element, deltaY: number, init: WheelEventInit = {}) =>
+                fireEvent.wheel(target, { cancelable: true, deltaY, ...init });
+            expect(wheel(number, -80)).toBe(true);
+            expect(wheel(number, 120, { deltaX: 2 })).toBe(false);
+            await waitFor(() => expect(box.scrollLeft).toBe(120));
+            for (const pinned of ["SKU", "001", "Detail", "Buka"]) {
+                expect(wheel(screen.getByText(pinned), 80)).toBe(true);
+            }
+            expect(wheel(number, 80, { ctrlKey: true })).toBe(true);
+            expect(wheel(number, 80, { cancelable: false })).toBe(true);
+            expect(box.scrollLeft).toBe(120);
+            expect(wheel(heading, -45)).toBe(false);
+            await waitFor(() => expect(box.scrollLeft).toBe(75));
+            expect(wheel(number, 850)).toBe(false);
+            await waitFor(() => expect(box.scrollLeft).toBe(800));
+            expect(wheel(number, 90)).toBe(true);
+            expect(wheel(number, -100)).toBe(false);
+            await waitFor(() => expect(box.scrollLeft).toBe(700));
+        } finally {
+            width.mockRestore();
+            content.mockRestore();
+        }
+    });
+
+    test("dragging a center cell pans only that grid and leaves pinned cells, headers and actions alone", () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+        const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
+        try {
+            const cols: ColumnDef<Row>[] = [...columns, { id: "edit", header: "Edit", cell: () => <Button>Edit</Button> }];
+            const { unmount } = render(<DataTable tableId="pan" columns={cols} data={[{ code: "001", name: "RM" }]}
+                centerPins={{ left: ["code"], right: [] }}
+                page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+            const box = screen.getByRole("table").parentElement!;
+            const capture = vi.fn();
+            box.setPointerCapture = capture;
+            const drag = (target: Element, dx: number, dy = 0) => {
+                const init = { pointerId: 7, pointerType: "mouse", button: 0, buttons: 1, clientY: 20 };
+                fireEvent.pointerDown(target, { ...init, clientX: 300 });
+                fireEvent.pointerMove(target, { ...init, clientX: 300 - dx, clientY: 20 + dy });
+                fireEvent.pointerUp(target, { ...init, buttons: 0 });
+            };
+            const cell = screen.getByRole("cell", { name: "RM" });
+            drag(cell, 3);
+            drag(cell, 12, 70);
+            drag(screen.getByRole("cell", { name: "001" }), 120);
+            drag(screen.getByRole("columnheader", { name: "Nama" }), 120);
+            drag(screen.getByRole("button", { name: "Edit" }), 120);
+            expect(box.scrollLeft).toBe(0);
+            drag(cell, 120);
+            expect(box.scrollLeft).toBe(120);
+            expect(capture).toHaveBeenCalledTimes(1);
+            unmount();
+            render(<DataTable tableId="plain" columns={columns} data={[{ code: "001", name: "RM" }]}
+                page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+            const plain = screen.getByRole("table").parentElement!;
+            drag(screen.getByRole("cell", { name: "RM" }), 120);
+            expect(fireEvent.wheel(plain, { deltaX: 120, cancelable: true })).toBe(true);
+            expect(plain.scrollLeft).toBe(0);
+        } finally {
+            width.mockRestore();
+            content.mockRestore();
+        }
+    });
+
+    test("marks the inner boundaries, movable grips and insertion edge only in the custom pin grid", () => {
+        const cols: ColumnDef<Row>[] = [
+            { accessorKey: "code", header: "Kode", enablePinning: false },
+            { accessorKey: "name", header: "Nama" },
+            { id: "qty", header: "Qty", cell: () => "1" },
+            { id: "detail", header: "Detail", enablePinning: false },
+        ];
+        render(<DataTable tableId="pin-cues" columns={cols} data={[{ code: "001", name: "RM" }]}
+            centerPins={{ left: ["code"], right: ["detail"] }} defaultPinning={{ left: [], right: ["qty"] }}
+            page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+        const table = screen.getByRole("table");
+        const header = (name: string) => screen.getByRole("columnheader", { name });
+        for (const tag of ["td", "th"]) {
+            expect([...table.querySelectorAll(`${tag}[data-pin-edge]`)].map(cell => cell.getAttribute("data-column-id"))).toEqual(["code", "qty"]);
+        }
+        for (const name of ["Kode", "Detail"]) expect(header(name).querySelector("[data-column-grip]")).toBeNull();
+        const source = header("Nama"), target = header("Qty");
+        expect(source.querySelector("[data-column-grip]")).toBeTruthy();
+        expect(target.querySelector("[data-column-grip]")).toBeTruthy();
+        fireEvent.dragStart(source);
+        fireEvent.dragOver(target);
+        expect(target.dataset.dropEdge).toBe("right");
+        fireEvent.dragEnd(source);
+        expect(table.querySelector("[data-drop-edge]")).toBeNull();
+
+        // When the target extends under a fixed column, draw the line on its visible boundary.
+        const fixed = header("Kode");
+        vi.spyOn(fixed, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 80, 30));
+        fireEvent.dragStart(target);
+        fireEvent.dragOver(source);
+        expect(fixed.dataset.dropEdge).toBe("right");
+        fireEvent.dragLeave(source);
+        expect(fixed.dataset.dropEdge).toBeUndefined();
+        fireEvent.dragEnd(target);
+
+        // A keyboard user can reopen the menu while its unpinned trigger is outside the scroll box.
+        const trigger = screen.getByRole("button", { name: "Atur pin Nama" });
+        trigger.scrollIntoView = vi.fn();
+        fireEvent.click(trigger, { detail: 0 });
+        expect(trigger.scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "center" });
+    });
+
     test("a pinned group header takes its side and offset anchor from the leaves of its own segment", async () => {
         type Wide = { code: string };
         const grouped: ColumnDef<Wide>[] = [
@@ -79,6 +310,7 @@ describe("DataTable grid borders", () => {
         const all = renderGrouped("wo-all");
         await waitFor(() => expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-side")).toBe("left"));
         expect(screen.getByRole("columnheader", { name: "Work Order" }).getAttribute("data-pin-anchor")).toBe("qty");
+        expect(screen.getByRole("table").querySelector("[data-column-grip], [data-pin-edge]")).toBeNull();
         // Every column pinned leaves the center empty; both header rows and all headers stay.
         expect(screen.getByRole("table").querySelectorAll("thead tr")).toHaveLength(2);
         expect(screen.getByRole("columnheader", { name: "Kode" }).getAttribute("rowspan")).toBe("2");

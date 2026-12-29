@@ -1,4 +1,4 @@
-# L683 — Check a list before asking
+# L687 — Check a list before asking
 
 Date: 2026-12-28 · Area: docs · Source: review · Status: active
 Keywords: question, list, count, option, evidence, SKU, discontinue, cross-check, AskUserQuestion, discovery

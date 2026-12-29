@@ -88,6 +88,23 @@ describe("SignaturePanel states", () => {
 });
 
 describe("SignaturePanel image failure", () => {
+    it("shows the fallback when the refresh completes with the same broken URL", async () => {
+        const onRetry = vi.fn().mockResolvedValue(undefined);
+        const panel = (url: string, signedAt = validView.signed_at) => <SignaturePanel view={{ ...validView, signature_url: url, signed_at: signedAt }}
+            isLoading={false} isError={false} canSign {...handlers()} onRetry={onRetry} />;
+        const view = render(panel("https://files.example.com/missing.png"));
+        fireEvent.error(screen.getByRole("img", { name: "Tanda tangan Nama A" }));
+        expect(await screen.findByText("TTD tidak dapat dimuat")).toBeTruthy();
+        expect(screen.getByText("Nama A")).toBeTruthy();
+        expect(screen.queryByRole("img")).toBeNull();
+        expect(onRetry).toHaveBeenCalledTimes(1);
+        view.rerender(panel("https://files.example.com/renewed.png"));
+        expect(screen.getByRole("img", { name: "Tanda tangan Nama A" })).toBeTruthy();
+        expect(screen.queryByText("TTD tidak dapat dimuat")).toBeNull();
+        view.rerender(panel("https://files.example.com/missing.png", new Date("2026-12-28T03:15:00.000Z")));
+        expect(screen.getByRole("img", { name: "Tanda tangan Nama A" })).toBeTruthy();
+    });
+
     it("refetches once on the first error, then shows the failure text on the second", () => {
         const h = handlers();
         render(<SignaturePanel view={{ ...validView, approvers: [] }} isLoading={false} isError={false} canSign {...h} />);
