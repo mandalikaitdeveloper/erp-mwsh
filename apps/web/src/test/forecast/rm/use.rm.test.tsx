@@ -46,7 +46,6 @@ import {
   useActionFinalizeForecastRm,
   useActionUnfinalizeForecastRm,
 } from "@/features/forecast/rm/use.rm";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import {
   blockerAdded,
   blockerCleared,
@@ -80,12 +79,10 @@ describe("useActionForecastRmWorkOrder", () => {
     expect(Object.keys(result.current).sort()).toEqual(["reset", "save"]);
   });
 
-  test("save invalidates forecast-rm AND purchase candidates caches", async () => {
+  test("save invalidates the forecast-rm cache", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    // Populate both caches so an invalidation is observable as isInvalidated.
+    // Populate the cache so an invalidation is observable as isInvalidated.
     qc.setQueryData(forecastRmKeys.workOrders({ page: 1, take: 25 } as never), { items: [] });
-    const candidatesKey = candidatesKeys.list("LOCAL", { month: 8, year: 2026 });
-    qc.setQueryData(candidatesKey, []);
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
     saveWorkOrderMock.mockResolvedValue({ status: "DRAFT", quantity: 50, id: 1, version: 1 });
@@ -99,10 +96,7 @@ describe("useActionForecastRmWorkOrder", () => {
     const opts = invalidateSpy.mock.calls.map(([o]) => o as { queryKey?: unknown[]; predicate?: unknown });
     // forecast-rm invalidation is predicate-based (useInvalidateForecastRm).
     expect(opts.some((o) => typeof o.predicate === "function")).toBe(true);
-    // purchase candidates invalidation is explicit queryKey-based.
-    expect(opts.some((o) => o.queryKey?.[0] === candidatesKeys.all[0])).toBe(true);
     expect(qc.getQueryState(forecastRmKeys.workOrders({ page: 1, take: 25 } as never) as never)?.isInvalidated).toBe(true);
-    expect(qc.getQueryState(candidatesKey as never)?.isInvalidated).toBe(true);
   });
 });
 

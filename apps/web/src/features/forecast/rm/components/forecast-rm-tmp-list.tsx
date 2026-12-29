@@ -21,7 +21,6 @@ import { SafetyRatioDialog } from "./safety-ratio-dialog";
 import { BulkResetConfirmDialog } from "./bulk-reset-confirm-dialog";
 import { ResetConfirmDialog } from "./reset-confirm-dialog";
 import { WorkOrderDialog } from "./work-order-dialog";
-import { RecommendationWorkOrderDialog } from "./recommendation-work-order-dialog";
 import { ModelHistoryDialog } from "./model-history-dialog";
 import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
@@ -35,15 +34,13 @@ import { useActionRmPlanningHorizon, useActionRmPlanningReset, useActionRmPlanni
 import { planningSelectionKey, selectPlanningRows } from "../planning-state";
 import { useActionRmPlanningReport } from "../use.planning-report";
 import { UnitLockHint } from "@/components/signature/unit-lock-hint";
-import { isLegacyApprovalOpen, isUnitLocked } from "@/components/signature/unit-stage";
+import { isUnitLocked } from "@/components/signature/unit-stage";
 import { useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { recommendationPrintColumns } from "../recommendation-state";
 import { PlanningToolbar } from "./planning-toolbar";
 import { RmFilterRow } from "./rm-filter-row";
-import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
-import { BulkApproveDialog } from "@/features/purchase/po/candidates/components/bulk-approve-dialog";
 import { BulkMaterialDialog, type RmBulkAction } from "./bulk-material-dialog";
 import { NeedOverrideDialog } from "./need-override-dialog";
 import { BulkHorizonDialog } from "./bulk-horizon-dialog";
@@ -85,7 +82,6 @@ export function ForecastRmTmpList() {
     const [horizonRow, setHorizonRow] = useState<ResponseForecastRmDTO | null>(null);
     const [needTarget, setNeedTarget] = useState<{ row: ResponseForecastRmDTO; period: { month: number; year: number } } | null>(null);
     const [visibleColumnIds, setVisibleColumnIds] = useState<string[] | undefined>();
-    const [reviewItemId, setReviewItemId] = useState<string | null>(null);
     const { data: forecasts, meta, isLoading, isError, refetch } = useForecastRmQuery(table.queryParams);
     const { data: settings } = useGlobalSettings();
     const fgForecastActive = settings?.fg_forecast_active ?? true;
@@ -114,8 +110,6 @@ export function ForecastRmTmpList() {
     // The same query as the signature panel: one request. A submitted or released unit refuses the WO writers (BR22).
     // The unit read serves both flows: the new stages and the legacy stages (ui.md:31).
     const unitRead = useRecommendationUnit(table.group ? { kind: "RM_GROUP", key: table.group, month: table.start_month, year: table.start_year } : null).data;
-    // The old approval and correction controls open only for a legacy unit that has not finished (BR21, BR27, AC59).
-    const legacyApprovalOpen = isLegacyApprovalOpen(unitRead);
 
     const selection = selectPlanningRows(forecasts ?? [], rowSelection);
     const selectionKey = planningSelectionKey(table.queryParams, fgForecastActive);
@@ -124,11 +118,8 @@ export function ForecastRmTmpList() {
         setNeedTarget(null); setHorizonOpen(false); setHorizonRow(null);
         setOpenPoTarget(null); setWorkOrderRow(null); setSafetyRatioRow(null);
         setResetRow(null); setBulkResetOpen(false); setRunOpen(false); setRunRow(null);
-        setHistoryRow(null); setReviewItemId(null);
+        setHistoryRow(null);
     }, [selectionKey]);
-    // Bulk WO approval of the selected rows of this page (wo-single-approval AC24); the key drops results of an old view.
-    const approvalViewKey = JSON.stringify([user?.id, selectionKey]);
-    const bulkApprove = useRecommendationBulkApprove(table.group ? selectedRows : [], approvalViewKey, { month: table.start_month, year: table.start_year });
     const changeVisibility = (hidden: boolean) => {
         const itemIds = hidden ? selection.hideItemIds : selection.unhideItemIds;
         if (!canAdjust || !itemIds.length || itemIds.length > 500 || visibilityMutation.isPending) return;
@@ -184,9 +175,9 @@ export function ForecastRmTmpList() {
             openPoPeriods,
             onOpenPoCell: (row, period) => setOpenPoTarget({ item_id: row.item_id, sku: row.sku, name: row.name, month: period.month, year: period.year }),
           };
-          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, onReviewWorkOrder: legacyApprovalOpen ? (row) => setReviewItemId(row.item_id) : undefined, showProdevReservation, approvalFailures: bulkApprove.failures }) : getForecastRmColumns(options);
+          return table.group ? getRmRecommendationColumns({ ...options, group: table.group, onEditHorizon: (row) => { setHorizonRow(row); setHorizonOpen(true); }, showProdevReservation }) : getForecastRmColumns(options);
         },
-        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures, legacyApprovalOpen],
+        [periods, openPoPeriods, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation],
     );
 
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
@@ -256,7 +247,6 @@ export function ForecastRmTmpList() {
                 </CardHeader>
                 <CardContent className="min-w-0 space-y-4 px-4 md:px-6">
                     <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.itemIds.length} hideCount={selection.hideItemIds.length} unhideCount={selection.unhideItemIds.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked} isPending={visibilityMutation.isPending || horizonMutation.isPending}
-                        approvalAction={table.group && legacyApprovalOpen ? <BulkApproveDialog key={approvalViewKey} eligible={bulkApprove.eligible} skipped={bulkApprove.skipped} offPageCount={selectedIds.length - selectedRows.length} isPending={bulkApprove.isPending} onApprove={bulkApprove.approve} /> : undefined}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} />}
                     />
                     {isLoading ? (
@@ -308,12 +298,6 @@ export function ForecastRmTmpList() {
                 onOpenHistory={() => setHistoryRow(workOrderRow)}
                 locked={unitLocked}
                 lockStage={unitStage}
-            />
-            <RecommendationWorkOrderDialog
-                row={legacyApprovalOpen ? (forecasts?.find((row) => row.item_id === reviewItemId) ?? null) : null}
-                month={table.start_month}
-                year={table.start_year}
-                onOpenChange={(open) => !open && setReviewItemId(null)}
             />
             {!fgForecastActive && !table.group && <ModelHistoryDialog row={modelHistoryRow} onOpenChange={(open) => !open && setModelHistoryRow(null)} />}
             <WorkOrderHistoryDialog

@@ -32,21 +32,10 @@ describe("forecast Discontinue sign-off service transport", () => {
             ["/forecast/discontinue/sign-off", { searchParams: { month: 11, year: 2026 } }],
         ]);
     });
-    it("signs the Discontinue unit", async () => {
-        apiFetchMock.mockResolvedValueOnce(WIRE_VIEW);
-        const body = { month: 11, year: 2026, fingerprint: FINGERPRINT };
-
-        await signOffService.signDiscontinue(body);
-
-        expect(apiFetchMock.mock.calls).toEqual([["/forecast/discontinue/sign-off", { method: "POST", json: body }]]);
-    });
-    it("revokes the Discontinue unit", async () => {
-        apiFetchMock.mockResolvedValueOnce(WIRE_VIEW);
-        const body = { month: 11, year: 2026 };
-
-        await signOffService.revokeDiscontinue(body);
-
-        expect(apiFetchMock.mock.calls).toEqual([["/forecast/discontinue/sign-off/revoke", { method: "POST", json: body }]]);
+    // D13, BR14: the maker sign and revoke endpoints answer 404, so the service has no call for them.
+    it("exports no maker sign or revoke call", () => {
+        expect(Object.keys(signOffService)).not.toContain("signDiscontinue");
+        expect(Object.keys(signOffService)).not.toContain("revokeDiscontinue");
     });
 });
 

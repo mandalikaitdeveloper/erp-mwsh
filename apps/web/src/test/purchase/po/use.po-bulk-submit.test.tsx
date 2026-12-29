@@ -101,14 +101,13 @@ describe("useActionBulkSubmitPurchaseOrders (BR12)", () => {
         expect(second).not.toBe(first);
     });
 
-    test("a success invalidates the PO list keys and the forecast and candidate roots", async () => {
+    test("a success invalidates the PO list keys and the forecast root", async () => {
         service.bulkSubmit.mockResolvedValueOnce(answer);
         const spy = vi.spyOn(client, "invalidateQueries");
         const { result } = renderHook(() => useActionBulkSubmitPurchaseOrders(true), { wrapper });
         await send(result, body);
         const keys = spy.mock.calls.flatMap(([filters]) => (filters?.queryKey ? [filters.queryKey] : []));
         expect(keys).toContainEqual(["purchase-po"]);
-        expect(keys).toContainEqual(["purchase-po-candidates"]);
         expect(keys).toContainEqual(["forecast-rm"]);
         expect(spy.mock.calls.find(([filters]) => filters?.queryKey?.[0] === "purchase-po")?.[0]).toMatchObject({ type: "all" });
     });
@@ -194,16 +193,14 @@ describe("useActionPoBulkSubmit (outcome layer, FS12)", () => {
         expect(keys).toContainEqual(["purchase-po"]);
     });
 
-    test("a success marks the Recommendation purchase totals, the candidates, and Forecast RM stale without a second fetch", async () => {
+    test("a success marks the Recommendation purchase totals and Forecast RM stale without a second fetch", async () => {
         service.bulkSubmit.mockResolvedValueOnce(answer);
         const totalsKey = ["forecast.recommendation", "purchase-totals", { kind: "RM_GROUP", key: "FFO", month: 3, year: 2027 }];
         client.setQueryData(totalsKey, { pages: [], pageParams: [] });
-        client.setQueryData(["purchase-po-candidates", "x"], 1);
         client.setQueryData(["forecast-rm", "x"], 1);
         const { result } = renderHook(() => useActionPoBulkSubmit(), { wrapper: outcomeWrapper });
         await act(async () => { await result.current.submit(command); });
         expect(client.getQueryState(totalsKey)?.isInvalidated).toBe(true);
-        expect(client.getQueryState(["purchase-po-candidates", "x"])?.isInvalidated).toBe(true);
         expect(client.getQueryState(["forecast-rm", "x"])?.isInvalidated).toBe(true);
     });
 

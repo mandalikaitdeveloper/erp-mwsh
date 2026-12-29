@@ -47,7 +47,7 @@ beforeEach(() => {
 const emptyUnits = [{ mode: "EMPTY" as const, unit: UNIT, fingerprint: FINGERPRINT, lifecycle_id: null }];
 
 describeSignedCommand({
-    name: "approve", service: service.approve, response: approveResponse, refreshesCandidates: true, replayedResponse: replayedOf(approveResponse),
+    name: "approve", service: service.approve, response: approveResponse, replayedResponse: replayedOf(approveResponse),
     postReplayRefusal: { status: 422, code: "RECOMMENDATION_NOT_EMPTY", body: { units: emptyUnits } },
     body: { units },
     useHook: useActionRecommendationApprove,

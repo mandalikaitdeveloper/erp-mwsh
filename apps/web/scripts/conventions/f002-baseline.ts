@@ -18,8 +18,6 @@ export const F002_BASELINE: ReadonlySet<string> = new Set([
     "src/features/outlet/upload/use.upload.ts#useOutletUploadState",
     "src/features/outlet/use.outlet.ts#useOutletActions",
     "src/features/outlet/use.outlet.ts#useOutletForm",
-    "src/features/purchase/po/candidates/use.candidates.ts#useBulkApproveReviewAction",
-    "src/features/purchase/po/candidates/use.candidates.ts#useDraftBulkApprove",
     "src/features/qc/attachment/use.attachment.ts#useAttachmentDownload",
     "src/features/suppliers/fragrance/import/use.import.ts#useFragranceImportActions",
     "src/features/suppliers/fragrance/sheet/use.sheet.ts#useFragranceResyncAll",

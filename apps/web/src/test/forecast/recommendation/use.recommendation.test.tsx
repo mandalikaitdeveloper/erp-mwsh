@@ -51,23 +51,19 @@ beforeEach(() => {
 });
 
 describeSignedCommand({
-    name: "submit", replayedResponse: replayedOf(submitResponse), service: service.submit, response: submitResponse, refreshesCandidates: false,
-    body: { unit: UNIT, fingerprint: FINGERPRINT, lifecycle_id: LIFECYCLE_ID },
+    name: "submit", replayedResponse: replayedOf(submitResponse), service: service.submit, response: submitResponse,    body: { unit: UNIT, fingerprint: FINGERPRINT, lifecycle_id: LIFECYCLE_ID },
     useHook: useActionRecommendationSubmit,
 });
 describeSignedCommand({
-    name: "revise", replayedResponse: replayedOf(reviseResponse), service: service.revise, response: reviseResponse, refreshesCandidates: true,
-    body: { unit: UNIT, approver_sign_off_id: APPROVER_ID },
+    name: "revise", replayedResponse: replayedOf(reviseResponse), service: service.revise, response: reviseResponse,    body: { unit: UNIT, approver_sign_off_id: APPROVER_ID },
     useHook: useActionRecommendationRevise,
 });
 describeSignedCommand({
-    name: "reject", replayedResponse: replayedOf(rejectResponse), service: service.reject, response: rejectResponse, refreshesCandidates: false,
-    body: { units: [{ unit: UNIT, fingerprint: FINGERPRINT, maker_sign_off_id: MAKER_ID }], reason: "Qty salah" },
+    name: "reject", replayedResponse: replayedOf(rejectResponse), service: service.reject, response: rejectResponse,    body: { units: [{ unit: UNIT, fingerprint: FINGERPRINT, maker_sign_off_id: MAKER_ID }], reason: "Qty salah" },
     useHook: useActionRecommendationReject,
 });
 describeSignedCommand({
-    name: "confirm-empty", replayedResponse: replayedOf(confirmEmptyResponse), service: service.confirmEmpty, response: confirmEmptyResponse, refreshesCandidates: false,
-    body: { units: [{ unit: UNIT_B, fingerprint: FINGERPRINT, lifecycle_id: null }] },
+    name: "confirm-empty", replayedResponse: replayedOf(confirmEmptyResponse), service: service.confirmEmpty, response: confirmEmptyResponse,    body: { units: [{ unit: UNIT_B, fingerprint: FINGERPRINT, lifecycle_id: null }] },
     useHook: useActionRecommendationConfirmEmpty,
 });
 

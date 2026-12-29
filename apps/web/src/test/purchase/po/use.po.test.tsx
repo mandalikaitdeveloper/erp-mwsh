@@ -65,7 +65,6 @@ import {
 } from "@/features/purchase/po/use.po";
 import { useActionPoDeleteDraft } from "@/features/purchase/po/use.po-delete-draft";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 
 // T18: submit and approve require a decision key (BR13); this suite is not about the key itself.
 const KEY = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
@@ -182,7 +181,6 @@ describe("useFormPurchaseOrder", () => {
             .filter(Boolean)
             .flatMap((o) => (o && typeof o === "object" && "queryKey" in o ? [(o as { queryKey: readonly unknown[] }).queryKey] : []));
         expect(keys).toContainEqual(["forecast-rm", "workorders"]);
-        expect(keys).toContainEqual(candidatesKeys.all);
     });
 });
 

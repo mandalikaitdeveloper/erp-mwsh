@@ -1,10 +1,3 @@
-type BulkApproveResponse = import("@erp/shared/purchase/po/candidates/candidates.schema").ResponsePurchaseRmCandidateBulkApproveDTO;
-
-/** One bulk approve result row: APPROVED with its Work Order, or FAILED with a code and message. */
-export const bulkApproveResult = (id: number, ok: boolean): BulkApproveResponse["results"][number] => ok
-    ? { work_order_id: id, status: "APPROVED", code: null, message: null, work_order: { id, version: 2, status: "APPROVED", quantity: 100, approved_by: "a@b.c", approved_at: null } }
-    : { work_order_id: id, status: "FAILED", code: "STALE_RM_WORK_ORDER", message: "Work Order berubah. Muat ulang sebelum approve", work_order: null };
-
 type PickerCategoryFake = {
     slug: string;
     name: string;
@@ -48,12 +41,6 @@ export const emptyEditorDataHooks = {
     // `usePurchaseOrderItemOptions` of the line editor: no item options (the editor reads the items of the PO supplier, not `/inventory/rm`).
     itemOptions: () => ({ options: [], isSuccess: true, isLoading: false, isFetching: false, isError: false, error: null, refetch: () => undefined }),
 };
-
-export const bulkApproveResponse = (results: BulkApproveResponse["results"]): BulkApproveResponse => ({
-    approved_count: results.filter((row) => row.status === "APPROVED").length,
-    failed_count: results.filter((row) => row.status === "FAILED").length,
-    results,
-});
 
 export const fullDraftPoFixture = {
     ...WO_SINGLE_APPROVAL_FIELDS,

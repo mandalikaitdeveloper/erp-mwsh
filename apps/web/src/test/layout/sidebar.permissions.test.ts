@@ -178,7 +178,7 @@ describe("sidebar permission filtering", () => {
             "Data master": ["Finish Goods", "Raw Material", "Gudang", "Daftar Outlet", "Suppliers", "Satuan UOM", "Jenis Biaya PO", "Kurs Valuta"],
             PPIC: ["Forecast FG", "Forecast RM", "Sementara", "Discontinue", "Pengaturan Forecast"],
             Prodev: ["Proyeksi New Launching"],
-            Purchasing: ["Approval PO", "Pesanan Pembelian", "Kandidat WO Lama", "PO Tracking", "PO Delivery", "Purchase Payment", "Draft Logs"],
+            Purchasing: ["Approval PO", "Pesanan Pembelian", "PO Tracking", "PO Delivery", "Purchase Payment", "Draft Logs"],
             "QC Incoming": ["Incoming", "Goods Issue & Pinjaman", "Penyerahan", "Standar Sampling"],
             Inventory: ["Issuance"],
             "Outlet and Sales": ["Stok Outlet", "Sales", "Barang Datang"],
@@ -777,14 +777,21 @@ describe("sidebar permission filtering", () => {
         expect(titles.has("Purchase Order")).toBe(false);
     });
 
-    it("shows Kandidat WO Lama only with a candidate key (T47, BR17)", () => {
-        const withKey = filterSidebarGroups(SIDEBAR_GROUPS, canFrom([PERMISSIONS.purchase.importCandidateCorrection]));
-        const entry = groupNamed(withKey, "Purchasing")?.items.find((item) => item.title === "Kandidat WO Lama");
-        expect(entry).toEqual(expect.objectContaining({ url: "/purchase/candidates" }));
-
-        for (const keys of [[PERMISSIONS.purchase.localRead], [PERMISSIONS.forecastRm.submit], [PERMISSIONS.purchase.localWrite]]) {
-            const without = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(keys));
-            expect(titlesOf(without).has("Kandidat WO Lama")).toBe(false);
+    it("shows no Kandidat WO Lama item for any key set, also with a candidate key (BR14, AC20)", () => {
+        const candidateKeys = [
+            PERMISSIONS.purchase.fragranceCandidateApprove, PERMISSIONS.purchase.fragranceCandidateCorrection,
+            PERMISSIONS.purchase.importCandidateApprove, PERMISSIONS.purchase.importCandidateCorrection,
+            PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localCandidateCorrection,
+        ];
+        const keySets = [
+            candidateKeys,
+            [...candidateKeys, PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead],
+            [PERMISSIONS.purchase.localRead], [PERMISSIONS.forecastRm.submit], [PERMISSIONS.purchase.localWrite],
+        ];
+        for (const keys of keySets) {
+            const groups = filterSidebarGroups(SIDEBAR_GROUPS, canFrom(keys));
+            expect(titlesOf(groups).has("Kandidat WO Lama")).toBe(false);
+            expect(SIDEBAR_GROUPS.flatMap((group) => group.items ?? []).some((item) => item.url === "/purchase/candidates")).toBe(false);
         }
     });
 

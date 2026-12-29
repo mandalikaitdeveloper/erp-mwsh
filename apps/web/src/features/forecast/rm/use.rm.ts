@@ -23,7 +23,6 @@ import type {
 import type { z } from "zod";
 import { forecastRmQueries, forecastRmKeys, getCurrentPeriod, normalizeForecastRmQuery } from "./rm.queries";
 import * as forecastRmService from "./rm.service";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastOthersKeys } from "@/features/forecast/others/others.queries";
 import { invalidateRecommendationQueries, invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 
@@ -499,15 +498,11 @@ export function useActionForecastRmWorkOrder() {
     const setNotif = useSetAtom(notificationAtom);
     const setError = useSetAtom(errorAtom);
     const invalidate = useInvalidateForecastRm();
-    // Saving/approving/resetting an RM Work Order changes which RMs surface as
-    // "perlu diorder" candidates on the purchase PO page — that card reads a
-    // different query, so it must be invalidated too or it stays stale.
     const queryClient = useQueryClient();
     // The save and the reset also change the content, fingerprint, and totals of the Recommendation unit (T19 extension,
     // BR14b).
     const workOrderInvalidate = () => {
         invalidate();
-        void queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" });
         void invalidateRecommendationReads(queryClient);
     };
     const onError = (err: ApiClientError) => setError({ message: err.message || "Gagal memproses Workorder" });

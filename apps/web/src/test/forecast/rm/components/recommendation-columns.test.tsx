@@ -52,7 +52,6 @@ const rowData: ResponseForecastRmDTO = {
 };
 
 const onEditNeed = vi.fn();
-const onReviewWorkOrder = vi.fn();
 type TableProps = {
     locked?: boolean;
     readOnly?: boolean;
@@ -94,7 +93,6 @@ function Table({ group, modelSource, locked = false, readOnly = false, correctio
         onWorkOrder: vi.fn(),
         onEditHorizon: vi.fn(),
         onEditNeed,
-        onReviewWorkOrder,
         readOnly,
         ...(group ? { group } : {}),
         ...(openPo ? { openPoPeriods: [{ month: 1, year: 2026 }, { month: 2, year: 2026 }], onOpenPoCell: openPo.onOpenPoCell } : {}),
@@ -159,7 +157,7 @@ test("shows one Safety Stock without recomputing recommendation", () => {
 
 describe("Work Order quantity, correction, and status columns", () => {
     const correction = { quantity: 250, reason: "Buffer", version: 1, updated_by: null, updated_at: null };
-    beforeEach(() => { permission.adjust = true; permission.keys = new Set(); onReviewWorkOrder.mockClear(); });
+    beforeEach(() => { permission.adjust = true; permission.keys = new Set(); });
 
     test("splits the Priority, the Work Order quantity, the correction, and the status into four columns (AC3)", () => {
         render(<Table workOrder={{ status: "DRAFT", quantity: 1200 }} correction={correction} />);
@@ -206,44 +204,26 @@ describe("Work Order quantity, correction, and status columns", () => {
         expect(screen.getByTestId("moq").className).toContain(strip);
     });
 
-    test("a DRAFT opens the approval and correction dialog with the category permission", () => {
-        permission.adjust = false;
-        permission.keys = new Set(["purchase:po:local:candidate-correction"]);
+    // D13, BR14: the Status WO cell shows the status only. The "Review" control of the old approval and correction is gone.
+    test("a DRAFT shows the status and no Review control, even with every candidate permission", () => {
+        permission.adjust = true;
+        permission.keys = new Set(["purchase:po:local:candidate-approve", "purchase:po:local:candidate-correction"]);
         render(<Table workOrder={{ status: "DRAFT", quantity: 10 }} />);
-        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        expect(onReviewWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ item_id: "kain-katun" }));
-    });
-
-    test("a row without a Work Order offers the correction review and shows a correction as Koreksi", () => {
-        permission.adjust = false;
-        permission.keys = new Set(["purchase:po:local:candidate-correction"]);
-        const view = render(<Table workOrder={null} />);
-        expect(within(screen.getByTestId("work_order_review")).getByText("Belum ada")).toBeTruthy();
-        fireEvent.click(screen.getByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" }));
-        expect(onReviewWorkOrder).toHaveBeenCalledWith(expect.objectContaining({ item_id: "kain-katun" }));
-        view.rerender(<Table workOrder={null} correction={correction} />);
-        expect(within(screen.getByTestId("work_order_review")).getByText("Koreksi")).toBeTruthy();
-        expect(screen.getByTestId("moq").className).toContain("bg-destructive/5");
-        // Without a Work Order only the correction key counts; the approve key alone shows nothing.
-        permission.keys = new Set(["purchase:po:local:candidate-approve"]);
-        view.rerender(<Table workOrder={null} />);
+        expect(within(screen.getByTestId("work_order_review")).getByText("Pending")).toBeTruthy();
+        expect(within(screen.getByTestId("work_order_review")).queryByRole("button")).toBeNull();
         expect(screen.queryByRole("button", { name: "Approve atau koreksi Work Order Kain Katun" })).toBeNull();
     });
 
-    test("hides the action without a permission of the row category, without a category, when approved, or read-only", () => {
-        permission.adjust = false;
-        permission.keys = new Set(["purchase:po:import:candidate-approve"]);
-        const name = "Approve atau koreksi Work Order Kain Katun";
-        const view = render(<Table workOrder={{ status: "DRAFT", quantity: 10 }} />);
-        expect(screen.queryByRole("button", { name })).toBeNull();
+    test("a row without a Work Order shows Belum ada, and a correction shows as Koreksi, with no Review control", () => {
         permission.adjust = true;
-        view.rerender(<Table workOrder={{ status: "DRAFT", quantity: 10 }} purchaseCategory={null} />);
-        expect(screen.queryByRole("button", { name })).toBeNull();
-        expect(screen.getByTestId("work_order_review").textContent).toContain("Supplier prioritas belum valid");
-        view.rerender(<Table workOrder={{ status: "APPROVED", quantity: 10 }} />);
-        expect(screen.queryByRole("button", { name })).toBeNull();
-        view.rerender(<Table workOrder={{ status: "DRAFT", quantity: 10 }} readOnly />);
-        expect(screen.queryByRole("button", { name })).toBeNull();
+        permission.keys = new Set(["purchase:po:local:candidate-correction"]);
+        const view = render(<Table workOrder={null} />);
+        expect(within(screen.getByTestId("work_order_review")).getByText("Belum ada")).toBeTruthy();
+        expect(within(screen.getByTestId("work_order_review")).queryByRole("button")).toBeNull();
+        view.rerender(<Table workOrder={null} correction={correction} />);
+        expect(within(screen.getByTestId("work_order_review")).getByText("Koreksi")).toBeTruthy();
+        expect(within(screen.getByTestId("work_order_review")).queryByRole("button")).toBeNull();
+        expect(screen.getByTestId("moq").className).toContain("bg-destructive/5");
     });
 });
 

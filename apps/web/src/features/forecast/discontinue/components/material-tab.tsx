@@ -179,7 +179,7 @@ export function MaterialTab({ table, saveSlot }: Props) {
             )}
             <RecommendationUnitPanel
                 unit={unit}
-                renderLegacy={(legacyFinished) => <MaterialSignOff period={period} legacyFinished={legacyFinished} />}
+                renderLegacy={() => <MaterialSignOff period={period} />}
                 renderDialog={(context) => <RecommendationSignedDialogs {...context} />}
             />
             {dialogOpen && <WorkOrderSaveDialog period={period} slot={saveSlot} onSendStart={() => setSaveOpen(true)} onClose={() => setSaveOpen(false)} />}
