@@ -187,7 +187,7 @@ async function raceOnDraft(writer: (draft: Awaited<ReturnType<typeof makeRecomme
     holder.release();
     const reviseRes = await revising;
     const writerRes = await writing;
-    return { unit, draft, draftAllocated, before, deadlocks, reviseRes, writerRes };
+    return { unit, draft, draftAllocated, approverId: approver.id, before, deadlocks, reviseRes, writerRes };
 }
 
 /**
@@ -245,7 +245,7 @@ describe("the revise against a draft delete and a draft replace (M75-3, M75-4; B
         const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: race.draft.po.id } }, select: { recommendation_sign_off_id: true } });
         expect(allocations).toHaveLength(1);
         // The allocation keeps the APPROVER row that the revise ended (the approve of the revision moves it, BR16).
-        expect(allocations[0]!.recommendation_sign_off_id).not.toBeNull();
+        expect(allocations[0]!.recommendation_sign_off_id).toBe(race.approverId);
     }, 90_000);
 
     test("M75-4b: the same race with a replace that raises the allocation of the reset WO is refused and changes nothing; no 40P01", async () => {
@@ -258,8 +258,9 @@ describe("the revise against a draft delete and a draft replace (M75-3, M75-4; B
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: race.draft.po.id }, select: { version: true, status: true } });
         expect(after.status).toBe("DRAFT");
         expect(after.version).toBe(race.draft.po.version);
-        const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: race.draft.po.id } }, select: { allocated_qty: true } });
+        const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: race.draft.po.id } }, select: { allocated_qty: true, recommendation_sign_off_id: true } });
         expect(allocations.map((row) => row.allocated_qty.toNumber())).toEqual([race.draftAllocated]);
+        expect(allocations.map((row) => row.recommendation_sign_off_id)).toEqual([race.approverId]);
     }, 90_000);
 });
 
