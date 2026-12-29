@@ -10,6 +10,7 @@ import { InputForm } from "@/components/ui/form/input";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { Can } from "@/components/auth/can";
 import { ApiClientError } from "@/lib/api";
+import { workOrderLinkedMessage } from "@/features/forecast/recommendation/recommendation.errors";
 import { cn, formatQuantity } from "@/lib/utils";
 import { handleApiFormError } from "@/lib/utils/error";
 import { errorAtom, setNotificationAtom } from "@/shared/store";
@@ -40,9 +41,9 @@ type Props = {
 
 const failureMessage = (error: unknown, fallback: string) =>
     isLegacyClosed(error) ? LEGACY_CLOSED_MESSAGE
-        : error instanceof ApiClientError
+        : workOrderLinkedMessage(error) ?? (error instanceof ApiClientError
             ? error.status === 409 ? "Data berubah oleh proses lain. Muat ulang Rekomendasi lalu coba lagi" : error.message
-            : fallback;
+            : fallback);
 
 /**
  * Approval and correction of one item Work Order from the Recommendation table. It calls the item endpoints of

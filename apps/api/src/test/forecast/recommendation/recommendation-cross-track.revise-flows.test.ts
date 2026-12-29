@@ -307,25 +307,20 @@ describe("AC23, AC23d, AC23e: the revise, the WO save, the submit, and the appro
 });
 
 describe("AC22: the revise before and after the draft delete (BR15, BR17)", () => {
-    test("AC22 / M76-2: Given a unit with a Draft PO from a real approve, the revise answers 409 RECOMMENDATION_HAS_OPEN_PO with the draft; after the draft delete with a reason through the route, the revise sets the unit to REVISION_REQUIRED", async () => {
+    test("AC22 / M76-2, BR12: Given a unit with a Draft PO from a real approve, the revise succeeds with the draft open and counts 1 draft-adjust WO; the draft and its allocation stay; the draft delete with a reason through the route still works in the revision", async () => {
         const unit = discontinueUnit(1, YEAR);
         const draft = await makeRecommendationDraft({ year: YEAR, months: [1], approveToken });
         const approver = await approverOf(unit);
 
-        // The control first (PS2): the draft is open, so the revise is refused and writes nothing.
-        const refused = await postRevise(reviseBody(unit, approver.id), ppicToken);
-        expect(refused.status).toBe(409);
-        const body = await errorOf(refused);
-        expect(body.code).toBe("RECOMMENDATION_HAS_OPEN_PO");
-        expect(body.details).toMatchObject({ blocking_pos: [{ po_slug: draft.po.slug, status: "DRAFT", open_qty: 5 }] });
-        expect(await stageNow(unit)).toBe("APPROVED");
+        // BR12: the open draft no longer blocks the revise (it was 409 RECOMMENDATION_HAS_OPEN_PO before PU3).
+        const revised = await postRevise(reviseBody(unit, approver.id), ppicToken);
+        expect(revised.status).toBe(200);
+        expect(await dataOf(revised)).toMatchObject({ stage: "REVISION_REQUIRED", linked_work_order_count: 0, draft_adjust_work_order_count: 1 });
+        expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
+        expect(await prisma.pOWorkOrderAllocation.count({ where: { po_item: { po_id: draft.po.id } } })).toBe(1);
 
         const deleted = await deleteDraftRequest(draft.po.slug, { expected_version: draft.po.version, reason: "Salah supplier" }, deleteToken);
         expect(deleted.status).toBe(200);
-
-        const revised = await postRevise(reviseBody(unit, approver.id), ppicToken);
-        expect(revised.status).toBe(200);
-        expect((await dataOf<{ stage: string }>(revised)).stage).toBe("REVISION_REQUIRED");
         expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
         expect(await prisma.purchaseOrder.count({ where: { id: draft.po.id } })).toBe(0);
         expect(await prisma.pOWorkOrderAllocation.count({ where: { po_item: { po_id: draft.po.id } } })).toBe(0);

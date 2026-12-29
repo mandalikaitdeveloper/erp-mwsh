@@ -17,7 +17,12 @@ export type CompletenessItem = {
     manualQty: Prisma.Decimal;
     // Σ over the line's WOs of (WO quantity − reserved by other active POs); null without allocation.
     woOpenQty: Prisma.Decimal | null;
+    // PU3 BR15: a Draft PO line with an allocation of a unit in revision. Absent means false.
+    inRevision?: boolean;
 };
+
+/** PU3 BR15 (ASSUMPTION-A1): a source unit in revision with the WO ids and the lines of the draft that hold an allocation of it. */
+export type RevisionUnit = { unitLabel: string; workOrderIds: readonly number[]; itemSlugs: readonly string[] };
 
 export type CompletenessInput = {
     supplierActive: boolean;
@@ -29,6 +34,8 @@ export type CompletenessInput = {
     noAdditionalCharges: boolean;
     vatExempt: boolean;
     items: readonly CompletenessItem[];
+    // Filled for a DRAFT only; the detail reads it for the blocker rows (api.md → Blocker).
+    revisionUnits?: readonly RevisionUnit[];
 };
 
 const hasText = (value: string | null): boolean => value !== null && value.trim().length > 0;
@@ -46,6 +53,8 @@ export function findMissingFields(input: CompletenessInput): string[] {
     if (input.items.length === 0 || input.items.some((item) => item.orderedQty.lte(0) || item.unitPrice.lte(0))) missing.push("items");
     for (const item of input.items) {
         if (!item.rmActive) missing.push(`items[${item.slug}].item`);
+        // BR15, AC21: the line waits for the PPIC revision of its source unit.
+        if (item.inRevision === true) missing.push(`items[${item.slug}].recommendation_revision`);
         // BR6: only an allocated line above its allocation needs the note; a line below the open WO quantity needs none.
         if (item.woOpenQty !== null && item.manualQty.gt(0) && !hasText(item.manualReason) && required("manual_reason")) {
             missing.push(`items[${item.slug}].manual_reason`);

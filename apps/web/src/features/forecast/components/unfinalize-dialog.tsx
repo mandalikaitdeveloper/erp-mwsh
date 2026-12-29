@@ -4,7 +4,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { formatForecastPeriod } from "./period-label";
 
-type Props = {
+type Props = { responsive?: boolean;
     open: boolean;
     onOpenChange: (open: boolean) => void;
     /** Scope label shown in the title, e.g. "Forecast FG", "Forecast Others", "Forecast RM". */
@@ -16,7 +16,7 @@ type Props = {
 };
 
 /** Shared confirmation for reopening a FINALIZED forecast period. */
-export function UnfinalizeForecastDialog({ open, onOpenChange, scopeLabel, month, year, isPending, onConfirm }: Props) {
+export function UnfinalizeForecastDialog({ responsive, open, onOpenChange, scopeLabel, month, year, isPending, onConfirm }: Props) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-md">
@@ -26,7 +26,7 @@ export function UnfinalizeForecastDialog({ open, onOpenChange, scopeLabel, month
                     </div>
                     <div>
                         <DialogTitle className="text-base font-bold text-foreground">
-                            Unfinalize {scopeLabel}
+                            {responsive ? "Buka Kunci Forecast RM" : `Unfinalize ${scopeLabel}`}
                         </DialogTitle>
                         <p className="text-[11px] text-muted-foreground">
                             Periode {formatForecastPeriod(month, year)}
@@ -36,7 +36,7 @@ export function UnfinalizeForecastDialog({ open, onOpenChange, scopeLabel, month
                 <Alert className="border-warning/25 bg-warning/10 text-warning">
                     <LockOpen className="h-4 w-4" />
                     <AlertDescription className="text-xs">
-                        Semua forecast FINALIZED pada periode ini dibuka kembali (kembali ke Adjusted bila pernah disesuaikan, selain itu Draft) sehingga dapat di-update atau di-run ulang. Finalize lagi setelah selesai.
+                        {responsive ? "Semua forecast RM yang terkunci pada periode ini dapat diubah kembali. Status kembali ke Adjusted jika pernah disesuaikan, atau Draft jika belum. Kunci kembali setelah selesai." : "Semua forecast FINALIZED pada periode ini dibuka kembali (kembali ke Adjusted bila pernah disesuaikan, selain itu Draft) sehingga dapat di-update atau di-run ulang. Finalize lagi setelah selesai."}
                     </AlertDescription>
                 </Alert>
                 <div className="flex justify-end gap-2 border-t pt-4">
@@ -44,7 +44,7 @@ export function UnfinalizeForecastDialog({ open, onOpenChange, scopeLabel, month
                         Batal
                     </Button>
                     <Button type="button" variant="destructive" size="sm" className="w-1/2 font-bold" disabled={isPending} onClick={onConfirm}>
-                        {isPending ? "Memproses..." : "Unfinalize Periode"}
+                        {isPending ? "Memproses..." : responsive ? "Buka Kunci" : "Unfinalize Periode"}
                     </Button>
                 </div>
             </DialogContent>

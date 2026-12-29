@@ -3,9 +3,9 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
-import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import { detail, fetchReservedByWorkOrder } from "../../../modules/application/purchase/po/po.service.js";
 import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
 import type { PurchaseOrderCancellationDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
@@ -327,10 +327,11 @@ describe("BR14: a closed allocation is skipped by a later close", () => {
     const secondLine = (): LineSeed => ({ ordered: 5, manual: 5, ratio: [1, 1], received: 1 });
     const amendTo = async (po: SeededPo, orderedQty: number) => {
         const stored = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { version: true } });
-        return amendPurchaseOrder(po.slug, {
+        // PU3 (N10): a quantity change now waits for approval; the test needs the applied change of the old amend.
+        return amendNowForTest(po.slug, {
             idempotency_key: crypto.randomUUID(), expected_version: stored.version, reason: "Tambah qty",
             items: [{ item_slug: po.items[0]!.slug, ordered_qty: orderedQty }],
-        } as Parameters<typeof amendPurchaseOrder>[1], system, ACTOR);
+        } as Parameters<typeof amendNowForTest>[1], system, ACTOR);
     };
 
     test("AC27: after the first close (0; 0.03), (0; 0.03), (0.01; 0.04), (0; 0) the amend changes nothing; the second close stores (0.01; 0.10) on the fourth", async () => {

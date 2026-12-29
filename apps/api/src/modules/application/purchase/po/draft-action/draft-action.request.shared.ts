@@ -9,7 +9,7 @@ import { isPrismaUniqueErrorOn } from "../../../../../lib/prisma-errors.js";
 
 export const PO_ACTION_IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT";
 
-export type PoActionName = "supplier-change" | "merge" | "split";
+export type PoActionName = "supplier-change" | "merge" | "split" | "wo-return";
 
 /** The stored identity of one request: scope `po-<action>:<actor id>`, the lowercase key, and the request hash. */
 export type PoActionRequestKey = { scope: string; key: string; requestHash: string };

@@ -13,8 +13,11 @@ import { loadLiveStockOfItems } from "../../internal/forecast.stock.shared.js";
 import { fetchItemOpenPoQuantityMap } from "../../rm/internal/rm-open-po.shared.js";
 import { readItemNotes } from "../../rm/internal/rm-note.read.shared.js";
 import {
+    assertNoneLinked,
     assertNotBelowAllocated,
+    findFloorAllocationQuantities,
     findHeldAllocationQuantities,
+    findLinkedPoNumbers,
     lockFinalizedItemPeriods,
     workOrderPeriodKey,
 } from "../../rm/internal/rm-work-order.shared.js";
@@ -193,7 +196,16 @@ type LockedOrder = { id: number; item_id: string; item_type: ItemType; status: "
  * `held` has an entry for each WO with an allocation row: the sum of (allocated − cancelled) (BR16). `trashed` holds the items
  * that are in Trash under the item lock: the save leaves them out (PX2, PY2).
  */
-type LockedState = { orders: Map<string, LockedOrder>; held: Map<number, Prisma.Decimal>; finalized: Set<string>; trashed: Set<string> };
+type LockedState = {
+    orders: Map<string, LockedOrder>;
+    held: Map<number, Prisma.Decimal>;
+    /** The floor of a quantity: allocations on POs that are not DRAFT and not CANCELLED (BR16). */
+    floor: Map<number, Prisma.Decimal>;
+    /** The PO numbers that link a WO (BR13), read after the WO row locks. */
+    linked: Map<number, string[]>;
+    finalized: Set<string>;
+    trashed: Set<string>;
+};
 type SavePlan = {
     creates: Array<{ item_id: string; item_type: ItemType; quantity: Prisma.Decimal }>;
     updates: Array<{ order: LockedOrder; quantity: Prisma.Decimal }>;
@@ -239,9 +251,12 @@ const lockSaveRows = async (tx: Prisma.TransactionClient, rows: MaterialRow[], p
         SELECT id, item_id, item_type, status, version, quantity FROM "rm_work_orders"
         WHERE source = 'DISCONTINUE' AND item_id IS NOT NULL AND month = ${period.month} AND year = ${period.year}
         ORDER BY id FOR UPDATE`);
+    const orderIds = orders.map((order) => order.id);
     return {
         orders: new Map(orders.map((order) => [order.item_id, order])),
-        held: await findHeldAllocationQuantities(tx, orders.map((order) => order.id)),
+        held: await findHeldAllocationQuantities(tx, orderIds),
+        floor: await findFloorAllocationQuantities(tx, orderIds),
+        linked: await findLinkedPoNumbers(tx, orderIds),
         finalized,
         trashed,
     };
@@ -275,7 +290,8 @@ const planSave = (rows: MaterialRow[], locked: LockedState, period: Period, lega
         // allocation row, also a fully cancelled one (AC52). A legacy unit keeps the skip of today.
         if (!legacy && order && locked.held.has(order.id) && !locked.finalized.has(workOrderPeriodKey(row.item_id, period.month, period.year)) && order.status !== "APPROVED") {
             if (target.lte(0)) throw new ConflictError("Work Order sudah digunakan Purchase Order", "WORK_ORDER_HAS_PURCHASE_ALLOCATIONS");
-            assertNotBelowAllocated(locked.held, order.id, target);
+            assertNoneLinked(locked.linked, [order.id]);
+            assertNotBelowAllocated(locked.floor, order.id, target);
         }
         const code: SkipCode | null = locked.finalized.has(workOrderPeriodKey(row.item_id, period.month, period.year))
             ? "ITEM_PERIOD_FINALIZED"

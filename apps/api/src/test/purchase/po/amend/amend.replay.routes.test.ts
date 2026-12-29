@@ -26,6 +26,7 @@ async function cleanup(): Promise<void> {
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
     await prisma.supplier.deleteMany({ where: { code: CODE } });
     await prisma.loggingActivity.deleteMany({ where: { email: { in: [USER_A, USER_B] } } });
@@ -71,9 +72,12 @@ const effects = async (po: { id: string }) => ({
 });
 
 describe("PATCH /:slug/amend — replay by idempotency key (BR17)", () => {
+    // PU3 T31 (N10): a change of the PO date waits for approval and leaves the version, so these tests use a change that applies at
+    // once (the ETA) to keep the version, the stale check, and the one-effect meaning. The waiting request has its replay test in
+    // `revision/revision.request.test.ts`.
     test("AC44: the same body with key K again returns the first response and changes nothing", async () => {
         const po = await ac17Po();
-        const body = { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-12-01", idempotency_key: randomUUID() };
+        const body = { expected_version: po.version, reason: "Salah tanggal", expected_delivery_date: "2027-01-10", idempotency_key: randomUUID() };
 
         const first = await amendRequest(tokenA, po.slug, body);
         const firstBody: unknown = await first.json();
@@ -82,8 +86,8 @@ describe("PATCH /:slug/amend — replay by idempotency key (BR17)", () => {
         expect(first.status).toBe(200);
         expect(replay.status).toBe(200);
         expect(await replay.json()).toEqual(firstBody);
-        expect((firstBody as { data: { po_number: string } }).data.po_number).toBe("POL20261201001");
-        expect(await effects(po)).toEqual({ version: po.version + 1, poNumber: "POL20261201001", amended: 1, logs: 1, registry: 1, replays: 1 });
+        expect((firstBody as { data: { revision_outcome: { status: string; revision_no: number } } }).data.revision_outcome).toMatchObject({ status: "APPLIED", revision_no: 1 });
+        expect(await effects(po)).toEqual({ version: po.version + 1, poNumber: "POL20261203001", amended: 1, logs: 1, registry: 0, replays: 1 });
         const scope = (await prisma.purchaseOrderDecisionRequest.findFirstOrThrow({ where: { po_id: po.id }, select: { idempotency_scope: true } })).idempotency_scope;
         expect(scope).toBe(`po:${po.id}:amend:${TEST_STAFF_ID}`);
     });
@@ -103,19 +107,19 @@ describe("PATCH /:slug/amend — replay by idempotency key (BR17)", () => {
 
     test("AC64: two parallel sends of key K change the PO once and return the same response", async () => {
         const po = await ac17Po();
-        const body = { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-12-01", idempotency_key: randomUUID() };
+        const body = { expected_version: po.version, reason: "Salah tanggal", expected_delivery_date: "2027-01-10", idempotency_key: randomUUID() };
 
         const responses = await Promise.all([amendRequest(tokenA, po.slug, body), amendRequest(tokenA, po.slug, body)]);
 
         expect(responses.map((res) => res.status)).toEqual([200, 200]);
         const [left, right] = await Promise.all(responses.map((res) => res.json()));
         expect(left).toEqual(right);
-        expect(await effects(po)).toEqual({ version: po.version + 1, poNumber: "POL20261201001", amended: 1, logs: 1, registry: 1, replays: 1 });
+        expect(await effects(po)).toEqual({ version: po.version + 1, poNumber: "POL20261203001", amended: 1, logs: 1, registry: 0, replays: 1 });
     });
 
     test("AC67: the same body and key from user B is a new command and gets 409 STALE_PURCHASE_ORDER_VERSION", async () => {
         const po = await ac17Po();
-        const body = { expected_version: po.version, reason: "Salah tanggal", po_date: "2026-12-01", idempotency_key: randomUUID() };
+        const body = { expected_version: po.version, reason: "Salah tanggal", expected_delivery_date: "2027-01-10", idempotency_key: randomUUID() };
         expect((await amendRequest(tokenA, po.slug, body)).status).toBe(200);
         const before = await effects(po);
 

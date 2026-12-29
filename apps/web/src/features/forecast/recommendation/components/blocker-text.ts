@@ -70,7 +70,7 @@ type BlockerPo = NonNullable<RecommendationBlockerDTO["pos"]>[number];
 const poLabel = (po: BlockerPo): string => po.po_number ?? "Draft";
 
 /** The PO with its supplier: "PO-0012 — PT Wangi". */
-export const poHeadline = (po: BlockerPo): string => `${poLabel(po)} — ${po.supplier_name}`;
+const poHeadline = (po: BlockerPo): string => `${poLabel(po)} — ${po.supplier_name}`;
 
 /** One PO of a PO cause with the entries of its lines. `po` is the first entry; every entry names the same PO. */
 export interface BlockerPoGroup {
@@ -83,7 +83,7 @@ export interface BlockerPoGroup {
  * them by `po_slug` in the order of the first entry, so a screen shows one entry per PO and each line under it. The quantities
  * of two lines are never added: their units can differ.
  */
-export function groupPosBySlug(pos: readonly BlockerPo[]): BlockerPoGroup[] {
+function groupPosBySlug(pos: readonly BlockerPo[]): BlockerPoGroup[] {
     const groups = new Map<string, BlockerPoGroup>();
     for (const entry of pos) {
         const group = groups.get(entry.po_slug);
@@ -97,7 +97,7 @@ export function groupPosBySlug(pos: readonly BlockerPo[]): BlockerPoGroup[] {
  * The quantity text of one PO line: "<SKU>: <open_qty> <unit>" (D2, merge CODE r1), so two lines of one PO in other units are not
  * matched by guess. A legacy line without an item or a unit drops the missing part: "qty terbuka 10".
  */
-export const lineQuantityText = (line: BlockerPo): string => {
+const lineQuantityText = (line: BlockerPo): string => {
     const quantity = `${formatQuantity(line.open_qty)}${line.unit_name ? ` ${line.unit_name}` : ""}`;
     return line.item_sku ? `${line.item_sku}: ${quantity}` : `qty terbuka ${quantity}`;
 };

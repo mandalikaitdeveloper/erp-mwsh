@@ -1,11 +1,13 @@
 import type { RecommendationHistoryEventDTO, ResponseRecommendationHistoryRowDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
-import { PRIORITY_LABELS } from "@/features/forecast/rm/components/priority-labels";
+import { PRIORITY_LABELS, RM_PRIORITY_LABELS } from "@/features/forecast/rm/components/priority-labels";
 import { formatQuantity } from "@/lib/utils";
 
 /** The text of each history event (api.md → History events, ui.md:127). Exhaustive over the `@erp/shared` list. */
 export const HISTORY_EVENT_LABELS: Record<RecommendationHistoryEventDTO, string> = {
     SUBMITTED: "Diajukan",
     APPROVED: "Disetujui",
+    MAKER_REVOKED: "Tanda tangan dibatalkan (Dibuat oleh)",
+    APPROVER_REVOKED: "Tanda tangan dibatalkan (Diketahui oleh)",
     REJECTED: "Ditolak",
     REVISED: "Revisi dimulai",
     EMPTY_CONFIRMED: "Kosong dikonfirmasi",
@@ -29,25 +31,55 @@ export const HISTORY_EVENT_LABELS: Record<RecommendationHistoryEventDTO, string>
     DRAFT_PO_ADJUSTED: "Draft PO disesuaikan",
 };
 
+export const RM_HISTORY_EVENT_LABELS = {
+    ...HISTORY_EVENT_LABELS,
+    SUBMITTED: "Rekomendasi diajukan",
+    APPROVED: "Rekomendasi disetujui",
+    REJECTED: "Rekomendasi ditolak",
+    MAKER_REVOKED: "Tanda tangan pembuat dibatalkan",
+    APPROVER_REVOKED: "Tanda tangan pemeriksa dibatalkan",
+    WO_QUANTITY_UPDATED: "Jumlah WO diubah",
+    WO_PRIORITY_UPDATED: "Prioritas WO diubah",
+    PO_ALLOCATED: "WO masuk PO",
+};
+
+/** Keep the email for revoked signatures even when a display name exists. */
+export function historyActor(row: ResponseRecommendationHistoryRowDTO) {
+    return row.event === "MAKER_REVOKED" || row.event === "APPROVER_REVOKED" ? row.actor_email : row.actor_name ?? row.actor_email;
+}
+
 /** The note of a WO change row that was stored before the deploy (A29, AC48b). */
 export const HISTORY_UNKNOWN_UNIT_NOTE = "Dicatat sebelum pembaruan, ditampilkan di unit saat ini";
 
 type HistoryValues = ResponseRecommendationHistoryRowDTO["before"];
 
-/** "Qty: 10 → 12" and "Priority: Non-Priority → Priority": the changed values of a WO row, or null when the row holds none. */
-export function historyChangeLines(before: HistoryValues, after: HistoryValues): string[] {
+/** The compact view shows initial and unchanged values once. Keep both sides of a change. */
+export function historyChangeLines(before: HistoryValues, after: HistoryValues, responsive = false): string[] {
     const lines: string[] = [];
     if (before?.quantity !== undefined || after?.quantity !== undefined) {
-        lines.push(`Qty: ${formatQuantity(before?.quantity)} → ${formatQuantity(after?.quantity)}`);
+        const value = formatQuantity(after?.quantity);
+        const single = before?.quantity === undefined || before.quantity === after?.quantity;
+        if (responsive && single) lines.push(`Jumlah ${value}`);
+        else lines.push(`${responsive ? "Jumlah" : "Qty:"} ${formatQuantity(before?.quantity)} → ${value}`);
     }
     if (before?.priority !== undefined || after?.priority !== undefined) {
-        const label = (priority: NonNullable<HistoryValues>["priority"]): string => (priority ? PRIORITY_LABELS[priority] : "–");
-        lines.push(`Priority: ${label(before?.priority)} → ${label(after?.priority)}`);
+        const labels = responsive ? RM_PRIORITY_LABELS : PRIORITY_LABELS;
+        const label = (priority: NonNullable<HistoryValues>["priority"]): string => (priority ? labels[priority] : "–");
+        const single = before?.priority === undefined || before.priority === after?.priority;
+        if (responsive && single) lines.push(label(after?.priority));
+        else lines.push(`${responsive ? "" : "Priority: "}${label(before?.priority)} → ${label(after?.priority)}`);
     }
     return lines;
 }
 
 const MERGED_NOTE_PREFIX = "Digabung ke ";
+
+/** The merge reference already includes the target draft. Keep the note if the source draft is missing. */
+export function historyNote(row: ResponseRecommendationHistoryRowDTO) {
+    const draft = row.po_number ?? row.po_slug;
+    if (row.event === "DRAFT_PO_MERGED" && draft && row.note?.startsWith(MERGED_NOTE_PREFIX)) return null;
+    return row.note;
+}
 
 /**
  * The text of a draft action row (draft-flexibility BR16, ui.md → Recommendation unit panel): it names the draft the row holds.

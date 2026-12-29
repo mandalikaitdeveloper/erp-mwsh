@@ -2,11 +2,10 @@ import { z } from "zod";
 import {
     RECOMMENDATION_APPROVAL_ERROR_CODE,
     RECOMMENDATION_ONE_MONTH_MESSAGE,
-    RecommendationHasOpenPoDetailsSchema,
     RecommendationSupplierMissingDetailsSchema,
+    RecommendationWorkOrderLinkedDetailsSchema,
     RecommendationWrongStageDetailsSchema,
     type RecommendationApprovalStageDTO,
-    type RecommendationBlockingPoDTO,
     type RecommendationItemRowDTO,
 } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import {
@@ -40,9 +39,15 @@ export const recommendationGroupingRequired = (error: unknown): RecommendationGr
 export const recommendationWrongStage = (error: unknown): RecommendationApprovalStageDTO | null =>
     details(error, [CODE.RECOMMENDATION_WRONG_STAGE], RecommendationWrongStageDetailsSchema)?.current_stage ?? null;
 
-/** 409 RECOMMENDATION_HAS_OPEN_PO: the POs that block a revise (BR15, AC21). */
-export const recommendationBlockingPos = (error: unknown): RecommendationBlockingPoDTO[] | null =>
-    details(error, [CODE.RECOMMENDATION_HAS_OPEN_PO], RecommendationHasOpenPoDetailsSchema)?.blocking_pos ?? null;
+/**
+ * 409 WORK_ORDER_LINKED_TO_PO: the text of a WO edit that a PO locks (BR13, AC20, ui.md U15). It names the PO numbers
+ * of the details; a bad shape keeps the text without a number. Null for any other answer.
+ */
+export function workOrderLinkedMessage(error: unknown): string | null {
+    if (apiErrorCode(error) !== CODE.WORK_ORDER_LINKED_TO_PO) return null;
+    const numbers = details(error, [CODE.WORK_ORDER_LINKED_TO_PO], RecommendationWorkOrderLinkedDetailsSchema)?.po_numbers;
+    return `WO terhubung ke PO${numbers ? ` ${numbers.join(", ")}` : ""}. Minta koreksi PO atau batalkan sisa PO terlebih dahulu`;
+}
 
 /** 422 supplier or rate: the item rows that the blocking strip lists (AC5). */
 export const recommendationItemRows = (error: unknown): RecommendationItemRowDTO[] | null =>
@@ -99,7 +104,7 @@ function codeMessage(code: string | undefined, action: RecommendationErrorAction
         case SIGN_OFF_ERROR_CODE.SIGN_OFF_STALE: return "Rekomendasi sudah berubah. Muat ulang data.";
         case CODE.IDEMPOTENCY_CONFLICT: return "Permintaan bentrok dengan kiriman sebelumnya. Tutup dialog, lalu coba lagi.";
         case CODE.RECOMMENDATION_GROUPING_REQUIRED: return "Pengelompokan belum dipilih. Pilih Gabung atau Pisah.";
-        case CODE.RECOMMENDATION_HAS_OPEN_PO: return "PO masih berjalan. Batalkan qty PO atau hapus draft dulu.";
+        case CODE.WORK_ORDER_LINKED_TO_PO: return error === undefined ? null : workOrderLinkedMessage(error);
         case CODE.RECOMMENDATION_LEGACY_UNIT: return "Unit masih memakai alur lama. Selesaikan di halaman Kandidat WO.";
         case CODE.RECOMMENDATION_SUPPLIER_MISSING: return "Supplier belum tersedia untuk sebagian item. Lengkapi supplier, lalu coba lagi.";
         case CODE.RECOMMENDATION_RATE_MISSING: return "Kurs belum tersedia. Perbarui kurs, lalu coba lagi.";
