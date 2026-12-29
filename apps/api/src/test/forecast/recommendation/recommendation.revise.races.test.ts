@@ -72,7 +72,7 @@ describe("the revise reads the open quantity after its PO lock", () => {
     expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
   });
 
-  test("against a QC count correction: the correction reopens the line (counted 10, corrected to 5); the revise then reads open 5 and answers 409 RECOMMENDATION_HAS_OPEN_PO, and nothing changes", async () => {
+  test("against a QC count correction: the correction reopens the line (counted 10, corrected to 5); the revise then reads open 5 and succeeds (BR12), and the unit is in revision", async () => {
     const po = await seedCountPo(10);
     const warehouse = await seedCoverageWarehouse();
     const { incomingSlug } = await arriveShipmentOf(po, 10, warehouse);
@@ -92,9 +92,9 @@ describe("the revise reads the open quantity after its PO lock", () => {
     const [corrected, revise] = await raceBehindPoLock(po.po_id, () => incomingService.correct(incomingSlug, correction(counted), SYSTEM_ACTOR), () => reviseRequest(approver.id));
 
     expect(corrected).toMatchObject({ ok: true });
-    expect(revise).toEqual({ ok: true, value: { status: 409, code: "RECOMMENDATION_HAS_OPEN_PO", stage: undefined } });
+    expect(revise).toEqual({ ok: true, value: { status: 200, code: undefined, stage: "REVISION_REQUIRED" } });
     expect(await openQtyOfPoLine(line)).toBe(5);
-    expect(await stageNow(unit)).toBe("APPROVED");
+    expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
     expect((await incomingOf(incomingSlug)).items![0]!.lots[0]!.counts.map((count) => count.reversed)).toEqual([true, false]);
   });
 
@@ -140,7 +140,9 @@ describe("the revise reads the open quantity after its PO lock", () => {
     const { incomingSlug } = await arriveShipmentOf(po, 10, warehouse);
     await receivePhysical(po, incomingSlug, 10);
     const { approver } = await approvedUnitOnLine(unit, po.po_item_ids[0]!, 10);
-    const body = reviseBody(unit, approver.id);
+    // BR12: an open line no longer refuses the revise; a stale approver row still does, and a refusal leaves no action request.
+    expect(approver.id).toBeString();
+    const body = reviseBody(unit, "00000000-0000-4000-8000-000000000000");
 
     const res = await postRevise(body, submitToken);
 

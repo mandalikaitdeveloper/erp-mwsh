@@ -21,8 +21,9 @@ import {
 import { chunked, enumerateUnits, loadUnitReads, naturalKeyOf, unitRefOf as unitRef, type UnitRead } from "./recommendation.read.shared.js";
 import { loadDraftPos, loadHistoryPage } from "./recommendation.history.shared.js";
 import { loadUnitPurchaseTotals } from "./recommendation.purchase-totals.shared.js";
-import { findLinkedLines, loadBlockingPos, lockLinkedPurchaseOrders, resetApprovedWorkOrders } from "./recommendation.revise.shared.js";
+import { countReviseImpact, findLinkedLines, lockLinkedPurchaseOrders, resetApprovedWorkOrders } from "./recommendation.revise.shared.js";
 import { lockAndCheckSuppliers } from "./recommendation.submit.shared.js";
+import { assertNotLinkedToPo } from "../rm/internal/rm-work-order.shared.js";
 import {
     RecommendationUnitSchema,
     ResponseRecommendationConfirmEmptySchema,
@@ -344,6 +345,8 @@ export const setWorkOrderPriority = async (
                 throw new ConflictError("Work Order sudah berubah. Muat ulang, lalu coba lagi.", STALE_RM_WORK_ORDER);
             }
         }
+        // BR13: a WO that a PO links keeps its Priority. The read comes after the WO row locks, so a submit that committed counts.
+        await assertNotLinkedToPo(tx, orders.filter((order) => order.priority !== body.priority).map((order) => order.id));
         const updated = await tx.rMWorkOrder.updateManyAndReturn({
             where: { id: { in: ids } },
             data: { priority: body.priority, version: { increment: 1 }, updated_by: actor.email },
@@ -611,12 +614,8 @@ export const reviseUnit = async (actor: RequestUser, body: RequestRecommendation
             const lines = await findLinkedLines(tx, state.workOrderIds);
             await lockLinkedPurchaseOrders(tx, lines);
             await lockWorkOrderRows(tx, state.workOrderIds);
-            const blockingPos = await loadBlockingPos(tx, lines);
-            if (blockingPos.length > 0) {
-                throw new ConflictError(
-                    "Unit ini masih punya PO dengan qty terbuka", RECOMMENDATION_APPROVAL_ERROR_CODE.RECOMMENDATION_HAS_OPEN_PO, { blocking_pos: blockingPos },
-                );
-            }
+            // BR12: the open-PO refusal ended. The counts read after the PO and WO locks, so a submit that committed first counts (AB6).
+            const impact = await countReviseImpact(tx, state.workOrderIds);
             const endedIds = [state.maker.id, state.approver.id];
             const ended = await tx.recommendationSignOff.updateManyAndReturn({
                 where: { id: { in: endedIds }, ended_at: null },
@@ -625,7 +624,10 @@ export const reviseUnit = async (actor: RequestUser, body: RequestRecommendation
             });
             if (ended.length !== endedIds.length) throw staleRefusal().error;
             const resetCount = await resetApprovedWorkOrders(tx, unit, state.workOrderIds, actor.email);
-            return { unit: unitRef(unit), stage: "REVISION_REQUIRED", ended_sign_off_ids: endedIds, reset_work_order_count: resetCount };
+            return {
+                unit: unitRef(unit), stage: "REVISION_REQUIRED", ended_sign_off_ids: endedIds, reset_work_order_count: resetCount,
+                linked_work_order_count: impact.linked, draft_adjust_work_order_count: impact.draftAdjust,
+            };
         },
     });
 };
