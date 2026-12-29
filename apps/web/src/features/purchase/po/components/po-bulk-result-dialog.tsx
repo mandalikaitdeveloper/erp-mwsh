@@ -5,6 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { PurchaseOrderBulkCodeDTO, ResponsePurchaseOrderBulkSubmitDTO } from "@erp/shared/purchase/po/po-draft.schema";
 import { PO_BLOCKER_CAUSE_TEXT, blockerCauseOfMissingKey } from "../po-blocker-text";
 import { incompleteKeyMessage } from "../po-incomplete";
+import { BULK_SINGLE_PUBLISH_HINT } from "./po-list-header";
 
 type BulkResult = ResponsePurchaseOrderBulkSubmitDTO["results"][number];
 
@@ -27,8 +28,10 @@ function missingKeyText(key: string): string {
 }
 
 /** The cause lines of a failed PO: one text for the code, plus one per distinct missing key for `PO_INCOMPLETE`. */
-function causeOf(result: BulkResult): { text: string; details: string[] } {
+function causeOf(result: BulkResult, approvalEnabled: boolean | undefined): { text: string; details: string[] } {
     if (result.code === null) return { text: "PO tidak diajukan", details: [] };
+    // BR6: with the setting off a bulk request carries no document; every refused draft names the single path.
+    if (result.code === "SUBMIT_REJECTED" && approvalEnabled === false) return { text: BULK_SINGLE_PUBLISH_HINT, details: [] };
     if (result.code === "SUBMIT_REJECTED") return { text: result.message ?? BULK_CODE_TEXT.SUBMIT_REJECTED, details: [] };
     const details = result.code === "PO_INCOMPLETE" ? [...new Set(result.missing.map(missingKeyText))] : [];
     return { text: BULK_CODE_TEXT[result.code], details };
@@ -45,9 +48,11 @@ function summaryOf(response: ResponsePurchaseOrderBulkSubmitDTO): string {
  * "Hasil Ajukan Persetujuan": a message dialog with a table of the failed drafts (ui.md → Hasil dialog). A failed draft
  * does not stop the others (BR12), so the dialog only reports. "Tutup" is its one action, and the caller refetches the list.
  */
-export function PurchaseOrderBulkResultDialog({ open, response, onClose }: {
+export function PurchaseOrderBulkResultDialog({ open, response, approvalEnabled, onClose }: {
     open: boolean;
     response: ResponsePurchaseOrderBulkSubmitDTO;
+    /** The saved approval setting; `false` turns the refusal text of each rejected draft into the single-publish hint (BR6). */
+    approvalEnabled?: boolean;
     onClose: () => void;
 }) {
     const failed = response.results.filter((result) => result.outcome === "FAILED");
@@ -68,7 +73,7 @@ export function PurchaseOrderBulkResultDialog({ open, response, onClose }: {
                         </TableHeader>
                         <TableBody>
                             {failed.map((result) => {
-                                const cause = causeOf(result);
+                                const cause = causeOf(result, approvalEnabled);
                                 return (
                                     <TableRow key={result.slug}>
                                         <TableCell className="align-top">
