@@ -12,6 +12,7 @@ test("a cancel answered 200 with an unreadable body is an unknown outcome, not a
     const body = {
         expected_version: 3,
         reason: "Batal",
+        idempotency_key: "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f",
         cancellations: [{ item_slug: "poi-a", cancel_qty: 1, allocation_cancellations: [], manual_cancel_qty: 1, cancel_unit: "LINE" as const }],
     };
 

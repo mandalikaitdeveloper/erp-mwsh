@@ -39,17 +39,19 @@ let client: QueryClient;
 function wrapper({ children }: { children: ReactNode }) {
     return <Provider store={store}><QueryClientProvider client={client}>{children}</QueryClientProvider></Provider>;
 }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function pdf(name: string): File { return new File(["%PDF-1.4"], name, { type: "application/pdf" }); }
 const commands: Array<{ command: PurchaseOrderCommand; mock: typeof amend }> = [
     { command: { kind: "amend", body: { expected_version: 1, reason: "Update", po_date: "2026-12-01" } }, mock: amend },
-    { command: { kind: "approve", body: { expected_version: 1 } }, mock: approve },
+    { command: { kind: "approve", body: { expected_version: 1, document: pdf("ttd.pdf") } }, mock: approve },
     { command: { kind: "submit", body: { expected_version: 1, expected_policy_revision: "persisted:1" } }, mock: submit },
 ];
 const lost = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
 const rejection = (status: number, code: string) => new ApiClientError(status, code, { code });
 const expectedCodes = {
-    amend: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET", "AMEND_CURRENCY_PAID_TERM_EXISTS", "AMEND_CURRENCY_REQUIRES_ALL_PRICES", "AMEND_CURRENCY_REQUIRES_CHARGES", "AMEND_PAYMENT_TERMS_REQUIRED", "AMEND_RATE_PAID_TERM_EXISTS", "AMEND_TOTAL_BELOW_PAID", "PURCHASE_EXCHANGE_RATE_CHANGED", "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PO_CHARGE_CHOICE_CONFLICT", "PAID_PAYMENT_TERM_LOCKED", "PAID_PAYMENT_TERM_AMOUNT_LOCKED", "PAYMENT_TERMS_TOTAL_MISMATCH", "PAYMENT_TERMS_EXCEED_TOTAL", "PAYMENT_TERM_HAS_DOCUMENTS"],
+    amend: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET", "AMEND_CURRENCY_PAID_TERM_EXISTS", "AMEND_CURRENCY_REQUIRES_ALL_PRICES", "AMEND_CURRENCY_REQUIRES_CHARGES", "AMEND_PAYMENT_TERMS_REQUIRED", "AMEND_RATE_PAID_TERM_EXISTS", "AMEND_TOTAL_BELOW_PAID", "PURCHASE_EXCHANGE_RATE_CHANGED", "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PO_CHARGE_CHOICE_CONFLICT", "PAID_PAYMENT_TERM_LOCKED", "PAID_PAYMENT_TERM_AMOUNT_LOCKED", "PAYMENT_TERMS_TOTAL_MISMATCH", "PAYMENT_TERMS_EXCEED_TOTAL", "PAYMENT_TERM_HAS_DOCUMENTS", "PO_REVISION_PENDING", "PO_REVISION_LIMIT", "PO_SPLIT_QTY_EXCEEDED"],
     approve: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS", "PO_INCOMPLETE", "WORK_ORDER_ALLOCATION_OVERFLOW", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"],
-    cancel: ["STALE_PURCHASE_ORDER_VERSION"],
+    cancel: ["STALE_PURCHASE_ORDER_VERSION", "PO_REVISION_PENDING", "PO_REVISION_LIMIT"],
     submit: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS", "STALE_PURCHASE_APPROVAL_POLICY_REVISION", "PO_INCOMPLETE", "WORK_ORDER_ALLOCATION_OVERFLOW", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"],
 };
 
@@ -187,6 +189,20 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
         expect(result.current.slot.attempt).toBeNull();
     });
 
+    // PU3: the amend answers PO_REVISION_PENDING and PO_SPLIT_QTY_EXCEEDED after a first attempt that wrote a pending revision.
+    test.skipIf(kind !== "amend").each([[409, "PO_REVISION_PENDING"], [422, "PO_SPLIT_QTY_EXCEEDED"], [422, "PO_REVISION_LIMIT"]])(
+        "a lost answer, then a resend answered with %s %s, ends as a post-replay answer",
+        async (status, code) => {
+            const refusal = rejection(status, code);
+            mock.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal);
+            const { result } = setup();
+            await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+            await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+            expect(result.current.outcome.postReplayRejection?.error).toBe(refusal);
+            expect(result.current.outcome.canResend).toBe(false);
+        },
+    );
+
     test("identity change blocks resend", async () => {
         mock.mockRejectedValueOnce(lost());
         const { result } = setup();
@@ -223,6 +239,92 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
     });
 });
 
+// PU3 T19 (BR2, BR6, FQ08, U16): the approve and the submit carry the signed document; the key follows the dialog open and the file.
+describe.each([
+    { kind: "approve" as const, mock: approve, command: (document: File, version = 1): PurchaseOrderCommand => ({ kind: "approve", body: { expected_version: version, document } }) },
+    { kind: "submit" as const, mock: submit, command: (document: File, version = 1): PurchaseOrderCommand => ({ kind: "submit", body: { expected_version: version, expected_policy_revision: "persisted:1", document } }) },
+])("$kind command with a document", ({ kind, mock, command }) => {
+    const setup = () => renderHook(() => {
+        const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+        return { outcome: useActionPurchaseOrderCommand({ slug: "po-a", kind, slot }), slot };
+    }, { wrapper });
+    const keys = () => mock.mock.calls.map(([, sentBody]) => (sentBody as { idempotency_key: string }).idempotency_key);
+
+    test("passes the file and one key to the service", async () => {
+        const document = pdf("ttd.pdf");
+        mock.mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command(document)); });
+        expect(mock.mock.calls).toEqual([["po-a", expect.objectContaining({ expected_version: 1, document, idempotency_key: expect.stringMatching(UUID) }), expect.any(Function)]]);
+        expect(mock.mock.calls[0]?.[1].document).toBe(document);
+    });
+
+    test("a lost answer then a resend sends the same key and the same file (FQ08 2)", async () => {
+        const document = pdf("ttd.pdf");
+        mock.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command(document)).catch(() => undefined); });
+        await act(async () => { expect(await result.current.outcome.resend()).toMatchObject({ sent: true }); });
+        expect(keys()[1]).toBe(keys()[0]);
+        expect(mock.mock.calls[1]?.[1].document).toBe(document);
+    });
+
+    test("a rejected resend keeps the uncertain state and the key (FQ08 3)", async () => {
+        const document = pdf("ttd.pdf");
+        mock.mockRejectedValueOnce(lost()).mockRejectedValueOnce(rejection(429, "TOO_MANY_REQUESTS")).mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command(document)).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+        expect(result.current.outcome.status).toBe("uncertain");
+        expect(result.current.outcome.canResend).toBe(true);
+        await act(async () => { await result.current.outcome.resend(); });
+        expect(new Set(keys()).size).toBe(1);
+    });
+
+    test("an identity change before a resend sends nothing (FQ08 4)", async () => {
+        mock.mockRejectedValueOnce(lost());
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command(pdf("ttd.pdf"))).catch(() => undefined); });
+        act(() => store.set(currentUserAtom, user("b")));
+        await act(async () => { await result.current.outcome.resend(); });
+        expect(mock).toHaveBeenCalledTimes(1);
+    });
+
+    test("after a refusal the same file keeps the key and another file gets a new key (U16)", async () => {
+        const first = pdf("ttd.pdf");
+        mock.mockRejectedValueOnce(rejection(422, "SIGNED_DOCUMENT_INVALID")).mockRejectedValueOnce(rejection(422, "SIGNED_DOCUMENT_INVALID")).mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command(first)).catch(() => undefined); });
+        act(() => { result.current.outcome.acknowledge(result.current.outcome.firstSendFailure!.key); });
+        await act(async () => { await result.current.outcome.submit(command(first)).catch(() => undefined); });
+        expect(keys()[1]).toBe(keys()[0]);
+        act(() => { result.current.outcome.acknowledge(result.current.outcome.firstSendFailure!.key); });
+        // Another file with the same name, size, and type is still another file.
+        await act(async () => { await result.current.outcome.submit(command(pdf("ttd.pdf"))); });
+        expect(keys()[2]).not.toBe(keys()[0]);
+    });
+});
+
+test("the submit without a file sends no document key", async () => {
+    submit.mockResolvedValueOnce({ slug: "po-a" });
+    const { result } = renderHook(() => {
+        const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+        return useActionPurchaseOrderCommand({ slug: "po-a", kind: "submit", slot });
+    }, { wrapper });
+    await act(async () => { await result.current.submit({ kind: "submit", body: { expected_version: 1 } }); });
+    expect(submit.mock.calls[0]?.[1]).not.toHaveProperty("document");
+});
+
+test("the amend returns the revision outcome of the answer", async () => {
+    const revision_outcome = { revision_slug: "rev-2", type: "AMEND", status: "APPLIED", revision_no: 2 };
+    amend.mockResolvedValueOnce({ slug: "po-a", revision_outcome });
+    const { result } = renderHook(() => {
+        const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
+        return useActionPurchaseOrderCommand({ slug: "po-a", kind: "amend", slot });
+    }, { wrapper });
+    await act(async () => { expect(await result.current.submit({ kind: "amend", body: { expected_version: 1, reason: "Update", po_date: "2026-12-01" } })).toMatchObject({ sent: true, response: { revision_outcome } }); });
+});
+
 test("one slot blocks a second command", async () => {
     amend.mockRejectedValueOnce(lost());
     const { result } = renderHook(() => {
@@ -230,7 +332,7 @@ test("one slot blocks a second command", async () => {
         return { amend: useActionPurchaseOrderCommand({ slug: "po-a", kind: "amend", slot }), approve: useActionPurchaseOrderCommand({ slug: "po-a", kind: "approve", slot }) };
     }, { wrapper });
     await act(async () => { await result.current.amend.submit({ kind: "amend", body: { expected_version: 1, reason: "Update", po_date: "2026-12-01" } }).catch(() => undefined); });
-    await act(async () => { expect(await result.current.approve.submit({ kind: "approve", body: { expected_version: 1 } })).toMatchObject({ sent: false }); });
+    await act(async () => { expect(await result.current.approve.submit({ kind: "approve", body: { expected_version: 1, document: pdf("ttd.pdf") } })).toMatchObject({ sent: false }); });
     expect(approve).not.toHaveBeenCalled();
 });
 
@@ -268,26 +370,77 @@ describe("cancel command outcome", () => {
         cancellations: [{ item_slug: "poi-a", cancel_qty: 1, allocation_cancellations: [{ work_order_id: 41, cancel_qty: 1 }], manual_cancel_qty: 0, cancel_unit: "LINE" as const }],
     };
     const command: PurchaseOrderCommand = { kind: "cancel", body };
-    const sent = () => cancel.mock.calls.map((call) => call[1]);
+    const sent = () => cancel.mock.calls.map(([, sentBody]) => { const { idempotency_key: _key, ...rest } = sentBody as { idempotency_key: string }; return rest; });
+    const keys = () => cancel.mock.calls.map(([, sentBody]) => (sentBody as { idempotency_key: string }).idempotency_key);
     const setup = (onRefreshResult?: (fresh: boolean) => void) => renderHook(() => {
         const slot = useCommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>();
         const outcome = useActionPurchaseOrderCommand({ slug: "po-a", kind: "cancel", slot, onRefreshResult });
         return { outcome, slot };
     }, { wrapper });
 
-    test("sends the body without a key to the cancel service", async () => {
+    test("sends the body with the idempotency key of the attempt to the cancel service (BR23)", async () => {
         cancel.mockResolvedValueOnce({ slug: "po-a" });
         const { result } = setup();
         await act(async () => { expect(await result.current.outcome.submit(command)).toMatchObject({ sent: true }); });
-        expect(cancel.mock.calls).toEqual([["po-a", body, expect.any(Function)]]);
-        expect(sent()[0]).not.toHaveProperty("idempotency_key");
+        expect(cancel.mock.calls).toEqual([["po-a", { ...body, idempotency_key: expect.stringMatching(UUID) }, expect.any(Function)]]);
     });
 
-    test("the slot stores only the stale-version code as a post-replay code", async () => {
+    test("returns the revision outcome of the answer to the caller", async () => {
+        const revision_outcome = { revision_slug: "rev-1", type: "CANCEL_REMAINDER", status: "PENDING", revision_no: null };
+        cancel.mockResolvedValueOnce({ slug: "po-a", revision_outcome });
+        const { result } = setup();
+        await act(async () => { expect(await result.current.outcome.submit(command)).toMatchObject({ sent: true, response: { revision_outcome } }); });
+    });
+
+    test.each([
+        ["an unchanged body keeps the key", body, true],
+        ["a changed body gets a new key (U16)", { ...body, reason: "Lain" }, false],
+    ] as const)("after a refusal, %s", async (_label, next, same) => {
+        cancel.mockRejectedValueOnce(rejection(422, "VALIDATION_ERROR")).mockResolvedValue({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        act(() => { result.current.outcome.acknowledge(result.current.outcome.firstSendFailure!.key); });
+        await act(async () => { await result.current.outcome.submit({ kind: "cancel", body: next }); });
+        expect(keys()[1] === keys()[0]).toBe(same);
+    });
+
+    test("a lost answer then a resend sends the same key and body (FQ08)", async () => {
+        cancel.mockRejectedValueOnce(lost()).mockResolvedValueOnce({ slug: "po-a" });
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.resend(); });
+        expect(keys()[1]).toBe(keys()[0]);
+        expect(keys()[0]).toMatch(UUID);
+    });
+
+    test("an identity change before a resend sends nothing and keeps the cancel uncertain (FQ08)", async () => {
         cancel.mockRejectedValueOnce(lost());
         const { result } = setup();
         await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
-        expect(result.current.slot.attempt?.postReplayCodes).toEqual(["STALE_PURCHASE_ORDER_VERSION"]);
+        act(() => store.set(currentUserAtom, user("b")));
+        await act(async () => { await result.current.outcome.resend(); });
+        expect(cancel).toHaveBeenCalledTimes(1);
+        expect(result.current.outcome.status).toBe("uncertain");
+    });
+
+    test("the slot stores the stale-version code and the PU3 revision codes as post-replay codes", async () => {
+        cancel.mockRejectedValueOnce(lost());
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        expect(result.current.slot.attempt?.postReplayCodes).toEqual(["STALE_PURCHASE_ORDER_VERSION", "PO_REVISION_PENDING", "PO_REVISION_LIMIT"]);
+    });
+
+    // BR21, AC29: a resend after a first attempt that wrote a pending revision answers 409 PO_REVISION_PENDING; the detail is read again.
+    test.each([[409, "PO_REVISION_PENDING"], [422, "PO_REVISION_LIMIT"]])("a lost answer, then a resend answered with %s %s, ends as a post-replay answer and reads the detail again", async (status, code) => {
+        detail.mockResolvedValue({ slug: "po-a", version: 4 });
+        const refusal = rejection(status, code);
+        cancel.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal);
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+        expect(result.current.outcome.postReplayRejection?.error).toBe(refusal);
+        expect(result.current.outcome.canResend).toBe(false);
+        if (status === 409) await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
     });
 
     test("a first refusal (422) leaves the attempt editable", async () => {

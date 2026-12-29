@@ -355,11 +355,11 @@ describe("purchasePoService", () => {
         const amendBody = { expected_version: 1, reason: "Update", po_date: "2026-12-01", idempotency_key: KEY };
         const decisionBody = { expected_version: 1, idempotency_key: KEY };
         await poService.amendPurchaseOrder("po/a", amendBody, guard);
-        await poService.approvePurchaseOrder("po/a", decisionBody, guard);
+        await poService.approvePurchaseOrder("po/a", { ...decisionBody, document: new File(["x"], "a.pdf", { type: "application/pdf" }) }, guard);
         await poService.submitPurchaseOrder("po/a", decisionBody, guard);
         expect(apiFetchMock.mock.calls).toEqual([
             ["/purchase/po/po%2Fa/amend", { method: "PATCH", json: amendBody, isCurrent: guard, throwOnUnknownOutcome: true }],
-            ["/purchase/po/po%2Fa/approve", { method: "POST", json: decisionBody, isCurrent: guard, throwOnUnknownOutcome: true }],
+            ["/purchase/po/po%2Fa/approve", { method: "POST", formData: expect.any(FormData), isCurrent: guard, throwOnUnknownOutcome: true }],
             ["/purchase/po/po%2Fa/submit", { method: "POST", json: decisionBody, isCurrent: guard, throwOnUnknownOutcome: true }],
         ]);
     });
@@ -418,6 +418,7 @@ describe("purchasePoService", () => {
         const body = {
             expected_version: 3,
             reason: "Batal",
+            idempotency_key: KEY,
             cancellations: [{ item_slug: "item-1", cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5, cancel_unit: "LINE" as const }],
         };
         const isCurrent = () => true;
@@ -621,5 +622,125 @@ describe("draft PO core (draft-po-management BR2, BR12, BR13)", () => {
     test("bulkSubmit() rejects an answer with an unknown outcome", async () => {
         apiFetchMock.mockResolvedValue({ results: [{ slug: "po-a", outcome: "MAYBE" }], submitted_count: 0, published_count: 0, failed_count: 0, replayed: false } as never);
         await expect(poService.bulkSubmit({ items: [{ slug: "po-a", expected_version: 1 }], expected_policy_revision: "persisted:1", idempotency_key: KEY })).rejects.toThrow();
+    });
+});
+
+// PU3 T19 (BR2, BR6, BR23; FQ07): the signed document goes as multipart, the progress and the inbox kind are new reads,
+// and the cancel carries the key of one attempt.
+describe("transaction control service calls (PU3 T19)", () => {
+    const file = () => new File(["%PDF-1.4"], "po-ttd.pdf", { type: "application/pdf" });
+    const sentForm = (index = 0): FormData => apiFetchMock.mock.calls[index]![1]!.formData as FormData;
+
+    beforeEach(() => apiFetchMock.mockReset());
+
+    test("approvePurchaseOrder() sends FormData with document, expected_version and idempotency_key and no JSON body", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        const guard = () => true;
+        const document = file();
+        await poService.approvePurchaseOrder("po/a", { expected_version: 4, idempotency_key: KEY, document }, guard);
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po%2Fa/approve", { method: "POST", formData: expect.any(FormData), isCurrent: guard, throwOnUnknownOutcome: true }],
+        ]);
+        expect(apiFetchMock.mock.calls[0]![1]).not.toHaveProperty("json");
+        expect([...sentForm().keys()].sort()).toEqual(["document", "expected_version", "idempotency_key"]);
+        expect(sentForm().get("document")).toBe(document);
+        expect(sentForm().get("expected_version")).toBe("4");
+        expect(sentForm().get("idempotency_key")).toBe(KEY);
+    });
+
+    test("submitPurchaseOrder() sends JSON when no file is set", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        const guard = () => true;
+        await poService.submitPurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY, expected_policy_revision: "persisted:3" }, guard);
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po-a/submit", { method: "POST", json: { expected_version: 2, idempotency_key: KEY, expected_policy_revision: "persisted:3" }, isCurrent: guard, throwOnUnknownOutcome: true }],
+        ]);
+    });
+
+    test("submitPurchaseOrder() sends FormData with the file and the text parts when a file is set", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        const document = file();
+        await poService.submitPurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY, expected_policy_revision: "persisted:3", document });
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po-a/submit", { method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true }],
+        ]);
+        expect(apiFetchMock.mock.calls[0]![1]).not.toHaveProperty("json");
+        expect([...sentForm().keys()].sort()).toEqual(["document", "expected_policy_revision", "expected_version", "idempotency_key"]);
+        expect(sentForm().get("document")).toBe(document);
+        expect(sentForm().get("expected_version")).toBe("2");
+        expect(sentForm().get("expected_policy_revision")).toBe("persisted:3");
+        expect(sentForm().get("idempotency_key")).toBe(KEY);
+    });
+
+    test("submitPurchaseOrder() with a file and no policy revision sends no empty text part", async () => {
+        apiFetchMock.mockResolvedValue(po() as never);
+        const document = file();
+        await poService.submitPurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY, document });
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po-a/submit", { method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true }],
+        ]);
+        expect([...sentForm().keys()].sort()).toEqual(["document", "expected_version", "idempotency_key"]);
+        expect(sentForm().get("document")).toBe(document);
+        expect(sentForm().get("expected_version")).toBe("2");
+        expect(sentForm().get("idempotency_key")).toBe(KEY);
+    });
+
+    const TOO_LARGE = "File terlalu besar untuk diunggah ke server. Coba file yang lebih kecil.";
+    test("a 413 of the approve and the submit says the file is too large", async () => {
+        apiFetchMock.mockRejectedValueOnce(new ApiClientError(413, "Request Entity Too Large")).mockRejectedValueOnce(new ApiClientError(413, "Request Entity Too Large"));
+        const approved = await poService.approvePurchaseOrder("po-a", { expected_version: 1, idempotency_key: KEY, document: file() }).catch((error: unknown) => error);
+        const submitted = await poService.submitPurchaseOrder("po-a", { expected_version: 1, idempotency_key: KEY, document: file() }).catch((error: unknown) => error);
+        for (const error of [approved, submitted]) {
+            expect(error).toBeInstanceOf(ApiClientError);
+            expect(error).toMatchObject({ status: 413, message: TOO_LARGE });
+        }
+    });
+
+    test("getApprovalProgress() GETs /approval-progress and parses the steps", async () => {
+        const steps = [{ key: "SUBMIT", group: null, label: "Submit", status: "DONE", actor_name: "Ani", at: "2026-12-29T01:00:00.000Z", detail: null }];
+        apiFetchMock.mockResolvedValue({ steps } as never);
+        const result = await poService.getApprovalProgress("po/a");
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po%2Fa/approval-progress", { method: "GET" }]]);
+        expect(result.steps[0]).toMatchObject({ key: "SUBMIT", status: "DONE" });
+    });
+
+    test("getApprovalProgress() rejects an unknown step key", async () => {
+        apiFetchMock.mockResolvedValue({ steps: [{ key: "OTHER", group: null, label: "x", status: "DONE", actor_name: null, at: null, detail: null }] } as never);
+        await expect(poService.getApprovalProgress("po-a")).rejects.toThrow();
+    });
+
+    test("listApprovals() sends the kind and leaves it out when absent", async () => {
+        apiFetchMock.mockResolvedValue({ items: [], total: 0, page: 1, take: 25, query: {} } as never);
+        await poService.listApprovals({ page: 1, take: 25, kind: "SPLIT" });
+        expect(apiFetchMock.mock.lastCall![1]?.searchParams).toMatchObject({ kind: "SPLIT" });
+        await poService.listApprovals({ page: 1, take: 25 });
+        expect(apiFetchMock.mock.lastCall![1]?.searchParams).not.toHaveProperty("kind", expect.anything());
+    });
+
+    test("cancelPurchaseOrder() sends the idempotency key and returns the revision outcome", async () => {
+        const outcome = { revision_slug: "rev-1", type: "CANCEL_REMAINDER", status: "PENDING", revision_no: null };
+        apiFetchMock.mockResolvedValue({ ...po(), revision_outcome: outcome } as never);
+        const body = {
+            expected_version: 3, reason: "Batal", idempotency_key: KEY,
+            cancellations: [{ item_slug: "item-1", cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5, cancel_unit: "LINE" as const }],
+        };
+        const isCurrent = () => true;
+        const result = await poService.cancelPurchaseOrder("po a", body, isCurrent);
+        expect(apiFetchMock.mock.calls).toEqual([["/purchase/po/po%20a/cancel", { method: "PATCH", json: body, isCurrent, throwOnUnknownOutcome: true }]]);
+        expect(result.revision_outcome).toEqual(outcome);
+    });
+
+    test("amendPurchaseOrder() returns the revision outcome, and null when the response has none", async () => {
+        const outcome = { revision_slug: "rev-2", type: "AMEND", status: "APPLIED", revision_no: 2 };
+        apiFetchMock.mockResolvedValueOnce({ ...po(), revision_outcome: outcome } as never);
+        const body = { expected_version: 1, reason: "Update", po_date: "2026-12-01", idempotency_key: KEY };
+        expect((await poService.amendPurchaseOrder("po-a", body)).revision_outcome).toEqual(outcome);
+        apiFetchMock.mockResolvedValueOnce(po() as never);
+        expect((await poService.amendPurchaseOrder("po-a", body)).revision_outcome).toBeNull();
+    });
+
+    test("a malformed revision outcome is rejected", async () => {
+        apiFetchMock.mockResolvedValue({ ...po(), revision_outcome: { revision_slug: "r", type: "AMEND", status: "APPLIED", revision_no: null } } as never);
+        await expect(poService.amendPurchaseOrder("po-a", { expected_version: 1, reason: "Update", po_date: "2026-12-01", idempotency_key: KEY })).rejects.toThrow();
     });
 });

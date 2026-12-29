@@ -19,6 +19,7 @@ import { purchasePoKeys } from "../po.queries";
 import { useActionPoBulkSubmit } from "../use.po-bulk-submit";
 import { usePurchaseApprovalPolicy } from "../use.po";
 import { PurchaseOrderBulkResultDialog } from "./po-bulk-result-dialog";
+import { PurchaseOrderBulkSubmitHint } from "./po-list-header";
 
 /** The most drafts one request submits (AC29). The contract caps `items` at the same number. */
 export const PO_BULK_SUBMIT_MAX = 100;
@@ -145,6 +146,7 @@ export function PurchaseOrderBulkSubmitAction({ rows, onClear, onResolved }: {
                     {`Ajukan Persetujuan (${rows.length})`}
                 </Button>
                 {tooMany && <span className="text-xs text-destructive">Pilih maksimal {PO_BULK_SUBMIT_MAX} PO</span>}
+                <PurchaseOrderBulkSubmitHint />
                 {onClear && <Button type="button" variant="ghost" size="sm" onClick={onClear}>Hapus pilihan</Button>}
             </div>
             {open && (

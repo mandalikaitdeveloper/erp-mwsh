@@ -46,6 +46,7 @@ vi.mock("jotai", async () => {
 
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
 import { buildPurchaseOrder } from "../fixtures";
+import { attachFile, signedPdf, stubObjectUrls } from "./signed-document-file";
 
 const draft = (patch: Record<string, unknown> = {}) => ({
     ...buildPurchaseOrder({ items: [{ rmSlug: "rm-a", qty: 10, price: 5 }] }),
@@ -67,6 +68,7 @@ beforeEach(() => {
     hookState.settings = settings();
     hookState.mutate = () => undefined;
     hookState.keyFor = (payload) => `key:${payload}`;
+    stubObjectUrls();
 });
 
 describe("SubmitDialog checklist (AC10)", () => {
@@ -84,13 +86,15 @@ describe("SubmitDialog checklist (AC10)", () => {
         expect(screen.queryByTestId("checklist-Gudang tujuan")).toBeNull();
     });
 
-    test("a complete PO enables the button", () => {
+    test("a complete PO enables the button once the signed document is attached", () => {
         renderDialog();
+        attachFile(signedPdf());
         expect(screen.getByRole("button", { name: "Terbitkan PO" }).hasAttribute("disabled")).toBe(false);
     });
 
     test("the checklist is UX only: a null completeness_missing leaves the server gate to decide", () => {
         renderDialog(draft({ completeness_missing: null }));
+        attachFile(signedPdf());
         expect(screen.getByRole("button", { name: "Terbitkan PO" }).hasAttribute("disabled")).toBe(false);
     });
 });
@@ -129,8 +133,39 @@ describe("SubmitDialog flag and publish gating (AC22)", () => {
         const mutate = vi.fn();
         hookState.mutate = mutate;
         renderDialog();
+        const file = attachFile(signedPdf());
         fireEvent.click(screen.getByRole("button", { name: "Terbitkan PO" }));
         expect(mutate).toHaveBeenCalledTimes(1);
+        expect(mutate.mock.calls[0]?.[0]).toEqual({ kind: "submit", body: { expected_version: 1, expected_policy_revision: "persisted:3", document: file } });
+    });
+});
+
+describe("SubmitDialog signed document (AC9)", () => {
+    test("the publishing branch holds the upload and stays disabled without a file", () => {
+        renderDialog();
+        expect(screen.getByText("Dokumen PO TTD CSCO")).toBeDefined();
+        expect(screen.getByText("Lampirkan Dokumen PO TTD CSCO")).toBeDefined();
+        expect(screen.getByRole("button", { name: "Terbitkan PO" }).hasAttribute("disabled")).toBe(true);
+    });
+
+    test("a valid file enables the button and the command carries it", () => {
+        const mutate = vi.fn();
+        hookState.mutate = mutate;
+        renderDialog();
+        const file = attachFile(signedPdf());
+        expect(screen.getByRole("button", { name: "Terbitkan PO" }).hasAttribute("disabled")).toBe(false);
+        fireEvent.click(screen.getByRole("button", { name: "Terbitkan PO" }));
+        expect(mutate.mock.calls[0]?.[0]).toEqual({ kind: "submit", body: { expected_version: 1, expected_policy_revision: "persisted:3", document: file } });
+    });
+
+    test("the setting-on branch has no upload and sends no file", () => {
+        const mutate = vi.fn();
+        hookState.mutate = mutate;
+        hookState.settings = settings({ poApprovalEnabled: true });
+        renderDialog();
+        expect(document.querySelector('input[type="file"]')).toBeNull();
+        expect(screen.queryByText("Dokumen PO TTD CSCO")).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Ajukan approval" }));
         expect(mutate.mock.calls[0]?.[0]).toEqual({ kind: "submit", body: { expected_version: 1, expected_policy_revision: "persisted:3" } });
     });
 });

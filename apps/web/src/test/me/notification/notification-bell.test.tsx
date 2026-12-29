@@ -457,3 +457,42 @@ describe("NotificationBell row of a receive difference (receive-quantity-differe
         expect(state.navigate.mock.calls[0]?.[0]).toMatchObject({ to: "/purchase/delivery/$poSlug", params: { poSlug: "po-r" }, search: { tab: "all" } });
     });
 });
+
+describe("NotificationBell rows of a Recommendation revision (transaction-control ui.md → Bell popover, AC17, AC26)", () => {
+    const unit = { scope: "RM_GROUP" as const, planning_group: "FP_LOCAL" as const, prodev_projection_slug: null, month: 1, year: 2027, label: "RM Lokal Jan 2027" };
+    const unitRow = (type: "RECOMMENDATION_WO_RETURNED" | "DRAFT_PO_ADJUSTED", message: string): ResponseNotificationDTO => ({
+        slug: type,
+        type,
+        message,
+        po: { slug: "dpo-1", po_number: "DPO-260110" },
+        payment: null,
+        count_difference: null,
+        recommendation_unit: unit,
+        created_at: new Date("2026-03-04T08:40:00.000Z"),
+        read_at: null,
+    });
+    const openBell = () => {
+        renderBell();
+        fireEvent.click(screen.getByRole("button", { name: "Notifikasi" }));
+    };
+
+    it("AC17: the WO return shows its message, the draft, and the unit label", () => {
+        state.list = listOf([unitRow("RECOMMENDATION_WO_RETURNED", "WO dikembalikan Purchase")]);
+        openBell();
+        const button = screen.getByRole("button", { name: /WO dikembalikan Purchase/ });
+        expect(button.textContent).toContain("DPO-260110 · RM Lokal Jan 2027");
+    });
+
+    it("AC26: the draft adjustment shows its message, the draft, and the unit label", () => {
+        state.list = listOf([unitRow("DRAFT_PO_ADJUSTED", "Draft PO disesuaikan oleh revisi Rekomendasi")]);
+        openBell();
+        const button = screen.getByRole("button", { name: /Draft PO disesuaikan oleh revisi Rekomendasi/ });
+        expect(button.textContent).toContain("DPO-260110 · RM Lokal Jan 2027");
+    });
+
+    it("a row of another type shows no unit label", () => {
+        state.list = listOf([row("a", null)]);
+        openBell();
+        expect(screen.getByRole("button", { name: new RegExp(MESSAGE) }).textContent).not.toContain("RM Lokal");
+    });
+});

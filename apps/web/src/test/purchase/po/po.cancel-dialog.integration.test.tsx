@@ -85,7 +85,8 @@ const cancelCallsOf = (slug: string) => apiFetchMock.mock.calls.filter(([path]) 
 const detailReadsOf = (slug: string) => apiFetchMock.mock.calls.filter(([path, options]) => path === detailPathOf(slug) && options?.method === undefined);
 const expectedCall = (step: FixtureStep) => [`/purchase/po/${slugOf(step)}/cancel`, expect.objectContaining({
     method: "PATCH",
-    json: { expected_version: step.expected_version, reason: REASON, cancellations: step.body },
+    // BR23: the cancel carries the key of one attempt.
+    json: { expected_version: step.expected_version, reason: REASON, idempotency_key: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/), cancellations: step.body },
     throwOnUnknownOutcome: true,
 })];
 const slugOf = (step: FixtureStep) => parsePo(step.before).slug;
@@ -419,5 +420,8 @@ describe("PO cancel dialog, the quantity of a resend after Periksa Data (R2-F1, 
         expect(within(dialog).getByText(`${po.items![0]!.item.sku} · ${sentQuantity}`)).toBeDefined();
         fireEvent.click(await screen.findByRole("button", { name: "Kirim Ulang" }));
         await waitFor(() => expect(cancelCallsOf(po.slug)).toEqual([expectedCall(first), expectedCall(first)]));
+        // FQ08: the resend after the lost answer sends the key of the first send.
+        const [sentFirst, sentAgain] = cancelCallsOf(po.slug).map(([, options]) => (options as { json: { idempotency_key: string } }).json.idempotency_key);
+        expect(sentAgain).toBe(sentFirst);
     });
 });

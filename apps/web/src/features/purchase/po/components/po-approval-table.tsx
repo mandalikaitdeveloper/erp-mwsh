@@ -12,8 +12,25 @@ import { poPermission } from "../po-permissions";
 import { TableSkeleton } from "@/components/ui/usage/table.skeleton";
 import { TableLoadError } from "@/components/table-load-error";
 import { formatPoNumberLabel } from "../po-number-label";
+import { PURCHASE_ORDER_APPROVAL_KIND_LABELS } from "../po.labels";
 
 type Row = ResponsePurchaseOrderDTO;
+
+const isRevisionRow = (row: Row): boolean => (row.approval_kind ?? "NEW_PO") !== "NEW_PO";
+
+/** A revision row opens the detail at its revision banner (ui.md → Approval inbox); a new PO opens the detail only. */
+const detailHash = (row: Row): string | undefined => (isRevisionRow(row) ? "revisi" : undefined);
+
+/** Who asked and when: the waiting revision for a revision row (BR21), else the submission of a new PO. */
+function requesterOf(row: Row): { name: string; at: Date | null } {
+    if (isRevisionRow(row) && row.pending_revision) {
+        return { name: row.pending_revision.requested_by_name ?? row.pending_revision.requested_by, at: new Date(row.pending_revision.requested_at) };
+    }
+    return {
+        name: row.pending_submission?.submitted_by ?? row.created_by,
+        at: row.pending_submission ? new Date(row.pending_submission.submitted_at) : null,
+    };
+}
 
 export function PurchaseOrderApprovalTable({
     data,
@@ -46,6 +63,7 @@ export function PurchaseOrderApprovalTable({
                     {has(poPermission(row.original.category, "read")) ? <Link
                         to="/purchase/po/$slug"
                         params={{ slug: row.original.slug }}
+                        hash={detailHash(row.original)}
                         className="font-mono text-sm font-bold text-info hover:underline"
                     >
                         {formatPoNumberLabel(row.original)}
@@ -54,6 +72,12 @@ export function PurchaseOrderApprovalTable({
                     {row.original.supplier_changed === true && <Badge variant="outline" className="border-warning/25 bg-warning/10 text-warning">Supplier diubah</Badge>}
                 </div>
             ),
+        },
+        {
+            id: "approval_kind",
+            meta: { label: "Jenis" },
+            header: "Jenis",
+            cell: ({ row }) => <span className="text-sm">{PURCHASE_ORDER_APPROVAL_KIND_LABELS[row.original.approval_kind ?? "NEW_PO"]}</span>,
         },
         {
             id: "date",
@@ -73,12 +97,15 @@ export function PurchaseOrderApprovalTable({
         {
             id: "requester",
             header: "Diajukan Oleh",
-            cell: ({ row }) => (
-                <div className="flex flex-col">
-                    <span className="text-sm">{row.original.pending_submission?.submitted_by ?? row.original.created_by}</span>
-                    {row.original.pending_submission && <span className="text-[10px] text-muted-foreground">{new Date(row.original.pending_submission.submitted_at).toLocaleString("id-ID")}</span>}
-                </div>
-            ),
+            cell: ({ row }) => {
+                const requester = requesterOf(row.original);
+                return (
+                    <div className="flex flex-col">
+                        <span className="text-sm">{requester.name}</span>
+                        {requester.at && <span className="text-[10px] text-muted-foreground">{requester.at.toLocaleString("id-ID")}</span>}
+                    </div>
+                );
+            },
         },
         {
             id: "total_amount",
@@ -99,7 +126,7 @@ export function PurchaseOrderApprovalTable({
             cell: ({ row }) => (
                 <div className="flex justify-end">
                     {has(poPermission(row.original.category, "read")) && (
-                        <Link to="/purchase/po/$slug" params={{ slug: row.original.slug }}>
+                        <Link to="/purchase/po/$slug" params={{ slug: row.original.slug }} hash={detailHash(row.original)}>
                             <Button
                                 variant="outline"
                                 size="sm"
