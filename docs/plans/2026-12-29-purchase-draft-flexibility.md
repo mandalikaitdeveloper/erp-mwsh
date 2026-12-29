@@ -598,3 +598,5 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | self-review FE | fe-merge | claude:sonnet (Orca worker) | `5fd5311518` → `c036f60f6f` | `frontend-security-review` (T47) | PASS | `docs/reviews/2026-12-29-purchase-draft-flexibility-fe-merge-security.md`; row added at qa1-A-F1 |
 | self-review FE | fe-split | claude:sonnet (Orca worker) | `cf1bd54518` → `fee1447107` | `frontend-security-review` (T50) | PASS | `docs/reviews/2026-12-29-purchase-draft-flexibility-fe-split-security.md`; row added at qa1-A-F1 |
 | self-review FE | fe-marks | claude:sonnet (Orca worker) | `4f83683f8b` → `abc586a06a` | `frontend-security-review` (T54) | PASS | `docs/reviews/2026-12-29-purchase-draft-flexibility-fe-marks-security.md`; row added at qa1-A-F1 |
+| review | T74 QA final | codex gpt-6-luna high | `4e6682f726` → `ba3148476a` | QA final qa1-A, qa1-B, qa2, qa3 | – | REVISE (2 medium, 3 low; docs only) → APPROVED r3; record `qa-final-r1` |
+| hand-off | T75 | claude:opus (orchestrator, QA) | this commit | – | – | QA sign-off PASS; next `branch-finish` (push, draft PR to `staging`, CI); merge = user end stop. QA stops |

@@ -3,7 +3,7 @@
 Date: 2026-12-29 · Branch: `feature/purchase-draft-flexibility` · Plan: [2026-12-29-purchase-draft-flexibility](../plans/2026-12-29-purchase-draft-flexibility.md)
 Modules: [purchase/draft-flexibility](../modules/purchase/draft-flexibility/README.md) ([ui.md](../modules/purchase/draft-flexibility/ui.md), [api.md](../modules/purchase/draft-flexibility/api.md), [data.md](../modules/purchase/draft-flexibility/data.md), [flow.md](../modules/purchase/draft-flexibility/flow.md)); deltas in [recommendation-approval](../modules/forecast/recommendation-approval/README.md), [draft-po-management](../modules/purchase/draft-po-management/README.md), and the forecast README
 Head commit: code evidence at `34fd0f9631`; this report was reviewed at `9f1da882da`. The commits between them are docs only (`4e6682f726`, `9f1da882da`); `git diff --stat 34fd0f9631..9f1da882da -- apps packages` is empty. A later commit of this file changes only this report and the ledger. Base `a26f39deb5` (staging) · Team mode: team · QA holder: Mikael
-Result: PASS on every test-backed and live row; BB76–BB78 NOT RUN (live) by the recorded live QA gap, covered by their tests · Sign-off: Pending QA final review
+Result: PASS on every test-backed and live row; BB76–BB78 NOT RUN (live) by the recorded live QA gap, covered by their tests · Sign-off: PASS (T75, 2026-12-29)
 
 ## Environment
 
@@ -202,4 +202,6 @@ CODE review (another model family): `codex:gpt-6-luna` high, whole branch, round
 - [x] No high or medium finding is open. br1-s2-F1 and br1-s5-F1 are fixed and passed CODE review round 2. LQ1 is fixed and its CODE review is APPROVED. Q1 is an accepted design risk that the user knows.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA final review: Pending QA final review (Codex, `.agents/prompt-review.md` → Team mode). The orchestrator signs after the QA final review is APPROVED.
+QA final review: APPROVED at `ba3148476a` (round 3), record `docs/reviews/2026-12-29-purchase-draft-flexibility-qa-final-r1.md`.
+
+QA sign-off (T75): **PASS**, Mikael (QA, claude:opus orchestrator), 2026-12-29. Next: `branch-finish` (push, draft PR to `staging`, CI); the merge is the user's end stop.
