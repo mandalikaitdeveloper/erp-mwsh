@@ -65,6 +65,36 @@ describe("DraftActionFooter", () => {
     });
 });
 
+const rowOf = (cause: PoActionBlockerDTO["cause"], details: PoActionBlockerDTO["details"], item_slugs: string[] = []): PoActionBlockerDTO =>
+    ({ cause, owners: ["PURCHASE_STAFF"], action: "CHANGE_SUPPLIER", item_slugs, details });
+
+describe("DraftActionFooter blocker details (ARC keys)", () => {
+    it("ONE_ACTIVE_PO_PER_MONTH shows the S4-1 message", () => {
+        render(<DraftActionFooter {...base} blockers={[rowOf("ONE_ACTIVE_PO_PER_MONTH", { item_name: "Botol 30 ml", message: "Item sudah ada di PO aktif bulan ini" })]} />);
+        expect(screen.getByText("Item sudah ada di PO aktif bulan ini")).toBeTruthy();
+    });
+
+    it("UNALLOCATED_QUANTITY shows the rest, the unit, and the item name", () => {
+        render(<DraftActionFooter {...base} blockers={[rowOf("UNALLOCATED_QUANTITY", { item_name: "Botol 30 ml", quantity: 1000, unit: "pcs" })]} />);
+        expect(screen.getByText("Unallocated Quantity: sisa 1.000 pcs (Botol 30 ml)")).toBeTruthy();
+    });
+
+    it("SAME_ITEM_OTHER_MONTH_WO shows the item and its periods", () => {
+        render(<DraftActionFooter {...base} blockers={[rowOf("SAME_ITEM_OTHER_MONTH_WO", { item_name: "Botol 30 ml", periods: [{ year: 2026, month: 12 }, { year: 2027, month: 1 }] })]} />);
+        expect(screen.getByText(/RM sama dari WO bulan berbeda: Botol 30 ml \(.*2026.*2027.*\)/)).toBeTruthy();
+    });
+
+    it("CURRENCY_MISMATCH shows the draft label and its currency", () => {
+        render(<DraftActionFooter {...base} blockers={[rowOf("CURRENCY_MISMATCH", { draft_slug: "d5", draft_label: "DPO-005", currency: "USD" })]} />);
+        expect(screen.getByText("DPO-005 menggunakan currency USD")).toBeTruthy();
+    });
+
+    it("a warning strip shows the item name too", () => {
+        render(<DraftActionFooter {...base} warnings={[rowOf("SUPPLIER_PRICE_MISSING", { item_name: "Botol 30 ml" }, ["a"])]} />);
+        expect(screen.getByText("Harga supplier belum tersedia: Botol 30 ml")).toBeTruthy();
+    });
+});
+
 describe("DraftActionPreviewRegion", () => {
     it("shows its own Skeleton while the preview reloads and hides the content", () => {
         const { container } = render(<DraftActionPreviewRegion isLoading label="Dampak"><p>isi</p></DraftActionPreviewRegion>);

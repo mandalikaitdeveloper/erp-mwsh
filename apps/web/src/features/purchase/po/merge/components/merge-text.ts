@@ -5,7 +5,7 @@ import type { BlockerStripItem } from "@/components/ui/blocker-strip";
 import { formatQuantity } from "@/lib/utils";
 import { formatCurrencyAmount, formatUnitPrice } from "@/lib/utils/currency";
 import { formatSignOffPeriod } from "@/lib/utils/print-signature";
-import { PO_BLOCKER_ACTION_TEXT, PO_BLOCKER_CAUSE_TEXT, poBlockerOwnersText } from "@/features/purchase/po/po-blocker-text";
+import { blockerStripItems } from "@/features/purchase/po/draft-action/blocker-rows";
 import { PURCHASE_ORDER_PRIORITY_SUMMARY_LABELS, RM_WORK_ORDER_PRIORITY_LABELS } from "@/features/purchase/po/po.labels";
 
 type Period = { year: number; month: number };
@@ -103,27 +103,6 @@ export function summaryText(preview: ResponseMergePreviewDTO, currency: Supplier
     return parts.join(" · ");
 }
 
-type Details = NonNullable<PoActionBlockerDTO["details"]>;
-/** A `details` key of the ARC table (api.md → Blocker details keys): a text or a number as text. */
-const detailText = (details: PoActionBlockerDTO["details"], key: string): string | null => {
-    const value = (details as Details | null)?.[key];
-    if (typeof value === "string" && value !== "") return value;
-    if (typeof value === "number") return String(value);
-    return null;
-};
-/** `periods`: an array of `{ year, month }`, oldest first. */
-const detailPeriods = (details: PoActionBlockerDTO["details"]): string | null => {
-    const value = (details as Details | null)?.periods;
-    if (!Array.isArray(value)) return null;
-    const months = value.flatMap((entry): string[] => {
-        if (typeof entry === "object" && entry !== null && !Array.isArray(entry) && typeof entry.year === "number" && typeof entry.month === "number") {
-            return [formatSignOffPeriod(entry.month, entry.year)];
-        }
-        return [];
-    });
-    return months.length === 0 ? null : months.join(", ");
-};
-
 interface BlockerContext {
     drafts: readonly { slug: string; label: string }[];
     /** The currency of each draft as the page read it, by slug. */
@@ -131,51 +110,16 @@ interface BlockerContext {
 }
 
 /**
- * The strip rows of a merge refusal (BR20). The cause text and the names it holds come from the `details` keys of the ARC table:
- * `item_name`, `draft_label`, `currency`, `line_count`, `periods`. A draft cause comes as one blocker per draft; the currency
- * rows of all drafts form one strip row with one line per draft. Without the keys, the base text shows, and the currency lines
- * come from the drafts that the page read. A name the server does not send stays out.
+ * The strip rows of a merge refusal (BR20): the shared rows of `blockerStripItems`, plus what only the merge page knows. Without
+ * a `draft_label` key, a draft cause names the draft by its slug, and the currency lines come from the drafts that the page read.
  */
 export function mergeBlockerItems(blockers: readonly PoActionBlockerDTO[], context: BlockerContext): BlockerStripItem[] {
     const labelOf = new Map(context.drafts.map((draft) => [draft.slug, draft.label]));
-    const currencyLines = blockers.flatMap((blocker) => {
-        const label = blocker.cause === "CURRENCY_MISMATCH" ? detailText(blocker.details, "draft_label") : null;
-        const currency = blocker.cause === "CURRENCY_MISMATCH" ? detailText(blocker.details, "currency") : null;
-        return label === null || currency === null ? [] : [`${label} menggunakan currency ${currency}`];
+    return blockerStripItems(blockers, {
+        draftLabelOf: (slug) => labelOf.get(slug),
+        currencyLines: () => context.drafts.flatMap((draft) => {
+            const currency = context.currencyOf(draft.slug);
+            return currency === undefined ? [] : [`${draft.label} menggunakan currency ${currency}`];
+        }),
     });
-    const items: BlockerStripItem[] = [];
-    blockers.forEach((blocker, index) => {
-        const base = PO_BLOCKER_CAUSE_TEXT[blocker.cause];
-        let lines = [base];
-        let details: string[] = [];
-        const itemName = detailText(blocker.details, "item_name");
-        if (blocker.cause === "CURRENCY_MISMATCH") {
-            // One row for every currency blocker: the first one carries the lines of all of them.
-            if (blockers.findIndex((other) => other.cause === "CURRENCY_MISMATCH") !== index) return;
-            details = currencyLines.length > 0 ? currencyLines : context.drafts.flatMap((draft) => {
-                const currency = context.currencyOf(draft.slug);
-                return currency === undefined ? [] : [`${draft.label} menggunakan currency ${currency}`];
-            });
-        } else if (blocker.cause === "PAID_TERM" || blocker.cause === "LEGACY_LINE") {
-            const label = detailText(blocker.details, "draft_label");
-            const names = label !== null ? [label] : blocker.item_slugs.flatMap((slug) => labelOf.get(slug) ?? []);
-            if (names.length > 0) lines = [`${base}: ${names.join(", ")}`];
-        } else if (blocker.cause === "RESULT_OVER_LIMIT") {
-            const count = detailText(blocker.details, "line_count");
-            if (count !== null) lines = [`${base} (${count})`];
-        } else if (blocker.cause === "SAME_ITEM_OTHER_MONTH_WO" && itemName !== null) {
-            const periods = detailPeriods(blocker.details);
-            lines = [`${base}: ${itemName}${periods === null ? "" : ` (${periods})`}`];
-        } else if (blocker.cause === "SAME_ITEM_OTHER_WO" && itemName !== null) {
-            lines = [`${base}: ${itemName}`];
-        }
-        items.push({
-            key: `${blocker.cause}-${index}`,
-            lines,
-            details,
-            owners: poBlockerOwnersText(blocker.owners),
-            action: PO_BLOCKER_ACTION_TEXT[blocker.action],
-        });
-    });
-    return items;
 }

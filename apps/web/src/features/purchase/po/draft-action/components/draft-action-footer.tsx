@@ -5,7 +5,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { BlockerStrip } from "@/components/ui/blocker-strip";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PO_BLOCKER_ACTION_TEXT, PO_BLOCKER_CAUSE_TEXT, poBlockerOwnersText } from "@/features/purchase/po/po-blocker-text";
+import { blockerStripItems } from "@/features/purchase/po/draft-action/blocker-rows";
 
 interface DraftActionFooterProps {
     /** Refusing causes of the preview or of a 422. One of them disables the primary action (ui.md U7, U9). */
@@ -22,14 +22,6 @@ interface DraftActionFooterProps {
     primary: { label: string; pendingLabel: string; onClick: () => void; pending?: boolean };
 }
 
-const itemOf = (blocker: PoActionBlockerDTO, index: number) => ({
-    key: `${blocker.cause}-${index}`,
-    lines: [PO_BLOCKER_CAUSE_TEXT[blocker.cause]],
-    details: blocker.item_slugs.length > 0 ? [`${blocker.item_slugs.length} baris`] : [],
-    owners: poBlockerOwnersText(blocker.owners),
-    action: PO_BLOCKER_ACTION_TEXT[blocker.action],
-});
-
 /** The warning strip: same rows as the blocker strip, `warning` tone, never disables the action (ui.md U9). */
 function WarningStrip({ warnings }: { warnings: readonly PoActionBlockerDTO[] }) {
     if (warnings.length === 0) return null;
@@ -38,10 +30,10 @@ function WarningStrip({ warnings }: { warnings: readonly PoActionBlockerDTO[] })
             <TriangleAlert aria-hidden />
             <AlertDescription>
                 <ul className="flex flex-col gap-2">
-                    {warnings.map(itemOf).map((item) => (
+                    {blockerStripItems(warnings).map((item) => (
                         <li key={item.key} className="flex flex-col gap-0.5">
-                            <span className="font-medium">{item.lines[0]}</span>
-                            {item.details.map((detail) => <span key={detail}>{detail}</span>)}
+                            {item.lines.map((line) => <span key={line} className="font-medium">{line}</span>)}
+                            {(item.details ?? []).map((detail) => <span key={detail}>{detail}</span>)}
                             <span>Pemilik: {item.owners}. Aksi: {item.action}.</span>
                         </li>
                     ))}
@@ -61,7 +53,7 @@ export function DraftActionFooter({ blockers, warnings, reasonSlot, disabledReas
     const disabled = reason !== null || previewLoading === true || primary.pending === true;
     return (
         <div className="flex flex-col gap-3">
-            <BlockerStrip items={blockers.map(itemOf)} />
+            <BlockerStrip items={blockerStripItems(blockers)} />
             <WarningStrip warnings={warnings} />
             {reasonSlot}
             <div className="flex flex-wrap items-center justify-end gap-3">
