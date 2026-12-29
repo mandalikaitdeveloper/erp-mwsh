@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestPurchaseOrderRevisionReturnDTO, RequestPurchaseOrderRevisionWithdrawDTO } from "@erp/shared/purchase/po/revision/revision.schema";
@@ -11,7 +11,20 @@ import { invalidateRecommendationReads } from "@/features/forecast/recommendatio
 import { candidatesKeys } from "../candidates/candidates.queries";
 import { purchasePoKeys } from "../po.queries";
 import { revisionKeys } from "./revision.queries";
+import { revisionQueries } from "./revision.queries";
 import * as revisionService from "./revision.service";
+
+/** READ: the revisions of the PO for the section "Revisi PO". It waits for a PO that has one (`enabled`, ui.md → PO detail). */
+export function useRevisions(slug: string, enabled: boolean) {
+    const options = revisionQueries.list(slug);
+    return useQuery({ ...options, queryFn: enabled ? options.queryFn : skipToken });
+}
+
+/** READ: one revision with its compare rows. It waits for the panel or the decision dialog to need it (`enabled`); each open reads fresh (BR21). */
+export function useRevision(slug: string, revisionSlug: string | null, enabled: boolean) {
+    const options = revisionQueries.read(slug, revisionSlug ?? "");
+    return useQuery({ ...options, queryFn: enabled && revisionSlug !== null ? options.queryFn : skipToken });
+}
 
 // The key of every command comes from the hook, one per attempt (S11, FS10). `useCommandKey` numbers each file object, so the
 // same files keep the key through a resend and another pick after a refusal gets a new key (U16).

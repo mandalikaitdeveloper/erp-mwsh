@@ -411,50 +411,60 @@ export function printPurchaseOrder(po: ResponsePurchaseOrderDTO): Promise<void> 
   return printHtmlInHost(async () => renderPurchaseOrderPrintHtml([toPrintModel(po)]));
 }
 
-type JsonRow = Readonly<Record<string, unknown>>;
 const textOf = (value: unknown): string => (typeof value === "string" || typeof value === "number" ? String(value) : "");
 const numberOf = (value: unknown): number => {
   const parsed = typeof value === "number" ? value : Number(textOf(value));
   return Number.isFinite(parsed) ? parsed : 0;
 };
-const firstOf = (row: JsonRow, keys: readonly string[]): unknown => keys.map((key) => row[key]).find((value) => value !== undefined && value !== null);
-const rowOf = (value: unknown): JsonRow => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as JsonRow) : {});
+
 const TREATMENTS: readonly PurchaseChargeTreatmentDTO[] = ["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE", "DISCOUNT"];
 
 /**
- * The print model of one proposed state (api.md → Revision read, `proposed`). The rows are loose JSON: the keys follow the PO
- * snapshot (data.md → Snapshot shape) and the PO detail names. A missing header value falls back to the current PO.
+ * The print model of one proposed state (api.md → Revision read, `proposed`). The rows are loose JSON. The reader reads exactly the keys
+ * that the backend writes (`printModelOf`, revision.proposed.shared.ts; test: po.cross-track-keys.test.ts). That model holds no SKU,
+ * arrival date, manual reason, or IDR amount: the SKU, the arrival, and the reason come from the current PO line (matched by
+ * `line_slug`), and the IDR amounts from the amount and the rate. A charge row carries its category (`category_slug`, `category_name`,
+ * `treatment`, `billed_by`); only an older stored row without them takes the category of the current charge of the same label.
  */
 function proposedToPrintModel(po: ResponsePurchaseOrderDTO, proposed: PurchaseOrderRevisionPrintModelDTO, numberLabel: string, numberNote: string): PrintModel {
   const header = proposed.header;
-  const supplier = rowOf(header.supplier);
   const currency: Currency = (["IDR", "USD", "CNY", "EUR", "JPY"] as const).find((code) => code === header.currency) ?? po.currency;
   const rate = typeof header.exchange_rate === "number" ? header.exchange_rate : po.exchange_rate;
+  const idrOf = (amount: number): number => (currency === "IDR" ? amount : round2(amount * (rate ?? 1)));
+  const currentLines = new Map((po.items ?? []).map((item) => [item.slug, item] as const));
   const lines = proposed.lines.map((line): PrintLine => {
-    const amountIdr = firstOf(line, ["line_total_idr", "amount_idr"]);
+    const current = currentLines.get(textOf(line.line_slug));
+    const lineTotal = numberOf(line.line_total);
     return {
-      sku: textOf(firstOf(line, ["item_sku", "sku"])) || "—",
-      name: textOf(firstOf(line, ["item_name", "name"])) || "—",
-      arrival: formatPrintDate(textOf(firstOf(line, ["estimated_arrival_date", "expected_delivery_date"]))),
-      reason: textOf(line.manual_reason) || null,
-      qty: textOf(firstOf(line, ["ordered_qty", "quantity"])),
+      sku: current === undefined ? "—" : lineSku(current),
+      name: textOf(line.item_name) || "—",
+      arrival: current === undefined ? formatPrintDate("") : formatPrintDate(current.estimated_arrival_date),
+      reason: current === undefined ? null : po.item_extras?.[current.slug]?.manual_reason ?? null,
+      qty: textOf(line.ordered_qty),
       itemUnitQty: null,
       unit: textOf(line.unit) || "—",
       unitPrice: formatUnitPrice(numberOf(line.unit_price), currency),
-      amount: formatCurrencyAmount(numberOf(firstOf(line, ["line_total", "amount"])), currency),
-      amountIdr: currency === "IDR" || amountIdr === undefined ? null : formatIdr(numberOf(amountIdr)),
+      amount: formatCurrencyAmount(lineTotal, currency),
+      amountIdr: currency === "IDR" ? null : formatIdr(idrOf(lineTotal)),
     };
   });
+  const currentCharges = new Map((po.charges ?? []).map((charge) => [charge.label, charge] as const));
   const charges = proposed.charges.map((charge): PrintCharge => {
-    const treatment = TREATMENTS.find((value) => value === charge.treatment);
+    const current = currentCharges.get(textOf(charge.label));
+    const amount = numberOf(charge.amount);
+    // The category comes from the row (printModelOf writes it); an older stored row without it falls back to the current charge.
+    const treatment = TREATMENTS.find((value) => value === charge.treatment) ?? current?.treatment;
+    const billedBy = charge.billed_by === "THIRD_PARTY" || charge.billed_by === "SUPPLIER" ? charge.billed_by : current?.billed_by;
     return {
-      label: textOf(charge.label), categorySlug: textOf(charge.category_slug), categoryName: textOf(firstOf(charge, ["category_name", "category"])),
-      treatment, billedBy: charge.billed_by === "THIRD_PARTY" ? "THIRD_PARTY" : charge.billed_by === "SUPPLIER" ? "SUPPLIER" : undefined,
+      label: textOf(charge.label), categorySlug: textOf(charge.category_slug) || (current?.category.slug ?? ""),
+      categoryName: textOf(charge.category_name) || (current?.category.name ?? ""),
+      treatment, billedBy,
       percentValue: charge.percent_value === null || charge.percent_value === undefined ? null : numberOf(charge.percent_value),
-      amount: numberOf(charge.amount), amountIdr: numberOf(charge.amount_idr),
+      amount, amountIdr: idrOf(amount),
     };
   });
-  const payable = numberOf(firstOf(header, ["supplier_payable_amount", "total_amount"]));
+  const payable = numberOf(header.supplier_payable_amount);
+  const supplierName = textOf(header.supplier_name);
   return {
     currency,
     rateText: rateTextOf(currency, rate),
@@ -462,22 +472,22 @@ function proposedToPrintModel(po: ResponsePurchaseOrderDTO, proposed: PurchaseOr
     numberNote,
     statusLabel: purchaseOrderStatusLabel(po.status),
     unsaved: false,
-    supplier: textOf(supplier.name) ? `${textOf(supplier.name)}${textOf(supplier.code) ? ` (${textOf(supplier.code)})` : ""}` : `${po.supplier.name} (${po.supplier.code})`,
+    supplier: supplierName ? `${supplierName} (${po.supplier.code})` : `${po.supplier.name} (${po.supplier.code})`,
     poDate: formatPrintDate(textOf(header.po_date) || po.po_date),
     shippingDate: formatPrintDate(textOf(header.expected_delivery_date)),
     notes: textOf(header.notes),
     lines,
     terms: proposed.payment_terms.map((term) => ({
-      percent: textOf(firstOf(term, ["percent_of_total", "percent"])),
+      percent: textOf(term.percent_of_total),
       dueDate: formatPrintDate(textOf(term.due_date)),
-      status: textOf(term.status),
+      status: "",
       amount: numberOf(term.amount),
     })),
     charges,
     chargeDiscount: undefined,
-    subtotal: numberOf(firstOf(header, ["subtotal_amount", "subtotal"])),
+    subtotal: numberOf(header.subtotal_amount),
     payable,
-    payableIdr: numberOf(firstOf(header, ["supplier_payable_amount_idr", "total_amount_idr"])),
+    payableIdr: idrOf(payable),
   };
 }
 
