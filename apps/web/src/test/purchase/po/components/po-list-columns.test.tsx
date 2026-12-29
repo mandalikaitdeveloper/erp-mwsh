@@ -31,7 +31,20 @@ describe("PO list columns: Sumber and Priority (BR3, BR4, L525)", () => {
         const list = headers();
         expect(list).toContain("Sumber");
         expect(list).toContain("Priority");
-        expect(list.indexOf("Sumber")).toBeGreaterThan(list.indexOf("Nomor"));
+        expect(list.indexOf("Sumber")).toBeGreaterThan(list.indexOf("Nomor / Draf"));
+    });
+
+    test("draft rows put the supplier next to the identifier and end with detail", () => {
+        renderTable([po("a", { status: "DRAFT", po_number: null })], true);
+        expect(headers().slice(1)).toEqual([
+            "Nomor / Draf", "Supplier", "Tanggal PO", "Sumber", "Priority", "Status", "Item", "Qty Pesan", "Detail",
+        ]);
+        const cells = screen.getByText("Draf (belum bernomor)").closest("tr")!.cells;
+        expect(cells[2].textContent).toContain(po("a").supplier.name);
+        expect(cells[0].dataset.pinSide).toBe("left");
+        expect(cells[1].dataset.pinSide).toBe("left");
+        expect(cells[cells.length - 1].dataset.pinSide).toBe("right");
+        expect(cells[cells.length - 1].querySelector("a")?.getAttribute("data-to")).toBe("/purchase/po/$slug");
     });
 
     // AC3, AC22 (badge), AC4
