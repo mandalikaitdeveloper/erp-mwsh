@@ -586,3 +586,45 @@ describe("Gabungkan: confirm and submit", () => {
         expect(screen.queryByRole("dialog")).toBeNull();
     });
 });
+
+describe("Gabung Draft page: Batal (shared footer)", () => {
+    const lost = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
+    async function ready() {
+        renderPage(["po-1", "po-2", "po-3"]);
+        await screen.findByRole("table", { name: "Draft yang digabung" });
+        await waitFor(() => expect((screen.getByRole("button", { name: "Gabungkan" }) as HTMLButtonElement).disabled).toBe(false));
+    }
+
+    test("unchanged: Batal leaves to the detail of the main draft", async () => {
+        await ready();
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-1" } });
+    });
+
+    test("changed: Batal asks Buang perubahan? and Buang leaves", async () => {
+        await ready();
+        fireEvent.change(screen.getByLabelText("Alasan (opsional)"), { target: { value: "Satu supplier" } });
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Buang perubahan?")).toBeTruthy();
+        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Buang" }));
+        expect(navigateMock).toHaveBeenCalledWith({ to: "/purchase/po/$slug", params: { slug: "po-1" } });
+    });
+
+    test("uncertain: Batal asks Tutup tanpa memastikan status? and Batal of that dialog keeps the key", async () => {
+        mergeMock.mockRejectedValueOnce(lost());
+        await ready();
+        fireEvent.click(screen.getByRole("button", { name: "Gabungkan" }));
+        const confirmDialog = await screen.findByRole("dialog");
+        fireEvent.click(within(confirmDialog).getByRole("button", { name: "Gabungkan" }));
+        await within(confirmDialog).findByText("Status penyimpanan belum pasti");
+        fireEvent.click(screen.getByRole("button", { name: "Batal", hidden: true }));
+        const dialogs = await screen.findAllByRole("dialog");
+        const asking = dialogs.find((dialog) => within(dialog).queryByText("Tutup tanpa memastikan status?") !== null);
+        expect(asking).toBeTruthy();
+        expect(navigateMock).not.toHaveBeenCalled();
+        fireEvent.click(within(asking!).getByRole("button", { name: "Batal" }));
+        expect(navigateMock).not.toHaveBeenCalled();
+    });
+});

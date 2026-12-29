@@ -7,7 +7,6 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import type { ResponseSupplierChangeDTO, ResponseSupplierChangePreviewDTO } from "@erp/shared/purchase/po/supplier-change/supplier-change.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/dialog/dialog.confirm";
 import { Form } from "@/components/ui/form/main";
 import { TextareaForm } from "@/components/ui/form/text.area";
 import { ApiClientError } from "@/lib/api";
@@ -60,7 +59,6 @@ export function SupplierChangeFormBody({ po, initialLines }: SupplierChangeFormB
     // The version of the chosen draft, as the preview showed it when the user chose it.
     const [picked, setPicked] = useState<PreviewTarget | null>(null);
     const [serverAlert, setServerAlert] = useState<DraftActionAlert | null>(null);
-    const [discardOpen, setDiscardOpen] = useState(false);
     const moved = useRef<{ count: number; label: string | null }>({ count: 0, label: null });
 
     const partial = checked.length < allSlugs.length;
@@ -143,13 +141,6 @@ export function SupplierChangeFormBody({ po, initialLines }: SupplierChangeFormB
         setServerAlert(null);
         void detail.refetch();
     };
-    // A lost answer keeps its key in this page only (FS12): leaving asks first, then drops the attempt. A send that runs cannot be dropped.
-    const requestCancel = () => (isDirty || uncertain ? setDiscardOpen(true) : openDetail(po.slug));
-    const confirmLeave = () => {
-        if (uncertain && !change.discard()) return setDiscardOpen(false);
-        openDetail(po.slug);
-    };
-
     const previewData = preview.data;
     const receiving = partial ? previewData?.drafts.find((draft) => draft.slug !== po.slug) ?? previewData?.drafts[0] : previewData?.drafts[0];
     const blockers = [...(previewData?.blockers ?? []), ...(serverAlert?.kind === "blockers" ? serverAlert.blockers : [])];
@@ -213,15 +204,7 @@ export function SupplierChangeFormBody({ po, initialLines }: SupplierChangeFormB
                 disabledReason={uncertain ? "Status belum pasti. Pilih Periksa Data atau Kirim Ulang." : null}
                 previewLoading={preview.isLoading}
                 primary={{ label: "Ganti Supplier", pendingLabel: "Memproses...", onClick: () => void submit(), pending: change.isSaving && !uncertain }}
-            />
-            <div className="flex justify-end">
-                <Button type="button" variant="ghost" size="sm" disabled={change.isSaving} onClick={requestCancel}>Batal</Button>
-            </div>
-            <ConfirmDialog
-                open={discardOpen} onOpenChange={setDiscardOpen}
-                title={uncertain ? "Tutup tanpa memastikan status?" : "Buang perubahan?"}
-                description={uncertain ? "Periksa detail PO sebelum mengganti supplier lagi agar tidak ganda." : "Perubahan yang belum disimpan akan hilang."}
-                confirmLabel={uncertain ? "Tutup" : "Buang"} onConfirm={confirmLeave}
+                cancel={{ dirty: isDirty, uncertain, onLeave: () => openDetail(po.slug), onDiscardKey: change.discard, disabled: change.isSaving }}
             />
         </Form>
     );

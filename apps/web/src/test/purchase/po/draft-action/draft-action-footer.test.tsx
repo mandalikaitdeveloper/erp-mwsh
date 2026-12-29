@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 // PU2 T18 (ui.md U7, U9): the footer of a draft action page and its preview region.
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { PoActionBlockerDTO } from "@erp/shared/purchase/po/po-action.schema";
 import { DraftActionFooter, DraftActionPreviewRegion } from "@/features/purchase/po/draft-action/components/draft-action-footer";
 
@@ -92,6 +92,85 @@ describe("DraftActionFooter blocker details (ARC keys)", () => {
     it("a warning strip shows the item name too", () => {
         render(<DraftActionFooter {...base} warnings={[rowOf("SUPPLIER_PRICE_MISSING", { item_name: "Botol 30 ml" }, ["a"])]} />);
         expect(screen.getByText("Harga supplier belum tersedia: Botol 30 ml")).toBeTruthy();
+    });
+});
+
+describe("DraftActionFooter Batal (ui.md Batal, DS-M03)", () => {
+    const cancelOf = (overrides: Partial<NonNullable<Parameters<typeof DraftActionFooter>[0]["cancel"]>> = {}) =>
+        ({ dirty: false, uncertain: false, onLeave: vi.fn(), onDiscardKey: vi.fn(() => true), ...overrides });
+
+    it("shows no Batal without the cancel prop", () => {
+        render(<DraftActionFooter {...base} />);
+        expect(screen.queryByRole("button", { name: "Batal" })).toBeNull();
+    });
+
+    it("Batal is a ghost button and the primary action stays the only primary one (DS-B01)", () => {
+        render(<DraftActionFooter {...base} cancel={cancelOf()} />);
+        expect(screen.getByRole("button", { name: "Batal" }).className).toContain("hover:bg-accent");
+        expect(screen.getByRole("button", { name: "Batal" }).className).not.toContain("bg-primary");
+    });
+
+    it("unchanged: Batal leaves at once without a dialog", () => {
+        const cancel = cancelOf();
+        render(<DraftActionFooter {...base} cancel={cancel} />);
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        expect(cancel.onLeave).toHaveBeenCalledTimes(1);
+        expect(screen.queryByRole("dialog")).toBeNull();
+    });
+
+    it("changed: Batal asks Buang perubahan? and only Buang leaves", async () => {
+        const cancel = cancelOf({ dirty: true });
+        render(<DraftActionFooter {...base} cancel={cancel} />);
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Buang perubahan?")).toBeTruthy();
+        expect(cancel.onLeave).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Buang" }));
+        expect(cancel.onLeave).toHaveBeenCalledTimes(1);
+        expect(cancel.onDiscardKey).not.toHaveBeenCalled();
+    });
+
+    it("changed: the dialog Batal keeps the page", async () => {
+        const cancel = cancelOf({ dirty: true });
+        render(<DraftActionFooter {...base} cancel={cancel} />);
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Batal" }));
+        expect(cancel.onLeave).not.toHaveBeenCalled();
+    });
+
+    it("uncertain: Batal asks Tutup tanpa memastikan status? and drops the key only on Tutup", async () => {
+        const cancel = cancelOf({ uncertain: true });
+        render(<DraftActionFooter {...base} cancel={cancel} />);
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        const dialog = await screen.findByRole("dialog");
+        expect(within(dialog).getByText("Tutup tanpa memastikan status?")).toBeTruthy();
+        expect(cancel.onDiscardKey).not.toHaveBeenCalled();
+        fireEvent.click(within(dialog).getByRole("button", { name: "Tutup" }));
+        expect(cancel.onDiscardKey).toHaveBeenCalledTimes(1);
+        expect(cancel.onLeave).toHaveBeenCalledTimes(1);
+    });
+
+    it("uncertain: Batal in the dialog keeps the key and the page", async () => {
+        const cancel = cancelOf({ uncertain: true });
+        render(<DraftActionFooter {...base} cancel={cancel} />);
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Batal" }));
+        expect(cancel.onDiscardKey).not.toHaveBeenCalled();
+        expect(cancel.onLeave).not.toHaveBeenCalled();
+    });
+
+    it("uncertain: a send that runs cannot drop the key, so the page stays", async () => {
+        const cancel = cancelOf({ uncertain: true, onDiscardKey: vi.fn(() => false) });
+        render(<DraftActionFooter {...base} cancel={cancel} />);
+        fireEvent.click(screen.getByRole("button", { name: "Batal" }));
+        fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Tutup" }));
+        expect(cancel.onLeave).not.toHaveBeenCalled();
+    });
+
+    it("a hidden primary action leaves Batal alone", () => {
+        render(<DraftActionFooter {...base} primary={{ ...base.primary, hidden: true }} cancel={cancelOf()} />);
+        expect(screen.queryByRole("button", { name: "Gabungkan" })).toBeNull();
+        expect(screen.getByRole("button", { name: "Batal" })).toBeTruthy();
     });
 });
 
