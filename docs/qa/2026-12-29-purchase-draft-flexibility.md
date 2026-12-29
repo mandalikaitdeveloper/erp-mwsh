@@ -2,7 +2,7 @@
 
 Date: 2026-12-29 · Branch: `feature/purchase-draft-flexibility` · Plan: [2026-12-29-purchase-draft-flexibility](../plans/2026-12-29-purchase-draft-flexibility.md)
 Modules: [purchase/draft-flexibility](../modules/purchase/draft-flexibility/README.md) ([ui.md](../modules/purchase/draft-flexibility/ui.md), [api.md](../modules/purchase/draft-flexibility/api.md), [data.md](../modules/purchase/draft-flexibility/data.md), [flow.md](../modules/purchase/draft-flexibility/flow.md)); deltas in [recommendation-approval](../modules/forecast/recommendation-approval/README.md), [draft-po-management](../modules/purchase/draft-po-management/README.md), and the forecast README
-Head commit: the commit of this report; code evidence at `34fd0f9631`. The commits after it change only `docs/qa`, `docs/plans`, and `docs/reviews` (`git diff --stat 34fd0f9631..HEAD -- apps packages` is empty). Base `a26f39deb5` (staging) · Team mode: team · QA holder: Mikael
+Head commit: code evidence at `34fd0f9631`; this report was reviewed at `9f1da882da`. The commits between them are docs only (`4e6682f726`, `9f1da882da`); `git diff --stat 34fd0f9631..9f1da882da -- apps packages` is empty. A later commit of this file changes only this report and the ledger. Base `a26f39deb5` (staging) · Team mode: team · QA holder: Mikael
 Result: PASS on every test-backed and live row; BB76–BB78 NOT RUN (live) by the recorded live QA gap, covered by their tests · Sign-off: Pending QA final review
 
 ## Environment
