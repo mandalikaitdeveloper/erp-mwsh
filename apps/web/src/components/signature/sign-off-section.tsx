@@ -18,6 +18,7 @@ export interface ApproverActionsProps {
 }
 
 export interface SignOffSectionProps {
+    embedded?: boolean;
     view: ResponseSignOffDTO | undefined;
     isLoading: boolean;
     isError: boolean;
@@ -43,7 +44,7 @@ const signWithView = (view: ResponseSignOffDTO | undefined, sign: (fingerprint: 
 
 /** The panel and its four dialogs. Each feature passes the data and its mutation callbacks. */
 export function SignOffSection({
-    view, isLoading, isError, isRefreshing, onReload, canSign, unitLabel, onSign, signPending, signError, onResetSign, onRevoke, revokePending, approver,
+    embedded, view, isLoading, isError, isRefreshing, onReload, canSign, unitLabel, onSign, signPending, signError, onResetSign, onRevoke, revokePending, approver,
 }: SignOffSectionProps) {
     const [signOpen, setSignOpen] = useState(false);
     const [revokeOpen, setRevokeOpen] = useState(false);
@@ -72,6 +73,7 @@ export function SignOffSection({
     return (
         <>
             <SignaturePanel
+                embedded={embedded}
                 view={view}
                 isLoading={isLoading}
                 isError={isError}

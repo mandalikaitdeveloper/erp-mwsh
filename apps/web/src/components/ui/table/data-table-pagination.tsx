@@ -17,6 +17,7 @@ export interface DataTablePaginationProps {
     /** The server capped the total at the list window. Shows "10.000+" and the window info text. */
     totalCapped?: boolean;
     pageLength?: number[];
+    pageSizeLabel?: string;
     onPageChange: (page: number) => void;
     onPageSizeChange: (take: number) => void;
     className?: string;
@@ -27,6 +28,7 @@ export function DataTablePagination({
     take,
     total,
     totalCapped,
+    pageSizeLabel,
     pageLength = [10, 25, 50, 100, 250, 500],
     onPageChange,
     onPageSizeChange,
@@ -67,6 +69,7 @@ export function DataTablePagination({
                         onValueChange={(v) => onPageSizeChange(Number(v))}
                     >
                         <SelectTrigger
+                            aria-label={pageSizeLabel}
                             size="sm"
                             className="h-7 w-auto gap-1 px-2 text-xs font-bold"
                         >

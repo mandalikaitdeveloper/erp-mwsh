@@ -128,3 +128,15 @@ describe("the tab in the unit tabs (FS01: UX only, the API decides)", () => {
         expect(totalsCalls()).toHaveLength(0);
     });
 });
+
+test("RM describes quantities in POs without implying goods have arrived", async () => {
+    api.apiFetch.mockResolvedValue(page([row(1), row(2), row(3)]));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><RecommendationUnitTabs unit={RM_UNIT} responsive /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Pembelian per WO" }));
+    expect(await screen.findByText(/1 seluruhnya masuk PO/)).toBeTruthy();
+    expect(screen.getByText(/2 masih ada sisa/)).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Kebutuhan" })).toBeTruthy();
+    expect(screen.getByRole("columnheader", { name: "Masuk PO" })).toBeTruthy();
+    expect(screen.getAllByText("Disetujui")).toHaveLength(3);
+});

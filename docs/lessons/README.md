@@ -742,3 +742,6 @@ Lesson ids on staging differ from main for these lessons:
 | L678 | 2026-12-29 | shell | In a zsh orchestrator script, pass each argument as its own quoted word; never rely on word splitting. | zsh, word splitting, unquoted, launch.sh, spec, stdin, orchestrator, arguments | active |
 | L679 | 2026-12-29 | backend | In a held-lock test, whileHeld is the only poller; read the held state in the holder's change step. | held lock, whileHeld, waitUntilBlocked, poller, race, flaky, parallel load, pg_blocking_pids | active |
 | L680 | 2026-12-29 | process | Run the frontend verify-greps against the PR base in every local full gate before the push. | verify-greps, FD05, fetchQuery, sop-gate, local gate, frontend-verify | active |
+| L681 | 2026-12-28 | frontend | Load the current table defaults before persisting the marker that suppresses their first application. | pinning, defaults, preferences, hydration | active |
+| L682 | 2026-12-28 | frontend | Check sticky toolbar alignment against the scroll container edge after scrolling at each responsive padding breakpoint. | sticky, toolbar, padding, scroll, search | active |
+| L683 | 2026-12-28 | frontend | Use parent padding for full-width notices and reserve a layout row for header actions. | card, alert, overflow, button, grid, spacing | active |

@@ -121,11 +121,15 @@ const historyRelation = (unit: SignOffUnit, workOrderIds: readonly number[]): Pr
     FROM recommendation_sign_offs s
     WHERE ${unitMatch(unit, "s")}
     UNION ALL
-    SELECT 'sign_off:' || s.id || ':ended', s.end_reason::text, s.ended_at, s.ended_by, NULL, s.id,
+    SELECT 'sign_off:' || s.id || ':ended',
+           CASE WHEN s.end_reason = 'REVOKED' THEN s.role::text || '_REVOKED' ELSE s.end_reason::text END,
+           s.ended_at, s.ended_by, NULL, s.id,
            NULL, NULL, NULL, NULL, NULL, NULL, NULL, s.end_note, TRUE
     FROM recommendation_sign_offs s
     WHERE ${unitMatch(unit, "s")} AND s.ended_at IS NOT NULL
-      AND (s.end_reason IN ('REJECTED', 'EMPTY_ENDED') OR (s.end_reason = 'REVISED' AND s.role = 'MAKER'))
+      AND (s.end_reason IN ('REJECTED', 'EMPTY_ENDED')
+           OR (s.end_reason = 'REVISED' AND s.role = 'MAKER')
+           OR (s.end_reason = 'REVOKED' AND s.scope = 'RM_GROUP'))
     UNION ALL
     SELECT 'change:' || c.id,
            CASE c.type::text WHEN 'CREATED' THEN 'WO_CREATED' WHEN 'QUANTITY_UPDATED' THEN 'WO_QUANTITY_UPDATED'

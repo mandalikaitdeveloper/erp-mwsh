@@ -203,6 +203,7 @@ Draft PO or an allocation that still exists (S1-R2-F7, R9):
 | `event` | Source | Reference |
 |---|---|---|
 | `SUBMITTED`, `APPROVED`, `REJECTED` (with the note), `REVISED`, `EMPTY_CONFIRMED`, `EMPTY_ENDED` | the sign-off rows of the unit (never deleted) | sign-off id |
+| `MAKER_REVOKED`, `APPROVER_REVOKED` (RM only) | [RM signature revocations](../rm-signature-history/api.md) by role, at the recorded end time | sign-off id |
 | `WO_CREATED`, `WO_QUANTITY_UPDATED`, `WO_PRIORITY_UPDATED`, `WO_APPROVED`, `WO_RESET` | `rm_work_order_changes` rows that carry the unit identity of this unit (`unit_scope`, `unit_planning_group`, `unit_prodev_projection_id`, `month`, `year`), plus the rows with no unit identity (written before the deploy) of the WOs that are in the unit now. A WO that moved keeps its earlier rows in the origin unit (R21, A29, AC48b). The `PO_ALLOCATED` rows of this table are not read here | work order id |
 | `DRAFT_PO_CREATED`, `PO_ALLOCATED`, `DRAFT_PO_DELETED` (with the reason), `WO_MOVED_OUT`, `WO_MOVED_IN` | `recommendation_unit_events` found by the unit shape stored in each row | `po_slug`, `po_number`, `supplier_name`, or the work order id |
 
