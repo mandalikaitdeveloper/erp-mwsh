@@ -417,12 +417,14 @@ const numberOf = (value: unknown): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
+const TREATMENTS: readonly PurchaseChargeTreatmentDTO[] = ["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE", "DISCOUNT"];
+
 /**
  * The print model of one proposed state (api.md → Revision read, `proposed`). The rows are loose JSON. The reader reads exactly the keys
  * that the backend writes (`printModelOf`, revision.proposed.shared.ts; test: po.cross-track-keys.test.ts). That model holds no SKU,
- * arrival date, manual reason, IDR amount, or charge category: the SKU, the arrival, and the reason come from the current PO line
- * (matched by `line_slug`), the category from the current charge of the same label, and the IDR amounts from the amount and the rate.
- * A charge that no current charge matches prints without a category and counts as "Other Cost".
+ * arrival date, manual reason, or IDR amount: the SKU, the arrival, and the reason come from the current PO line (matched by
+ * `line_slug`), and the IDR amounts from the amount and the rate. A charge row carries its category (`category_slug`, `category_name`,
+ * `treatment`, `billed_by`); only an older stored row without them takes the category of the current charge of the same label.
  */
 function proposedToPrintModel(po: ResponsePurchaseOrderDTO, proposed: PurchaseOrderRevisionPrintModelDTO, numberLabel: string, numberNote: string): PrintModel {
   const header = proposed.header;
@@ -450,9 +452,13 @@ function proposedToPrintModel(po: ResponsePurchaseOrderDTO, proposed: PurchaseOr
   const charges = proposed.charges.map((charge): PrintCharge => {
     const current = currentCharges.get(textOf(charge.label));
     const amount = numberOf(charge.amount);
+    // The category comes from the row (printModelOf writes it); an older stored row without it falls back to the current charge.
+    const treatment = TREATMENTS.find((value) => value === charge.treatment) ?? current?.treatment;
+    const billedBy = charge.billed_by === "THIRD_PARTY" || charge.billed_by === "SUPPLIER" ? charge.billed_by : current?.billed_by;
     return {
-      label: textOf(charge.label), categorySlug: current?.category.slug ?? "", categoryName: current?.category.name ?? "",
-      treatment: current?.treatment, billedBy: current?.billed_by,
+      label: textOf(charge.label), categorySlug: textOf(charge.category_slug) || (current?.category.slug ?? ""),
+      categoryName: textOf(charge.category_name) || (current?.category.name ?? ""),
+      treatment, billedBy,
       percentValue: charge.percent_value === null || charge.percent_value === undefined ? null : numberOf(charge.percent_value),
       amount, amountIdr: idrOf(amount),
     };

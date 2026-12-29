@@ -17,7 +17,8 @@ vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: host.printHtmlInHost
 // revision.compare.shared.ts:30-42 (`ViewHeader`, `ViewLine`): the keys of the proposed state that the BE writes.
 const BE_PRINT_HEADER_KEYS = ["po_number", "po_date", "expected_delivery_date", "currency", "exchange_rate", "vat_exempt", "no_additional_charges", "notes", "subtotal_amount", "total_amount", "supplier_payable_amount", "supplier_name"] as const;
 const BE_PRINT_LINE_KEYS = ["line_slug", "item_name", "unit", "ordered_qty", "cancelled_qty", "unit_price", "line_total"] as const;
-const BE_PRINT_CHARGE_KEYS = ["label", "charge_type", "percent_value", "amount"] as const;
+// The four category keys come from T76 follow-up 1 (ARC): printModelOf adds them to each charge row, same names as the PO detail charges.
+const BE_PRINT_CHARGE_KEYS = ["label", "charge_type", "percent_value", "amount", "category_slug", "category_name", "treatment", "billed_by"] as const;
 const BE_PRINT_TERM_KEYS = ["percent_of_total", "due_date", "amount"] as const;
 
 // revision.compare.shared.ts:12-17 (`The key set of a row`) and :140-185 (`buildRevisionChanges`): the keys of a compare row by group.
@@ -54,7 +55,7 @@ describe("proposed print: the web reads the keys that the BE writes (a)", () => 
             no_additional_charges: false, notes: "Catatan-BE-77", subtotal_amount: 1234, total_amount: 1300, supplier_payable_amount: 1301, supplier_name: "Supplier-BE-Nama",
         },
         lines: [{ line_slug: "poi-1", item_name: "Item-BE-Nama", unit: "UNIT-BE", ordered_qty: 321, cancelled_qty: 0, unit_price: 3.5, line_total: 1123.5 }],
-        charges: [{ label: "Ongkos BE", charge_type: "FIXED", percent_value: null, amount: 7 }],
+        charges: [{ label: "Ongkos BE", charge_type: "FIXED", percent_value: null, amount: 7, category_slug: "freight", category_name: "Freight Sekarang", treatment: "LANDED_COST", billed_by: "SUPPLIER" }],
         payment_terms: [{ percent_of_total: 100, due_date: "2027-04-21", amount: 1301 }],
     });
 
@@ -94,6 +95,23 @@ describe("proposed print: the web reads the keys that the BE writes (a)", () => 
         const out = await html();
         expect(out).toContain("SKU-CUR");
         expect(out).toContain("Freight Sekarang");
+    });
+
+    test("a NEW charge (no match on the current PO) prints its category from the proposed row", async () => {
+        const proposed = model();
+        proposed.charges.push({ label: "Potongan Baru", charge_type: "FIXED", percent_value: null, amount: 50, category_slug: "disc-baru", category_name: "Kategori-Baru-BE", treatment: "DISCOUNT", billed_by: "SUPPLIER" });
+        await printProposedPurchaseOrder(po(), { proposed, split: null });
+        const out = await html();
+        expect(out).toContain("Kategori-Baru-BE");
+        // A DISCOUNT row counts as the Discount line of the summary, not as Other Cost.
+        expect(out).toMatch(/<th scope="row">Discount<\/th><td class="num">[^<]*50/);
+    });
+
+    test("an older stored row without the category keys keeps the current-PO fallback", async () => {
+        const proposed = model();
+        proposed.charges = [{ label: "Ongkos BE", charge_type: "FIXED", percent_value: null, amount: 7 }];
+        await printProposedPurchaseOrder(po(), { proposed, split: null });
+        expect(await html()).toContain("Freight Sekarang");
     });
 
     test("the IDR amounts of a foreign currency PO come from the amounts and the rate of the model", async () => {
