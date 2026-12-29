@@ -303,23 +303,14 @@ Assumptions. The user agreed with A1 to A6 on 2026-12-29:
 
 ## Changes to other slices
 
-These documents are Ready on their own branches. They change only after the user agrees.
+The user agreed on 2026-12-29, and each change stands on its branch since that day.
 
-- **P3, new BR60.** The recorder splits each Rusak Produksi into lines: a Bagian, an optional kind, and a quantity above 0 with the decimals of the Rusak field. A chosen kind proposes its Bagian, and the recorder can change it. At "Selesai Produksi", the lines add up to exactly this number. The recorder can also split a Rusak Vendor by kind. Its lines have no Bagian and are at most this number. The form offers only active entries of the same cause.
-- **P3, AC69.** Given PA with 20 Rusak Produksi. When the recorder types Press 12 and Botol 8, then the finish passes. When the recorder chooses "Patah leher" for 7, then this line gets Press by itself. When the recorder chooses "Penyok" for a box, which proposes Press, then the recorder can change this line to Box.
-- **P3, AC70.** Given the same 20. When the lines add up to 19 or 21, then a save passes, and "Selesai Produksi" is refused at the lines.
-- **P3, AC71.** Given 16 Rusak Vendor. When the recorder types 10 "Tulisan hilang", then the finish passes, and 6 stay "Tidak dirinci". With 17, it is refused. An inactive kind is not offered.
-- **P3, BR9 and BR19.** BR9 points to BR60. BR19 also needs the complete lines of BR60 for a finish. The P3 examples that finish with Rusak Produksi name a Bagian in their Given.
-- **Rework, `ui.md`.** The result form of a rework and its side panel have Rusak fields. They get the same lines.
-- **P3, "Out of scope".** "Reports over many requests" stand in this file now.
-- **P3, `ui.md`.** The Rusak fields of the result form get the lines of BR60. The result shows them.
-- **A KPI per person.** A new row in `docs/prd/README.md` with the status `idea`.
-- **Go-live, the go-live release and G7.** This slice belongs to the release, so it needs its own QA report with PASS.
-- **Go-live, "Out of scope".** Only the stock recap per Warehouse and the daily print come later.
-- **Go-live, the tab map.** `PRODUCTION OUTPUT` and `OUTPUT REWORK` have their place in "Hasil", and `REJECT PRODUCTION` in "Kemasan". The column "Masuk" of Ringkasan is not the output, because it also holds BAs, opname gains, and returned goods.
-- **Go-live, a new step before the rehearsal.** Admin Produksi fills the lists of kinds and Bagian (OQ1).
-- **Go-live, the keys of the first day.** The read key for four readers, and the key for the list of kinds.
-- **Part two of P9.** A new row in `docs/prd/README.md` with the status `idea`.
+- **P3, new BR60 and AC69 to AC71.** The recorder splits each Rusak Produksi into lines with a Bagian. The kind is optional, and it proposes the Bagian. The lines are complete before "Selesai Produksi". A Rusak Vendor can be split by kind.
+- **P3, BR9, BR19, "Out of scope", and `ui.md`.** They follow BR60. "Reports over many requests" stand in this file now.
+- **Rework, AC21 and `ui.md`.** The result form of a rework has the same lines. "Gagal" pieces have no Bagian, because they are products and not materials.
+- **Go-live, the release and G6.** This slice belongs to the go-live release, so it needs its own QA report with PASS (Go-live G7). The two lists are filled before the rehearsal.
+- **Go-live, the tab map.** It names the tabs of this file. It no longer says that the column "Masuk" of Ringkasan is the output of a month.
+- **Part two of P9, and a KPI per person.** Two new rows in `docs/prd/README.md` with the status `idea`.
 
 ## For `ARC`
 
@@ -339,7 +330,7 @@ SA hand-off (2026-12-29, holder Epheyy, SA executor Claude Code in this session)
 - **Self-review SA:** pass. 29 rules, 36 examples, and 7 abuse cases. Each user answer (Q1–Q18) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The user agreed with A1 to A6, saw A7, and did not change it. The repo check scripts did not run, because Bun is not installed here.
 - **What is new for ERP:** a report over many production requests, with a detail per request. Two lists, for the kinds of damage and for the Bagian. Two new permission keys and one setting. No stock changes.
 - **Read first:** "The example week" and BR3 to BR7. They say what counts as Jadi, and why completed half-made pieces are in it.
-- **Design it with P3.** The entry of P3 BR60 is a part of the result form. A day that is typed without it has no kind and no Bagian later (W4).
+- **Design it with P3 (PR 1094).** The entry of P3 BR60 is a part of the result form. A day that is typed without it has no kind and no Bagian later (W4).
 - **Risk 1, the go-live:** this slice must be live on the first day, so a delay here delays the go-live (W11).
 - **Risk 2, the empty atomizer:** without an own SKU, 7,523 of 9,782 used atomizers are missing in "Kemasan" (W12, P1 OQ4). The choice must come before the item release.
 - **Risk 3, the KPI:** ERP cannot see damage of production that is typed as Rusak Vendor (W13, AB7).
