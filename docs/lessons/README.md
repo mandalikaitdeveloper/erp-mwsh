@@ -753,3 +753,6 @@ Lesson ids on staging differ from main for these lessons:
 | L689 | 2026-12-29 | process | Name every env flag that the cases need in the QA scenario sheet; set it at server start. | qa, env, flag, scenario, PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED, 503, blocked, section | active |
 | L690 | 2026-12-29 | process | Before a plan moves or deletes a test fixture, grep its importers and list each in the ownership table. | fixture, helper, ownership, parallel track, merge, removal, importer, N14 | active |
 | L691 | 2026-12-29 | process | Before a plan removes a permission key, grep its name in apps test folders and list each hit. | permission, key removal, PERMISSIONS, typecheck, web test, registry, T37 | active |
+| L692 | 2026-12-30 | process | Seed QA rows with ids in the production format (uuid) when a shared schema checks the id format. | qa, seed, rehearsal, uuid, guid, schema, live qa, false failure | active |
+| L693 | 2026-12-30 | frontend | Destructure the fields of a Pick-typed parameter; never spread it, because a caller can pass a wider object. | typescript, Pick, spread, structural typing, fallback, select, duplicate key | active |
+| L694 | 2026-12-30 | tooling | Wait on a process by its PID, never with pgrep -f on a string of the same command. | pgrep, wait, loop, background, self-match, bash | active |
