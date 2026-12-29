@@ -107,7 +107,8 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
   
   // #110: the server decides (approve key, SoD, Position hierarchy); the key check keeps a stale
   // response from showing controls after the key was removed. UX only: the endpoints decide again.
-  const showApprovalControls = pendingApproval && canApprove && po.viewer_can_decide === true;
+  // The API refuses a decision under act-as (403 ACT_AS_BLOCKED, BB18), so the controls hide there.
+  const showApprovalControls = pendingApproval && canApprove && po.viewer_can_decide === true && !actAs;
 
   const listRoute = (po.status === "DRAFT" || po.status === "PENDING_APPROVAL") ? purchaseOrderDraftRoute[po.category] : purchaseOrderLifecycleRoute[po.category];
   // Anchors only to sections that have content for this PO.
