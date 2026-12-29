@@ -1,0 +1,251 @@
+# Estimasi Pembelian (PPIC purchase estimate) and the legacy Kandidat WO take-down
+
+Status: ready (discovery)
+Owner modules: backend `apps/api/src/modules/application/forecast/` (new report) and `apps/api/src/modules/application/purchase/po/candidates/` (take-down), contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/` and `apps/web/src/features/purchase/po/candidates/`
+Base path: `PENDING (feature-design)`
+Plans: `PENDING (feature-plan)`
+
+## Purpose
+
+PPIC needs a printed purchase estimate per Recommendation unit and month for the budget approval of PPIC, Manager SC, and
+Direktur/CSCO. The old print lived on the Purchase page "Kandidat WO Lama", which only serves units of the old flow. This job
+moves the estimate to a PPIC page "Estimasi Pembelian", moves the open WOs of the old flow into the Recommendation approval
+flow, and takes down the old page and its six candidate keys.
+
+## Problem and impact
+
+- **Problem.** The purchase estimate with prices, totals, and signatures exists only in `candidates-print.ts`, on the page
+  "Kandidat WO Lama" (`/purchase/candidates`). That page shows unfinished legacy units only (draft-po-management BR17), so for
+  every unit of the new flow PPIC has no priced estimate and no print. The tab "Total Pembelian" on the Recommendation unit panel
+  shows quantities only (`recommendation.schema.ts:550-575`). The old page keeps 683 open WOs of the old flow alive (Mandalika 355,
+  months 2026-10 to 2026-12; Performance 328, months 2026-04 to 2026-12; `docs/qa/2026-12-28-purchase-draft-po-core.md:213`),
+  and no rule closes them (draft-po-management README challenge 2).
+- **Who.** PPIC (prepares and prints), Manager SC (acknowledges), Direktur/CSCO (approves the budget on paper), Purchase (buys
+  through Draft POs).
+- **Outcome.** PPIC opens "Estimasi Pembelian" in the PPIC sidebar group, picks a month and a unit, reads the priced WO rows,
+  and prints the budget approval with the signatures of that unit. The old WOs follow the Recommendation submit and approve. The
+  old page, its endpoints, and its six keys are gone.
+- **Success signal.** A print of an APPROVED unit shows the level-1 and level-2 signers of that unit; `/purchase/candidates`
+  answers not found; no role holds a candidate key; every unfinished legacy unit is a DRAFT unit of the new flow.
+- **Non-goals.** No price edit on the report (the price stays in the supplier master and on the Draft PO). No new approval step
+  for the budget (the signatures are wet on paper, recommendation BR23). No change to the tab "Total Pembelian" of the unit panel.
+  No category filter (Fragrance / Import / Local): the scope is the unit. No PU6 (Purchase Request Local, issue #1217).
+- **Affected modules and data.** `forecast` (new report read, Recommendation units and sign-offs), `purchase/po/candidates`
+  (removal), `rbac` (one new key, six keys removed), `recommendation_legacy_units`, `rm_work_orders`, `po_work_order_allocations`,
+  `item_suppliers`, `exchange_rate_history`, `roles.permissions`.
+
+## Codebase findings
+
+Exists:
+- Old print: `apps/web/src/features/purchase/po/candidates/candidates-print.ts`. 9 columns (# / SKU / Nama / Supplier / Kuantitas
+  WO / Min. Order / Harga/Unit / Estimasi / Status WO, `:140-148`), one row per WO, grand total per currency with "Setara IDR"
+  (`:121-133`), "Subtotal Estimasi (harga terlihat)" when prices are missing (`:154`; `candidates.totals.ts:112-117`), grayscale
+  A4 landscape (`:166-217`), "Cetak terpilih" with a partial note (`candidates-card.tsx:68`).
+- Price source of the old print: the preferred `item_suppliers` row (`unit_price`, `currency`, `min_buy`;
+  `candidates.service.ts:434-439`). Line estimate = WO quantity × unit price (`candidates.totals.ts:49-50`). Both quantities are
+  in the item unit (`candidates.service.ts:492`). Rate: the WO approval snapshot `rm_work_orders.exchange_rate_history_id`
+  (`schema.prisma:1160-1161`), else the live master rate (`candidates.totals.ts:64-86`). The IDR total is empty when one foreign
+  rate is missing (`candidates.totals.ts:119-159`).
+- Price visibility today: only `purchase:po:<category>:read` reads prices of the new flow (`candidates.service.ts:93-97`, S05).
+  PPIC with forecast keys reads no price.
+- Recommendation print signatures (recommendation-approval BR23): "Dibuat Oleh" = level-1 signature, "Diketahui Oleh" = level-2
+  signature or empty confirmation, "( Direktur / CSCO )" without a signer. Primitives: `apps/web/src/lib/utils/print-signature.ts`
+  (`signerBox :87`, `printSignatureBoxes :107`, `DIRECTOR_CAPTION :13`).
+- Unit content: `sign-off-content.shared.ts:144-197` (RM group by planning group, Prodev by Projection, Discontinue by source;
+  `item_id IS NOT NULL`, same month and year). Unit kinds and keys: `schema.prisma:3478-3489`.
+- Legacy set and finished rule: `recommendation_legacy_units` (`schema.prisma:1257-1273`); finished when every WO is fully
+  allocated (`recommendation-legacy-guard.shared.ts:25-42`, recommendation BR27). RM_GROUP legacy units come from
+  `bun run --cwd apps/api recommendation:legacy-backfill` (recommendation-approval data.md step 2.3).
+- Cutover state: the PU1 migration `20261230000100_recommendation_approval` is on `staging` and not on `main`
+  (`git ls-tree origin/main`, 2026-12-29). Production has not run the cutover yet; the staging server may have.
+- Revision precedent (recommendation BR16): a revision ends the sign-offs (history kept), sets approved WOs back to DRAFT with a
+  `RESET` change row, keeps allocations, and the next approve creates Draft PO lines only above the allocated quantity. PU3
+  changes the floor to allocations on non-draft POs.
+- Six candidate keys: `purchase:po:{fragrance,import,local}:{candidate-approve,candidate-correction}`
+  (`packages/shared/src/rbac/permissions.ts:164-192`). Users besides the legacy page: Forecast RM WO approve and correction
+  (`rm-forecast.route.ts:111-112`), approve-bulk from the Recommendation page (`forecast/rm/use.recommendation-bulk.ts`), the
+  "Diketahui" approver sign-off (`sign-off.approver.shared.ts:19-21`, the RM, Prodev, and Discontinue `sign-off.route.ts`). Each
+  of these calls the legacy guard first (recommendation BR27). Seed: `apps/api/prisma/seed.ts:151,161`.
+- Web files of the candidates folder that other features import: `candidates.queries.ts` (`candidatesKeys`, 9 importers),
+  `candidates.service.ts`, `use.candidates.ts`, `candidates.bulk.ts`, `components/bulk-approve-dialog.tsx`. The rest serve the
+  legacy page only. The shared contract `packages/shared/src/purchase/po/candidates/candidates.schema.ts` has API users outside
+  the candidates folder (`rm-forecast.*`, `prodev-projection.shared.ts`, `suppliers.schema.ts`).
+- Key grant precedent: `20261231050200_purchase_payment_read_key/migration.sql:4-11` (`array_append` for holders of a related
+  key, idempotent). Key removal precedent: `20261214120000_remove_handover_role_permissions/migration.sql:5-11` (keeps key
+  order; the role save refuses keys outside the registry). New key checklist: `permissions.ts` CATALOG, `permission-levels.ts`,
+  `permission-dependencies.ts`, web `permission-scopes.ts`, migration test.
+- Provisioning of `forecast:rm:submit` and `forecast:rm:approve`: manual in the RBAC editor by the release runbook, no migration
+  (`docs/modules/forecast/recommendation-approval/api.md:52-58`).
+- PPIC sidebar group: `apps/web/src/components/layout/sidebar.config.ts:207-318`. Old sidebar item "Kandidat WO Lama":
+  `:375-381`.
+- Report with a period filter and print to copy: `/forecast/sales-analytics` (paged `DataTable`). Table report toolbar:
+  `docs/modules/table-reports.md`.
+
+Practice:
+- Practice: a budget estimate states its price basis and date, and marks itself as an estimate, because the final PO price can
+  differ (old note `CANDIDATE_RATE_ESTIMATE_NOTE`, `candidates.totals.ts:103`). Source: the old print, accepted by the user in
+  this discovery.
+- Practice: retire an old path only after its open work has a new path (Strangler Fig; Martin Fowler,
+  https://martinfowler.com/bliki/StranglerFigApplication.html). Applied: the open legacy WOs move into the new flow before the
+  page and keys go.
+- Practice: a print of a document uses neutral grayscale, A4 landscape, repeating headers, and a three-column signature block
+  (`docs/DESIGN.md` DS-P01, `:890-897`).
+
+Not found: a manual close of a WO or a legacy unit; a priced read for forecast keys.
+
+Recommendation: build the report in `forecast` as a read for the new key, reuse the old print layout and the recommendation
+BR23 signatures, move unfinished legacy units with the revision mechanics of recommendation BR16, then remove the legacy page,
+endpoints, and keys.
+
+## Actors and permissions
+
+| Actor | Can | Permission key | Scope (S05) | Status |
+|---|---|---|---|---|
+| PPIC | Open "Estimasi Pembelian", read prices, export CSV, print | new key (name in `feature-design`) | every unit | planned |
+| Manager SC | Same as PPIC | new key | every unit | planned |
+| PPIC | Change WO quantities of a moved unit and submit it (existing) | `forecast:rm:submit` | every unit | existing |
+| Manager SC | Approve a moved unit (existing) | `forecast:rm:approve` | every unit | existing |
+| Purchase | Continue the Draft POs that the approve creates (existing) | `purchase:po:<category>:*` | category | existing |
+| Any holder of a candidate key | Nothing after the release: the six keys are removed | — | — | planned |
+
+A system position passes every permission check. Do not use it to show a 403 or a hidden control.
+
+## Scope
+
+In scope:
+- PPIC page "Estimasi Pembelian" with filters month and unit, priced WO rows, totals, CSV, and print.
+- One new read key, granted by migration and by the release runbook.
+- One release step that moves every unfinished legacy unit into the new flow.
+- Removal of the page "Kandidat WO Lama", its redirect routes and sidebar item, every old endpoint of recommendation BR27, the
+  read `GET candidates/<category>`, and the six candidate keys from the registry and from every role.
+
+Out of scope:
+- A price or quantity edit on the report: the Recommendation and the Draft PO own them.
+- A category report (Fragrance / Import / Local): the user chose the unit scope (Session 2026-12-29).
+- The tab "Total Pembelian" of the unit panel: unchanged.
+- A manual close of a WO: PPIC lowers a WO quantity to its allocated floor instead (BR11).
+
+## Business rules
+
+| ID | Rule | Source | Enforced in | Status |
+|---|---|---|---|---|
+| BR1 | The page "Estimasi Pembelian" sits in the PPIC sidebar group. It opens only for a holder of the new key; the API answers 403 without it. | user 2026-12-29 (R1 Q1, R2 Q3) | route + API + sidebar | planned |
+| BR2 | The page filters by one month (month and year) and one Recommendation unit: an RM planning group (FFO, FP Import, FP Local, Kertas Tester), a Prodev Projection, or Discontinue. The default is the current month and the first unit. | user 2026-12-29 (R2 Q2); recommendation BR1; `candidates.legacy-search.ts:22-25` | contract + UI | planned |
+| BR3 | The rows are the APPROVED WOs with quantity above 0 of the unit and month, one row per WO, with the unit content rules of `sign-off-content.shared.ts:144-197`. Each row shows the WO quantity and unit, the allocated quantity (sum of allocated − cancelled), and the remaining quantity. | user 2026-12-29 (R1 Q2) | service | planned |
+| BR4 | The price of a row is the current preferred `item_suppliers` row of the item: unit price, currency, and minimum order. The row estimate is WO quantity × unit price in that currency. A row without a preferred supplier shows "Belum ada harga" and has no estimate. The page and the print state that the price is an estimate from the supplier master. | user 2026-12-29 (R1 Q2 of round 0: "Harga master supplier"); `candidates.service.ts:434-439`; `candidates.totals.ts:49-50` | service + UI | planned |
+| BR5 | The total is one sum per currency plus "Setara IDR". The IDR value of a row uses the rate snapshot of its WO approval, else the latest master rate. When a foreign rate is missing, "Setara IDR" is empty and the page shows "Kurs <currency> belum tersedia". When a row has no price, the total title is "Subtotal Estimasi" with the count of rows without a price. | `candidates.totals.ts:64-86,112-159` | service + UI | planned |
+| BR6 | The print is A4 landscape, grayscale, with the unit, the month, the table, the totals, the estimate note, and three signature boxes: "Dibuat Oleh" = the active level-1 signature of the unit, "Diketahui Oleh" = its level-2 signature, "Disetujui Oleh" = "( Direktur / CSCO )" without a signer. | user 2026-12-29 (R1 Q4, R2 Q2); recommendation BR23; DS-P01 | UI | planned |
+| BR7 | A finished legacy unit (BR12) shows the label "Alur lama". Its APPROVED WOs are rows as in BR3. Its print has empty "Dibuat Oleh" and "Diketahui Oleh" boxes with the captions "( PPIC )" and "( Manager SC )" for wet signatures. | user 2026-12-29 (R3 Q1) | service + UI | planned |
+| BR8 | The table toolbar has CSV and Print of the visible columns (`docs/modules/table-reports.md`). The CSV is formula-safe (ADR 0024). | user 2026-12-29 (R2 Q4) | UI | planned |
+| BR9 | A unit that is not APPROVED (DRAFT, WAITING_APPROVAL, REVISION_REQUIRED, CONFIRMED_EMPTY) has no rows. The page shows the stage and the reason "Unit belum disetujui Manager SC"; CSV and Print are disabled with that reason. | derived from BR3 (approved WOs only) and BR24 of recommendation-approval (a disabled button shows its reason) | UI | planned |
+| BR10 | The new key reads every unit and every price on this page. A migration grants it to each role that holds `forecast:rm:submit` or `forecast:rm:approve`, once and idempotent. The release runbook grants it together with those two keys in the RBAC editor. | user 2026-12-29 (R1 Q3); `20261231050200_purchase_payment_read_key`; recommendation-approval `api.md:52-58` | migration + runbook | planned |
+| BR11 | At the release, every unfinished legacy unit (recommendation BR27) becomes a unit of the new flow at stage DRAFT: its active old sign-offs end (history kept), each APPROVED WO returns to DRAFT with a `RESET` change row, and allocations stay. PPIC may lower a WO quantity down to its floor (recommendation BR16 as changed by PU3), submit, and Manager SC approves. The approve creates Draft PO lines only above the allocated quantity. | user 2026-12-29 (R1 Q1, R2 Q1); recommendation BR16 | release step + service | planned |
+| BR12 | A finished legacy unit stays unchanged as read-only history. It needs no submit, and the Recommendation screen shows it with the label "Alur lama" and no action. | user 2026-12-29 (R3 Q1) | service + UI | planned |
+| BR13 | The move of BR11 runs once and is idempotent: a second run changes no row. It never deletes a WO, an allocation, a PO, or a sign-off. It works both when the PU1 cutover already ran (staging server) and when it did not (production). It is rehearsed on a production clone before the release. | production DB never reset (project memory); recommendation BR20 (R17) | release step | planned |
+| BR14 | The page "Kandidat WO Lama", its redirect routes, and its sidebar item are removed; `/purchase/candidates` shows the not-found page. Every old endpoint of recommendation BR27 and the read `GET candidates/<category>` are removed. | user 2026-12-29 (R1 Q1 of round 0, R1 Q1); draft-po-management BR16, BR17 | route + API | planned |
+| BR15 | The six candidate keys leave the registry and every role, in one data migration that keeps the order of the other keys and is idempotent. | draft-po-management BR16; `20261214120000_remove_handover_role_permissions` | migration + registry | planned |
+| BR16 | Draft POs that the old "Tambah ke PO" created stay unchanged with their lines and allocations; Purchase continues them in the PO flow. | recommendation BR28; draft-po-management BR1 | none (existing) | planned |
+| BR17 | The move writes one history event per moved unit ("Dipindahkan dari alur lama") with the time and the release actor, on the unit history of the Recommendation screen. | recommendation BR22, BR25; S02 | release step | planned |
+
+### Rule changes of other modules
+
+- recommendation-approval BR20: "A legacy unit never moves to this flow" changes. An unfinished legacy unit moves at the release
+  of this job (BR11); a finished one stays (BR12).
+- recommendation-approval BR21 and BR27: the Kandidat WO read and the old endpoints are removed (BR14). The finished-legacy
+  read-only display stays (BR12).
+- draft-po-management BR16 and BR17, AC19: this job is the Q38 chore. AC19 (403 for a candidate key) becomes "the key no longer
+  exists" (BR15).
+
+## Acceptance criteria
+
+| ID | Rule | Given / when / then | Screen | Covered by |
+|---|---|---|---|---|
+| AC1 | BR1 | Given a PPIC role with the new key, when the user opens the PPIC sidebar group, then the item "Estimasi Pembelian" shows and opens the page. | `PENDING` | UI test |
+| AC2 | BR1 | Given a token with `forecast:rm:read` and without the new key, when it calls the report read, then 403; the sidebar item is hidden and the route guard redirects. | `PENDING` | route test + UI test |
+| AC3 | BR2 | Given no search params on 2027-01-15, when the page opens, then the month is January 2027 and the unit is FFO. | `PENDING` | logic test |
+| AC4 | BR3 | Given an APPROVED unit FFO January 2027 with WOs A (10,000 PCS, APPROVED), B (200 KG, APPROVED), and C (quantity 0), when PPIC reads it, then 2 rows show (A and B). | `PENDING` | service test |
+| AC5 | BR4, BR5 | Given WO A 10,000 PCS with preferred price Rp1,500 IDR and WO B 200 KG with preferred price USD 12.50 and a WO snapshot rate USD 16,250, then A estimates Rp15,000,000, B estimates USD 2,500.00 = Rp40,625,000, and "Setara IDR" is Rp55,625,000. | `PENDING` | service test |
+| AC6 | BR4, BR5 | Given WO D whose item has no preferred supplier in the same unit as A and B, then row D shows "Belum ada harga" and the title reads "Subtotal Estimasi" with 1 row without a price; the sums stay as AC5. | `PENDING` | service test |
+| AC7 | BR5 | Given WO E with price CNY 100 and quantity 10, no WO snapshot, and no CNY master rate, then "Setara IDR" is empty and "Kurs CNY belum tersedia" shows. | `PENDING` | service test |
+| AC8 | BR5 | Given WO B with snapshot rate 16,250 and a live USD rate of 16,400, then B uses 16,250. | `PENDING` | service test |
+| AC9 | BR6 | Given unit FFO January 2027 signed at level 1 by "Rina (PPIC)" and at level 2 by "Budi (Manager SC)", when PPIC prints, then "Dibuat Oleh" shows Rina, "Diketahui Oleh" shows Budi, "Disetujui Oleh" shows "( Direktur / CSCO )". | `PENDING` | logic test + visual |
+| AC10 | BR7, BR12 | Given a finished legacy unit FP Local November 2026, when PPIC opens it, then the label "Alur lama" shows, its APPROVED WOs are rows, and the print has empty boxes "( PPIC )" and "( Manager SC )". | `PENDING` | service test + visual |
+| AC11 | BR8 | Given a row whose item name starts with "=", when PPIC exports CSV, then the cell is written formula-safe and the CSV holds the visible columns only. | `PENDING` | logic test |
+| AC12 | BR9 | Given unit FP Import January 2027 at WAITING_APPROVAL, when PPIC opens it, then no rows show, the text "Unit belum disetujui Manager SC" shows, and CSV and Print are disabled with that reason. | `PENDING` | UI test |
+| AC13 | BR10 | Given role PPIC with `forecast:rm:submit`, role Manager SC with `forecast:rm:approve`, and role Gudang with neither, when the migration runs twice, then PPIC and Manager SC hold the new key once and Gudang is unchanged. | - | migration test |
+| AC14 | BR11 | Given an unfinished legacy unit FP Local November 2026 with WO A 1,000 APPROVED and 400 allocated on an ORDERED PO, when the release step runs, then the unit is DRAFT, WO A is DRAFT with a `RESET` row, and the allocation of 400 stays. | - | script test |
+| AC15 | BR11 | Given AC14 after the move, when PPIC sets WO A to 300, then the change is refused with the floor of 400; when PPIC sets 400, it saves. | Recommendation | service test |
+| AC16 | BR11 | Given AC14 after the move with WO A at 1,000, when PPIC submits and Manager SC approves, then one Draft PO line of 600 is created for WO A. | Recommendation | service test |
+| AC17 | BR11, BR17 | Given a legacy unit with an active old maker sign-off, when the release step runs, then the sign-off ends, stays in history, and the unit history shows "Dipindahkan dari alur lama". | Recommendation | script test |
+| AC18 | BR13 | Given the release step already ran, when it runs again, then no row changes; the counts of WOs, allocations, POs, and sign-offs are equal before and after the first run. | - | script test + rehearsal |
+| AC19 | BR13 | Given a database where the PU1 cutover did not run, when the release runs, then no unit stays unfinished legacy and the new flow holds every unit. | - | script test + rehearsal |
+| AC20 | BR14 | Given any user, when the browser opens `/purchase/candidates`, then the not-found page shows; when a client calls `POST /api/app/purchase/po/candidates/fragrance/work-order/approve-bulk`, then 404. | - | route test + UI test |
+| AC21 | BR15 | Given role Purchase with `purchase:po:local:read`, `purchase:po:local:candidate-approve`, `purchase:po:local:write`, when the migration runs, then the role holds `purchase:po:local:read`, `purchase:po:local:write` in that order, and the RBAC editor saves the role. | - | migration test |
+| AC22 | BR16 | Given a legacy Draft PO with a line allocated 200 to WO A, when the release step runs, then the draft, its line, and its allocation are unchanged. | - | script test |
+
+QA scope: report needed: black box AC1–AC22, white box BR1–BR17.
+
+## Abuse cases
+
+| ID | Case | Attack | Expected result | Rule | Test | Status |
+|---|---|---|---|---|---|---|
+| AB1 | Price read without the key | A token with only `forecast:rm:read` calls the report read | 403; no price in any other forecast read | S01, S05 | route test | planned |
+| AB2 | Invalid filter | Query with month 13, a unit key outside the enum, or an unknown Projection id | 400 on the field (unknown Projection: 404) | S03 | route test | planned |
+| AB3 | CSV formula injection | An item or supplier name starts with `=`, `+`, `-`, or `@` | The cell is escaped (ADR 0024) | S18 | logic test | planned |
+| AB4 | Cross-scope read | A key holder reads any unit | Allowed: the key scope is every unit (Actors table); no organization scope exists (S09) | S05 | route test | planned |
+| AB5 | Release step twice or in parallel | Two runs of the move start together | One run moves; the other changes nothing (lock, idempotent) | D14, R17 | script test | planned |
+| AB6 | Old key still sent | A client keeps calling an old endpoint with a candidate key | 404 (route removed); the key exists in no role | BR14, BR15 | route test | planned |
+
+## Coverage
+
+| # | Category | Status | Source |
+|---|---|---|---|
+| C1 | Problem and outcome | Clear | user 2026-12-29; Problem and impact |
+| C2 | Actors, permissions, scope | Clear | user R1 Q3; Actors table; `api.md:52-58` |
+| C3 | Scope and non-goals | Clear | user R2 Q2, R2 Q3; Scope |
+| C4 | Rules and examples | Clear | BR1–BR17, AC1–AC22 |
+| C5 | Data, lifecycle, delete strategy | Clear | BR13 (no delete), BR15 (key removal), recommendation data.md:141 (legacy rows never deleted) |
+| C6 | States and transitions | Clear | BR9, BR11, BR12; recommendation BR4, BR16 |
+| C7 | UX flow and list mode | Clear | user 2026-12-29 (R4): all rows of the unit and month in one read, no paging (as `candidates.queries.ts:13-18`); screens in `ui.md` |
+| C8 | Edge, failure, and abuse cases | Clear | AC6–AC8, AC18–AC19, AB1–AB6 |
+| C9 | Integrations and background work | N/A | no queue, sheet, or S3; the release step is a script (BR13) |
+| C10 | Non-functional, privacy, compliance | Clear | prices are supplier data shown to key holders only (BR10); audit BR17; CSV ADR 0024 |
+| C11 | Impact on modules and the contract | Clear | Codebase findings; Rule changes of other modules |
+| C12 | Terminology | Clear | user approved "Estimasi Pembelian" and "Alur lama" (R2 Q3, R3 Q1); `docs/product-context.md` update in a plan task |
+| C13 | Completion signal | Clear | AC1–AC22 |
+
+## Clarifications
+
+### Session 2026-12-29
+
+- Q: Where does the PPIC purchase print live? → A: a page in the PPIC sidebar, not inside the Recommendation screen, with a new
+  RBAC key; the old page in Purchase is taken down. (user)
+- Q: Price source? → A: supplier master price (estimate; can differ from the final PO). (user)
+- Q: Purpose of the print and signers? → A: budget approval: Dibuat (PPIC), Diketahui (Manager SC), Disetujui (Direktur/CSCO).
+  (user)
+- Q: What happens to the 683 open legacy WOs? → A: move them into the new flow. (user)
+- Q: Which WOs are rows? → A: every APPROVED WO, full WO quantity × preferred supplier price, with allocated and remaining
+  quantities. (user) The "Sumber" column of the option is dropped: a unit holds one source (unit scope, R2 Q2).
+- Q: Who gets the new key? → A: automatic for PPIC and Manager SC (roles with `forecast:rm:submit` or `:approve`). (user)
+- Q: Signature boxes? → A: "take them from the Recommendation". (user) Applied as recommendation BR23 per unit.
+- Q (R2): How do the legacy WOs move? → A: through submit and approve: legacy units become DRAFT units, PPIC may lower stale
+  WOs to the allocated quantity, Manager SC approves, the approve creates Draft PO lines for the remaining quantity. (user)
+- Q (R2): Print scope? → A: per unit and month; signatures 1:1 from the unit. (user)
+- Q (R2): Page name? → A: "Estimasi Pembelian"; the tab "Total Pembelian" stays. (user)
+- Q (R2): Export? → A: CSV and Print (table report toolbar). (user)
+- Q (R3): Finished legacy units? → A: stay read-only history with the label "Alur lama"; empty signature boxes. (user)
+- ASSUMPTION-A1: production roles do not hold `forecast:rm:submit` or `:approve` before the release runbook grants them, so the
+  migration of BR10 may grant nobody there → the runbook grants the new key with those keys (BR10). The start bundle shows it.
+- ASSUMPTION-A2: BR11 treats a moved unit like a revision (recommendation BR16): old sign-offs end, APPROVED WOs return to DRAFT.
+  Source: the user's chosen option ("unit lama jadi unit biasa di tahap DRAFT").
+- Q (R4): List loading mode of "Estimasi Pembelian"? → A: all rows of the unit and month in one read, no paging. (user)
+- ASSUMPTION-A3: the defaults of BR2 (current month, first unit FFO) follow the old page (`candidates.legacy-search.ts:22-25`).
+
+## Ready
+
+Ready: 2026-12-29, user (SA = Mikael). The Definition of Ready holds. Next: SA writes the `ui.md` requirements
+(`feature-design` step 6 part A).
+
+## Open questions
+
+- None.
