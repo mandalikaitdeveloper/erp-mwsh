@@ -166,6 +166,21 @@ describe("ApproveDialog", () => {
         expect(await screen.findByText("Prefix belum diatur")).toBeDefined();
         expect(screen.queryByRole("button", { name: "Muat Ulang Data" })).toBeNull();
     });
+    // BB13 (AC6, ui.md:126): the Alert lists the missing items of the 422 and the signed file stays attached.
+    test("PO_INCOMPLETE lists the missing items of details.missing and keeps the file", async () => {
+        previewMock.mockResolvedValue(preview);
+        approveMock.mockRejectedValueOnce(new ApiClientError(422, "Purchase Order belum lengkap", {
+            code: "PO_INCOMPLETE",
+            details: { missing: ["expected_delivery_date", "items[poi-1].manual_reason", "items[poi-2].manual_reason"] },
+        }));
+        render(<ApproveDialog open onOpenChange={() => {}} po={pending} />, { wrapper });
+        await ready();
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        expect(await screen.findByText("Purchase Order belum lengkap")).toBeDefined();
+        expect(screen.getByText("Tanggal kirim wajib diisi")).toBeDefined();
+        expect(screen.getAllByText("Catatan qty beda WO wajib diisi")).toHaveLength(1);
+        expect(screen.getByText("po-signed.pdf")).toBeDefined();
+    });
     test("a stale version cannot be approved again until it is reloaded", async () => {
         previewMock.mockResolvedValue(preview);
         approveMock.mockRejectedValueOnce(new ApiClientError(409, "Versi berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));

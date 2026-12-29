@@ -118,6 +118,13 @@ describe("NotificationBell button", () => {
         expect(screen.queryByRole("button", { name: /Notifikasi/ })).toBeNull();
     });
 
+    // BB76 (AC26, BR18): the creator of a draft holds the order key of the category and receives "Draft PO disesuaikan".
+    it.each(["purchase:po:fragrance:order", "purchase:po:import:order", "purchase:po:local:order"])("BB76, AC26: renders the bell for %s alone", (key) => {
+        state.keys = new Set([key]);
+        renderBell();
+        expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+    });
+
     it("BR9, AC21: renders the bell for purchase:tracking:read without purchase:tracking:write", () => {
         state.keys = new Set(["purchase:tracking:read"]);
         renderBell();
@@ -488,6 +495,16 @@ describe("NotificationBell rows of a Recommendation revision (transaction-contro
         openBell();
         const button = screen.getByRole("button", { name: /Draft PO disesuaikan oleh revisi Rekomendasi/ });
         expect(button.textContent).toContain("DPO-260110 · RM Lokal Jan 2027");
+    });
+
+    // BB66: a draft without a number leaves no "-" placeholder before the unit label.
+    it.each(["RECOMMENDATION_WO_RETURNED", "DRAFT_PO_ADJUSTED"] as const)("BB66: %s of a draft without a number renders only the present parts", (type) => {
+        state.list = listOf([{ ...unitRow(type, "Pesan"), po: { slug: "dpo-1", po_number: null } }]);
+        openBell();
+        const detail = screen.getByRole("button", { name: /Pesan/ }).textContent ?? "";
+        expect(detail).toContain("RM Lokal Jan 2027 · ");
+        expect(detail).not.toContain("- ·");
+        expect(detail).not.toContain("-  ·");
     });
 
     const returnedRow = (recommendationUnit: ResponseNotificationDTO["recommendation_unit"], po: ResponseNotificationDTO["po"] = { slug: "dpo-1", po_number: "DPO-260110" }): ResponseNotificationDTO => ({

@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { getDefaultStore } from "jotai";
+import { actAsTokenAtom } from "@/features/auth/auth.store";
 import { beforeEach, describe, test, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -838,6 +840,18 @@ describe("PurchaseOrderDetail approval controls (#110)", () => {
         render(<PurchaseOrderDetail po={{ ...pending, viewer_can_decide: true }} />, { wrapper });
         expect(screen.getByRole("button", { name: "Setujui PO" })).toBeDefined();
         expect(screen.getByRole("button", { name: "Minta Koreksi" })).toBeDefined();
+    });
+
+    // BB18 (AB5, ui.md:123): the API answers 403 ACT_AS_BLOCKED to a decision under act-as, so no decision action shows.
+    test("hides Setujui PO and Minta Koreksi under act-as", () => {
+        getDefaultStore().set(actAsTokenAtom, "act-as-token");
+        try {
+            render(<PurchaseOrderDetail po={{ ...pending, viewer_can_decide: true }} />, { wrapper });
+            expect(screen.queryByRole("button", { name: "Setujui PO" })).toBeNull();
+            expect(screen.queryByRole("button", { name: "Minta Koreksi" })).toBeNull();
+        } finally {
+            getDefaultStore().set(actAsTokenAtom, null);
+        }
     });
 
     test("hides the controls for an approver with the key when the hierarchy refuses", () => {
