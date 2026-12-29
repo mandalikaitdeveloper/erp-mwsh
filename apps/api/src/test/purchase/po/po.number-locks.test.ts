@@ -5,9 +5,8 @@ import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
-import { approvePurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { lockPurchaseOrderNumberSequence } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
-import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
+import { approvePurchaseOrderData, approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
@@ -44,6 +43,7 @@ const setFragrancePrefix = (prefix: string): void => {
 async function cleanup(): Promise<void> {
     const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });

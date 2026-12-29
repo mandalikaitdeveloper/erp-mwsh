@@ -1,7 +1,8 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import * as incomingService from "../../../modules/application/qc/incoming/incoming.service.js";
-import { cancelPurchaseOrder, createDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import type { RequestUser } from "../../../types/index.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
@@ -121,7 +122,7 @@ describe("the revise reads the open quantity after its PO lock", () => {
 
       const [cancelled, revise] = await raceBehindPoLock(
         po.id,
-        () => cancelPurchaseOrder(draft.slug, { expected_version: ordered.version, reason: "Supplier kurang stok", cancellations: [cancellation] }, SYSTEM, ACTOR),
+        () => cancelRemainderForTest(draft.slug, { expected_version: ordered.version, reason: "Supplier kurang stok", cancellations: [cancellation] }, SYSTEM, ACTOR),
         () => reviseRequest(approver.id),
       );
 

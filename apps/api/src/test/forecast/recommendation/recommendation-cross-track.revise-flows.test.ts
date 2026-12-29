@@ -10,7 +10,7 @@ import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { SUPPLIER_PREFIX, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
-import { completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
+import { approveRequestInit, completeDraftForGate } from "../../purchase/po/po-gate.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt, type ItemQcPo } from "../../purchase/po/po-item-qc.fixture.js";
 import { cleanupDeleteFlow, deleteDraftRequest, makeRecommendationDraft } from "../../purchase/po/recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { addItem, groupUnitOf, refOf } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
@@ -20,6 +20,7 @@ import { createSigner } from "../sign-off/sign-off.fixtures.js";
 import { dataOf, postJson, tokenFor } from "../sign-off/sign-off.route-helpers.js";
 import { fingerprintNow, lifecycleNow, stageNow, unitBody } from "./recommendation.action.fixtures.js";
 import { postRevise, putLineOnItemOf, reviseBody } from "./recommendation.revise.fixtures.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
 
 // T76 (integration, BE): the revise flows of N17 end to end through the real endpoints on the merged branch (plan T76, PJ6, P1-R7-F2).
 // A flow starts from an APPROVED unit (the stage fixture or a real approve), then uses only routes: the revise, the WO save of T24, the submit,
@@ -139,11 +140,10 @@ type LineSpec = { quantity: number; cancel?: number; receive: number; order?: "C
 
 const cancelRequest = async (po: ItemQcPo, lineIndex: number, workOrderId: number, quantity: number): Promise<Response> => {
     const current = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
-    return app.request(`/api/app/purchase/po/${po.po_slug}/cancel`, {
-        method: "PATCH", ...authed(superToken, {
-            expected_version: current.version, reason: "Supplier kurang stok",
-            cancellations: [{ item_slug: po.po_item_slugs[lineIndex], cancel_qty: quantity, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: quantity }] }],
-        }),
+    // T14 (BR23): the cancel endpoint stores a request; the effect runs through the core of the approve.
+    return cancelRemainderResponseForTest(po.po_slug, {
+        expected_version: current.version, reason: "Supplier kurang stok",
+        cancellations: [{ item_slug: po.po_item_slugs[lineIndex]!, cancel_qty: quantity, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: quantity }] }],
     });
 };
 
@@ -355,9 +355,7 @@ describe("AC36: the submitter of a PO cannot approve it, and the PO leaves the u
         expect(decisionsBefore.approvals).toHaveLength(1);
 
         // The same account approves with the current version: 403, and the PO, its approval row, and its change rows stay as they were.
-        const selfApprove = await app.request(`/api/app/purchase/po/${slug}/approve`, {
-            method: "POST", ...authed(submitterToken, { expected_version: pending.version, idempotency_key: crypto.randomUUID() }),
-        });
+        const selfApprove = await app.request(`/api/app/purchase/po/${slug}/approve`, approveRequestInit(submitterToken, { expected_version: pending.version }));
         expect(selfApprove.status).toBe(403);
         expect((await errorOf(selfApprove)).message).toBe("Pembuat atau pengaju PO tidak dapat menyetujui PO yang sama");
         expect(await state()).toEqual(pending);

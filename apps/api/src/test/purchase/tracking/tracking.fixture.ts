@@ -122,6 +122,7 @@ export const cleanupTracking = async (): Promise<void> => {
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: inPos } });
     await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: inPos } } });
     await prisma.purchaseOrderItem.deleteMany({ where: { po_id: inPos } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: inPos } });
     await prisma.purchaseOrder.deleteMany({ where: { id: inPos } });
     // The suppliers, RMs, and warehouses of old-row POs go by id; those of item POs follow with the item fixture below.
     const old = batch.filter((row) => row.rm_ids !== null);

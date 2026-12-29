@@ -11,7 +11,7 @@ import { unitsOfWorkOrders } from "../../../modules/application/forecast/interna
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { completeDraftForGate } from "./po-gate.fixture.js";
+import { approveRequestInit, completeDraftForGate } from "./po-gate.fixture.js";
 import { makeDiscountFixture } from "./po-discount.fixture.js";
 import { poItemFixture } from "./po-item.fixture.js";
 
@@ -234,7 +234,7 @@ describe("AC31, BR21: a supplier change, then the submit, then the approval read
         expect(detail.supplier_changes?.[0]).toMatchObject({ from_supplier: { slug: fx.run }, to_supplier: { slug: supplierB.slug }, note: "Harga lebih murah", actor: ACTOR });
         expect(detail.supplier_changes?.[0]?.lines[0]).toMatchObject({ unit_price_before: 1000, unit_price_after: 900 });
 
-        const approved = await dataOf<{ status: string }>(await call(approveToken, "POST", `/${created.slug}/approve`, { expected_version: submitted.version, idempotency_key: newKey() }));
+        const approved = await dataOf<{ status: string }>(await app.request(`${PO}/${created.slug}/approve`, approveRequestInit(approveToken, { expected_version: submitted.version, idempotency_key: newKey() })));
         expect(approved.status).toBe("ORDERED");
         await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { idempotency_key: { in: keys } } });
     });

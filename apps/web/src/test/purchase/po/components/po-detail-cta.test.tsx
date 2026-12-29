@@ -36,6 +36,12 @@ vi.mock("@/features/auth/use.permissions", () => ({
     }),
 }));
 vi.mock("jotai", async (importOriginal) => ({ ...(await importOriginal<typeof import("jotai")>()), useSetAtom: () => vi.fn() }));
+// PU3 T50: the detail mounts the document card and the approval progress (FQ03).
+vi.mock("@/features/purchase/po/signed-document/use.signed-document", () => ({
+    useApprovalProgress: () => ({ isPending: false, isError: false, data: { steps: [] }, refetch: vi.fn() }),
+    useSignedDocuments: () => ({ isPending: true, isError: false, data: undefined, refetch: vi.fn() }),
+    useActionSignedDocumentView: () => ({ view: vi.fn(), isPending: false }),
+}));
 
 import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
 import { buildPurchaseOrder } from "../fixtures";
@@ -104,5 +110,24 @@ describe("PO detail primary action by approval flag and publish key", () => {
         const publish = await screen.findByRole("button", { name: "Terbitkan PO" });
         expect(publish.hasAttribute("disabled")).toBe(false);
         expect(screen.queryByText("Gagal memuat pengaturan PO")).toBeNull();
+    });
+});
+
+// PU3 T50 (AC29, BR21): the detail keeps "Ubah PO" enabled while a revision waits, with the amend key.
+describe("PO detail Ubah PO with a waiting revision", () => {
+    const waiting = {
+        slug: "rev-1", type: "AMEND" as const, reason: "Salah input harga", requested_by: "a@test.local", requested_by_name: "Budi",
+        requested_at: new Date("2026-12-30T02:10:00.000Z"), viewer_can_decide: false, viewer_can_withdraw: false,
+    };
+
+    test.each([{ pending_revision: waiting }, { pending_revision: null }])("the button is enabled (%j)", (patch) => {
+        held.keys.add("purchase:po:local:amend");
+        render(<PurchaseOrderDetail po={{ ...draft, status: "ORDERED", po_number: "POL20270110001", ...patch }} />, { wrapper });
+        expect(screen.getByRole("button", { name: "Ubah PO" }).hasAttribute("disabled")).toBe(false);
+    });
+
+    test("without the amend key the button is absent", () => {
+        render(<PurchaseOrderDetail po={{ ...draft, status: "ORDERED", po_number: "POL20270110001", pending_revision: waiting }} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Ubah PO" })).toBeNull();
     });
 });

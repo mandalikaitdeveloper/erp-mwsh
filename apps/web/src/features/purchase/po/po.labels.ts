@@ -1,6 +1,7 @@
 import type { PurchaseOrderCategoryDTO, PurchaseOrderSourceDTO, PurchaseOrderStatusDTO } from "@erp/shared";
 import type { RM_WORK_ORDER_PRIORITY } from "@erp/shared/enums";
 import type { PurchaseOrderPrioritySummaryDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderApprovalKindDTO } from "@erp/shared/purchase/po/revision/revision.schema";
 
 /** The Priority of a Work Order, as the PO line "Sumber" shows its stored snapshot (BR22, AC15c). The type is the shared enum, so a new value breaks the build. */
 export const RM_WORK_ORDER_PRIORITY_LABELS: Record<(typeof RM_WORK_ORDER_PRIORITY)[number], string> = {
@@ -13,6 +14,14 @@ export const PURCHASE_ORDER_SOURCE_LABELS: Record<PurchaseOrderSourceDTO, string
     MANUAL: "Manual",
     FORECAST_WORK_ORDER: "Work Order",
     MIXED: "Work Order",
+};
+
+/** The kind of an approval inbox row (ui.md → Approval inbox, BR21, BR23, BR25). The type is the shared enum, so a new kind breaks the build. */
+export const PURCHASE_ORDER_APPROVAL_KIND_LABELS: Record<PurchaseOrderApprovalKindDTO, string> = {
+    NEW_PO: "PO Baru",
+    REVISION: "Revisi",
+    SPLIT: "Split A/B",
+    CANCEL_REMAINDER: "Cancel Sisa",
 };
 
 /** BR4: the Priority of all lines of a PO. */

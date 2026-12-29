@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverage } from "../../../lib/purchase-coverage/coverage.js";
 import * as poService from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import { derivePurchaseOrderStatusFromDb } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import type { RequestUser } from "../../../types/index.js";
 import { cleanupReceiptFixtures, seedLegacyReceipt, seedOrderedPo, type OrderedPoFixture } from "../receipt/receipt.fixtures.js";
@@ -126,12 +127,12 @@ describe("loadSupplierCoverage and Purchase readers (DB)", () => {
         await prisma.purchaseOrder.update({ where: { id: po.po_id }, data: { status: "PARTIALLY_RECEIVED" } });
         const response = { po_version: receipt.po_version };
 
-        await expect(poService.cancelPurchaseOrder(po.po_slug, {
+        await expect(cancelRemainderForTest(po.po_slug, {
             expected_version: response.po_version, reason: "Sisa batal",
             cancellations: [{ item_slug: po.po_item_slugs[0]!, cancel_qty: 3, allocation_cancellations: [], manual_cancel_qty: 3 }],
         }, SYSTEM, SYSTEM.email)).rejects.toThrow("Qty pembatalan melebihi sisa outstanding");
 
-        const cancelled = await poService.cancelPurchaseOrder(po.po_slug, {
+        const cancelled = await cancelRemainderForTest(po.po_slug, {
             expected_version: response.po_version, reason: "Sisa batal",
             cancellations: [{ item_slug: po.po_item_slugs[0]!, cancel_qty: 2, allocation_cancellations: [], manual_cancel_qty: 2 }],
         }, SYSTEM, SYSTEM.email);

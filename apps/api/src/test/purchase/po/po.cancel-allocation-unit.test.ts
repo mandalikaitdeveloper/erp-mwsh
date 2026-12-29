@@ -4,7 +4,8 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
-import { cancelPurchaseOrder, fetchReservedByWorkOrder } from "../../../modules/application/purchase/po/po.service.js";
+import { fetchReservedByWorkOrder } from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import type { PurchaseOrderCancellationDTO } from "@erp/shared/purchase/po/po.schema";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
@@ -139,9 +140,12 @@ const cancellation = (itemSlug: string, cancelQty: number, allocations: Array<[n
     allocation_cancellations: allocations.map(([workOrderId, qty]) => ({ work_order_id: workOrderId, cancel_qty: qty })),
     ...(marked ? { cancel_unit: "LINE" as const } : {}),
 });
-const bodyOf = (version: number, cancellations: PurchaseOrderCancellationDTO[]) => ({ expected_version: version, reason: "Supplier tidak bisa kirim sisa", cancellations });
-const cancelAs = async (po: { slug: string; id: string }, cancellations: PurchaseOrderCancellationDTO[]) =>
-    cancelPurchaseOrder(po.slug, bodyOf(await versionOf(po.id), cancellations), system, ACTOR);
+const bodyOf = (version: number, cancellations: PurchaseOrderCancellationDTO[]) => ({ expected_version: version, reason: "Supplier tidak bisa kirim sisa", cancellations, idempotency_key: crypto.randomUUID() });
+// The cancel endpoint stores a request (T14); the effect of a cancel runs through the core of the approve.
+const cancelAs = async (po: { slug: string; id: string }, cancellations: PurchaseOrderCancellationDTO[]) => {
+    const { idempotency_key: _key, ...body } = bodyOf(await versionOf(po.id), cancellations);
+    return cancelRemainderForTest(po.slug, body, system, ACTOR);
+};
 const patch = (slug: string, payload: unknown, token: string | null = superToken) => app.request(`/api/app/purchase/po/${slug}/cancel`, {
     method: "PATCH",
     headers: { ...(token === null ? {} : { Authorization: `Bearer ${token}` }), "Content-Type": "application/json" },
@@ -325,8 +329,7 @@ describe("BR11, BR15: the check order before any write", () => {
     test("AC22: a resend after the cancel that ended the PO CANCELLED answers 409 STALE_PURCHASE_ORDER_VERSION, not 422", async () => {
         const po = await seedPo([{ ordered: 2, manual: 1, ratio: [1, 1], allocations: [{ allocated: 1 }] }]);
         const body = bodyOf(1, [cancellation(po.items[0]!.slug, 2, [[po.woIds[0]![0]!, 1]], 1)]);
-        const first = await patch(po.slug, body);
-        expect(first.status).toBe(200);
+        await cancelAs(po, [cancellation(po.items[0]!.slug, 2, [[po.woIds[0]![0]!, 1]], 1)]);
         const before = await storedState(po.id);
         expect((before as { po: { status: string } }).po.status).toBe("CANCELLED");
 
@@ -409,21 +412,18 @@ describe("BR16: the stale-tab marker", () => {
     test("AC36 (2): on a line without an allocation, the old manual-only partial and close (no marker) answer 200 each", async () => {
         const po = await seedPo([{ ordered: 2, manual: 2, ratio: [100, 1] }]);
 
-        const partial = await patch(po.slug, bodyOf(po.version, [cancellation(po.items[0]!.slug, 1, [], 1, false)]));
-        expect(partial.status).toBe(200);
+        await cancelAs(po, [cancellation(po.items[0]!.slug, 1, [], 1, false)]);
         expect(await lineCancelledOf(po.items[0]!.id)).toBe(1);
-        const close = await patch(po.slug, bodyOf(await versionOf(po.id), [cancellation(po.items[0]!.slug, 1, [], 1, false)]));
+        await cancelAs(po, [cancellation(po.items[0]!.slug, 1, [], 1, false)]);
 
-        expect(close.status).toBe(200);
         expect(await lineCancelledOf(po.items[0]!.id)).toBe(2);
     });
 
     test("AC36 (3): the new body with cancel_unit LINE on the AC1 line stores 100 PCS", async () => {
         const po = await seedPo([ac1Line()]);
 
-        const res = await patch(po.slug, bodyOf(po.version, [cancellation(po.items[0]!.slug, 1, [[po.woIds[0]![0]!, 1]])]));
+        await cancelAs(po, [cancellation(po.items[0]!.slug, 1, [[po.woIds[0]![0]!, 1]])]);
 
-        expect(res.status).toBe(200);
         expect(await allocationOf(po.allocationIds[0]![0]!)).toEqual([1, 100]);
     });
 

@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, setSystemTime, test }
 import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
-import { cancelPurchaseOrder, createDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import { approvePurchaseOrderData, submitCompleteDraft } from "./po-gate.fixture.js";
 import { poItemFixture } from "./po-item.fixture.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
@@ -88,7 +89,7 @@ describe("the Purchase lockPurchaseOrder takes the supplier row before the PO ro
 
       const run = await withSupplierShareHeld(
         { supplierId: supplier.id, poId },
-        () => cancelPurchaseOrder(draft.slug, { expected_version: ordered.version, reason: "Supplier kurang stok", cancellations: [cancellation] }, SYSTEM_ACTOR, ACTOR),
+        () => cancelRemainderForTest(draft.slug, { expected_version: ordered.version, reason: "Supplier kurang stok", cancellations: [cancellation] }, SYSTEM_ACTOR, ACTOR),
       );
 
       expect(run.probe).toEqual({ ok: true });

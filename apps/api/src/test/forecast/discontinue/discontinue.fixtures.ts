@@ -29,6 +29,7 @@ export async function cleanupDiscontinue(): Promise<void> {
   await prisma.rMWorkOrder.deleteMany({ where: ofItem });
   await prisma.rMForecast.deleteMany({ where: ofItem });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { slug: { startsWith: `${SLUG}-` } } } });
+  await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { slug: { startsWith: `${SLUG}-` } } } });
   await prisma.purchaseOrder.deleteMany({ where: { slug: { startsWith: `${SLUG}-` } } });
   await prisma.rmPlanningNoteRevision.deleteMany({ where: ofItem });
   await prisma.rmPlanningNote.deleteMany({ where: ofItem });
