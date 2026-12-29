@@ -5,7 +5,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 key, the error cases, and the removed endpoints. It does not copy Zod fields. Error envelope:
 `apps/api/docs/ERROR_HANDLING.md`. Rules: [README](README.md). Screen: [ui.md](ui.md).
 
-Status of every item: `planned (plan PENDING)`.
+Status of every item: `planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)`.
 
 ## Owner
 

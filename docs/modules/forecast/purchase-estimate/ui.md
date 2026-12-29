@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/re
 `apps/web/src/app/(application)/forecast/purchase-estimate.tsx` (new). QA report (black box per AC):
 `docs/qa/<YYYY-MM-DD>-ppic-purchase-estimate.md`.
 
-Status of every item in this file: `planned (plan PENDING)`. Rules and examples: [README](README.md). Endpoint:
+Status of every item in this file: `planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)`. Rules and examples: [README](README.md). Endpoint:
 [api.md](api.md). Fields and migrations: [data.md](data.md). Release step and take-down: [flow.md](flow.md).
 
 ## Screen design decisions

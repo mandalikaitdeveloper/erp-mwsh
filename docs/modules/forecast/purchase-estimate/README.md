@@ -1,9 +1,9 @@
 # Estimasi Pembelian (PPIC purchase estimate) and the legacy Kandidat WO take-down
 
-Status: designed (plan PENDING)
+Status: planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)
 Owner modules: backend `apps/api/src/modules/application/forecast/` (new report) and `apps/api/src/modules/application/purchase/po/candidates/` (take-down), contract `packages/shared/src/forecast/`, frontend `apps/web/src/features/forecast/` and `apps/web/src/features/purchase/po/candidates/`
 Base path: `/api/app/forecast/recommendation/unit/purchase-estimate` (read); removed paths in [api.md](api.md#removed-endpoints)
-Plans: `PENDING (feature-plan)`
+Plans: [`docs/plans/2026-12-29-ppic-purchase-estimate.md`](../../../plans/2026-12-29-ppic-purchase-estimate.md)
 
 ## Purpose
 
@@ -199,7 +199,7 @@ QA scope: report needed: black box AC1–AC22, white box BR1–BR17.
 ## Design choices
 
 Each choice applies a decision of the discovery or the default that the code supports. None changes a BR or AC text.
-Screen choices U1–U16 are in [ui.md](ui.md#screen-design-decisions). Status of every choice: `planned (plan PENDING)`.
+Screen choices U1–U16 are in [ui.md](ui.md#screen-design-decisions). Status of every choice: `planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)`.
 
 | ID | Choice | Options considered | Decision | Reason | Rule IDs |
 |---|---|---|---|---|---|

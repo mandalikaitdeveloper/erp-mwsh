@@ -5,7 +5,7 @@ delta and the decisions. The base model of the units, sign-offs, legacy units, a
 [recommendation-approval data.md](../recommendation-approval/data.md). Rules: [README](README.md). Release step:
 [flow.md](flow.md).
 
-Status of every item: `planned (plan PENDING)`. No new table: the estimate is a read of existing rows, and the move
+Status of every item: `planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)`. No new table: the estimate is a read of existing rows, and the move
 needs one column and two enum values.
 
 ## Model delta

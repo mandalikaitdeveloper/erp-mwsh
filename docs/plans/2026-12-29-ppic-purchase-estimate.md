@@ -360,7 +360,8 @@ fe-integration T42), `scripts/parity/allowlist.ts` (fe-legacy T30), `docs/prd/RE
 - Job: feature
 - Branch: `feature/ppic-purchase-totals-report`; base `staging` `abb5cda1d3`
 - Execution mode: 1 (Full execution). Start bundle approved in advance by the user order "lanjutkan sampai PR push"
-  (2026-12-29); it takes effect when the DESIGN and PLAN reviews are `APPROVED`. Record that commit in T5
+  (2026-12-29); it takes effect when the DESIGN and PLAN reviews are `APPROVED`. Both are `APPROVED` (DESIGN r3,
+  PLAN r3); the T5 commit `docs(plan): ppic-purchase-estimate approved` records it
 - Transport: orca (Orca supervised workers; reviewers via `codex exec` read-only in a detached review worktree,
   `CODEX_HOME=~/.codex`, parallel slices)
 - Orchestrator: claude:opus-5-5 (this session)
@@ -378,7 +379,7 @@ fe-integration T42), `scripts/parity/allowlist.ts` (fe-legacy T30), `docs/prd/RE
 - Live browser QA: claude:haiku (subagent, browser)
 - Review cap: 5 (Full)
 - Finish: push + draft PR + CI check
-- GitHub tracking: yes (milestone and issue numbers `PENDING` until the start bundle approval commit, T5)
+- GitHub tracking: yes (milestone #100, issues #1218–#1231, `## GitHub`)
 - Team mode: team
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-29-ppic-purchase-estimate.md` (README: "report needed: black box AC1–AC22, white box BR1–BR17")
@@ -401,8 +402,9 @@ fe-integration T42), `scripts/parity/allowlist.ts` (fe-legacy T30), `docs/prd/RE
 
 Filled by `github-tracking` after the approval (T5).
 
-- Milestone: `PENDING`
-- Issues: `PENDING`
+- Milestone: #100 (`ppic-purchase-totals-report`)
+- Issues: phase SA #1218, ARC #1219, BE #1220, FE #1221, QA #1222; track docs #1223, contract #1224, be-estimate #1225,
+  be-legacy #1226, fe-legacy #1227, fe-estimate #1228, be-integration #1229, fe-integration #1230, qa #1231
 - Branch cleanup: `PENDING` (repo setting in `POLICY.md`; ask after merge, auto-delete off)
 
 ## Ledger
@@ -418,3 +420,9 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | review-DESIGN | r2 | codex:gpt-6-luna effort high (slice d2-s2, full re-review) | `041460e9ec` | `codex exec -s read-only` | 0 | REVISE: d2-s2-F1 medium (AC19) fixed `a18d558690` (`…-design-r2.md`) |
 | review-DESIGN | r3 | codex:gpt-6-luna effort high (slices d3-s2a, d3-s2b, mandatory code reads) | `a18d558690` | `codex exec -s read-only` | 0 | APPROVED (`…-design-r3.md`, records `f4f8d93c26`) |
 | plan | T4 | claude:opus-5-5 (plan draft by an Opus subagent, reviewed by the orchestrator) | `f05ba1d63e` → this commit | `feature-plan` | 0 | 51 tasks; design gaps G1–G4 closed in `ddc06d8e7d` |
+| review-PLAN | r1 | codex:gpt-6-luna effort high (slices p1-s0 to p1-s4) | `ddc06d8e7d` | `codex exec -s read-only` | 0 | REVISE: p1-s1-F1 medium (web scope entry), p1-s4-F1 medium (white box branch map), fixed `949b5c7d1d`; s0, s2, s3 APPROVED (`docs/reviews/2026-12-29-ppic-purchase-estimate-plan-r1.md`) |
+| review-PLAN | r2 | codex:gpt-6-luna effort high (delta slices p2-s1, p2-s4) | `949b5c7d1d` | `codex exec -s read-only` | 0 | REVISE: p2-s1-F1 medium (owner overlap on `permission-scopes.ts`) fixed `f3865983cd`; p2-s4 APPROVED (`…-plan-r2.md`) |
+| review-PLAN | r3 | codex:gpt-6-luna effort high (delta slice p3-s1) | `f3865983cd` | `codex exec -s read-only` | 0 | APPROVED (`…-plan-r3.md`) |
+| self-review ARC | T4 | claude:opus-5-5 (orchestrator session, ARC holder) | `f3865983cd` | plan checklist; `references/plan-checks.md` greps (N8); Coverage matrix scan | 0 | AC1–AC22, BR1–BR17, AB1–AB6, R1–R7, E1–E7 each map to a task (script scan, 0 missing); every endpoint of api.md has its consumer task (T26, T27); N8 greps hold: base `abb5cda1d3` unchanged and only docs changed since `f05ba1d63e`; task cells match the module docs at DESIGN `APPROVED` `a18d558690` plus the gap delta `ddc06d8e7d` (p1-s0 APPROVED) |
+| self-review SA | T1 | claude:opus-5-5 (orchestrator session, SA holder) | `cec33d871f` | `feature-design` step 6 part A | 0 | every user answer in README Clarifications; no invented rule (ASSUMPTION-A1..A3); each AC testable; ui.md has Screen design decisions, Screen flow, Elements per screen, Permission matrix without an empty cell |
+| start bundle | T5 | user (order "lanjutkan sampai PR push", 2026-12-29) | `f3865983cd` → this commit | `bun scripts/base-branch.ts --fetch --require`; `gh.ts` milestone and issues | 0 | mode 1 (Full execution), executors claude:sonnet-5-5; base `origin/staging` = `abb5cda1d3` (not moved); milestone #100, issues #1218–#1231 |

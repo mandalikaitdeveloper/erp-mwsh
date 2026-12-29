@@ -4,7 +4,7 @@ Rules: [README](README.md). Endpoint: [api.md](api.md). Columns, enums, migratio
 [ui.md](ui.md). The base flows of units, sign-offs, revise, and approve are in
 [recommendation-approval flow.md](../recommendation-approval/flow.md).
 
-Status of every item: `planned (plan PENDING)`.
+Status of every item: `planned (docs/plans/2026-12-29-ppic-purchase-estimate.md)`.
 
 ## Unit flow after this job
 
