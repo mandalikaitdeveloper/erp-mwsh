@@ -34,7 +34,8 @@ type SummaryRow = { wo_count: number; fully_allocated_count: number; open_count:
  * The WOs of the unit in scope, with the sum of (allocated − cancelled) over every allocation row, any PO status, in the item unit
  * (A24). A WO whose item is deleted is out of scope, as in the Kandidat read. A returned WO (BR11) is in scope too: it holds no
  * allocation row, and its latest `PO_RETURNED` change row has no `PO_ALLOCATED` row after it (flow.md → Revise and the WO lock).
- * The return facts come from that row; they stay null for a WO with an allocation row or a later `PO_ALLOCATED` row.
+ * The return facts come from that row; they stay null for a WO with an allocation row or a later `PO_ALLOCATED` row. The change row id
+ * is a uuid and has no order, so a `PO_ALLOCATED` row with the same `created_at` counts as later (the conservative reading).
  */
 const scopeSql = (workOrderIds: readonly number[]): Prisma.Sql => Prisma.sql`
     SELECT s.work_order_id, s.item_id, s.sku, s.name, s.status, s.quantity, s.allocated_qty, s.remaining_qty, s.unit_name,
@@ -57,7 +58,7 @@ const scopeSql = (workOrderIds: readonly number[]): Prisma.Sql => Prisma.sql`
         WHERE c.work_order_id = s.work_order_id AND c.type = 'PO_RETURNED'
           AND NOT EXISTS (
               SELECT 1 FROM "rm_work_order_changes" n
-              WHERE n.work_order_id = s.work_order_id AND n.type = 'PO_ALLOCATED' AND n.created_at > c.created_at)
+              WHERE n.work_order_id = s.work_order_id AND n.type = 'PO_ALLOCATED' AND n.created_at >= c.created_at AND n.id <> c.id)
         ORDER BY c.created_at DESC, c.id DESC
         LIMIT 1
     ) ret ON s.allocation_rows = 0

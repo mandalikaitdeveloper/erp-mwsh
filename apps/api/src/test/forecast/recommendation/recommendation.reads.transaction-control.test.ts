@@ -150,6 +150,19 @@ describe("AC17, BR11: a returned WO is a row with its reason", () => {
     expect(data.items.map((row) => row.work_order_id)).not.toContain(order.id);
   });
 
+  test("a PO_ALLOCATED row with the same timestamp as the PO_RETURNED row ends RETURNED (a tie counts as allocated; the ids are uuids)", async () => {
+    const unit = unitOf(11);
+    const { order } = await seedWorkOrder(unit, 60);
+    const actor = await accountEmail();
+    const at = new Date(Date.now() + 60_000);
+    await changeRow(order, "PO_RETURNED", at, actor.email);
+    await changeRow(order, "PO_ALLOCATED", at, actor.email);
+
+    const data = await readTotals(unit);
+
+    expect(data.items.map((row) => row.work_order_id)).not.toContain(order.id);
+  });
+
   test("a returned WO that holds another allocation is not RETURNED", async () => {
     const unit = unitOf(6);
     const { seeded, poLines } = await approvedUnit(unit, { quantities: [100], lines: [{ wo: 0, quantity: 40, settled: false }] });
