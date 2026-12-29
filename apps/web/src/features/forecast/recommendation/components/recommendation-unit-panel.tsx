@@ -29,6 +29,7 @@ import { RecommendationUnitTabs } from "./recommendation-unit-tabs";
 
 /** What the host gives to the dialogs of T55 and T56: the unit read, the open action, and the attempt slot that outlives them. */
 export interface RecommendationPanelDialogContext {
+    responsive?: boolean;
     /** The dialog that the user opened, or null while every dialog is closed. */
     action: RecommendationPanelAction | null;
     /** The unit read of the moment the dialog opened: a later read never changes or removes an open dialog (R1-R1-F2). */
@@ -132,7 +133,7 @@ function UnitLayout({ view, unit, responsive, readStale, onReload, notices, chil
             <div className={responsive ? "grid min-w-0 grid-cols-1 items-center gap-3 p-4 lg:grid-cols-[minmax(0,1fr)_auto]" : "contents"}>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">{view.label}</h3>
-                    {view.flow === "LEGACY" ? <StagePill stage={view.stage} /> : <RecommendationStagePill stage={view.stage} />}
+                    {view.flow === "LEGACY" ? <StagePill stage={view.stage} /> : <RecommendationStagePill responsive={responsive} stage={view.stage} />}
                 </div>
                 <div className={responsive ? "col-span-full grid min-w-0 grid-cols-1 gap-2 [overflow-wrap:anywhere]" : "contents"}>
                     {readStale && (
@@ -142,8 +143,8 @@ function UnitLayout({ view, unit, responsive, readStale, onReload, notices, chil
                     <RecommendationBlockerStrip blockers={view.blockers} rejectNote={view.reject_note} />
                     <div className={responsive ? "flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground" : "flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground"}>
                         <span className="font-medium text-foreground">{view.totals.work_order_count} WO</span>
-                        <span>Priority {view.totals.priority_count}</span>
-                        <span>Non-Priority {view.totals.non_priority_count}</span>
+                        <span>{responsive ? "Prioritas" : "Priority"} {view.totals.priority_count}</span>
+                        <span>{responsive ? "Nonprioritas" : "Non-Priority"} {view.totals.non_priority_count}</span>
                         {readStale && <span className="text-xs">(data lama)</span>}
                     </div>
                 </div>
@@ -201,7 +202,7 @@ function NewFlowPanel({ responsive, view, unit, slots, lastOpened, readStale, on
     const dialogSlot = slots.slotFor(opened ? recommendationUnitKey(opened.view.unit) : unitKey);
 
     const controls = buttons.map((button) => (
-        <PanelButton key={button.action} button={responsive && button.action === "submit" ? { ...button, label: "Ajukan Rekomendasi" } : button} onOpen={openAction} />
+        <PanelButton key={button.action} button={button} onOpen={openAction} />
     ));
 
     return (
@@ -228,7 +229,7 @@ function NewFlowPanel({ responsive, view, unit, slots, lastOpened, readStale, on
                     : <div className="flex flex-wrap items-start gap-2">{controls}</div>)}
             </UnitLayout>
             {renderDialog?.({
-                action: opened?.action ?? null, view: opened?.view ?? view, slot: dialogSlot, onClose: () => setOpened(null), onReload: reloadDialogUnit,
+                responsive, action: opened?.action ?? null, view: opened?.view ?? view, slot: dialogSlot, onClose: () => setOpened(null), onReload: reloadDialogUnit,
                 refreshQueryKeys: [dialogUnitKey],
             })}
         </>

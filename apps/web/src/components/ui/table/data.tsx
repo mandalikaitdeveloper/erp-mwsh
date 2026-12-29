@@ -35,6 +35,7 @@ interface DataTableProps<TData, TValue> {
     data: TData[];
     page: number;
     pageSize: number;
+    pageSizeLabel?: string;
     total: number;
     totalCapped?: boolean;
     onPageChange: (page: number) => void;
@@ -113,6 +114,7 @@ function DataTableView<TData, TValue>({
     data,
     page,
     pageSize,
+    pageSizeLabel,
     total,
     totalCapped,
     onPageChange,
@@ -495,6 +497,7 @@ function DataTableView<TData, TValue>({
                 <DataTablePagination
                     page={page}
                     take={pageSize}
+                    pageSizeLabel={pageSizeLabel}
                     total={total}
                     totalCapped={totalCapped}
                     pageLength={pageLength}

@@ -45,10 +45,10 @@ export function RecommendationDownloads({count, csv, print, busy}: {
     return <RmMenu name="Unduh" selected={!!count}>{close => <>
         <strong>{count ? `${count} RM terpilih · Semua halaman` : "Semua hasil filter"}</strong>
         <Button variant="ghost" className="justify-start" disabled={!csv || busy} onClick={() => { csv?.(); close(); }}>
-            <Download/>{count ? "CSV Terpilih" : "CSV"}
+            <Download/>Unduh CSV
         </Button>
         <Button variant="ghost" className="justify-start" disabled={!print || busy} onClick={() => { print?.(); close(); }}>
-            <Printer/>{count ? "Cetak / PDF Terpilih" : "Print PDF"}
+            <Printer/>Cetak PDF
         </Button>
     </>}</RmMenu>;
 }
@@ -68,12 +68,12 @@ export function RecommendationActions({priority, targets, count, elsewhere, hide
         <PopoverTrigger asChild><Button disabled={disabled} className="h-11 gap-1 px-3 text-xs lg:h-9 lg:px-5">Aksi<ChevronDown/></Button></PopoverTrigger>
         <PopoverContent align="end" aria-label="Aksi RM terpilih" className="grid max-h-[min(80dvh,var(--radix-popover-content-available-height))] w-[min(20rem,90vw)] gap-1 overflow-auto p-3 text-xs [&>button]:justify-start">
             {priority.allowed && <>
-                <strong>Priority · {targets.length} WO di halaman ini</strong>
+                <strong>Prioritas · {targets.length} WO di halaman ini</strong>
                 <p className="pb-1 text-muted-foreground">{count-targets.length} RM tanpa WO atau versi dan {elsewhere} RM di halaman lain dilewati.</p>
                 {reason && <p className="text-warning">{reason}</p>}
                 {PRIORITY_OPTIONS.map(option => <Button key={option.value} variant="ghost" disabled={!!reason || priority.pending}
                     onClick={() => run(() => priority.apply(targets,option.value,onSuccess))}>
-                    <Flag/>Jadikan {option.label}
+                    <Flag/>{option.value === "PRIORITY" ? "Prioritaskan" : "Hapus Prioritas"}
                 </Button>)}
             </>}
             {canAdjust && <>
@@ -82,7 +82,7 @@ export function RecommendationActions({priority, targets, count, elsewhere, hide
                 <Button variant="ghost" disabled={isPending || count > 500} onClick={() => run(onHorizon)}>Atur horizon</Button>
                 {hideCount > 0 && <Button variant="ghost" disabled={isPending || hideCount > 500} onClick={() => run(() => onVisibility(true))}>Sembunyikan RM ({hideCount})</Button>}
                 {unhideCount > 0 && <Button variant="ghost" disabled={isPending || unhideCount > 500} onClick={() => run(() => onVisibility(false))}>Tampilkan RM ({unhideCount})</Button>}
-                {onReset && <Button variant="ghost" disabled={isPending || resetLocked || count > 500} onClick={() => run(onReset)}>Bulk Reset</Button>}
+                {onReset && <Button variant="ghost" disabled={isPending || resetLocked || count > 500} onClick={() => run(onReset)}>Hapus Forecast</Button>}
                 {onReset && resetLocked && <p>Periode terkunci</p>}
             </>}
             {approvalAction}
@@ -105,15 +105,15 @@ export function RmPeriodActions({responsive, dialogOpen, onFinalize, onUnfinaliz
         wasOpen.current = dialogOpen;
     }, [dialogOpen]);
     const actions = [
-        {perm: PERMISSIONS.forecastRm.finalize, label: "Finalize Periode", Icon: Lock, open: onFinalize},
-        {perm: PERMISSIONS.forecastRm.unfinalize, label: "Unfinalize Periode", Icon: LockOpen, open: onUnfinalize},
+        {perm: PERMISSIONS.forecastRm.finalize, label: responsive ? "Kunci Periode" : "Finalize Periode", Icon: Lock, open: onFinalize},
+        {perm: PERMISSIONS.forecastRm.unfinalize, label: responsive ? "Buka Kunci" : "Unfinalize Periode", Icon: LockOpen, open: onUnfinalize},
     ];
     const triggerClass = "h-11 gap-1.5 text-xs lg:h-9";
     if (responsive && actions.every(action => has(action.perm))) {
         return <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button ref={trigger} type="button" size="sm" variant="outline" className={triggerClass}>
-                    <Lock/>Finalisasi<ChevronDown/>
+                <Button ref={trigger} type="button" size="sm" variant="outline" className={triggerClass + " max-sm:size-11 max-sm:px-0"}>
+                    <Lock/><span className="max-sm:sr-only">Kunci</span><ChevronDown className="max-sm:hidden"/>
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" collisionPadding={10}>
@@ -162,7 +162,7 @@ export function rmCommands({table, fgForecastActive, responsive, unitLocked, uni
                 </Button>
                 {!fgForecastActive && <>
                     <Button size="sm" variant="outline" disabled={unitLocked || unavailable || empty} onClick={run(() => setBulkAction("reset"))}>
-                        <RotateCcw/>Bulk Reset
+                        <RotateCcw/>Hapus Forecast
                     </Button>
                     <UnitLockHint locked={unitLocked} stage={unitStage}/>
                 </>}

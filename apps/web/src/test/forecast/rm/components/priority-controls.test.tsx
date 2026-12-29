@@ -354,7 +354,7 @@ test.each(["missing grant","locked","legacy"])("direct Priority refuses writes f
     if (state === "locked") unitResponse = unitRead({stage:"WAITING_APPROVAL"});
     if (state === "legacy") unitResponse = legacyUnit(false);
     wrap(<Direct refresh={vi.fn()}/>);
-    const trigger = screen.queryByRole("button",{name:"Priority RM-001"});
+    const trigger = screen.queryByRole("button",{name:"Prioritas RM-001"});
     if (state === "missing grant") expect(trigger).toBeNull();
     else expect(trigger?.hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByText("Apply"));
@@ -368,13 +368,13 @@ test.each([404,409])("direct Priority blocks after %i until a fresh version is a
     fireEvent.click(screen.getByText("Apply"));
     const retry = await screen.findByRole("button",{name:"Retry"});
     await waitFor(() => expect(retry.hasAttribute("disabled")).toBe(false));
-    expect(screen.getByRole("button",{name:"Priority RM-001"}).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("button",{name:"Prioritas RM-001"}).hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByText("Apply"));
     expect(patchCalls()).toHaveLength(1);
     fireEvent.click(retry);
     await waitFor(() => expect(screen.queryByText("Retry")).toBeNull());
-    openMenu("Priority RM-001");
-    fireEvent.click(await screen.findByRole("menuitem",{name:"Priority"}));
+    openMenu("Prioritas RM-001");
+    fireEvent.click(await screen.findByRole("menuitem",{name:"Prioritas"}));
     await waitFor(() => expect(patchCalls()).toHaveLength(2));
     expect(patchCalls()[1]?.[1]).toMatchObject({json:{rows:[{work_order_id:1,expected_version:8}]}});
 });
@@ -388,7 +388,7 @@ test("ignores a late Priority conflict after the actor changes", async () => {
     await waitFor(() => expect(patchCalls()).toHaveLength(1));
     fireEvent.click(screen.getByText("Switch actor"));
     request.reject(new ApiClientError(409,"Changed"));
-    await waitFor(() => expect(screen.getByRole("button",{name:"Priority RM-001"}).hasAttribute("disabled")).toBe(false));
+    await waitFor(() => expect(screen.getByRole("button",{name:"Prioritas RM-001"}).hasAttribute("disabled")).toBe(false));
     expect(refresh).not.toHaveBeenCalled();
     expect(screen.queryByText("Retry")).toBeNull();
 });
@@ -397,8 +397,8 @@ test("direct Priority saves a versioned WO in two steps and refreshes rejected d
     const refresh = vi.fn().mockResolvedValue(true);
     api.apiFetch.mockRejectedValueOnce(new ApiClientError(409, "Changed", { code:"STALE_RM_WORK_ORDER" }));
     wrap(<Direct refresh={refresh} />);
-    openMenu("Priority RM-001");
-    fireEvent.click(await screen.findByRole("menuitem", {name:"Priority"}));
+    openMenu("Prioritas RM-001");
+    fireEvent.click(await screen.findByRole("menuitem", {name:"Prioritas"}));
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(patchCalls()).toEqual([["/forecast/recommendation/work-orders/priority", {method:"PATCH", json:{
         unit: UNIT, rows:[{work_order_id:1,expected_version:7}], priority:"PRIORITY",
@@ -407,5 +407,5 @@ test("direct Priority saves a versioned WO in two steps and refreshes rejected d
 
 test.each([[0,true],[1,false],[500,false],[501,true]] as const)("direct Priority with %i targets enforces the request boundary", (count,disabled) => {
     wrap(<Direct refresh={vi.fn()} count={count} />);
-    expect(screen.getByRole("button", {name:"Priority RM-001"}).hasAttribute("disabled")).toBe(disabled);
+    expect(screen.getByRole("button", {name:"Prioritas RM-001"}).hasAttribute("disabled")).toBe(disabled);
 });

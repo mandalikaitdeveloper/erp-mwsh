@@ -30,13 +30,13 @@ export function RmSelectionReview({ selection, rows, page, order, jump, invalida
     const here = rows ? groups.get(page)?.length ?? 0 : 0;
     return <>
         <Tooltip><TooltipTrigger asChild>
-            <Button aria-label="Batal pilih" className="size-11 shrink-0" variant="ghost" size="icon" onClick={selection.clearSelection}><X/></Button>
-        </TooltipTrigger><TooltipContent>Batal pilih</TooltipContent></Tooltip>
+            <Button aria-label="Batalkan" className="size-11 shrink-0" variant="ghost" size="icon" onClick={selection.clearSelection}><X/></Button>
+        </TooltipTrigger><TooltipContent>Batalkan</TooltipContent></Tooltip>
         <Sheet open={open} onOpenChange={setOpen}>
             <SheetTrigger asChild>
                 <Button variant="ghost" className="mr-auto h-12 min-w-0 gap-1 max-lg:flex-1 max-lg:justify-start px-0 text-left lg:mr-1">
                     <span className="flex flex-col text-xs font-semibold text-foreground">{items.length} dipilih
-                        <span className="whitespace-normal text-[10px] leading-tight font-medium text-muted-foreground">
+                        <span className="whitespace-normal text-[11px] leading-tight font-medium text-muted-foreground">
                             {rows ? `${here} di sini · ${items.length - here} di hlm. lain` : "Menunggu data halaman"}
                         </span>
                     </span><ChevronDown className="size-3"/>

@@ -61,7 +61,7 @@ function confirmEmptyState(selected: readonly SheetRow[]): SheetBulkState {
  * The enabled condition and the reason of each bulk button (ui.md table "Enabled when"). The reason of Konfirmasi Kosong
  * follows the qualifying rows, not the selection. "Setujui Semua yang Siap" reads `counts.ready` and never the selection.
  */
-export function sheetBulkStates({ selected, counts, actAs = false }: { selected: readonly SheetRow[]; counts: SheetCounts | null; actAs?: boolean }): Record<"approve" | "reject" | "confirmEmpty" | "approveAll", SheetBulkState> {
+export function sheetBulkStates({ selected, counts, actAs = false, responsive }: { responsive?: boolean; selected: readonly SheetRow[]; counts: SheetCounts | null; actAs?: boolean }): Record<"approve" | "reject" | "confirmEmpty" | "approveAll", SheetBulkState> {
     const readyCount = selected.filter((row) => row.ready).length;
     const waiting = selected.filter(isWaitingApproval);
     const rejectCount = waiting.length;
@@ -76,7 +76,7 @@ export function sheetBulkStates({ selected, counts, actAs = false }: { selected:
             : { enabled: false, count: 0, reason: selected.length === 0 ? PICK_FIRST : "Pilih unit yang siap disetujui" },
         reject: rejectCount > 0
             ? { enabled: rejectLimit === null, count: rejectCount, reason: rejectLimit }
-            : { enabled: false, count: 0, reason: selected.length === 0 ? PICK_FIRST : "Pilih unit yang menunggu approval" },
+            : { enabled: false, count: 0, reason: selected.length === 0 ? PICK_FIRST : responsive ? "Pilih rekomendasi yang menunggu persetujuan" : "Pilih unit yang menunggu approval" },
         confirmEmpty: confirmEmptyLimit === null ? confirmEmpty : { ...confirmEmpty, enabled: false, reason: confirmEmptyLimit },
         // The counts of the months on screen are not read yet (a new month, or a failed read): the action waits (R3-R1-F4).
         approveAll: counts === null
@@ -97,7 +97,7 @@ export function sheetBulkStates({ selected, counts, actAs = false }: { selected:
 }
 
 /** The cause that names a row that the approve would not send: its first blocker, or its stage when the server sent none. */
-export function sheetRowCause(row: SheetRow): string {
+export function sheetRowCause(row: SheetRow, responsive = false): string {
     const blocker = row.blockers[0];
     if (blocker) return BLOCKER_CAUSE_TEXT[blocker.cause];
     if (row.flow === "LEGACY") return BLOCKER_CAUSE_TEXT.LEGACY;
@@ -105,7 +105,7 @@ export function sheetRowCause(row: SheetRow): string {
         case "DRAFT": return BLOCKER_CAUSE_TEXT.NOT_SUBMITTED;
         case "REVISION_REQUIRED": return BLOCKER_CAUSE_TEXT.REVISION_REQUIRED;
         case "CONFIRMED_EMPTY": return "Sudah dikonfirmasi kosong";
-        default: return `Tahap ${APPROVAL_STAGE_LABELS[row.stage]}`;
+        default: return responsive && row.stage === "WAITING_APPROVAL" ? "Menunggu Persetujuan" : `Tahap ${APPROVAL_STAGE_LABELS[row.stage]}`;
     }
 }
 
@@ -114,7 +114,7 @@ export function sheetRowCause(row: SheetRow): string {
  * the box "Konfirmasi juga n unit kosong" (`EMPTY`), and every other row is named with its cause and never sent (BR8).
  * The values are those of the rows at this moment: the dialog freezes them (L461).
  */
-export function sheetApproveRows(selected: readonly SheetRow[]): { ready: ApproveReadyRow[]; empty: ApproveEmptyRow[]; notReady: ApproveNotReadyRow[] } {
+export function sheetApproveRows(selected: readonly SheetRow[], responsive = false): { ready: ApproveReadyRow[]; empty: ApproveEmptyRow[]; notReady: ApproveNotReadyRow[] } {
     const ready: ApproveReadyRow[] = [];
     const empty: ApproveEmptyRow[] = [];
     const notReady: ApproveNotReadyRow[] = [];
@@ -125,7 +125,7 @@ export function sheetApproveRows(selected: readonly SheetRow[]): { ready: Approv
         } else if (isConfirmableEmpty(row)) {
             empty.push({ ...common, lifecycle_id: row.lifecycle_id });
         } else {
-            notReady.push({ label: row.label, cause: sheetRowCause(row), month: { month: row.unit.month, year: row.unit.year } });
+            notReady.push({ label: row.label, cause: sheetRowCause(row, responsive), month: { month: row.unit.month, year: row.unit.year } });
         }
     }
     return { ready, empty, notReady };

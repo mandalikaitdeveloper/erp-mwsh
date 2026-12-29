@@ -1,3 +1,4 @@
+import { CalendarDays, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -32,8 +33,8 @@ export function MonthFilter({ compact, options, months, onChange }: { compact?: 
     return (
         <Popover>
             <PopoverTrigger asChild>
-                <Button type="button" variant="outline" size="sm" className="self-start" aria-label={compact ? `Bulan: ${label}` : undefined}>
-                    {compact && months.length > 1 ? `${months.length} bulan dipilih` : `Bulan: ${label}`}
+                <Button type="button" variant="outline" size="sm" className={compact ? "h-11 self-start text-xs text-primary sm:h-9" : "self-start"} aria-label={compact ? `Bulan: ${label}` : undefined}>
+                    {compact ? <><CalendarDays/>{months.length > 1 ? `${months.length} bulan dipilih` : label}<ChevronDown/></> : `Bulan: ${label}`}
                 </Button>
             </PopoverTrigger>
             <PopoverContent align="start" aria-label="Pilih bulan" className={compact ? "grid max-h-[var(--radix-popover-content-available-height)] w-64 gap-2 overflow-auto" : "grid w-64 gap-2"}>
@@ -42,7 +43,7 @@ export function MonthFilter({ compact, options, months, onChange }: { compact?: 
                     return (
                         <div key={id} className="flex items-center gap-2">
                             <Checkbox id={id} checked={chosen.has(monthKey(option))} disabled={chosen.has(monthKey(option)) && chosen.size === 1} onCheckedChange={(next) => toggle(option, next === true)} />
-                            <Label htmlFor={id} className="text-sm font-normal">{formatSignOffPeriod(option.month, option.year)}</Label>
+                            <Label htmlFor={id} className={compact ? "min-h-11 flex-1 text-sm font-normal" : "text-sm font-normal"}>{formatSignOffPeriod(option.month, option.year)}</Label>
                         </div>
                     );
                 })}

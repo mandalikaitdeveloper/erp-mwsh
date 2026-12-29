@@ -252,14 +252,14 @@ describe("ForecastRmList", () => {
         {left:["sku","name"],right:["workorder","work_order_priority"], extra:false},
         {left:["sales-history"],right:["moq"], extra:true},
     ])("saved pins $left and $right without an explicit order", ({left,right,extra}) => {
-        test.each(["CSV","Print PDF"])("%s moves only optional pins around the staging columns", async format => {
+        test.each(["Unduh CSV","Cetak PDF"])("%s moves only optional pins around the staging columns", async format => {
             planningMocks.search = {group:"FFO"};
             localStorage.setItem("rm-recommendation-table-v1-pinning", JSON.stringify({left,right}));
             renderList();
             await screen.findByText("RM-001");
             fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
             fireEvent.click(screen.getByRole("button",{name:format}));
-            const csv = format === "CSV";
+            const csv = format === "Unduh CSV";
             const report = csv ? planningMocks.exportCsv : planningMocks.printPdf;
             expect(report.mock.calls[0]?.[0].columnIds).toEqual([
                 "sku","name",extra ? "sales-history" : "moq","recipe_safety_stock_avg","net_stock",
@@ -277,7 +277,7 @@ describe("ForecastRmList", () => {
         renderList();
         await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
-        fireEvent.click(screen.getByRole("button",{name:"CSV"}));
+        fireEvent.click(screen.getByRole("button",{name:"Unduh CSV"}));
         const ids: string[] = planningMocks.exportCsv.mock.calls[0]?.[0].columnIds;
         expect(ids.slice(0,3)).toEqual(["sku","name","sales-history"]);
         expect(ids.filter(id => id === "sales-history")).toHaveLength(1);
@@ -324,7 +324,7 @@ describe("ForecastRmList", () => {
             expect(screen.getByText("2 dipilih")).toBeTruthy();
             const panel = screen.getByRole("region",{name:"Rekomendasi unit"});
             expect(within(panel).getByText("8 WO")).toBeTruthy();
-            fireEvent.click(within(panel).getByRole("button",{name:"Ajukan Rekomendasi"}));
+            fireEvent.click(within(panel).getByRole("button",{name:"Ajukan"}));
             const dialog = screen.getByRole("dialog");
             expect(within(dialog).getByText("Ajukan Rekomendasi FFO Januari 2027?")).toBeTruthy();
             expect(await within(dialog).findByRole("img",{name:"Tanda tangan Anda"})).toBeTruthy();
@@ -348,18 +348,18 @@ describe("ForecastRmList", () => {
         vi.mocked(rmService.list).mockResolvedValueOnce({...page,items:rows.slice(0,2),total:5});
         const view = render(content());
         await screen.findByRole("checkbox",{name:"Pilih SKU-0"});
-        click("Pilih halaman ini");
+        click("Pilih Semua");
         planningMocks.search = {...planningMocks.search,page:2};
         vi.mocked(rmService.list).mockResolvedValueOnce({...page,page:2,items:rows.slice(2),total:5});
         view.rerender(content());
         await screen.findByRole("checkbox",{name:"Pilih SKU-2"});
         expect(screen.getByRole("button",{name:"Aksi"}).hasAttribute("disabled")).toBe(true);
         click("Unduh");
-        expect(screen.getByRole("button",{name:"CSV Terpilih"}).hasAttribute("disabled")).toBe(false);
+        expect(screen.getByRole("button",{name:"Unduh CSV"}).hasAttribute("disabled")).toBe(false);
         click("Unduh");
-        click("Pilih halaman ini");
+        click("Pilih Semua");
         expect(screen.getByText("3 di sini · 2 di hlm. lain")).toBeTruthy();
-        for (const report of ["CSV Terpilih","Cetak / PDF Terpilih"]) {
+        for (const report of ["Unduh CSV","Cetak PDF"]) {
             click("Unduh");
             click(report);
         }
@@ -373,24 +373,24 @@ describe("ForecastRmList", () => {
         expect(screen.getByText("RM terpilih (4)")).toBeTruthy();
         click("Close");
         click("Aksi");
-        expect(screen.getByText("Priority · 2 WO di halaman ini")).toBeTruthy();
-        click("Jadikan Priority");
+        expect(screen.getByText("Prioritas · 2 WO di halaman ini")).toBeTruthy();
+        click("Prioritaskan");
         expect(planningMocks.write).toHaveBeenCalledWith(expect.objectContaining({
             priority:"PRIORITY",rows:[{work_order_id:12,expected_version:3},{work_order_id:13,expected_version:3}],
         }),expect.anything());
         expect(screen.queryByText("4 dipilih")).toBeNull();
     });
 
-    test("holds a single Priority write through resize and keeps the row selected on success", async () => {
+    test("holds a single Prioritas write through resize and keeps the row selected on success", async () => {
         planningMocks.editable = true;
         planningMocks.search = {group:"FFO",page:1,start_month:1,start_year:2026};
         planningMocks.write.mockImplementationOnce(() => undefined);
         renderList();
         await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("checkbox",{name:"Select row"}));
-        const action = () => screen.getByRole("button",{name:"Priority RM-001"});
+        const action = () => screen.getByRole("button",{name:"Prioritas RM-001"});
         fireEvent.pointerDown(action(),{button:0,ctrlKey:false});
-        fireEvent.click(await screen.findByRole("menuitem",{name:"Priority"}));
+        fireEvent.click(await screen.findByRole("menuitem",{name:"Prioritas"}));
         vi.stubGlobal("innerWidth",767);
         fireEvent(window,new Event("resize"));
         expect(action().hasAttribute("disabled")).toBe(true);
@@ -401,13 +401,13 @@ describe("ForecastRmList", () => {
         act(() => { result.onSuccess({updated_count:1}); result.onSettled(); });
         expect(screen.getByText("1 dipilih")).toBeTruthy();
         expect(action().hasAttribute("disabled")).toBe(false);
-        expect(screen.getByText("4 Priority")).toBeTruthy();
-        expect(screen.getByText("4 Non-Priority")).toBeTruthy();
+        expect(screen.getByText("4 Prioritas")).toBeTruthy();
+        expect(screen.getByText("4 Nonprioritas")).toBeTruthy();
     });
-    test.each(["Qty WO", "Priority"])("releases %s independently and resets the saved layout from Pengaturan", async first => {
+    test.each(["Qty WO", "Prioritas"])("releases %s independently and resets the saved layout from Pengaturan", async first => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-        const other = first === "Qty WO" ? "Priority" : "Qty WO";
+        const other = first === "Qty WO" ? "Prioritas" : "Qty WO";
         const key = "rm-recommendation-table-v1";
         localStorage.setItem(key + "-visibility", JSON.stringify({ moq: false }));
         localStorage.setItem(key + "-order", JSON.stringify(["total_need", "net_stock"]));
@@ -434,9 +434,9 @@ describe("ForecastRmList", () => {
         expect(header(first).dataset.pinSide).toBe("right");
         expect(screen.queryByRole("columnheader", { name: "MOQ" })).toBeNull();
         click("Pengaturan");
-        click("Reset tampilan tabel");
+        click("Reset Tampilan");
         await waitFor(() => expect(header(other).dataset.pinSide).toBe("right"));
-        for (const name of ["Qty WO", "Priority", "Detail"]) expect(header(name).dataset.pinSide).toBe("right");
+        for (const name of ["Qty WO", "Prioritas", "Detail"]) expect(header(name).dataset.pinSide).toBe("right");
         for (const name of ["SKU", "Nama"]) expect(header(name).dataset.pinSide).toBe("left");
         expect(header("MOQ")).toBeTruthy();
         const restored = screen.getAllByRole("columnheader").map(column => column.dataset.columnId);
@@ -484,7 +484,7 @@ describe("ForecastRmList", () => {
         } finally { save.mockRestore(); }
     });
 
-    test.each(["CSV","Print PDF"])("%s follows a saved center order and hidden columns", async format => {
+    test.each(["Unduh CSV","Cetak PDF"])("%s follows a saved center order and hidden columns", async format => {
         planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
         localStorage.setItem("rm-recommendation-table-v1-order", JSON.stringify(["total_need","moq","net_stock"]));
         localStorage.setItem("rm-recommendation-table-v1-visibility", JSON.stringify({moq:false}));
@@ -492,7 +492,7 @@ describe("ForecastRmList", () => {
         await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
         fireEvent.click(screen.getByRole("button",{name:format}));
-        const report = format === "CSV" ? planningMocks.exportCsv : planningMocks.printPdf;
+        const report = format === "Unduh CSV" ? planningMocks.exportCsv : planningMocks.printPdf;
         const ids = report.mock.calls[0]?.[0].columnIds;
         expect(ids.slice(0,4)).toEqual(["sku","name","total_need","net_stock"]);
         expect(ids).not.toContain("moq");
@@ -577,9 +577,9 @@ describe("ForecastRmList", () => {
         fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
         fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
         const selectedTools = screen.getByRole("dialog",{name:"Unduh"});
-        expect(within(selectedTools).getByRole("button", { name: "CSV Terpilih" })).toBeTruthy();
-        expect(within(selectedTools).getByRole("button", { name: "Cetak / PDF Terpilih" })).toBeTruthy();
-        expect(screen.getAllByRole("button", { name: "Batal pilih" })).toHaveLength(1);
+        expect(within(selectedTools).getByRole("button", { name: "Unduh CSV" })).toBeTruthy();
+        expect(within(selectedTools).getByRole("button", { name: "Cetak PDF" })).toBeTruthy();
+        expect(screen.getAllByRole("button", { name: "Batalkan" })).toHaveLength(1);
         fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
         fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         fireEvent.click(screen.getByRole("button", { name: "Sembunyikan RM (1)" }));
@@ -598,7 +598,7 @@ describe("ForecastRmList", () => {
         expect(within(table).getByRole("columnheader", { name: "MOQ" }).nextElementSibling?.getAttribute("data-column-id")).toBe("recipe_safety_stock_avg");
         fireEvent.click(within(table).getByRole("checkbox", { name: "Select row" }));
         fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
-        expect(screen.getByRole("button",{name:"CSV Terpilih"})).toBeTruthy();
+        expect(screen.getByRole("button",{name:"Unduh CSV"})).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
         fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
         const toolbar = within(screen.getByLabelText("Aksi RM terpilih"));
@@ -713,11 +713,11 @@ describe("ForecastRmList", () => {
         expect(screen.queryByText(/Needs Buy: latar abu/)).toBeNull();
         const headers = screen.getAllByRole("columnheader").map(header => header.textContent);
         for (const label of ["SKU", "Nama", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Qty WO", "Koreksi", "Status WO"]) expect(headers.some(header => header?.includes(label))).toBe(true);
-        const positions = ["SKU", "Nama", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "MOQ", "Safety Stock", "Stok + Open PO", "Sales History", "LT", "Open PO", "Total Open PO", "Koreksi", "Status WO", "Qty WO", "Priority", "Detail"].map(label => headers.findIndex(header => header?.startsWith(label)));
+        const positions = ["SKU", "Nama", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "MOQ", "Safety Stock", "Stok + Open PO", "Sales History", "LT", "Open PO", "Total Open PO", "Koreksi", "Status WO", "Qty WO", "Prioritas", "Detail"].map(label => headers.findIndex(header => header?.startsWith(label)));
         expect(positions.every(position => position >= 0)).toBe(true);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
         expect(screen.queryByRole("columnheader", {name:"Work Order"})).toBeNull();
-        for (const label of ["Qty WO","Priority","Detail"]) expect(screen.getByRole("columnheader",{name:label}).dataset.pinSide).toBe("right");
+        for (const label of ["Qty WO","Prioritas","Detail"]) expect(screen.getByRole("columnheader",{name:label}).dataset.pinSide).toBe("right");
         for (const label of ["SKU","Nama"]) expect(screen.getByRole("columnheader",{name:label}).dataset.pinSide).toBe("left");
         expect(headers.some(header => header?.includes("MAPE"))).toBe(false);
         expect(headers.some(header => header?.includes("Total Fc"))).toBe(false);
@@ -742,7 +742,7 @@ describe("ForecastRmList", () => {
         renderList();
         await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
-        const csv = screen.getByRole("button", { name: "CSV" });
+        const csv = screen.getByRole("button", { name: "Unduh CSV" });
         await waitFor(() => expect(csv.hasAttribute("disabled")).toBe(false));
         fireEvent.click(csv);
         const options = planningMocks.exportCsv.mock.calls[0]?.[0];
@@ -762,7 +762,7 @@ describe("ForecastRmList", () => {
         renderList();
         await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
-        const print = screen.getByRole("button", { name: "Print PDF" });
+        const print = screen.getByRole("button", { name: "Cetak PDF" });
         await waitFor(() => expect(print.hasAttribute("disabled")).toBe(false));
         fireEvent.click(print);
         const options = planningMocks.printPdf.mock.calls[0]?.[0];
@@ -784,9 +784,9 @@ describe("ForecastRmList", () => {
             renderList();
             await screen.findByRole("region", { name: "Rekomendasi unit" });
             fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
-        const print = screen.getByRole("button", { name: "Print PDF" });
+        const print = screen.getByRole("button", { name: "Cetak PDF" });
             await waitFor(() => expect(print.hasAttribute("disabled")).toBe(false));
-            expect(screen.getByRole("button", { name: "CSV" }).hasAttribute("disabled")).toBe(true);
+            expect(screen.getByRole("button", { name: "Unduh CSV" }).hasAttribute("disabled")).toBe(true);
             fireEvent.click(print);
             expect(planningMocks.printPdf).toHaveBeenCalledTimes(1);
         } finally {
@@ -794,8 +794,8 @@ describe("ForecastRmList", () => {
         }
     });
 
-    // T59 sweep, ui.md → Unit panel and Header button "Persetujuan Bulan" (AC7, AC17): the screen mounts the dialogs and the Sheet button.
-    test("the unit panel of the RM screen opens its Tolak dialog and the header holds the button Persetujuan Bulan", async () => {
+    // T59 sweep, ui.md → Unit panel and Header button "Persetujuan" (AC7, AC17): the screen mounts the dialogs and the Sheet button.
+    test("the unit panel of the RM screen opens its Tolak dialog and the header holds the button Persetujuan", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         planningMocks.waitingApproval = true;
         renderList();
@@ -805,26 +805,26 @@ describe("ForecastRmList", () => {
 
         expect(await screen.findByRole("dialog", { name: "Tolak Rekomendasi FFO Januari 2026?" })).toBeTruthy();
         // The dialog hides the page from the accessibility tree: the header button is read by its text.
-        expect(screen.getByText("Persetujuan Bulan")).toBeTruthy();
+        expect(screen.getByText("Persetujuan")).toBeTruthy();
     });
 
-    test("Persetujuan Bulan opens the Sheet for the read month of the screen", async () => {
+    test("Persetujuan opens the Sheet for the read month of the screen", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList();
         await screen.findByText("RM-001");
 
-        fireEvent.click(screen.getByRole("button", { name: "Persetujuan Bulan" }));
+        fireEvent.click(screen.getByRole("button", { name: "Persetujuan" }));
 
         const sheet = await screen.findByRole("dialog", { name: "Persetujuan Rekomendasi" });
         expect(within(sheet).getByRole("button", { name: /^Bulan: Januari 2026$/ })).toBeTruthy();
     });
 
-    test("the Master RM screen without a group has no Persetujuan Bulan button", async () => {
+    test("the Master RM screen without a group has no Persetujuan button", async () => {
         planningMocks.search = { start_month: 1, start_year: 2026 };
         renderList();
         await screen.findByText("RM-001");
 
-        expect(screen.queryByRole("button", { name: "Persetujuan Bulan" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Persetujuan" })).toBeNull();
     });
 
     test("Print PDF stays disabled for a unit with no rows that is not confirmed empty", async () => {
@@ -834,9 +834,9 @@ describe("ForecastRmList", () => {
         try {
             renderList();
             fireEvent.click(screen.getByRole("button", { name: "Unduh" }));
-        await waitFor(() => expect(screen.getByRole("button", { name: "Print PDF" })).toBeTruthy());
+        await waitFor(() => expect(screen.getByRole("button", { name: "Cetak PDF" })).toBeTruthy());
             await waitFor(() => expect(rmService.list).toHaveBeenCalled());
-            expect(screen.getByRole("button", { name: "Print PDF" }).hasAttribute("disabled")).toBe(true);
+            expect(screen.getByRole("button", { name: "Cetak PDF" }).hasAttribute("disabled")).toBe(true);
         } finally {
             vi.mocked(rmService.list).mockResolvedValue(page);
         }
@@ -958,7 +958,7 @@ describe("ForecastRmList", () => {
         expect(within(code.parentElement!).queryByRole("button")).toBeNull();
     });
 
-    test.each(["DIAJUKAN", "DIRILIS"] as const)("disables both Bulk Reset entries with the lock hint while the unit is %s (BR22, AC40)", async (stage) => {
+    test.each(["DIAJUKAN", "DIRILIS"] as const)("disables both Hapus Forecast entries with the lock hint while the unit is %s (BR22, AC40)", async (stage) => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         planningMocks.stage = stage;
         const settings = await getGlobalSettings();
@@ -966,12 +966,12 @@ describe("ForecastRmList", () => {
         try {
             renderList(); await screen.findByText("RM-001");
             fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
-        const header = screen.getByRole("button", { name: "Bulk Reset" });
+        const header = screen.getByRole("button", { name: "Hapus Forecast" });
             expect((header as HTMLButtonElement).disabled).toBe(true);
             expect(screen.getByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeTruthy();
             fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
             fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
-        const toolbarReset = within(screen.getByLabelText("Aksi RM terpilih")).getByRole("button", { name: "Bulk Reset" });
+        const toolbarReset = within(screen.getByLabelText("Aksi RM terpilih")).getByRole("button", { name: "Hapus Forecast" });
             expect((toolbarReset as HTMLButtonElement).disabled).toBe(true);
         } finally {
             planningMocks.stage = undefined;
@@ -979,7 +979,7 @@ describe("ForecastRmList", () => {
         }
     });
 
-    test("keeps both Bulk Reset entries enabled while the unit is DRAFT (BR22)", async () => {
+    test("keeps both Hapus Forecast entries enabled while the unit is DRAFT (BR22)", async () => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         planningMocks.stage = "DRAFT";
         const settings = await getGlobalSettings();
@@ -987,12 +987,18 @@ describe("ForecastRmList", () => {
         try {
             renderList(); await screen.findByText("RM-001");
             fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
-        expect((screen.getByRole("button", { name: "Bulk Reset" }) as HTMLButtonElement).disabled).toBe(false);
+        expect((screen.getByRole("button", { name: "Hapus Forecast" }) as HTMLButtonElement).disabled).toBe(false);
             expect(screen.queryByText("Rekomendasi sudah diajukan. Batalkan tanda tangan dulu.")).toBeNull();
             fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
             fireEvent.click(screen.getByRole("button", { name: "Aksi" }));
-        const toolbarReset = within(screen.getByLabelText("Aksi RM terpilih")).getByRole("button", { name: "Bulk Reset" });
+        const toolbarReset = within(screen.getByLabelText("Aksi RM terpilih")).getByRole("button", { name: "Hapus Forecast" });
             expect((toolbarReset as HTMLButtonElement).disabled).toBe(false);
+            fireEvent.click(toolbarReset);
+            const dialog = within(await screen.findByRole("dialog", { name: "Hapus Forecast?" }));
+            expect(dialog.getByText("Hapus forecast dan safety stock untuk 1 RM mulai Januari 2026?")).toBeTruthy();
+            expect(dialog.getByText(/tidak bisa dibatalkan/)).toBeTruthy();
+            fireEvent.click(dialog.getByRole("button", { name: "Batal" }));
+            expect(rmService.bulkReset).not.toHaveBeenCalled();
         } finally {
             planningMocks.stage = undefined;
             vi.mocked(getGlobalSettings).mockResolvedValue(settings);
@@ -1061,22 +1067,22 @@ describe("ForecastRmList", () => {
         expect(await screen.findByRole("heading", { name: "Master RM" })).toBeTruthy();
     });
 
-    test.each(["Finalize", "Unfinalize"])("period action menu opens %s for the month even with a selection", async action => {
+    test.each(["Kunci Periode", "Buka Kunci"])("period action menu opens %s for the month even with a selection", async action => {
         vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         renderList();
         await screen.findByText("RM-001");
         fireEvent.click(screen.getByRole("checkbox", { name: "Select row" }));
-        const trigger = screen.getByRole("button", { name: "Finalisasi" });
+        const trigger = screen.getByRole("button", { name: "Kunci" });
         fireEvent.keyDown(trigger, { key: "Enter" });
         const items = await screen.findAllByRole("menuitem");
-        expect(items.map(item => item.textContent)).toEqual(["Finalize Periode", "Unfinalize Periode"]);
-        fireEvent.click(screen.getByRole("menuitem", { name: action + " Periode" }));
+        expect(items.map(item => item.textContent)).toEqual(["Kunci Periode", "Buka Kunci"]);
+        fireEvent.click(screen.getByRole("menuitem", { name: action }));
         expect(await screen.findByRole("dialog", { name: new RegExp("^" + action) })).toBeTruthy();
         expect(rmService.finalize).not.toHaveBeenCalled();
         expect(rmService.unfinalize).not.toHaveBeenCalled();
-        if (action === "Unfinalize") {
-            fireEvent.click(screen.getByRole("button", {name: "Unfinalize Periode"}));
+        if (action === "Buka Kunci") {
+            fireEvent.click(screen.getByRole("button", {name: "Buka Kunci"}));
             await waitFor(() => expect(rmService.unfinalize).toHaveBeenCalledWith({ month: 1, year: 2026 }));
         } else {
             fireEvent.keyDown(screen.getByRole("dialog"), {key: "Escape"});
@@ -1084,21 +1090,21 @@ describe("ForecastRmList", () => {
         await waitFor(() => expect(document.activeElement === trigger).toBe(true));
     });
 
-    test.each(["Finalize", "Unfinalize", "none"])("period action follows the single grant or hides with %s", async action => {
+    test.each(["Kunci Periode", "Buka Kunci", "none"])("period action follows the single grant or hides with %s", async action => {
         planningMocks.search = { group: "FFO" };
-        if (action !== "Finalize") planningMocks.denied.add(PERMISSIONS.forecastRm.finalize);
-        if (action !== "Unfinalize") planningMocks.denied.add(PERMISSIONS.forecastRm.unfinalize);
+        if (action !== "Kunci Periode") planningMocks.denied.add(PERMISSIONS.forecastRm.finalize);
+        if (action !== "Buka Kunci") planningMocks.denied.add(PERMISSIONS.forecastRm.unfinalize);
         renderList();
         await screen.findByText("RM-001");
-        expect(screen.queryByRole("button", { name: "Finalisasi" })).toBeNull();
-        const actions = screen.queryAllByRole("button", { name: /^(Unf|F)inalize Periode$/ });
+        expect(screen.queryByRole("button", { name: "Kunci" })).toBeNull();
+        const actions = screen.queryAllByRole("button", { name: /^(Kunci Periode|Buka Kunci)$/ });
         expect(actions).toHaveLength(action === "none" ? 0 : 1);
         if (action !== "none") {
-            fireEvent.click(screen.getByRole("button", { name: action + " Periode" }));
+            fireEvent.click(screen.getByRole("button", { name: action }));
             expect(await screen.findByRole("dialog", { name: new RegExp("^" + action) })).toBeTruthy();
         } else {
             fireEvent.click(screen.getByRole("button", { name: "Pengaturan" }));
-            expect(screen.queryByText(/^(Unf|F)inalize Periode$/)).toBeNull();
+            expect(screen.queryByText(/^(Kunci Periode|Buka Kunci)$/)).toBeNull();
         }
     });
 
@@ -1118,18 +1124,31 @@ describe("ForecastRmList", () => {
         expect(await screen.findByLabelText("Horizon Open PO")).toBeTruthy();
     });
 
-    test("narrow monthly trigger accepts focus and returns to the period after Escape", async () => {
+    test.each([390, 1440])("keeps the period accessible without approval permission at %i px", async width => {
+        vi.stubGlobal("innerWidth", width);
+        planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
+        planningMocks.denied.add(PERMISSIONS.forecastRm.approve);
+        renderList();
+        const period = await screen.findByRole("button", { name: "Januari 2026" });
+        expect(await screen.findByRole("combobox", { name: "Baris per Halaman" })).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Persetujuan" })).toBeNull();
+        fireEvent.click(period);
+        expect(screen.getByLabelText("Bulan")).toBeTruthy();
+        expect(screen.queryByRole("button", { name: "Persetujuan" })).toBeNull();
+    });
+
+    test("narrow monthly trigger accepts focus and returns to the trigger after Escape", async () => {
         vi.stubGlobal("innerWidth",390);
         planningMocks.search = {group:"FFO",start_month:1,start_year:2026};
         renderList();
         const period = await screen.findByRole("button",{name:/Januari 2026/i});
-        fireEvent.click(period);
-        const trigger = await screen.findByRole("button",{name:"Persetujuan Bulan"});
+        expect(period).toBeTruthy();
+        const trigger = await screen.findByRole("button",{name:"Persetujuan"});
         await simulateTabOrderFocus(trigger);
         fireEvent.click(trigger);
         const sheet = await screen.findByRole("dialog",{name:"Persetujuan Rekomendasi"});
         fireEvent.keyDown(sheet,{key:"Escape"});
-        await waitFor(() => expect(document.activeElement === period).toBe(true));
+        await waitFor(() => expect(document.activeElement === trigger).toBe(true));
     });
 
     test("selection review returns focus to the count after Escape", async () => {
@@ -1142,15 +1161,15 @@ describe("ForecastRmList", () => {
         await waitFor(() => expect(document.activeElement === count).toBe(true));
     });
 
-    test.each(["CSV","Print PDF"])("%s respects hidden legacy WO fields despite fixed on-screen controls", async format => {
+    test.each(["Unduh CSV","Cetak PDF"])("%s respects hidden legacy WO fields despite fixed on-screen controls", async format => {
         planningMocks.search = {group:"FFO"};
         localStorage.setItem("rm-recommendation-table-v1-visibility",JSON.stringify({workorder:false,work_order_priority:false}));
         renderList();
         await screen.findByText("RM-001");
-        for (const name of ["Qty WO","Priority"]) expect(screen.getByRole("columnheader",{name})).toBeTruthy();
+        for (const name of ["Qty WO","Prioritas"]) expect(screen.getByRole("columnheader",{name})).toBeTruthy();
         fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
         fireEvent.click(screen.getByRole("button",{name:format}));
-        const ids = (format === "CSV" ? planningMocks.exportCsv : planningMocks.printPdf).mock.calls[0]?.[0].columnIds;
+        const ids = (format === "Unduh CSV" ? planningMocks.exportCsv : planningMocks.printPdf).mock.calls[0]?.[0].columnIds;
         expect(ids).toContain("net_stock");
         expect(ids).not.toContain("workorder");
         expect(ids).not.toContain("work_order_priority");
@@ -1166,7 +1185,7 @@ describe("ForecastRmList", () => {
             await screen.findByText("RM-001");
             expect(document.querySelector("th[data-column-id=sales-history]")?.getAttribute("data-pin-side")).toBeNull();
             fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
-            fireEvent.click(screen.getByRole("button",{name:"CSV"}));
+            fireEvent.click(screen.getByRole("button",{name:"Unduh CSV"}));
             expect(planningMocks.exportCsv.mock.calls[0]?.[0].columnIds.slice(0,4)).toEqual(["sku","name","sales-history","moq"]);
         } finally { width.mockRestore(); }
     });

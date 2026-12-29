@@ -79,6 +79,7 @@ function NeedCells({ row, periods, onEdit, readOnly = false }: {
 }
 
 const REVIEW_LABELS: Record<WorkOrderReviewState, string> = { none: "Belum ada", pending: "Pending", correction: "Koreksi", approved: "Approved" };
+const RM_REVIEW_LABELS = { ...REVIEW_LABELS, pending: "Menunggu", approved: "Disetujui" };
 const REVIEW_PILL: Record<WorkOrderReviewState, string> = {
     none: "border-border bg-muted text-muted-foreground",
     pending: "border-border bg-muted text-foreground",
@@ -93,10 +94,10 @@ const REVIEW_STRIP: Partial<Record<WorkOrderReviewState, string>> = {
 };
 
 // Approval and correction run in the Purchase candidate dialog, gated by the permission of the RM's purchase category.
-export function WorkOrderReviewCell({ row, readOnly, onReview }: { row: ResponseForecastRmDTO; readOnly?: boolean; onReview?: (row: ResponseForecastRmDTO) => void }) {
+export function WorkOrderReviewCell({ row, readOnly, onReview, responsive }: { responsive?: boolean; row: ResponseForecastRmDTO; readOnly?: boolean; onReview?: (row: ResponseForecastRmDTO) => void }) {
     const state = workOrderReviewState(row);
     const category = row.planning?.purchase_category ?? null;
-    const pill = <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", REVIEW_PILL[state])}>{REVIEW_LABELS[state]}</span>;
+    const pill = <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", REVIEW_PILL[state])}>{(responsive ? RM_REVIEW_LABELS : REVIEW_LABELS)[state]}</span>;
     // Review is open while the period has no Work Order or a DRAFT one; APPROVED closes it.
     if (row.work_order_status === "APPROVED" || readOnly || !onReview) return pill;
     if (!category) return <div className="flex flex-col gap-1">{pill}<span className="text-[9px] text-muted-foreground">Supplier prioritas belum valid</span></div>;
@@ -224,12 +225,12 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
     ];
     const workOrderColumns: ColumnDef<ResponseForecastRmDTO>[] = [
         // The id is the report key of the Discontinue material list too (BR2); a row with no WO shows "–".
-        { id: "work_order_priority", meta: { label: "Priority" }, header: "Priority", cell: ({ row }) => {
+        { id: "work_order_priority", meta: { label: options.responsive ? "Prioritas" : "Priority" }, header: options.responsive ? "Prioritas" : "Priority", cell: ({ row }) => {
             const { work_order_id, work_order_version, work_order_priority, sku } = row.original;
             return options.responsive && work_order_id != null && work_order_version != null
                 ? <DirectPriority subject={sku} priority={work_order_priority}
                     targets={[{ work_order_id, expected_version: work_order_version }]} />
-                : options.responsive && work_order_id == null ? <span>Tanpa WO</span> : <PriorityCell priority={work_order_priority} />;
+                : options.responsive && work_order_id == null ? <span>Tanpa WO</span> : <PriorityCell responsive={options.responsive} priority={work_order_priority} />;
         } },
         { id: "workorder", header: "Qty WO", cell: ({ row }) => {
             const { work_order_status: status, work_order_quantity: quantity } = row.original;
@@ -246,7 +247,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             const { work_order_id } = row.original;
             const failure = work_order_id == null ? undefined : options.approvalFailures?.get(work_order_id);
             return <div className="space-y-1">
-                <WorkOrderReviewCell row={row.original} readOnly={options.readOnly} onReview={options.onReviewWorkOrder} />
+                <WorkOrderReviewCell responsive={options.responsive} row={row.original} readOnly={options.readOnly} onReview={options.onReviewWorkOrder} />
                 {failure && <p role="alert" className="max-w-40 whitespace-normal text-xs text-destructive">{failure}</p>}
             </div>;
         } },

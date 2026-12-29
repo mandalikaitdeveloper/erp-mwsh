@@ -1,3 +1,4 @@
+import { ClipboardCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { recommendationUnitKey, type RecommendationUnitRefDTO, type RecommendationUnitsFilterDTO } from "@erp/shared/forecast/recommendation/recommendation.schema";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -26,40 +27,24 @@ import {
     sheetBulkStates,
     sheetMonthOptions,
     sheetRowCause,
-    type SheetBulkState,
     type SheetCounts,
     type SheetRow,
 } from "./recommendation-sheet-rows";
+import { BulkButton, RecommendationSelectionFooter } from "./recommendation-sheet-actions";
 import { RecommendationSheetTable } from "./recommendation-sheet-table";
 import { UNCERTAIN_TITLE } from "./recommendation-result";
 
 type BulkId = "approve" | "reject" | "confirmEmpty" | "approveAll";
 
-const ATTEMPT_TITLES = { sending: "Permintaan sedang dikirim", uncertain: UNCERTAIN_TITLE, failed: "Permintaan ditolak server" } as const;
+const EMPTY_MESSAGES: Record<RecommendationUnitsFilterDTO, string> = {
+    ALL: "Belum ada rekomendasi",
+    READY: "Belum ada rekomendasi yang siap",
+    EMPTY: "Tidak ada rekomendasi kosong",
+    NOT_READY: "Tidak ada rekomendasi yang perlu dilengkapi",
+    DONE: "Belum ada rekomendasi yang selesai",
+};
 
-/** A bulk button that explains itself: disabled by `aria-disabled`, so a click or a pointer on it names the reason (DS-G05). */
-function BulkButton({ label, state, variant, onPress, onPoint }: {
-    label: string;
-    state: SheetBulkState;
-    variant: "default" | "outline" | "success" | "destructive";
-    onPress: () => void;
-    onPoint: () => void;
-}) {
-    return (
-        <Button
-            type="button"
-            size="sm"
-            variant={state.enabled ? variant : "outline"}
-            aria-disabled={!state.enabled}
-            className={cn(!state.enabled && "cursor-not-allowed opacity-50")}
-            onClick={() => { onPoint(); if (state.enabled) onPress(); }}
-            onMouseEnter={onPoint}
-            onFocus={onPoint}
-        >
-            {label} ({state.count})
-        </Button>
-    );
-}
+const ATTEMPT_TITLES = { sending: "Permintaan sedang dikirim", uncertain: UNCERTAIN_TITLE, failed: "Permintaan ditolak server" } as const;
 
 /**
  * The side panel "Persetujuan Bulan" (ui.md → Persetujuan Bulan): a worklist of the units of the chosen months with the
@@ -171,7 +156,7 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
             return next;
         });
     }
-    const bulk = sheetBulkStates({ selected: selectedRows, counts, actAs });
+    const bulk = sheetBulkStates({ selected: selectedRows, counts, actAs, responsive: !!renderTrigger });
     const selectedKeys = useMemo(() => new Set(selected.keys()), [selected]);
 
     const openDialog = (next: SheetDialog) => {
@@ -182,9 +167,9 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
         setDialog(next);
     };
     // A selected row that a button leaves out is named with its cause before the run (DS-G05, ui.md:326).
-    const skippedOf = (taken: (row: SheetRow) => boolean) => selectedRows.filter((row) => !taken(row)).map((row) => ({ label: row.label, cause: sheetRowCause(row) }));
+    const skippedOf = (taken: (row: SheetRow) => boolean) => selectedRows.filter((row) => !taken(row)).map((row) => ({ label: row.label, cause: sheetRowCause(row, !!renderTrigger) }));
     const press: Record<BulkId, () => void> = {
-        approve: () => openDialog({ kind: "approve-selection", ...sheetApproveRows(selectedRows) }),
+        approve: () => openDialog({ kind: "approve-selection", ...sheetApproveRows(selectedRows, !!renderTrigger) }),
         approveAll: () => openDialog({ kind: "approve-all" }),
         reject: () => openDialog({
             kind: "reject",
@@ -272,7 +257,7 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
     const heldMonths = slot.attempt ? recommendationCommandUnits(slot.attempt.payload) : [];
     for (const { month, year } of [...sheetDialogMonths(dialog), ...heldMonths]) if (!screenMonths.has(monthKey({ month, year }))) keep({ months: [{ month, year }], filter: "ALL" });
     const base = {
-        slot,
+        responsive: !!renderTrigger, slot,
         onClose: () => {
             lastSave.current = null;
             setSavedStale(false);
@@ -311,16 +296,19 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
     const listError = units.isError && !units.isFetchNextPageError;
     const reason = pointed === null ? null : bulk[pointed].reason;
 
-    const selectionActions = <div className={renderTrigger ? "mr-auto flex gap-2 max-sm:w-full max-sm:[&>button]:flex-1" : "contents"}>
+    const selectionActions = <>
         <BulkButton label="Konfirmasi Kosong" state={bulk.confirmEmpty} variant="outline" onPress={press.confirmEmpty} onPoint={() => setPointed("confirmEmpty")} />
         <BulkButton label="Tolak" state={bulk.reject} variant="destructive" onPress={press.reject} onPoint={() => setPointed("reject")} />
-    </div>;
-    const trigger = <Button ref={button} type="button" variant="outline" size="sm" onClick={() => changeOpen(true)}>Persetujuan Bulan</Button>;
+    </>;
+    const trigger = <Button ref={button} type="button" variant="outline" size="sm"
+        className={renderTrigger ? "h-11 gap-1.5 px-2 text-xs text-primary lg:h-9" : undefined} onClick={() => changeOpen(true)}>
+        {renderTrigger ? <><ClipboardCheck aria-hidden/>Persetujuan</> : "Persetujuan Bulan"}
+    </Button>;
     return (
         <>
             {renderTrigger ? renderTrigger(trigger, fallback) : trigger}
             <Sheet open={open} onOpenChange={changeOpen}>
-                <SheetContent className={cn("w-full gap-3 sm:max-w-5xl", renderTrigger && "overflow-hidden bg-card")} onCloseAutoFocus={renderTrigger ? event => {
+                <SheetContent className={cn("w-full gap-3 sm:max-w-5xl", renderTrigger && "overflow-hidden bg-card [&>button.absolute]:top-1 [&>button.absolute]:right-1 [&>button.absolute]:grid [&>button.absolute]:size-11 [&>button.absolute]:place-items-center")} onCloseAutoFocus={renderTrigger ? event => {
                     event.preventDefault();
                     (button.current ?? fallback.current)?.focus();
                 } : undefined}>
@@ -333,27 +321,36 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
                         {dialog === null && attempt && lastDialog.current && (
                             <MutationOutcomeNotice title={ATTEMPT_TITLES[attempt.phase]} actionLabel="Buka Dialog" onAction={() => { lastSave.current = null; setDialog(lastDialog.current); }} />
                         )}
+                        {renderTrigger && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md bg-muted p-2.5">
+                            <div className="min-w-0 flex-1 text-xs">
+                                <strong>{counts ? `${counts.ready} rekomendasi siap` : "Jumlah belum tersedia"}</strong>
+                                <p className="mt-1 text-[11px] text-muted-foreground">Semua grup pada bulan terpilih</p>
+                            </div>
+                            <BulkButton label="Setujui Semua" showCount={false} state={bulk.approveAll} variant="outline"
+                                onPress={press.approveAll} onPoint={() => setPointed("approveAll")} />
+                            {pointed === "approveAll" && reason && <p role="status" className="w-full text-xs">{reason}</p>}
+                        </div>}
                         <Tabs value={filter} onValueChange={(next) => setFilter(SHEET_TABS.find((candidate) => candidate.filter === next)?.filter ?? "ALL")}>
-                            <TabsList className={renderTrigger ? "h-auto w-full flex-wrap gap-1 bg-muted/60" : undefined}>
+                            <TabsList className={renderTrigger ? "grid h-auto w-full grid-cols-6 gap-1 bg-transparent p-0 sm:grid-cols-5" : undefined}>
                                 {SHEET_TABS.map((candidate) => (
                                     <TabsTrigger key={candidate.filter} value={candidate.filter}
-                                        className={renderTrigger ? "h-9 flex-auto text-xs max-sm:h-11 data-[state=active]:bg-card data-[state=active]:text-primary" : undefined}>
+                                        className={renderTrigger ? "h-11 min-w-0 bg-muted/50 px-1 text-xs text-primary max-sm:col-span-2 max-sm:[&:nth-child(n+4)]:col-span-3 sm:h-9 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground" : undefined}>
                                         {counts ? `${candidate.label} (${counts[candidate.countKey]})` : candidate.label}
                                     </TabsTrigger>
                                 ))}
                             </TabsList>
-                            <TabsContent value={filter} className={cn("flex flex-col gap-3", !renderTrigger && "pt-3")}>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <span className={renderTrigger ? "mr-auto text-xs font-medium text-muted-foreground" : "text-sm text-muted-foreground"}>{selectedRows.length} dipilih</span>
-                                    {!renderTrigger && selectionActions}
+                            <TabsContent value={filter} className={cn("flex flex-col", renderTrigger ? "gap-1" : "gap-3 pt-3")}>
+                                {!renderTrigger && <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-sm text-muted-foreground">{selectedRows.length} dipilih</span>
+                                    {selectionActions}
                                     <BulkButton label="Setujui Semua yang Siap" state={bulk.approveAll} variant="outline" onPress={press.approveAll} onPoint={() => setPointed("approveAll")} />
-                                </div>
+                                </div>}
                                 {!renderTrigger && reason && <p role="status" className="text-xs text-muted-foreground">{reason}</p>}
                                 {goneCount > 0 && (
                                     <p role="status" className="text-xs text-muted-foreground">{goneCount} pilihan tidak lagi ada di daftar. Pilih lagi bila perlu.</p>
                                 )}
                                 {unverifiedCount > 0 && (
-                                    <p role="status" className="text-xs text-muted-foreground">{unverifiedCount} pilihan belum terverifikasi. Muat lebih banyak untuk memeriksanya.</p>
+                                    <p role="status" className="text-xs text-muted-foreground">{unverifiedCount} pilihan belum terverifikasi. {renderTrigger ? "Pilih Muat Lagi untuk memeriksanya." : "Muat lebih banyak untuk memeriksanya."}</p>
                                 )}
                                 {listError && (
                                     <Alert variant="destructive">
@@ -370,31 +367,28 @@ export function RecommendationMonthSheet({ readMonth, renderTrigger }: { readMon
                                         <Skeleton className="h-8 w-full" />
                                     </div>
                                 ) : rows.length === 0 && !listError ? (
-                                    <p className="py-6 text-center text-sm text-muted-foreground">{tab.emptyText}</p>
+                                    <p className="py-6 text-center text-sm text-muted-foreground">{renderTrigger ? <>{EMPTY_MESSAGES[tab.filter]}<span className="block text-xs">Periksa tab lain atau ubah bulan.</span></> : tab.emptyText}</p>
                                 ) : (
-                                    <RecommendationSheetTable responsive={!!renderTrigger} rows={rows} selectedKeys={selectedKeys} onToggle={toggleRow} onToggleAll={toggleAll} onOpenUnit={() => changeOpen(false)} />
+                                    <RecommendationSheetTable responsive={!!renderTrigger} total={counts?.[tab.countKey]} rows={rows} selectedKeys={selectedKeys} onToggle={toggleRow} onToggleAll={toggleAll} onOpenUnit={() => changeOpen(false)} />
                                 )}
                                 {units.isFetchNextPageError && (
                                     <Alert variant="destructive"><AlertDescription>Halaman berikutnya tidak dapat dimuat</AlertDescription></Alert>
                                 )}
                                 {units.hasNextPage && (
                                     <Button type="button" variant="outline" size="sm" className="self-center" disabled={units.isFetchingNextPage} onClick={() => void units.fetchNextPage()}>
-                                        Muat lebih banyak
+                                        {renderTrigger ? "Muat Lagi" : "Muat lebih banyak"}
                                     </Button>
                                 )}
                             </TabsContent>
                         </Tabs>
                     </div>
-                    <SheetFooter role={renderTrigger ? "group" : undefined} aria-label={renderTrigger ? "Aksi unit terpilih" : undefined}
-                        className={cn("flex-row justify-end gap-2", renderTrigger && "shrink-0 flex-wrap items-center border-t py-3 max-sm:px-3 max-sm:[&_button]:min-h-11 max-sm:[&_button]:px-1.5 max-sm:[&_button]:flex-1 max-sm:[&_button]:whitespace-normal",
-                            renderTrigger && import.meta.env.DEV && "pr-18 max-sm:pr-16")}>
-                        {renderTrigger && <>
-                            {reason && <p role="status" className="w-full text-xs text-muted-foreground">{reason}</p>}
-                            {selectionActions}
-                        </>}
+                    {renderTrigger ? <RecommendationSelectionFooter count={selected.size} bulk={bulk} press={press}
+                        point={setPointed} reason={pointed === "approveAll" ? null : reason}
+                        clear={() => { setSelected(new Map()); setVerdicts(new Map()); setPointed(null); }} />
+                    : <SheetFooter className="flex-row justify-end gap-2">
                         <Button type="button" variant="ghost" onClick={() => changeOpen(false)}>Tutup</Button>
                         <BulkButton label="Setujui" state={bulk.approve} variant="success" onPress={press.approve} onPoint={() => setPointed("approve")} />
-                    </SheetFooter>
+                    </SheetFooter>}
                 </SheetContent>
             </Sheet>
             {[...keptReads].map(([key, read]) => <RecommendationUnitReadKeeper key={key} query={read} />)}

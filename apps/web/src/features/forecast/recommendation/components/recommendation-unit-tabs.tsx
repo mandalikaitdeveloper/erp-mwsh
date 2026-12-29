@@ -19,9 +19,9 @@ export function RecommendationUnitTabs({ unit, responsive }: { unit: QueryRecomm
     const [active,setActive] = useState<string>();
     if (responsive) {
         const sections = [
-            {name:"Draft PO per WO", icon:FileText, body:<RecommendationDraftPoTab unit={unit}/>},
+            {name:"Draft PO per WO", icon:FileText, body:<RecommendationDraftPoTab responsive unit={unit}/>},
             {name:"Riwayat", icon:History, body:<RecommendationHistoryTab unit={unit}/>},
-            ...(canSeeTotals ? [{name:"Total Pembelian", icon:ShoppingCart, body:<RecommendationPurchaseTotalsTab unit={unit}/>}]:[]),
+            ...(canSeeTotals ? [{name:"Alokasi WO", icon:ShoppingCart, body:<RecommendationPurchaseTotalsTab responsive unit={unit}/>}]:[]),
         ];
         return <div className="min-w-0 border-t">
             <div className="flex flex-col divide-y sm:flex-row sm:flex-wrap sm:divide-y-0">

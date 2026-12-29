@@ -78,7 +78,6 @@ const previewErrorText = (error: unknown): string => {
 
 const NOT_SENT = { sent: false, reason: "blocked" } as const;
 const MERGE_LABEL = "Gabung per supplier dan mata uang";
-const SEPARATE_LABEL = "Pisah per supplier, mata uang, dan Priority";
 
 const monthKey = ({ month, year }: ApproveMonth): string => `${year}-${month}`;
 const byMonth = (a: ApproveMonth, b: ApproveMonth): number => a.year - b.year || a.month - b.month;
@@ -95,6 +94,7 @@ const monthsOf = (rows: ReadonlyArray<{ unit: ApproveMonth }>): ApproveMonth[] =
  */
 export function RecommendationApproveDialog(props: RecommendationApproveDialogProps) {
     const { scope } = props;
+    const separateLabel = props.responsive ? "Pisah per supplier, mata uang, dan Prioritas" : "Pisah per supplier, mata uang, dan Priority";
     // Setujui (n) keeps the rows that the user selected when the dialog opened (L461); the other scope follows the host.
     const [frozen] = useState(() => (scope === "selection" ? { ready: props.ready, empty: props.empty, notReady: props.notReady ?? [] } : null));
     const ready = frozen?.ready ?? props.ready;
@@ -327,7 +327,7 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
 
             {/* The grouping of a held request stays on screen as text when the counts are gone (a failed preview) (S1-R3-F4). */}
             {heldEntries !== null && heldGrouping !== undefined && !(choiceShown && counts) && (
-                <p className="text-sm text-foreground">Pengelompokan: {heldGrouping === "MERGE" ? MERGE_LABEL : SEPARATE_LABEL}</p>
+                <p className="text-sm text-foreground">Pengelompokan: {heldGrouping === "MERGE" ? MERGE_LABEL : separateLabel}</p>
             )}
             {choiceShown && counts && (
                 <RadioGroup
@@ -342,7 +342,7 @@ export function RecommendationApproveDialog(props: RecommendationApproveDialogPr
                     </Label>
                     <Label className="flex items-center gap-2 text-sm font-normal">
                         <RadioGroupItem value="SEPARATE" disabled={scopeLocked} />
-                        {SEPARATE_LABEL}: {counts.separate_po_count} Draft PO
+                        {separateLabel}: {counts.separate_po_count} Draft PO
                     </Label>
                 </RadioGroup>
             )}

@@ -53,7 +53,7 @@ Never mount a hidden second table to supply report columns. Preserve focus, scro
 
 | Decision | Source and check |
 |---|---|
-| Use the V2 layout with one list toolbar. Aksi opens a menu. The eligible unit action remains the finishing action. | DS-B01, DS-G04–05. Treat Aksi as a contextual menu trigger. In selection mode, keep Aksi and the eligible Ajukan Rekomendasi solid blue at every width. Preserve their positions, permissions and behavior. The user authorized this DS-B01 exception only for the four included groups. |
+| Use the V2 layout with one list toolbar. Aksi opens a menu. The eligible unit action remains the finishing action. | DS-B01, DS-G04–05. Treat Aksi as a contextual menu trigger. In selection mode, keep Aksi and the eligible Ajukan solid blue at every width. Preserve their positions, permissions and behavior. The user authorized this DS-B01 exception only for the four included groups. |
 | Group CSV and Print PDF under Unduh before settings at every width. Preserve output and guards. | User exception only for the four views. `docs/DESIGN.md:652–668`, `docs/design.rules.json:455–461`, DS-B02, review enforcement. |
 | Keep live search and staged filters. Never save shared horizons from the filter draft. | DS-G01, FD04. Apply one URL transition. Preserve explicit group-setting writes. |
 | Use real button names, tooltips, focus return and a non-drag equivalent. | DS-B05, FU05, WCAG 2.5.7. Test with keyboard and touch. |

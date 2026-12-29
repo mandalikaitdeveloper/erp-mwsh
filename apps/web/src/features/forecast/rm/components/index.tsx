@@ -2,7 +2,7 @@ import { canShowForecastModel } from "@erp/shared/forecast/model-label";
 import { useTableReportSelection } from "@/hooks/use-table-report-selection";
 import { GenericReportActions } from "@/components/ui/table/report-actions";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { ArrowUp, Search, Download, Printer } from "lucide-react";
+import { ArrowUp, Download, Printer } from "lucide-react";
 import { usePageTitle } from "@/components/providers/page-title";
 import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -42,11 +42,11 @@ import { useRecommendationUnit } from "@/features/forecast/recommendation/use.re
 import { useSalesHistoryView } from "@/features/forecast/use.sales-history-view";
 import { visibleRmPlanningColumns } from "../planning-report";
 import { RecommendationStagePill } from "@/features/forecast/recommendation/components/recommendation-stage-pill";
-import { RmRecommendationCards, useCardLayout } from "./rm-recommendation-cards";
+import { SelectPage, RmRecommendationCards, useCardLayout } from "./rm-recommendation-cards";
 import { RmRecommendationDetail, useForecastRmDialogs, useRmNoteHost } from "./rm-recommendation-detail";
 import { RmSelectionReview } from "./rm-selection-review";
 import { RecommendationActions, RecommendationDownloads, RmPeriodActions, rmCommands, PlanningToolbar } from "./planning-toolbar";
-import { RmFilterRow, RmPeriodToolbar, RmSearch, RmSettings } from "./rm-filter-row";
+import { RmFilterRow, RmListEmpty, RmPeriodToolbar, RmSearch, RmSettings } from "./rm-filter-row";
 import { PriorityContext, useRmPriority } from "./priority-controls";
 import { useRecommendationBulkApprove } from "../use.recommendation-bulk";
 import { BulkApproveDialog } from "@/features/purchase/po/candidates/components/bulk-approve-dialog";
@@ -220,15 +220,16 @@ export function ForecastRmList() {
         csv={ready && (forecasts?.length || selectedIds.length) ? () => void report.exportCsv({...reportOptions,...scope}) : undefined}
         print={!isError && !isLoading && ((ready && selectedIds.length) || (printable && (!forecasts?.length || ready))) ? () => void report.printPdf({...printReportOptions,...scope}) : undefined}/>;
     const toolbar = (columnSettings: ReactNode, resetColumns: () => void) => <div className={`sticky -top-4 md:-top-6 z-40 flex flex-wrap items-center gap-1 py-1 lg:gap-2 lg:px-3 lg:py-2 ${selectedIds.length ? "bg-muted" : "bg-card"}`}>
-        <div className="mr-auto flex w-full flex-wrap items-center gap-2 text-xs max-lg:order-last max-lg:pt-2 lg:w-auto">
+        <div className="mr-auto flex w-full flex-wrap items-center gap-2 text-xs max-lg:order-last max-lg:gap-y-0 lg:w-auto">
             <h2 className="text-sm font-bold">{table.visibility === "HIDDEN" ? "RM tersembunyi" : "Bahan Baku"} <span className="font-medium text-muted-foreground">({meta?.total ?? "—"})</span></h2>
             {table.visibility === "HIDDEN" && <Button size="sm" variant="link" className="px-1 text-xs" onClick={() => table.setVisibility("VISIBLE")}>
                 Kembali ke rekomendasi
             </Button>}
-            {view && <div className="flex items-center gap-2 text-[11px]">
+            {narrow && !unavailable && !!forecasts?.length && <SelectPage rows={forecasts} selection={reportSelection}/>}
+            {view && <div className="flex flex-wrap items-center gap-2 text-xs max-lg:w-full">
                 <strong>{view.totals.work_order_count} WO</strong>
-                <span className="font-semibold text-warning">{view.totals.priority_count} Priority</span>
-                <span className="text-muted-foreground">{view.totals.non_priority_count} Non-Priority</span>
+                <span className="font-semibold text-warning">{view.totals.priority_count} Prioritas</span>
+                <span className="text-muted-foreground">{view.totals.non_priority_count} Nonprioritas</span>
             </div>}
         </div>
         {selectedIds.length ? <>
@@ -248,24 +249,19 @@ export function ForecastRmList() {
                 }}/>
             {!selectedRows.length && <span className="w-full text-xs">Aksi hanya untuk RM di halaman ini. Buka halaman pilihan.</span>}
             {!canAdjust && !priority.allowed && !legacyApprovalOpen && <span className="w-full text-xs">Tidak ada akses aksi.</span>}
-        </> : <>
+        </> : <div className="flex min-w-0 flex-1 items-center gap-1 lg:min-w-[min(32rem,100%)] lg:justify-end lg:gap-2">
             <RmSearch table={table}/>
             {downloads}
             <RmSettings table={table} compact={compact} setCompact={setCompact} reload={() => void refetch()}
                 columnSettings={columnSettings} resetColumns={resetColumns} commands={commands}/>
-        </>}
+        </div>}
     </div>;
     const listState = isLoading ? (
             <div className="p-6"><TableSkeleton /></div>
         ) : isError ? (
             <TableLoadError object="forecast RM" onRetry={() => void refetch()} />
         ) : !forecasts || forecasts.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/30 py-12 text-center">
-                <Search className="h-6 w-6 text-muted-foreground" />
-                <p className="text-sm font-bold text-foreground">{filtered ? "Tidak ada RM yang sesuai filter" : "Tidak ada data forecast RM"}</p>
-                {filtered && <Button variant="outline" size="sm" onClick={table.resetFilters}>Reset Semua</Button>}
-                <p className="text-xs text-muted-foreground">Sesuaikan periode mulai, horizon, atau filter pencarian.</p>
-            </div>
+            <RmListEmpty table={table} filtered={!!filtered}/>
         ) : null;
     return (
         <PriorityContext.Provider value={responsive ? priority : undefined}>
@@ -273,10 +269,10 @@ export function ForecastRmList() {
             {responsive ? <div className="flex flex-wrap items-center justify-between gap-x-3 max-lg:-mb-3">
                 <div className="flex flex-wrap items-center gap-2">
                     <h1 className="text-lg font-bold tracking-tight text-primary lg:text-2xl">{table.group ? `Rekomendasi ${table.group === "FP_IMPORT" ? "FP Import" : table.group === "FP_LOCAL" ? "FP Local" : table.group === "TESTER" ? "Kertas Tester" : "FFO"}` : "Master RM"}</h1>
-                    {view && <RecommendationStagePill stage={view.stage}/>}
+                    {view && <RecommendationStagePill responsive stage={view.stage}/>}
                     {!fgForecastActive && <BufferChip/>}
                 </div>
-                <RmPeriodToolbar table={table} narrow={narrow}>{periodActions}</RmPeriodToolbar>
+                <RmPeriodToolbar table={table}>{periodActions}</RmPeriodToolbar>
             </div> : (
             <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
                 <div className="min-w-0 space-y-1">
@@ -306,7 +302,7 @@ export function ForecastRmList() {
                         {commands().materialActions}
                     </div>
                 </CardHeader>}
-                <CardContent className={responsive ? "min-w-0 space-y-4 p-0 [&_td]:px-2 [&_td]:py-2 [&_th]:px-2 [[data-compact=true]_&_td]:py-1 [&_tr:has([aria-checked=true])]:bg-muted" : "min-w-0 space-y-4 px-4 md:px-6"}>
+                <CardContent className={responsive ? "min-w-0 space-y-4 p-0 [&_td]:px-2 [&_td]:py-2 [&_th]:px-2 [[data-compact=true]_&_td]:py-1 [&_th_button[aria-label^='Atur_pin']]:size-6 [&_th_button[aria-label^='Atur_pin']]:text-muted-foreground [&_th_button[aria-label^='Lihat_formula']]:size-6 [&_tr:has([aria-checked=true])]:bg-muted" : "min-w-0 space-y-4 px-4 md:px-6"}>
                     {!responsive && <PlanningToolbar planningActions={Boolean(table.group)} selectedCount={reportSelection.selectedCount} actionCount={selection.itemIds.length} hideCount={selection.hideItemIds.length} unhideCount={selection.unhideItemIds.length} onHorizon={() => setHorizonOpen(true)} onVisibility={changeVisibility} onClear={reportSelection.clearSelection} onReset={!fgForecastActive ? () => setBulkResetOpen(true) : undefined} resetLocked={unitLocked} isPending={visibilityMutation.isPending || horizonMutation.isPending}
                         reportActions={<GenericReportActions scope="SELECTED" selectedCount={reportSelection.selectedCount} isPending={report.isPending} onCsv={() => void report.exportCsv({ ...reportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} onPrint={() => void report.printPdf({ ...printReportOptions, scope: "SELECTED", selectedItemIds: reportSelection.selectedIds })} />}
                     />}
@@ -326,6 +322,7 @@ export function ForecastRmList() {
                                 data={forecasts ?? []}
                                 page={table.queryParams.page ?? 1}
                                 pageSize={table.queryParams.take ?? 25}
+                                pageSizeLabel={responsive ? "Baris per Halaman" : undefined}
                                 total={meta?.total ?? 0}
                                 onPageChange={table.setPage}
                                 onPageSizeChange={table.setPageSize}
@@ -356,8 +353,8 @@ export function ForecastRmList() {
                 unit={unitRead} onNeed={setNeedTarget} showModel={showModel} onClose={() => setDetailId(undefined)} onReset={setWorkOrderRow}/>}
             {responsive && noteDialogs}
             {!fgForecastActive && <RunForecastRmDialog open={runOpen} onOpenChange={setRunOpen} item_id={runRow?.item_id} sku={runRow?.sku} name={runRow?.name} />}
-            <FinalizeForecastRmDialog open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
-            <UnfinalizeForecastDialog
+            <FinalizeForecastRmDialog responsive={responsive} open={finalizeOpen} onOpenChange={setFinalizeOpen} defaultMonth={table.start_month} defaultYear={table.start_year} />
+            <UnfinalizeForecastDialog responsive={responsive}
                 open={unfinalizeOpen} onOpenChange={setUnfinalizeOpen}
                 scopeLabel="Forecast RM" month={table.start_month} year={table.start_year}
                 isPending={unfinalize.isPending}
@@ -367,8 +364,8 @@ export function ForecastRmList() {
             <ResetConfirmDialog open={!!resetRow} onOpenChange={(o) => !o && setResetRow(null)} item_id={resetRow?.item_id ?? ""} sku={resetRow?.sku ?? ""} name={resetRow?.name ?? ""} month={table.start_month} year={table.start_year} />
             {bulkAction && bulkAction !== "reset"
                 ? <BulkHorizonMaterialDialog action={bulkAction} query={table.queryParams} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />
-                : <BulkMaterialDialog action={bulkAction} rows={forecasts ?? []} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />}
-            {!fgForecastActive && <BulkResetConfirmDialog open={bulkResetOpen} onOpenChange={open => { setBulkResetOpen(open); if (!open) setBulkRows(null); }} rows={(bulkRows ?? selectedRows).map((r) => ({ item_id: r.item_id, sku: r.sku }))} month={table.start_month} year={table.start_year} onSuccess={() => { if (!bulkRows) reportSelection.clearSelectionIfCurrent(rowSelection); setBulkRows(null); }} />}
+                : <BulkMaterialDialog responsive={responsive} action={bulkAction} rows={forecasts ?? []} onClose={() => setBulkAction(null)} onChoose={chooseBulkMaterials} />}
+            {!fgForecastActive && <BulkResetConfirmDialog responsive={responsive} open={bulkResetOpen} onOpenChange={open => { setBulkResetOpen(open); if (!open) setBulkRows(null); }} rows={(bulkRows ?? selectedRows).map((r) => ({ item_id: r.item_id, sku: r.sku }))} month={table.start_month} year={table.start_year} onSuccess={() => { if (!bulkRows) reportSelection.clearSelectionIfCurrent(rowSelection); setBulkRows(null); }} />}
             <WorkOrderDialog
                 row={workOrderRow}
                 month={table.start_month}

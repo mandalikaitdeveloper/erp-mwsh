@@ -69,3 +69,30 @@ Check the local browser at desktop and phone widths after approval. Never submit
 - Keep 200 px for the center. Check the warning before releasing Qty WO and Priority.
 - The affected logic files cover column order, pinning, saved pins and recommendation sheet rows.
 - Full gates and suites remain deferred until push. No issue, remote write or PR update.
+
+## V3 follow-up — 2026-12-29
+
+The user approved the V3 desktop and mobile changes for local implementation. Keep the Fast execution context, owners and local finish above.
+Use the same four RM groups. Preserve the report fields, ordering, grants, selection rules and signed commands.
+
+| Task | Owner | REQUIRED SKILL | Verification |
+|---|---|---|---|
+| T4. Shorten the responsive list, panel, actions, filters and dialog text. Expose approval beside the period. | FE | frontend-design, frontend-ui, frontend-testing | Test direct access, focus return, permissions, Priority, exports, reset and period commands. Check legacy labels. |
+| T5. Separate the ready count from selected actions. Show responsive rows, loaded selection and a clear action. | FE | frontend-ui, frontend-testing | Test tab changes, counts, selection, clear and pagination. Inspect scoped layouts in local Chrome without business writes. |
+| T6. Update the UI record and check the local delta. | FE | frontend-security-review, frontend-verify | Run affected suites, type and security checks. Keep the branch local. |
+
+### V3 verification ledger
+
+| Stage | Task | Agent | Evidence |
+|---|---|---|---|
+| RED | T4–T5 | codex:gpt-6 | The initial two checks failed on the direct phone trigger and the waiting stage label. |
+| GREEN | T4–T5 | codex:gpt-6 | 843 UI tests passed across 42 files. 607 logic tests passed across 45 files. |
+| Local Chrome | T4–T5 | codex:gpt-6 | All four groups loaded against the isolated seed API. FP Local opened the approval list at 320, 390, 1024 and 1440 px. |
+| Synthetic Chrome | T4–T5 | codex:gpt-6 | Selection and focus survived eight widths. Escape restored trigger focus. All 17 access and report checks passed. |
+| FE self-review | T6 | codex:gpt-6 | TypeScript and verify-greps passed. Conventions reported seven unrelated warnings and no errors. |
+| Security | T6 | codex:gpt-6 | [FE security evidence](../reviews/2026-12-29-rm-v3-fe-security.md). No API or permission changes. |
+
+The local seed has no positive WO for the test period. Synthetic data covers ready units and selected actions.
+The real list retains the additional eligible groups, blockers, dates and Draft PO counts.
+Only the four responsive RM hosts opt into the new page-size label. Other hosts keep the original controls.
+Browser evidence stays outside Git in `.design-board/qa/rm-v3/`. No approval, rejection or deletion was submitted.

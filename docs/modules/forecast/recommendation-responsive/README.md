@@ -87,7 +87,7 @@ Stop for iteration when the reference and actual data, authorization, workflow o
 | BR8 | Keep list, unit and monthly approval scopes distinct. Enforce actual sign-off and legacy behavior. | Approval module | Existing unit controls | Existing |
 | BR9 | Preserve independent grants, period settings and conditional actions. Prevent duplicate writes during resize and retries. | `R/index.tsx:227–291`, FS01, FD05 | Page and dialogs | Existing |
 | BR10 | Show accurate loading, empty, failure and recovery states without inventing counts. | FU04, allocation reads above | List and panel | Implemented |
-| BR11 | Keep Total Pembelian within its unit. Preserve grant checks and the approved-or-allocated WO population. | PU1 and shared recommendation schema lines 521–541 | Panel and existing API | Existing |
+| BR11 | Keep Alokasi WO within its unit. Preserve grant checks and the approved-or-allocated WO population. | PU1 and shared recommendation schema lines 521–541 | Panel and existing API | Existing |
 
 ## Acceptance criteria
 
@@ -115,12 +115,12 @@ Every case uses `/forecast/rm?group=…` unless it checks an excluded host. See 
 | AC18 | BR9 | Given adjust rights without group setting rights, when editing an item horizon, then the shared horizon stays read-only. | Settings | Permission test |
 | AC19 | BR10 | Given a failed allocation read, when opening Draft PO, then show retry. Display zero only after a successful empty response. | Panel | Query states |
 | AC20 | BR10 | Given a failed list read, when retrying, then keep criteria. Distinguish no matches from no data and from a failed request. | List | Query states |
-| AC21 | BR11 | Given 21 eligible WOs, when opening totals, then show 20 and the unit summary. Load one more without doubling the summary. | Total Pembelian | Query test |
+| AC21 | BR11 | Given 21 eligible WOs, when opening totals, then show 20 and the unit summary. Load one more without doubling the summary. | Alokasi WO | Query test |
 | AC22 | BR11 | Given read-only access without submit or approve, when opening the panel, then omit the trigger and the totals request. | Panel | Permission test |
 | AC23 | BR4 | Given only off-page selections, when viewing the toolbar, then explain disabled Aksi. Keep authorized selected downloads available. | Selection | UI test |
 | AC24 | BR4 | Given five selections, when removing one in review, then retain four. X on the toolbar clears all pages. | Selection | UI test |
 | AC25 | BR6 | Given a monthly series, when pinning left or right, then move every month together. Preserve order through resize and reset. | Table | Browser |
-| AC26 | BR8 | Given an approver, when opening Persetujuan Bulan, then show monthly units and existing actions. Preserve unit navigation. | Monthly sheet | Grant matrix |
+| AC26 | BR8 | Given an approver, when opening Persetujuan, then show monthly units and existing actions. Preserve unit navigation. | Monthly sheet | Grant matrix |
 
 QA scope: black-box AC1–AC26 and white-box BR1–BR11 after implementation.
 
@@ -161,6 +161,12 @@ QA scope: black-box AC1–AC26 and white-box BR1–BR11 after implementation.
 - Owners → Kujangga holds SA, ARC, FE and QA. BE is out of scope.
 - Run → Inline Codex. The user chose this session for FE after approval.
 - Reviews → Claude Opus high, maximum two rounds each for combined DESIGN+PLAN and whole-branch CODE.
+
+### Responsive V3 follow-up
+
+Use [the V3 UI wording and access rules](ui.md#v3-wording-and-action-scope) for the four RM groups.
+Persetujuan stays beside the period on all screens. Alokasi WO uses the existing purchase totals. Ajukan keeps its unit scope.
+Retain the V2 selection model and report order. The original decisions follow for reference.
 
 ### Responsive V2 review
 

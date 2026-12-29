@@ -31,6 +31,11 @@ const WORK_ORDER_REVIEW_OPTIONS: { label: string; value: RmWorkOrderReviewDTO }[
     { label: "Approved", value: "APPROVED" },
 ];
 
+const RM_REVIEW_OPTIONS = WORK_ORDER_REVIEW_OPTIONS.map(option => ({
+    ...option,
+    label: option.value === "PENDING" ? "Menunggu" : option.value === "APPROVED" ? "Disetujui" : option.label,
+}));
+
 type RmFilterRowProps = { table: ReturnType<typeof useForecastRmTableState> };
 
 /** Filter row of Master RM and the Recommendation groups (list report). Every change applies at once through the URL. */
@@ -88,21 +93,24 @@ export function RmFilterRow({ table }: RmFilterRowProps) {
     );
 }
 
-export function RmPeriodToolbar({table, narrow, children}: RmFilterRowProps & {narrow: boolean; children: ReactNode}) {
-    return <div className="flex flex-wrap items-center gap-2">
+export function RmPeriodToolbar({table, children}: RmFilterRowProps & {children: ReactNode}) {
+    return <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:justify-between max-md:gap-1">
         <RecommendationMonthSheet readMonth={{month:table.start_month,year:table.start_year}}
             renderTrigger={(trigger, fallback) => <>
-                <RmPeriod table={table} triggerRef={fallback}>{narrow && trigger}</RmPeriod>
+                <RmPeriod table={table} triggerRef={fallback}/>
+                {trigger}
                 {children}
-                {!narrow && trigger}
             </>}/>
     </div>;
 }
 
-function RmPeriod({table, children, triggerRef}: RmFilterRowProps & {children?: ReactNode; triggerRef: Ref<HTMLButtonElement>}) {
+function RmPeriod({table, triggerRef}: RmFilterRowProps & {triggerRef: Ref<HTMLButtonElement>}) {
+    const date = new Date(table.start_year, table.start_month - 1, 1);
+    const period = date.toLocaleDateString("id-ID", { month: "long", year: "numeric" });
     return <Popover>
-        <PopoverTrigger asChild><Button ref={triggerRef} variant="outline" size="sm" className="h-11 gap-1 border-0 bg-transparent px-1 text-xs lg:h-9 lg:border lg:bg-card lg:px-3">
-            <CalendarDays/>{new Date(table.start_year,table.start_month - 1,1).toLocaleDateString("id-ID",{month:"long",year:"numeric"})}<ChevronDown/>
+        <PopoverTrigger asChild><Button ref={triggerRef} aria-label={period} variant="outline" size="sm" className="h-11 gap-1 border-0 bg-transparent px-1 text-xs lg:h-9 lg:border lg:bg-card lg:px-3">
+            <CalendarDays/><span className="max-[380px]:hidden">{period}</span>
+            <span className="min-[380px]:hidden">{FORECAST_MONTH_NAMES[table.start_month - 1]} {table.start_year}</span><ChevronDown/>
         </Button></PopoverTrigger>
         <PopoverContent className="grid w-64 gap-3" align="end" aria-label="Periode mulai">
             <div className="flex gap-1">
@@ -115,7 +123,6 @@ function RmPeriod({table, children, triggerRef}: RmFilterRowProps & {children?: 
                     <SelectContent>{YEAR_OPTIONS.map(y => <SelectItem key={y.value} value={String(y.value)}>{y.label}</SelectItem>)}</SelectContent>
                 </Select>
             </div>
-            {children}
         </PopoverContent>
     </Popover>;
 }
@@ -156,9 +163,9 @@ function DraftFilters({table, close}: RmFilterRowProps & {close: () => void}) {
         <SelectFilter value={status} options={STATUS_OPTIONS} placeholder="Semua Status" onReset={() => setStatus(undefined)}
             onChange={value => setStatus(value as typeof status)}/>
         <Label>Status WO</Label>
-        <SelectFilter aria-label="Filter Status WO" value={review} options={WORK_ORDER_REVIEW_OPTIONS} placeholder="Semua"
+        <SelectFilter aria-label="Filter Status WO" value={review} options={RM_REVIEW_OPTIONS} placeholder="Semua"
             onReset={() => setReview(undefined)} onChange={value => setReview(value as RmWorkOrderReviewDTO)}/>
-        <PriorityFilter value={priority} onChange={setPriority}/>
+        <PriorityFilter responsive value={priority} onChange={setPriority}/>
         <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={close}>Batal</Button>
             <Button onClick={() => { void apply({category_slugs:categories.join(",") || undefined,status,work_order_review:review,priority}); close(); }}>Terapkan</Button>
@@ -169,10 +176,10 @@ function DraftFilters({table, close}: RmFilterRowProps & {close: () => void}) {
 export function RmSearch({table}: RmFilterRowProps) {
     const count = [table.categorySlugs.length,table.status,table.workOrderReview,table.priority,table.visibility === "HIDDEN"].filter(Boolean).length;
     return <>
-        <InputGroup className="h-11 min-w-0 flex-1 bg-card lg:h-9 lg:max-w-xs">
-            <InputGroupAddon><Search className="size-4"/></InputGroupAddon>
-            <InputGroupInput aria-label="Cari Forecast RM" placeholder="SKU / nama" value={table.search}
-                className="min-w-0 text-xs" onChange={event => table.setSearch(event.target.value)}/>
+        <InputGroup className="h-11 min-w-0 flex-1 border-muted-foreground bg-card focus-within:ring-2 focus-within:ring-primary lg:h-9 lg:max-w-xs">
+            <InputGroupAddon className="max-[360px]:hidden"><Search className="size-4"/></InputGroupAddon>
+            <InputGroupInput aria-label="Cari Forecast RM" placeholder="Cari SKU / nama" value={table.search}
+                className="min-w-0 text-base placeholder:text-xs md:text-base lg:text-xs" onChange={event => table.setSearch(event.target.value)}/>
         </InputGroup>
         <RmMenu name="Filter" count={count}>{close => <DraftFilters table={table} close={close}/>}</RmMenu>
     </>;
@@ -198,7 +205,7 @@ export function RmSettings({table, compact, setCompact, commands, reload, column
             <div className="flex w-full flex-wrap items-center gap-1">
                 <Button size="sm" variant="ghost" onClick={() => { reload(); close(); }}>Muat ulang</Button>
                 <Button type="button" size="sm" variant="ghost" onClick={() => { resetColumns(); close(); }}>
-                    <RotateCcw/>Reset tampilan tabel
+                    <RotateCcw/>Reset Tampilan
                 </Button>
             </div>
         </div>
@@ -222,4 +229,15 @@ export function RmSettings({table, compact, setCompact, commands, reload, column
             {materialActions}{runAction}
         </div>
     </>; }}</RmMenu>;
+}
+
+export function RmListEmpty({filtered, table}: RmFilterRowProps & {filtered:boolean}) {
+    return (
+        <div className="flex flex-col items-center justify-center gap-1 rounded-md border border-dashed border-border bg-muted/30 py-12 text-center">
+                <Search className="h-6 w-6 text-muted-foreground" />
+                <p className="text-sm font-bold text-foreground">{filtered ? "Tidak ada RM yang sesuai filter" : "Tidak ada data forecast RM"}</p>
+                {filtered && <Button variant="outline" size="sm" onClick={table.resetFilters}>Reset Semua</Button>}
+                <p className="text-xs text-muted-foreground">Sesuaikan periode mulai, horizon, atau filter pencarian.</p>
+            </div>
+    );
 }

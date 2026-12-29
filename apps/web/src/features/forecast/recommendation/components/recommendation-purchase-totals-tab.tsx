@@ -7,12 +7,12 @@ import { formatQuantity } from "@/lib/utils";
 import { useRecommendationPurchaseTotals } from "../use.recommendation";
 
 /** The tab "Total Pembelian": one row per WO of the unit that is APPROVED or holds an allocation, 20 rows a page (BR18, AC33). */
-export function RecommendationPurchaseTotalsTab({ unit }: { unit: QueryRecommendationUnitDTO }) {
+export function RecommendationPurchaseTotalsTab({ unit, responsive }: { responsive?: boolean; unit: QueryRecommendationUnitDTO }) {
     const query = useRecommendationPurchaseTotals(unit);
 
     if (query.isLoading) {
         return (
-            <div aria-label="Memuat Total Pembelian" aria-busy="true" className="flex flex-col gap-2">
+            <div aria-label={responsive ? "Memuat Alokasi WO" : "Memuat Total Pembelian"} aria-busy="true" className="flex flex-col gap-2">
                 <Skeleton className="h-8 w-full" />
                 <Skeleton className="h-8 w-full" />
             </div>
@@ -22,7 +22,7 @@ export function RecommendationPurchaseTotalsTab({ unit }: { unit: QueryRecommend
         return (
             <Alert variant="destructive">
                 <AlertDescription className="flex items-center justify-between gap-3">
-                    <span>Total Pembelian tidak dapat dimuat</span>
+                    <span>{responsive ? "Alokasi WO" : "Total Pembelian"} tidak dapat dimuat</span>
                     <Button type="button" variant="outline" size="sm" onClick={() => void query.refetch()}>Coba Lagi</Button>
                 </AlertDescription>
             </Alert>
@@ -73,7 +73,7 @@ export function RecommendationPurchaseTotalsTab({ unit }: { unit: QueryRecommend
             </Table>
             {query.hasNextPage && (
                 <Button type="button" variant="outline" size="sm" className="self-center" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
-                    Muat lebih banyak
+                    {responsive ? "Muat Lagi" : "Muat lebih banyak"}
                 </Button>
             )}
         </div>

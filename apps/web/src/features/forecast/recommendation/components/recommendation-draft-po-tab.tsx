@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePermissions } from "@/features/auth/use.permissions";
-import { PRIORITY_LABELS } from "@/features/forecast/rm/components/priority-labels";
+import { PRIORITY_LABELS, RM_PRIORITY_LABELS } from "@/features/forecast/rm/components/priority-labels";
 import { PURCHASE_ORDER_STATUS_LABELS } from "@/features/purchase/po/po.labels";
 import { formatQuantity } from "@/lib/utils";
 import { useRecommendationDraftPos } from "../use.recommendation";
@@ -24,7 +24,7 @@ function PoCell({ row, canRead }: { row: ResponseRecommendationDraftPoDTO; canRe
 }
 
 /** The tab "Draft PO per WO": one row for each allocation of the unit (BR22, AC29, AC57). The Priority is the snapshot of the allocation (AC15c). */
-export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUnitDTO }) {
+export function RecommendationDraftPoTab({ unit, responsive }: { responsive?: boolean; unit: QueryRecommendationUnitDTO }) {
     const [page, setPage] = useState(1);
     const query = useRecommendationDraftPos({ ...unit, page, take: PAGE_SIZE });
     const { has } = usePermissions();
@@ -64,7 +64,7 @@ export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUn
                         <TableHead>WO</TableHead>
                         <TableHead>Item</TableHead>
                         <TableHead className="text-right">Qty</TableHead>
-                        <TableHead>Priority</TableHead>
+                        <TableHead>{responsive ? "Prioritas" : "Priority"}</TableHead>
                         <TableHead className="text-right">Dialokasikan</TableHead>
                         <TableHead>PO</TableHead>
                         <TableHead>Supplier</TableHead>
@@ -80,7 +80,7 @@ export function RecommendationDraftPoTab({ unit }: { unit: QueryRecommendationUn
                                 <span className="block text-sm">{row.name}</span>
                             </TableCell>
                             <TableCell className="text-right tabular-nums">{formatQuantity(row.quantity)}</TableCell>
-                            <TableCell>{PRIORITY_LABELS[row.work_order_priority]}</TableCell>
+                            <TableCell>{(responsive ? RM_PRIORITY_LABELS : PRIORITY_LABELS)[row.work_order_priority]}</TableCell>
                             <TableCell className="text-right tabular-nums">{formatQuantity(row.allocated_qty)}</TableCell>
                             <TableCell><PoCell row={row} canRead={has(PO_READ_KEY[row.po_category])} /></TableCell>
                             <TableCell>{row.supplier_name}</TableCell>

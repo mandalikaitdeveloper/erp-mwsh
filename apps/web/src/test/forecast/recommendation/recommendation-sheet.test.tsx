@@ -151,13 +151,13 @@ function renderSheet(readMonth = READ_MONTH, responsive = false) {
     client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     return render(<JotaiProvider store={store}><QueryClientProvider client={client}><RecommendationMonthSheet readMonth={readMonth} renderTrigger={responsive ? trigger => trigger : undefined} /></QueryClientProvider></JotaiProvider>);
 }
-const openSheet = async () => {
-    fireEvent.click(screen.getByRole("button", { name: "Persetujuan Bulan" }));
+const openSheet = async (name = "Persetujuan Bulan") => {
+    fireEvent.click(screen.getByRole("button", { name }));
     return screen.findByRole("dialog", { name: "Persetujuan Rekomendasi" });
 };
 /** The Sheet is open and its first page is on screen. */
-const loadedSheet = async () => {
-    const sheet = await openSheet();
+const loadedSheet = async (name = "Persetujuan Bulan") => {
+    const sheet = await openSheet(name);
     await waitFor(() => expect(within(sheet).queryByLabelText("Memuat daftar unit")).toBeNull());
     return sheet;
 };
@@ -206,20 +206,50 @@ describe("Sheet Persetujuan Bulan: open, tab counts, and rows (AC9, AC43c)", () 
         expect(screen.getAllByRole("checkbox", { name: /^Pilih Prodev/ })).toHaveLength(9);
     });
 
+    test("responsive selection only covers loaded rows and does not change the ready scope", async () => {
+        server = readyRows(51);
+        renderSheet(READ_MONTH, true);
+        await loadedSheet("Persetujuan");
+        expect(screen.getByText("50 dari 51 rekomendasi")).toBeTruthy();
+        fireEvent.click(button("Pilih Semua"));
+        expect(button("Setujui (50)")).toBeTruthy();
+        expect(screen.getByText("51 rekomendasi siap")).toBeTruthy();
+        fireEvent.click(button("Muat Lagi"));
+        expect(await screen.findByText("51 rekomendasi")).toBeTruthy();
+        expect(rowCheckbox("Prodev 51").getAttribute("aria-checked")).toBe("false");
+        fireEvent.click(button("Batalkan"));
+        expect(screen.getByText("0 dipilih")).toBeTruthy();
+    });
+
+    test("responsive empty confirmation explains which WOs count and the effect on Draft PO", async () => {
+        server = [emptyRow(1)];
+        renderSheet(READ_MONTH, true);
+        await loadedSheet("Persetujuan");
+        select("Prodev 1");
+        fireEvent.click(button("Konfirmasi Kosong (1)"));
+        const dialog = await screen.findByRole("dialog", { name: "Konfirmasi Prodev 1 kosong?" });
+        expect(within(dialog).getByText("Tidak ada WO dengan jumlah di atas nol. Draft PO tidak akan dibuat.")).toBeTruthy();
+    });
+
     test("the responsive RM sheet groups facts and keeps selected actions separate across tabs", async () => {
         permission.keys.add("prodev:read");
         server = [sheetRow(1, { draft_po_count: 2 }), draftRow(2)];
         renderSheet(READ_MONTH, true);
-        await loadedSheet();
+        await loadedSheet("Persetujuan");
         for (const name of ["Unit dan tahap", "WO dan Draft PO", "Tindak lanjut", "Dibuat oleh"]) {
             expect(screen.getByRole("columnheader", { name })).toBeTruthy();
         }
         const row = within(screen.getByRole("row", { name: /Prodev 1/ }));
-        for (const text of ["Menunggu Approval", "5 WO · 2 Draft PO", "2 Priority · 3 Non-Priority", "Rina PPIC"]) {
+        for (const text of ["Menunggu Persetujuan", "5 WO · 2 Draft PO", "2 Prioritas · 3 Nonprioritas", "Rina PPIC"]) {
             expect(row.getByText(text)).toBeTruthy();
         }
-        expect(row.getByRole("link", { name: "Buka" })).toBeTruthy();
+        expect(row.getByRole("link", { name: "Detail" })).toBeTruthy();
         expect(screen.getByText(/Pemilik: PPIC/)).toBeTruthy();
+        expect(screen.getByText("1 rekomendasi siap")).toBeTruthy();
+        fireEvent.click(button("Pilih Semua"));
+        expect(screen.getByText("2 dipilih")).toBeTruthy();
+        fireEvent.click(button("Batalkan"));
+        expect(screen.getByText("0 dipilih")).toBeTruthy();
         select("Prodev 1");
         openTab("Belum Siap (1)");
         await screen.findByText("Prodev 2");
@@ -227,7 +257,10 @@ describe("Sheet Persetujuan Bulan: open, tab counts, and rows (AC9, AC43c)", () 
         const actions = within(screen.getByRole("group", { name: "Aksi unit terpilih" }));
         expect(actions.getByRole("button", { name: "Setujui (1)" }).getAttribute("aria-disabled")).toBe("false");
         expect(actions.queryByRole("button", { name: /Setujui Semua/ })).toBeNull();
-        expect(button("Setujui Semua yang Siap (1)")).toBeTruthy();
+        expect(button("Setujui Semua")).toBeTruthy();
+        fireEvent.click(button("Batalkan"));
+        expect(button("Setujui (0)").getAttribute("aria-disabled")).toBe("true");
+        expect(button("Setujui Semua").getAttribute("aria-disabled")).toBe("false");
     });
 
     test("a row shows its label, stage, WO and Priority counts, the maker, and the Draft PO count", async () => {

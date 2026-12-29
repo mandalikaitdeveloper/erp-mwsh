@@ -20,28 +20,34 @@ export function useCardLayout() {
     return useSyncExternalStore(subscribe, () => window.innerWidth < 1024, () => false);
 }
 
-export function RmRecommendationCards({rows, selection, onDetail, onWorkOrder, compact, failures}: {
-    failures?: ReadonlyMap<number, string>;
+type CardSelection = {
     rows: ResponseForecastRmDTO[];
     selection: ReturnType<typeof useTableReportSelection>;
+};
+
+function select({ rows, selection }: CardSelection, value: boolean) {
+    selection.onRowSelectionChange(previous => {
+        const next = {...previous};
+        for (const row of rows) next[row.item_id] = value;
+        return next;
+    });
+}
+
+export function SelectPage({ rows, selection }: CardSelection) {
+    const all = rows.every(row => selection.rowSelection[row.item_id]);
+    return <Button variant="ghost" size="sm" aria-label={all ? "Batalkan pilihan halaman ini" : undefined} aria-description="Hanya RM di halaman ini"
+        className="ml-auto h-11 px-1 text-xs text-primary" onClick={() => select({ rows, selection }, !all)}>
+        {all ? "Batalkan" : "Pilih Semua"}
+    </Button>;
+}
+
+export function RmRecommendationCards({rows, selection, onDetail, onWorkOrder, compact, failures}: CardSelection & {
+    failures?: ReadonlyMap<number, string>;
     compact: boolean;
     onDetail: (id:string) => void;
     onWorkOrder: (row: ResponseForecastRmDTO) => void;
 }) {
-    const all = rows.every(row => selection.rowSelection[row.item_id]);
-    function select(items: ResponseForecastRmDTO[], value: boolean) {
-        selection.onRowSelectionChange(previous => {
-            const next = {...previous};
-            for (const item of items) next[item.item_id] = value;
-            return next;
-        });
-    }
     return <div>
-        <div className="flex justify-end">
-            <Button variant="ghost" size="sm" className="h-11 text-xs text-primary" onClick={() => select(rows,!all)}>
-                {all ? "Batal pilih halaman ini" : "Pilih halaman ini"}
-            </Button>
-        </div>
         <div className={cn("grid gap-3",!compact && "md:grid-cols-2")}>
             {rows.map(row => {
                 const checked = !!selection.rowSelection[row.item_id];
@@ -53,13 +59,13 @@ export function RmRecommendationCards({rows, selection, onDetail, onWorkOrder, c
                     compact ? "px-2 py-1" : "px-3 py-2", checked && "border-primary bg-muted/60 ring-1 ring-primary")}>
                     <div className="flex items-start gap-2">
                         <label className="relative z-10 -ml-2 grid size-11 shrink-0 cursor-pointer place-items-center">
-                            <Checkbox aria-label={`Pilih ${row.sku}`} checked={checked} onCheckedChange={value => select([row],value === true)}/>
+                            <Checkbox aria-label={`Pilih ${row.sku}`} checked={checked} onCheckedChange={value => select({ rows: [row], selection }, value === true)}/>
                         </label>
                         <div className="min-w-0 flex-1 py-1 [overflow-wrap:anywhere]">
                             <strong className="text-sm">{row.name}</strong>
                             <p className="text-[10px] font-medium text-muted-foreground">{[row.sku,row.item_type,row.uom].filter(Boolean).join(" · ")}</p>
                         </div>
-                        <div className="pt-1"><WorkOrderReviewCell row={row} readOnly/></div>
+                        <div className="pt-1"><WorkOrderReviewCell responsive row={row} readOnly/></div>
                     </div>
                     {row.planning && !row.planning.supplier_priority_valid && <p className="text-destructive">Supplier prioritas tidak valid</p>}
                     {failure && <p role="alert" className="text-destructive [overflow-wrap:anywhere]">{failure}</p>}
@@ -77,7 +83,7 @@ export function RmRecommendationCards({rows, selection, onDetail, onWorkOrder, c
                             onClick={() => onDetail(row.item_id)}>Lihat Rincian<ChevronRight/></Button>
                         <div className="relative z-10">{target
                             ? <DirectPriority subject={row.sku} priority={row.work_order_priority} targets={[target]}/>
-                            : row.work_order_id == null ? "Tanpa WO" : <PriorityCell priority={row.work_order_priority}/>}</div>
+                            : row.work_order_id == null ? "Tanpa WO" : <PriorityCell responsive priority={row.work_order_priority}/>}</div>
                     </div>
                 </article>;
             })}

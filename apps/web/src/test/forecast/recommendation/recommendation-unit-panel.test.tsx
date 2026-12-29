@@ -333,7 +333,7 @@ describe("responsive RM unit cards", () => {
         unitResponse = newFlowUnit({ blockers: [blocker({ cause: "NOT_SUBMITTED", owners: ["PPIC"], action: "SUBMIT" })] });
         wrap(<RecommendationUnitPanel responsive unit={RM_UNIT} renderLegacy={() => null} />);
         const panel = within(await loaded());
-        const submit = panel.getByRole("button", { name: "Ajukan Rekomendasi" });
+        const submit = panel.getByRole("button", { name: "Ajukan" });
         const message = panel.getByRole("alert");
         expect(message.textContent).toContain("Belum diajukan PPIC");
         expect(submit.closest(".lg\\:absolute")).toBeNull();
@@ -349,13 +349,13 @@ describe("responsive RM unit cards", () => {
         expect(panel.getByText(`${key} Januari 2027`)).toBeTruthy();
         expect(panel.getByText("Diajukan")).toBeTruthy();
         expect(panel.getByText("8 WO")).toBeTruthy();
-        expect(panel.getByText("Priority 3")).toBeTruthy();
-        expect(panel.getByText("Non-Priority 5")).toBeTruthy();
+        expect(panel.getByText("Prioritas 3")).toBeTruthy();
+        expect(panel.getByText("Nonprioritas 5")).toBeTruthy();
         expect(panel.getByText("Kontrol tanda tangan")).toBeTruthy();
-        for (const name of ["Draft PO per WO", "Riwayat", "Total Pembelian"]) {
+        for (const name of ["Draft PO per WO", "Riwayat", "Alokasi WO"]) {
             expect(panel.getByRole("button", { name }).getAttribute("aria-expanded")).toBe("false");
         }
-        expect(button("Ajukan Rekomendasi")).toBeNull();
+        expect(button("Ajukan")).toBeNull();
         expect(api.apiFetch).toHaveBeenCalledTimes(1);
     });
 });
@@ -368,7 +368,7 @@ describe("the legacy flow keeps the old panel (BR20, ui.md:37)", () => {
         await screen.findByText("Tanda tangan");
         expect(api.apiFetch).toHaveBeenCalledTimes(1);
         expect(screen.getByRole("button", { name: "Draft PO per WO" }).getAttribute("aria-expanded")).toBe("false");
-        expect(button("Total Pembelian")).toBeNull();
+        expect(button("Alokasi WO")).toBeNull();
         const toggle = screen.getByRole("button", { name: "Riwayat" });
         api.apiFetch.mockResolvedValueOnce(historyPage([{ event: "SUBMITTED" }]));
         fireEvent.click(toggle);

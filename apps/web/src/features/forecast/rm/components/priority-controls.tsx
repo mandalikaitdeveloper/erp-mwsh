@@ -23,7 +23,7 @@ import { isUnitLocked } from "@/components/signature/unit-stage";
 import { errorAtom, notificationAtom } from "@/shared/store";
 import { recommendationErrorMessage } from "@/features/forecast/recommendation/recommendation.errors";
 import { useActionRecommendationPriority, useRecommendationUnit } from "@/features/forecast/recommendation/use.recommendation";
-import { PRIORITY_LABELS, PRIORITY_OPTIONS, PRIORITY_REASONS, type WorkOrderPriority } from "./priority-labels";
+import { RM_PRIORITY_LABELS, PRIORITY_LABELS, PRIORITY_OPTIONS, PRIORITY_REASONS, type WorkOrderPriority } from "./priority-labels";
 
 /** The unit stages whose WOs the PPIC may change (BR3). Any other stage of the new flow is locked. */
 const EDITABLE_STAGES: readonly string[] = ["DRAFT", "REVISION_REQUIRED", "CONFIRMED_EMPTY"];
@@ -47,24 +47,24 @@ export function workOrderWriteReason(unit: ResponseRecommendationUnitDTO | undef
 }
 
 /** The Priority of a row: the label, or "–" when the row has no WO (ui.md → Table columns and row actions). */
-export function PriorityCell({ priority }: { priority: WorkOrderPriority | null | undefined }) {
+export function PriorityCell({ priority, responsive }: { responsive?: boolean; priority: WorkOrderPriority | null | undefined }) {
     if (!priority) return <span className="text-sm text-muted-foreground">–</span>;
     return (
         <StatusPill className={priority === "PRIORITY" ? "border-warning/25 bg-warning/10 text-warning" : "border-border bg-muted text-muted-foreground"}>
-            {PRIORITY_LABELS[priority]}
+            {(responsive ? RM_PRIORITY_LABELS : PRIORITY_LABELS)[priority]}
         </StatusPill>
     );
 }
 
 /** The filter "Priority" of a list screen: the value comes from the URL, a change goes back to page 1 (FD04). */
-export function PriorityFilter({ value, onChange }: { value: WorkOrderPriority | undefined; onChange: (next: WorkOrderPriority | undefined) => void }) {
+export function PriorityFilter({ value, onChange, responsive }: { responsive?: boolean; value: WorkOrderPriority | undefined; onChange: (next: WorkOrderPriority | undefined) => void }) {
     return (
         <div className="w-full">
-            <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">Priority</Label>
+            <Label className="mb-1 block uppercase text-[10px] font-extrabold text-muted-foreground">{responsive ? "Prioritas" : "Priority"}</Label>
             <SelectFilter
-                aria-label="Filter Priority"
+                aria-label={responsive ? "Filter Prioritas" : "Filter Priority"}
                 value={value}
-                options={PRIORITY_OPTIONS}
+                options={responsive ? PRIORITY_OPTIONS.map(({ value }) => ({ value, label: RM_PRIORITY_LABELS[value] })) : PRIORITY_OPTIONS}
                 placeholder="Semua"
                 onChange={(next) => onChange(next as WorkOrderPriority)}
                 onReset={() => onChange(undefined)}
@@ -235,7 +235,7 @@ export function useRmPriority(unit: RecommendationUnitDTO | null, read: Response
         save.mutate({ unit, rows: [...rows], priority }, {
             onSuccess: result => {
                 if (active.current !== scope) return;
-                notify({ title: "Priority", message: `${result.updated_count} WO diubah menjadi ${PRIORITY_LABELS[priority]}` });
+                notify({ title: "Prioritas", message: `${result.updated_count} WO diubah menjadi ${RM_PRIORITY_LABELS[priority]}` });
                 onSuccess?.();
             },
             onError: async failure => {
@@ -269,20 +269,20 @@ export function DirectPriority({action: supplied, subject, priority, targets}: {
     const snapshot = JSON.stringify(targets);
     const inherited = useContext(PriorityContext);
     const action = supplied ?? inherited;
-    if (!action?.allowed) return <PriorityCell priority={priority} />;
+    if (!action?.allowed) return <PriorityCell responsive priority={priority} />;
     const reason = priorityReason(action, targets.length);
     return <><DropdownMenu open={!reason && !action.pending && opened === snapshot} onOpenChange={show => setOpened(show ? snapshot : undefined)}>
         <DropdownMenuTrigger asChild>
-            <Button type="button" size="sm" variant="outline" aria-label={`Priority ${subject}`}
+            <Button type="button" size="sm" variant="outline" aria-label={`Prioritas ${subject}`}
                 disabled={!!reason || action.pending}
                 className={cn("h-11 justify-between gap-1 px-2 text-xs lg:h-8", priority === "PRIORITY" && "border-warning/40 bg-warning/10 text-warning")}>
                 {priority === "PRIORITY" && <Flag aria-hidden className="size-3 fill-current" />}
-                {priority ? PRIORITY_LABELS[priority] : "Tanpa WO"}<ChevronDown aria-hidden className="size-3"/>
+                {priority ? RM_PRIORITY_LABELS[priority] : "Tanpa WO"}<ChevronDown aria-hidden className="size-3"/>
             </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
             {PRIORITY_OPTIONS.map(option => <DropdownMenuItem key={option.value}
-                onSelect={() => action.apply(targets,option.value)}>{option.label}</DropdownMenuItem>)}
+                onSelect={() => action.apply(targets,option.value)}>{RM_PRIORITY_LABELS[option.value]}</DropdownMenuItem>)}
         </DropdownMenuContent>
     </DropdownMenu>
     {reason && <span className="block max-w-32 whitespace-normal text-[10px] text-muted-foreground">{reason}</span>}</>;
