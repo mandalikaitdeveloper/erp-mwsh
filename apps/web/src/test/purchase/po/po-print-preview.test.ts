@@ -205,6 +205,21 @@ describe("PO print number cell and proposed print (BR5, BR19, BR21, BR25, AC8)",
         expect(out).toContain("A&amp;B");
     });
 
+    test("L595: the label and the category keys of a proposed charge row are escaped (FS03)", async () => {
+        const model = printModel();
+        model.charges = [{
+            label: "<b>label</b>", charge_type: "FIXED", percent_value: null, amount: 7,
+            category_slug: "<s>slug</s>", category_name: "<img src=x>", treatment: "LANDED_COST", billed_by: "SUPPLIER",
+        }];
+        await printProposedPurchaseOrder(pendingPo({ po_number: "PO<1>", revision_no: 1 }), { proposed: model, split: null });
+
+        const out = await html();
+        expect(out).not.toContain("<img src=x>");
+        expect(out).not.toContain("<b>label</b>");
+        expect(out).toContain("&lt;img src=x&gt;");
+        expect(out).toContain("&lt;b&gt;label&lt;/b&gt;");
+    });
+
     test("the proposed print is a loader for the print host in the click task, and sends no request", () => {
         void printProposedPurchaseOrder(pendingPo(), { proposed: printModel(), split: null });
         expect(host.printHtmlInHost).toHaveBeenCalledTimes(1);
