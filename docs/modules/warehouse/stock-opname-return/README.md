@@ -384,7 +384,7 @@ The changes of P1, P3, P8, and the rework are done on their branches since 2026-
 - **Rework BR3.** It says that nobody can change an origin later. An opname can add a line with each of the five origins, and can move pieces between two origins (BR4, BR13). It needs a second person for that.
 - **Rework BR16 and BR28.** "Tes Ulang", and the opening of a result with half-made pieces only, get the warning of BR25.
 - **Rework W1, W6, A20, and "Changes to other slices".** This file is the slice that they ask for. The opening stock comes from the first opname (BR21).
-- **P13, the cutover.** Import "Saldo Awal" first. Then run one opname per Warehouse, with a PIC and another approver.
+- **P13, the cutover.** The opening stock is one opname each at GM, GP, and Gudang Pusat, on the last workday before the first day. Each has a PIC and another approver. "Saldo Awal" comes first only for a product without stock in ERP, because it refuses an item with stock or a movement (item-stock BR43). The go-live plan has the steps (`docs/modules/production/go-live/README.md` BR13 to BR15, on `feature/production-go-live`).
 
 ## For `ARC`
 
@@ -403,6 +403,8 @@ The changes of P1, P3, P8, and the rework are done on their branches since 2026-
 ## Ready
 
 Ready: 2026-12-28, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7).
+
+Change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): the line "P13, the cutover" in "Changes to other slices" says when "Saldo Awal" is needed. No rule or example changed.
 
 SA hand-off (2026-12-28, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 27 rules, 43 examples, and 10 abuse cases. Each user answer (Q1–Q10, A1–A15) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
