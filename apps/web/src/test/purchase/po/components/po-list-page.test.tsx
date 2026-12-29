@@ -102,6 +102,21 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("five tabs and no Kebutuhan WO (BR1, BR2, AC1)", () => {
+    test("the filter bar shows the server total once beside the column settings", () => {
+        renderList({ tab: "draft" });
+        const bar = screen.getByLabelText("Cari Draf PO").closest("[data-filter-bar]")!;
+        expect(bar.textContent).toContain("PO (10)");
+        expect(bar.contains(screen.getByRole("button", { name: "Kolom" }))).toBe(true);
+        expect(screen.getAllByRole("heading", { name: "PO (10)" })).toHaveLength(1);
+    });
+
+    test("an empty filtered list resets the toolbar count", () => {
+        mockEmpty = true;
+        renderList({ tab: "draft", search: "missing" });
+        expect(screen.getByRole("heading", { name: "PO (0)" })).toBeDefined();
+        expect(screen.getByText("Tidak ada PO yang cocok")).toBeDefined();
+    });
+
     test("lists the five tabs in purchase flow order", () => {
         renderList({});
         expect(tabNames()).toEqual(["Draft", "Waiting Approval", "Revision", "Ordered", "Cancelled"]);
