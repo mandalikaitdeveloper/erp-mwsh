@@ -169,7 +169,11 @@ const compareRevision = async (db: Db, po: LoadedPo, revision: PurchaseOrderRevi
         const rows = await db.purchaseOrderCharge.findMany({ where: { id: { in: base.charges.map((charge) => charge.id) } }, select: { id: true, slug: true } });
         const firstSplit = po.split_base_number === null;
         const numberA = snapshots?.after.header.po_number ?? (firstSplit && current.header.po_number !== null ? `${current.header.po_number}-A` : current.header.po_number);
-        const proposal = planSplitProposal(base, stored, new Map(rows.map((row) => [row.id, row.slug] as const)), { a: numberA, b: child?.po_number ?? null });
+        // A waiting split shows the terms that the approve writes: the stored terms and payable of PO A are the inputs of that rule (QA BB22).
+        const currentTermsA = waiting
+            ? { rows: po.payment_terms, payable: po.supplier_payable_amount, payableIdr: po.supplier_payable_amount_idr }
+            : undefined;
+        const proposal = planSplitProposal(base, stored, new Map(rows.map((row) => [row.id, row.slug] as const)), { a: numberA, b: child?.po_number ?? null }, currentTermsA);
         const names = await loadCategoryNames(db, [proposal.a, proposal.b]);
         return {
             changes: snapshots === null ? buildRevisionChanges(current, proposal.a) : buildRevisionChanges(snapshots.before, snapshots.after),
