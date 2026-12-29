@@ -346,11 +346,10 @@ export const recomputeDraft = async (
     input: { poId: string; actorEmail: string; linePrices?: ReadonlyMap<string, Prisma.Decimal> },
 ): Promise<RecomputedDraft> => {
     const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: input.poId }, select: { id: true, version: true, exchange_rate: true } });
-    const [lines, chargeRows, termRows] = await Promise.all([
-        tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { id: true, slug: true, ordered_qty: true, unit_price: true, item_unit_ratio_n: true, item_unit_ratio_d: true, allocations: { select: { allocated_qty: true } } } }),
-        tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }),
-        tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } }),
-    ]);
+    // One transaction holds one connection: the reads run in sequence (pg warns, and pg 9 fails, on parallel queries on one client).
+    const lines = await tx.purchaseOrderItem.findMany({ where: { po_id: po.id }, select: { id: true, slug: true, ordered_qty: true, unit_price: true, item_unit_ratio_n: true, item_unit_ratio_d: true, allocations: { select: { allocated_qty: true } } } });
+    const chargeRows = await tx.purchaseOrderCharge.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
+    const termRows = await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" } });
     const priced = lines.map((line) => ({ ...line, price: input.linePrices?.get(line.slug) ?? line.unit_price }));
     const totals = calculatePurchaseOrderTotals(priced.map((line) => ({ orderedQty: line.ordered_qty, unitPrice: line.price })), po.exchange_rate, chargeInputsFromRows(chargeRows));
     assertPurchaseTotalsWithinBounds(totals);
