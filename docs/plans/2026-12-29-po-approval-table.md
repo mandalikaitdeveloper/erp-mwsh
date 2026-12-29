@@ -11,7 +11,7 @@ Modules: [Purchase](../modules/purchase/README.md)
 
 ## Design
 
-- Findings: `approval-route.tsx:52` separates filters from the grid. `po-approval-filter-bar.tsx:32` clips the category. Follow `forecast/rm/components/index.tsx:223,315`.
+- Baseline `cb69d27293`: `approval-route.tsx:52` separates filters from the grid. `po-approval-filter-bar.tsx:32` clips the category. Follow `forecast/rm/components/index.tsx:223,315`.
 - Use the Fiori List Report, Table Toolbar and Android Object Cell patterns with ERP tokens and sap-fiori 4.3.0 wording.
 - Show “Persetujuan PO” above one sticky toolbar. Replace the subtitle with “Menunggu keputusan Anda (N)” using the filtered server total.
 - Keep “Cari nomor PO atau nama supplier”, “Semua Kategori” and “Kolom” together. Allow wrapping. Keep immediate category selection.
@@ -45,6 +45,7 @@ Modules: [Purchase](../modules/purchase/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| implementation | T1 | codex:gpt-6 | 64e8a7e8cf → 389e3b890f | bun run --cwd apps/web test:ui po-approval --maxWorkers=2 | 0 | Six expected failures before the edit. All 14 tests passed after the edit. L682. |
 
 ## Record
 
