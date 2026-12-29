@@ -162,7 +162,7 @@ Simpan @muted | Selesaikan 1 Rework @primary
 | "Simpan {n} Tes" | The ticked rows, their versions, an idempotency key | save → test (ARC) | `production:rework:test` | AC16, AC17, AC34 |
 | "Mulai {n} Rework" | The ticked requests with their versions; an idempotency key. A row without its test is not in this tab | `ConfirmDialog` → start (ARC) | `production:result:write` | AC16, AC34 |
 | "Hasil", "Gagal", "Kardus" | Whole numbers. "Hasil" and "Kardus" start empty and are required. An empty "Gagal" counts as 0 | type → calculate "Belum Dikerjakan" and the materials | `production:result:write`, not the tester | AC20, AC21 |
-| "Bahan": "sesuai hitungan", "diubah", "bibit belum diisi" | A rework with a ticked oil has no tick until its oil is typed | open → the side panel with Rusak vendor, Rusak produksi, and Terpakai per line, and the oil field of P3 | `production:result:write`, not the tester | AC21, AC28 |
+| "Bahan": "sesuai hitungan", "diubah", "bibit belum diisi" | A rework with a ticked oil has no tick until its oil is typed | open → the side panel with Rusak vendor, Rusak produksi with its lines per Bagian (P3 BR60), and Terpakai per line, and the oil field of P3 | `production:result:write`, not the tester | AC21, AC28 |
 | "Simpan" | All entries and versions. Empty fields are allowed | save → results (ARC). The page stays open | `production:result:write`, not the tester | AC34 |
 | "Selesaikan {n} Rework" | The ticked rows, their versions, an idempotency key | `ConfirmDialog` with the totals and the requests that lose stock (P3) → finish (ARC) | `production:result:write`, not the tester | AC22, AC23, AC34 |
 
@@ -256,6 +256,7 @@ Hasil (pcs): 48 | Gagal (pcs): 1 | Jumlah Kardus: 1
 Belum dikerjakan: 1 pcs. Yang sudah di Gudang Produksi tetap di Gudang Return. @muted
 Barang | Rusak Vendor | Rusak Produksi | Terpakai | Catatan @table
 PHB120E-SIG | 0 | 2 | 51 pcs, Ubah | –
+  Rusak Produksi 2: Box 2 @muted | Rinci
 ```
 
 In a Produksi biasa or a Sisa racik:
@@ -272,6 +273,7 @@ PHB120E-SIG | [ ] | 0 | 0 | 900 pcs, Ubah
 |---|---|---|---|---|
 | "Gagal (pcs)" | Whole number of 0 or more. Shows only in a Rework. Helper text: "Pindah ke Gudang Reject." | type → calculate the pieces that are not worked | existing (P3), not the tester | AC19, AC20, AC22 |
 | "Belum dikerjakan" | Quantity − Tidak lulus − Hasil − Gagal | – | existing (P3) | AC20 |
+| "Rinci" at a Rusak number | As in P3: the lines per Bagian and kind. They are complete before "Selesai Produksi" (P3 BR60). The source line has none | existing (P3) | existing (P3), not the tester | AC21 |
 | Source line | The use as text, Hasil + Gagal. No field and no "Ubah" | – | existing (P3) | AC20 |
 | "Terpakai" in a Rework | The calculated number. "Ubah" opens a field without a reason. "Pakai Hitungan Sistem" goes back | type | existing (P3), not the tester | AC21 |
 | Oil line in a Rework | As in a Produksi biasa, when the oil is ticked. The block "Racikan (opsional)" does not show | existing (P3) | existing (P3) | AC28 |

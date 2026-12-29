@@ -248,7 +248,7 @@ Request RA is a rework of 51 `PP120E-SIG` with the origin Outlet for 22 December
 | AC18 | BR16 | Given AC17, then GP has 50 RETURN and 1 REJECT. When C1 opens the test again before the start and enters 51 and 0, then GP has 51 and 0. With 50 and 1, a new material request of that day proposes no `PP120E-SIG`. After the start, a new test is refused. Given the 1 REJECT is in a Pemusnahan, then it is refused too | test form | service test |
 | AC19 | BR17 | Given C1 also has the key of a recorder, when C1 saves or finishes the result of RA, then it is refused | result form (P3) | service test |
 | AC20 | BR18 | Given AC17 and the start of RA, when R1 enters the output 48 and 1 failed, then the form shows 1 not worked. An empty field counts as 0. 50 and 1, −1, or 1.5 is refused. Pieces that arrive after the start cannot be used in RA, because they have no test | result form (P3) | service test + QA black box |
-| AC21 | BR19 | Given AC20 and 2 Rusak produksi of `PHB120E-SIG`, then the Terpakai is 51 `PHB120E-SIG`, 49 `SP120E-SIG`, and 49 `SHR-HB`. When R1 changes `SP120E-SIG` to 40, then it is saved without a reason | result form (P3) | service test + QA black box |
+| AC21 | BR19 | Given AC20 and 2 Rusak produksi of `PHB120E-SIG` in the Bagian Box, then the Terpakai is 51 `PHB120E-SIG`, 49 `SP120E-SIG`, and 49 `SHR-HB`. When R1 changes `SP120E-SIG` to 40, then it is saved without a reason | result form (P3) | service test + QA black box |
 | AC22 | BR20 | Given AC20, when R1 finishes, then GP has 1 RETURN and 2 REJECT `PP120E-SIG`. GOOD at WFG stays 200. When F1 counts 48, it is 248 | result form (P3), receive form (P3) | service test + QA black box |
 | AC23 | BR20 | Given AC20 and only 47 usable RETURN at GP. When R1 finishes with 48 and 1, then it is refused with 49 needed and 47 usable. No stock moves | result form (P3) | service test |
 | AC24 | BR21 | Given AC22, then the 1 RETURN at GP is free. An accepted rework of 5 of Outlet reserves it. A transfer of 1 RETURN from GP to WFG passes when it is free. Given RA is cancelled after the receipt and before the test, then 51 are free | request (P1) | service test |
@@ -410,6 +410,9 @@ Change after the Ready (2026-12-28, approved by the user with the Ready of the o
 
 Change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): a rehearsal takes the place of the parallel run, because the spreadsheet closes at once.
 - Changed: the success signal, C13, OQ2, and the line "P13, the cutover". No rule or example changed.
+
+Change after the Ready (2026-12-29, approved by the user with the Ready of the reports): the damage of a rework gets a Bagian too (P3 BR60).
+- Changed: AC21 and the result form in `ui.md`. No rule changed. "Gagal" pieces have no Bagian, because they are products and not materials.
 
 SA hand-off (2026-12-25, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 32 rules, 38 examples, and 8 abuse cases. Each user answer (Q1–Q16, A1–A20) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
