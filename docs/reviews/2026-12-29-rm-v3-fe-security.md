@@ -30,3 +30,16 @@ Status: PASS
 - Wheel and pointer offsets affect only the local scroll box. The handlers accept no dropped data and dispatch no commands.
 - Pointer panning excludes headers, pinned cells and interactive controls. Vertical input and browser zoom remain available.
 - The effect removes its listeners when the grid unmounts or loses overflow. No new permission, storage, endpoint or dependency.
+
+## Vertical wheel input over center columns
+
+Scope: apps/web/src/components/ui/table, apps/web/src/test/components/table
+Skill: frontend-security-review
+Findings: No open findings.
+Remediation: None required.
+Re-review: Compared the wheel delta and target checks against e1cb4bff9. The handler still changes only the local grid offset.
+Status: PASS
+
+Only unpinned headers and cells in the active grid convert vertical wheel input. The event target must belong to the grid.
+The handler leaves browser zoom and the outward vertical gesture at either boundary available.
+The change adds no API request, data mutation, permission, storage or navigation.

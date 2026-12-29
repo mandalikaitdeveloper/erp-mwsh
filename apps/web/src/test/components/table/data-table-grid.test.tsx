@@ -86,7 +86,10 @@ describe("DataTable grid borders", () => {
             const cell = screen.getByRole("cell", { name: "RM" });
             expect(wheel(cell, { deltaX: 110, deltaY: 3 })).toBe(false);
             expect(box.scrollLeft).toBe(155);
-            expect(wheel(cell, { deltaX: 0, deltaY: 110 })).toBe(true);
+            expect(wheel(cell, { deltaX: 0, deltaY: 110 })).toBe(false);
+            expect(box.scrollLeft).toBe(265);
+            expect(wheel(cell, { deltaY: -110 })).toBe(false);
+            expect(box.scrollLeft).toBe(155);
             wheel(screen.getByRole("columnheader", { name: "Nama" }), { deltaX: -170 });
             expect(box.scrollLeft).toBe(0);
             wheel(cell, { deltaX: 1250 });
@@ -97,6 +100,45 @@ describe("DataTable grid borders", () => {
             expect(box.scrollLeft).toBe(580);
             expect(wheel(cell, { deltaX: 60, metaKey: true })).toBe(true);
             expect(box.scrollLeft).toBe(580);
+        } finally {
+            width.mockRestore();
+            content.mockRestore();
+        }
+    });
+
+    test("only center cells and headers turn vertical wheel input sideways until the corresponding edge", () => {
+        const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+        const content = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(1600);
+        try {
+            const cols: ColumnDef<Row>[] = [
+                { accessorKey: "code", header: "SKU" },
+                { accessorKey: "name", header: "Needs Buy", cell: () => <Button><span>120</span></Button> },
+                { id: "detail", header: "Detail", cell: () => "Buka" },
+            ];
+            render(<DataTable tableId="center-wheel" columns={cols} data={[{ code: "001", name: "RM" }]}
+                centerPins={{ left: ["code"], right: ["detail"] }}
+                page={1} pageSize={25} total={1} onPageChange={() => {}} onPageSizeChange={() => {}} />);
+            const box = screen.getByRole("table").parentElement!;
+            const number = screen.getByText("120");
+            const heading = screen.getByRole("columnheader", { name: "Needs Buy" });
+            const wheel = (target: Element, deltaY: number, init: WheelEventInit = {}) =>
+                fireEvent.wheel(target, { cancelable: true, deltaY, ...init });
+            expect(wheel(number, -80)).toBe(true);
+            expect(wheel(number, 120, { deltaX: 2 })).toBe(false);
+            expect(box.scrollLeft).toBe(120);
+            for (const pinned of ["SKU", "001", "Detail", "Buka"]) {
+                expect(wheel(screen.getByText(pinned), 80)).toBe(true);
+            }
+            expect(wheel(number, 80, { ctrlKey: true })).toBe(true);
+            expect(wheel(number, 80, { cancelable: false })).toBe(true);
+            expect(box.scrollLeft).toBe(120);
+            expect(wheel(heading, -45)).toBe(false);
+            expect(box.scrollLeft).toBe(75);
+            expect(wheel(number, 850)).toBe(false);
+            expect(box.scrollLeft).toBe(800);
+            expect(wheel(number, 90)).toBe(true);
+            expect(wheel(number, -100)).toBe(false);
+            expect(box.scrollLeft).toBe(700);
         } finally {
             width.mockRestore();
             content.mockRestore();

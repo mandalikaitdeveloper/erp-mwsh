@@ -14,9 +14,17 @@ export function useCenterScroll(surface: Box, box: Box, overflow: number) {
         let remainder = 0;
         const wheel = (event: WheelEvent) => {
             if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
-            const dx = event.deltaX || (event.shiftKey ? event.deltaY : 0);
-            if (!dx || (!event.shiftKey && Math.abs(dx) <= Math.abs(event.deltaY))) return;
-            if (!event.cancelable && grid.contains(event.target as Node)) return;
+            const { deltaX, deltaY, target } = event;
+            if (!(target instanceof Element) || (!event.cancelable && grid.contains(target))) return;
+            const vertical = !event.shiftKey && Math.abs(deltaY) > Math.abs(deltaX);
+            if (vertical) {
+                const cell = target.closest("th[data-column-id], td[data-column-id]");
+                if (!cell || !grid.contains(cell) || cell.hasAttribute("data-pin-side")) return;
+                // At either end the next outward gesture can scroll the rows or the page.
+                if (deltaY < 0 ? grid.scrollLeft <= 0 : grid.scrollLeft >= overflow) return;
+            }
+            const dx = vertical ? deltaY : deltaX || (event.shiftKey ? deltaY : 0);
+            if (!dx) return;
             event.preventDefault();
             const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
                 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? grid.clientWidth : 1;

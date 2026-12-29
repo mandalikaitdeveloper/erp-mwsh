@@ -115,3 +115,16 @@ Leave vertical scrolling, pinch zoom, touch panning, interactive controls and na
 | Browser | codex:gpt-6 | Chrome at 1024 and 1440 px passed 30 wheel probes and 36 input checks. FP Import passed four vertical and pin checks. |
 
 Use the Chrome input simulation evidence under `.design-board/qa/rm-v3/scroll/`. Physical trackpad behavior remains unverified.
+
+### AC10 clarification — vertical wheel over center columns
+
+The user requested horizontal movement from vertical wheel input over the center columns only.
+Use the existing FE execution context. Test the center header, nested content, both pins, both limits and a newly pinned column.
+Keep native vertical scrolling over pins and outside the table. Release the wheel at either horizontal limit in its outward direction.
+
+The previous listener ignored vertical input unless Shift was held. Two grid tests first reproduced the missing conversion.
+The handler now checks the actual cell and its pin side before converting the dominant vertical delta.
+All 157 affected UI and 36 logic tests passed. TypeScript passed. Conventions recorded seven unrelated warnings.
+Chrome passed 31 direction and boundary checks in FP Import and 36 other interactions in FP Local.
+An initial fixed coordinate hit Total Need after pinning Net Stock and resizing. The final probe targets each rendered pinned cell.
+Browser checks used simulated input at 1024 and 1440 px. The local evidence stays in `.design-board/qa/rm-v3/scroll/`.
