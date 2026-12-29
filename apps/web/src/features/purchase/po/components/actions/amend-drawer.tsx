@@ -25,6 +25,7 @@ import { useExchangeRates } from "@/features/master/exchange-rate/use.exchange-r
 import { useActionPurchaseOrder } from "@/features/purchase/po/use.po";
 import { amendOutcomeMessage, buildPurchaseOrderAmendPayload, buildPurchaseOrderSplitPayload, predictAmendOutcome } from "@/features/purchase/po/po-amend-payload";
 import { PoSplitQtyExceededDetailsSchema } from "@erp/shared/purchase/po/po.schema";
+import { termsTotalError } from "@/features/purchase/po/po-amend-calc";
 import { parseQuantityText } from "@/features/purchase/po/revision/amend-split-ab-form.schema";
 import { formatPoNumberLabel } from "@/features/purchase/po/po-number-label";
 import { DISCOUNT_EXCEEDS_MESSAGE, isDiscountExceedsError } from "@/features/purchase/po/po-discount";
@@ -222,7 +223,7 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
         if (splitMode) {
             // BR24: a split sends its own fields only (FS09). Each "Qty ke PO B" and the terms of PO B are checked first.
             if (state.lines.some((line) => amendLineSplitError(line.splitQty, line.splittableQty) !== null)) return setFormError("Periksa qty untuk PO B");
-            if (state.termsB.mode === "MANUAL" && termsBSummary.error) return;
+            if (state.termsB.mode === "MANUAL" && (termsBSummary.error || termsTotalError(state.termsB.rows, payableB))) return;
             try {
                 body = buildPurchaseOrderSplitPayload({
                     expectedVersion: currentVersion, reason,
@@ -356,7 +357,8 @@ export function AmendDrawer({ open, onOpenChange, po, slot: suppliedSlot, onRefr
                     </fieldset>
                     {splitMode && split && <AmendSplitAbBlocks currency={state.currency} fixedCharges={fixedChargeRows} hasPercentCharge={state.charges.some((charge) => charge.charge_type === "PERCENT")}
                         termsB={state.termsB} termsBPercentages={termsBSummary.percentages}
-                        termsBError={termsBSummary.error ?? Object.entries(fieldErrors).find(([key]) => key.startsWith("terms_b."))?.[1] ?? null}
+                        patternPercentages={termSummary.percentages}
+                        termsBError={termsBSummary.error ?? (state.termsB.mode === "MANUAL" ? termsTotalError(state.termsB.rows, payableB) : null) ?? Object.entries(fieldErrors).find(([key]) => key.startsWith("terms_b."))?.[1] ?? null}
                         result={{ payableA: split.a.supplierPayable, payableB, movedLines: state.lines.filter((line) => parseQuantityText(line.splitQty) > 0).length }}
                         onChargeMode={setChargeMode} onTermsMode={setTermsBMode}
                         onTermChange={(index, next) => updateTermsB((rows) => rows.map((row, i) => (i === index ? { ...row, ...next } : row)))}
