@@ -2,6 +2,7 @@ import { prisma } from "../../../../../config/prisma.js";
 import { env } from "../../../../../config/env.js";
 import { NotFoundError } from "../../../../../lib/errors.js";
 import { buildContentDisposition, presignUrl } from "../../../../../lib/s3.js";
+import { PURCHASE_ORDER_REVISION_MAX } from "@erp/shared/purchase/po/revision/revision.schema";
 import type { RequestUser } from "../../../../../types/index.js";
 import { assertPurchaseOrderPermission } from "../../internal/purchase-order.shared.js";
 import {
@@ -13,6 +14,9 @@ import {
 
 // Signed PO document reads (transaction-control BR4, AB4; api.md → Endpoints). Reads only: the writes sit in the approve
 // and revision services through signed-document.store.shared.ts.
+
+/** S22, D10: a hard cap above the data bound: at most 100 revisions (data.md → Bounds) with two documents each, plus the first two. */
+const SIGNED_DOCUMENT_LIST_MAX = 2 * PURCHASE_ORDER_REVISION_MAX + 2;
 
 /** The category of the PO decides (S05). The check runs before any document lookup, so a caller without access probes nothing (AB4). */
 async function readablePo(slug: string, actor: RequestUser): Promise<{ id: string }> {
@@ -34,6 +38,7 @@ export const listSignedDocuments = async (slug: string, actor: RequestUser): Pro
     const rows = await prisma.purchaseOrderSignedDocument.findMany({
         where: { po_id: po.id },
         orderBy: [{ uploaded_at: "desc" }, { id: "desc" }],
+        take: SIGNED_DOCUMENT_LIST_MAX,
         select: {
             slug: true, revision_no: true, source: true, original_name: true, mime_type: true, size_bytes: true,
             uploaded_by: true, uploaded_at: true, is_active: true,

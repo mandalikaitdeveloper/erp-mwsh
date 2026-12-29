@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { Client } from "pg";
 import prisma from "../../../../config/prisma.js";
 import { PURCHASE_ORDER_PERMISSIONS } from "../../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { listApprovals } from "../../../../modules/application/purchase/po/po.service.js";
@@ -171,6 +172,23 @@ describe("order and window (D10)", () => {
         expect(second.items.map((row) => row.slug)).toEqual(seeded.slice(2));
         expect(first.total).toBe(3);
         expect((await listApprovals({ search: PREFIX }, approver)).take).toBe(25);
+    });
+});
+
+describe("hard take on the candidate read (S22, D10; T29 F2)", () => {
+    test("the light read of the matching set sends LIMIT 5000", async () => {
+        const spy = spyOn(Client.prototype, "query");
+        try {
+            await listApprovals(query(), approver);
+            const limited = spy.mock.calls.filter(([statement]) => {
+                const config: unknown = statement;
+                if (typeof config !== "object" || config === null || !("text" in config) || !("values" in config)) return false;
+                return typeof config.text === "string" && config.text.includes("purchase_orders") && Array.isArray(config.values) && config.values.map(Number).includes(5000);
+            });
+            expect(limited).toHaveLength(1);
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 

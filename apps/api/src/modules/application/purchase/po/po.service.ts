@@ -1158,6 +1158,8 @@ export const listLines = async (
 
     return { items, total, page, take: limit, query };
 };
+/** S22, D10: the hard cap of the light read of the matching set. Far above any real inbox; it bounds the memory of one request. */
+const APPROVAL_WORKLIST_SCAN_MAX = 5000;
 const REVISION_KIND_BY_TYPE: Record<PurchaseOrderRevisionType, PurchaseOrderApprovalKindDTO> = {
     AMEND: "REVISION",
     SPLIT: "SPLIT",
@@ -1249,6 +1251,8 @@ export const listApprovals = async (
     // cut from the light id rows of the matching set; the full rows load for the page only.
     const candidates = await prisma.purchaseOrder.findMany({
         where,
+        orderBy: { id: "asc" },
+        take: APPROVAL_WORKLIST_SCAN_MAX,
         select: {
             id: true,
             updated_at: true,

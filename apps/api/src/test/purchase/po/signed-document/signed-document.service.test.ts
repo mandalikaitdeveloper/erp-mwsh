@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { Client } from "pg";
 import prisma from "../../../../config/prisma.js";
 import { insertSignedDocument } from "../../../../modules/application/purchase/po/signed-document/signed-document.store.shared.js";
 import { getSignedDocumentDownload, listSignedDocuments } from "../../../../modules/application/purchase/po/signed-document/signed-document.service.js";
@@ -59,6 +60,24 @@ describe("listSignedDocuments (BR4, AC7)", () => {
         const po = await seedOrderedWithTerms();
         await expect(listSignedDocuments(po.slug, otherCategory)).rejects.toMatchObject({ statusCode: 403 });
         await expect(listSignedDocuments("po-none", reader)).rejects.toMatchObject({ statusCode: 404 });
+    });
+});
+
+describe("listSignedDocuments hard take (S22, D10; T29 F1)", () => {
+    test("the row read sends LIMIT 202 (2 per revision of the bound of 100, plus the first two)", async () => {
+        const po = await seedOrderedWithTerms();
+        const spy = spyOn(Client.prototype, "query");
+        try {
+            await listSignedDocuments(po.slug, reader);
+            const limited = spy.mock.calls.filter(([query]) => {
+                const config: unknown = query;
+                if (typeof config !== "object" || config === null || !("text" in config) || !("values" in config)) return false;
+                return typeof config.text === "string" && config.text.includes("purchase_order_signed_documents") && Array.isArray(config.values) && config.values.map(Number).includes(202);
+            });
+            expect(limited).toHaveLength(1);
+        } finally {
+            spy.mockRestore();
+        }
     });
 });
 
