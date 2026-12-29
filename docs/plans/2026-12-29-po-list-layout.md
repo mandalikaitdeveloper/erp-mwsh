@@ -24,10 +24,11 @@ Modules: [Purchase](../modules/purchase/README.md)
 |---|---|---|---|---|---|---|---|
 | T1 | fe | FE | Toolbar | `apps/web/src/features/purchase/po/components/{index,po-list-header,po-category-radio,po-filter-dialog,po-filters,po-infinite-lists}.tsx`, `apps/web/src/test/purchase/po/components/po-list-page.test.tsx` | frontend-design, frontend-ui, frontend-testing | Run the list and infinite list tests. Check count, filters, tabs and empty results. | – |
 | T2 | fe | FE | Table and cards | `apps/web/src/features/purchase/po/components/po-list-*.tsx`, `apps/web/src/test/purchase/po/components/po-list-columns.test.tsx` | sap-fiori, frontend-ui, frontend-testing, frontend-verify | Check supplier order, pinned columns, selection, totals and detail links. Run web checks and security review. Hand off to QA. | T1 |
+| T3 | fe | FE | PO identifiers | `apps/web/src/features/purchase/po/po-number-label.ts`, `components/po-list-*.tsx`, PO list and card tests | frontend-ui, frontend-testing, frontend-verify | Compare both list layouts with the detail header for unnumbered drafts and numbered POs. Check the detail link target. | T2 |
 
 ## Execution Context
 
-- Plan approved: user, 2026-12-29 (mockup steps 1–4 and direct frontend implementation)
+- Plan approved: user, 2026-12-29 (mockup steps 1–4, direct frontend implementation and the follow-up to match detail identifiers)
 - Execution mode: 1
 - Transport: inline
 - Main executor: codex:gpt-6 (direct implementation in this session)
