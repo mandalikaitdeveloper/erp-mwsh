@@ -12,6 +12,7 @@ import {
 } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { createSigner, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { createSupplier } from "../candidates/prodev-source.fixture.js";
+import { seedRevisedUnit } from "./recommendation-approval.draft-adjust.fixtures.js";
 import { cleanupApproveFlow, createSnapshot, draftPosOf, emptyEntry, only, refOf, waitingUnit } from "./recommendation-approval.fixtures.js";
 
 // T37 (be-approve): the route `POST approve` through the public URL: access, the body, the first result of every success status,
@@ -203,6 +204,29 @@ describe("the first result and the activity log (AC32, AC37)", () => {
         expect(logs).toHaveLength(2);
         expect(logs[0]!.description).toContain("Discontinue Januari 2081");
         expect(logs[1]!.description).toContain("Konfirmasi kosong Rekomendasi RM Discontinue Februari 2081");
+    });
+
+    test("BR27, BR16: Given a revised unit that adjusts one Draft PO and deletes one, then one log row names both slugs and no row is added per draft", async () => {
+        const supplier = await createSupplier("a", "LOCAL");
+        const unit = discontinueUnit(4, YEAR);
+        const seeded = await seedRevisedUnit(unit, supplier.id, [
+            { key: "LOGA", approved: 120, drafts: [{ key: "LA1", qty: 100, createdAt: "2027-01-05T00:00:00.000Z" }, { key: "LA5", qty: 50, createdAt: "2027-01-08T00:00:00.000Z" }] },
+            { key: "LOGB", approved: 0, drafts: [{ key: "LB1", qty: 30, createdAt: "2027-01-09T00:00:00.000Z" }] },
+        ]);
+        const adjustedSlug = seeded.workOrders[0]!.lines[1]!.poSlug;
+        const deletedSlug = seeded.workOrders[1]!.lines[0]!.poSlug;
+
+        const res = await approve(bodyOf([seeded.entry]));
+
+        expect(res.status).toBe(200);
+        const data = await approved(res);
+        expect(data.results[0]).toMatchObject({ result: "APPROVED", adjusted_draft_pos: [{ po_slug: adjustedSlug }], deleted_draft_po_slugs: [deletedSlug] });
+        const logs = await prisma.loggingActivity.findMany({ where: { email: manager.email } });
+        expect(logs).toHaveLength(1);
+        expect(logs[0]!.description).toContain(`disesuaikan: ${adjustedSlug}`);
+        expect(logs[0]!.description).toContain(`dihapus: ${deletedSlug}`);
+        await prisma.purchaseOrderDeletionAudit.deleteMany({ where: { actor_email: manager.email } });
+        await prisma.recommendationUnitEvent.deleteMany({ where: { year: YEAR, po_slug: deletedSlug } });
     });
 
     test("AC32: Given a unit that is skipped in every entry, then 200 and no activity log row", async () => {

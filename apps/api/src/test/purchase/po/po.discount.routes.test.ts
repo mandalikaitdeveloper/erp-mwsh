@@ -129,7 +129,12 @@ describe("AB2: tampered treatment, billed_by, amount, or totals", () => {
 
         const res = await send(amendToken, "PATCH", `/${ordered.slug}/amend`, { idempotency_key: crypto.randomUUID(), expected_version: ordered.version, reason: "Ubah diskon", charges: [tampered(250_000)] });
 
+        // A charge change is a request (BR20): the route stores a pending revision and the PO stays as it is until the approve applies it.
         expect(res.status).toBe(200);
+        expect(((await res.json()) as { data: { revision_outcome: { status: string } } }).data.revision_outcome.status).toBe("PENDING");
+        const waiting = await fx.stored(ordered.slug);
+        expect([waiting.version, money(waiting.total_amount)]).toEqual([ordered.version, "900000.00"]);
+        await fx.amend(ordered.slug, ordered.version, { charges: [tampered(250_000)] });
         const po = await fx.stored(ordered.slug);
         expect([po.status, po.version]).toEqual(["ORDERED", ordered.version + 1]);
         expect(po.charges.map((charge) => [charge.treatment, charge.billed_by, money(charge.amount), money(charge.amount_idr)])).toEqual([["DISCOUNT", "SUPPLIER", "250000.00", "250000.00"]]);

@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bu
 import { randomUUID } from "node:crypto";
 import prisma from "../../../../config/prisma.js";
 import { createDraft } from "../../../../modules/application/purchase/po/po.service.js";
-import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
+import type { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../../fixtures/revision.js";
 import { unitsOfWorkOrders } from "../../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
@@ -38,6 +39,7 @@ async function cleanup(): Promise<void> {
     const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
     await prisma.qCIncoming.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -105,8 +107,9 @@ async function makeRecommendation(poId: string): Promise<void> {
 }
 
 /** Every amend of these tests sends a fresh idempotency key, as one sheet open does (BR17). */
+// PU3 T31 (N10): a value change is a request that waits for approval; `amend` applies it the way the approve does (the fixture).
 const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) =>
-    amendPurchaseOrder(slug, { ...body, idempotency_key: randomUUID() }, system, EDITOR);
+    amendNowForTest(slug, { ...body, idempotency_key: randomUUID() }, system, EDITOR);
 type AmendError = { statusCode?: number; message?: string; details?: unknown };
 const amendError = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">): Promise<AmendError | null> =>
     amend(slug, body).then(() => null, (reason: unknown) => reason as AmendError);

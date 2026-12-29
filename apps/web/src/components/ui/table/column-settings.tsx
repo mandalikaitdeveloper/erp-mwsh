@@ -6,13 +6,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-export function ColumnSettings<TData>({ table, columnOrder, enableReorder, compactTrigger = false, onOrderChange, onResetPinning }: {
+export function ColumnSettings<TData>({ table, columnOrder, enableReorder, compactTrigger = false, onOrderChange, onReset }: {
     table: Table<TData>;
     columnOrder: ColumnOrderState;
     enableReorder: boolean;
     compactTrigger?: boolean;
     onOrderChange: (updater: Updater<ColumnOrderState>) => void;
-    onResetPinning: () => void;
+    onReset: () => void;
 }) {
     return (
         <Popover>
@@ -109,11 +109,7 @@ export function ColumnSettings<TData>({ table, columnOrder, enableReorder, compa
                     variant="ghost"
                     size="sm"
                     className="w-full text-xs font-semibold text-primary hover:bg-primary/5 rounded-lg py-2 h-auto"
-                    onClick={() => {
-                        onOrderChange(table.getAllLeafColumns().map((d) => d.id));
-                        table.resetColumnVisibility();
-                        onResetPinning();
-                    }}
+                    onClick={onReset}
                 >
                     Reset ke Default
                 </Button>

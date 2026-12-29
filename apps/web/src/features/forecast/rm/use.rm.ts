@@ -88,6 +88,12 @@ export function useForecastRmModelHistory(item_id: string, enabled: boolean = tr
 
 /* ─── TABLE STATE ─────────────────────────────────────────────────────────── */
 
+export function useApplyRmFilters() {
+    const navigate = useNavigate({ from: ROUTE_PATH });
+    return (draft: Pick<QueryForecastRmDTO, "category_slugs" | "status" | "work_order_review" | "priority">) =>
+        navigate({ search: prev => ({ ...prev, ...draft, page: 1 }) });
+}
+
 export function useForecastRmTableState() {
     const navigate = useNavigate({ from: ROUTE_PATH });
     const search = useSearch({ from: ROUTE_ID });

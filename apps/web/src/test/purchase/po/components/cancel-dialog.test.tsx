@@ -79,7 +79,7 @@ function renderDialog(po: ResponsePurchaseOrderDTO, readFailure?: boolean) {
 
 const reason = (text = "Kurangi") => fireEvent.change(screen.getByLabelText("Catatan pembatalan"), { target: { value: text } });
 const type = (label: string, value: string, index = 0) => fireEvent.change(screen.getAllByLabelText(label)[index]!, { target: { value } });
-const save = () => fireEvent.click(screen.getByRole("button", { name: "Simpan Pembatalan" }));
+const save = () => fireEvent.click(screen.getByRole("button", { name: "Ajukan Pembatalan" }));
 // F1-R1-F7: the submit handler is async; wait for it to end inside `act` before a zero-call assertion.
 const saveAndSettle = async () => { await act(async () => { save(); await new Promise((resolve) => setTimeout(resolve, 0)); }); };
 const valueOf = (label: string, index = 0) => (screen.getAllByLabelText(label)[index] as HTMLInputElement).value;
@@ -110,7 +110,7 @@ describe("cancel dialog in the line unit (T17)", () => {
         save();
         await waitFor(() => expect(sentBodies()).toEqual([{ expected_version: 3, reason: "Kurangi", cancellations: [lineRow("poi-a", 2, [], 0)] }]));
         await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-        expect(store.get(notificationAtom).message).toBe("PO disimpan.");
+        expect(store.get(notificationAtom).message).toBe("Pembatalan diajukan untuk persetujuan");
     });
 
     test("AC8 close by typing and a partial cancel: each body holds only its own values", async () => {
@@ -332,10 +332,10 @@ describe("cancel room (T17, BR13, DC6)", () => {
         expect(cancelMock).not.toHaveBeenCalled();
     });
 
-    // F1-R1-F5 (DS-B01): the save action of the dialog is the success variant.
-    test("the save action uses the success variant", () => {
+    // DS-M03 (T56): the finishing action of the cancel request is the destructive variant.
+    test("the finishing action uses the destructive variant", () => {
         renderDialog(ac8());
-        expect(screen.getByRole("button", { name: "Simpan Pembatalan" }).className).toContain("bg-success");
+        expect(screen.getByRole("button", { name: "Ajukan Pembatalan" }).className).toContain("bg-destructive");
     });
 
     // F1-R1-F4 (DS-O01): the label sits above its field in the form wrapper.
@@ -405,7 +405,7 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         save();
         expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
         expect(screen.getByLabelText("Catatan pembatalan").closest("fieldset")?.disabled).toBe(true);
-        expect(screen.queryByRole("button", { name: "Simpan Pembatalan" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Ajukan Pembatalan" })).toBeNull();
         fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
         // F2-R1-F1: the first automatic GET of the 409 is the reload; no click and no second GET.
         const sentLine = () => screen.getByText("SHR-10 · Sachet Shrink 10").closest("[data-cancel-line]") as HTMLElement;
@@ -791,7 +791,7 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
             type("Batal alokasi WO 41", "1");
             fireEvent.click(screen.getByRole("button", { name: "Coba lagi" }));
             await waitFor(() => expect(detailMock).toHaveBeenCalledTimes(1));
-            expect(screen.getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", true);
+            expect(screen.getByRole("button", { name: "Ajukan Pembatalan" })).toHaveProperty("disabled", true);
             expect(screen.getByLabelText("Catatan pembatalan").closest("fieldset")?.disabled).toBe(true);
             // R6-F2: the submit event itself (valid input), not a click on the disabled button, must send nothing.
             await act(async () => {
@@ -801,7 +801,7 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
             expect(cancelMock).not.toHaveBeenCalled();
             await act(async () => { resolveRead(newest()); await Promise.resolve(); });
             expect(await screen.findByText("Open 1 ROLL")).toBeDefined();
-            expect(screen.getByRole("button", { name: "Simpan Pembatalan" })).toHaveProperty("disabled", false);
+            expect(screen.getByRole("button", { name: "Ajukan Pembatalan" })).toHaveProperty("disabled", false);
             expect(cancelMock).not.toHaveBeenCalled();
         });
 
@@ -882,5 +882,65 @@ describe("cancel outcome (T17, BR11, BR16, DS-M07)", () => {
         await latest;
         expect(consoleError).not.toHaveBeenCalled();
         consoleError.mockRestore();
+    });
+});
+
+// T56 (BR23, AC32): the cancel is a request that waits for the Approver PO.
+describe("cancel dialog as a request (T56)", () => {
+    const REQUEST_LABEL = "Ajukan Pembatalan";
+    const requestButton = () => screen.getByRole("button", { name: REQUEST_LABEL });
+
+    test("shows the info line that the cancel waits for the Approver PO", () => {
+        renderDialog(ac8());
+        const note = screen.getByText("Pembatalan menunggu persetujuan Approver PO. Sampai disetujui, PO berjalan seperti sekarang.");
+        expect(note.closest("[role=note]")).not.toBeNull();
+    });
+
+    test("the finishing action reads Ajukan Pembatalan, uses the destructive variant, and sends the key", async () => {
+        cancelMock.mockResolvedValue(ac8());
+        renderDialog(ac8());
+        expect(screen.queryByRole("button", { name: "Simpan Pembatalan" })).toBeNull();
+        expect(requestButton().className).toContain("bg-destructive");
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        fireEvent.click(requestButton());
+        await waitFor(() => expect(cancelMock).toHaveBeenCalledTimes(1));
+        expect(sentKeys()[0]).toMatch(/\S/);
+    });
+
+    test("success toasts that the cancel was requested and closes the dialog", async () => {
+        cancelMock.mockResolvedValue({ ...ac8(), revision_outcome: { revision_slug: "rev-1", type: "CANCEL_REMAINDER", status: "PENDING", revision_no: null } });
+        renderDialog(ac8());
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        fireEvent.click(requestButton());
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+        expect(store.get(notificationAtom).message).toBe("Pembatalan diajukan untuk persetujuan");
+    });
+
+    test("a 409 PO_REVISION_PENDING shows the dialog Alert, keeps the dialog, and asks for no reload", async () => {
+        cancelMock.mockRejectedValueOnce(new ApiClientError(409, "Revisi menunggu", { code: "PO_REVISION_PENDING" }));
+        renderDialog(ac8());
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        fireEvent.click(requestButton());
+        const alert = await screen.findByText("Revisi lain masih menunggu persetujuan");
+        expect(alert.closest("[role=alert]")).not.toBeNull();
+        expect(screen.queryByText("Versi PO ini sudah berubah.")).toBeNull();
+        expect(onOpenChange).not.toHaveBeenCalledWith(false);
+        expect(requestButton()).toHaveProperty("disabled", false);
+    });
+
+    test("a lost answer shows the DS-M07 notice, and Kirim Ulang sends the same key", async () => {
+        cancelMock.mockRejectedValueOnce(lost()).mockResolvedValueOnce(ac8());
+        renderDialog(ac8());
+        reason();
+        fireEvent.click(screen.getByRole("checkbox", { name: "Batalkan sisa" }));
+        fireEvent.click(requestButton());
+        expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();
+        fireEvent.click(screen.getByRole("button", { name: "Kirim Ulang" }));
+        await waitFor(() => expect(cancelMock).toHaveBeenCalledTimes(2));
+        expect(sentKeys()[1]).toBe(sentKeys()[0]);
+        await waitFor(() => expect(store.get(notificationAtom).message).toBe("Pembatalan diajukan untuk persetujuan"));
     });
 });

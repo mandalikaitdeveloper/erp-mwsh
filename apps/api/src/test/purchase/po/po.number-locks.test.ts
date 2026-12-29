@@ -1,10 +1,15 @@
-import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
+import * as s3Lib from "../../../lib/s3.js";
+import { readSignedDocumentPart } from "../../../modules/application/purchase/po/signed-document/signed-document.upload.shared.js";
+import { approvePurchaseOrderRevision } from "../../../modules/application/purchase/po/revision/revision.service.js";
+import { signedFile } from "../../fixtures/signed-document.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
 import { lockPurchaseOrderNumberSequence } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { approvePurchaseOrderData, approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
@@ -44,6 +49,7 @@ async function cleanup(): Promise<void> {
     const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -123,6 +129,9 @@ async function numberedPo(key: SupplierKey, poNumber: string, poDate: string): P
 }
 
 const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) =>
+    amendNowForTest(slug, { ...body, idempotency_key: randomUUID() }, system, EDITOR);
+/** The real amend entry: an approval-group change is stored as a pending request (BR20) and takes no WO row and no sequence row. */
+const amendRequest = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) =>
     amendPurchaseOrder(slug, { ...body, idempotency_key: randomUUID() }, system, EDITOR);
 const approve = (po: { slug: string; version: number }) =>
     approvePurchaseOrder(po.slug, { expected_version: po.version, idempotency_key: randomUUID() }, approver, APPROVER);
@@ -158,7 +167,10 @@ async function waitUntil(check: () => Promise<boolean>): Promise<boolean> {
  * Hold `lockSql` in an open transaction of a separate connection, start each call after the previous
  * one waits, prove the queue length, then commit and return the outcomes (integrity.md, Pattern B).
  */
-async function raceOnHeldRow<T>(lockSql: string, table: string, calls: ReadonlyArray<() => Promise<T>>): Promise<{ queued: boolean; outcomes: Settled<T>[] }> {
+async function raceOnHeldRow<T>(lockSql: string, tables: string | readonly string[], calls: ReadonlyArray<() => Promise<T>>): Promise<{ queued: boolean; outcomes: Settled<T>[] }> {
+    // One table: call N waits there as waiter N + 1. A list: call N waits on its own table (a call may queue behind another row).
+    const tableOf = (index: number): string => (typeof tables === "string" ? tables : tables[index] ?? "");
+    const waitersOf = (index: number): number => (typeof tables === "string" ? index + 1 : 1);
     const observer = new Client({ connectionString: process.env.DATABASE_URL });
     const holder = new Client({ connectionString: process.env.DATABASE_URL });
     await observer.connect();
@@ -170,7 +182,7 @@ async function raceOnHeldRow<T>(lockSql: string, table: string, calls: ReadonlyA
         await holder.query(lockSql);
         for (const [index, call] of calls.entries()) {
             pending.push(settle(call()));
-            queued = queued && await waitUntil(async () => (await rowWaiters(observer, table)) >= index + 1);
+            queued = queued && await waitUntil(async () => (await rowWaiters(observer, tableOf(index))) >= waitersOf(index));
         }
     } finally {
         await holder.query("COMMIT").catch(() => undefined);
@@ -225,7 +237,10 @@ describe("AB3: a manual value and an approval race for one free value (D14)", ()
 });
 
 describe("AB10: an amend and an approval that share a work order cannot deadlock (D14)", () => {
-    test("both take the work order row before the sequence row FOM:2026, so one waits for the other", async () => {
+    // T31: an amend that changes po_date and ordered_qty is an approval-group change (BR20): it stores a PENDING AMEND revision and
+    // changes no number. Its guards still run under the N6 locks, so it keeps the lock order of D14 and this race stays valid.
+    // T32 adds the race of the revision approve (which applies the change and takes the number) with approve B (D14).
+    test("the amend request of A and approve B both take the work order row before the sequence row FOM:2026; A stays pending", async () => {
         // PO A: ORDERED free PO with WOs of November and December, dated 2026-11-10.
         const draftA = await pendingPo("FRAGRANCE_A", "2026-11-10", [woLine("nov", workOrders.nov, 40), woLine("dec", workOrders.dec, 40)]);
         const orderedA = await approvePurchaseOrderData(draftA.slug, { expected_version: draftA.version }, approver, APPROVER);
@@ -234,22 +249,65 @@ describe("AB10: an amend and an approval that share a work order cannot deadlock
         // PO B: PENDING_APPROVAL on the December WO, dated 2026-12-03. The WO has room for both.
         const pendingB = await pendingPo("FRAGRANCE_B", "2026-12-03", [woLine("dec", workOrders.dec, 40)]);
 
-        // B waits on the work order first; A then waits behind it. A number step before the work order
-        // lock would let A hold FOM:2026 while B holds the work order: a cycle (40P01).
-        const { queued, outcomes } = await raceOnHeldRow(`SELECT id FROM rm_work_orders WHERE id = ${workOrders.dec} FOR UPDATE`, "rm_work_orders", [
+        // B holds its item rows and waits on the work order; A then waits behind it on the item rows (N6 takes items before WOs).
+        // The request runs the guards of the amend under the N6 locks, so it takes the WO row and then the sequence row for its
+        // number check. A number step before the work order lock would let A hold FOM:2026 while B holds the work order: a cycle (40P01).
+        const { queued, outcomes } = await raceOnHeldRow(`SELECT id FROM rm_work_orders WHERE id = ${workOrders.dec} FOR UPDATE`, ["rm_work_orders", "items"], [
             () => approve(pendingB).then((result) => result.data.po_number),
-            () => amend(orderedA.slug, {
+            () => amendRequest(orderedA.slug, {
                 expected_version: orderedA.version, reason: "Tanggal dan qty", po_date: "2026-11-12",
                 items: [{ item_slug: decemberLine, ordered_qty: 30 }],
                 // The supplier payable changes, so the term schedule is sent; the last UNPAID term takes the rest.
                 payment_terms: (orderedA.payment_terms ?? []).map((term) => ({ slug: term.slug, amount: 1, due_date: term.due_date.toISOString().slice(0, 10) })),
-            }).then((result) => result.data.po_number),
+            }).then((result) => `${result.data.po_number}|${result.data.revision_outcome?.status}`),
         ]);
 
         expect(queued).toBe(true);
-        expect(outcomes).toEqual([{ ok: true, value: "FOM03122026-002" }, { ok: true, value: "FOM12112026-001" }]);
+        // B takes FOM:2026 and commits; the request of A answers PENDING and changes no number.
+        expect(outcomes).toEqual([{ ok: true, value: "FOM03122026-002" }, { ok: true, value: "FOM10112026-001|PENDING" }]);
+        // The number check of the request rolled back to its savepoint: only B moved the sequence (1 → 2).
         expect((await prisma.purchaseOrderNumberSequence.findUniqueOrThrow({ where: { prefix_period_key: { prefix: "FOM", period_key: "2026" } } })).last_value).toBe(2);
     }, 20_000);
+});
+
+describe("AB10 (T32): the approve of a revision and an approval that share a work order cannot deadlock (D14)", () => {
+    // T32: the approve of the waiting AMEND of AB10 applies the po_date and the ordered_qty and takes the number. It runs the N6
+    // locks first (items, then WO rows) and the number step last, so approve B, which takes the WO row before FOM:2026, never
+    // meets it in a circle: one waits for the other and none ends with 40P01.
+    test("the revision approve of A and approve B both take the work order row before the sequence row FOM:2026; both commit", async () => {
+        const putSpy = !("mock" in s3Lib.putObject) ? spyOn(s3Lib, "putObject").mockImplementation(async () => {}) : null;
+        const deleteSpy = !("mock" in s3Lib.deleteObject) ? spyOn(s3Lib, "deleteObject").mockImplementation(async () => {}) : null;
+        try {
+            const draftA = await pendingPo("FRAGRANCE_A", "2026-11-10", [woLine("nov", workOrders.nov, 40), woLine("dec", workOrders.dec, 40)]);
+            const orderedA = await approvePurchaseOrderData(draftA.slug, { expected_version: draftA.version }, approver, APPROVER);
+            const decemberLine = orderedA.items?.find((item) => item.item?.sku === itemOf("dec").sku)?.slug ?? "";
+            const pendingB = await pendingPo("FRAGRANCE_B", "2026-12-03", [woLine("dec", workOrders.dec, 40)]);
+            const requested = await amendRequest(orderedA.slug, {
+                expected_version: orderedA.version, reason: "Tanggal dan qty", po_date: "2026-11-12",
+                items: [{ item_slug: decemberLine, ordered_qty: 30 }],
+                payment_terms: (orderedA.payment_terms ?? []).map((term) => ({ slug: term.slug, amount: 1, due_date: term.due_date.toISOString().slice(0, 10) })),
+            });
+            expect(requested.data.revision_outcome?.status).toBe("PENDING");
+            const revisionSlug = requested.data.revision_outcome?.revision_slug ?? "";
+            const document = await readSignedDocumentPart({ document: signedFile("pdf") });
+
+            const { queued, outcomes } = await raceOnHeldRow(`SELECT id FROM rm_work_orders WHERE id = ${workOrders.dec} FOR UPDATE`, ["rm_work_orders", "items"], [
+                () => approve(pendingB).then((result) => result.data.po_number),
+                () => approvePurchaseOrderRevision(orderedA.slug, revisionSlug, { document, document_b: null, idempotency_key: randomUUID() }, approver, APPROVER).then((result) => `${result.data.po_number}|${result.data.status}`),
+            ]);
+
+            expect(queued).toBe(true);
+            // B takes FOM:2026 first and commits; the approve of A keeps its value inside the year on the new date.
+            expect(outcomes).toEqual([{ ok: true, value: "FOM03122026-002" }, { ok: true, value: "FOM12112026-001|ORDERED" }]);
+            expect(await prisma.purchaseOrderRevision.findUniqueOrThrow({ where: { slug: revisionSlug }, select: { status: true, revision_no: true } })).toEqual({ status: "APPLIED", revision_no: 1 });
+            const line = await prisma.purchaseOrderItem.findFirstOrThrow({ where: { slug: decemberLine }, select: { ordered_qty: true } });
+            expect(Number(line.ordered_qty)).toBe(30);
+            expect((await prisma.purchaseOrderNumberSequence.findUniqueOrThrow({ where: { prefix_period_key: { prefix: "FOM", period_key: "2026" } } })).last_value).toBe(2);
+        } finally {
+            putSpy?.mockRestore();
+            deleteSpy?.mockRestore();
+        }
+    }, 30_000);
 });
 
 describe("AB12, AB13: a direct SQL insert of a registry row during an amend (D14)", () => {

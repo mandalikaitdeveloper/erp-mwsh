@@ -72,6 +72,7 @@ export type RecommendationItemRowCauseDTO = z.infer<typeof RecommendationItemRow
 // The events of the unit history (api.md → History events), from three append-only sources.
 export const RECOMMENDATION_HISTORY_EVENT = [
   "SUBMITTED", "APPROVED", "REJECTED", "REVISED", "EMPTY_CONFIRMED", "EMPTY_ENDED",
+  "MAKER_REVOKED", "APPROVER_REVOKED",
   "WO_CREATED", "WO_QUANTITY_UPDATED", "WO_PRIORITY_UPDATED", "WO_APPROVED", "WO_RESET",
   "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
   "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
@@ -88,7 +89,6 @@ export const RECOMMENDATION_APPROVAL_ERROR_CODE = {
   RECOMMENDATION_SUPPLIER_CHANGED: "RECOMMENDATION_SUPPLIER_CHANGED",
   RECOMMENDATION_LOCK_SET_CHANGED: "RECOMMENDATION_LOCK_SET_CHANGED",
   RECOMMENDATION_WRONG_STAGE: "RECOMMENDATION_WRONG_STAGE",
-  RECOMMENDATION_HAS_OPEN_PO: "RECOMMENDATION_HAS_OPEN_PO",
   RECOMMENDATION_LEGACY_UNIT: "RECOMMENDATION_LEGACY_UNIT",
   RECOMMENDATION_FLOW_UNIT: "RECOMMENDATION_FLOW_UNIT",
   RECOMMENDATION_LEGACY_CLOSED: "RECOMMENDATION_LEGACY_CLOSED",
@@ -101,7 +101,7 @@ export const RECOMMENDATION_APPROVAL_ERROR_CODE = {
   RECOMMENDATION_BATCH_TOO_LARGE: "RECOMMENDATION_BATCH_TOO_LARGE",
   WORK_ORDER_BELOW_ALLOCATED: "WORK_ORDER_BELOW_ALLOCATED",
   // PU3 (transaction-control api.md → Error cases). 409: a WO writer on a WO locked by a PO (BR13, details `po_numbers`), and the
-  // defect guard of the draft adjustment (BR17; no valid input reaches it). RECOMMENDATION_HAS_OPEN_PO stays until T79 (N13).
+  // defect guard of the draft adjustment (BR17; no valid input reaches it).
   WORK_ORDER_LINKED_TO_PO: "WORK_ORDER_LINKED_TO_PO",
   RECOMMENDATION_WO_ALLOCATION_EXCEEDED: "RECOMMENDATION_WO_ALLOCATION_EXCEEDED",
 } as const;
@@ -197,7 +197,7 @@ export const RecommendationItemRowSchema = z.object({
 });
 export type RecommendationItemRowDTO = z.infer<typeof RecommendationItemRowSchema>;
 
-// One PO LINE that blocks a revise, also the `blocking_pos[]` of 409 RECOMMENDATION_HAS_OPEN_PO (AC21). po_number is null for a draft.
+// One PO LINE that blocks a revise (the `pos[]` of a blocker; AC21). po_number is null for a draft.
 // `item_sku` and `unit_name` name the line and the unit of `open_qty`; each is null only when the PO line snapshot is empty and the master value is missing.
 // Nullable and additive, so a deployed client that does not know them keeps parsing (L034).
 export const RecommendationBlockingPoSchema = z.object({
@@ -532,10 +532,6 @@ export type ResponseRecommendationConfirmEmptyDTO = z.infer<typeof ResponseRecom
 // 409 RECOMMENDATION_WRONG_STAGE.
 export const RecommendationWrongStageDetailsSchema = z.object({ current_stage: RecommendationApprovalStageSchema });
 export type RecommendationWrongStageDetailsDTO = z.infer<typeof RecommendationWrongStageDetailsSchema>;
-
-// 409 RECOMMENDATION_HAS_OPEN_PO (BR15, AC21).
-export const RecommendationHasOpenPoDetailsSchema = z.object({ blocking_pos: z.array(RecommendationBlockingPoSchema) });
-export type RecommendationHasOpenPoDetailsDTO = z.infer<typeof RecommendationHasOpenPoDetailsSchema>;
 
 // 422 RECOMMENDATION_SUPPLIER_MISSING (BR5, AC5).
 export const RecommendationSupplierMissingDetailsSchema = z.object({ rows: z.array(RecommendationItemRowSchema) });

@@ -33,7 +33,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { RecommendationUnitPanel, type RecommendationPanelDialogContext } from "@/features/forecast/recommendation/components/recommendation-unit-panel";
-import { blocker, DISCONTINUE_UNIT, legacyUnit, newFlowUnit, PRODEV_UNIT, RM_UNIT, withApprover, withMaker } from "./unit-panel.fixtures";
+import { blocker, DISCONTINUE_UNIT, historyPage, legacyUnit, newFlowUnit, PRODEV_UNIT, RM_UNIT, withApprover, withMaker } from "./unit-panel.fixtures";
 import { FINGERPRINT, LIFECYCLE_ID } from "./fixtures";
 
 let unitResponse: ResponseRecommendationUnitDTO;
@@ -328,13 +328,67 @@ describe("the panel host owns the attempt slot and the dialog state (T18, ui.md:
     });
 });
 
+describe("responsive RM unit cards", () => {
+    test("the submit action reserves a header cell above the draft message", async () => {
+        unitResponse = newFlowUnit({ blockers: [blocker({ cause: "NOT_SUBMITTED", owners: ["PPIC"], action: "SUBMIT" })] });
+        wrap(<RecommendationUnitPanel responsive unit={RM_UNIT} renderLegacy={() => null} />);
+        const panel = within(await loaded());
+        const submit = panel.getByRole("button", { name: "Ajukan" });
+        const message = panel.getByRole("alert");
+        expect(message.textContent).toContain("Belum diajukan PPIC");
+        expect(submit.closest(".lg\\:absolute")).toBeNull();
+        expect(submit.closest(".lg\\:row-start-1")).toBeTruthy();
+        expect(message.closest(".col-span-full")).toBeTruthy();
+    });
+
+    test.each(["FFO", "FP_IMPORT", "FP_LOCAL", "TESTER"] as const)("shows the complete legacy %s summary and authorized sections without new commands", async (key) => {
+        const unit = { ...RM_UNIT, kind: "RM_GROUP" as const, key };
+        unitResponse = legacyUnit(false, { unit, label: `${key} Januari 2027` });
+        wrap(<RecommendationUnitPanel responsive unit={unit} renderLegacy={() => <p>Kontrol tanda tangan</p>} />);
+        const panel = within(await loaded());
+        expect(panel.getByText(`${key} Januari 2027`)).toBeTruthy();
+        expect(panel.getByText("Diajukan")).toBeTruthy();
+        expect(panel.getByText("8 WO")).toBeTruthy();
+        expect(panel.getByText("Prioritas 3")).toBeTruthy();
+        expect(panel.getByText("Nonprioritas 5")).toBeTruthy();
+        expect(panel.getByText("Kontrol tanda tangan")).toBeTruthy();
+        for (const name of ["Pembelian per WO", "Rincian PO", "Riwayat Perubahan"]) {
+            expect(panel.getByRole("button", { name }).getAttribute("aria-expanded")).toBe("false");
+        }
+        expect(button("Ajukan")).toBeNull();
+        expect(api.apiFetch).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe("the legacy flow keeps the old panel (BR20, ui.md:37)", () => {
+    test.each([false, true])("responsive legacy RM reads signature history on demand (finished=%s)", async (finished) => {
+        unitResponse = legacyUnit(finished);
+        permission.keys = new Set(["forecast:rm:read"]);
+        wrap(<RecommendationUnitPanel responsive unit={RM_UNIT} renderLegacy={() => <p>Tanda tangan</p>} />);
+        await screen.findByText("Tanda tangan");
+        expect(api.apiFetch).toHaveBeenCalledTimes(1);
+        expect(screen.getByRole("button", { name: "Rincian PO" }).getAttribute("aria-expanded")).toBe("false");
+        expect(button("Pembelian per WO")).toBeNull();
+        const toggle = screen.getByRole("button", { name: "Riwayat Perubahan" });
+        api.apiFetch.mockResolvedValueOnce(historyPage([{ event: "SUBMITTED" }]));
+        fireEvent.click(toggle);
+        const history = screen.getByRole("region", { name: "Riwayat Perubahan" });
+        expect(await within(history).findByText("Rina PPIC")).toBeTruthy();
+        expect(within(history).getByText("Rekomendasi diajukan")).toBeTruthy();
+        expect(api.apiFetch).toHaveBeenLastCalledWith("/forecast/recommendation/unit/history", {
+            searchParams: { ...RM_UNIT, page: 1, take: 5 },
+        });
+        fireEvent.click(toggle);
+        expect(screen.queryByRole("region", { name: "Riwayat Perubahan" })).toBeNull();
+    });
+
     test("a legacy unit renders the old panel and no new action", async () => {
         permission.keys = new Set(["forecast:rm:read", "forecast:rm:submit", "forecast:rm:approve"]);
         unitResponse = legacyUnit(false);
         const { renderLegacy } = renderPanel();
         expect(await screen.findByText("panel lama, selesai=false")).toBeTruthy();
         expect(renderLegacy).toHaveBeenLastCalledWith(false);
+        expect(button("Riwayat")).toBeNull();
         for (const name of ["Ajukan", "Setujui", "Tolak", "Konfirmasi Kosong", "Mulai Revisi"]) expect(button(name), name).toBeNull();
         expect(screen.queryByRole("region", { name: "Rekomendasi unit" })).toBeNull();
     });

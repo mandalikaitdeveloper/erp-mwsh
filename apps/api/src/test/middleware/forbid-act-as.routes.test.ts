@@ -19,6 +19,9 @@ const BR7_ROUTES = [
     "POST /api/app/purchase/po/:slug/submit",
     "POST /api/app/purchase/po/:slug/approve",
     "POST /api/app/purchase/po/:slug/request-correction",
+    // PU3 T36 (BR21, AB5): the decisions on a waiting revision. The withdraw follows the request routes (act-as allowed, BR29).
+    "POST /api/app/purchase/po/:slug/revisions/:revision_slug/approve",
+    "POST /api/app/purchase/po/:slug/revisions/:revision_slug/return",
     // Receipt flow BE security F1 (S14): the REJECT follow-up decision is a business decision with a separation-of-duties check.
     "POST /api/app/purchase/po/:slug/reject-followups/:followupSlug",
     "POST /api/app/purchase/po/candidates/fragrance/work-order/approve-bulk",

@@ -95,7 +95,7 @@ describe("C3-R1-F1: the Projection edit and delete follow the Trash guard of the
     });
   }
 
-  test("C3-R2-F1: the WO of the member holds an open PO allocation in an APPROVED unit: the edit is refused, and the revise still answers 409 RECOMMENDATION_HAS_OPEN_PO", async () => {
+  test("C3-R2-F1: the WO of the member holds an open PO allocation in an APPROVED unit: the edit is refused, and the revise succeeds (BR12: a Draft PO line no longer blocks it)", async () => {
     const world = await seedWorld();
     const supplier = await createSupplier("t34tg", "LOCAL");
     const { item: line } = await createPoLine({ key: "t34tg", supplierId: supplier.id, currency: "IDR", itemId: world.leaving.id, allocations: [{ workOrderId: world.wo.id, qty: 10 }] });
@@ -106,7 +106,7 @@ describe("C3-R1-F1: the Projection edit and delete follow the Trash guard of the
     const res = await postRevise(reviseBody(world.unit, approver!.id), await tokenWith([KEY.submit]));
 
     expect(await isTrashed(world.leaving.id)).toBe(false);
-    expect([res.status, ((await res.json()) as { code?: string }).code]).toEqual([409, "RECOMMENDATION_HAS_OPEN_PO"]);
+    expect(res.status).toBe(200);
   });
 
   test("a DRAFT unit lets the edit work: the removed member goes to Trash", async () => {

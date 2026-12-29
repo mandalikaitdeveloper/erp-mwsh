@@ -73,6 +73,19 @@ vi.mock("@/features/purchase/po/signed-document/use.signed-document", () => ({
     useSignedDocuments: () => ({ isPending: true, isError: false, data: undefined, refetch: vi.fn() }),
     useActionSignedDocumentView: () => ({ view: vi.fn(), isPending: false }),
 }));
+// PU3 T76: the detail mounts the revision parts; their read hooks are mocked (FQ03), the action hooks stay real.
+const emptyRead = (data: unknown) => ({ isLoading: false, isError: false, data, refetch: vi.fn() });
+const revisionsMock = vi.fn().mockReturnValue(emptyRead({ items: [] }));
+const revisionReadMock = vi.fn().mockReturnValue(emptyRead(undefined));
+vi.mock("@/features/purchase/po/revision/use.revision", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@/features/purchase/po/revision/use.revision")>()),
+    useRevisions: (...args: unknown[]) => revisionsMock(...args),
+    useRevision: (...args: unknown[]) => revisionReadMock(...args),
+}));
+vi.mock("@/features/purchase/po/work-order-return/work-order-return.service", () => ({
+    previewWorkOrderReturn: vi.fn().mockResolvedValue({ work_orders: [], lines: [], draft_deleted: false }),
+    returnWorkOrders: vi.fn(),
+}));
 const printMock = vi.fn();
 vi.mock("@/features/purchase/po/components/po-print", () => ({
     printPurchaseOrder: (...args: unknown[]) => printMock(...args),
@@ -80,6 +93,7 @@ vi.mock("@/features/purchase/po/components/po-print", () => ({
 
 import { PurchaseOrderDetail } from "@/features/purchase/po/components/po-detail";
 import { WO_SINGLE_APPROVAL_FIELDS, buildApproval } from "../fixtures";
+import { buildPendingRevision, buildRevisionDetail } from "../revision/revision-dialog.fixtures";
 
 const po: ResponsePurchaseOrderDTO = {
     ...WO_SINGLE_APPROVAL_FIELDS,
@@ -1288,5 +1302,119 @@ describe("PurchaseOrderDetail (PU3 delta)", () => {
         const nav = screen.getByRole("navigation", { name: "Bagian PO" });
         expect(within(nav).getByRole("link", { name: "Dokumen PO TTD CSCO" }).getAttribute("href")).toBe("#po-signed-document");
         expect(within(nav).getByRole("link", { name: "Progres Persetujuan" }).getAttribute("href")).toBe("#po-approval-progress");
+    });
+});
+
+// PU3 T76 (transaction-control ui.md → PO detail delta; BR9, BR21, BR29; AC13, AC28, AC41, AB1): the detail mounts the revision parts.
+describe("PurchaseOrderDetail revision and WO return mounts (PU3 T76)", () => {
+    const readResult = (data: unknown) => ({ isLoading: false, isError: false, data, refetch: vi.fn() });
+    const listRow = (over: Record<string, unknown> = {}) => ({
+        slug: "rev-1", type: "AMEND", status: "PENDING", revision_no: null, reason: "Salah input harga",
+        requested_by: "budi@example.test", requested_by_name: "Budi", requested_at: new Date("2026-12-30T02:10:00.000Z"),
+        decided_by: null, decided_by_name: null, decided_at: null, close_reason: null, child_po: null, ...over,
+    });
+    const ordered = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => ({
+        ...po, status: "ORDERED", number_change_block: null, number_series: { prefix: "POL", format: "GENERAL" }, ...over,
+    });
+    const position = (first: Element | null, second: Element | null): number => {
+        expect(first).not.toBeNull();
+        expect(second).not.toBeNull();
+        return first!.compareDocumentPosition(second!);
+    };
+
+    beforeEach(() => {
+        heldPermissions.clear();
+        heldPermissions.add("purchase:po:local:read");
+        heldPermissions.add("purchase:po:local:approve");
+        revisionsMock.mockReset();
+        revisionReadMock.mockReset();
+        revisionsMock.mockReturnValue(readResult({ items: [] }));
+        revisionReadMock.mockReturnValue(readResult(undefined));
+        navigateMock.mockReset();
+    });
+
+    test("AC28: the banner sits under the header and the section 'Revisi PO' sits after 'Persetujuan' and before 'Riwayat'", () => {
+        revisionsMock.mockReturnValue(readResult({ items: [listRow()] }));
+        render(<PurchaseOrderDetail po={ordered({ revision_no: 1, pending_revision: buildPendingRevision(), approvals: [buildApproval({ submission_no: 1, decision: "APPROVED", corrections: [] })] as unknown as ResponsePurchaseOrderDTO["approvals"] })} />, { wrapper });
+        const banner = screen.getByText("Revisi menunggu persetujuan").closest("[role=alert]");
+        expect(position(screen.getByRole("heading", { level: 1 }), banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(position(banner, document.getElementById("po-signed-document")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const section = document.getElementById("po-revisions");
+        expect(within(section as HTMLElement).getByRole("heading", { name: "Revisi PO" })).toBeDefined();
+        expect(position(document.getElementById("po-approval"), section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(position(section, document.getElementById("po-history")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    test("without a revision the banner and the section are absent and the list is not read", () => {
+        render(<PurchaseOrderDetail po={ordered({ revision_no: 0, pending_revision: null })} />, { wrapper });
+        expect(screen.queryByText("Revisi menunggu persetujuan")).toBeNull();
+        expect(screen.queryByRole("heading", { name: "Revisi PO" })).toBeNull();
+        expect(revisionsMock).toHaveBeenCalledWith("po-a", false);
+    });
+
+    test("BR21, AC28: the approver sees Setujui Revisi and Kembalikan Revisi, and each opens its dialog", async () => {
+        revisionReadMock.mockReturnValue(readResult(buildRevisionDetail()));
+        render(<PurchaseOrderDetail po={ordered({ revision_no: 1, pending_revision: buildPendingRevision({ viewer_can_withdraw: false }) })} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Setujui Revisi" }));
+        expect(await screen.findByRole("dialog", { name: /Setujui revisi/ })).toBeDefined();
+        fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+        await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+        fireEvent.click(screen.getByRole("button", { name: "Kembalikan Revisi" }));
+        expect(await screen.findByRole("dialog", { name: /Kembalikan revisi/ })).toBeDefined();
+    });
+
+    test("AC41, BR29: the requester sees Tarik Revisi in the banner and no decision action; the button opens the withdraw dialog", async () => {
+        render(<PurchaseOrderDetail po={ordered({ revision_no: 1, pending_revision: buildPendingRevision({ viewer_can_decide: false, viewer_can_withdraw: true }) })} />, { wrapper });
+        expect(screen.queryByRole("button", { name: "Setujui Revisi" })).toBeNull();
+        expect(screen.queryByRole("button", { name: "Kembalikan Revisi" })).toBeNull();
+        fireEvent.click(screen.getByRole("button", { name: "Tarik Revisi" }));
+        expect(await screen.findByRole("dialog", { name: /Tarik revisi/ })).toBeDefined();
+    });
+
+    test("AC28: Lihat Perbandingan in the banner opens the compare panel of the waiting revision", async () => {
+        revisionReadMock.mockReturnValue(readResult(buildRevisionDetail()));
+        render(<PurchaseOrderDetail po={ordered({ revision_no: 1, pending_revision: buildPendingRevision({ viewer_can_decide: false }) })} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lihat Perbandingan" }));
+        expect(await screen.findByRole("dialog", { name: "Perbandingan Revisi" })).toBeDefined();
+        expect(revisionReadMock).toHaveBeenCalledWith("po-a", "rev-1", true);
+    });
+
+    test("AC28: Lihat in the section opens the compare panel of that row", async () => {
+        revisionsMock.mockReturnValue(readResult({ items: [listRow({ slug: "rev-0", status: "APPLIED", revision_no: 1 })] }));
+        revisionReadMock.mockReturnValue(readResult(buildRevisionDetail({ slug: "rev-0", status: "APPLIED", revision_no: 1 })));
+        render(<PurchaseOrderDetail po={ordered({ revision_no: 1, pending_revision: null })} />, { wrapper });
+        fireEvent.click(screen.getByRole("button", { name: "Lihat" }));
+        expect(await screen.findByRole("dialog", { name: "Perbandingan Revisi" })).toBeDefined();
+        expect(revisionReadMock).toHaveBeenCalledWith("po-a", "rev-0", true);
+    });
+
+    describe("Kembalikan WO ke PPIC", () => {
+        const allocation = { "item-1": { priority: "NORMAL", source_units: [{ label: "RM Lokal Jan 2027", work_order_ids: [11], allocations: [{ work_order_id: 11, allocated_qty: "10" }] }] } } as unknown as ResponsePurchaseOrderDTO["recommendation_lines"];
+        const draft = (): ResponsePurchaseOrderDTO => ({ ...po, status: "DRAFT", po_number: null, recommendation_lines: allocation, has_recommendation_lines: true });
+        const openMenu = async () => {
+            fireEvent.keyDown(screen.getByRole("button", { name: /aksi lainnya/i }), { key: "Enter" });
+            await screen.findAllByRole("menuitem");
+        };
+
+        test("BR9, AC13: with the delete key and the write key the item opens the dialog", async () => {
+            heldPermissions.add("purchase:po:local:delete");
+            heldPermissions.add("purchase:po:local:write");
+            render(<PurchaseOrderDetail po={draft()} />, { wrapper });
+            await openMenu();
+            const names = screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
+            expect(names.indexOf("Kembalikan WO ke PPIC")).toBeLessThan(names.indexOf("Hapus Draf"));
+            fireEvent.click(screen.getByRole("menuitem", { name: "Kembalikan WO ke PPIC" }));
+            expect(await screen.findByRole("dialog", { name: "Kembalikan WO ke PPIC?" })).toBeDefined();
+        });
+
+        test.each([
+            ["only the delete key", ["purchase:po:local:delete"]],
+            ["only the write key", ["purchase:po:local:write"]],
+        ])("BR9 fail-closed: %s hides the item", async (_name, keys) => {
+            for (const key of keys) heldPermissions.add(key);
+            render(<PurchaseOrderDetail po={draft()} />, { wrapper });
+            if (screen.queryByRole("button", { name: /aksi lainnya/i }) !== null) await openMenu();
+            expect(screen.queryByRole("menuitem", { name: "Kembalikan WO ke PPIC" })).toBeNull();
+        });
     });
 });

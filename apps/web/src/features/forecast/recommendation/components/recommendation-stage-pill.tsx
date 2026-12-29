@@ -13,6 +13,6 @@ const STAGE_CLASS: Record<RecommendationApprovalStageDTO, string> = {
 };
 
 /** The stage of a unit of the new flow (BR4). */
-export function RecommendationStagePill({ stage }: { stage: RecommendationApprovalStageDTO }) {
-    return <StatusPill className={cn(STAGE_CLASS[stage])}>{APPROVAL_STAGE_LABELS[stage]}</StatusPill>;
+export function RecommendationStagePill({ stage, responsive }: { responsive?: boolean; stage: RecommendationApprovalStageDTO }) {
+    return <StatusPill className={cn(STAGE_CLASS[stage])}>{responsive && stage === "WAITING_APPROVAL" ? "Menunggu Persetujuan" : APPROVAL_STAGE_LABELS[stage]}</StatusPill>;
 }

@@ -5,7 +5,7 @@ import prisma from "../../../config/prisma.js";
 import { approveRecommendation, previewApproval } from "../../../modules/application/purchase/po/recommendation-approval/recommendation-approval.service.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { cleanupRecommendationStages, deleteSignOffRows } from "../../fixtures/recommendation-units.js";
-import { cleanupDecidedPos, signedEntry } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
+import { cleanupDecidedPos, markPoLinked, signedEntry } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
 import { cleanupPurchaseProdev, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { itemPlanningFixture } from "../rm/fixtures/item-planning.fixture.js";
 import { createFlowWorkOrder, discontinueUnit } from "../sign-off/recommendation-flow.fixtures.js";
@@ -45,7 +45,9 @@ async function usdFgUnit(month: number, key: string, allocated: number) {
     await prisma.itemSupplier.create({ data: { item_id: item.id, supplier_id: supplier.id, unit_price: 10, currency: "USD", is_preferred: true } });
     const unit = discontinueUnit(month, YEAR);
     const order = await createFlowWorkOrder({ itemId: item.id, quantity: 10, month, year: YEAR, source: "DISCONTINUE", itemType: "FG" });
-    await createPoLine({ key, supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: order.id, qty: allocated }] });
+    const { po } = await createPoLine({ key, supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: order.id, qty: allocated }] });
+    // A linked allocation (PU3 BR13) keeps its quantity, so the remainder rule is under test; a draft allocation would be adjusted (BR16).
+    await markPoLinked(po.id);
     const { entry } = await signedEntry(unit);
     return { unit, item, entry };
 }

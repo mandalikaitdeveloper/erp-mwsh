@@ -7,10 +7,10 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 export type RmBulkAction = "horizon" | "reset" | "hide" | "show";
 
-export function BulkMaterialDialog<Row extends Pick<ResponseForecastRmDTO, "item_id" | "name" | "sku">>({ action, rows, onClose, onChoose, fullScope = false, isLoading = false, isError = false, onRetry }: {
+export function BulkMaterialDialog<Row extends Pick<ResponseForecastRmDTO, "item_id" | "name" | "sku">>({ responsive, action, rows, onClose, onChoose, fullScope = false, isLoading = false, isError = false, onRetry }: {
     action: RmBulkAction | null; rows: Row[];
     onClose: () => void; onChoose: (rows: Row[], action: RmBulkAction) => void;
-    fullScope?: boolean; isLoading?: boolean; isError?: boolean; onRetry?: () => void;
+    responsive?: boolean; fullScope?: boolean; isLoading?: boolean; isError?: boolean; onRetry?: () => void;
 }) {
     const [slugs, setSlugs] = useState<string[]>([]);
     const [search, setSearch] = useState("");
@@ -21,7 +21,7 @@ export function BulkMaterialDialog<Row extends Pick<ResponseForecastRmDTO, "item
     const allVisibleChosen = visibleRows.length > 0 && visibleRows.every(row => slugs.includes(row.item_id));
     return <Dialog open={action !== null} onOpenChange={open => { if (!open) onClose(); }}>
         <DialogContent className="max-w-lg gap-4">
-            <DialogHeader><DialogTitle className="text-base font-bold">{action === "reset" ? "Bulk Reset" : action === "hide" ? "Sembunyikan item" : action === "show" ? "Tampilkan item" : "Bulk horizon"}</DialogTitle><DialogDescription>{fullScope ? "Pilih item dari seluruh data sesuai kategori dan filter aktif, termasuk halaman lain." : "Pilih item dari halaman tabel ini."} Seleksi tabel tetap tersimpan.</DialogDescription></DialogHeader>
+            <DialogHeader><DialogTitle className="text-base font-bold">{action === "reset" ? (responsive ? "Hapus Forecast" : "Bulk Reset") : action === "hide" ? "Sembunyikan item" : action === "show" ? "Tampilkan item" : "Bulk horizon"}</DialogTitle><DialogDescription>{fullScope ? "Pilih item dari seluruh data sesuai kategori dan filter aktif, termasuk halaman lain." : "Pilih item dari halaman tabel ini."} Seleksi tabel tetap tersimpan.</DialogDescription></DialogHeader>
             {isLoading && <p role="status" className="text-sm text-muted-foreground">Memuat seluruh item…</p>}
             {isError && <div role="alert" className="flex items-center justify-between gap-2"><p className="text-sm text-destructive">Gagal memuat item.</p><Button variant="outline" size="sm" onClick={onRetry}>Coba lagi</Button></div>}
             {fullScope && <Input type="search" aria-label="Cari item berdasarkan SKU atau nama" placeholder="Cari SKU atau nama item…" value={search} disabled={isLoading || isError} onChange={event => setSearch(event.target.value)} />}

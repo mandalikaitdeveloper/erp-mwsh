@@ -5,6 +5,7 @@ import { approveAndClearChoices as approvePurchaseOrder, submitCompleteDraft as 
 import { createDraft, detail } from "../../../../modules/application/purchase/po/po.service.js";
 import { cancelRemainderForTest } from "../../../fixtures/cancel-remainder.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../../fixtures/revision.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
 import { cleanupItemShipments, seedItemReceipt, seedItemShipment } from "./amend-item.fixture.js";
@@ -75,14 +76,15 @@ async function ordered(lines: unknown[], supplier = supplierS, date = poDate) {
     } as unknown as Parameters<typeof createDraft>[0], system, undefined, ACTOR);
     await prisma.purchaseOrder.update({ where: { slug: draft.slug }, data: { destination_warehouse_id: warehouseId } });
     const submitted = await submitPurchaseOrder(draft.slug, { expected_version: draft.version }, system, ACTOR);
-    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version, expected_exchange_rate_history_id: null }, system, `${ACTOR}.approver`);
+    const approved = await approvePurchaseOrder(draft.slug, { expected_version: submitted.version }, system, `${ACTOR}.approver`);
     const items = await prisma.purchaseOrderItem.findMany({ where: { po: { slug: draft.slug } }, orderBy: { rm_code_snapshot: "asc" } });
     const row = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: draft.slug }, select: { id: true, po_number: true } });
     return { slug: draft.slug, id: row.id, poNumber: row.po_number, version: approved.version, items };
 }
 
+// PU3 T31 (N10): a value change is a request that waits for approval; `amend` applies it the way the approve does (the fixture).
 const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) =>
-    amendPurchaseOrder(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
+    amendNowForTest(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
 const storedLine = (id: string) => prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id } });
 const ratioOf = (row: { item_unit_ratio_n: { toFixed: () => string } | null; item_unit_ratio_d: { toFixed: () => string } | null }) =>
     `${row.item_unit_ratio_n?.toFixed()}/${row.item_unit_ratio_d?.toFixed()}`;

@@ -1,8 +1,11 @@
+import { ZodError } from "zod";
+import { formatCurrencyAmount } from "@/lib/utils";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { PurchaseChargeBilledByDTO, PurchaseChargeTreatmentDTO, SupplierCurrencyDTO } from "@erp/shared";
 import type { PoChargeFlags } from "@/features/purchase/po/po-flags";
 import type { AmendCharge, AmendSnapshot } from "@/features/purchase/po/po-amend-payload";
-import type { AmendTermRow } from "@/features/purchase/po/po-amend-calc";
+import type { AmendTermRow, SplitChargeMode } from "@/features/purchase/po/po-amend-calc";
+import type { PurchaseSplitTermsBModeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
 import { resolveChargePair, type ChargeMasterLookup } from "@/features/purchase/po/po-charge-preview";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { buildPurchaseOrderNumber, parsePurchaseOrderNumber, purchaseOrderNumberPreview, PurchaseOrderNumberSequenceSchema, type PurchaseOrderNumberSeriesDTO } from "@erp/shared/purchase/po/po-number-series";
@@ -14,6 +17,8 @@ export type AmendLine = {
     itemId: string | null; sku: string | null; unitId: number; initialUnitId: number; unitName: string; itemUnitId: number | null; unitLocked: boolean;
     slug: string; label: string; effectiveQty: number; initialPrice: number; price: string; syncMasterPrice: boolean;
     cancelledQty: number; initialQty: number; qty: string; minQty: number;
+    // BR24 "Qty ke PO B": the typed quantity that moves to PO B, and the movable quantity of the detail (null = no split offered).
+    splitQty: string; splittableQty: number | null;
 };
 export type AmendState = {
     expectedDeliveryDate: string;
@@ -31,11 +36,18 @@ export type AmendState = {
     lines: AmendLine[];
     // billed_by drives the supplier-payable preview; category names for the picker come from the PO's charge rows.
     // `treatment` lets the Non-PPN switch see an INPUT_VAT charge; it is never sent.
-    charges: Array<{ label: string; charge_type: "PERCENT" | "FIXED"; value: string; category_slug: string; billed_by?: PurchaseChargeBilledByDTO; treatment?: PurchaseChargeTreatmentDTO }>;
+    // `slug` is the stored charge; the split names a FIXED charge by it (BR28). It never reaches the amend body.
+    charges: Array<{ slug?: string; label: string; charge_type: "PERCENT" | "FIXED"; value: string; category_slug: string; billed_by?: PurchaseChargeBilledByDTO; treatment?: PurchaseChargeTreatmentDTO }>;
     terms: AmendTermRow[];
     flags: PoChargeFlags;
+    // BR28: the choice per FIXED charge of PO A, by charge slug. BR24: the terms of PO B (rows only for `MANUAL`).
+    splitCharges: Record<string, SplitChargeMode>;
+    termsB: { mode: PurchaseSplitTermsBModeDTO; rows: AmendTermRow[] };
 };
 export type AmendFormValues = AmendState & Pick<RequestPurchaseOrderAmendDTO, "reason">;
+
+/** One FIXED charge of the split block: its amount, its hint share on PO A and PO B, and the chosen mode (BR28). */
+export type SplitFixedChargeRow = { slug: string; label: string; amount: number; a: number; b: number; mode: SplitChargeMode };
 
 /** Lowest ordered quantity of a line: cancelled + received + legacy missing + still in Incoming (server floor). */
 export function amendLineMinQty(item: { cancelled_qty: number; qc?: { supplier_received_qty: number; legacy_settled_missing_qty: number; active_incoming_qty: number } }): number {
@@ -50,6 +62,41 @@ export function amendQtyError(text: string, minQty: number): string | null {
     if (value < minQty) return `Qty minimal ${minQty.toLocaleString("id-ID")}`;
     return null;
 }
+
+/** The text of the Input of a term: the amount that the form shows. The last open term holds the remainder (A0). */
+export function termInputs(terms: readonly AmendTermRow[], currency: SupplierCurrencyDTO): Array<AmendTermRow & { input: string }> {
+    const lastUnlocked = terms.reduce((last, term, index) => term.locked ? last : index, -1);
+    return terms.map((term, index) => ({
+        ...term,
+        input: index === lastUnlocked && !(term.amount > 0) ? "-"
+            : term.locked || index === lastUnlocked ? formatCurrencyAmount(term.amount, currency)
+            : term.input ?? String(term.amount),
+    }));
+}
+
+/** A thrown Zod error carries the issues as JSON in `message`; the sheet shows the first issue text. */
+export const payloadErrorMessage = (error: unknown): string =>
+    error instanceof ZodError ? error.issues[0]?.message ?? "Periksa data amend" : error instanceof Error ? error.message : "Periksa data amend";
+
+const SPLIT_QTY_TEXT = /^\d+([.,]\d+)?$/;
+
+/**
+ * The message of a typed "Qty ke PO B" (AC33), or null. Empty and 0 mean nothing moves. `maxQty` is the movable quantity of the
+ * detail; null means the detail does not say, so the server checks the maximum.
+ */
+export function amendLineSplitError(text: string, maxQty: number | null): string | null {
+    const trimmed = text.trim();
+    if (trimmed === "") return null;
+    if (!SPLIT_QTY_TEXT.test(trimmed)) return "Qty tidak valid";
+    if ((trimmed.split(/[.,]/)[1] ?? "").length > 2) return "Maksimal 2 angka desimal";
+    const value = Number(trimmed.replace(",", "."));
+    if (maxQty !== null && value > maxQty) return `Maksimal ${maxQty.toLocaleString("id-ID")} dapat dipindah`;
+    return null;
+}
+
+/** BR24: any "Qty ke PO B" above 0 makes the request a split (U8). */
+export const isSplitState = (lines: ReadonlyArray<Pick<AmendLine, "splitQty">>): boolean =>
+    lines.some((line) => SPLIT_QTY_TEXT.test(line.splitQty.trim()) && Number(line.splitQty.trim().replace(",", ".")) > 0);
 
 const day = (value: Date | string | null | undefined): string => (value ? new Date(value).toISOString().slice(0, 10) : "");
 
@@ -92,9 +139,10 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
             unitName: item.unit?.name ?? "", itemUnitId: item.item_unit?.id ?? null, unitLocked: item.unit_locked ?? false,
             effectiveQty: item.ordered_qty - item.cancelled_qty, initialPrice: item.unit_price, price: String(item.unit_price), syncMasterPrice: false,
             cancelledQty: item.cancelled_qty, initialQty: item.ordered_qty, qty: String(item.ordered_qty), minQty: amendLineMinQty(item),
+            splitQty: "", splittableQty: item.splittable_qty == null ? null : Number(item.splittable_qty),
         })),
         charges: (po.charges ?? []).map((charge) => ({
-            label: charge.label, charge_type: charge.charge_type, category_slug: charge.category.slug, billed_by: charge.billed_by, treatment: charge.treatment,
+            slug: charge.slug, label: charge.label, charge_type: charge.charge_type, category_slug: charge.category.slug, billed_by: charge.billed_by, treatment: charge.treatment,
             value: String(charge.charge_type === "PERCENT" ? charge.percent_value ?? 0 : charge.amount),
         })),
         terms: (po.payment_terms ?? []).map((term) => {
@@ -104,6 +152,8 @@ export function amendStateFromDetail(po: ResponsePurchaseOrderDTO): AmendState {
             return { slug: term.slug, amount: term.amount, due_date: day(term.due_date), locked: closed || partlyPaid, ...(partlyPaid ? { partlyPaid } : {}) };
         }),
         flags: { noAdditionalCharges: po.no_additional_charges ?? false, vatExempt: po.vat_exempt ?? false },
+        splitCharges: Object.fromEntries((po.charges ?? []).filter((charge) => charge.charge_type === "FIXED").map((charge) => [charge.slug, "KEEP_ON_A" as const])),
+        termsB: { mode: "COPY_PATTERN", rows: [] },
     };
 }
 
@@ -157,7 +207,7 @@ export function amendSnapshotId(input: { currencyChanged: boolean; targetCurrenc
     return input.targetCurrency === "IDR" ? null : input.ratesId;
 }
 
-const RENDERED_FIELD = /^(reason|po_date|expected_delivery_date|po_number_change(?:\.sequence)?|items\.\d+\.(item_slug|unit_id|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount))$/;
+const RENDERED_FIELD = /^(reason|po_date|expected_delivery_date|po_number_change(?:\.sequence)?|items\.\d+\.(item_slug|unit_id|unit_price|ordered_qty|sync_master_price)|charges\.\d+\.(label|category_slug|percent_value|fixed_amount)|split_lines\.\d+\.quantity|terms_b\.payment_terms(?:\.\d+\.(?:amount|due_date))?)$/;
 
 // Only paths the drawer renders become field errors; everything else must surface as a global message.
 // The server reports `items.<payload index>`; the payload only carries changed rows, so map back by slug.

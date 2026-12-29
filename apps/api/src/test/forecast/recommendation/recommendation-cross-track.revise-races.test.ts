@@ -171,6 +171,7 @@ async function raceOnDraft(writer: (draft: Awaited<ReturnType<typeof makeRecomme
     const unit = discontinueUnit(1, YEAR);
     const draft = await makeRecommendationDraft({ year: YEAR, months: [1], approveToken });
     const approver = await approverOf(unit);
+    const draftAllocated = (await prisma.pOWorkOrderAllocation.findFirstOrThrow({ where: { po_item: { po_id: draft.po.id } }, select: { allocated_qty: true } })).allocated_qty.toNumber();
     const before = await reviseRows();
     const deadlocks = watchDeadlocks();
     const holder = await holdUnit(unit);
@@ -186,25 +187,26 @@ async function raceOnDraft(writer: (draft: Awaited<ReturnType<typeof makeRecomme
     holder.release();
     const reviseRes = await revising;
     const writerRes = await writing;
-    return { unit, draft, before, deadlocks, reviseRes, writerRes };
+    return { unit, draft, draftAllocated, approverId: approver.id, before, deadlocks, reviseRes, writerRes };
 }
 
-/** What the revise must leave: a refusal with the open draft in the list, and no write. */
-async function expectRefusedWithOpenDraft(race: DraftRace) {
+/**
+ * What the revise must leave (BR12): the open Draft no longer blocks. The revise ran first under the unit lock, so it read the draft
+ * and counted its WO as draft-adjust; the unit is in revision and no deadlock happened.
+ */
+async function expectRevisedWithOpenDraft(race: DraftRace) {
     expect(race.deadlocks()).toBe(0);
-    expect(race.reviseRes.status).toBe(409);
-    const body = await errorOf(race.reviseRes);
-    expect(body.code).toBe("RECOMMENDATION_HAS_OPEN_PO");
-    expect(body.details).toMatchObject({ blocking_pos: [{ po_slug: race.draft.po.slug, status: "DRAFT", supplier_name: race.draft.supplier.name, open_qty: 5 }] });
-    expect(await reviseRows()).toEqual(race.before);
-    expect(await stageNow(race.unit)).toBe("APPROVED");
+    expect(race.reviseRes.status).toBe(200);
+    expect(await dataOf(race.reviseRes)).toMatchObject({ stage: "REVISION_REQUIRED", linked_work_order_count: 0, draft_adjust_work_order_count: 1 });
+    expect(await reviseRows()).not.toEqual(race.before);
+    expect(await stageNow(race.unit)).toBe("REVISION_REQUIRED");
 }
 
 describe("the revise against a draft delete and a draft replace (M75-3, M75-4; BR15, D14)", () => {
-    test("M75-3: Given a held connection keeps the unit lock, the revise waits on it, then the draft delete starts and waits, then after the release the revise answers 409 RECOMMENDATION_HAS_OPEN_PO with the open draft and writes nothing, and the delete commits; no 40P01", async () => {
+    test("M75-3: Given a held connection keeps the unit lock, the revise waits on it, then the draft delete starts and waits, then after the release the revise succeeds and counts the open draft (BR12), and the delete commits; no 40P01", async () => {
         const race = await raceOnDraft((draft) => deleteDraftRequest(draft.po.slug, { expected_version: draft.po.version, reason: "Salah supplier" }, deleteToken));
 
-        await expectRefusedWithOpenDraft(race);
+        await expectRevisedWithOpenDraft(race);
         expect(race.writerRes.status).toBe(200);
         expect(await dataOf(race.writerRes)).toEqual({ deleted_slug: race.draft.po.slug, matched_version: race.draft.po.version });
         expect(await prisma.purchaseOrder.count({ where: { id: race.draft.po.id } })).toBe(0);
@@ -212,34 +214,53 @@ describe("the revise against a draft delete and a draft replace (M75-3, M75-4; B
         expect(await prisma.recommendationUnitEvent.count({ where: { event_type: "DRAFT_PO_DELETED", year: YEAR } })).toBe(1);
     }, 90_000);
 
-    test("M75-4: Given a held connection keeps the unit lock, the revise waits on it, then the draft replace starts and waits, then after the release the revise answers 409 RECOMMENDATION_HAS_OPEN_PO with the open draft and writes nothing, and the replace commits; no 40P01", async () => {
-        const race = await raceOnDraft(async (draft) => {
-            const po = await prisma.purchaseOrder.findUniqueOrThrow({
-                where: { id: draft.po.id },
-                include: { supplier: { select: { slug: true } }, items: { include: { allocations: true }, orderBy: { created_at: "asc" } } },
-            });
-            const body = {
-                supplier_slug: po.supplier.slug, po_date: po.po_date.toISOString().slice(0, 10), expected_version: po.version,
-                items: po.items.map((line) => ({
-                    item_id: line.item_id as string, unit_id: line.unit_id as number, ordered_qty: line.ordered_qty.toNumber(), manual_qty: line.manual_qty.toNumber(),
-                    ...(line.manual_reason === null ? {} : { manual_reason: line.manual_reason }), unit_price: line.unit_price.toNumber(),
-                    allocations: line.allocations.map((allocation) => ({ work_order_id: allocation.work_order_id, allocated_qty: allocation.allocated_qty.toNumber() })),
-                })),
-            };
-            return app.request(`/api/app/purchase/po/${draft.po.slug}`, {
-                method: "PUT", headers: { "content-type": "application/json", Authorization: `Bearer ${writeToken}` }, body: JSON.stringify(body),
-            });
+    /** The replace of the draft as the screen sends it: the stored lines, with `raise` added to the allocated quantity of each allocation. */
+    const replaceWriter = (raise: number) => async (draft: Awaited<ReturnType<typeof makeRecommendationDraft>>): Promise<Response> => {
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({
+            where: { id: draft.po.id },
+            include: { supplier: { select: { slug: true } }, items: { include: { allocations: true }, orderBy: { created_at: "asc" } } },
         });
+        const body = {
+            supplier_slug: po.supplier.slug, po_date: po.po_date.toISOString().slice(0, 10), expected_version: po.version,
+            items: po.items.map((line) => ({
+                item_id: line.item_id as string, unit_id: line.unit_id as number, ordered_qty: line.ordered_qty.toNumber() + raise, manual_qty: line.manual_qty.toNumber(),
+                ...(line.manual_reason === null ? {} : { manual_reason: line.manual_reason }), unit_price: line.unit_price.toNumber(),
+                allocations: line.allocations.map((allocation) => ({ work_order_id: allocation.work_order_id, allocated_qty: allocation.allocated_qty.toNumber() + raise })),
+            })),
+        };
+        return app.request(`/api/app/purchase/po/${draft.po.slug}`, {
+            method: "PUT", headers: { "content-type": "application/json", Authorization: `Bearer ${writeToken}` }, body: JSON.stringify(body),
+        });
+    };
 
-        await expectRefusedWithOpenDraft(race);
+    test("M75-4: Given a held connection keeps the unit lock, the revise waits on it, then the unchanged draft replace starts and waits, then after the release the revise succeeds and counts the open draft (BR12), and the replace answers 200, bumps the version once, keeps the draft and its allocation with the sign-off row; no 40P01", async () => {
+        const race = await raceOnDraft(replaceWriter(0));
+
+        await expectRevisedWithOpenDraft(race);
+        // BR15, AC21 (T44): the replace sends the same lines and the same allocation, so the kept allocation of the WO in revision passes the allocation gate.
         expect(race.writerRes.status).toBe(200);
-        // The replace committed: the draft is still there, with its version raised and its Recommendation allocation as it was.
         const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: race.draft.po.id }, select: { version: true, status: true } });
         expect(after.status).toBe("DRAFT");
-        expect(after.version).toBeGreaterThan(race.draft.po.version);
+        expect(after.version).toBe(race.draft.po.version + 1);
         const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: race.draft.po.id } }, select: { recommendation_sign_off_id: true } });
         expect(allocations).toHaveLength(1);
-        expect(allocations[0]!.recommendation_sign_off_id).toBe((await approverOf(race.unit)).id);
+        // The allocation keeps the APPROVER row that the revise ended (the approve of the revision moves it, BR16).
+        expect(allocations[0]!.recommendation_sign_off_id).toBe(race.approverId);
+    }, 90_000);
+
+    test("M75-4b: the same race with a replace that raises the allocation of the reset WO is refused and changes nothing; no 40P01", async () => {
+        const race = await raceOnDraft(replaceWriter(1));
+
+        await expectRevisedWithOpenDraft(race);
+        // The allocation gate refuses a changed allocation of a WO that is not approved.
+        expect(race.writerRes.status).toBe(409);
+        expect(await errorOf(race.writerRes)).toMatchObject({ code: "RECOMMENDATION_FLOW_UNIT" });
+        const after = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: race.draft.po.id }, select: { version: true, status: true } });
+        expect(after.status).toBe("DRAFT");
+        expect(after.version).toBe(race.draft.po.version);
+        const allocations = await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po_id: race.draft.po.id } }, select: { allocated_qty: true, recommendation_sign_off_id: true } });
+        expect(allocations.map((row) => row.allocated_qty.toNumber())).toEqual([race.draftAllocated]);
+        expect(allocations.map((row) => row.recommendation_sign_off_id)).toEqual([race.approverId]);
     }, 90_000);
 });
 
@@ -251,7 +272,7 @@ describe("the revise against a draft delete and a draft replace (M75-3, M75-4; B
 const cancelRequest = async (poSlug: string, body: Parameters<typeof cancelRemainderResponseForTest>[1]): Promise<Response> => cancelRemainderResponseForTest(poSlug, body);
 
 describe("the revise against the PO cancel (M75-1, M75-2; PM1)", () => {
-    test("M75-1, case A: Given an APPROVED unit whose WO is allocated on line L1 of an ORDERED PO (10 ROLL, none received), a held connection keeps the PO row, the cancel of 4 ROLL on L1 takes the supplier row and waits on the PO row, then the revise waits behind the cancel, after the release the cancel commits (open_qty 6) and the revise reads after it: 409 with blocking_pos[0].open_qty 6, not 10, and it writes nothing", async () => {
+    test("M75-1, case A: Given an APPROVED unit whose WO is allocated on line L1 of an ORDERED PO (10 ROLL, none received), a held connection keeps the PO row, the cancel of 4 ROLL on L1 takes the supplier row and waits on the PO row, then the revise waits behind the cancel, after the release the cancel commits (open_qty 6) and the revise reads after it: 200, one linked WO (open_qty 6, not 10)", async () => {
         const po = await seedItemOrderedPo([10]);
         const line = po.po_item_ids[0]!;
         await prisma.purchaseOrderItem.update({ where: { id: line }, data: { manual_qty: 0, rm_uom_snapshot: "ROLL" } });
@@ -286,13 +307,11 @@ describe("the revise against the PO cancel (M75-1, M75-2; PM1)", () => {
         expect(deadlocks()).toBe(0);
         expect(cancelRes.status).toBe(200);
         expect(await openQtyOfPoLine(line)).toBe(6);
-        expect(reviseRes.status).toBe(409);
-        const body = await errorOf(reviseRes);
-        expect(body.code).toBe("RECOMMENDATION_HAS_OPEN_PO");
-        expect(body.details).toMatchObject({ blocking_pos: [{ po_slug: po.po_slug, open_qty: 6, unit_name: "ROLL" }] });
-        expect((body.details as { blocking_pos: unknown[] }).blocking_pos).toHaveLength(1);
-        expect(await reviseRows()).toEqual(before);
-        expect(await stageNow(unit)).toBe("APPROVED");
+        // BR12: the line keeps open quantity 6 on an ORDERED PO; the revise no longer refuses, it counts the WO as linked (BR13).
+        expect(reviseRes.status).toBe(200);
+        expect(await dataOf(reviseRes)).toMatchObject({ stage: "REVISION_REQUIRED", linked_work_order_count: 1, draft_adjust_work_order_count: 0 });
+        expect(await reviseRows()).not.toEqual(before);
+        expect(await stageNow(unit)).toBe("REVISION_REQUIRED");
         expect((await prisma.pOWorkOrderAllocation.findFirstOrThrow({ where: { po_item_id: line }, select: { cancelled_qty: true } })).cancelled_qty.toNumber()).toBe(4);
     }, 90_000);
 

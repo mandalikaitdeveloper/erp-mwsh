@@ -51,9 +51,10 @@ import type { RequestRmPlanningDTO } from "@erp/shared/forecast/rm/rm-planning.s
 import type { RequestRmWorkOrderSaveDTO } from "@erp/shared/forecast/rm/work-order.schema";
 import {
     assertNotBelowAllocated,
+    assertNotLinkedToPo,
     assertPlanningGroupUnchanged,
     assertWorkOrderPeriodOpen,
-    findHeldAllocationQuantities,
+    findFloorAllocationQuantities,
     mapWorkOrder,
 } from "./internal/rm-work-order.shared.js";
 import { lockWritableItem, type WritableItem } from "./internal/rm-write-eligibility.shared.js";
@@ -311,7 +312,11 @@ export const saveWorkOrder = async (
                 }
                 const nextStatus = current.status === "APPROVED" ? "DRAFT" : current.status;
                 if (current.quantity.equals(quantity)) return mapWorkOrder(current);
-                if (!legacy) assertNotBelowAllocated(await findHeldAllocationQuantities(tx, [current.id]), current.id, quantity);
+                if (!legacy) {
+                    // BR13: a WO that a PO links keeps its quantity; the floor counts the non-draft allocations only (BR16).
+                    await assertNotLinkedToPo(tx, [current.id]);
+                    assertNotBelowAllocated(await findFloorAllocationQuantities(tx, [current.id]), current.id, quantity);
+                }
                 const updated = await tx.rMWorkOrder.update({ where: { id: current.id }, data: {
                     quantity: body.work_order_quantity, status: nextStatus, version: { increment: 1 },
                     approved_by: nextStatus === "DRAFT" ? null : current.approved_by,

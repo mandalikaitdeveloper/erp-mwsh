@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ApiClientError, apiFetch } from "@/lib/api";
 import { isSafeFileUrl } from "@/lib/file-url";
+import { explainTooLarge } from "./po-upload-errors";
 import { ResponseQCDefectPhotoLinkSchema, type ResponseQCDefectPhotoLinkDTO } from "@erp/shared/qc/incoming/incoming-decision.schema";
 import {
     ResponsePurchaseRejectFollowupDecisionSchema,
@@ -245,14 +246,6 @@ export const deleteDraft = (
     isCurrent?: () => boolean,
 ): Promise<{ deleted_slug: string; matched_version: number }> =>
     apiFetch<{ deleted_slug: string; matched_version: number }>(`${BASE}/${encodeURIComponent(slug)}`, { method: "DELETE", json: body, isCurrent, throwOnUnknownOutcome: true });
-
-// nginx rejects oversize bodies with an HTML 413 that apiFetch cannot parse; say what happened instead of a generic error.
-const explainTooLarge = (error: unknown): never => {
-    if (error instanceof ApiClientError && error.status === 413) {
-        throw new ApiClientError(413, "File terlalu besar untuk diunggah ke server. Coba file yang lebih kecil.", error.body);
-    }
-    throw error;
-};
 
 /** The multipart body of a decision with the signed document (api.md → Approve with document). The text parts are strings; the file part is `document`. */
 const decisionForm = (parts: Record<string, string | undefined>, document: File): FormData => {

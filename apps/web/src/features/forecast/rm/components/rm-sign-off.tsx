@@ -34,11 +34,12 @@ export function RmSignOff({ group, month, year, legacyFinished = false }: RmSign
 
     return (
         <SignOffSection
+            embedded
             view={view.data}
             isLoading={view.isLoading}
             isError={view.isError}
             isRefreshing={view.isFetching}
-            onReload={() => void view.refetch()}
+            onReload={() => view.refetch()}
             canSign={canSign}
             unitLabel={`Rekomendasi ${GROUP_LABELS[group]} ${formatSignOffPeriod(month, year)}`}
             onSign={(fingerprint) => sign.mutateAsync({ ...unit, fingerprint })}

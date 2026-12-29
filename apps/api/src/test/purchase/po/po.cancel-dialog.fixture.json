@@ -237,7 +237,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -308,6 +309,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -444,7 +449,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -530,6 +536,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -666,7 +685,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -752,6 +772,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -994,7 +1027,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -1065,6 +1099,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -1201,7 +1239,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -1287,6 +1326,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -1423,7 +1475,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -1509,6 +1562,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         },
@@ -1688,7 +1754,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -1759,6 +1826,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -2013,7 +2084,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -2084,6 +2156,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -2220,7 +2296,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -2306,6 +2383,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -2442,7 +2532,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -2528,6 +2619,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -2769,7 +2873,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -2840,6 +2945,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -2976,7 +3085,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -3062,6 +3172,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -3198,7 +3321,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -3284,6 +3408,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         },
@@ -3462,7 +3599,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 1
-                }
+                },
+                "splittable_qty": "1"
               }
             ],
             "receipts": [],
@@ -3562,6 +3700,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -3698,7 +3840,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 1
-                }
+                },
+                "splittable_qty": "1"
               }
             ],
             "receipts": [],
@@ -3812,6 +3955,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -3948,7 +4104,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 1
-                }
+                },
+                "splittable_qty": "1"
               }
             ],
             "receipts": [],
@@ -4062,6 +4219,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -4303,7 +4473,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -4374,6 +4545,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -4510,7 +4685,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -4596,6 +4772,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -4732,7 +4921,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -4818,6 +5008,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         },
@@ -4996,7 +5199,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -5096,6 +5300,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -5232,7 +5440,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -5346,6 +5555,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -5482,7 +5704,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 2
-                }
+                },
+                "splittable_qty": "2"
               }
             ],
             "receipts": [],
@@ -5596,6 +5819,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -5837,7 +6073,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -5908,6 +6145,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -6044,7 +6285,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -6130,6 +6372,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -6266,7 +6521,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 3
-                }
+                },
+                "splittable_qty": "3"
               }
             ],
             "receipts": [],
@@ -6352,6 +6608,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         },
@@ -6530,7 +6799,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [],
@@ -6630,6 +6900,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -6766,7 +7040,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [],
@@ -6880,6 +7155,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -7016,7 +7304,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [],
@@ -7130,6 +7419,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -7414,7 +7716,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.02
-                }
+                },
+                "splittable_qty": "0.02"
               }
             ],
             "receipts": [],
@@ -7485,6 +7788,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -7645,7 +7952,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.02
-                }
+                },
+                "splittable_qty": "0.02"
               }
             ],
             "receipts": [],
@@ -7731,6 +8039,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -7887,7 +8208,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.02
-                }
+                },
+                "splittable_qty": "0.02"
               }
             ],
             "receipts": [],
@@ -7973,6 +8295,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -8258,7 +8593,8 @@
                   "supplier_received_qty": 0.01,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [
@@ -8381,6 +8717,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -8541,7 +8881,8 @@
                   "supplier_received_qty": 0.01,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [
@@ -8679,6 +9020,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -8835,7 +9189,8 @@
                   "supplier_received_qty": 0.01,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [
@@ -8973,6 +9328,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -9258,7 +9626,8 @@
                   "supplier_received_qty": 0.01,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [
@@ -9381,6 +9750,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -9541,7 +9914,8 @@
                   "supplier_received_qty": 0.01,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [
@@ -9679,6 +10053,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -9835,7 +10222,8 @@
                   "supplier_received_qty": 0.01,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [
@@ -9973,6 +10361,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -10279,7 +10680,8 @@
                   "supplier_received_qty": 0.01,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [
@@ -10402,6 +10804,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -10574,7 +10980,8 @@
                   "supplier_received_qty": 0.01,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [
@@ -10712,6 +11119,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -10878,7 +11298,8 @@
                   "supplier_received_qty": 0.01,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.01
-                }
+                },
+                "splittable_qty": "0.01"
               }
             ],
             "receipts": [
@@ -11016,6 +11437,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -11262,7 +11696,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 100
-                }
+                },
+                "splittable_qty": "40"
               }
             ],
             "receipts": [],
@@ -11333,6 +11768,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -11535,7 +11974,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 100
-                }
+                },
+                "splittable_qty": "40"
               }
             ],
             "receipts": [],
@@ -11606,6 +12046,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -11742,7 +12186,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 100
-                }
+                },
+                "splittable_qty": "40"
               }
             ],
             "receipts": [],
@@ -11828,6 +12273,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -11964,7 +12422,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 100
-                }
+                },
+                "splittable_qty": "40"
               }
             ],
             "receipts": [],
@@ -12050,6 +12509,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -12291,7 +12763,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.4
-                }
+                },
+                "splittable_qty": "0.4"
               }
             ],
             "receipts": [],
@@ -12362,6 +12835,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -12498,7 +12975,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.4
-                }
+                },
+                "splittable_qty": "0.4"
               }
             ],
             "receipts": [],
@@ -12584,6 +13062,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -12720,7 +13211,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 0.4
-                }
+                },
+                "splittable_qty": "0.4"
               }
             ],
             "receipts": [],
@@ -12806,6 +13298,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
@@ -13052,7 +13557,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 100
-                }
+                },
+                "splittable_qty": "70"
               }
             ],
             "receipts": [
@@ -13181,6 +13687,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -13383,7 +13893,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 100
-                }
+                },
+                "splittable_qty": "70"
               }
             ],
             "receipts": [
@@ -13512,6 +14023,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -13648,7 +14163,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 100
-                }
+                },
+                "splittable_qty": "70"
               }
             ],
             "receipts": [
@@ -13792,6 +14308,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -13928,7 +14457,8 @@
                   "supplier_received_qty": 0,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 100
-                }
+                },
+                "splittable_qty": "70"
               }
             ],
             "receipts": [
@@ -14072,6 +14602,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         },
@@ -14251,7 +14794,8 @@
                   "supplier_received_qty": 30,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 30
-                }
+                },
+                "splittable_qty": "30"
               }
             ],
             "receipts": [
@@ -14409,6 +14953,10 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": null,
+            "split": null,
             "viewer_can_decide": false
           },
           "kandidat_remaining": [
@@ -14545,7 +15093,8 @@
                   "supplier_received_qty": 30,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 30
-                }
+                },
+                "splittable_qty": "30"
               }
             ],
             "receipts": [
@@ -14717,6 +15266,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false,
             "revision_outcome": {
               "revision_slug": "<revision_slug>",
@@ -14853,7 +15415,8 @@
                   "supplier_received_qty": 30,
                   "legacy_settled_missing_qty": 0,
                   "supplier_open_qty": 30
-                }
+                },
+                "splittable_qty": "30"
               }
             ],
             "receipts": [
@@ -15025,6 +15588,19 @@
               }
             },
             "supplier_changes": [],
+            "revision_no": 0,
+            "signed_document": null,
+            "pending_revision": {
+              "slug": "<slug>",
+              "type": "CANCEL_REMAINDER",
+              "reason": "Supplier tidak bisa kirim sisa",
+              "requested_by": "po-cancel-dialog@test.local",
+              "requested_by_name": null,
+              "requested_at": "<timestamp>",
+              "viewer_can_decide": false,
+              "viewer_can_withdraw": true
+            },
+            "split": null,
             "viewer_can_decide": false
           }
         }
