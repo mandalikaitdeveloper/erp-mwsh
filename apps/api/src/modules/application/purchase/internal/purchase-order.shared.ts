@@ -15,6 +15,7 @@ import { derivePurchaseOrderStatusFromCoverage } from "../../../../lib/purchase-
 import { MS_PER_DAY, jakartaDay } from "../../../../lib/business-day.js";
 import { loadPurchaseOrderCoverageStatus } from "../../../../lib/purchase-coverage/coverage.js";
 import { RATE_STALE_MS } from "../../../../lib/exchange-rate.js";
+import { round2 } from "../../../../lib/money.js";
 import { randomUUID } from "node:crypto";
 
 export type PurchaseOrderSource = (typeof PurchaseOrderSource)[number];
@@ -286,8 +287,8 @@ export function calculatePurchaseOrderTotals(
     };
 }
 
-export const round2 = (value: Prisma.Decimal): Prisma.Decimal =>
-    value.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+// N5: the body lives in `src/lib/money.ts`, so the Estimasi Pembelian read (forecast/) and the purchase module share one rounding.
+export { round2 };
 // Unit prices (PO currency and IDR) carry 4 decimals; every amount derived from them stays at 2.
 export const roundUnitPrice = (value: Prisma.Decimal): Prisma.Decimal =>
     value.toDecimalPlaces(UNIT_PRICE_DECIMALS, Prisma.Decimal.ROUND_HALF_UP);
