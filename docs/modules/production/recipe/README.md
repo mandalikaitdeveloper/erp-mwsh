@@ -333,11 +333,12 @@ Neither source is correct everywhere:
 
 - **Discontinued:** A10M-MOR, A10M-ICO, and PP120P-CHA. DW110E-FEE stops after one last run before February. Their recipes stay in the list, because Forecast Discontinue reads them. Their FG status in the ERP must be DISCONTINUE.
 
-Three more points:
+Four more points:
 
 - **Unit of shrink wrap.** The ERP recipes have SHR-HB, SHR-10, and SHR-15 at 1 ROLL per unit, on 68 lines. The sheet counts pieces.
 - **Planning today.** While the ERP uses these recipes, it plans PB15-HS, HS-GMFK, and TRANS for 110 ml products. The December BOM does not have PB15-HS and HS-GMFK on these products. It keeps TRANS on 2 of them, PW110E-UNS and PW110P-UNS. Do not change these recipes before the answer on the head sprayer.
 - **Head sprayer, open since 2026-12-23.** In December, the sheet moved 12,500 PB15-HS and 13,000 HS-GMFK to Gudang Produksi. The recorded use of both is 0. The merged list removed PB15-HS from 22 recipes of 110 ml, and HS-GMFK from 20 of them. The production team must say what these parts are for. The answer changes recipe data only, not a rule.
+- **Materials that ERP lacks.** 31 materials of the merged list are not in the RM export of 22 December. They stand on 102 lines of 73 recipes. The import skips a recipe with an unknown component (BR17, BR18), so these materials come first. 28 of them are among the 76 missing items of the stock adjustment (P8). The other three are the hangtags `HTME-HOL`, `HTMP-GOR`, and `HTMP-HOL`. The go-live plan has the step (`docs/modules/production/go-live/README.md` BR7, on `feature/production-go-live`).
 
 ## Weak points of the request
 
@@ -961,6 +962,8 @@ Answers of the production team, passed on by the SA on 2026-12-22. They change r
 Ready: 2026-11-30, Mikael (SA) — the Definition of Ready holds (`feature-discovery` step 7). Scope of the first slice: S3a-1 (see Slices).
 
 P0b Ready: 2026-12-22, Epheyy (SA) — the Definition of Ready holds (`feature-discovery` step 7). Next: ARC.
+
+P0b: change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): a note on 31 materials that ERP lacks ("Four more points"). P0b is live before the rehearsal (Go-live G7). No rule or example changed.
 
 P0b SA hand-off (2026-12-22, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** 22 rules, each with one example or more. 26 examples and 6 abuse cases. Every coverage category is Clear or N/A. Every element on the screens names its data.
