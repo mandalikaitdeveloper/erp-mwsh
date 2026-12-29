@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { POPaymentTermsCard } from "./po-payment-terms-card";
 import { PurchaseOrderLinesTable } from "./po-lines-table";
+import { recommendationRevisionLineSlugs } from "../po-blocker-text";
 import { PoChargeBreakdownCard } from "./po-charge-breakdown-card";
 import { PurchaseOrderReceiptHistory, type PurchaseOrderReceiptDTO, type PurchaseOrderReceiptItemDTO } from "./po-receipt-history";
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
@@ -244,6 +245,7 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
             itemExtras={po.item_extras}
             recommendationLines={po.recommendation_lines}
             lineDetails={po.line_details}
+            revisionLineSlugs={recommendationRevisionLineSlugs(po.blockers)}
           />
         </CardContent>
       </Card>

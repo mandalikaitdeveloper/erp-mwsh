@@ -24,6 +24,9 @@ export const HISTORY_EVENT_LABELS: Record<RecommendationHistoryEventDTO, string>
     DRAFT_PO_SUPPLIER_CHANGED: "Supplier Draft PO diganti",
     DRAFT_PO_MERGED: "Draft PO digabung",
     DRAFT_PO_SPLIT: "Draft PO dipisah",
+    // transaction-control (ui.md → Recommendation unit panel): `historyEventText` adds the draft that the row names.
+    DRAFT_PO_WO_RETURNED: "WO dikembalikan Purchase",
+    DRAFT_PO_ADJUSTED: "Draft PO disesuaikan",
 };
 
 /** The note of a WO change row that was stored before the deploy (A29, AC48b). */
@@ -61,6 +64,10 @@ function draftActionText(row: ResponseRecommendationHistoryRowDTO, draft: string
         }
         case "DRAFT_PO_SUPPLIER_CHANGED":
             return row.supplier_name ? `Supplier Draft PO ${draft} diganti ke ${row.supplier_name}` : `Supplier Draft PO ${draft} diganti`;
+        case "DRAFT_PO_WO_RETURNED":
+            return `WO dikembalikan Purchase dari ${draft}`;
+        case "DRAFT_PO_ADJUSTED":
+            return `Draft PO ${draft} disesuaikan setelah revisi disetujui`;
         default:
             return null;
     }

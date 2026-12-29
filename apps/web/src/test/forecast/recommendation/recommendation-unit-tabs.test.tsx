@@ -21,6 +21,7 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 import { RecommendationUnitTabs } from "@/features/forecast/recommendation/components/recommendation-unit-tabs";
+import { RESULT_CAUSE_TEXT } from "@/features/forecast/recommendation/components/recommendation-result-text";
 import { draftPoPage, draftPoRow, historyPage, ITEM_A, ITEM_B, RM_UNIT } from "./unit-panel.fixtures";
 
 let draftPos: ReturnType<typeof draftPoPage>;
@@ -230,6 +231,21 @@ describe("tab Riwayat (AC17, AC32, AC41, AC47, AC48, AC48b)", () => {
         expect(row.textContent).toContain("Dari PT Heliconia");
     });
 
+    test("AC17, BR11: a WO return shows the draft and the reason of the note", async () => {
+        history = historyPage([{ event: "DRAFT_PO_WO_RETURNED", po_slug: "dpo-001", po_number: "DPO-260110", note: "Qty berubah" }]);
+        await openHistory();
+        const row = (await screen.findByText("WO dikembalikan Purchase dari DPO-260110")).closest("tr") as HTMLElement;
+        expect(row.textContent).toContain("Qty berubah");
+        expect(within(row).getByText("WO dikembalikan Purchase")).toBeTruthy();
+    });
+
+    test("AC26, BR18: a draft adjustment shows the draft and the note", async () => {
+        history = historyPage([{ event: "DRAFT_PO_ADJUSTED", po_slug: "dpo-001", po_number: null, note: "Disesuaikan: 2 baris" }]);
+        await openHistory();
+        const row = (await screen.findByText("Draft PO dpo-001 disesuaikan setelah revisi disetujui")).closest("tr") as HTMLElement;
+        expect(row.textContent).toContain("Disesuaikan: 2 baris");
+    });
+
     test("BR16: a merge shows the removed draft and the main draft", async () => {
         history = historyPage([{ event: "DRAFT_PO_MERGED", po_slug: "dpo-005", po_number: null, note: "Digabung ke dpo-001" }]);
         await openHistory();
@@ -302,5 +318,14 @@ describe("tab Riwayat (AC17, AC32, AC41, AC47, AC48, AC48b)", () => {
         expect(await screen.findByText("Riwayat tidak dapat dimuat")).toBeTruthy();
         fireEvent.click(screen.getByRole("button", { name: "Coba Lagi" }));
         expect(await screen.findByText("Belum ada riwayat")).toBeTruthy();
+    });
+});
+
+describe("Setujui result cause DRAFT_ADJUSTMENT_NOT_EXACT (transaction-control BR16, AC22–AC25)", () => {
+    test("the cause has the text of ui.md with the owner PPIC", () => {
+        const cause = RESULT_CAUSE_TEXT.DRAFT_ADJUSTMENT_NOT_EXACT;
+        expect(cause.text).toBe("Penyesuaian Draft PO tidak bulat pada satuan baris. Ubah qty WO.");
+        expect(cause.owners).toEqual(["PPIC"]);
+        expect(cause.action).toBe("Ubah qty WO");
     });
 });

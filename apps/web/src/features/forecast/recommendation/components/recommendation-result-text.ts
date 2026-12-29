@@ -72,6 +72,8 @@ export const RESULT_CAUSE_TEXT: Record<RecommendationUnitCauseDTO, ResultCauseTe
     EMPTY: { text: "Perlu konfirmasi kosong — Manager SC", owners: ["MANAGER_SC"], action: "Konfirmasi Kosong" },
     ALREADY_APPROVED: { text: "Unit sudah disetujui", owners: ["MANAGER_SC"], action: "Lihat Draft PO" },
     QUANTITY_OVER_LIMIT: { text: "Kuantitas melebihi batas 1.000.000.000", owners: ["PPIC"], action: "Kurangi kuantitas Work Order" },
+    // transaction-control (ui.md → Recommendation unit panel, BR16): the revised quantity does not convert exactly to the draft line unit.
+    DRAFT_ADJUSTMENT_NOT_EXACT: { text: "Penyesuaian Draft PO tidak bulat pada satuan baris. Ubah qty WO.", owners: ["PPIC"], action: "Ubah qty WO" },
 };
 
 /**
