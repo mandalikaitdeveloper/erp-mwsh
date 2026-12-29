@@ -4,7 +4,7 @@ Scope: apps/web/src/features/forecast/recommendation/purchase-estimate, apps/web
 Skill: frontend-security-review
 Findings: No open findings.
 Remediation: None required.
-Re-review: Reviewed the diff 0596de92fa..c5978a9b59 of apps/web (23 files, T21–T26).
+Re-review: Reviewed the diff 0596de92fa..c5978a9b59 of apps/web (23 files, T21–T26) and the delta 2a9f1feccd..58fae93279 of apps/web (2 source files, 2 tests; live QA fixes 1119a645b5 and 9a56110bb0), head 58fae93279. Delta result: no finding. The print header passes `data.label` through `escapeHtml`; the Unit trigger label renders as React text; no new data reaches a URL or storage. Scan output at head 58fae93279 (base abb5cda1d3e53802d231328f44b5be4cc158f19a): `security-quality: PASS (324 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed

@@ -4,7 +4,7 @@ Scope: apps/web/src/app/(application)/forecast/purchase-estimate.tsx, apps/web/s
 Skill: frontend-security-review
 Findings: No open findings.
 Remediation: None required.
-Re-review: Reviewed commit ca0a1dd747 (T42) on top of the fe-estimate and fe-legacy diffs. Scan output is pending: the orchestrator runs check:security.
+Re-review: Reviewed commit ca0a1dd747 (T42) on top of the fe-estimate and fe-legacy diffs, head 58fae93279. Scan output (base abb5cda1d3e53802d231328f44b5be4cc158f19a): `security-quality: PASS (324 changed files, 2 security scope(s))`.
 Status: PASS
 
 ## Entry points reviewed

@@ -54,5 +54,5 @@ This change only removes code. It adds no endpoint call, no mutation, no form, n
 
 Findings: none
 Remediation: none needed
-Re-review: not run yet. The orchestrator runs `bun run check:security -- --base <merge-base> --head HEAD` after this commit and records the output here when it differs.
+Re-review: Scope reviewed: the fe-legacy files listed in Scope, unchanged since this review. Head 58fae93279. Scan output (base abb5cda1d3e53802d231328f44b5be4cc158f19a): `security-quality: PASS (324 changed files, 2 security scope(s))`.
 Status: PASS
