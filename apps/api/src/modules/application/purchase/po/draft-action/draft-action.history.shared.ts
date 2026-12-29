@@ -189,7 +189,7 @@ export const writeDraftSplitHistory = async (tx: Prisma.TransactionClient, input
 
 /* -------------------------------- unit events -------------------------------- */
 
-export type DraftActionEventType = Extract<RecommendationUnitEventType, "DRAFT_PO_SUPPLIER_CHANGED" | "DRAFT_PO_MERGED" | "DRAFT_PO_SPLIT" | "DRAFT_PO_CREATED">;
+export type DraftActionEventType = Extract<RecommendationUnitEventType, "DRAFT_PO_SUPPLIER_CHANGED" | "DRAFT_PO_MERGED" | "DRAFT_PO_SPLIT" | "DRAFT_PO_CREATED" | "DRAFT_PO_WO_RETURNED">;
 
 export type UnitEventInput = {
     eventType: DraftActionEventType;

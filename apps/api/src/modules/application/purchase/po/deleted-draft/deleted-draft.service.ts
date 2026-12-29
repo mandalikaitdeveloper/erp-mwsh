@@ -120,6 +120,7 @@ export const collectDeletedDraftSnapshot = async (
     };
 };
 const MERGE_REASON_PREFIX = "Digabung ke ";
+const RETURN_REASON_PREFIX = "Dikembalikan ke PPIC: ";
 /** `purchase_order_deletion_audits.reason` is VarChar(500). */
 const MERGE_REASON_MAX = 500;
 const DELETE_REASON_REQUIRED ="Catatan penghapusan wajib diisi untuk draft dari Rekomendasi RM";
@@ -189,9 +190,13 @@ export type RemoveDraftInput = {
  * MERGE (README BR8, D7): the removal of a draft after a merge. The audit reason is "Digabung ke <main label>" and the snapshot
  * holds `merged_into`. It writes no event and needs no reason, because the merge releases no reservation. The caller owns the events
  * of the merge. `snapshot` is a snapshot that the caller collected before it moved the lines of the draft to the main draft.
+ * RETURN (transaction-control BR9, T40): the removal of a draft whose last WO went back to PPIC. `input.reason` is the return reason
+ * and is required. The audit reason and the `DRAFT_PO_DELETED` note are "Dikembalikan ke PPIC: <reason>", cut to 500. The caller keeps
+ * the allocations on the draft until this call, so the units of the events are read here. The delete key of the category applies.
  */
 export type RemoveDraftOptions =
     | { mode: "DELETE" }
+    | { mode: "RETURN" }
     | { mode: "MERGE"; main: { po_id: string; slug: string; label: string }; snapshot?: DeletedDraftSnapshot };
 
 export type RemoveDraftResult = { units: DeletedDraftUnit[]; reason: string | null };
@@ -248,7 +253,11 @@ export const removeDraftInTransaction = async (
     // A WO that moved to another unit after the unit read leaves the lock set stale (409 STALE_RM_WORK_ORDER, the client retries).
     if (lockedUnits) await assertLockedWorkOrderUnits(tx, lockedUnits.refs, lockedUnits.units, lockedWorkOrders.map((row) => row.id));
     const collected = merging && options.snapshot ? options.snapshot : await collectDeletedDraftSnapshot(tx, po.id);
-    const reason = merging ? `${MERGE_REASON_PREFIX}${options.main.label}`.slice(0, MERGE_REASON_MAX) : input.reason;
+    // BR9: a return always has a reason; the caller validated it, so a null here is a defect.
+    if (options.mode === "RETURN" && input.reason === null) throw new Error("A draft removal in mode RETURN needs the return reason");
+    const reason = merging
+        ? `${MERGE_REASON_PREFIX}${options.main.label}`.slice(0, MERGE_REASON_MAX)
+        : options.mode === "RETURN" ? `${RETURN_REASON_PREFIX}${input.reason}`.slice(0, MERGE_REASON_MAX) : input.reason;
     const snapshot = merging ? { ...collected, merged_into: { po_id: options.main.po_id, slug: options.main.slug } } : collected;
     if (!merging && deletedUnits.length > 0) await writeDeletedEvents(tx, { po, units: deletedUnits, actorEmail, supplierName: collected.supplier_name, note: reason });
     await writeDeletionAudit(tx, { po, actor, actorEmail, reason, snapshot });
