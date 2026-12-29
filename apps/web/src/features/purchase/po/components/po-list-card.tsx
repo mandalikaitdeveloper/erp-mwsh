@@ -63,7 +63,7 @@ export function PurchaseOrderListCard({ po, showEstimate = false, selected = fal
             </div>
             <div className="mt-2 empty:hidden"><PurchaseOrderRowState po={po} /></div>
             <div className="mt-2 flex items-center justify-between gap-2 border-t pt-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-3 max-sm:[&_[data-slot=badge]]:text-[11px]">
                     <span className="w-full text-xs text-muted-foreground sm:w-auto">{formatCalendarDate(new Date(po.po_date))}</span>
                     <PoSourceBadge source={po.source} />
                     <PoPriorityBadge summary={po.priority_summary} />

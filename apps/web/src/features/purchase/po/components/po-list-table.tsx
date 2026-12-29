@@ -69,7 +69,7 @@ export function PurchaseOrderListTable({
             enableHiding: false,
             enablePinning: false,
             cell: ({ row }) => (
-                <div className="flex min-w-44 max-w-52 flex-col items-start whitespace-normal [overflow-wrap:anywhere]">
+                <div className="flex min-w-42 max-w-52 flex-col items-start whitespace-normal [overflow-wrap:anywhere]">
                     {hasAll(purchaseCapabilityPermissions(row.original.category, "read")) ? <Link
                         to="/purchase/po/$slug"
                         params={{ slug: row.original.slug }}
@@ -85,7 +85,7 @@ export function PurchaseOrderListTable({
             id: "supplier",
             header: "Supplier",
             cell: ({ row }) => (
-                <div className="flex max-w-52 flex-col whitespace-normal [overflow-wrap:anywhere]">
+                <div className="flex min-w-24 max-w-52 flex-col whitespace-normal [overflow-wrap:anywhere]">
                     <span className="font-bold text-foreground">{row.original.supplier.name}</span>
                     {row.original.supplier.code && (
                         <span className="text-[11px] text-muted-foreground">{row.original.supplier.code}</span>
@@ -192,7 +192,7 @@ export function PurchaseOrderListTable({
     const pruneSubmitted = (response: ResponsePurchaseOrderBulkSubmitDTO) => setRowSelection((current) => withoutSubmitted(current, response));
 
     return (
-        <div className="min-w-0 [&_tbody]:bg-card [&_td]:px-2 [&_td]:py-2 [&_td]:text-xs [&_td]:text-foreground [&_th]:px-2 [&_th]:py-2.5">
+        <div className="min-w-0 [&_tbody]:bg-card [&_td]:px-1.5 [&_td]:py-2 [&_td]:text-xs [&_td]:text-foreground [&_th]:px-1.5 [&_th]:py-2.5 [&_[data-slot=badge]]:text-[11px] min-[1360px]:[&_td]:px-2 min-[1360px]:[&_th]:px-2">
             <DataTable
                 tableId={selectable ? "purchase-po-drafts" : "purchase-po-list"}
                 state={selectable ? DRAFT_COLUMNS : undefined}
