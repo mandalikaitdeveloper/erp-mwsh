@@ -12,6 +12,8 @@ export type SplitChargePlan = {
     forA: ChargeInput[];
     /** The charge inputs that PO B gets, in the stored order. */
     forB: ChargeInput[];
+    /** The choice that put each `forB` entry on PO B, in the same order (`PERCENT` for a percent charge): the `split_mode` of the PO B history row. */
+    modesB: Array<PurchaseSplitChargeModeDTO | "PERCENT">;
 };
 
 /**
@@ -26,6 +28,7 @@ export const planSplitCharges = (
 ): SplitChargePlan => {
     const forA: ChargeInput[] = [];
     const forB: ChargeInput[] = [];
+    const modesB: SplitChargePlan["modesB"] = [];
     const total = goods.a.plus(goods.b);
     for (const row of rows) {
         const [input] = chargeInputsFromRows([row]);
@@ -33,6 +36,7 @@ export const planSplitCharges = (
         if (input.charge_type === "PERCENT") {
             forA.push(input);
             forB.push({ ...input });
+            modesB.push("PERCENT");
             continue;
         }
         const mode = modes.get(row.id) ?? "KEEP_ON_A";
@@ -40,11 +44,15 @@ export const planSplitCharges = (
             forA.push(input);
         } else if (mode === "MOVE_TO_B") {
             forB.push(input);
+            modesB.push("MOVE_TO_B");
         } else {
             const share = total.isZero() ? new Prisma.Decimal(0) : round2(row.amount.mul(goods.b).div(total));
             if (!row.amount.minus(share).isZero()) forA.push({ ...input, fixed_amount: row.amount.minus(share).toNumber() });
-            if (!share.isZero()) forB.push({ ...input, fixed_amount: share.toNumber() });
+            if (!share.isZero()) {
+                forB.push({ ...input, fixed_amount: share.toNumber() });
+                modesB.push("DIVIDE");
+            }
         }
     }
-    return { forA, forB };
+    return { forA, forB, modesB };
 };

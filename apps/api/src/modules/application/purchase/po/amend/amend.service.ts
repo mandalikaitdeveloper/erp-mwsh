@@ -13,7 +13,7 @@ import { makeSlug } from "../../internal/purchase-order.shared.js";
 import { resolveDetail, storedChargeChoices } from "../po.service.js";
 import { assertChargeChoices, resolveChargeChoices, type ChargeChoices } from "../../internal/purchase-order.shared.js";
 import { assertPurchaseOrderPermission, assertPurchaseTotalsWithinBounds, calculatePurchaseOrderTotals, chargeInputsFromRows, isNumberTakenError, isPurchaseOrderNumberHeld, lineSnapshot, lockPurchaseOrder, lockPurchaseOrderItems, lockPurchaseOrderNumberSequence, manualNumberTakenError, reallocatePurchaseOrderTerms, resolveChargeCategories, stalePurchaseOrder, supplierFromLockedPo, type ChargeInput, type LockedPurchaseOrderRow } from "../../internal/purchase-order.shared.js";
-import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, type AmendTermInput, type ResolvedAmendTerm } from "./amend.utils.js";
+import { planAmendLineQuantity, replanUnpaidTermInputs, resolveAmendPaymentTerms, type AmendQtyPlan, type AmendTermInput, type ResolvedAmendTerm } from "./amend.utils.js";
 import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../../../../lib/purchase-coverage/coverage.js";
 import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, NUMBER_CHANGE_BLOCK_MESSAGE, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
@@ -615,16 +615,7 @@ const writeAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, n
         if (supplierPayableChanged && body.payment_terms === undefined && existingTerms.length > 0 && !replan) {
             throw new BadRequestError("Tagihan supplier berubah; susunan termin pembayaran wajib dikirim", "AMEND_PAYMENT_TERMS_REQUIRED");
         }
-        const replannedTerms = (): AmendTermInput[] => {
-            const paidTotal = existingTerms.filter((term) => term.paid_amount.greaterThan(0)).reduce((sum, term) => sum.plus(term.amount), new Prisma.Decimal(0));
-            const oldUnpaid = existingTerms.filter((term) => !term.paid_amount.greaterThan(0)).reduce((sum, term) => sum.plus(term.amount), new Prisma.Decimal(0));
-            const newUnpaid = amounts.supplierPayableAmount.minus(paidTotal);
-            return existingTerms.map((term) => ({
-                slug: term.slug,
-                amount: term.paid_amount.greaterThan(0) || oldUnpaid.isZero() ? term.amount.toNumber() : newUnpaid.mul(term.amount).div(oldUnpaid).toDecimalPlaces(2).toNumber(),
-                due_date: term.due_date,
-            }));
-        };
+        const replannedTerms = (): AmendTermInput[] => replanUnpaidTermInputs(existingTerms, amounts.supplierPayableAmount);
         // A rate change moves every term's IDR split even when the IDR payable rounds to the same value, so the
         // stored terms are re-resolved at the new rate when the client does not resend them.
         const termInputs = body.payment_terms?.map((term) => ({ ...(term.slug === undefined ? {} : { slug: term.slug }), amount: term.amount, due_date: new Date(term.due_date) }))

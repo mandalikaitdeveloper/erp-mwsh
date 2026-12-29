@@ -7,14 +7,18 @@ import { AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError
 import { hashRequest } from "../../../../../lib/idempotency.js";
 import { isPrismaUniqueError } from "../../../../../lib/prisma-errors.js";
 import type { RequestUser } from "../../../../../types/index.js";
-import { lockOrderedPurchaseOrders } from "../../internal/purchase-order-revision.shared.js";
+import { lockOrderedPurchaseOrders, readSplitFamily, type RevisionLockStep } from "../../internal/purchase-order-revision.shared.js";
+import type { WorkOrderSums } from "../../internal/work-order-sums.shared.js";
+import { assertWorkOrderSumsUnchanged } from "../draft-action/draft-action.locks.shared.js";
 import { findDecisionReplay, storeDecisionRequest, type DecisionRequestKey } from "../../internal/purchase-request-replay.shared.js";
 import { assertPurchaseOrderPermission, lockPurchaseOrder, supplierFromLockedPo, type LockedPurchaseOrderRow, type PurchaseOrderAction } from "../../internal/purchase-order.shared.js";
 import { runAmend, type AmendRevisionRef } from "../amend/amend.service.js";
 import { applyCancelRemainder, resolveDetail } from "../po.service.js";
 import { insertSignedDocument, withSignedDocumentObject } from "../signed-document/signed-document.store.shared.js";
 import type { ParsedSignedDocument } from "../signed-document/signed-document.upload.shared.js";
+import type { StoredSplitRequest } from "./revision.classify.shared.js";
 import { readPurchaseOrderSnapshot } from "./revision.snapshot.shared.js";
+import { applySplit } from "./split-ab.apply.shared.js";
 
 // T32 (transaction-control flow.md → Revision lifecycle → Approve, Return, Withdraw; BR4, BR21, BR22, BR23, BR27, BR29). The
 // decisions on a waiting revision. The approve re-runs the amend core or the cancel core on the current data under the N6 locks
@@ -151,16 +155,39 @@ const documentError = (code: "SIGNED_DOCUMENT_REQUIRED" | "SIGNED_DOCUMENT_NOT_E
     return new ValidationError(message, [{ path: [part], message }], code === "SIGNED_DOCUMENT_REQUIRED" ? 422 : 400, PURCHASE_ORDER_ERROR_CODE[code]);
 };
 
-/** The PO under the N6 locks, or, when the PO left the revision statuses, the PO row alone with the status refusal. */
-const lockApproveTarget = async (tx: Prisma.TransactionClient, poSlug: string, actor: RequestUser): Promise<{ po: LockedPurchaseOrderRow; statusRefusal: ValidationError | null }> => {
+/**
+ * The PO under the N6 locks, or, when the PO left the revision statuses, the PO row alone with the status refusal. A split locks
+ * every PO of its family (`family`, read before the lock); only the PO of the revision needs an open status.
+ */
+const lockApproveTarget = async (
+    tx: Prisma.TransactionClient,
+    poSlug: string,
+    actor: RequestUser,
+    family: readonly string[],
+    onStep: ApproveOptions["onStep"],
+): Promise<{ po: LockedPurchaseOrderRow; family: LockedPurchaseOrderRow[]; workOrderSums: WorkOrderSums | null; statusRefusal: ValidationError | null }> => {
     try {
-        const locked = await lockOrderedPurchaseOrders(tx, { actor, action: "approve", purchaseOrders: [{ slug: poSlug }] });
-        return { po: locked.purchaseOrders[0]!, statusRefusal: null };
+        const locked = await lockOrderedPurchaseOrders(tx, {
+            actor, action: "approve", purchaseOrders: family.map((slug) => ({ slug })), statusSlug: poSlug, ...(onStep === undefined ? {} : { onStep }),
+        });
+        const po = locked.purchaseOrders.find((row) => row.slug === poSlug);
+        if (po === undefined) throw new Error(`The lock helper did not return PO ${poSlug}`);
+        return { po, family: locked.purchaseOrders, workOrderSums: locked.workOrderSums, statusRefusal: null };
     } catch (error) {
         // The helper refuses the status after the category permission: a replay or a closed revision still answers first.
         if (!(error instanceof ValidationError) || error.statusCode !== 422) throw error;
-        return { po: await lockPurchaseOrder(tx, poSlug), statusRefusal: error };
+        const po = await lockPurchaseOrder(tx, poSlug);
+        return { po, family: [po], workOrderSums: null, statusRefusal: error };
     }
+};
+
+/** A split approve that locked a family which changed after its read: the caller runs the approve again with the new family. */
+class SplitFamilyChanged extends Error {}
+const FAMILY_ATTEMPTS = 3;
+
+export type ApproveOptions = {
+    /** Called after each lock step of N6; a test records the order with it. */
+    onStep?: (step: RevisionLockStep) => Promise<void> | void;
 };
 
 /**
@@ -173,23 +200,30 @@ export const approvePurchaseOrderRevision = async (
     input: RevisionApproveInput,
     actor: RequestUser,
     actorEmail: string,
+    options: ApproveOptions = {},
 ): Promise<RevisionDecisionResult> => {
     const head = await readHead(poSlug, revisionSlug, actor, () => "approve");
     // The same refusal as under the lock, before any S3 put (AB1).
     assertMayDecide(actor, head.requestedBy, head.poCreatedBy);
-    if (head.type === "SPLIT") throw new ValidationError("Split A/B belum dapat disetujui", undefined, 400);
-    const withDocument = head.type === "AMEND";
+    const isSplit = head.type === "SPLIT";
+    const withDocument = head.type === "AMEND" || isSplit;
     if (!withDocument && (input.document !== null || input.document_b !== null)) throw documentError("SIGNED_DOCUMENT_NOT_EXPECTED", input.document !== null ? "document" : "document_b");
-    if (withDocument && input.document_b !== null) throw documentError("SIGNED_DOCUMENT_NOT_EXPECTED", "document_b");
+    if (!isSplit && input.document_b !== null) throw documentError("SIGNED_DOCUMENT_NOT_EXPECTED", "document_b");
     if (withDocument && input.document === null) throw documentError("SIGNED_DOCUMENT_REQUIRED", "document");
+    // BR25 (AC36): a split needs a new signed document for PO A and one for PO B; one alone applies nothing.
+    if (isSplit && input.document_b === null) throw documentError("SIGNED_DOCUMENT_REQUIRED", "document_b");
+    // The family is read before the lock to name the POs to lock; the transaction reads it again under the locks.
+    const familyAtRead = isSplit ? (await readSplitFamily(prisma, head.poId))?.family.map((row) => row.slug) ?? [poSlug] : [poSlug];
     const key = decisionKey(head.poId, "revision_approve", actor, input.idempotency_key, {
         revision_slug: revisionSlug, document_sha256: input.document?.sha256 ?? null, document_b_sha256: input.document_b?.sha256 ?? null,
     });
     const earlyReplay = await findDecisionReplay(prisma, key);
     if (earlyReplay) return { data: earlyReplay, replayed: true, activity: "", auditLogged: false };
 
-    const decide = (objectKey: string | null) => prisma.$transaction(async (tx): Promise<RevisionDecisionResult> => {
-        const { po, statusRefusal } = await lockApproveTarget(tx, poSlug, actor);
+    type ObjectKeys = { a: string | null; b: string | null; poBId: string };
+    let family = familyAtRead;
+    const decide = (keys: ObjectKeys) => prisma.$transaction(async (tx): Promise<RevisionDecisionResult> => {
+        const { po, family: lockedFamily, workOrderSums, statusRefusal } = await lockApproveTarget(tx, poSlug, actor, family, options.onStep);
         const replay = await findDecisionReplay(tx, key);
         if (replay) return { data: replay, replayed: true, activity: "", auditLogged: false };
         const revision = await readRevisionLocked(tx, po.id, revisionSlug);
@@ -200,8 +234,29 @@ export const approvePurchaseOrderRevision = async (
         }
         const revisionNo = (await tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { revision_no: true } })).revision_no + 1;
         let applied: { before: Prisma.InputJsonObject; after: Prisma.InputJsonObject };
-        if (revision.type === "AMEND") {
-            if (input.document === null || objectKey === null) throw documentError("SIGNED_DOCUMENT_REQUIRED", "document");
+        let childPoId: string | null = null;
+        if (revision.type === "SPLIT") {
+            if (input.document === null || keys.a === null) throw documentError("SIGNED_DOCUMENT_REQUIRED", "document");
+            if (input.document_b === null || keys.b === null) throw documentError("SIGNED_DOCUMENT_REQUIRED", "document_b");
+            // The next letter is chosen under the locks of the whole family. A family that grew since the read (another split
+            // approve committed first) has a PO that this transaction did not lock: roll back and lock the new family.
+            const currentFamily = (await readSplitFamily(tx, po.id))?.family.map((row) => row.slug) ?? [po.slug];
+            if (currentFamily.length !== lockedFamily.length || currentFamily.some((slug) => !lockedFamily.some((row) => row.slug === slug))) {
+                family = currentFamily;
+                throw new SplitFamilyChanged();
+            }
+            const split = await asGuardFailure(() => applySplit(tx, {
+                po, revision: { id: revision.id, reason: revision.reason, requested_by: revision.requested_by, request: revision.request as StoredSplitRequest }, revisionNo, poBId: keys.poBId,
+                documents: { a: { key: keys.a!, parsed: input.document! }, b: { key: keys.b!, parsed: input.document_b! } }, actor, actorEmail,
+            }));
+            // N16: the allocations moved between two POs, so the sum of every WO stays the same.
+            if (workOrderSums !== null) await assertWorkOrderSumsUnchanged(tx, workOrderSums);
+            await logActivityForTransaction(tx, auditIdentityOf(actor), "UPDATE", split.activity);
+            applied = { before: split.before, after: split.after };
+            childPoId = split.childId;
+        } else if (revision.type === "AMEND") {
+            if (input.document === null || keys.a === null) throw documentError("SIGNED_DOCUMENT_REQUIRED", "document");
+            const objectKey = keys.a;
             const document = await insertSignedDocument(tx, { po_id: po.id, key: objectKey, parsed: input.document, source: "REVISION", revision_no: revisionNo, revision_id: revision.id, uploaded_by: actor.email });
             const ref: AmendRevisionRef = { slug: revision.slug, no: revisionNo, signedDocumentSlug: document.slug };
             const terms = (await tx.purchaseOrderPaymentTerm.findMany({ where: { po_id: po.id }, orderBy: { sort_order: "asc" }, select: { slug: true, amount: true, due_date: true } }))
@@ -227,7 +282,10 @@ export const approvePurchaseOrderRevision = async (
         // E03: the atomic guard; the row is `PENDING` under the PO lock, so a count of 0 is a defect or a direct write.
         const closed = await tx.purchaseOrderRevision.updateMany({
             where: { id: revision.id, status: "PENDING" },
-            data: { status: "APPLIED", revision_no: revisionNo, before_snapshot: applied.before, after_snapshot: applied.after, decided_by: actor.email, decided_at: new Date() },
+            data: {
+                status: "APPLIED", revision_no: revisionNo, before_snapshot: applied.before, after_snapshot: applied.after, decided_by: actor.email, decided_at: new Date(),
+                ...(childPoId === null ? {} : { child_po_id: childPoId }),
+            },
         });
         if (closed.count !== 1) throw notPending();
         const data = await resolveDetail(po.slug, actor, false, tx);
@@ -235,10 +293,33 @@ export const approvePurchaseOrderRevision = async (
         return { data, replayed: false, activity: `Revisi PO ${po.slug} disetujui Rev ${revisionNo}`, auditLogged: true };
     });
 
+    /** A split runs again with the new family when the family grew between the read and the locks (at most `FAMILY_ATTEMPTS` times). */
+    const decideWithFamily = async (keys: ObjectKeys): Promise<RevisionDecisionResult> => {
+        for (let attempt = 1; ; attempt += 1) {
+            try {
+                return await decide(keys);
+            } catch (error) {
+                if (!(error instanceof SplitFamilyChanged)) throw error;
+                if (attempt >= FAMILY_ATTEMPTS) {
+                    throw new ConflictError("Revisi tidak dapat diterapkan pada data PO saat ini", PURCHASE_ORDER_ERROR_CODE.PO_REVISION_GUARD_FAILED, { code: "PO_SPLIT_FAMILY_CHANGED", message: "Keluarga split PO berubah. Coba lagi." });
+                }
+            }
+        }
+    };
+
     try {
-        if (!withDocument || input.document === null) return await decide(null);
-        return await withSignedDocumentObject<RevisionDecisionResult>(head.poId, input.document, async (objectKey) => {
-            const result = await decide(objectKey);
+        const noKeys = { a: null, b: null, poBId: crypto.randomUUID() };
+        if (!withDocument || input.document === null) return await decideWithFamily(noKeys);
+        // The id of PO B comes first so that the object key of its document names it (AB8); a retry keeps it.
+        const poBId = crypto.randomUUID();
+        const documentB = input.document_b;
+        return await withSignedDocumentObject<RevisionDecisionResult>(head.poId, input.document, async (keyA) => {
+            const run = async (keyB: string | null): Promise<{ keep: boolean; result: RevisionDecisionResult }> => {
+                const result = await decideWithFamily({ a: keyA, b: keyB, poBId });
+                return { keep: !result.replayed, result };
+            };
+            if (documentB === null) return run(null);
+            const result = await withSignedDocumentObject<RevisionDecisionResult>(poBId, documentB, run);
             return { keep: !result.replayed, result };
         });
     } catch (error) {
