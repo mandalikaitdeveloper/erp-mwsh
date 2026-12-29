@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { PO_LIST_NO_MATCH_TITLE, PurchaseOrderEmptyState, PurchaseOrderListError, PurchaseOrderListSkeleton } from "./po-list-states";
 import { PurchaseOrderListTable } from "./po-list-table";
 import { PurchaseOrderListCard } from "./po-list-card";
+import { PurchaseOrderMergeAction } from "./po-list-header";
 import { PurchaseOrderItemViewTable } from "./po-item-view-table";
 
 export type PurchaseOrderLineStatus = "ORDERED" | "PARTIALLY_RECEIVED" | "RECEIVED" | "CANCELLED";
@@ -113,6 +114,7 @@ export function PurchaseOrderInfiniteDocumentList({ query, emptyTitle, emptyActi
                             onClear={() => setSelection({})}
                             onResolved={(response) => setSelection((current) => withoutSubmitted(current, response))}
                         />
+                        <PurchaseOrderMergeAction rows={selectedRows} />
                     </div>
                 )}
                 {rows.map((po) => (

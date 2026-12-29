@@ -127,6 +127,27 @@ describe("listHistory", () => {
         await prisma.user.deleteMany({ where: { account_id: account.id } });
     });
 
+    test("PU2 T36 (BR15, AC24, AC33): the three new types map to changes[] and a broken row of a new type gives []", async () => {
+        await addChange("SUPPLIER_CHANGED", { version: 1, header: { supplier: { slug: "a", name: "A" } } }, { version: 2, header: { supplier: { slug: "b", name: "B" } }, moved_to: "dpo-new" }, { reason: "Murah" });
+        await addChange("DRAFT_MERGED", { version: 1 }, { version: 2, merged_from: [{ po_id: "p2", slug: "dpo-002", po_label: "DPO-002" }], lines: { "line-b": { ordered_qty: "10.00", origin_slug: "dpo-002" } } });
+        await addChange("DRAFT_SPLIT", { version: 0 }, { version: 1, split_from: { slug: "dpo-010", po_label: "DPO-010" } });
+        await addChange("DRAFT_SPLIT", { version: 1 }, { version: 2, lines: 7 });
+
+        const { items } = await listHistory(localSlug, query(), system);
+
+        const byType = (type: string) => items.filter((row) => row.type === type);
+        // JSONB stores object keys in its own order, so the supplier text is compared after a parse.
+        const supplierChanges = byType("SUPPLIER_CHANGED")[0]?.changes ?? [];
+        expect(byType("SUPPLIER_CHANGED")[0]?.reason).toBe("Murah");
+        expect(supplierChanges.map((change) => change.field)).toEqual(["supplier", "moved_to"]);
+        expect(JSON.parse(String(supplierChanges[0]?.before))).toEqual({ slug: "a", name: "A" });
+        expect(JSON.parse(String(supplierChanges[0]?.after))).toEqual({ slug: "b", name: "B" });
+        expect(supplierChanges[1]).toEqual({ field: "moved_to", line_slug: null, before: null, after: "dpo-new" });
+        expect(byType("DRAFT_MERGED")[0]?.changes.map((change) => change.field)).toEqual(["merged_from", "ordered_qty", "origin_slug"]);
+        const splits = byType("DRAFT_SPLIT");
+        expect(splits.map((row) => row.changes.map((change) => change.field))).toEqual([[], ["split_from"]]);
+    });
+
     test("an unknown slug answers 404", async () => {
         await expect(listHistory(`${PREFIX}-missing`, query(), system)).rejects.toMatchObject({ statusCode: 404 });
     });

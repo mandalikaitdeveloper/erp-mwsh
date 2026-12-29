@@ -58,6 +58,12 @@ write one subfolder here (`module-documentation` → split rule).
   - PO quantity: Σ (`allocated_qty` − `cancelled_qty`) of the allocations whose PO status is `ORDERED`,
     `PARTIALLY_RECEIVED`, or `RECEIVED`. `DRAFT`, `PENDING_APPROVAL`, and `CANCELLED` do not count.
   - No marker when the PO quantity is 0: "no PO yet" already shows as "Perlu beli" and as a PO candidate.
+    **Change by PU2** ([draft-flexibility BR25–BR27](../purchase/draft-flexibility/README.md), user 2026-12-29): a General
+    WO of a month before the current business month whose ordered PO quantity is below its quantity (0 included) gets a
+    separate chip "WO belum dibelikan" in the Open PO column of the RM row, before the month entries; the chip belongs to
+    no month. Its tooltip lists per month the WO quantity, the
+    PO quantity, and "Selisih". The "≠ WO" marker above does not change. Status: implemented
+    (`docs/plans/2026-12-29-purchase-draft-flexibility.md`).
   - The Work Order of month M is ordered by the POs of month M. The code does not enforce it; a PO of another
     month still counts for the Work Order month.
   - Contract: optional `work_order_po_gaps` on `ResponseForecastRmSchema` (sparse, max 36). CSV and print

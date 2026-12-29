@@ -23,10 +23,26 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
             ETA_MISSING: "ETA belum diisi",
             PAYMENT_TERMS_INVALID: "Termin pembayaran kosong atau tidak sama dengan total supplier",
             IN_APPROVAL: "PO sedang dalam proses Approval",
+            // PU2 (draft-flexibility api.md → Blockers): the base text; the page adds the item, month, or count from `details`.
+            SUPPLIER_NOT_LINKED: "Supplier tidak mendukung RM",
+            SUPPLIER_PRICE_MISSING: "Harga supplier belum tersedia",
+            CURRENCY_ADJUSTMENT_NEEDED: "Currency membutuhkan penyesuaian",
+            INCOMPATIBLE_SUPPLIER: "Incompatible Supplier",
+            CURRENCY_MISMATCH: "Draft PO tidak dapat digabung",
+            PAID_TERM: "Draft memiliki termin yang sudah dibayar",
+            LEGACY_LINE: "Draft memiliki baris RM lama",
+            RESULT_OVER_LIMIT: "Hasil lebih dari 100 baris",
+            SAME_ITEM_OTHER_MONTH_WO: "RM sama dari WO bulan berbeda",
+            SAME_ITEM_OTHER_WO: "RM sama dari WO berbeda",
+            UNALLOCATED_QUANTITY: "Unallocated Quantity",
+            QUANTITY_MISMATCH: "Quantity Mismatch",
+            NOT_MIXED_PRIORITY: "Draft bukan Mixed Priority",
+            ONE_ACTIVE_PO_PER_MONTH: "Item sudah masuk PO aktif",
         });
-        expect(PO_BLOCKER_OWNER_LABELS).toEqual({ PURCHASE_STAFF: "Staff Purchase", PO_APPROVER: "Approver PO" });
+        expect(PO_BLOCKER_OWNER_LABELS).toEqual({ PURCHASE_STAFF: "Staff Purchase", PO_APPROVER: "Approver PO", PPIC: "PPIC" });
         expect(PO_BLOCKER_ACTION_TEXT).toEqual({
-            CHANGE_SUPPLIER: "Hapus draft dan buat PO dengan supplier aktif",
+            // The PO detail link of SUPPLIER_INACTIVE (ui.md): one action code has one screen text.
+            CHANGE_SUPPLIER: "Ganti Supplier",
             COMPLETE_LINES: "Lengkapi qty dan harga baris",
             REPLACE_ITEM: "Ganti item baris",
             FILL_WO_QTY_NOTE: "Isi catatan qty baris",
@@ -34,7 +50,32 @@ describe("PO blocker texts (api.md → Blockers, BR10, BR11)", () => {
             FILL_ETA: "Isi ETA",
             SET_PAYMENT_TERMS: "Atur termin pembayaran",
             VIEW_APPROVAL: "Lihat persetujuan",
+            PICK_ACTIVE_SUPPLIER: "Pilih supplier aktif",
+            ADD_SUPPLIER_LINK: "Tambahkan supplier di master item",
+            FILL_PRICE: "Isi harga sebelum diajukan",
+            FILL_PRICE_IN_DRAFT_CURRENCY: "Isi harga dalam currency draft",
+            PICK_SAME_SUPPLIER: "Pilih draft dari satu supplier",
+            PICK_SAME_CURRENCY: "Pilih draft dengan currency sama",
+            REMOVE_DRAFT_FROM_SELECTION: "Keluarkan draft ini",
+            REDUCE_DRAFTS: "Kurangi draft",
+            PPIC_REVISION: "Penggabungan kebutuhan ke bulan berikutnya diputuskan PPIC melalui revisi Rekomendasi",
+            SPLIT_PER_WO: "Pisahkan draft per WO",
+            ALLOCATE_ALL_QUANTITY: "Bagi seluruh qty",
+            MATCH_ORIGINAL_QUANTITY: "Samakan total dengan qty awal",
+            USE_LINE_SPLIT: "Gunakan Pisah Draft",
+            MOVE_MANUAL_LINES: "Pindahkan seluruh baris manual",
         });
+    });
+
+    it("AC35, BR22: a month conflict names Staff Purchase and PPIC, and the action text says PPIC decides the move", () => {
+        expect(poBlockerOwnersText(["PURCHASE_STAFF", "PPIC"])).toBe("Staff Purchase dan PPIC");
+        expect(PO_BLOCKER_ACTION_TEXT.PPIC_REVISION).toBe("Penggabungan kebutuhan ke bulan berikutnya diputuskan PPIC melalui revisi Rekomendasi");
+        expect(PO_BLOCKER_CAUSE_TEXT.SAME_ITEM_OTHER_MONTH_WO).toBe("RM sama dari WO bulan berbeda");
+    });
+
+    it("BR5: the inactive supplier reads 'Pilih supplier aktif' on the action page and 'Ganti Supplier' on the PO detail", () => {
+        expect(PO_BLOCKER_ACTION_TEXT.PICK_ACTIVE_SUPPLIER).toBe("Pilih supplier aktif");
+        expect(PO_BLOCKER_ACTION_TEXT.CHANGE_SUPPLIER).toBe("Ganti Supplier");
     });
 
     it("joins two owners with 'dan'", () => {

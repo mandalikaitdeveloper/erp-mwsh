@@ -100,6 +100,11 @@ export function diffDraftSnapshots(before: DraftSnapshot, after: DraftSnapshot):
 type Change = ResponsePurchaseOrderHistoryRowDTO["changes"][number];
 const DRAFT_TYPES: ReadonlySet<PurchaseOrderChangeType> = new Set(["DRAFT_CREATED", "DRAFT_GENERATED", "DRAFT_UPDATED"]);
 
+/** The three PU2 types (BR15). Their rows add top-level keys and the line key `origin_slug` (data.md → History row shape). */
+const ACTION_TYPES: ReadonlySet<PurchaseOrderChangeType> = new Set(["SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT"]);
+const ACTION_TOP_KEYS = ["moved_lines", "moved_to", "moved_from", "merged_from", "split_to", "split_from"] as const;
+const ACTION_LINE_KEYS = [...HISTORY_LINE_KEYS, "origin_slug"] as const;
+
 const isValues = (value: unknown): value is Values => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A wire value is a string, a number, a boolean, or null; an array or an object becomes its JSON text. */
@@ -124,7 +129,8 @@ function readSide(raw: unknown): { header: Values; lines: Record<string, Values 
  * gives `[]`: the read never fails on old data. Values of one row come in the order of the closed lists.
  */
 export function parseHistoryChanges(type: PurchaseOrderChangeType, before: unknown, after: unknown): Change[] {
-    if (!DRAFT_TYPES.has(type)) return [];
+    const isAction = ACTION_TYPES.has(type);
+    if (!DRAFT_TYPES.has(type) && !isAction) return [];
     const beforeSide = readSide(before);
     const afterSide = readSide(after);
     if (!beforeSide || !afterSide) return [];
@@ -133,11 +139,21 @@ export function parseHistoryChanges(type: PurchaseOrderChangeType, before: unkno
         if (!(key in beforeSide.header) && !(key in afterSide.header)) continue;
         changes.push({ field: key, line_slug: null, before: wireValue(beforeSide.header[key]), after: wireValue(afterSide.header[key]) });
     }
+    // PU2 (api.md → History rows): the top-level keys of a supplier change, a merge, and a split come after the header values.
+    if (isAction) {
+        const beforeTop = before as Values;
+        const afterTop = after as Values;
+        for (const key of ACTION_TOP_KEYS) {
+            if (!(key in beforeTop) && !(key in afterTop)) continue;
+            changes.push({ field: key, line_slug: null, before: wireValue(beforeTop[key]), after: wireValue(afterTop[key]) });
+        }
+    }
+    const lineKeys = isAction ? ACTION_LINE_KEYS : HISTORY_LINE_KEYS;
     for (const slug of new Set([...Object.keys(beforeSide.lines), ...Object.keys(afterSide.lines)])) {
         // Own keys only: a slug such as `constructor` on one side never reads an inherited value from the other (F1).
         const was = (Object.hasOwn(beforeSide.lines, slug) ? beforeSide.lines[slug] : null) ?? {};
         const now = (Object.hasOwn(afterSide.lines, slug) ? afterSide.lines[slug] : null) ?? {};
-        for (const key of HISTORY_LINE_KEYS) {
+        for (const key of lineKeys) {
             if (!(key in was) && !(key in now)) continue;
             changes.push({ field: key, line_slug: slug, before: wireValue(was[key]), after: wireValue(now[key]) });
         }

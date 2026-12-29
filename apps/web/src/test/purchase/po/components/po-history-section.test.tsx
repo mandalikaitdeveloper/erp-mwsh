@@ -157,3 +157,82 @@ describe("PoHistorySection", () => {
         expect(screen.getByLabelText("Memuat riwayat").getAttribute("aria-busy")).toBe("true");
     });
 });
+
+// PU2 T52 (draft-flexibility): the new types read the fields of api.md → History rows; JSON text values show as readable text (BR15).
+describe("PoHistorySection draft-flexibility rows", () => {
+    test("AC24: the origin row 'Draft dipisah' lists the new draft labels", async () => {
+        historyMock.mockResolvedValue(page([row({
+            type: "DRAFT_SPLIT",
+            changes: [
+                { field: "ordered_qty", line_slug: "poi-1", before: "10000.0000", after: "6000.0000" },
+                { field: "split_to", line_slug: null, before: null, after: JSON.stringify([{ slug: "dpo-011", po_label: "DPO-011" }, { slug: "dpo-012" }]) },
+            ],
+        })]));
+        renderSection({ lineLabels: { "poi-1": "RM-001 · Alkohol" } });
+        const item = (await screen.findByText("Draft dipisah")).closest("li")!;
+        expect(item.textContent).toContain("Draft baru: DPO-011, dpo-012");
+        expect(item.textContent).toContain("RM-001 · Alkohol · Jumlah: 10.000 → 6.000");
+        expect(item.textContent).not.toContain("split_to");
+        expect(item.textContent).not.toContain("{");
+    });
+
+    test("AC24: the first row of a new draft shows 'Dipisah dari DPO-010'", async () => {
+        historyMock.mockResolvedValue(page([row({
+            type: "DRAFT_SPLIT",
+            changes: [{ field: "split_from", line_slug: null, before: null, after: JSON.stringify({ slug: "dpo-010", po_label: "DPO-010" }) }],
+        })]));
+        renderSection();
+        const item = (await screen.findByText("Draft dipisah")).closest("li")!;
+        expect(item.textContent).toContain("Dipisah dari DPO-010");
+        expect(item.textContent).not.toContain("{");
+    });
+
+    test("AC33: 'Draft digabung' lists each moved line with its origin draft", async () => {
+        historyMock.mockResolvedValue(page([row({
+            type: "DRAFT_MERGED",
+            changes: [
+                { field: "merged_from", line_slug: null, before: null, after: JSON.stringify([{ po_id: 2, slug: "dpo-002", po_label: "DPO-002" }, { po_id: 3, slug: "dpo-003", po_label: "DPO-003" }]) },
+                { field: "origin_slug", line_slug: "poi-2", before: null, after: "dpo-002" },
+                { field: "origin_slug", line_slug: "poi-3", before: null, after: "dpo-003" },
+            ],
+        })]));
+        renderSection({ lineLabels: { "poi-2": "Tutup Botol", "poi-3": "Label" } });
+        const item = (await screen.findByText("Draft digabung")).closest("li")!;
+        expect(item.textContent).toContain("Tutup Botol dari DPO-002");
+        expect(item.textContent).toContain("Label dari DPO-003");
+        expect(item.textContent).not.toContain("origin_slug");
+    });
+
+    test("BR21: 'Supplier diganti' shows '<from> → <to>' and the note", async () => {
+        historyMock.mockResolvedValue(page([row({
+            type: "SUPPLIER_CHANGED",
+            reason: "Harga lebih murah",
+            changes: [{
+                field: "supplier",
+                line_slug: null,
+                before: JSON.stringify({ id: 1, slug: "heliconia", name: "HELICONIA", category: "LOCAL" }),
+                after: JSON.stringify({ id: 2, slug: "sinar", name: "SINAR", category: "LOCAL" }),
+            }],
+        })]));
+        renderSection();
+        const item = (await screen.findByText("Supplier diganti")).closest("li")!;
+        expect(item.textContent).toContain("HELICONIA → SINAR");
+        expect(item.textContent).toContain("Catatan: Harga lebih murah");
+        expect(item.textContent).not.toContain("{");
+    });
+
+    test("BR2: a moved-lines row names the moved lines and the other draft", async () => {
+        historyMock.mockResolvedValue(page([row({
+            type: "SUPPLIER_CHANGED",
+            reason: "Pisah supplier",
+            changes: [
+                { field: "moved_lines", line_slug: null, before: null, after: JSON.stringify([{ line_slug: "poi-1", item_name: "Botol 30 ml", ordered_qty: "10.0000" }]) },
+                { field: "moved_to", line_slug: null, before: null, after: "dpo-011" },
+            ],
+        })]));
+        renderSection();
+        const item = (await screen.findByText("Supplier diganti")).closest("li")!;
+        expect(item.textContent).toContain("Baris dipindah: Botol 30 ml");
+        expect(item.textContent).toContain("Dipindah ke dpo-011");
+    });
+});
