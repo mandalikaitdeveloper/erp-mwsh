@@ -100,7 +100,7 @@ describe("approve guard without the old allocation key (N11)", () => {
             allocationsWhileHeld = await prisma.pOWorkOrderAllocation.count({ where: { work_order_id: { in: workOrderIds } } });
         });
 
-        const { result, held } = await whileHeld(holder, () => approve(entry));
+        const { result, held } = await whileHeld(holder, async () => approve(entry));
 
         expect(allocationsWhileHeld).toBe(0);
         expect(held.status).toBe("fulfilled");
