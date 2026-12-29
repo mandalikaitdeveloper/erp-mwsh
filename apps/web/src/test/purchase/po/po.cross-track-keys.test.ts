@@ -1,5 +1,8 @@
-// PU3 T76 (plan N11, notes of the orchestrator, L675): the web cannot import apps/api, so each backend key list is copied below as a
-// literal with its backend file:line. A backend rename breaks the cite, and the test of the reader fails when the web reads another key.
+// PU3 T76 (plan N11, L675): the BE writes the key sets of the proposed print and of the compare rows into
+// apps/api/src/test/purchase/po/revision/revision.key-set.fixture.json (its test fails when a writer changes). The web reads the file as a
+// file, like the golden twin, and never imports across the apps. A new or renamed BE key fails here until the web reader handles it.
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { PurchaseOrderRevisionPrintModelDTO } from "@erp/shared/purchase/po/revision/revision.schema";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
@@ -13,20 +16,20 @@ vi.mock("@/lib/brand", () => ({ brand: { name: "Brand Uji" } }));
 const host = vi.hoisted(() => ({ printHtmlInHost: vi.fn(async (_load: () => Promise<string>) => undefined) }));
 vi.mock("@/lib/utils/print-host", () => ({ printHtmlInHost: host.printHtmlInHost }));
 
-// apps/api/src/modules/application/purchase/po/revision/revision.proposed.shared.ts:138-146 (`printModelOf`) and
-// revision.compare.shared.ts:30-42 (`ViewHeader`, `ViewLine`): the keys of the proposed state that the BE writes.
-const BE_PRINT_HEADER_KEYS = ["po_number", "po_date", "expected_delivery_date", "currency", "exchange_rate", "vat_exempt", "no_additional_charges", "notes", "subtotal_amount", "total_amount", "supplier_payable_amount", "supplier_name"] as const;
-const BE_PRINT_LINE_KEYS = ["line_slug", "item_name", "unit", "ordered_qty", "cancelled_qty", "unit_price", "line_total"] as const;
-// The four category keys come from T76 follow-up 1 (ARC): printModelOf adds them to each charge row, same names as the PO detail charges.
-const BE_PRINT_CHARGE_KEYS = ["label", "charge_type", "percent_value", "amount", "category_slug", "category_name", "treatment", "billed_by"] as const;
-const BE_PRINT_TERM_KEYS = ["percent_of_total", "due_date", "amount"] as const;
+type KeyFixture = {
+    print: { header: string[]; lines: string[]; charges: string[]; payment_terms: string[] };
+    compare: { keys: Array<{ group: "HEADER" | "LINE" | "CHARGE" | "TERM"; key: string }> };
+};
+const FIXTURE_PATH = resolve(__dirname, "../../../../../api/src/test/purchase/po/revision/revision.key-set.fixture.json");
+const fixture = JSON.parse(readFileSync(FIXTURE_PATH, "utf8")) as KeyFixture;
 
-// revision.compare.shared.ts:12-17 (`The key set of a row`) and :140-185 (`buildRevisionChanges`): the keys of a compare row by group.
-const BE_COMPARE_KEYS = {
-    HEADER: ["po_number", "po_date", "expected_delivery_date", "currency", "exchange_rate", "vat_exempt", "no_additional_charges", "notes", "subtotal_amount", "total_amount", "supplier_payable_amount"],
-    LINE: ["unit", "ordered_qty", "unit_price", "cancelled_qty"],
-    CHARGE: ["charge_label", "charge_type", "charge_percent", "charge_amount"],
-    TERM: ["term_percent", "term_due_date", "term_amount"],
+// The print keys that proposedToPrintModel (po-print.ts) reads. The other keys of the fixture (po_number, vat_exempt,
+// no_additional_charges, total_amount, cancelled_qty, charge_type) are known to the web and unused by the print on purpose.
+const WEB_PRINT_READS = {
+    header: ["currency", "exchange_rate", "expected_delivery_date", "notes", "po_date", "subtotal_amount", "supplier_name", "supplier_payable_amount"],
+    lines: ["item_name", "line_slug", "line_total", "ordered_qty", "unit", "unit_price"],
+    charges: ["amount", "billed_by", "category_name", "category_slug", "label", "percent_value", "treatment"],
+    payment_terms: ["amount", "due_date", "percent_of_total"],
 } as const;
 
 const html = async (): Promise<string> => host.printHtmlInHost.mock.lastCall?.[0]() ?? "";
@@ -59,12 +62,18 @@ describe("proposed print: the web reads the keys that the BE writes (a)", () => 
         payment_terms: [{ percent_of_total: 100, due_date: "2027-04-21", amount: 1301 }],
     });
 
-    test("the literal key lists equal the keys of the model of this test (a stale literal fails here)", () => {
+    test("the key sets of the model of this test equal the fixture of the BE (a new BE key fails here)", () => {
         const current = model();
-        expect(Object.keys(current.header).sort()).toEqual([...BE_PRINT_HEADER_KEYS].sort());
-        expect(Object.keys(current.lines[0]!).sort()).toEqual([...BE_PRINT_LINE_KEYS].sort());
-        expect(Object.keys(current.charges[0]!).sort()).toEqual([...BE_PRINT_CHARGE_KEYS].sort());
-        expect(Object.keys(current.payment_terms[0]!).sort()).toEqual([...BE_PRINT_TERM_KEYS].sort());
+        expect(Object.keys(current.header).sort()).toEqual(fixture.print.header);
+        expect(Object.keys(current.lines[0]!).sort()).toEqual(fixture.print.lines);
+        expect(Object.keys(current.charges[0]!).sort()).toEqual(fixture.print.charges);
+        expect(Object.keys(current.payment_terms[0]!).sort()).toEqual(fixture.print.payment_terms);
+    });
+
+    test("every key that the web print reader needs exists in the fixture of the BE", () => {
+        for (const part of ["header", "lines", "charges", "payment_terms"] as const) {
+            for (const key of WEB_PRINT_READS[part]) expect(fixture.print[part], `${part}.${key}`).toContain(key);
+        }
     });
 
     test("every key of the header, the lines, the charges, and the terms reaches the document", async () => {
@@ -125,9 +134,10 @@ describe("proposed print: the web reads the keys that the BE writes (a)", () => 
 describe("compare rows: formatCompareValue picks the style for every key of the BE (b)", () => {
     const idr = (key: string, value: number): string => formatCompareValue({ key }, value, "IDR");
 
-    test("the literal key set holds no key twice and the four groups of the BE", () => {
-        expect(Object.keys(BE_COMPARE_KEYS)).toEqual(["HEADER", "LINE", "CHARGE", "TERM"]);
-        for (const keys of Object.values(BE_COMPARE_KEYS)) expect(new Set(keys).size).toBe(keys.length);
+    test("the fixture holds the four groups and no key twice", () => {
+        expect([...new Set(fixture.compare.keys.map((row) => row.group))].sort()).toEqual(["CHARGE", "HEADER", "LINE", "TERM"]);
+        const ids = fixture.compare.keys.map((row) => `${row.group}.${row.key}`);
+        expect(new Set(ids).size).toBe(ids.length);
     });
 
     test.each([
@@ -165,9 +175,9 @@ describe("compare rows: formatCompareValue picks the style for every key of the 
         expect(formatCompareValue({ key }, false, "IDR")).toBe("Tidak");
     });
 
-    test("every numeric key of the BE has a case above (a new BE key fails here)", () => {
+    test("every compare key of the BE fixture has a style case above (a new BE key fails here)", () => {
         const covered = new Set(["exchange_rate", "subtotal_amount", "total_amount", "supplier_payable_amount", "unit_price", "ordered_qty", "cancelled_qty", "charge_percent", "charge_amount", "term_percent", "term_amount"]);
         const textOrFlag = new Set(["po_number", "po_date", "expected_delivery_date", "currency", "vat_exempt", "no_additional_charges", "notes", "unit", "charge_label", "charge_type", "term_due_date"]);
-        for (const keys of Object.values(BE_COMPARE_KEYS)) for (const key of keys) expect(covered.has(key) || textOrFlag.has(key)).toBe(true);
+        for (const { group, key } of fixture.compare.keys) expect(covered.has(key) || textOrFlag.has(key), `${group}.${key}`).toBe(true);
     });
 });
