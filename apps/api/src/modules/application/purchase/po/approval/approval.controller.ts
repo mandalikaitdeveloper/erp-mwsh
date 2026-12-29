@@ -5,7 +5,9 @@ import { logActivity } from "../../../../../lib/activity-logger.js";
 import { withoutControlChars } from "../../../../../lib/log-text.js";
 import type { RequestUser } from "../../../../../types/index.js";
 import type { ParamPurchaseOrderDTO } from "../po.schema.js";
-import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderBulkSubmitDTO, RequestPurchaseOrderCorrectionDTO, RequestPurchaseOrderSubmitDTO, ResponsePurchaseOrderBulkSubmitDTO } from "./approval.schema.js";
+import { ValidationError } from "../../../../../lib/errors.js";
+import { readSignedDocumentPart } from "../signed-document/signed-document.upload.shared.js";
+import { RequestPurchaseOrderApproveFormSchema, type RequestPurchaseOrderBulkSubmitDTO, type RequestPurchaseOrderCorrectionDTO, type RequestPurchaseOrderSubmitDTO, type ResponsePurchaseOrderBulkSubmitDTO } from "./approval.schema.js";
 import * as approvalService from "./approval.service.js";
 
 type PurchaseContext = Context<{ Variables: { user: RequestUser } }>;
@@ -52,12 +54,24 @@ export const bulkSubmitHandler = async (c: PurchaseContext) => {
     return sendSuccess(c, result, 200);
 };
 
+/**
+ * PU3 BR2 (api.md → Approve with document): multipart. `validate()` reads json, query, and param only, so the text parts
+ * are parsed here with the shared form schema (precedent: term-document). A text part is checked before the file (400
+ * before 422). A text part named `document` stays in the strict schema and gives 400.
+ */
 export const approveHandler = async (c: PurchaseContext) => {
     const { slug } = getValidated<ParamPurchaseOrderDTO>(c, "param");
-    const body = getValidated<RequestPurchaseOrderApproveDTO>(c, "json");
+    const form = await c.req.parseBody({ all: true });
+    const { document: documentPart, ...fields } = form;
+    const parsed = RequestPurchaseOrderApproveFormSchema.safeParse(typeof documentPart === "string" ? { ...fields, document: documentPart } : fields);
+    if (!parsed.success) {
+        throw new ValidationError("Data persetujuan tidak valid", parsed.error.issues.map((issue) => ({ path: issue.path, message: issue.message })), 400);
+    }
+    const document = await readSignedDocumentPart(form);
     const actor = c.get("user");
-    const { data, replayed } = await approvalService.approvePurchaseOrder(slug, body, actor, actor.email);
-    if (!replayed) await logActivity(c, "UPDATE", `Purchase Order disetujui ${slug}`);
+    const { data, replayed } = await approvalService.approvePurchaseOrder(slug, parsed.data, document, actor, actor.email);
+    // S11: a replay returns the stored first response and writes no second log.
+    if (!replayed) await logActivity(c, "UPDATE", `Purchase Order disetujui ${slug} dengan dokumen TTD CSCO`);
     return sendSuccess(c, data, 200);
 };
 

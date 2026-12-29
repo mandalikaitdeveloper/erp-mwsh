@@ -1,8 +1,13 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { spyOn } from "bun:test";
 import prisma from "../../../config/prisma.js";
+import * as s3Lib from "../../../lib/s3.js";
 import * as approvalService from "../../../modules/application/purchase/po/approval/approval.service.js";
+import type { ParsedSignedDocument } from "../../../modules/application/purchase/po/signed-document/signed-document.upload.shared.js";
+import type { RequestPurchaseOrderApproveDTO } from "@erp/shared/purchase/approval/approval.schema";
 import { resolveDetail } from "../../../modules/application/purchase/po/po.service.js";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { RequestUser } from "../../../types/index.js";
 
 // What completeDraftForGate added per PO slug, so clearChargeChoices can restore the legacy shape
 // (no header date, no terms) that suites written before the gate rely on after publish.
@@ -71,9 +76,52 @@ type Decision<T extends (slug: string, body: never, ...rest: never[]) => unknown
 export const submitPurchaseOrderData: Decision<typeof approvalService.submitPurchaseOrder> = async (slug, body, actor, actorEmail) =>
     (await approvalService.submitPurchaseOrder(slug, withDecisionKey(body), actor, actorEmail)).data;
 
+const FIXTURE_PDF = Buffer.concat([Buffer.from("%PDF-1.7\n"), Buffer.alloc(55, 0x61)]);
+
+/**
+ * PU3 BR2 (L673): the approve needs a signed document. This is the checked file that a test attaches when it needs an
+ * Ordered PO and tests another rule. A test of the document itself builds its own file.
+ */
+export const fixtureSignedDocument = (): ParsedSignedDocument => ({
+    buffer: FIXTURE_PDF, mime: "application/pdf", extension: "pdf", size_bytes: FIXTURE_PDF.length,
+    sha256: createHash("sha256").update(FIXTURE_PDF).digest("hex"), original_name: "po-signed.pdf",
+});
+
+/**
+ * The approve puts the document in S3, and CI has no S3 credentials (L666). The helpers below stub `putObject` and
+ * `deleteObject` on first use unless the test file already did. `--isolate` keeps the spy inside this file (L617).
+ */
+function stubSignedDocumentStorage(): void {
+    if (!("mock" in s3Lib.putObject)) spyOn(s3Lib, "putObject").mockImplementation(async () => {});
+    if (!("mock" in s3Lib.deleteObject)) spyOn(s3Lib, "deleteObject").mockImplementation(async () => {});
+}
+
+/** The approve service with the fixture document: the helpers below call it, so no old test changes its call. */
+export const approveWithFixtureDocument = (slug: string, body: WithOptionalKey<RequestPurchaseOrderApproveDTO>, actor: RequestUser, actorEmail: string) => {
+    stubSignedDocumentStorage();
+    return approvalService.approvePurchaseOrder(slug, withDecisionKey(body), fixtureSignedDocument(), actor, actorEmail);
+};
+
+/**
+ * The request init of `POST /:slug/approve` (PU3 BR2): multipart, the fixture document, and the two text parts.
+ * A test that needs another body sends its own form. The old body fields that the approve ignores are dropped here.
+ */
+export const approveRequestInit = (token: string, body: { expected_version: number; idempotency_key?: string }): RequestInit =>
+    ({ method: "POST", headers: { Authorization: `Bearer ${token}` }, body: approveForm({ ...body, idempotency_key: body.idempotency_key ?? randomUUID() }) });
+
+/** The multipart body of an approve: each text field that is set, then the fixture document. */
+export function approveForm(fields: Record<string, unknown>): FormData {
+    stubSignedDocumentStorage();
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields)) if (value !== undefined && value !== null) form.append(name, String(value));
+    const document = fixtureSignedDocument();
+    form.append("document", new File([new Uint8Array(document.buffer)],document.original_name, { type: document.mime }));
+    return form;
+}
+
 /** Approve and return the PO detail, not the replay envelope. */
-export const approvePurchaseOrderData: Decision<typeof approvalService.approvePurchaseOrder> = async (slug, body, actor, actorEmail) =>
-    (await approvalService.approvePurchaseOrder(slug, withDecisionKey(body), actor, actorEmail)).data;
+export const approvePurchaseOrderData = async (slug: string, body: WithOptionalKey<RequestPurchaseOrderApproveDTO>, actor: RequestUser, actorEmail: string): Promise<ResponsePurchaseOrderDTO> =>
+    (await approveWithFixtureDocument(slug, body, actor, actorEmail)).data;
 
 /** Request a correction and return the PO detail, not the replay envelope (S11: a fresh key per call). */
 export const requestCorrectionData: Decision<typeof approvalService.requestPurchaseOrderCorrection> = async (slug, body, actor, actorEmail) =>
@@ -86,8 +134,8 @@ export const submitCompleteDraft: Decision<typeof approvalService.submitPurchase
 };
 
 /** Approve, then clearChargeChoices. */
-export const approveAndClearChoices: Decision<typeof approvalService.approvePurchaseOrder> = async (slug, body, actor, actorEmail) => {
-    await approvalService.approvePurchaseOrder(slug, withDecisionKey(body), actor, actorEmail);
+export const approveAndClearChoices = async (slug: string, body: WithOptionalKey<RequestPurchaseOrderApproveDTO>, actor: RequestUser, actorEmail: string): Promise<ResponsePurchaseOrderDTO> => {
+    await approveWithFixtureDocument(slug, body, actor, actorEmail);
     await clearChargeChoices(slug);
     return resolveDetail(slug, actor, false);
 };
