@@ -82,7 +82,7 @@ Stop for iteration when the reference and actual data, authorization, workflow o
 | BR3 | Offer direct Priority changes only for authorized, versioned WOs in an editable unit. | Priority gate above | FE and existing API | Existing eligibility |
 | BR4 | Distinguish selected materials, eligible WOs and skipped selections before any bulk write. | Selection above, DS-G05 | Toolbar | Implemented |
 | BR5 | Preserve all applicable columns, values, units, edits and explanations across the three views. | Column definitions above, V2 | List and detail | Implemented |
-| BR6 | Keep identity and actions reachable. Move monthly series as complete groups. Provide equivalent pin, reorder and reset actions without dragging. | V2, WCAG 2.5.7 | Table | Implemented |
+| BR6 | Keep identity and actions reachable. Move monthly series and Work Order as complete groups. Provide equivalent pin, reorder and reset actions without dragging. | V2, WCAG 2.5.7 | Table | Implemented |
 | BR7 | Group CSV and Print PDF under Unduh at every width. Preserve filters, selected IDs and report fields. | Report helpers above, DS-B02 | Report controls | Implemented |
 | BR8 | Keep list, unit and monthly approval scopes distinct. Enforce actual sign-off and legacy behavior. | Approval module | Existing unit controls | Existing |
 | BR9 | Preserve independent grants, period settings and conditional actions. Prevent duplicate writes during resize and retries. | `R/index.tsx:227–291`, FS01, FD05 | Page and dialogs | Existing |
@@ -119,7 +119,7 @@ Every case uses `/forecast/rm?group=…` unless it checks an excluded host. See 
 | AC22 | BR11 | Given read-only access without submit or approve, when opening the panel, then omit the trigger and the totals request. | Panel | Permission test |
 | AC23 | BR4 | Given only off-page selections, when viewing the toolbar, then explain disabled Aksi. Keep authorized selected downloads available. | Selection | UI test |
 | AC24 | BR4 | Given five selections, when removing one in review, then retain four. X on the toolbar clears all pages. | Selection | UI test |
-| AC25 | BR6 | Given a monthly series, when pinning left or right, then move every month together. Preserve order through resize and reset. | Table | Browser |
+| AC25 | BR6 | Pin each monthly series or the Work Order group as a unit on either side. Preserve order through resize and reset. | Table | Browser |
 | AC26 | BR8 | Given an approver, when opening Persetujuan, then show monthly units and existing actions. Preserve unit navigation. | Monthly sheet | Grant matrix |
 
 QA scope: black-box AC1–AC26 and white-box BR1–BR11 after implementation.

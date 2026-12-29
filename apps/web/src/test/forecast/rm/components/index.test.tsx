@@ -404,47 +404,88 @@ describe("ForecastRmList", () => {
         expect(screen.getByText("4 Prioritas")).toBeTruthy();
         expect(screen.getByText("4 Nonprioritas")).toBeTruthy();
     });
-    test.each(["Qty WO", "Prioritas"])("releases %s independently and resets the saved layout from Pengaturan", async first => {
+    test.each(["Pin kiri", "Pin kanan"])("moves Work Order as one group with %s and resets the saved layout", async side => {
         planningMocks.search = { group: "FFO", start_month: 1, start_year: 2026 };
         vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
-        const other = first === "Qty WO" ? "Prioritas" : "Qty WO";
         const key = "rm-recommendation-table-v1";
         localStorage.setItem(key + "-visibility", JSON.stringify({ moq: false }));
         localStorage.setItem(key + "-order", JSON.stringify(["total_need", "net_stock"]));
-        const header = (name: string) => screen.getByRole("columnheader", { name });
+        localStorage.setItem(key + "-pinning", JSON.stringify({left:[], right:["workorder","work_order_priority"]}));
+        const header = () => screen.getByRole("columnheader", { name: /^Work Order/ });
         const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-        const pin = (name: string, action: string) => {
-            click("Atur pin " + name);
-            click(action + " " + name);
+        const pin = (action: string) => {
+            click("Atur pin Work Order");
+            click(action + " Work Order");
         };
         const initial = renderList();
         await screen.findByText("RM-001");
-        expect(header(first).dataset.pinSide).toBe("right");
-        pin(first, "Lepas pin");
-        expect(header(first).dataset.pinSide).toBeUndefined();
-        expect(header(other).dataset.pinSide).toBe("right");
-        pin(other, "Lepas pin");
+        expect(header().dataset.pinSide).toBe("right");
+        expect(header().querySelectorAll("[data-column-grip]")).toHaveLength(1);
+        expect(header().querySelectorAll("[data-column-pin-trigger]")).toHaveLength(1);
+        pin("Lepas pin");
+        expect(header().dataset.pinSide).toBeUndefined();
         initial.unmount();
         renderList();
         await screen.findByText("RM-001");
-        for (const name of [first, other]) expect(header(name).dataset.pinSide).toBeUndefined();
-        expect(header("Detail").dataset.pinSide).toBe("right");
+        expect(header().dataset.pinSide).toBeUndefined();
+        expect(screen.getByRole("columnheader", {name:"Detail"}).dataset.pinSide).toBe("right");
         expect(screen.queryByRole("button", { name: "Atur pin Detail" })).toBeNull();
-        pin(first, "Pin kanan");
-        expect(header(first).dataset.pinSide).toBe("right");
+        pin(side);
+        expect(header().dataset.pinSide).toBe(side === "Pin kiri" ? "left" : "right");
         expect(screen.queryByRole("columnheader", { name: "MOQ" })).toBeNull();
         click("Pengaturan");
         click("Reset Tampilan");
-        await waitFor(() => expect(header(other).dataset.pinSide).toBe("right"));
-        for (const name of ["Qty WO", "Prioritas", "Detail"]) expect(header(name).dataset.pinSide).toBe("right");
-        for (const name of ["SKU", "Nama"]) expect(header(name).dataset.pinSide).toBe("left");
-        expect(header("MOQ")).toBeTruthy();
+        await waitFor(() => expect(header().dataset.pinSide).toBe("right"));
+        expect(screen.getByRole("columnheader", {name:"Detail"}).dataset.pinSide).toBe("right");
+        for (const name of ["SKU", "Nama"]) expect(screen.getByRole("columnheader",{name}).dataset.pinSide).toBe("left");
+        expect(screen.getByRole("columnheader",{name:"MOQ"})).toBeTruthy();
         const restored = screen.getAllByRole("columnheader").map(column => column.dataset.columnId);
         expect(restored.slice(0,6)).toEqual(["select","sku","name","net_stock","forecast-values","total_need"]);
-        expect(restored.slice(-3)).toEqual(["workorder","work_order_priority","actions"]);
+        expect(restored.slice(-2)).toEqual(["workorder","actions"]);
         expect(planningMocks.navigate).not.toHaveBeenCalled();
         expect(localStorage.getItem(key + "-order")).toBe("[]");
-        expect(JSON.parse(localStorage.getItem(key + "-pinning")!)).toEqual({ left: [], right: ["workorder", "work_order_priority"] });
+        expect(JSON.parse(localStorage.getItem(key + "-pinning")!)).toEqual({ left: [], right: ["workorder"] });
+    });
+
+    test("dragging Work Order to the center moves the full group and exports its fields once", async () => {
+        planningMocks.search = {group:"FP_LOCAL"};
+        renderList();
+        await screen.findByText("RM-001");
+        const group = screen.getByRole("columnheader", {name:/^Work Order/});
+        const target = screen.getByRole("columnheader", {name:"MOQ"});
+        fireEvent.dragStart(group);
+        fireEvent.dragOver(target);
+        fireEvent.drop(target);
+        const moved = screen.getByRole("columnheader", {name:/^Work Order/});
+        expect(moved.dataset.pinSide).toBeUndefined();
+        expect(moved.nextElementSibling?.getAttribute("data-column-id")).toBe("moq");
+        expect(screen.getByRole("columnheader",{name:"Detail"}).dataset.pinSide).toBe("right");
+        fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
+        fireEvent.click(screen.getByRole("button",{name:"Unduh CSV"}));
+        const ids: string[] = planningMocks.exportCsv.mock.calls[0]![0].columnIds;
+        const position = ids.indexOf("moq");
+        expect(ids.slice(position - 3, position)).toEqual(["work_order_priority","workorder","recommendation_correction"]);
+        expect(new Set(ids).size).toBe(ids.length);
+    });
+
+    test("keeps create, missing priority, correction and review status aligned without a WO", async () => {
+        const page = await rmService.list({});
+        const row = {...page.items[0]!, work_order_id:null, work_order_version:null, work_order_status:null,
+            work_order_quantity:null, recommendation_correction:{quantity:40,reason:"Sesuaikan jumlah",version:1,updated_by:null,updated_at:null}};
+        vi.mocked(rmService.list).mockResolvedValueOnce({...page,items:[row]});
+        planningMocks.search = { group:"FP_IMPORT", start_month:1, start_year:2026 };
+        renderList();
+        await screen.findByText("RM-001");
+        const cell = document.querySelector<HTMLElement>('td[data-column-id="workorder"]')!;
+        expect(within(cell).getByRole("button",{name:"Buat Workorder"})).toBeTruthy();
+        expect(within(cell).getByText("—")).toBeTruthy();
+        expect(within(cell).queryByText("Tanpa WO")).toBeNull();
+        expect(within(cell).getByText("40")).toBeTruthy();
+        expect(within(cell).getByText("Sesuaikan jumlah")).toBeTruthy();
+        expect(within(cell).getByText("Koreksi")).toBeTruthy();
+        fireEvent.click(screen.getByRole("button",{name:"Lihat rincian RM-001"}));
+        const detail = within(await screen.findByRole("dialog",{name:/Rincian RM/}));
+        for (const name of ["Qty WO","Prioritas","Status WO","Sesuaikan jumlah"]) expect(detail.getByText(name)).toBeTruthy();
     });
 
     test("opens Kolom by focus and pointer inside Pengaturan, hides MOQ and resets", async () => {
@@ -712,12 +753,15 @@ describe("ForecastRmList", () => {
         // No legend line between the filter panel and the table.
         expect(screen.queryByText(/Needs Buy: latar abu/)).toBeNull();
         const headers = screen.getAllByRole("columnheader").map(header => header.textContent);
-        for (const label of ["SKU", "Nama", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Qty WO", "Koreksi", "Status WO"]) expect(headers.some(header => header?.includes(label))).toBe(true);
-        const positions = ["SKU", "Nama", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "MOQ", "Safety Stock", "Stok + Open PO", "Sales History", "LT", "Open PO", "Total Open PO", "Koreksi", "Status WO", "Qty WO", "Prioritas", "Detail"].map(label => headers.findIndex(header => header?.startsWith(label)));
+        for (const label of ["SKU", "Nama", "MOQ", "Safety Stock", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "Open PO", "Work Order"]) expect(headers.some(header => header?.includes(label))).toBe(true);
+        const positions = ["SKU", "Nama", "Net Stock", "Needs Buy", "Total Need", "Rekomendasi", "MOQ", "Safety Stock", "Stok + Open PO", "Sales History", "LT", "Open PO", "Total Open PO", "Work Order", "Detail"].map(label => headers.findIndex(header => header?.startsWith(label)));
         expect(positions.every(position => position >= 0)).toBe(true);
         expect(positions).toEqual([...positions].sort((a, b) => a - b));
-        expect(screen.queryByRole("columnheader", {name:"Work Order"})).toBeNull();
-        for (const label of ["Qty WO","Prioritas","Detail"]) expect(screen.getByRole("columnheader",{name:label}).dataset.pinSide).toBe("right");
+        const group = screen.getByRole("columnheader",{name:/^Work Order/});
+        expect(group.dataset.pinSide).toBe("right");
+        expect(group.textContent).toBe("Work OrderQtyPrioritasKoreksiStatus");
+        expect(screen.getByRole("columnheader",{name:"Detail"}).dataset.pinSide).toBe("right");
+        expect(screen.queryByRole("button",{name:/Atur pin (Qty WO|Prioritas|Koreksi|Status WO)/})).toBeNull();
         for (const label of ["SKU","Nama"]) expect(screen.getByRole("columnheader",{name:label}).dataset.pinSide).toBe("left");
         expect(headers.some(header => header?.includes("MAPE"))).toBe(false);
         expect(headers.some(header => header?.includes("Total Fc"))).toBe(false);
@@ -1166,13 +1210,15 @@ describe("ForecastRmList", () => {
         localStorage.setItem("rm-recommendation-table-v1-visibility",JSON.stringify({workorder:false,work_order_priority:false}));
         renderList();
         await screen.findByText("RM-001");
-        for (const name of ["Qty WO","Prioritas"]) expect(screen.getByRole("columnheader",{name})).toBeTruthy();
+        const group = screen.getByRole("columnheader",{name:/^Work Order/});
+        for (const name of ["Qty","Prioritas"]) expect(within(group).getByText(name)).toBeTruthy();
         fireEvent.click(screen.getByRole("button",{name:"Unduh"}));
         fireEvent.click(screen.getByRole("button",{name:format}));
         const ids = (format === "Unduh CSV" ? planningMocks.exportCsv : planningMocks.printPdf).mock.calls[0]?.[0].columnIds;
         expect(ids).toContain("net_stock");
         expect(ids).not.toContain("workorder");
         expect(ids).not.toContain("work_order_priority");
+        expect(ids.includes("recommendation_correction")).toBe(format === "Unduh CSV");
     });
 
     test("a saved order keeps report pins when a narrow center suspends them", async () => {

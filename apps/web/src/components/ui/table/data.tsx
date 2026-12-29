@@ -370,7 +370,8 @@ function DataTableView<TData, TValue>({
     let visibleColumnIds = renderedIds;
     if (defaultDisplayOrder && centerPins) {
         // The grid can force controls visible or temporarily suspend pins. Reports use saved preferences.
-        const visible = (id: string) => renderedIds.includes(id) && columnVisibility[id] !== false;
+        const reportFields = (id: string) => table.getColumn(id)?.columnDef.meta?.reportColumnIds;
+        const visible = (id: string) => renderedIds.includes(id) && (columnVisibility[id] !== false || !!reportFields(id));
         const ordered = savedOrder.length ? table.getAllLeafColumns() : columns;
         const base = ordered.flatMap(column => column.id && visible(column.id) ? [column.id] : []);
         const fixed = new Set([...centerPins.left, ...centerPins.right]);
@@ -380,7 +381,8 @@ function DataTableView<TData, TValue>({
         const right = normalizedPinning.right.filter(id => optional(id) && (savedOrder.length || !defaultPinning?.right.includes(id)));
         if (savedOrder.length) right.push(...centerPins.right.filter(visible));
         const moved = new Set([...left, ...right]);
-        visibleColumnIds = [...left, ...base.filter(id => !moved.has(id)), ...right];
+        visibleColumnIds = [...left, ...base.filter(id => !moved.has(id)), ...right].flatMap(id =>
+            reportFields(id)?.filter(field => columnVisibility[field] !== false) ?? [id]);
     }
     const visibleColumnSignature = visibleColumnIds.join("|");
     useEffect(() => {

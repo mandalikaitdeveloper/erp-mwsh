@@ -27,7 +27,7 @@ import { WorkOrderHistoryDialog } from "./work-order-history-dialog";
 import { OpenPoDialog, type OpenPoTarget } from "./open-po-dialog";
 import { deriveOpenPoPeriods } from "./open-po-columns";
 import { getForecastRmColumns } from "./columns";
-import { RM_DISPLAY_ORDER, RM_FIXED_PINS, RM_DEFAULT_PINNING, getRmRecommendationColumns, hasProdevReservation } from "./recommendation-columns";
+import { RM_DISPLAY_ORDER, RM_FIXED_PINS, RM_DEFAULT_PINNING, groupWorkOrderColumns, getRmRecommendationColumns, hasProdevReservation } from "./recommendation-columns";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
 import { useAuthQuery } from "@/features/auth/use.auth";
 import { usePermissions } from "@/features/auth/use.permissions";
@@ -189,6 +189,7 @@ export function ForecastRmList() {
         [periods, openPoPeriods, table.start_month, table.start_year, table.group, table.sortBy, table.sortOrder, table.onSort, fgForecastActive, showModel, safetyWindowMonths, salesHistoryMonths, showProdevReservation, bulkApprove.failures, legacyApprovalOpen, responsive],
     );
 
+    const gridColumns = useMemo(() => responsive ? groupWorkOrderColumns(columns) : columns, [responsive, columns]);
     const reportColumnIds = visibleRmPlanningColumns(visibleColumnIds ?? columns.flatMap((column) => column.id ? [column.id] : []));
     const reportOptions = {
         // CSV and print show the Sales History months that the screen shows (the Forecast FG display filter).
@@ -317,7 +318,7 @@ export function ForecastRmList() {
                                 defaultPinning={responsive ? RM_DEFAULT_PINNING : undefined}
                                 renderToolbar={responsive ? toolbar : undefined}
                                 defaultDisplayOrder={responsive ? RM_DISPLAY_ORDER : undefined}
-                                columns={columns}
+                                columns={gridColumns}
                                 onVisibleColumnIdsChange={setVisibleColumnIds}
                                 data={forecasts ?? []}
                                 page={table.queryParams.page ?? 1}

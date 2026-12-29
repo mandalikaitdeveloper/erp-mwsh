@@ -1,4 +1,4 @@
-import type { Cell, ColumnDef } from "@tanstack/react-table";
+import { flexRender, type Cell, type ColumnDef } from "@tanstack/react-table";
 import { RmNoteCell } from "@/features/forecast/rm/note/components/rm-note-cell";
 import { ChevronRight, ClipboardCheck, LockKeyhole } from "lucide-react";
 import type { ResponseForecastRmDTO } from "@erp/shared/forecast/rm/rm-forecast.schema";
@@ -138,11 +138,51 @@ export const hasProdevReservation = (rows: readonly ResponseForecastRmDTO[] | un
     rows?.some((row) => (row.prodev_reservation ?? 0) > 0) ?? false;
 
 export const RM_FIXED_PINS = {left:["select","sku","name"],right:["actions"]};
-export const RM_DEFAULT_PINNING = {left:[],right:["workorder","work_order_priority"]};
+export const RM_DEFAULT_PINNING = {left:[],right:["workorder"]};
 
 export const RM_DISPLAY_ORDER = ["sku","name","net_stock","forecast-values","total_need","recommendation",
     "moq","recipe_safety_stock_avg","current_stock_open_po","prodev_reservation","sales-history","lead_time",
-    "open_po_monthly","total_po","note","recommendation_correction","work_order_review",...RM_DEFAULT_PINNING.right,...RM_FIXED_PINS.right];
+    "open_po_monthly","total_po","note",...RM_DEFAULT_PINNING.right,...RM_FIXED_PINS.right];
+
+const WORK_FIELDS = [
+    { id: "workorder", label: "Qty" },
+    { id: "work_order_priority", label: "Prioritas" },
+    { id: "recommendation_correction", label: "Koreksi" },
+    { id: "work_order_review", label: "Status" },
+];
+const workGrid = "grid w-full min-w-[24rem] grid-cols-[5rem_7.75rem_minmax(4.25rem,1fr)_6rem] items-center gap-1 text-center";
+
+/** Keep the original fields for the detail sheet. Only the desktop grid moves them as one column. */
+export function groupWorkOrderColumns(columns: ColumnDef<ResponseForecastRmDTO>[]): ColumnDef<ResponseForecastRmDTO>[] {
+    const fields = WORK_FIELDS.map(field => ({
+        ...field, column: columns.find(column => column.id === field.id)!,
+    }));
+    const qty = fields[0]!.column;
+    const group: ColumnDef<ResponseForecastRmDTO> = {
+        id: "workorder", enableHiding: false,
+        meta: {
+            ...qty.meta, label: "Work Order",
+            reportColumnIds: ["work_order_priority", "workorder", "recommendation_correction"],
+            headerClassName: cn(qty.meta?.headerClassName,
+                "[&>div]:relative [&>div]:mx-0 [&_[data-column-grip]]:absolute [&_[data-column-grip]]:top-1",
+                "[&_[data-column-pin-trigger]]:absolute [&_[data-column-pin-trigger]]:right-0 [&_[data-column-pin-trigger]]:top-0"),
+        },
+        header: () => <div className="w-full text-center">
+            <div className="leading-6">Work Order</div>
+            <div className={cn(workGrid, "mt-1 border-t border-border pt-2 font-semibold")}>
+                {fields.map(field => <span key={field.id}>{field.label}</span>)}
+            </div>
+        </div>,
+        cell: context => <div className={cn(workGrid, "whitespace-normal [overflow-wrap:anywhere]")}>
+            {fields.map(({ id, label, column }) => <div key={id} role="group" aria-label={label}
+                className="min-w-0 [&>.flex]:justify-center [&>button]:h-auto [&>button]:min-h-8 [&>button]:max-w-full [&>button]:whitespace-normal [&>button]:px-1.5">
+                {id === "work_order_priority" && context.row.original.work_order_id == null
+                    ? "—" : flexRender(column.cell, context)}
+            </div>)}
+        </div>,
+    };
+    return columns.flatMap(column => column === qty ? [group] : fields.some(field => field.column === column) ? [] : [column]);
+}
 
 export function getRmRecommendationColumns(options: Parameters<typeof getForecastRmColumns>[0] & {
     responsive?: boolean;

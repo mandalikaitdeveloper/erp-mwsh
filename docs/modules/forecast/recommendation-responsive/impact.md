@@ -17,7 +17,7 @@ The user selected [option A](README.md#selection-decision). The formal plan supe
 
 | Reference | Preserve | Integration check |
 |---|---|---|
-| Desktop, ≥1024 px | Select, SKU and name on the left. Qty WO, Priority and detail on the right. One bottom scrollbar under the center. | Check visual seams, focus, native scrolling, keyboard, reorder, pin, unpin and reset. No second rail, group tabs or “Semua kolom” switch. |
+| Desktop, ≥1024 px | Select, SKU and name on the left. Work Order and Detail on the right. One bottom scrollbar under the center. | Check visual seams, focus, native scrolling, keyboard, reorder, pin, unpin and reset. No second rail, group tabs or “Semua kolom” switch. |
 | Tablet, 768–1023 px | Two cards per row at default density. Keep three aligned quantities and direct item actions. | Check portrait, landscape and split windows. Test an odd last item and long names. |
 | Phone, <768 px | One card per row. Sticky search, filter, download and settings. Keep the gear last. | Verify icon labels and focus. The up arrow belongs beside pagination. Leave the bottom submit action full width when eligible. |
 | Selection | X to clear, count, download and right-aligned Aksi. Keep interactive children independent of detail navigation. | Distinguish the entire unit, filtered results, selected materials and writable WOs. Recheck scope at action time. |

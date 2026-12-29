@@ -152,3 +152,10 @@ Preserve report keys, staging export order and saved visibility. Keep other host
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T3a | fe | FE | ui | RM recommendation columns, table report projection, component tests, E4 and security evidence | frontend-design, frontend-ui, frontend-testing, frontend-security-review, frontend-verify | FU05, FU09, DS-T02. Test grouped controls, release, reload, reset, CSV and PDF. Inspect the local grid. | T3 |
+
+| Stage | Task | Agent:model | Verification | Evidence |
+|---|---|---|---|---|
+| RED | T3a | codex:gpt-6 | Six tests failed on the previous grid. | Missing grouped header, separate pin controls and missing priority placeholder. |
+| GREEN | T3a | codex:gpt-6 | 222 UI, 370 logic and 13 architecture tests passed. | Group movement, reload, reset, detail preservation and report visibility. |
+| FE self-review | T3a | codex:gpt-6 | TypeScript, conventions and UI greps passed. Seven unrelated warnings remain. | Chrome FP Import showed one right pin, aligned fields, separate Detail and the original center rail. |
+| Security | T3a | codex:gpt-6 | No open findings. | [Frontend evidence](../reviews/2026-12-29-rm-v3-fe-security.md) |

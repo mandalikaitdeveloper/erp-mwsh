@@ -15,6 +15,8 @@ declare module "@tanstack/react-table" {
         headerClassName?: string;
         /** Header text for the column settings panel. Required when `header` is a renderer (FU09). */
         label?: string;
+        /** Individual report fields represented by a single movable column. */
+        reportColumnIds?: readonly string[];
     }
 }
 

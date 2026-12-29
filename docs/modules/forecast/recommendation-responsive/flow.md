@@ -40,7 +40,9 @@ Keep note edit and history dialogs at the same stable owner. Key them by materia
 ## Table and layout
 
 Use the shared table with explicit opt-in. Retain `rm-recommendation-table-v1` and compatible saved order, pinning and visibility.
-Keep the existing leaf IDs. Separate Qty WO from Koreksi and Status WO visually without duplicating report keys.
+Use the saved Qty WO position and pin for the full Work Order group. Ignore old independent positions for its other fields.
+Keep individual controls in the detail sheet. Expand the group into the original report fields once in staging order.
+Honor saved field visibility for reports. Keep correction in CSV only. Status remains a display field.
 Retain `forecast-values`, `sales-history` and `open_po_monthly` as indivisible leaves. A header drop updates side, order and sticky offsets together.
 Keep the center usable with the V2 200 px minimum. Measure the actual content area after sidebar, resize and zoom.
 Reject an oversized drop with an accessible reason. Temporarily suspend extra pins as needed without overwriting preferences.

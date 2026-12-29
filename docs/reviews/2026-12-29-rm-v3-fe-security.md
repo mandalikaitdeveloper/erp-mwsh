@@ -55,3 +55,17 @@ Status: PASS
 
 The effect cancels its frame and removes input listeners on cleanup. Reduced motion bypasses animation.
 The changes add no server interaction, storage, navigation, permission or data exposure.
+
+## Desktop Work Order group
+
+Scope: apps/web/src/features/forecast/rm/components, apps/web/src/components/ui/table, apps/web/src/test/forecast/rm
+Skill: frontend-security-review
+Findings: No open findings.
+Remediation: None required.
+Re-review: Checked the grouped grid and report projection against 48a543ba1.
+Status: PASS
+
+- The group reuses the four existing cell renderers. Creation, review and versioned priority writes retain their existing checks.
+- The shared projection expands only declared fields. Each field still respects saved report visibility and the existing planning schema allowlist.
+- The detail sheet keeps the individual fields. React escapes the correction reason and approval messages.
+- No new endpoint, mutation, storage key, navigation, signature or permission.
