@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { ResponseRecommendationPurchaseEstimateSchema } from "@erp/shared/forecast/recommendation/recommendation.schema";
+import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { createProdevWorkOrder, seedProjection, UNKNOWN_ID } from "../../prodev/prodev.seed.js";
 import { createRmItem } from "../../prodev/prodev.fixtures.js";
@@ -88,30 +90,35 @@ describe("GET unit/purchase-estimate: access (BR1, BR10, AC2, AB1, S01, S05)", (
 describe("GET unit/purchase-estimate: validation (AB2, S03)", () => {
   useApprovalRelease();
 
-  test("Given month 13, month 0, or a year outside the unit range, then 400 VALIDATION_ERROR", async () => {
-    const badPeriods: Array<Record<string, string>> = [{ month: "13" }, { month: "0" }, { year: "1999" }, { year: "2101" }];
-    for (const extra of badPeriods) {
-      const res = await get(estimateUrl(extra), holder);
-      expect(res.status).toBe(400);
-      expect(await codeOf(res)).toBe("VALIDATION_ERROR");
+  /** The 400 body: the code and the zod issues; each issue names its field in `path` (`unrecognized_keys` lists the keys). */
+  async function invalidFields(extra: Record<string, string>): Promise<string[]> {
+    const res = await get(estimateUrl(extra), holder);
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { code?: string; details?: Array<{ path: Array<string | number>; keys?: string[] }> };
+    expect(body.code).toBe("VALIDATION_ERROR");
+    return (body.details ?? []).flatMap((issue) => [...issue.path.map(String), ...(issue.keys ?? [])]);
+  }
+
+  test("Given month 13, month 0, or a year outside the unit range, then 400 VALIDATION_ERROR naming month or year", async () => {
+    const badPeriods: Array<[Record<string, string>, string]> = [[{ month: "13" }, "month"], [{ month: "0" }, "month"], [{ year: "1999" }, "year"], [{ year: "2101" }, "year"]];
+    for (const [extra, field] of badPeriods) {
+      expect(await invalidFields(extra)).toContain(field);
     }
   });
 
-  test("Given a kind outside the enum or a key that does not fit the kind, then 400 VALIDATION_ERROR", async () => {
-    const badUnits: Array<Record<string, string>> = [{ kind: "OTHER" }, { key: "NOPE" }, { kind: "DISCONTINUE", key: "FP_LOCAL" }, { kind: "PRODEV", key: "not-a-guid" }];
-    for (const extra of badUnits) {
-      const res = await get(estimateUrl(extra), holder);
-      expect(res.status).toBe(400);
-      expect(await codeOf(res)).toBe("VALIDATION_ERROR");
+  test("Given a kind outside the enum or a key that does not fit the kind, then 400 VALIDATION_ERROR naming kind or key", async () => {
+    const badUnits: Array<[Record<string, string>, string]> = [
+      [{ kind: "OTHER" }, "kind"], [{ key: "NOPE" }, "key"], [{ kind: "DISCONTINUE", key: "FP_LOCAL" }, "key"], [{ kind: "PRODEV", key: "not-a-guid" }, "key"],
+    ];
+    for (const [extra, field] of badUnits) {
+      expect(await invalidFields(extra)).toContain(field);
     }
   });
 
-  test("Given an unknown field, then 400 VALIDATION_ERROR", async () => {
-    const unknownFields: Array<Record<string, string>> = [{ page: "1" }, { take: "20" }, { extra: "x" }];
-    for (const extra of unknownFields) {
-      const res = await get(estimateUrl(extra), holder);
-      expect(res.status).toBe(400);
-      expect(await codeOf(res)).toBe("VALIDATION_ERROR");
+  test("Given an unknown field, then 400 VALIDATION_ERROR naming the unknown field", async () => {
+    const unknownFields: Array<[Record<string, string>, string]> = [[{ page: "1" }, "page"], [{ take: "20" }, "take"], [{ extra: "x" }, "extra"]];
+    for (const [extra, field] of unknownFields) {
+      expect(await invalidFields(extra)).toContain(field);
     }
   });
 
@@ -119,6 +126,34 @@ describe("GET unit/purchase-estimate: validation (AB2, S03)", () => {
     const res = await get(estimateUrl({ kind: "PRODEV", key: UNKNOWN_ID, year: String(PROJECTION_YEAR), month: "6" }), holder);
 
     expect(res.status).toBe(404);
+  });
+});
+
+describe("GET unit/purchase-estimate: the row bound (S22, D10)", () => {
+  useApprovalRelease();
+
+  test("Given 2,001 APPROVED WOs in the unit, then 422 PURCHASE_ESTIMATE_TOO_LARGE; with 2,000 the read passes", async () => {
+    // A WO is unique per item and period: 1,999 more items come from one createMany of copies of the first item, then one WO each.
+    const item = await createItemRm("PEB", "FP_LOCAL");
+    const first = await createWorkOrder(item.id, 1, { period: { month: 12, year: YEAR }, status: "APPROVED", source: "DISCONTINUE" });
+    const { id: _id, ...template } = first;
+    const { id: _itemId, ...itemTemplate } = await prisma.item.findUniqueOrThrow({ where: { id: item.id } });
+    const copies = Array.from({ length: 1_999 }, (_, index) => ({ ...itemTemplate, id: randomUUID(), sku: `${itemTemplate.sku}-${index}` }));
+    await prisma.item.createMany({ data: copies });
+    await prisma.rMWorkOrder.createMany({ data: copies.map((copy) => ({ ...template, item_id: copy.id })) });
+    const url = estimateUrl({ kind: "DISCONTINUE", key: "DISCONTINUE" });
+    await setRecommendationStage({ scope: "DISCONTINUE", month: 12, year: YEAR }, "APPROVED");
+
+    const atBound = await get(url, holder);
+    expect(atBound.status).toBe(200);
+    expect(ResponseRecommendationPurchaseEstimateSchema.parse(await dataOf(atBound)).totals.row_count).toBe(2_000);
+
+    const extra = await createItemRm("PEC", "FP_LOCAL");
+    await prisma.rMWorkOrder.create({ data: { ...template, item_id: extra.id } });
+    const res = await get(url, holder);
+
+    expect(res.status).toBe(422);
+    expect(await codeOf(res)).toBe("PURCHASE_ESTIMATE_TOO_LARGE");
   });
 });
 
