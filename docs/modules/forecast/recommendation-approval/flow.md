@@ -1,5 +1,7 @@
 # Forecast — Recommendation approval — Flow
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../purchase-estimate/README.md)). Text in this file about them is history.
+
 Rules: [README.md](README.md). Screens: [ui.md](ui.md). Endpoints: [api.md](api.md). Tables: [data.md](data.md).
 The old flow: [wo-signature flow.md](../wo-signature/flow.md). A legacy unit keeps it (BR20, BR27).
 The SOP decisions are in [README.md](README.md#sop-decisions).

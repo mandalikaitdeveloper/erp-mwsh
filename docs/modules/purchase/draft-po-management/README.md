@@ -1,5 +1,7 @@
 # Purchase — Draft PO management (slice PU1)
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this file about them is history.
+
 Status: Implemented on the branch `feature/purchase-draft-po-core` (records T63, 2026-12-28; tracks and integration merged at `1d55e143d5`). Release note: [Release note](#release-note). Ready 2026-12-27 (user). Design 2026-12-27: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md); design choices D1–D5 answered option 1 and Reopen R1 accepted (BR7 changed), user 2026-12-27. DESIGN review APPROVED r2, PLAN review APPROVED r3; design, plan, and ASSUMPTION-1..5 approved in the start bundle 2026-12-28 (user, mode 1). Plan: [2026-12-28-purchase-draft-po-core](../../../plans/2026-12-28-purchase-draft-po-core.md).
 Owner modules: backend `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/purchase/po/`, frontend `apps/web/src/features/purchase/po/`
 Base path: `/api/app/purchase/po`

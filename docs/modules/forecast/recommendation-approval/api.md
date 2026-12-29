@@ -1,5 +1,7 @@
 # Forecast — Recommendation approval — API
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../purchase-estimate/README.md)). Text in this file about them is history.
+
 After the contract lock, the source of truth is `@erp/shared` and the route files. This file lists
 endpoints, permissions, and error cases. It does not copy Zod fields. Error envelope and codes:
 `apps/api/docs/ERROR_HANDLING.md`. Rules and examples: [README.md](README.md). Screens: [ui.md](ui.md).
@@ -247,15 +249,15 @@ release (BR11). The list of removed paths is in [purchase-estimate api.md → Re
 Only the `GET` sign-off views stay, with the read key of the scope, for a finished legacy unit (BR12). The purchase totals
 read is the page Estimasi Pembelian. The text and the table below are history.
 
-The old endpoints keep their keys. This table lists each one with its key, its category scope, and its closing
-condition (S3-R2-F4, S2-R2-F10, R3, R11, R25). Every per-unit endpoint checks the unit of its own WO (BR27): it works
-only for a legacy unit that is not finished. A new-flow unit answers 409 `RECOMMENDATION_FLOW_UNIT`. A finished legacy
-unit answers 409 `RECOMMENDATION_LEGACY_CLOSED`. The `approvers` read is a collection and never answers 409: it omits
-the units that no longer qualify and answers 200 with an empty list when none is left. A test per endpoint covers 401,
-403, a new-flow unit, a finished legacy unit, and an unfinished legacy unit (the `approvers` test checks the filtered
-list). The retirement chore of Q38 removes the keys, the routes that serve legacy units only, the role grants, and the guards
-([README.md](README.md#actors-and-permissions)). It keeps `GET /api/app/purchase/po/candidates/<category>`: that read is
-the purchase totals of PPIC and Manager SC, and the chore removes only its old-key branch and its legacy rows (R36).
+> History (before 2026-12-29): The old endpoints keep their keys. This table lists each one with its key, its category scope, and its closing
+> condition (S3-R2-F4, S2-R2-F10, R3, R11, R25). Every per-unit endpoint checks the unit of its own WO (BR27): it works
+> only for a legacy unit that is not finished. A new-flow unit answers 409 `RECOMMENDATION_FLOW_UNIT`. A finished legacy
+> unit answers 409 `RECOMMENDATION_LEGACY_CLOSED`. The `approvers` read is a collection and never answers 409: it omits
+> the units that no longer qualify and answers 200 with an empty list when none is left. A test per endpoint covers 401,
+> 403, a new-flow unit, a finished legacy unit, and an unfinished legacy unit (the `approvers` test checks the filtered
+> list). The retirement chore of Q38 removes the keys, the routes that serve legacy units only, the role grants, and the guards
+> ([README.md](README.md#actors-and-permissions)). It keeps `GET /api/app/purchase/po/candidates/<category>`: that read is
+> the purchase totals of PPIC and Manager SC, and the chore removes only its old-key branch and its legacy rows (R36).
 
 | Endpoint | Key (unchanged unless marked) | Category scope | Closing condition |
 |---|---|---|---|
@@ -270,9 +272,9 @@ the purchase totals of PPIC and Manager SC, and the chore removes only its old-k
 | Removed: Prodev maker sign and revoke (`prodev/sign-off/sign-off.route.ts:15-16`) | `prodev:manage` + `forbidActAs` | the Projection | per unit as above |
 | Removed: `POST /workorder/:item_id/approve`, `PUT` and `DELETE /workorder/:item_id/correction` of Forecast RM | the candidate-approve or candidate-correction keys, the service checks the bucket key | the bucket of the item | per unit as above |
 
-The screen of a legacy user lists only the categories where the user holds the read key, so the supplier lookup and the
-add-to-draft call both pass (see [ui.md](ui.md#screen-design-decisions)). A holder of a forecast key sees all three
-categories for the totals.
+> History (before 2026-12-29): The screen of a legacy user lists only the categories where the user holds the read key, so the supplier lookup and the
+> add-to-draft call both pass (see [ui.md](ui.md#screen-design-decisions)). A holder of a forecast key sees all three
+> categories for the totals.
 
 ## Error cases
 

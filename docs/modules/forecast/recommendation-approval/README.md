@@ -1,5 +1,7 @@
 # Forecast — Recommendation approval and automatic Draft PO
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../purchase-estimate/README.md)). Text in this file about them is history.
+
 Status: implemented (`docs/plans/2026-12-24-recommendation-approval.md`; design 2026-12-24, DESIGN review r1 to r6 closed APPROVED, low findings L1–L4 of r6 fixed; design and plan approved in the start bundle 2026-12-25)
 Design: [ui.md](ui.md), [api.md](api.md), [data.md](data.md), [flow.md](flow.md)
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/` and `apps/api/src/modules/application/purchase/po/`, contract `packages/shared/src/forecast/` and `packages/shared/src/purchase/`, frontend `apps/web/src/features/forecast/rm/` and `apps/web/src/features/purchase/`
