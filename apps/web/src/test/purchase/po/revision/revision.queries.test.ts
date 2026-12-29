@@ -40,7 +40,7 @@ describe("revisionQueries (PU3 T54)", () => {
         const options = revisionQueries.list("po-a");
         expect(options.queryKey).toEqual(revisionKeys.list("po-a"));
         expect(options.staleTime).toBe(30_000);
-        await new QueryClient().fetchQuery(options);
+        await new QueryClient().query(options);
         expect(listMock.mock.calls).toEqual([["po-a"]]);
     });
 
@@ -49,7 +49,7 @@ describe("revisionQueries (PU3 T54)", () => {
         const options = revisionQueries.read("po-a", "rev-1");
         expect(options.queryKey).toEqual(revisionKeys.read("po-a", "rev-1"));
         expect(options.staleTime).toBe(0);
-        await new QueryClient().fetchQuery(options);
+        await new QueryClient().query(options);
         expect(readMock.mock.calls).toEqual([["po-a", "rev-1"]]);
     });
 });
