@@ -745,3 +745,4 @@ Lesson ids on staging differ from main for these lessons:
 | L681 | 2026-12-28 | frontend | Load the current table defaults before persisting the marker that suppresses their first application. | pinning, defaults, preferences, hydration | active |
 | L682 | 2026-12-28 | frontend | Check sticky toolbar alignment against the scroll container edge after scrolling at each responsive padding breakpoint. | sticky, toolbar, padding, scroll, search | active |
 | L683 | 2026-12-28 | frontend | Use parent padding for full-width notices and reserve a layout row for header actions. | card, alert, overflow, button, grid, spacing | active |
+| L684 | 2026-12-25 | docs | For each stock document, write an example with an opname before its posting, its reversal, and its late entry. | opname, posting, finish, started, half-made, setengah jadi, double count, reversal, pembalik, late date, acceptance criteria, discovery, STOCK_INSUFFICIENT | active |
