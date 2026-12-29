@@ -3062,7 +3062,12 @@ export const replaceDraft = async (
                 workOrderIds,
                 po.id,
             );
+            // BB74 (BR15, AC21): a WO in revision (not APPROVED) keeps only unchanged allocations here, because a new or raised one
+            // already failed in `collectWorkOrders`. Its row quantity is the new, not yet approved value, so the check skips it.
+            // The approved quantity stays the limit until the revision is approved and draft-adjust cuts the allocation.
+            const notApproved = new Set(lockedWorkOrders.filter((row) => row.status !== "APPROVED").map((row) => row.id));
             for (const [workOrderId, info] of workOrderInfos) {
+                if (notApproved.has(workOrderId)) continue;
                 const newAlloc = validated
                     .flatMap((item) => item.allocations)
                     .filter((a) => a.work_order_id === workOrderId)

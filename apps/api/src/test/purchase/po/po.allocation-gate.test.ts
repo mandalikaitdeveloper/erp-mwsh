@@ -548,3 +548,46 @@ describe("T14: the allocation gate seam", () => {
     expect(await storedRows(draftB.slug)).toEqual([[boxB.kg, b.wo.id, 100], [boxB.kg, c.id, 90]].sort((x, y) => Number(x[1]) - Number(y[1])));
   });
 });
+
+describe("BB74: a draft replace keeps an unchanged allocation of a WO in revision (BR15, AC21)", () => {
+  /** One line whose ordered quantity equals its single allocation. */
+  const bb74Body = (supplierSlug: string, itemId: string, unitId: number, woId: number, qty: number, price: number) => ({
+    supplier_slug: supplierSlug, po_date: periodDate(15),
+    items: [{ item_id: itemId, unit_id: unitId, ordered_qty: qty, manual_qty: 0, unit_price: price, allocations: [{ work_order_id: woId, allocated_qty: qty }] }],
+  });
+  const stored = async (slug: string) => (await prisma.pOWorkOrderAllocation.findMany({ where: { po_item: { po: { slug } } }, select: { work_order_id: true, allocated_qty: true } })).map((row) => [row.work_order_id, Number(row.allocated_qty)]);
+  /** A draft with a 100 allocation of an APPROVED WO of 100, then a revise that sets the WO to DRAFT with quantity 80. */
+  async function draftWithWorkOrderInRevision(suffix: string) {
+    const { rm, wo, supplierSlug } = await approvedWorkOrder(suffix);
+    await releaseUnitsOf([wo.id]);
+    const unitId = await unitOf(rm.id);
+    const body = bb74Body(supplierSlug, rm.id, unitId, wo.id, 100, 1000);
+    const draft = await createDraft(body, system, undefined, EMAIL);
+    await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { status: "DRAFT", quantity: 80, approved_signature_id: null, approved_by_name: null } });
+    return { rm, wo, unitId, supplierSlug, draft, body };
+  }
+
+  test("BB74-1: a price change with the kept allocation of the WO in revision answers 200 and the allocation stays 100", async () => {
+    const { rm, wo, unitId, draft, body } = await draftWithWorkOrderInRevision("BB1");
+    const next = await replaceDraft(draft.slug, { ...body, expected_version: draft.version, items: bb74Body(body.supplier_slug, rm.id, unitId, wo.id, 100, 1200).items }, system, undefined, EMAIL);
+    expect(next.version).toBe(draft.version + 1);
+    expect(await stored(draft.slug)).toEqual([[wo.id, 100]]);
+  });
+
+  test("BB74-2: a raised allocation of the WO in revision is refused and the draft keeps its rows", async () => {
+    const { rm, wo, unitId, draft, body } = await draftWithWorkOrderInRevision("BB2");
+    const raise = { ...body, expected_version: draft.version, items: bb74Body(body.supplier_slug, rm.id, unitId, wo.id, 110, 1000).items };
+    await expect(replaceDraft(draft.slug, raise, system, undefined, EMAIL)).rejects.toBeInstanceOf(Error);
+    expect(await stored(draft.slug)).toEqual([[wo.id, 100]]);
+  });
+
+  test("BB74-3: an allocation above the quantity of an APPROVED WO still answers 409 WORK_ORDER_ALLOCATION_OVERFLOW", async () => {
+    const { rm, wo, supplierSlug } = await approvedWorkOrder("BB3");
+    await releaseUnitsOf([wo.id]);
+    const unitId = await unitOf(rm.id);
+    const body = bb74Body(supplierSlug, rm.id, unitId, wo.id, 30, 1000);
+    const draft = await createDraft(body, system, undefined, EMAIL);
+    const over = { ...body, expected_version: draft.version, items: bb74Body(supplierSlug, rm.id, unitId, wo.id, 101, 1000).items };
+    await expect(replaceDraft(draft.slug, over, system, undefined, EMAIL)).rejects.toMatchObject({ statusCode: 409, code: "WORK_ORDER_ALLOCATION_OVERFLOW" });
+  });
+});
