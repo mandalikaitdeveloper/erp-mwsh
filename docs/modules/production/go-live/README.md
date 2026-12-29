@@ -393,7 +393,7 @@ These documents are Ready on their own branches. They change only after the user
 - **Success signals of P1, P2, P3, P8, and the rework.** They say "in the parallel run". They become "in the rehearsal, and in the daily count after the first day" (BR10, BR18).
 - **P8, Deadline and "Before the parallel run".** P8 is live before the rehearsal, not before a parallel run. GP and GM type their BAs in ERP from the first day on (BR1). The list of missing items stays, and 36 items join it (BR7).
 - **P8 BR15.** The first codes name the six Warehouses of `mandalika` only. The other two deployments need codes too, or "Adjust" stays there (G12).
-- **P0b, the merged recipe list.** Three of its materials are in no import file: `HTME-HOL`, `HTMP-GOR`, and `HTMP-HOL` (BR7).
+- **P0b, the merged recipe list.** Three of its materials are missing in ERP and not in the list of 76: `HTME-HOL`, `HTMP-GOR`, and `HTMP-HOL`. They come with the 36 items of BR7.
 - **P8 W8.** Paper BAs and BAs of ERP no longer exist side by side, because no BA is typed in two places.
 - **P1, Out of scope.** "The parallel run starts with new requests" becomes "the first day starts with new requests".
 - **Opname Return, "P13, the cutover", and Rework, "P13, the cutover".** "Saldo Awal" comes first only for a product without stock in ERP (BR14). It refuses each item that the item release has brought in.
