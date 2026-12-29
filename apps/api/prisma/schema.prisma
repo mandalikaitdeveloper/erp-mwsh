@@ -1311,6 +1311,7 @@ model RecommendationUnitEvent {
   note                 String?                     @db.VarChar(500)
 
   sign_off RecommendationSignOff? @relation(fields: [sign_off_id], references: [id], onDelete: Restrict)
+  notifications Notification[]
 
   @@index([scope, year, month])
   @@index([prodev_projection_id])
@@ -6015,9 +6016,12 @@ model Notification {
   slug       String           @unique @db.VarChar(255)
   account_id String
   type       NotificationType
-  po_id      String
+  // Null only for the types whose source is a unit event (notifications_source_check).
+  po_id      String?
   payment_id String?
   count_id   String?          @db.Uuid
+  // purchase transaction-control BR11, BR18: the unit event of RECOMMENDATION_WO_RETURNED and DRAFT_PO_ADJUSTED (notifications_source_check).
+  unit_event_id String?
   // receive-quantity-difference BR4: the QC receipt of a QC_RECEIVE_DIFFERENCE row (notifications_source_check).
   receipt_id String?
   // purchase-payment BR13: the reminder event of a PO_PAYMENT_TERM_REMINDER row (notifications_source_check).
@@ -6027,7 +6031,8 @@ model Notification {
   created_at DateTime         @default(now())
 
   account Account               @relation(fields: [account_id], references: [id], onDelete: Cascade)
-  po      PurchaseOrder         @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  po      PurchaseOrder?        @relation(fields: [po_id], references: [id], onDelete: Restrict)
+  unit_event RecommendationUnitEvent? @relation(fields: [unit_event_id], references: [id], onDelete: Restrict)
   payment PurchaseOrderPayment? @relation(fields: [payment_id], references: [id], onDelete: Restrict)
   count   QCCount?              @relation(fields: [count_id], references: [id], onDelete: Restrict)
   // Composite FK: the receipt belongs to the PO of the notification (D13).
@@ -6039,6 +6044,8 @@ model Notification {
   @@unique([account_id, count_id])
   @@unique([account_id, receipt_id])
   @@unique([account_id, reminder_id])
+  @@unique([account_id, unit_event_id])
+  @@index([unit_event_id])
   @@index([reminder_id, po_id])
   @@index([account_id, created_at(sort: Desc), id(sort: Desc)])
   @@index([po_id])
