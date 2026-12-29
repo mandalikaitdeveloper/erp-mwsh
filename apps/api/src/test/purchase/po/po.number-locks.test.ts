@@ -4,7 +4,8 @@ import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
-import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import type { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
 import { lockPurchaseOrderNumberSequence } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { approvePurchaseOrderData, approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
@@ -44,6 +45,7 @@ async function cleanup(): Promise<void> {
     const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -123,7 +125,7 @@ async function numberedPo(key: SupplierKey, poNumber: string, poDate: string): P
 }
 
 const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) =>
-    amendPurchaseOrder(slug, { ...body, idempotency_key: randomUUID() }, system, EDITOR);
+    amendNowForTest(slug, { ...body, idempotency_key: randomUUID() }, system, EDITOR);
 const approve = (po: { slug: string; version: number }) =>
     approvePurchaseOrder(po.slug, { expected_version: po.version, idempotency_key: randomUUID() }, approver, APPROVER);
 

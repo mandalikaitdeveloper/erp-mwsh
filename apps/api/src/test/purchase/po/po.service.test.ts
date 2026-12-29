@@ -417,6 +417,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
@@ -2529,10 +2530,12 @@ describe("Purchase Order amend and cancel", () => {
         const changes = await prisma.purchaseOrderChange.findMany({ where: { po_id: poRow.id, type: "AMENDED" } });
         const versionOf = (change: { before: unknown }) => (change.before as { version: number }).version;
         const ordered = changes.slice().sort((left, right) => versionOf(left) - versionOf(right));
+        // T31: the after snapshot also carries the revision number, the revision slug, and the signed document slug.
+        const revisionOf = (no: number) => ({ revision_no: no, revision_slug: expect.any(String), signed_document_slug: null });
         expect(ordered.map((change) => [change.before, change.after])).toEqual([
-            [{ version: po.version, expected_delivery_date: null }, { version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }],
-            [{ version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }, { version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }],
-            [{ version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }, { version: po.version + 3, expected_delivery_date: null }],
+            [{ version: po.version, expected_delivery_date: null }, { version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString(), ...revisionOf(1) }],
+            [{ version: po.version + 1, expected_delivery_date: new Date(firstDate).toISOString() }, { version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString(), ...revisionOf(2) }],
+            [{ version: po.version + 2, expected_delivery_date: new Date(secondDate).toISOString() }, { version: po.version + 3, expected_delivery_date: null, ...revisionOf(3) }],
         ]);
     });
 
@@ -2551,7 +2554,8 @@ describe("Purchase Order amend and cancel", () => {
         expect(termsOnly.expected_delivery_date).toBeNull();
         const afterTerms = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: ordered.slug }, include: { payment_terms: true, changes: true } });
         expect(afterTerms.payment_terms[0]?.slug).toBe(term.slug);
-        expect(afterTerms.changes.some((change) => change.type === "AMENDED")).toBe(false);
+        // T31: every immediate amend is Rev N+1 and writes an AMENDED row with its revision number, terms only included.
+        expect(afterTerms.changes.filter((change) => change.type === "AMENDED")).toHaveLength(1);
         expect(afterTerms.changes.filter((change) => change.type === "PAYMENT_TERMS_AMENDED")).toHaveLength(1);
 
         const currentTerm = afterTerms.payment_terms[0]!;

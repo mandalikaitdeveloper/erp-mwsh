@@ -17,7 +17,13 @@ import { planAmendLineQuantity, resolveAmendPaymentTerms, type AmendQtyPlan, typ
 import { loadSupplierCoverageForItems, purchasePeriodKey } from "../../../../../lib/purchase-coverage/coverage.js";
 import { derivePurchaseOrderStatusFromDb, lockAllocatedWorkOrders, assertPurchaseOrderDateAllowed, findNumberChangeBlock, NUMBER_CHANGE_BLOCK_MESSAGE, workOrderMonthKey } from "../../internal/purchase-order.shared.js";
 import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNumberSeries } from "../../internal/purchase-order-number.shared.js";
-import { amendRequestKey, findDecisionReplay, storeDecisionRequest } from "../../internal/purchase-request-replay.shared.js";
+import { amendRequestKey, storeDecisionRequest, type DecisionRequestKey } from "../../internal/purchase-request-replay.shared.js";
+import { assertSameRequest } from "../../../../../lib/idempotency.js";
+import { PurchaseOrderRevisionOutcomeSchema, type PurchaseOrderRevisionOutcomeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
+import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+import { lockOrderedPurchaseOrders, writePendingRevision } from "../../internal/purchase-order-revision.shared.js";
+import { buildAmendRequest, classifyAmend, type StoredAmendLine } from "../revision/revision.classify.shared.js";
+import { assertRevisionCapacity, readPurchaseOrderSnapshot, type PurchaseOrderSnapshot } from "../revision/revision.snapshot.shared.js";
 import { assertNoActivePoLineForItem, lockItemRowsInOrder } from "../po.service.js";
 import { itemUnitQuantity } from "../../../../../lib/item-unit-quantity.js";
 import { findUnitLockedLineIds, purchasableItemSelect, resolveLineRatio, toPurchasableItem, type PurchasableItem } from "../../internal/purchase-order.shared.js";
@@ -27,8 +33,16 @@ import { upsertPoEta } from "../../internal/purchase-order-eta.shared.js";
 /** BR6, BR8: the unit a line has after the amend, with its frozen ratio. `changed`: the amend moves the line to it (BR24). */
 type LineUnitPlan = { unitId: number; unitName: string; ratio: RatioText; changed: boolean };
 
-/** `replayed`: the stored first response of the key (BR17). `auditLogged`: the service wrote the activity log. */
-export type AmendPurchaseOrderResult = { data: ResponsePurchaseOrderDTO; activity: string; replayed: boolean; auditLogged: boolean };
+/**
+ * `replayed`: the stored first response of the key (BR17). `auditLogged`: the service wrote the activity log. The detail carries the
+ * `revision_outcome` of the request (api.md → Revision classification); a replay of a key stored before PU3 has none.
+ */
+export type AmendPurchaseOrderResult = {
+    data: ResponsePurchaseOrderDTO & { revision_outcome?: PurchaseOrderRevisionOutcomeDTO };
+    activity: string;
+    replayed: boolean;
+    auditLogged: boolean;
+};
 
 const CHOICE_LABELS = { no_additional_charges: "Tanpa biaya tambahan", vat_exempt: "Non-PPN" } as const;
 const iso = (value: Date | null): string | null => value?.toISOString() ?? null;
@@ -120,6 +134,100 @@ async function resolveAmendNumber(
     return { poNumber: await allocatePurchaseOrderNumber(tx, series, nextPoDate), source: "SERVER" };
 }
 
+/** The stored first response of the key (the detail and its `revision_outcome`), or `null`; the same key with another body is 409. */
+const findAmendReplay = async (tx: Prisma.TransactionClient, key: DecisionRequestKey): Promise<AmendPurchaseOrderResult["data"] | null> => {
+    const row = await tx.purchaseOrderDecisionRequest.findUnique({
+        where: { idempotency_scope_idempotency_key: { idempotency_scope: key.scope, idempotency_key: key.key } },
+        select: { request_hash: true, response: true },
+    });
+    if (!row) return null;
+    assertSameRequest(row.request_hash, key.hash, "IDEMPOTENCY_CONFLICT");
+    const detail = ResponsePurchaseOrderSchema.parse(row.response);
+    const stored = row.response as { revision_outcome?: unknown };
+    return stored.revision_outcome === undefined ? detail : { ...detail, revision_outcome: PurchaseOrderRevisionOutcomeSchema.parse(stored.revision_outcome) };
+};
+
+/**
+ * The checks that come before any state change, after the PO row lock and the category permission: BR3 (an old RM line is 404),
+ * the replay lookup (BR17, S11, flow.md step 2), the status, and the version. Returns the stored first response of a replay.
+ */
+const gateAmend = async (
+    tx: Prisma.TransactionClient,
+    po: LockedPurchaseOrderRow,
+    body: RequestPurchaseOrderAmendDTO,
+    key: DecisionRequestKey,
+): Promise<AmendPurchaseOrderResult["data"] | null> => {
+    // BR3 (AC4, N9): a PO with an old RM line is not found, like a PO that does not exist.
+    if ((await tx.purchaseOrderItem.count({ where: { po_id: po.id, item_id: null } })) > 0) throw new NotFoundError("Purchase Order tidak ditemukan");
+    const replay = await findAmendReplay(tx, key);
+    if (replay) return replay;
+    const numberChange = body.po_number_change;
+    if (po.status !== "ORDERED" && po.status !== "PARTIALLY_RECEIVED") {
+        // BR15: a date or number change on a PO outside the amendable statuses reports the
+        // number-change block on its field (AC15), not the general amend gate.
+        if (body.po_date !== undefined || numberChange !== undefined) {
+            const path = numberChange !== undefined ? "po_number_change" : "po_date";
+            const message = NUMBER_CHANGE_BLOCK_MESSAGE.STATUS;
+            throw new ValidationError(message, [{ path: [path], message }]);
+        }
+        throw new ValidationError("Purchase Order tidak dapat di-amend pada status ini");
+    }
+    if (po.version !== body.expected_version) stalePurchaseOrder();
+    return null;
+};
+
+/** A revision of the amend that applies: its slug and number, and the slug of the signed document of an approve (null at once). */
+export type AmendRevisionRef = { slug: string; no: number; signedDocumentSlug: string | null };
+
+type AmendCoreInput = {
+    po: LockedPurchaseOrderRow;
+    body: RequestPurchaseOrderAmendDTO;
+    actor: RequestUser;
+    actorEmail: string;
+    /**
+     * `null`: a request. The core classifies it (BR20) and a request of the approval group returns without a write, so no
+     * allocation, line, or term changes. A revision ref: the core applies, whatever the classification (the approve, BR21).
+     */
+    apply: AmendRevisionRef | null;
+};
+
+/** The canonical request of the changed fields (data.md → Request shape): `after` values and the `before` value of each. */
+type AmendCanonicalRequest = ReturnType<typeof buildAmendRequest>;
+
+type AmendCoreResult =
+    | { kind: "PENDING"; request: AmendCanonicalRequest; approvalFields: string[]; activity: string }
+    | { kind: "APPLIED"; request: AmendCanonicalRequest; activity: string; before: PurchaseOrderSnapshot; after: PurchaseOrderSnapshot };
+
+/** The PO and item locks of the amend (N6), the permission, and the checks of `gateAmend`; the replay returns the first response. */
+const lockAmendTarget = async (
+    tx: Prisma.TransactionClient,
+    slug: string,
+    body: RequestPurchaseOrderAmendDTO,
+    actor: RequestUser,
+): Promise<{ po: LockedPurchaseOrderRow; key: DecisionRequestKey; replay: AmendPurchaseOrderResult["data"] | null }> => {
+    let po: LockedPurchaseOrderRow;
+    try {
+        // The version is not passed: the replay lookup comes before the version check (BR17).
+        po = (await lockOrderedPurchaseOrders(tx, { actor, action: "amend", purchaseOrders: [{ slug }] })).purchaseOrders[0]!;
+    } catch (error) {
+        // The PO left the amendable statuses (the helper refuses them after the category permission): a replay of the first attempt
+        // still answers, then the old order gives its refusal.
+        if (!(error instanceof ValidationError)) throw error;
+        const locked = await lockPurchaseOrder(tx, slug);
+        const replay = await gateAmend(tx, locked, body, amendRequestKey(locked.id, actor, body));
+        if (replay) return { po: locked, key: amendRequestKey(locked.id, actor, body), replay };
+        throw error;
+    }
+    const key = amendRequestKey(po.id, actor, body);
+    return { po, key, replay: await gateAmend(tx, po, body, key) };
+};
+
+/**
+ * BR19, BR20, BR21 (flow.md → Request): the amend is a request. A change of the approval group (price, quantity, unit, currency,
+ * rate, charges, VAT, PO date, PO number, payable-changing terms) stores a `PENDING` `AMEND` revision and changes nothing else.
+ * A change of only the ETA or same-payable terms applies at once as the next revision. Every existing guard refuses at request
+ * time with its code; the approve runs them again on the current data (BR22).
+ */
 export const amendPurchaseOrder = async (
     slug: string,
     body: RequestPurchaseOrderAmendDTO,
@@ -127,27 +235,57 @@ export const amendPurchaseOrder = async (
     actorEmail: string,
 ): Promise<AmendPurchaseOrderResult> => {
     return prisma.$transaction(async (tx): Promise<AmendPurchaseOrderResult> => {
-        const po = await lockPurchaseOrder(tx, slug);
-        assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "amend");
-        // BR3 (AC4, N9): a PO with an old RM line is not found, like a PO that does not exist.
-        if ((await tx.purchaseOrderItem.count({ where: { po_id: po.id, item_id: null } })) > 0) throw new NotFoundError("Purchase Order tidak ditemukan");
-        // BR17, S11 (flow.md step 2): the replay lookup comes right after the permission check, before any state rule.
-        const key = amendRequestKey(po.id, actor, body);
-        const replay = await findDecisionReplay(tx, key);
+        const { po, key, replay } = await lockAmendTarget(tx, slug, body, actor);
         if (replay) return { data: replay, activity: "", replayed: true, auditLogged: false };
-        const numberChange = body.po_number_change;
-        if (po.status !== "ORDERED" && po.status !== "PARTIALLY_RECEIVED") {
-            // BR15: a date or number change on a PO outside the amendable statuses reports the
-            // number-change block on its field (AC15), not the general amend gate.
-            if (body.po_date !== undefined || numberChange !== undefined) {
-                const path = numberChange !== undefined ? "po_number_change" : "po_date";
-                const message = NUMBER_CHANGE_BLOCK_MESSAGE.STATUS;
-                throw new ValidationError(message, [{ path: [path], message }]);
-            }
-            throw new ValidationError("Purchase Order tidak dapat di-amend pada status ini");
+        const revisionNo = (await tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { revision_no: true } })).revision_no;
+        const next: AmendRevisionRef = { slug: makeSlug("rev"), no: revisionNo + 1, signedDocumentSlug: null };
+        const run = await runAmend(tx, { po, body, actor, actorEmail, apply: null }, next);
+        let outcome: PurchaseOrderRevisionOutcomeDTO;
+        if (run.kind === "PENDING") {
+            const revision = await writePendingRevision(tx, { type: "AMEND", po, actor, reason: body.reason, after: run.request.after, before: run.request.before });
+            outcome = { revision_slug: revision.slug, type: "AMEND", status: "PENDING", revision_no: null };
+        } else {
+            await recordAppliedAmend(tx, { po, actor, reason: body.reason, revision: next, run });
+            outcome = { revision_slug: next.slug, type: "AMEND", status: "APPLIED", revision_no: next.no };
         }
-        if (po.version !== body.expected_version) stalePurchaseOrder();
+        // flow.md step 8 (BR17, S02, BR27): the activity log, the response, and the replay row are written in the request
+        // transaction, so a replay returns the first response and writes no second log.
+        await logActivityForTransaction(tx, auditIdentityOf(actor), "UPDATE", run.activity);
+        const data = { ...(await resolveDetail(po.slug, actor, false, tx)), revision_outcome: outcome };
+        await storeDecisionRequest(tx, key, po.id, data);
+        return { data, activity: run.activity, replayed: false, auditLogged: true };
+    });
+};
 
+/**
+ * The revision row of a request that applied at once (data.md → `purchase_order_revisions`): `APPLIED`, `needs_approval` false,
+ * the snapshots before and after, and the requester as the decider. The PO `revision_no` moved in the amend core.
+ */
+export const recordAppliedAmend = async (
+    tx: Prisma.TransactionClient,
+    input: { po: LockedPurchaseOrderRow; actor: RequestUser; reason: string; revision: AmendRevisionRef; run: Extract<AmendCoreResult, { kind: "APPLIED" }> },
+): Promise<void> => {
+    const { po, actor, reason, revision, run } = input;
+    await tx.purchaseOrderRevision.create({
+        data: {
+            slug: revision.slug, po_id: po.id, type: "AMEND", status: "APPLIED", needs_approval: false, revision_no: revision.no, reason,
+            request: run.request, before_snapshot: run.before, after_snapshot: run.after, po_version_at_request: po.version,
+            requested_by: actor.email, decided_by: actor.email, decided_at: new Date(),
+        },
+    });
+};
+
+/**
+ * The amend core. A request (`apply` null) classifies and returns `PENDING` without a write, or applies at once with `next`. An
+ * apply (the approve, T32) passes its revision ref and applies. It runs under the locks of `lockOrderedPurchaseOrders` and writes
+ * the PO, the lines, the allocations, the terms, and the history rows; the caller writes the revision row.
+ */
+export const runAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, next: AmendRevisionRef): Promise<AmendCoreResult> => {
+    {
+        const { po, body, actor, actorEmail } = input;
+        const request = input.apply === null;
+        const revision = input.apply ?? next;
+        const numberChange = body.po_number_change;
         const items = await lockPurchaseOrderItems(tx, po.id);
         // flow.md step 5 (BR15, BR2, BR3): the change block, AUTOMATIC without a date change, and the date rule.
         const requestedPoDate = body.po_date === undefined ? null : requestDay("po_date", body.po_date);
@@ -477,6 +615,10 @@ export const amendPurchaseOrder = async (
         const etaChanged = !sameDay(po.expected_delivery_date, nextEta);
 
         // flow.md step 7 (D14, AB10): the number step takes the sequence row, the last row lock of the amend.
+        // A request runs the whole core, so every existing guard refuses at request time with its code (BR22). A request of the
+        // approval group then rolls its writes back to this savepoint (the number allocation, the lines, the terms) and only
+        // stores the revision row; a request that applies at once keeps them.
+        if (request) await tx.$executeRaw`SAVEPOINT amend_request`;
         const nextNumber = await resolveAmendNumber(tx, po, nextPoDate, poDateChanged, numberChange);
         const nextPoNumber = nextNumber.poNumber;
         const poNumberChanged = nextPoNumber !== po.po_number;
@@ -485,6 +627,49 @@ export const amendPurchaseOrder = async (
             && choiceChanges.length === 0 && !poDateOrNumberChanged) {
             throw new ValidationError("Tidak ada perubahan pada PO");
         }
+
+        // BR20 (S10): the server classifies the request by the changes it found under the lock. The canonical request holds
+        // only the changed fields, with the stored value of each (BR21, AC40).
+        const classification = classifyAmend({
+            unitPrice: pricedLines.length > 0, orderedQty: qtyLines.length > 0, unit: unitLines.length > 0, currency: currencyChanged,
+            exchangeRate: rateChanged && !currencyChanged, charges: chargesChanged, noAdditionalCharges: choiceChanges.includes("no_additional_charges"),
+            vatExempt: choiceChanges.includes("vat_exempt"), poDate: poDateChanged, poNumber: poNumberChanged,
+            terms: termsChanged, supplierPayable: supplierPayableChanged,
+        });
+        const storedLines = new Map<string, StoredAmendLine>(items.map((item) => [item.slug, {
+            line_slug: item.slug, unit_price: item.unit_price.toNumber(), ordered_qty: item.ordered_qty.toNumber(), unit_id: item.unit_id,
+        }]));
+        const syncSlugs = (body.items ?? []).filter((row) => row.sync_master_price === true).map((row) => row.item_slug);
+        const canonicalRequest = buildAmendRequest({
+            changed: {
+                eta: etaChanged, poDate: poDateChanged, numberChange: numberChange !== undefined && poNumberChanged, currency: currencyChanged,
+                exchangeRate: rateChanged && !currencyChanged, lineSlugs: new Set([...changedLines.map((line) => line.item.slug), ...syncSlugs]),
+                charges: chargesChanged, choices: choiceChanges, terms: termsChanged && supplierPayableChanged,
+            },
+            after: {
+                expectedDeliveryDate: nextEta?.toISOString().slice(0, 10) ?? null, poDate: nextPoDate.toISOString().slice(0, 10),
+                numberChange: numberChange === undefined ? null : JSON.parse(JSON.stringify(numberChange)),
+                currency: nextCurrency, exchangeRate: body.exchange_rate ?? null, exchangeRateHistoryId: body.expected_exchange_rate_history_id ?? null,
+                items: body.items ?? [], charges: JSON.parse(JSON.stringify(body.charges ?? [])),
+                choices: { no_additional_charges: choices.no_additional_charges, vat_exempt: choices.vat_exempt },
+                paymentTerms: JSON.parse(JSON.stringify(body.payment_terms ?? [])),
+            },
+            before: {
+                expectedDeliveryDate: po.expected_delivery_date?.toISOString().slice(0, 10) ?? null, poDate: po.po_date.toISOString().slice(0, 10),
+                poNumber: po.po_number, currency: po.currency, exchangeRate: po.exchange_rate.toNumber(), exchangeRateHistoryId: po.exchange_rate_history_id,
+                lines: storedLines,
+                charges: chargeRows.map((row) => ({ label: row.label, charge_type: row.charge_type, percent_value: row.percent_value?.toNumber() ?? null, amount: row.amount.toNumber(), category_id: row.category_id })),
+                choices: { no_additional_charges: storedChoices.no_additional_charges, vat_exempt: storedChoices.vat_exempt },
+                paymentTerms: existingTerms.map((term) => ({ slug: term.slug, amount: term.amount.toNumber(), due_date: term.due_date.toISOString().slice(0, 10) })),
+            },
+        });
+        const probe = request && classification.outcome === "PENDING";
+        if (request && !probe) {
+            await tx.$executeRaw`RELEASE SAVEPOINT amend_request`;
+            // flow.md → Request, step 4: a revision that applies is one of the 100 rows of the PO.
+            await assertRevisionCapacity(tx, po.id);
+        }
+        const beforeSnapshot = probe ? null : await readPurchaseOrderSnapshot(tx, po.id);
 
         if (snapshotLines.length > 0) {
             const rows = snapshotLines.map((line) => {
@@ -597,7 +782,7 @@ export const amendPurchaseOrder = async (
                     subtotal_amount: amounts.subtotalAmount, subtotal_amount_idr: amounts.subtotalAmountIdr,
                     total_amount: amounts.totalAmount, total_amount_idr: amounts.totalAmountIdr,
                     supplier_payable_amount: amounts.supplierPayableAmount, supplier_payable_amount_idr: amounts.supplierPayableAmountIdr,
-                    payment_status: nextPaymentStatus, status: nextStatus, version: po.version + 1, updated_by: actorEmail,
+                    payment_status: nextPaymentStatus, status: nextStatus, version: po.version + 1, revision_no: revision.no, updated_by: actorEmail,
                     ...(poDateOrNumberChanged ? { po_date: nextPoDate, po_number: nextPoNumber } : {}),
                     ...choices,
                 },
@@ -612,11 +797,12 @@ export const amendPurchaseOrder = async (
             throw error;
         }
 
-        const auditChanged = etaChanged || rateChanged || changedLines.length > 0 || chargesChanged || choiceChanges.length > 0 || poDateOrNumberChanged;
+        // BR19: an applied revision always writes its `AMENDED` row, which carries the revision number and slug, also for a
+        // change of only the payment terms.
         // BR17: a changed flag goes into both sides of the AMENDED row; the detail reads it back.
         const choiceSide = (values: ChargeChoices) => Object.fromEntries(choiceChanges.map((field) => [field, values[field]]));
         const hasMoney = changedLines.length > 0 || chargesChanged || totalChanged || supplierPayableChanged;
-        if (auditChanged) {
+        {
             const categoryIds = [...new Set([...chargeRows.map((row) => row.category_id), ...amounts.resolvedCharges.map((charge) => charge.categoryId)])];
             const categoryNames = new Map((await tx.purchaseChargeCategory.findMany({ where: { id: { in: categoryIds } }, select: { id: true, name: true } }))
                 .map((row) => [row.id, row.name]));
@@ -670,6 +856,8 @@ export const amendPurchaseOrder = async (
                             category_name: categoryNames.get(charge.categoryId) ?? "", treatment: charge.treatment, billed_by: charge.billedBy })),
                         { subtotal: amounts.subtotalAmount, total: amounts.totalAmount, totalIdr: amounts.totalAmountIdr, supplierPayable: amounts.supplierPayableAmount, supplierPayableIdr: amounts.supplierPayableAmountIdr }),
                     ...dateNumberSide(nextPoDate, nextPoNumber),
+                    // data.md → History row shape: the revision that this row belongs to (null document at once).
+                    revision_no: revision.no, revision_slug: revision.slug, signed_document_slug: revision.signedDocumentSlug,
                 },
             } });
         }
@@ -702,12 +890,12 @@ export const amendPurchaseOrder = async (
             termsChanged ? "termin" : null,
             ...choiceChanges.map((field) => `${CHOICE_LABELS[field]} ${storedChoices[field]}→${choices[field]}`),
         ].filter((part): part is string => part !== null);
+        if (beforeSnapshot === null) {
+            // The guards have passed on the current data; the request stores a revision and changes nothing else (BR21).
+            await tx.$executeRaw`ROLLBACK TO SAVEPOINT amend_request`;
+            return { kind: "PENDING", request: canonicalRequest, approvalFields: classification.approvalFields, activity: `Revisi Purchase Order diajukan ${po.slug}: ${classification.approvalFields.join(", ")}` };
+        }
         const activity = `Purchase Order di-amend ${po.slug}: ${parts.join(", ")}`;
-        // flow.md step 9 (BR17, S02): the activity log, the response, and the replay row are written in the
-        // amend transaction, so a replay returns the first response and writes no second log.
-        await logActivityForTransaction(tx, auditIdentityOf(actor), "UPDATE", activity);
-        const data = await resolveDetail(po.slug, actor, false, tx);
-        await storeDecisionRequest(tx, key, po.id, data);
-        return { data, activity, replayed: false, auditLogged: true };
-    });
+        return { kind: "APPLIED", request: canonicalRequest, activity, before: beforeSnapshot, after: await readPurchaseOrderSnapshot(tx, po.id) };
+    }
 };

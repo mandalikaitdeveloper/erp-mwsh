@@ -98,6 +98,7 @@ export async function cleanupPaymentFixtures(prefix: string): Promise<void> {
         await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: { supplier_id: supplier.id } } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplier.id } } });
         await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplier.id } } });
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po: { supplier_id: supplier.id } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplier.id } });
         await legacySupplierMaterial.deleteMany({ where: { supplier_id: supplier.id } });
         await prisma.itemSupplier.deleteMany({ where: { supplier_id: supplier.id } });

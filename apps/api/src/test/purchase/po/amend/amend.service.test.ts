@@ -7,6 +7,7 @@ import { cancelPurchaseOrder, createDraft } from "../../../../modules/applicatio
 import { recordPurchaseOrderPayment } from "../../../../modules/application/purchase/po/payment-term/payment-term.service.js";
 import { payTermFixture, todayFixture } from "../payment/payment.fixture.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../../fixtures/revision.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
@@ -38,6 +39,7 @@ async function cleanup() {
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         const receipts = await prisma.purchaseReceipt.findMany({ where: { po: { supplier_id: supplierId } }, select: { id: true } });
         await prisma.purchaseReceiptItem.deleteMany({ where: { receipt_id: { in: receipts.map((row) => row.id) } } });
@@ -87,7 +89,10 @@ async function ordered(opts: { terms?: Array<{ percent_of_total: number; due_dat
 }
 
 // po-number-format N6 (BR17): every amend call sends an idempotency key; the helper adds it (T16: required).
-const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) => amendPurchaseOrder(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
+// PU3 T31 (N10): an amend of the approval group is a request now. `amend` applies the change the way the approve does (the fixture);
+// `amendRequest` is the endpoint service, for the checks of the request itself (status gates and replay).
+const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) => amendNowForTest(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
+const amendRequest = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) => amendPurchaseOrder(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
 const due = (v: string) => new Date(`${v}T00:00:00.000Z`);
 const supplierSlug = (): string => "poamd-supplier-amd";
 const masterOf = (itemId: string) => prisma.itemSupplier.findFirstOrThrow({ where: { supplier_id: supplierId, item_id: itemId } });
@@ -99,7 +104,8 @@ describe("amendPurchaseOrder — ETA", () => {
         expect(data.version).toBe(po.version + 1);
         expect(activity).toBe(`Purchase Order di-amend ${po.slug}: ETA`);
         const change = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
-        expect(change.after).toEqual({ version: po.version + 1, expected_delivery_date: "2026-11-02T00:00:00.000Z" });
+        // PU3 (data.md → History row shape): the applied row also names its revision.
+        expect(change.after).toEqual({ version: po.version + 1, expected_delivery_date: "2026-11-02T00:00:00.000Z", revision_no: 1, revision_slug: expect.any(String), signed_document_slug: null });
     });
 
     test("no-op returns 422 without writes", async () => {
@@ -158,7 +164,7 @@ describe("amendPurchaseOrder — price & charges", () => {
         const po = await ordered();
         await amend(po.slug, { expected_version: po.version, reason: "ETA", expected_delivery_date: "2026-11-02" });
         const audit = await prisma.purchaseOrderChange.findFirstOrThrow({ where: { po: { slug: po.slug }, type: "AMENDED" } });
-        expect(audit.after).toEqual({ version: po.version + 1, expected_delivery_date: "2026-11-02T00:00:00.000Z" });
+        expect(audit.after).toEqual({ version: po.version + 1, expected_delivery_date: "2026-11-02T00:00:00.000Z", revision_no: 1, revision_slug: expect.any(String), signed_document_slug: null });
     });
 
     test("total change without payment_terms is rejected when the PO has terms", async () => {

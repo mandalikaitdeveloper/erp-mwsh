@@ -4,6 +4,7 @@ import prisma from "../../../../config/prisma.js";
 import { approveAndClearChoices as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "../po-gate.fixture.js";
 import { cancelPurchaseOrder, createDraft, detail } from "../../../../modules/application/purchase/po/po.service.js";
 import { amendPurchaseOrder } from "../../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../../fixtures/revision.js";
 import { cleanupUnitFixtures } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { poItemFixture, type PoItemRef } from "../po-item.fixture.js";
 import { cleanupItemShipments, seedItemReceipt, seedItemShipment } from "./amend-item.fixture.js";
@@ -80,8 +81,9 @@ async function ordered(lines: unknown[], supplier = supplierS, date = poDate) {
     return { slug: draft.slug, id: row.id, poNumber: row.po_number, version: approved.version, items };
 }
 
+// PU3 T31 (N10): a value change is a request that waits for approval; `amend` applies it the way the approve does (the fixture).
 const amend = (slug: string, body: Omit<Parameters<typeof amendPurchaseOrder>[1], "idempotency_key">) =>
-    amendPurchaseOrder(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
+    amendNowForTest(slug, { idempotency_key: crypto.randomUUID(), ...body }, system, ACTOR);
 const storedLine = (id: string) => prisma.purchaseOrderItem.findUniqueOrThrow({ where: { id } });
 const ratioOf = (row: { item_unit_ratio_n: { toFixed: () => string } | null; item_unit_ratio_d: { toFixed: () => string } | null }) =>
     `${row.item_unit_ratio_n?.toFixed()}/${row.item_unit_ratio_d?.toFixed()}`;

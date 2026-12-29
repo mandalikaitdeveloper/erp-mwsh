@@ -13,6 +13,7 @@ import {
     ResponsePurchaseOrderSchema,
 } from "@erp/shared/purchase/po/po.schema";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
 
 let superToken: string;
 let noPermToken: string;
@@ -89,6 +90,7 @@ async function cleanupPurchaseFixtures() {
     await prisma.purchaseReceipt.deleteMany({ where: { po: poSuppliers } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: poSuppliers } } });
     await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: poSuppliers } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po: poSuppliers } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order: poSuppliers } });
     await prisma.notification.deleteMany({ where: { po: poSuppliers } });
     await prisma.purchaseOrderPayment.deleteMany({ where: { po: poSuppliers } });
@@ -103,6 +105,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
         await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
@@ -120,6 +123,7 @@ async function cleanupPurchaseFixtures() {
         where: { approval: { purchase_order: { supplier: { slug: FRAGRANCE_SUP_SLUG } } } },
     });
     await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier: { slug: FRAGRANCE_SUP_SLUG } } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po: { supplier: { slug: FRAGRANCE_SUP_SLUG } } } });
     await prisma.purchaseApproval.deleteMany({
         where: { purchase_order: { supplier: { slug: FRAGRANCE_SUP_SLUG } } },
     });
@@ -1106,10 +1110,20 @@ describe("purchase PO boundary and domain errors", () => {
                 payment_terms: row.payment_terms.map((term) => ({ slug: term.slug, amount: Number(term.amount), due_date: term.due_date.toISOString().slice(0, 10) })),
             }),
         });
+        // A price change is a request (BR20): the route stores a pending revision and the PO keeps its price.
         expect(res.status).toBe(200);
-        const body = (await res.json()).data;
-        expect(body.items[0]).toMatchObject({ unit_price: 1100 });
-        expect(body.payment_terms[0]).toMatchObject({ amount: 44000 });
+        const waiting = (await res.json()).data;
+        expect(waiting.revision_outcome).toMatchObject({ type: "AMEND", status: "PENDING" });
+        expect(waiting.items[0]).toMatchObject({ unit_price: 1000 });
+        // The approve applies it with the same core; the fixture runs that core and keeps the old assertions.
+        const applied = await amendNowForTest(ordered.slug, {
+            expected_version: ordered.version, reason: "Harga baru", idempotency_key: crypto.randomUUID(),
+            items: [{ item_slug: row.items[0]!.slug, unit_price: 1100 }],
+            payment_terms: row.payment_terms.map((term) => ({ slug: term.slug, amount: Number(term.amount), due_date: term.due_date.toISOString().slice(0, 10) })),
+        } as never, { id: TEST_STAFF_ID, role: "staff", perms: [], email: ACTOR, is_system: true }, ACTOR);
+        const body = applied.data;
+        expect(body.items?.[0]).toMatchObject({ unit_price: 1100 });
+        expect(body.payment_terms?.[0]).toMatchObject({ amount: 44000 });
         expect(await prisma.loggingActivity.count({ where: { activity: "UPDATE", description: `Purchase Order di-amend ${ordered.slug}: harga 1 item, termin` } })).toBe(1);
     });
 

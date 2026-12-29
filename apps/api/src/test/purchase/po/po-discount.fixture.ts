@@ -1,7 +1,7 @@
 import type { PurchaseChargeBilledBy, PurchaseChargeTreatment } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
 import { createDraft, replaceDraft, updateDraftFinancials } from "../../../modules/application/purchase/po/po.service.js";
-import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
 import type { RequestUser } from "../../../types/index.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import { approvePurchaseOrderData, clearChargeChoices, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
@@ -34,6 +34,7 @@ export function makeDiscountFixture(prefix: string) {
         await prisma.purchaseOrderPaymentTerm.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderCharge.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseOrder.deleteMany({ where: { id: { in: poIds } } });
         await items.cleanup();
         await prisma.supplier.deleteMany({ where: { code } });
@@ -77,8 +78,9 @@ export function makeDiscountFixture(prefix: string) {
         replaceDraft(slug, { ...draftBody(extra, qty), expected_version: version } as never, system, undefined, actor);
     const financials = (slug: string, version: number, extra: Record<string, unknown>) =>
         updateDraftFinancials(slug, { expected_version: version, ...extra } as never, system, actor);
+    // PU3 T31 (N10): a value change waits for approval; this applies it the way the approve does (the fixture of the revision).
     const amend = (slug: string, version: number, extra: Record<string, unknown>) =>
-        amendPurchaseOrder(slug, { expected_version: version, reason: "Ubah diskon", idempotency_key: crypto.randomUUID(), ...extra } as never, system, actor);
+        amendNowForTest(slug, { expected_version: version, reason: "Ubah diskon", idempotency_key: crypto.randomUUID(), ...extra } as never, system, actor);
 
     /** An ORDERED PO: draft → gate → submit → approve, then the gate choices cleared. */
     async function orderedPo(extra: Record<string, unknown> = {}, qty?: number) {

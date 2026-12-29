@@ -4,7 +4,7 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createDraft, detail, replaceDraft, updateDraftFinancials } from "../../../modules/application/purchase/po/po.service.js";
-import { amendPurchaseOrder } from "../../../modules/application/purchase/po/amend/amend.service.js";
+import { amendNowForTest } from "../../fixtures/revision.js";
 import type { RequestUser } from "../../../types/index.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { approvePurchaseOrderData, completeDraftForGate, submitPurchaseOrderData } from "./po-gate.fixture.js";
@@ -28,6 +28,7 @@ async function cleanup(): Promise<void> {
     const poIds = pos.map((po) => po.id);
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -82,7 +83,7 @@ async function orderedPo(flags: { no_additional_charges?: boolean; vat_exempt?: 
     return { slug: ordered.slug, version: ordered.version };
 }
 const amend = (slug: string, version: number, extra: Record<string, unknown>, by: RequestUser = system) =>
-    amendPurchaseOrder(slug, { expected_version: version, reason: "Ubah biaya", idempotency_key: crypto.randomUUID(), ...extra } as never, by, ACTOR);
+    amendNowForTest(slug, { expected_version: version, reason: "Ubah biaya", idempotency_key: crypto.randomUUID(), ...extra } as never, by, ACTOR);
 
 describe("AC14 / AC26: draft create", () => {
     test("omitted flags store false", async () => {
