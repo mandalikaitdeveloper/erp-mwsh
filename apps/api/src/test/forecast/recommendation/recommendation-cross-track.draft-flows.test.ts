@@ -12,6 +12,7 @@ import { cleanupDeleteFlow, makeRecommendationDraft } from "../../purchase/po/re
 import { groupUnitOf } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
 import { WOSG, createItemRm, createSigner, createWorkOrder, releaseUnitsOf } from "../sign-off/sign-off.fixtures.js";
 import { tokenFor } from "../sign-off/sign-off.route-helpers.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
 
 // T79 (integration, BE): the Draft PO flows and the WO floor after a cancel of N17, through the real endpoints on the merged branch
 // (plan T79, P3-R4-F7, P3-R4-F8, P4-R4-F10). The Draft PO of the Recommendation is made by a real approve (T36). The fixtures only build the
@@ -182,11 +183,10 @@ async function reviseUnitOnRollLine(month: number) {
 
 const cancelOneRoll = async (state: Awaited<ReturnType<typeof reviseUnitOnRollLine>>): Promise<Response> => {
     const current = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: state.po.id }, select: { version: true } });
-    return app.request(`/api/app/purchase/po/${state.po.slug}/cancel`, {
-        method: "PATCH", ...authed(superToken, {
-            expected_version: current.version, reason: "Supplier kurang stok",
-            cancellations: [{ item_slug: state.line.slug, cancel_qty: 1, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: state.workOrder.id, cancel_qty: 1 }] }],
-        }),
+    // T14 (BR23): the cancel endpoint stores a request; the effect runs through the core of the approve.
+    return cancelRemainderResponseForTest(state.po.slug, {
+        expected_version: current.version, reason: "Supplier kurang stok",
+        cancellations: [{ item_slug: state.line.slug, cancel_qty: 1, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: state.workOrder.id, cancel_qty: 1 }] }],
     });
 };
 
