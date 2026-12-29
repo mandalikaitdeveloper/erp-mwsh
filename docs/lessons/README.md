@@ -741,3 +741,4 @@ Lesson ids on staging differ from main for these lessons:
 | L677 | 2026-12-29 | frontend | Give a shared UI part one owner track and one reader of its contract keys from the start. | shared component, footer, owner, contract keys, details reader, blocker rows, integration, track | active |
 | L678 | 2026-12-29 | shell | In a zsh orchestrator script, pass each argument as its own quoted word; never rely on word splitting. | zsh, word splitting, unquoted, launch.sh, spec, stdin, orchestrator, arguments | active |
 | L679 | 2026-12-29 | backend | In a held-lock test, whileHeld is the only poller; read the held state in the holder's change step. | held lock, whileHeld, waitUntilBlocked, poller, race, flaky, parallel load, pg_blocking_pids | active |
+| L680 | 2026-12-29 | process | Run the frontend verify-greps against the PR base in every local full gate before the push. | verify-greps, FD05, fetchQuery, sop-gate, local gate, frontend-verify | active |
