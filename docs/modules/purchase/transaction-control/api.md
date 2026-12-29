@@ -287,7 +287,7 @@ The previews write no activity log; each preview handler is named `previewHandle
 | 403 | `FORBIDDEN` | missing category key; the submitter or creator approves a PO, or the requester or PO creator decides a revision (AB1); act-as on a decision (AB5); a withdraw without the request key of the type (AC42) | planned |
 | 404 | `NOT_FOUND` | unknown PO, revision, or document slug; a PO outside every read category of the actor (S05) | planned |
 | 409 | `IDEMPOTENCY_CONFLICT` | same key, other body or file | planned (existing code) |
-| 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs (approve, submit, amend, cancel, return) | planned (existing code) |
+| 409 | `STALE_PURCHASE_ORDER_VERSION` | `expected_version` differs (approve, submit, amend, cancel, and the WO return `POST /:slug/work-order-returns`; the revision return, approve, and withdraw carry no version) | planned (existing code) |
 | 409 | `PURCHASE_ORDER_INVALID_STATUS` | approve of a PO that is not `PENDING_APPROVAL` (existing) | planned (existing code) |
 | 409 | `PO_REVISION_PENDING` | a second waiting revision: an amend in the approval group, a split, or a cancel while a revision waits (AC29); an immediate amend is not refused (AC40) | planned |
 | 409 | `PO_REVISION_NOT_PENDING` | approve, return, or withdraw of a revision that is `APPLIED`, `RETURNED`, or `WITHDRAWN` (AC42) | planned |
