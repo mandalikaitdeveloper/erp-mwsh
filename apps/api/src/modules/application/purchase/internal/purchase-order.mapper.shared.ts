@@ -5,7 +5,7 @@ import { z } from "zod";
 import { zDate } from "@erp/shared/lib/boundary";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import type { ResponsePurchaseApprovalCorrectionDTO } from "@erp/shared/purchase/approval/approval.schema";
-import { PurchaseApprovalCorrectionFieldEnumSchema, PurchaseOrderTermDocumentTypeEnumSchema } from "@erp/shared/enums";
+import { PurchaseApprovalCorrectionFieldEnumSchema, PurchaseOrderRevisionTypeEnumSchema, PurchaseOrderTermDocumentTypeEnumSchema } from "@erp/shared/enums";
 import { ValidationError } from "../../../../lib/errors.js";
 import { logger } from "../../../../lib/logger.js";
 import { toTermDocumentDTO, type TermDocumentRow } from "../po/term-document/term-document.utils.js";
@@ -603,6 +603,19 @@ const upgradeOldAmendItems = (side: unknown, lines: AmendAuditLineSnapshots): un
     return { ...side, items };
 };
 const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus) });
+// PU3 (api.md → History rows): the timeline rows of a revision and a split keep the changed values in open JSON objects.
+const TimelineVersion = { version: z.number().int().min(0).optional() };
+const TimelineValuesSchema = z.object(TimelineVersion).catchall(z.json());
+const RevisionTypeSchema = PurchaseOrderRevisionTypeEnumSchema;
+const TimelineRefSchema = z.object({ po_id: z.string(), slug: z.string(), po_number: z.string() });
+const RevisionRequestedAfterSchema = z.object({ ...TimelineVersion, revision_slug: z.string(), type: RevisionTypeSchema, fields: z.array(z.string()) }).catchall(z.json());
+const RevisionClosedAfterSchema = z.object({ ...TimelineVersion, revision_slug: z.string(), type: RevisionTypeSchema }).catchall(z.json());
+const SplitAppliedAfterSchema = z.object({ ...TimelineVersion, split_to: TimelineRefSchema, revision_no: z.number().int().min(1), signed_document_slug: z.string().nullable() }).catchall(z.json());
+const SplitCreatedAfterSchema = z.object({ ...TimelineVersion, split_from: TimelineRefSchema, signed_document_slug: z.string().nullable() }).catchall(z.json());
+const requireReason = (type: string, reason: string | null): string => {
+    if (!reason?.trim()) throw new ValidationError(`Timeline ${type} wajib memiliki catatan`);
+    return reason;
+};
 const SUPPORTED_TIMELINE_TYPES = new Set([
     "SUBMITTED",
     "APPROVED",
@@ -625,6 +638,14 @@ const SUPPORTED_TIMELINE_TYPES = new Set([
     "SUPPLIER_CHANGED",
     "DRAFT_MERGED",
     "DRAFT_SPLIT",
+    // PU3 (BR19, BR27): the timeline shows the five types of an Ordered PO. The two draft types stay in View History (H06).
+    "REVISION_REQUESTED",
+    "REVISION_RETURNED",
+    "REVISION_WITHDRAWN",
+    "SPLIT_APPLIED",
+    "SPLIT_CREATED",
+    "WORK_ORDERS_RETURNED",
+    "DRAFT_ADJUSTED",
 ]);
 
 export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean =>
@@ -660,7 +681,26 @@ export function mapPurchaseOrderTimeline(
             case "SUPPLIER_CHANGED":
             case "DRAFT_MERGED":
             case "DRAFT_SPLIT":
+            case "WORK_ORDERS_RETURNED":
+            case "DRAFT_ADJUSTED":
                 return null;
+            case "REVISION_REQUESTED": {
+                const reason = requireReason(row.type, row.reason);
+                return { type: "REVISION_REQUESTED", reason, actor: row.created_by, created_at: row.created_at, before: TimelineValuesSchema.parse(row.before), after: RevisionRequestedAfterSchema.parse(row.after) };
+            }
+            case "REVISION_RETURNED":
+            case "REVISION_WITHDRAWN": {
+                const reason = requireReason(row.type, row.reason);
+                return { type: row.type, reason, actor: row.created_by, created_at: row.created_at, before: TimelineValuesSchema.parse(row.before), after: RevisionClosedAfterSchema.parse(row.after) };
+            }
+            case "SPLIT_APPLIED": {
+                const reason = requireReason(row.type, row.reason);
+                return { type: "SPLIT_APPLIED", reason, actor: row.created_by, created_at: row.created_at, before: TimelineValuesSchema.parse(row.before), after: SplitAppliedAfterSchema.parse(row.after) };
+            }
+            case "SPLIT_CREATED": {
+                const reason = requireReason(row.type, row.reason);
+                return { type: "SPLIT_CREATED", reason, actor: row.created_by, created_at: row.created_at, before: TimelineValuesSchema.parse(row.before), after: SplitCreatedAfterSchema.parse(row.after) };
+            }
             case "ORDERED":
                 logger.warn("Skipping unsupported historical PurchaseOrderChange timeline type", { type: row.type, created_by: row.created_by, created_at: row.created_at });
                 return null;

@@ -18,6 +18,7 @@ import { WOSG, createSigner } from "../sign-off/sign-off.fixtures.js";
 import { dataOf, postJson, tokenFor } from "../sign-off/sign-off.route-helpers.js";
 import { fingerprintNow, lifecycleNow, stageNow, unitBody } from "./recommendation.action.fixtures.js";
 import { postRevise, reviseBody } from "./recommendation.revise.fixtures.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
 
 // CODE branch review r2 (T85), BE-R2-F4 (BR16, BR29; round 1 B2-R1-F1): the 11 PCS case of the finding through the real routes.
 // An FG Draft PO line of 11 PCS holds an allocation of 10 PCS (the WO) and a manual part of 1 PCS. 10 PCS are received. A manual cancel of
@@ -62,12 +63,10 @@ const authed = (token: string, body: unknown) => ({ headers: { "content-type": "
 /** One cancel through the real route; `quantity` is the cancel of the line, `manual` the part that comes from the manual bucket. */
 const cancelLine = async (po: { po_id: string; po_slug: string; po_item_slugs: string[] }, quantity: number, manual: number): Promise<Response> => {
     const current = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
-    return app.request(`/api/app/purchase/po/${po.po_slug}/cancel`, {
-        method: "PATCH",
-        ...authed(superToken, {
-            expected_version: current.version, reason: "Supplier kurang stok",
-            cancellations: [{ item_slug: po.po_item_slugs[0], cancel_qty: quantity, manual_cancel_qty: manual, cancel_unit: "LINE", allocation_cancellations: [] }],
-        }),
+    // T14 (BR23): the cancel endpoint stores a request; the effect runs through the core of the approve.
+    return cancelRemainderResponseForTest(po.po_slug, {
+        expected_version: current.version, reason: "Supplier kurang stok",
+        cancellations: [{ item_slug: po.po_item_slugs[0]!, cancel_qty: quantity, manual_cancel_qty: manual, cancel_unit: "LINE", allocation_cancellations: [] }],
     });
 };
 

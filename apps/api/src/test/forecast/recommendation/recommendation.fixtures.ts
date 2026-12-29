@@ -111,6 +111,7 @@ export async function cleanupT27(): Promise<void> {
   await prisma.rMForecast.deleteMany({ where: { item: { OR: [{ sku: { startsWith: "WOSG-" } }, { sku: { contains: "PRDV" } }] } } });
   await prisma.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po: mine } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: mine } });
+  await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: mine } });
   await prisma.purchaseOrder.deleteMany({ where: mine });
   await cleanupRecommendationFlow();
 }

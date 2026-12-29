@@ -13,13 +13,18 @@ import { S1_EDGES_PU2_BE_MERGE } from "./s1-edges.pu2-be-merge.js";
 import { S1_EDGES_PU2_BE_SPLIT } from "./s1-edges.pu2-be-split.js";
 import { S1_EDGES_PU2_BE_READ } from "./s1-edges.pu2-be-read.js";
 import { S1_EDGES_PU2_BE_MARK } from "./s1-edges.pu2-be-mark.js";
+import { S1_EDGES_PU3_BE_APPROVAL_DOC } from "./s1-edges.pu3-be-approval-doc.js";
+import { S1_EDGES_PU3_BE_REVISION } from "./s1-edges.pu3-be-revision.js";
+import { S1_EDGES_PU3_BE_RETURN_REVISE } from "./s1-edges.pu3-be-return-revise.js";
+import { S1_EDGES_PU3_BE_INTEGRATION } from "./s1-edges.pu3-be-integration.js";
+import { S1_EDGES_PU3_BE_BASIS } from "./s1-edges.pu3-be-basis.js";
 
 /**
  * The edges and the covered-import change of one backend track. `coveredImportChange` is the number of covered imports
  * that the track adds minus the number it removes, through a new edge or an old one. A track task that changes the
  * covered imports updates its own segment in the same commit.
  */
-export type S1EdgeSegment = { track: "be-core" | "be-approve" | "be-legacy" | `pu2-${"be-basis" | "be-supplier" | "be-merge" | "be-split" | "be-read" | "be-mark"}`; edges: AllowedEdge[]; coveredImportChange: number };
+export type S1EdgeSegment = { track: "be-core" | "be-approve" | "be-legacy" | `pu2-${"be-basis" | "be-supplier" | "be-merge" | "be-split" | "be-read" | "be-mark"}` | `pu3-${"be-approval-doc" | "be-revision" | "be-return-revise" | "be-integration" | "be-basis"}`; edges: AllowedEdge[]; coveredImportChange: number };
 
 /** The id of an edge: the leading `E<n>` of its reason. */
 export const edgeId = (edge: AllowedEdge): string => edge.reason.match(/^E\d+/)?.[0] ?? "";
@@ -55,6 +60,11 @@ export const S1_EDGE_SEGMENTS: S1EdgeSegment[] = [
     S1_EDGES_PU2_BE_SPLIT,
     S1_EDGES_PU2_BE_READ,
     S1_EDGES_PU2_BE_MARK,
+    S1_EDGES_PU3_BE_APPROVAL_DOC,
+    S1_EDGES_PU3_BE_REVISION,
+    S1_EDGES_PU3_BE_RETURN_REVISE,
+    S1_EDGES_PU3_BE_INTEGRATION,
+    S1_EDGES_PU3_BE_BASIS,
 ];
 
 /** Every edge: the base, then the edges of each segment. `checkS1` and the stale-edge check use this list. */

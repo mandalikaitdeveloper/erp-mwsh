@@ -67,6 +67,7 @@ export function poItemFixture(prefix: string) {
         await prisma.purchaseTrackingProductionBatch.deleteMany({ where: { po: mine } });
         await prisma.purchaseTrackingProduction.deleteMany({ where: { po: mine } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: mine } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: mine } });
         await prisma.purchaseOrder.deleteMany({ where: mine });
         await planning.cleanup();
         await prisma.loggingActivity.deleteMany({ where: { email: PO_ITEM_ACTOR } });

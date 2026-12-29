@@ -68,6 +68,7 @@ export const cleanupReceiptFixtures = async (): Promise<void> => {
   await prisma.purchaseOrderItem.deleteMany({
     where: { po: { slug: { startsWith: poPrefix } } },
   });
+  await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { slug: { startsWith: poPrefix } } } });
   await prisma.purchaseOrder.deleteMany({
     where: { slug: { startsWith: poPrefix } },
   });
