@@ -148,6 +148,7 @@ that the server answers with 404 shows the state "Projection tidak ditemukan" (b
 | Approval not active (503 `RECOMMENDATION_NOT_RELEASED`) | page body | `Alert` with the existing text of `recommendation.errors.ts` |
 | Projection not found (404) | page body | `Alert` "Projection tidak ditemukan. Pilih unit lain." |
 | Unit not approved (BR9) | summary card and table | stage pill plus "Unit belum disetujui Manager SC" in the card; the table empty text says the same; CSV and Print PDF disabled with that reason |
+| Unfinished legacy unit (`rows_state` `LEGACY_OPEN`; none exists after the move) | summary card and table | "Unit alur lama belum selesai" in the card and as the table empty text; CSV and Print PDF disabled with that reason (T26 finding) |
 | Approved unit without rows | table | "Tidak ada WO yang disetujui pada unit ini" |
 | Row without a price (BR4) | row | "Belum ada harga" in Harga/Unit; "-" in Estimasi and Setara IDR |
 | Foreign row without a rate | row | Setara IDR "-" with "Kurs <CUR> belum tersedia" under it |
