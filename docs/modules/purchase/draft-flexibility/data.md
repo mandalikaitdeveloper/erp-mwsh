@@ -4,7 +4,7 @@ Source of truth after migration: `apps/api/prisma/schema.prisma` and `apps/api/p
 and the decisions, not every column type. Global ERD: `apps/api/docs/DATABASE.md`. PU1 data: [draft-po-management
 data.md](../draft-po-management/data.md).
 
-Status of every item: `planned` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md)). The production database is never reset: every migration below is data-preserving
+Status of every item: `implemented` on `feature/purchase-draft-flexibility` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md), records T70). The production database is never reset: every migration below is data-preserving
 and runs with `prisma migrate deploy`.
 
 ## Model
@@ -48,12 +48,12 @@ erDiagram
 
 | Prisma model (table) | Purpose | Key constraints | Indexes | Status |
 |---|---|---|---|---|
-| `POWorkOrderAllocation` (`po_work_order_allocations`) | WO part of a line. A PU2 action moves a row to another line or divides it into rows on several lines; it keeps `recommendation_sign_off_id` and `work_order_priority` (BR12) | drop the partial unique `po_work_order_allocations_work_order_sign_off_key` (`schema.prisma:2560`); add the partial unique `po_work_order_allocations_line_recommendation_key` on (`po_item_id`) where `recommendation_sign_off_id IS NOT NULL`; keep `@@unique([work_order_id, po_item_id])`, `_quantity_check`, `_cancelled_line_check`, `_recommendation_pair_check` | the new partial unique; existing `@@index([po_item_id])`, `@@index([recommendation_sign_off_id])` | planned |
-| `PurchaseOrderChange` (`purchase_order_changes`) | Domain history (S17: append-only). New types `SUPPLIER_CHANGED`, `DRAFT_MERGED`, `DRAFT_SPLIT`, one row per affected draft and action at the PO level | `purchase_order_changes_draft_row_check` widened to the new types (`po_item_id IS NULL`); new CHECK `purchase_order_changes_supplier_note_check` | existing `@@index([po_id, created_at])` serves the history read and the `supplier_changes` read | planned |
-| `PurchaseOrderActionRequest` (`purchase_order_action_requests`, new) | Idempotency of the three PU2 writes: the key, the hash, and the first result, written first in the action transaction (BR18, S11) | `@@unique([idempotency_scope, idempotency_key])`; CHECK `purchase_order_action_requests_hash_check`: `char_length(request_hash) = 64` | the unique index | planned |
-| `RecommendationUnitEvent` (`recommendation_unit_events`) | Unit lifecycle events (recommendation BR22). New types `DRAFT_PO_SUPPLIER_CHANGED`, `DRAFT_PO_MERGED`, `DRAFT_PO_SPLIT`; `DRAFT_PO_CREATED` is reused for each new draft | `recommendation_unit_events_po_event_check` widened to the new types | existing | planned |
-| `PurchaseOrderDeletionAudit` (`purchase_order_deletion_audits`) | A draft that a merge removes gets the existing audit row: `reason` = "Digabung ke <main label>", `snapshot.merged_into` = `{ po_id, slug }` | existing (no schema change; `snapshot` is JSON, `reason` is `VarChar(500)`) | existing | planned (no migration) |
-| `PurchaseOrder`, `PurchaseOrderItem` | Unchanged columns. A supplier change writes `supplier_id`, `currency`, the line prices, and the totals of the draft; the version bumps (D12) | existing | existing | planned (no migration) |
+| `POWorkOrderAllocation` (`po_work_order_allocations`) | WO part of a line. A PU2 action moves a row to another line or divides it into rows on several lines; it keeps `recommendation_sign_off_id` and `work_order_priority` (BR12) | drop the partial unique `po_work_order_allocations_work_order_sign_off_key` (`schema.prisma:2560`); add the partial unique `po_work_order_allocations_line_recommendation_key` on (`po_item_id`) where `recommendation_sign_off_id IS NOT NULL`; keep `@@unique([work_order_id, po_item_id])`, `_quantity_check`, `_cancelled_line_check`, `_recommendation_pair_check` | the new partial unique; existing `@@index([po_item_id])`, `@@index([recommendation_sign_off_id])` | implemented |
+| `PurchaseOrderChange` (`purchase_order_changes`) | Domain history (S17: append-only). New types `SUPPLIER_CHANGED`, `DRAFT_MERGED`, `DRAFT_SPLIT`, one row per affected draft and action at the PO level | `purchase_order_changes_draft_row_check` widened to the new types (`po_item_id IS NULL`); new CHECK `purchase_order_changes_supplier_note_check` | existing `@@index([po_id, created_at])` serves the history read and the `supplier_changes` read | implemented |
+| `PurchaseOrderActionRequest` (`purchase_order_action_requests`, new) | Idempotency of the three PU2 writes: the key, the hash, and the first result, written first in the action transaction (BR18, S11) | `@@unique([idempotency_scope, idempotency_key])`; CHECK `purchase_order_action_requests_hash_check`: `"request_hash" ~ '^[0-9a-f]{64}$'` (64 lowercase hex characters, migration `20261231060100_po_flexibility_core`) | the unique index | implemented |
+| `RecommendationUnitEvent` (`recommendation_unit_events`) | Unit lifecycle events (recommendation BR22). New types `DRAFT_PO_SUPPLIER_CHANGED`, `DRAFT_PO_MERGED`, `DRAFT_PO_SPLIT`; `DRAFT_PO_CREATED` is reused for each new draft | `recommendation_unit_events_po_event_check` widened to the new types | existing | implemented |
+| `PurchaseOrderDeletionAudit` (`purchase_order_deletion_audits`) | A draft that a merge removes gets the existing audit row: `reason` = "Digabung ke <main label>", `snapshot.merged_into` = `{ po_id, slug }` | existing (no schema change; `snapshot` is JSON, `reason` is `VarChar(500)`) | existing | implemented (no migration) |
+| `PurchaseOrder`, `PurchaseOrderItem` | Unchanged columns. A supplier change writes `supplier_id`, `currency`, the line prices, and the totals of the draft; the version bumps (D12) | existing | existing | implemented (no migration) |
 
 `purchase_order_action_requests` columns: `id` (uuid), `idempotency_scope` (varchar 100: `po-supplier-change:<actor id>`,
 `po-merge:<actor id>`, `po-split:<actor id>`; the longest is 55 characters), `idempotency_key` (uuid), `request_hash` (varchar
@@ -73,9 +73,9 @@ tests that every write path sets `response`.
 
 | Prisma enum | `@erp/shared` export | Values | Status |
 |---|---|---|---|
-| `PurchaseOrderChangeType` | `PurchaseOrderChangeType` in `packages/shared/src/enums.ts` | existing values plus `SUPPLIER_CHANGED`, `DRAFT_MERGED`, `DRAFT_SPLIT` | planned |
-| `RecommendationUnitEventType` | its list in `packages/shared/src/enums.ts` | existing values plus `DRAFT_PO_SUPPLIER_CHANGED`, `DRAFT_PO_MERGED`, `DRAFT_PO_SPLIT` | planned |
-| – (wire only, no column) | `packages/shared/src/purchase/po/`: the blocker cause, owner, and action enums gain the PU2 values (api.md → Blockers); split `kind` (`PRIORITY`, `LINES`); supplier change target kind (`NEW`, `EXISTING`) | see [api.md](api.md) | planned |
+| `PurchaseOrderChangeType` | `PurchaseOrderChangeType` in `packages/shared/src/enums.ts` | existing values plus `SUPPLIER_CHANGED`, `DRAFT_MERGED`, `DRAFT_SPLIT` | implemented |
+| `RecommendationUnitEventType` | its list in `packages/shared/src/enums.ts` | existing values plus `DRAFT_PO_SUPPLIER_CHANGED`, `DRAFT_PO_MERGED`, `DRAFT_PO_SPLIT` | implemented |
+| – (wire only, no column) | `packages/shared/src/purchase/po/`: the blocker cause, owner, and action enums gain the PU2 values (api.md → Blockers); split `kind` (`PRIORITY`, `LINES`); supplier change target kind (`NEW`, `EXISTING`) | see [api.md](api.md) | implemented |
 
 `bun scripts/check-parity.ts --strict` fails when a Prisma enum and its `@erp/shared` list differ (D06).
 
@@ -93,7 +93,9 @@ tests that every write path sets `response`.
 
 Callers of the dropped key (L082, L137): only `apps/api/src/test/migration/recommendation-approval.migration.test.ts` names it.
 The Recommendation approve keeps its own guards (unit locks, the APPROVER row per MAKER row, the BR16 remainder under the lock);
-its double-approve tests stay. The plan updates the migration test and recommendation data.md:188.
+its double-approve tests stay. The plan updates the migration test and recommendation data.md:188. The new line key also
+refused four old test fixtures that built two Recommendation allocations on one line (`po.detail-recommendation.test.ts`,
+`amend.recommendation.test.ts`); T13 changed them to one allocation per line (plan ledger, decision T13).
 
 ## History row shape
 
@@ -112,7 +114,10 @@ A removed draft of a merge gets no new change row: the existing draft delete cop
 Bounds (L458): `reason` fits `VarChar(500)` (request bound 500); one row holds at most 100 lines; `merged_from` holds at most 9
 drafts; `split_to` at most 10.
 
-`supplier_changes` and `supplier_changed` are reads of the `SUPPLIER_CHANGED` rows; no flag column exists (BR21).
+`supplier_changes` and `supplier_changed` are reads of the `SUPPLIER_CHANGED` rows; no flag column exists (BR21). The
+`supplier_changes` read leaves out a line that has no price in `before` (a line that came in with a move). It skips a whole
+row that does not parse, for example a stored price that is not a nonnegative decimal string (`po.service.ts` →
+`readSupplierChanges`); the detail read never fails on such a row.
 
 ## Unit event rows
 
@@ -179,6 +184,9 @@ Rehearsal (read-only on a clone of a fresh production dump, before release; the 
 2. Row counts of `po_work_order_allocations`, `purchase_order_changes`, and `recommendation_unit_events` before and after the
    migrations → equal.
 3. To measure at plan (T-rehearsal): drafts per supplier, drafts with the same item in several drafts, drafts with a `PAID` term.
+
+T69 (2026-12-29) ran checks 1–3 on the clones of the three organization databases: check 1 gave 0 and check 2 gave equal
+counts on each clone. The counts are in [README → Release note](README.md#release-note).
 
 ## Data rules
 

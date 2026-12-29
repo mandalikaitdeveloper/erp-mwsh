@@ -62,7 +62,8 @@ write one subfolder here (`module-documentation` → split rule).
     WO of a month before the current business month whose ordered PO quantity is below its quantity (0 included) gets a
     separate chip "WO belum dibelikan" in the Open PO column of the RM row, before the month entries; the chip belongs to
     no month. Its tooltip lists per month the WO quantity, the
-    PO quantity, and "Selisih". The "≠ WO" marker above does not change. Status: planned (plan TBD).
+    PO quantity, and "Selisih". The "≠ WO" marker above does not change. Status: implemented
+    (`docs/plans/2026-12-29-purchase-draft-flexibility.md`).
   - The Work Order of month M is ordered by the POs of month M. The code does not enforce it; a PO of another
     month still counts for the Work Order month.
   - Contract: optional `work_order_po_gaps` on `ResponseForecastRmSchema` (sparse, max 36). CSV and print

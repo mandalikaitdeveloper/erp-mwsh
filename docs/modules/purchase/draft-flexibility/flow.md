@@ -1,6 +1,6 @@
 # Purchase — Draft PO flexibility — Flows
 
-Status of every item: `planned` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md)). Rules: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md).
+Status of every item: `implemented` on `feature/purchase-draft-flexibility` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md), records T70). Rules: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md).
 Screens: [ui.md](ui.md). PU1 flows: [draft-po-management flow.md](../draft-po-management/flow.md).
 
 ## Status lifecycle
@@ -19,39 +19,44 @@ stateDiagram-v2
 
 | Transition | Who | Guard | Side effects | Status |
 |---|---|---|---|---|
-| DRAFT → DRAFT (supplier change, whole draft) | Staff Purchase | `:write` of the old and the new category; `expected_version`; `DRAFT`; active supplier linked to every line; note | prices per BR3, currency, totals, terms amounts; version + 1; `SUPPLIER_CHANGED` row; unit events; activity log | planned |
-| DRAFT → DRAFT and new DRAFT (line move) | Staff Purchase | as above, plus the target rules (BR2, BR7, BR22) | lines and allocations move; origin and target rows `SUPPLIER_CHANGED`; `DRAFT_PO_CREATED` for a new target | planned |
-| DRAFT × n → one DRAFT (merge) | Staff Purchase | `:write`; every `expected_version`; BR7, BR22; at most 100 result lines | main draft: lines, header of the main, terms recomputed, `DRAFT_MERGED`; other drafts: deletion audit and delete; unit events | planned |
-| DRAFT → DRAFT and new DRAFT × k (split) | Staff Purchase | `:write`; `expected_version`; BR11 sums; BR19 rules on every result | origin and new drafts rows `DRAFT_SPLIT`; unit events `DRAFT_PO_SPLIT`, `DRAFT_PO_CREATED` | planned |
+| DRAFT → DRAFT (supplier change, whole draft) | Staff Purchase | `:write` of the old and the new category; `expected_version`; `DRAFT`; active supplier linked to every line; note | prices per BR3, currency, totals, terms amounts; version + 1; `SUPPLIER_CHANGED` row; unit events; activity log | implemented |
+| DRAFT → DRAFT and new DRAFT (line move) | Staff Purchase | as above, plus the target rules (BR2, BR7, BR22) | lines and allocations move; origin and target rows `SUPPLIER_CHANGED`; `DRAFT_PO_CREATED` for a new target | implemented |
+| DRAFT × n → one DRAFT (merge) | Staff Purchase | `:write`; every `expected_version`; BR7, BR22; at most 100 result lines | main draft: lines, header of the main, terms recomputed, `DRAFT_MERGED`; other drafts: deletion audit and delete; unit events | implemented |
+| DRAFT → DRAFT and new DRAFT × k (split) | Staff Purchase | `:write`; `expected_version`; BR11 sums; BR19 rules on every result | origin and new drafts rows `DRAFT_SPLIT`; unit events `DRAFT_PO_SPLIT`, `DRAFT_PO_CREATED` | implemented |
 
 ## Lock order
 
 Every PU2 write uses the global lock order of the Recommendation change
 ([recommendation-approval flow.md → Lock order](../../forecast/recommendation-approval/flow.md#lock-order)) and the steps of
-the draft delete (`deleted-draft.service.ts:175-179`):
+the draft delete. One helper takes the steps for the three actions: `lockDraftActionResources`
+(`apps/api/src/modules/application/purchase/po/draft-action/draft-action.locks.shared.ts`). The caller runs it inside its
+action transaction, after the key row.
 
-1. `SUPPLIER_CATEGORY` shared domain lock, first statement (`takeSharedDomainLock`).
-2. Read the WO ids and units of every allocation of the touched drafts without a lock. Take the unit advisory locks SHARED,
-   ascending key (`lockUnits`).
-3. Supplier rows `FOR UPDATE`, ascending id: the old supplier and the new supplier (supplier change), or the one supplier
-   (merge, split).
-4. PO rows `FOR UPDATE`, ascending id: every touched draft, including the target draft of a line move
-   (`lockPurchaseOrderSupplierFirst`, `purchase-order.shared.ts:938`).
-5. Item rows `FOR UPDATE`, ascending id, and the `item_suppliers` links of the new supplier `FOR SHARE` (L354: re-read
-   `deleted_at` of the supplier under the lock).
+1. `SUPPLIER_CATEGORY` shared domain lock (`takeSharedDomainLock`). It is the first statement of the helper (D14). Then the
+   slug check: a slug that does not exist answers 404 before any row lock. Then the `:write` key of the category of each
+   draft (S05, 403).
+2. Read the WO ids of every allocation of the touched drafts without a lock. Take the unit advisory locks in one ascending
+   order (`lockUnitsOfWorkOrderIds`): EXCLUSIVE on a legacy unit, SHARED on a new-flow unit (L660).
+3. Supplier rows `FOR UPDATE`, ascending id: the suppliers of the touched drafts and the new supplier of a supplier change.
+4. PO rows `FOR UPDATE`, ascending id (`lockPurchaseOrder`, supplier first): every touched draft, including the target draft
+   of a line move. Then the status and the `expected_version` of each draft (BR17).
+5. Item rows `FOR UPDATE`, ascending id, and every `item_suppliers` row of these items (all suppliers) `FOR UPDATE`, in item
+   and row order (`lockDraftResourceSet`, `po.service.ts`).
 6. WO rows `FOR UPDATE`, ascending id (`lockWorkOrders`).
 7. Read the allocations again. A WO or a unit that step 2 did not see rolls back with 409 `STALE_RM_WORK_ORDER`
-   (the draft delete rule, `deleted-draft.service.ts:223`); the user repeats the action.
+   (the draft delete rule); the user repeats the action. The helper then reads Σ(allocated − cancelled) per WO for the sum
+   guard of BR12.
 
-`lockDraftResourceSet` (`po.service.ts:1533`) already takes steps 3 and 5 in this order for many suppliers and items; the PU2
-service calls it with the supplier and item sets of the action.
+A draft that existed at the slug check of step 1 and is gone when its row lock comes was removed by a parallel merge, split,
+or delete. The helper answers 409 `STALE_PURCHASE_ORDER_VERSION` with `details.slugs` of the vanished drafts, not 404: the
+user saw an old state. The helper bounds the draft set to 11 (a merge of 10 drafts, or a line move with its target).
 
 | Check | Protected by (L233) |
 |---|---|
 | Status `DRAFT` and `expected_version` of each touched draft (BR17) | PO row lock, step 4 |
-| Supplier active and linked (BR3, BR5) | supplier row lock and the link `FOR SHARE`, steps 3 and 5 |
+| Supplier active and linked (BR3, BR5) | supplier row lock and the link rows `FOR UPDATE`, steps 3 and 5 |
 | WO total equal (BR12) and the WO cap | WO row locks, step 6; sums read after step 7 |
-| No new allocation in a unit under approval | unit locks SHARED, step 2: an approve or revise of the unit (EXCLUSIVE) waits |
+| No new allocation in a unit under approval | unit locks, step 2 (SHARED on a new-flow unit): an approve or revise of the unit (EXCLUSIVE) waits |
 | One active PO per item per month (BR19, S4-1 BR11) | item row locks, step 5 (the S4-1 rule reads under them) |
 | `PAID` term guard (BR7) | PO row lock: a payment writer locks the PO row first (`po.service.ts:58-71`) |
 
@@ -182,15 +187,17 @@ sequenceDiagram
   allocations divides them in allocation creation order.
 - A divided line in the origin keeps its slug; each part gets a new slug.
 - `kind = PRIORITY`: the NON_PRIORITY lines move whole to one new draft (BR13, ASSUMPTION-2).
+- Each new draft copies the origin header: rate, PO date, ETA, notes, VAT choice, every charge row (FIXED amounts included),
+  and the percents and due dates of the terms; the amounts follow the new lines (D11, README → Release note item 3).
 
 ## History rows and unit events
 
 | Writer | `PurchaseOrderChange` type (on) | Unit event | Status |
 |---|---|---|---|
-| Supplier change, whole draft | `SUPPLIER_CHANGED` (the draft) | `DRAFT_PO_SUPPLIER_CHANGED` per unit of its allocations | planned |
-| Line move | `SUPPLIER_CHANGED` (origin and target) | `DRAFT_PO_SUPPLIER_CHANGED` per unit of the moved allocations; `DRAFT_PO_CREATED` per unit for a new target | planned |
-| Merge | `DRAFT_MERGED` (main draft) | `DRAFT_PO_MERGED` per removed draft and unit | planned |
-| Split | `DRAFT_SPLIT` (origin and each new draft) | `DRAFT_PO_SPLIT` per unit of the origin; `DRAFT_PO_CREATED` per new draft and unit | planned |
+| Supplier change, whole draft | `SUPPLIER_CHANGED` (the draft) | `DRAFT_PO_SUPPLIER_CHANGED` per unit of its allocations | implemented |
+| Line move | `SUPPLIER_CHANGED` (origin and target) | `DRAFT_PO_SUPPLIER_CHANGED` per unit of the moved allocations; `DRAFT_PO_CREATED` per unit for a new target | implemented |
+| Merge | `DRAFT_MERGED` (main draft) | `DRAFT_PO_MERGED` per removed draft and unit | implemented |
+| Split | `DRAFT_SPLIT` (origin and each new draft) | `DRAFT_PO_SPLIT` per unit of the origin; `DRAFT_PO_CREATED` per new draft and unit | implemented |
 
 All rows are written in the action transaction (S02, BR15, BR16). A manual draft without allocations writes no unit event.
 
@@ -200,6 +207,7 @@ All rows are written in the action transaction (S02, BR15, BR16). A manual draft
 |---|---|---|
 | A refusing blocker (BR5, BR7, BR11, BR13, BR19, BR22) | 422 `PO_ACTION_BLOCKED` with every cause | none (rollback) |
 | A stale version, or a draft that left `DRAFT` | 409 `STALE_PURCHASE_ORDER_VERSION` or 422 "Hanya draft yang dapat diganti" | none |
+| A draft that a parallel action removed while its row lock waited | 409 `STALE_PURCHASE_ORDER_VERSION` with `details.slugs` | none |
 | A unit or WO set that changed between step 2 and step 7 | 409 `STALE_RM_WORK_ORDER` | none |
 | A legacy WO meets a Recommendation allocation | 409 `RECOMMENDATION_ALLOCATION_LOCKED` | none |
 | A WO sum that differs after the writes (a defect guard) | 422 `PO_ACTION_BLOCKED` `QUANTITY_MISMATCH` | none |
@@ -214,13 +222,14 @@ All rows are written in the action transaction (S02, BR15, BR16). A manual draft
 
 | Caller → callee | Call | Rule | Status |
 |---|---|---|---|
-| `purchase/po` flexibility service → `recommendation_unit_events` | direct write of event rows in the action transaction, as the draft delete does (`deleted-draft.service.ts:227-234`) | BR16 | planned |
-| `purchase/po` flexibility service → draft delete helper | shared internal helper with the merge option (no `DRAFT_PO_DELETED`, merge reason) | BR8 | planned |
-| `forecast/rm` read → its own read of `rm_work_orders`, `po_work_order_allocations`, `purchase_orders` | `fetchItemWorkOrderUnboughtMap` beside `fetchItemWorkOrderPoGapMap` (`rm-open-po.shared.ts`), one statement per page | BR25, BR26 | planned |
+| `purchase/po` flexibility service → `recommendation_unit_events` | direct write of event rows in the action transaction, as the draft delete does (`deleted-draft.service.ts:227-234`) | BR16 | implemented |
+| `purchase/po` flexibility service → draft delete helper | shared internal helper with the merge option (no `DRAFT_PO_DELETED`, merge reason) | BR8 | implemented |
+| `forecast/rm` read → its own read of `rm_work_orders`, `po_work_order_allocations`, `purchase_orders` | `fetchItemWorkOrderUnboughtMap` beside `fetchItemWorkOrderPoGapMap` (`rm-open-po.shared.ts`), one statement per page | BR25, BR26 | implemented |
 
 ## Deploy checks
 
 Run read-only on a fresh production dump before release; the plan records the counts ([data.md → Migrations](data.md#migrations)).
+T69 ran checks 1–3 on the three organization clones; every check passed (results: [README → Release note](README.md#release-note)).
 
 1. Lines with two or more Recommendation allocations → 0 (else the new unique index fails).
 2. Row counts of `po_work_order_allocations`, `purchase_order_changes`, `recommendation_unit_events` before and after → equal.

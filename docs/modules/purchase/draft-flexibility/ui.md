@@ -4,7 +4,7 @@ Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po
 action pages) and `apps/web/src/features/forecast/rm/` (the RM Recommendation row mark). Routes:
 `apps/web/src/app/(application)/purchase/po/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-purchase-draft-flexibility.md`.
 
-Status of every item in this file: `planned` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md)). The plan path replaces "TBD" when `feature-plan` writes it. Rules and
+Status of every item in this file: `implemented` on `feature/purchase-draft-flexibility` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md), records T70). Rules and
 examples: [README](README.md). Endpoints: [api.md](api.md). Fields: [data.md](data.md). States and calls: [flow.md](flow.md). The
 base screens are PU1 ([draft-po-management ui.md](../draft-po-management/ui.md)); this file lists only what PU2 adds or changes.
 
@@ -70,15 +70,15 @@ flowchart LR
 
 | Route | Purpose | Read permission | Actions (permission) | Status |
 |---|---|---|---|---|
-| `/purchase/po` (existing) | Selection action "Gabungkan (<n>)" on the tabs "Draft" and "Revision" | `purchase:po:<category>:read` | Gabungkan (`:write`) | planned |
-| `/purchase/po/$slug` (existing) | Menu "Lainnya" with the PU2 actions on a `DRAFT`; section "Perubahan Supplier"; new history texts | `purchase:po:<category>:read` | Ganti Supplier, Gabung Draft, Pisah Draft, Pisah Priority (`:write`) | planned |
-| `/purchase/po/$slug/supplier` (`app/(application)/purchase/po/$slug/supplier.tsx`, new) | Change the supplier of the whole draft or of some lines | `purchase:po:<category>:read`; the page checks `:write` on the PO category | Ganti Supplier (`:write` of the old and the new category) | planned |
-| `/purchase/po/merge` (`app/(application)/purchase/po/merge/index.tsx`, new) | Merge 2–10 drafts of one supplier and currency | `purchase:po:<category>:read`; the page checks `:write` on the category of the drafts | Gabungkan (`:write`) | planned |
-| `/purchase/po/$slug/split` (`app/(application)/purchase/po/$slug/split.tsx`, new) | Split a draft by lines and quantity, or by Priority | `purchase:po:<category>:read`; the page checks `:write` | Pisahkan (`:write`) | planned |
-| `/purchase/po/approvals` (existing) | Badge "Supplier diubah" on a row | `purchase:po:<category>:approve` (existing) | none new | planned |
-| `/purchase/po/deleted-drafts` (existing, "Draft Logs") | A draft removed by a merge shows the reason "Digabung ke <draft utama>" | existing | none new | planned (no UI change: the existing reason column shows the text) |
-| `/forecast/rm?group=<group>` (existing, RM Recommendation) | Chip "WO belum dibelikan" with its tooltip in the Open PO column of the RM row, before the month entries | `forecast:rm:read` (existing) | none | planned |
-| Recommendation unit panel, tab "Riwayat" (existing) | New event texts | existing | none | planned |
+| `/purchase/po` (existing) | Selection action "Gabungkan (<n>)" on the tabs "Draft" and "Revision" | `purchase:po:<category>:read` | Gabungkan (`:write`) | implemented |
+| `/purchase/po/$slug` (existing) | Menu "Lainnya" with the PU2 actions on a `DRAFT`; section "Perubahan Supplier"; new history texts | `purchase:po:<category>:read` | Ganti Supplier, Gabung Draft, Pisah Draft, Pisah Priority (`:write`) | implemented |
+| `/purchase/po/$slug/supplier` (`app/(application)/purchase/po/$slug/supplier.tsx`, new) | Change the supplier of the whole draft or of some lines | `purchase:po:<category>:read`; the page checks `:write` on the PO category | Ganti Supplier (`:write` of the old and the new category) | implemented |
+| `/purchase/po/merge` (`app/(application)/purchase/po/merge/index.tsx`, new) | Merge 2–10 drafts of one supplier and currency | `purchase:po:<category>:read`; the page checks `:write` on the category of the drafts | Gabungkan (`:write`) | implemented |
+| `/purchase/po/$slug/split` (`app/(application)/purchase/po/$slug/split.tsx`, new) | Split a draft by lines and quantity, or by Priority | `purchase:po:<category>:read`; the page checks `:write` | Pisahkan (`:write`) | implemented |
+| `/purchase/po/approvals` (existing) | Badge "Supplier diubah" on a row | `purchase:po:<category>:approve` (existing) | none new | implemented |
+| `/purchase/po/deleted-drafts` (existing, "Draft Logs") | A draft removed by a merge shows the reason "Digabung ke <draft utama>" | existing | none new | implemented (no UI change: the existing reason column shows the text) |
+| `/forecast/rm?group=<group>` (existing, RM Recommendation) | Chip "WO belum dibelikan" with its tooltip in the Open PO column of the RM row, before the month entries | `forecast:rm:read` (existing) | none | implemented |
+| Recommendation unit panel, tab "Riwayat" (existing) | New event texts | existing | none | implemented |
 
 Route order: `/purchase/po/merge` is a static route beside `/purchase/po/$slug`; TanStack Router prefers the static segment.
 
@@ -106,7 +106,7 @@ Floorplan: object page in display mode (unchanged, PU1).
 
 ```wireframe
 Kembali | DPO-001 | Draf @muted | Work Order @muted | Mixed Priority @warning | Ajukan Persetujuan @primary | Ubah | Lainnya
-Lainnya: Ganti Supplier | Gabung Draft | Pisah Draft | Pisah Priority | --- | Hapus Draft @destructive
+Lainnya: Ganti Supplier | Gabung Draft | Pisah Draft | Pisah Priority | --- | Hapus Draf @destructive
 Perubahan Supplier: HELICONIA → SINAR · Botol 30 ml Rp1.500 → Rp1.400 · "Harga lebih murah" · Budi · 28 Des 2026 10:15 @warning
 Baris PO | Biaya dan Termin | Riwayat
 Table @table
@@ -118,11 +118,12 @@ Table @table
 | Menu "Lainnya" → Gabung Draft | shown on a `DRAFT` | → `/purchase/po/merge?drafts=<slug>` (this draft is the main draft) | `:write` | AC10, AC34 |
 | Menu "Lainnya" → Pisah Draft | shown on a `DRAFT` with 1 or more lines | → `/purchase/po/$slug/split?kind=lines` | `:write` | AC16 |
 | Menu "Lainnya" → Pisah Priority | shown on a `DRAFT` with `priority_summary` = `MIXED` | → `/purchase/po/$slug/split?kind=priority` | `:write` | AC21 |
-| Menu "Lainnya" → Hapus Draft (existing) | moved into the menu, separated at the bottom (DS-G04 style) | existing dialog → `DELETE /api/app/purchase/po/:slug` | `:delete` | – |
+| Menu "Lainnya" → Hapus Draf (existing label, DESIGN wording) | moved into the menu, separated at the bottom (DS-G04 style) | existing dialog → `DELETE /api/app/purchase/po/:slug` | `:delete` | – |
 | Section "Perubahan Supplier" | per row of `supplier_changes[]`: `from_supplier.name` → `to_supplier.name`, each line `item_name` `unit_price_before` → `unit_price_after` (empty price shows "Belum ada harga"), `note`, `actor_name` (or `actor`), `created_at`; a moved-lines row adds "<n> baris dipindah dari <moved_from>" or "<n> baris dipindah ke <moved_to>" | read → `GET /api/app/purchase/po/:slug` | read key | AC31 |
 | Blocker strip (existing), cause `SUPPLIER_INACTIVE` | the action text changes from "Hapus draft dan buat PO dengan supplier aktif" to "Ganti Supplier", a link to `/purchase/po/$slug/supplier` (PU1 action `CHANGE_SUPPLIER`, same code) | link | `:write` | AC7 |
 | Section "Riwayat" (existing) | new type texts below | read → `GET /api/app/purchase/po/:slug/history` | read key | AC24, AC33 |
-| Column "Sumber" (View Source, existing) | the period per line comes from `recommendation_lines[slug].source_units[]` (existing); the header shows every period of the lines ("Desember 2026, Januari 2027") | read → same endpoint | read key | AC34 |
+| Column "Sumber" (View Source, existing) | the period per line comes from `recommendation_lines[slug].source_units[]` (existing) | read → same endpoint | read key | AC34 |
+| Header line "Periode" | every period of the line allocations, each once, oldest first ("Periode: Desember 2026, Januari 2027"); read from the month and year of `items[].allocations` and formatted with `formatSignOffPeriod`, never parsed from a label (`po-detail-header.tsx`); hidden when no line has an allocation | read → same endpoint | read key | AC34 |
 
 History type texts: `SUPPLIER_CHANGED` "Supplier diganti" (with "<from> → <to>" and the note), `DRAFT_MERGED` "Draft digabung"
 (with "<item> dari <draft asal>" per moved line), `DRAFT_SPLIT` "Draft dipisah" on the origin (with the new draft labels) and
@@ -151,15 +152,31 @@ Batal | Ganti Supplier @primary
 | Supplier baru (required) | options of `suppliers[]`: `name`, `category`, `currency`, `covered_line_count` of `line_count`, "Preferred untuk <item>" when `is_preferred` on a moved line; an inactive supplier never shows | read → `GET /api/app/purchase/po/:slug/supplier-options?line_slugs=…` | `:write` | AC1, AC2, AC7 |
 | Tujuan (only when some lines are checked) | "Buat Draft PO baru" (default) and one option per `targets[]` of the preview: `label`, `version`; a target with a `blocked_cause` shows disabled with its cause text | – | `:write` | AC5, AC38 |
 | Dampak (table) | per moved line of the preview: item, quantity, `unit_price_before` → `unit_price_after`, `line_total_after`, WO references, Priority | read → `POST /api/app/purchase/po/:slug/supplier-change/preview` | `:write` | AC1, AC3 |
-| Ringkasan | `total_before`, `total_after` of each touched draft, `category_before` → `category_after`, `currency_after` | same | `:write` | AC9 |
-| Blocker strip and warning strip | `blockers[]` (refusing) and `warnings[]` of the preview, PU1 shape | same | – | AC2, AC3, AC7, AC8 |
+| Ringkasan | per touched draft: "Total sebelum" (`total_before`) in the currency of that draft before the change (the origin currency for the origin draft), "Total sesudah" (`total_after`) in `currency_after`, "Kategori" and "Currency". Each of the last two shows one value, or "LOCAL → IMPORT" and "IDR → USD" only when the value before and after differ | same | `:write` | AC9 |
+| Blocker strip and warning strip | `blockers[]` (refusing) and `warnings[]` of the preview, PU1 shape; the row text fills the cause text from the ARC `details` keys (see [Blocker rows](#blocker-rows-on-every-action-page)) | same | – | AC2, AC3, AC7, AC8 |
 | Catatan perubahan (required) | `note`, 1–500 characters after trim and control-character strip | – | `:write` | AC30 |
-| Batal (ghost) | – | → previous page; changed inputs ask "Buang perubahan?" `[Batal] [Buang]` | – | – |
+| Batal (ghost, shared footer) | – | → the detail of this draft; see [Shared footer](#shared-footer-of-the-action-pages) | – | – |
 | Ganti Supplier (primary) | the whole page | `POST /api/app/purchase/po/:slug/supplier-change` (`expected_version`, `supplier_slug`, `line_slugs`, `target`, `note`, `idempotency_key`); success → the detail of the draft that holds the lines, toast "Supplier diganti" or "<n> baris dipindah ke <label>" | `:write` of the old and the new category | AC1, AC4, AC5, AC9 |
 
 Messages. 403 (a category without `:write`) → page `Alert` "Anda tidak memiliki akses ke kategori <kategori>". 409
 `STALE_PURCHASE_ORDER_VERSION` → page `Alert` "Draft sudah diubah orang lain. Muat ulang untuk melihat versi terbaru." with
 "Muat Ulang". 422 `PO_ACTION_BLOCKED` → the blocker strip from `details.blockers`. 400 on `note` → at the field.
+
+### Shared footer of the action pages
+
+The three action pages share one footer (`draft-action/components/draft-action-footer.tsx`): the blocker strip, the warning
+strip, the reason field slot, "Batal", and the one primary action. "Batal" (ghost) opens the detail of the draft at once when
+nothing changed. With
+changed inputs it asks "Buang perubahan?" with `[Batal] [Buang]`. While an answer is lost (DS-M07) it asks "Tutup tanpa
+memastikan status?" with `[Batal] [Tutup]`; a send that still runs keeps the page (FS12). A page reason (for example "Sisa"
+not 0) or a refusing cause disables the primary action, with the reason beside it.
+
+### Blocker rows on every action page
+
+Each action page shows the blocker and warning rows through one reader of the ARC `details` keys
+(`draft-action/blocker-rows.ts`; [api.md → Blocker details keys](api.md#blocker-details-keys)). The reader fills the item, the
+months (`formatSignOffPeriod`), the WO ids, the counts, and the draft labels into the cause text. When a key is missing, it shows
+the base text of the cause.
 
 ### Gabung Draft `/purchase/po/merge?drafts=<slug>,…&main=<slug>`
 
@@ -185,6 +202,7 @@ Batal | Gabungkan @primary
 | Hasil | `result.lines[]`: item, unit, `ordered_qty` (allocated and manual), `origin_slugs[]`, WO references, Priority; `result.total_amount`, `result.supplier_payable_amount`, `result.payment_terms[]` (amount per term), `result.priority_summary`, `result.periods[]` | same | – | AC10, AC15, AC32, AC34, AC37 |
 | Blocker strip | `blockers[]` (merge refusals: currency, supplier, status, `PAID` term, legacy mix, more than 100 lines, BR22 causes) | same | – | AC11, AC12, AC14, AC35, AC36 |
 | Alasan (optional) | `reason`, at most 500 characters | – | `:write` | – |
+| Batal (ghost, shared footer) | – | → the detail of the main draft; see [Shared footer](#shared-footer-of-the-action-pages) | – | – |
 | Gabungkan (primary) | disabled while `blockers[]` is not empty | → Gabungkan dialog | `:write` | AC10 |
 
 ### Gabungkan dialog (merge confirmation)
@@ -227,6 +245,7 @@ Batal | Pisahkan @primary
 | Hasil | per resulting draft of the preview `drafts[]`: label (origin or "Draft baru <n>"), item count, `total_amount`, `priority_summary`, `source` badge | read → `POST /api/app/purchase/po/:slug/split/preview` | `:write` | AC16, AC21, AC29 |
 | Blocker strip | `blockers[]` of the preview (Unallocated Quantity, Quantity Mismatch, S4-1 BR11, status) | same | – | AC17, AC27, AC29 |
 | Alasan (optional) | `reason`, at most 500 characters | – | `:write` | – |
+| Batal (ghost, shared footer) | – | → the detail of this draft; see [Shared footer](#shared-footer-of-the-action-pages) | – | – |
 | Pisahkan (primary) | disabled while any "Sisa" is not 0 or `blockers[]` is not empty | `POST /api/app/purchase/po/:slug/split` (`expected_version`, `kind`, `parts`, `reason`, `idempotency_key`); success → `/purchase/po/$slug` of the origin, toast "Draft dipisah menjadi <n> draft" | `:write` | AC16, AC19, AC21, AC23 |
 
 ### Approval inbox `/purchase/po/approvals` (delta)
@@ -300,9 +319,9 @@ A slug in `drafts` that the read does not return is dropped with the page `Alert
 
 | Form | Fields (from `@erp/shared`) | Server errors mapped | Status |
 |---|---|---|---|
-| Ganti Supplier | `expected_version`, `supplier_slug`, `line_slugs` (null = whole draft), `target` (`{ kind: "NEW" }` or `{ kind: "EXISTING", slug, expected_version }`), `note`, `idempotency_key` | 400 → field (`note`, `supplier_slug`); 403 → page `Alert`; 409 stale → page `Alert` with "Muat Ulang"; 409 `IDEMPOTENCY_CONFLICT` → page `Alert`; 422 `PO_ACTION_BLOCKED` → blocker strip | planned |
-| Gabung Draft | `drafts[]` (`slug`, `expected_version`), `main_slug`, `reason`, `idempotency_key` | 400 → page `Alert`; 404 for a draft → page `Alert` with its label; 409 stale, 409 `RECOMMENDATION_ALLOCATION_LOCKED` → page `Alert`; 422 `PO_ACTION_BLOCKED` → blocker strip | planned |
-| Pisah Draft | `expected_version`, `kind`, `parts[]` (`lines[]` of `line_slug`, `quantity`), `keep[]` (`line_slug`, `quantity`), `reason`, `idempotency_key` | 400 → the quantity cell (`parts.<n>.lines.<m>.quantity`); 422 `PO_ACTION_BLOCKED` (Unallocated Quantity, Quantity Mismatch, S4-1 BR11) → blocker strip; 409 → page `Alert` | planned |
+| Ganti Supplier | `expected_version`, `supplier_slug`, `line_slugs` (null = whole draft), `target` (`{ kind: "NEW" }` or `{ kind: "EXISTING", slug, expected_version }`), `note`, `idempotency_key` | 400 → field (`note`, `supplier_slug`); 403 → page `Alert`; 409 stale → page `Alert` with "Muat Ulang"; 409 `IDEMPOTENCY_CONFLICT` → page `Alert`; 422 `PO_ACTION_BLOCKED` → blocker strip | implemented |
+| Gabung Draft | `drafts[]` (`slug`, `expected_version`), `main_slug`, `reason`, `idempotency_key` | 400 → page `Alert`; 404 for a draft → page `Alert` with its label; 409 stale, 409 `RECOMMENDATION_ALLOCATION_LOCKED` → page `Alert`; 422 `PO_ACTION_BLOCKED` → blocker strip | implemented |
+| Pisah Draft | `expected_version`, `kind`, `parts[]` (`lines[]` of `line_slug`, `quantity`), `keep[]` (`line_slug`, `quantity`), `reason`, `idempotency_key` | 400 → the quantity cell (`parts.<n>.lines.<m>.quantity`); 422 `PO_ACTION_BLOCKED` (Unallocated Quantity, Quantity Mismatch, S4-1 BR11) → blocker strip; 409 → page `Alert` | implemented |
 
 Each form keeps every input after a refusal (PU1 BR8 style). A lost answer follows DS-M07 (U10).
 

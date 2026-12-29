@@ -5,7 +5,7 @@ After the contract lock, the source of truth is `@erp/shared` (`packages/shared/
 `apps/api/src/modules/application/forecast/rm/`. This file lists endpoints, permissions, and error cases. It does not copy Zod
 fields. Error envelope and codes: `apps/api/docs/ERROR_HANDLING.md`. Base path: `/api/app/purchase/po`.
 
-Status of every row: `planned` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md)). Screens: [ui.md](ui.md). Rules: [README](README.md). Fields: [data.md](data.md).
+Status of every row: `implemented` on `feature/purchase-draft-flexibility` ([plan](../../../plans/2026-12-29-purchase-draft-flexibility.md), records T70). Screens: [ui.md](ui.md). Rules: [README](README.md). Fields: [data.md](data.md).
 Flows: [flow.md](flow.md). PU1 contract: [draft-po-management api.md](../draft-po-management/api.md).
 
 ## Endpoints
@@ -16,18 +16,18 @@ S10). `<category>` is the key category of a PO (`fragrance`, `import`, `local`),
 
 | Method | Path | Purpose | Permission | Success | Errors | Status |
 |---|---|---|---|---|---|---|
-| GET | `/api/app/purchase/po/:slug/supplier-options?line_slugs` | Supplier picker: active suppliers linked to at least one named line ([Supplier options](#supplier-options)) | `requireAnyPerm(purchase:po:<category>:write …)`; the service checks `:write` of the PO category | 200 | 400, 401, 403, 404 | planned |
-| POST | `/api/app/purchase/po/:slug/supplier-change/preview` | Preview of a supplier change; writes nothing | as above | 200 | 400, 401, 403, 404 | planned |
-| POST | `/api/app/purchase/po/:slug/supplier-change` | Change the supplier of the whole draft (BR1) or move lines to another supplier (BR2) | as above; the service also checks `:write` of the new supplier category (BR6) | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| POST | `/api/app/purchase/po/merge/preview` | Preview of a merge; writes nothing | `requireAnyPerm(write keys)`; the service checks `:write` of each draft category | 200 | 400, 401, 403, 404 | planned |
-| POST | `/api/app/purchase/po/merge` | Merge 2–10 drafts into the main draft (BR7, BR8, BR13, BR22–BR24) | as above | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| POST | `/api/app/purchase/po/:slug/split/preview` | Preview of a split; writes nothing | `requireAnyPerm(write keys)`; the service checks `:write` of the PO category | 200 | 400, 401, 403, 404 | planned |
-| POST | `/api/app/purchase/po/:slug/split` | Split a draft by lines and quantity, or by Priority (BR10, BR11, BR13, BR14) | as above | 200 | 400, 401, 403, 404, 409, 422 | planned |
-| GET | `/api/app/purchase/po/:slug` (existing) | Detail gains `supplier_changes[]` ([Response fields](#response-fields-additive)) | existing | 200 | existing | planned |
-| GET | `/api/app/purchase/po/approvals` (existing) | Rows gain `supplier_changed` | existing | 200 | existing | planned |
-| GET | `/api/app/purchase/po/:slug/history` (existing) | Rows of the new types `SUPPLIER_CHANGED`, `DRAFT_MERGED`, `DRAFT_SPLIT` ([History](#history-rows)) | existing | 200 | existing | planned |
-| GET | `/api/app/forecast/rm?…` (existing, forecast module) | RM rows gain `work_order_unbought[]` ([RM row field](#rm-row-field-work_order_unbought)) | existing | 200 | existing | planned |
-| GET | `/api/app/forecast/recommendation/unit/history` (existing, recommendation module) | Rows of the new event types | existing | 200 | existing | planned |
+| GET | `/api/app/purchase/po/:slug/supplier-options?line_slugs` | Supplier picker: active suppliers linked to at least one named line ([Supplier options](#supplier-options)) | `requireAnyPerm(purchase:po:<category>:write …)`; the service checks `:write` of the PO category | 200 | 400, 401, 403, 404 | implemented |
+| POST | `/api/app/purchase/po/:slug/supplier-change/preview` | Preview of a supplier change; writes nothing | as above | 200 | 400, 401, 403, 404 | implemented |
+| POST | `/api/app/purchase/po/:slug/supplier-change` | Change the supplier of the whole draft (BR1) or move lines to another supplier (BR2) | as above; the service also checks `:write` of the new supplier category (BR6) | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/purchase/po/merge/preview` | Preview of a merge; writes nothing | `requireAnyPerm(write keys)`; the service checks `:write` of each draft category | 200 | 400, 401, 403, 404 | implemented |
+| POST | `/api/app/purchase/po/merge` | Merge 2–10 drafts into the main draft (BR7, BR8, BR13, BR22–BR24) | as above | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| POST | `/api/app/purchase/po/:slug/split/preview` | Preview of a split; writes nothing | `requireAnyPerm(write keys)`; the service checks `:write` of the PO category | 200 | 400, 401, 403, 404 | implemented |
+| POST | `/api/app/purchase/po/:slug/split` | Split a draft by lines and quantity, or by Priority (BR10, BR11, BR13, BR14) | as above | 200 | 400, 401, 403, 404, 409, 422 | implemented |
+| GET | `/api/app/purchase/po/:slug` (existing) | Detail gains `supplier_changes[]` ([Response fields](#response-fields-additive)) | existing | 200 | existing | implemented |
+| GET | `/api/app/purchase/po/approvals` (existing) | Rows gain `supplier_changed` | existing | 200 | existing | implemented |
+| GET | `/api/app/purchase/po/:slug/history` (existing) | Rows of the new types `SUPPLIER_CHANGED`, `DRAFT_MERGED`, `DRAFT_SPLIT` ([History](#history-rows)) | existing | 200 | existing | implemented |
+| GET | `/api/app/forecast/rm?…` (existing, forecast module) | RM rows gain `work_order_unbought[]` ([RM row field](#rm-row-field-work_order_unbought)) | existing | 200 | existing | implemented |
+| GET | `/api/app/forecast/recommendation/unit/history` (existing, recommendation module) | Rows of the new event types | existing | 200 | existing | implemented |
 
 Route order: `POST /merge` and `POST /merge/preview` mount in a PU2 sub-router before the `/:slug` handlers, as the PU1
 sub-routers (`po.route.ts:79-92`). No other route matches `/merge`. The `/:slug/...` paths are new suffixes.
@@ -78,7 +78,8 @@ draft (PU1 BR8 allows a draft with 0 lines).
 
 `GET /:slug/supplier-options?line_slugs=<slug>,<slug>` (missing → every line). Response: `{ line_count, suppliers[] }`.
 `suppliers[]` holds the active suppliers (`deleted_at` null) with an `item_suppliers` link to at least one named line item,
-except the current supplier. Order: the preferred supplier of a named line first, then by name. One row: `slug`, `name`,
+except the current supplier. It holds only suppliers of a category that the actor may write (S05, BR6; T25): the write
+refuses the other categories with 403, so the picker never offers them. Order: the preferred supplier of a named line first, then by name. One row: `slug`, `name`,
 `category`, `currency`, `covered_line_count`, `is_preferred_for[]` (line slugs), and `links[]` per covered line: `line_slug`,
 `unit_price` (the link price, or `null` when 0 or missing), `currency`. Bound: at most 5 links per item
 (`item-supplier.schema.ts:8`) × 100 lines.
@@ -137,6 +138,15 @@ action code has one screen text. Screen texts:
 A legacy WO allocation that would meet a Recommendation allocation is not a blocker row: it answers 409
 `RECOMMENDATION_ALLOCATION_LOCKED` (existing code, AB8, AC13).
 
+`ONE_ACTIVE_PO_PER_MONTH` is one row. When several result drafts of a split fail the rule, the answer keeps one row with the
+first message: the cause alone is the dedupe key, because each message names another PO (`split.service.ts` →
+`assertSaveRules`). The message of the error envelope is the same first message.
+
+The PO date rule (BR19, `po-date-rule.ts`) is not a blocker row. It stays the existing 422 `VALIDATION_ERROR` with a field
+error on `po_date`; the supplier change adds the draft label in front of the message ("<draft>: Tanggal PO harus di bulan WO …").
+The split and the supplier change run it on every result draft. The merge does not run it today (known gap, T70 report): a
+manual main draft dated in another month can receive WO lines of one month.
+
 ### Blocker `details` keys
 
 ARC decision of 2026-12-29 (the design named `details` without keys). An item cause gives one row per item; a draft cause gives
@@ -153,8 +163,8 @@ falls back to the base text when a key is missing. A cause that is not listed ha
 | `SAME_ITEM_OTHER_MONTH_WO` | item | `item_name` (string), `periods` (array of `{ year, month }`, oldest first) |
 | `SAME_ITEM_OTHER_WO` | item | `item_name` (string), `work_order_ids` (array of numbers, ascending) |
 | `UNALLOCATED_QUANTITY` | item | `item_name` (string), `quantity` (number, the rest), `unit` (string) |
-| `QUANTITY_MISMATCH` | item | `item_name` (string), `quantity` (number), `original_quantity` (number), `unit` (string) |
-| `ONE_ACTIVE_PO_PER_MONTH` | – (one row) | `message` (string, the S4-1 BR11 text, which names the item and the PO); no `item_name`, because the S4-1 helper reports the first conflict only |
+| `QUANTITY_MISMATCH` | item | `item_name` (string), `quantity` (number), `original_quantity` (number), `unit` (string). The WO sum guard after the writes (a defect guard, data.md → Allocation invariants) sends one row per WO with `work_order_id` (number), `before`, `after` (decimal strings) |
+| `ONE_ACTIVE_PO_PER_MONTH` | – (one row) | `message` (string, the S4-1 BR11 text, which names the item and the PO); no `item_name`, because the S4-1 helper reports the first conflict only. Merge and split send `{ message }`; the supplier change line move sends `details` `null` and the same text in the error message (known gap, T70 report), so the web shows the base text |
 
 ### Merge `differences[].field` keys
 
@@ -179,7 +189,7 @@ entry per selected draft; `result` is the value that the merge keeps (BR8, BR24)
 
 | Field | Where | JSON form | Source |
 |---|---|---|---|
-| `supplier_changes` | detail | an array, oldest first; `[]` when the PO has no `SUPPLIER_CHANGED` row. One row: `created_at`, `actor`, `actor_name` (or `null`), `from_supplier` (`{ slug, name }`), `to_supplier`, `note`, `moved_from` (slug or `null`), `moved_to` (slug or `null`), `lines[]` (`line_slug`, `item_name`, `unit_price_before`, `unit_price_after` or `null`) | the `SUPPLIER_CHANGED` history rows of the PO ([data.md](data.md#history-row-shape)); BR21 |
+| `supplier_changes` | detail | an array, oldest first; `[]` when the PO has no `SUPPLIER_CHANGED` row. One row: `created_at`, `actor`, `actor_name` (or `null`), `from_supplier` (`{ slug, name }`), `to_supplier`, `note`, `moved_from` (slug or `null`), `moved_to` (slug or `null`), `lines[]` (`line_slug`, `item_name`, `unit_price_before`, `unit_price_after` or `null`). `lines[]` leaves out a line that has no price before (a line that came in with the move). A history row that does not parse is skipped, so the read never fails; this includes a row whose stored price is not a nonnegative decimal string (`po.service.ts` → `readSupplierChanges`) | the `SUPPLIER_CHANGED` history rows of the PO ([data.md](data.md#history-row-shape)); BR21 |
 | `supplier_changed` | approval inbox row | `true` when the PO has at least one `SUPPLIER_CHANGED` row, else `false` | same; BR21 |
 
 ## History rows
@@ -232,14 +242,14 @@ checker exempts (`apps/api/scripts/conventions/r002-log-activity.ts:23-25`), as 
 
 | Status | `code` | When | Status |
 |---|---|---|---|
-| 400 | `VALIDATION_ERROR` | strict schema; empty `note`; bounds of `drafts`, `parts`, `line_slugs`; `main_slug` not in `drafts`; a quantity of 0, negative, or too fine; the same supplier; `parts` with `kind = PRIORITY` | planned |
-| 403 | `FORBIDDEN` | no `:write` of the route; no `:write` of the PO category or of the new supplier category (BR6, AB3) | planned |
-| 404 | `NOT_FOUND` | unknown slug; a draft of a category the actor cannot read (AB4, S05); an unknown target draft; an unknown supplier | planned |
-| 409 | `STALE_PURCHASE_ORDER_VERSION` | an `expected_version` differs (BR17, AC26); `details.slugs` names the stale drafts | planned (existing code) |
-| 409 | `IDEMPOTENCY_CONFLICT` | same key, other body (BR18, AC28) | planned (existing code) |
-| 409 | `RECOMMENDATION_ALLOCATION_LOCKED` | a legacy WO allocation would meet a Recommendation allocation in one draft (AB8, AC13) | planned (existing code) |
-| 409 | `STALE_RM_WORK_ORDER` | a WO of a touched draft moved to another unit between the first read and the locks ([flow.md](flow.md#lock-order)) | planned (existing code) |
-| 422 | `PO_ACTION_BLOCKED` (new) | one or more refusing causes of [Blockers](#blockers); `details.blockers` lists every cause at once (BR20) | planned |
+| 400 | `VALIDATION_ERROR` | strict schema; empty `note`; bounds of `drafts`, `parts`, `line_slugs`; `main_slug` not in `drafts`; a quantity of 0, negative, or too fine; the same supplier; `parts` with `kind = PRIORITY` | implemented |
+| 403 | `FORBIDDEN` | no `:write` of the route; supplier change and split: no `:write` of the PO category; supplier change: no `:write` of the new supplier category (BR6, AB3 keeps 403). In the supplier change write, a target draft of a category without `:write` answers 403 from the lock step (step 1) | implemented |
+| 404 | `NOT_FOUND` | an unknown draft slug, checked after the shared domain lock and before the row locks; merge: a draft of a category without `:write`, from the service before the key row and every lock (AB4, S05); supplier change preview: an `EXISTING` target draft that is unknown or of a category without `:write`; an unknown supplier | implemented |
+| 409 | `STALE_PURCHASE_ORDER_VERSION` | an `expected_version` differs (BR17, AC26); or a draft that existed at the slug check is gone when its row lock comes (a parallel merge, split, or delete removed it), in every action ([flow.md → Lock order](flow.md#lock-order)). `details.slugs` names the stale or vanished drafts | implemented (existing code) |
+| 409 | `IDEMPOTENCY_CONFLICT` | same key, other body (BR18, AC28) | implemented (existing code) |
+| 409 | `RECOMMENDATION_ALLOCATION_LOCKED` | a legacy WO allocation would meet a Recommendation allocation in one draft (AB8, AC13) | implemented (existing code) |
+| 409 | `STALE_RM_WORK_ORDER` | a WO of a touched draft moved to another unit between the first read and the locks ([flow.md](flow.md#lock-order)) | implemented (existing code) |
+| 422 | `PO_ACTION_BLOCKED` (new) | one or more refusing causes of [Blockers](#blockers); `details.blockers` lists every cause at once (BR20) | implemented |
 | 422 | existing "Hanya draft yang dapat diganti" | a touched PO is `ORDERED` or later, or `CANCELLED`, under the lock (BR17, AC27). `PENDING_APPROVAL` answers `PO_ACTION_BLOCKED` with `IN_APPROVAL` (AC8) | planned (existing text) |
 
 ## Consumers
@@ -272,11 +282,12 @@ Add folder `Purchase / PO / Draft flexibility` with seven requests (`module-docu
 `GET /:slug/supplier-options`, `POST /:slug/supplier-change/preview`, `POST /:slug/supplier-change`, `POST /merge/preview`,
 `POST /merge`, `POST /:slug/split/preview`, and `POST /:slug/split`. Each write request carries an `idempotency_key` variable
 and an `expected_version`. Add the optional response keys `supplier_changes` (detail) and `supplier_changed` (approvals) to the
-saved examples of `GET /:slug` and `GET /approvals` when the folder holds examples. The records task of the plan edits the
-collection and runs `postman:validate`.
+saved examples of `GET /:slug` and `GET /approvals` when the folder holds examples. Status: implemented (T70); the folder
+holds no saved examples, so no example changed. Check: `bun run --cwd apps/api postman:validate`.
 
 ## Contract changes
 
 | Date | Change | Breaking (H06) | Plan |
 |---|---|---|---|
-| 2026-12-29 | Design of PU2: supplier options, supplier change, merge, split (each with a preview), `supplier_changes`, `supplier_changed`, `work_order_unbought`, `PO_ACTION_BLOCKED`, new blocker causes, history types, unit event types | yes for the unit history event enum: deploy API and web together | plan TBD |
+| 2026-12-29 | Design of PU2: supplier options, supplier change, merge, split (each with a preview), `supplier_changes`, `supplier_changed`, `work_order_unbought`, `PO_ACTION_BLOCKED`, new blocker causes, history types, unit event types | yes for the unit history event enum: deploy API and web together | [2026-12-29-purchase-draft-flexibility](../../../plans/2026-12-29-purchase-draft-flexibility.md) (implemented) |
+| 2026-12-29 | ARC: blocker `details` keys and merge `differences[].field` keys ([Blocker details keys](#blocker-details-keys)); a draft that vanishes while its row lock waits answers 409 `STALE_PURCHASE_ORDER_VERSION` | no | same plan (implemented) |
