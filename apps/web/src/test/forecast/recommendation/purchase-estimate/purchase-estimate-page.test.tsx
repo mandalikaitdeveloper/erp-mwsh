@@ -183,6 +183,21 @@ describe("PurchaseEstimatePage unit state", () => {
         expect(tooltip[0]?.textContent).toBe("Unit belum disetujui Manager SC");
     });
 
+    it("shows no rows and the reason for an unfinished legacy unit, and disables CSV and Print with the reason (ui.md States)", async () => {
+        ready(estimate({ flow: "LEGACY", stage: null, legacy_finished: false, rows_state: "LEGACY_OPEN", rows: [] }));
+        renderPage();
+
+        expect(screen.getByText("Alur lama")).toBeTruthy();
+        expect(screen.getAllByText("Unit alur lama belum selesai").length).toBeGreaterThanOrEqual(2);
+        expect(screen.queryByRole("row", { name: /RM-/ })).toBeNull();
+        expect((screen.getByRole("button", { name: /^CSV/ }) as HTMLButtonElement).disabled).toBe(true);
+        expect((screen.getByRole("button", { name: /^Print PDF/ }) as HTMLButtonElement).disabled).toBe(true);
+
+        fireEvent.focus(screen.getByRole("button", { name: /^CSV/ }).parentElement as HTMLElement);
+        const tooltip = await screen.findAllByRole("tooltip");
+        expect(tooltip[0]?.textContent).toBe("Unit alur lama belum selesai");
+    });
+
     it("says that an approved unit has no rows (BR3)", () => {
         ready(estimate({ stage: "APPROVED", rows_state: "AVAILABLE", rows: [] }));
         renderPage();
