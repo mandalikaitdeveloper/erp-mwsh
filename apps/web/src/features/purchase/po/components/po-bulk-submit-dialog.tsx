@@ -83,7 +83,7 @@ function BulkSubmitDialog({ rows, onClose, onResolved }: {
     };
     const failureMessage = bulk.status === "failure" ? poFailureMessage(bulk.error) : null;
 
-    if (result !== null) return <PurchaseOrderBulkResultDialog open response={result} approvalEnabled={policy?.po_approval_enabled} onClose={closeResult} />;
+    if (result !== null) return <PurchaseOrderBulkResultDialog open response={result} onClose={closeResult} />;
     return (
         <>
             <Dialog open onOpenChange={(next) => { if (!next) requestClose(); }}>

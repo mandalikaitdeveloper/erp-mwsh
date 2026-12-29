@@ -105,24 +105,22 @@ describe("PO_INCOMPLETE uses the blocker texts of the detail (ui.md → Hasil di
 });
 
 // PU3 T51 (BR6, ui.md U17): with the approval setting off, a bulk request carries no document, so each failed draft names the single path.
-describe("setting off: each result row shows the single-publish hint (BR6)", () => {
+describe("SIGNED_DOCUMENT_REQUIRED: each result row shows the single-publish hint (BR6)", () => {
     const HINT = "Terbitkan satu per satu dengan Dokumen PO TTD CSCO";
-    const rejected = (slug: string) => row({ slug, code: "SUBMIT_REJECTED", message: "Dokumen PO TTD CSCO wajib dilampirkan" });
 
-    test("each rejected row reads the hint when the setting is off", () => {
-        render(<PurchaseOrderBulkResultDialog open approvalEnabled={false} response={response([rejected("a"), rejected("b")])} onClose={vi.fn()} />);
+    test("each row with the code reads the hint", () => {
+        renderResult(response([row({ slug: "a", code: "SIGNED_DOCUMENT_REQUIRED" }), row({ slug: "b", code: "SIGNED_DOCUMENT_REQUIRED" })]));
         expect(screen.getAllByText(HINT)).toHaveLength(2);
-        expect(screen.queryByText("Dokumen PO TTD CSCO wajib dilampirkan")).toBeNull();
     });
 
-    test("a row with another cause keeps its own text when the setting is off", () => {
-        render(<PurchaseOrderBulkResultDialog open approvalEnabled={false} response={response([row({ slug: "n", code: "NOT_FOUND" })])} onClose={vi.fn()} />);
+    test("a row with another cause keeps its own text", () => {
+        renderResult(response([row({ slug: "n", code: "NOT_FOUND" })]));
         expect(screen.getByText("PO tidak ditemukan")).toBeDefined();
         expect(screen.queryByText(HINT)).toBeNull();
     });
 
-    test("with the setting on, a rejected row keeps the message of the server", () => {
-        render(<PurchaseOrderBulkResultDialog open approvalEnabled response={response([rejected("a")])} onClose={vi.fn()} />);
+    test("SUBMIT_REJECTED keeps the message of the server", () => {
+        renderResult(response([row({ slug: "a", code: "SUBMIT_REJECTED", message: "Dokumen PO TTD CSCO wajib dilampirkan" })]));
         expect(screen.getByText("Dokumen PO TTD CSCO wajib dilampirkan")).toBeDefined();
         expect(screen.queryByText(HINT)).toBeNull();
     });
