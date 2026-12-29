@@ -87,7 +87,8 @@ const loadDrafts = async (db: Prisma.TransactionClient, slugs: readonly string[]
 
 /**
  * AB4, S05: a draft of a category that the actor cannot write answers 404, as an unknown slug does. The check reads without locks and
- * runs before the idempotency row, any lock, and any write, so a refusal changes nothing. The locked core repeats the 403 as a guard.
+ * runs after the stored-key lookup (BR18: a replay returns the stored result) and before the idempotency row, any lock, and any write,
+ * so a refusal changes nothing. The locked core repeats the 403 as a guard.
  */
 const assertDraftsInWriteScope = async (slugs: readonly string[], actor: RequestUser): Promise<void> => {
     const rows = await prisma.purchaseOrder.findMany({ where: { slug: { in: [...slugs] } }, select: { supplier: { select: { source: true, is_fragrance: true } } } });
@@ -391,10 +392,10 @@ const runMergeAction = async (tx: Prisma.TransactionClient, body: MergeRequest, 
  * A replay returns the first result with `replayed: true`. The controller writes the activity log only when `replayed` is false.
  */
 export const mergeDrafts = async (body: MergeRequest, actor: RequestUser, actorEmail: string): Promise<ResponseMergeDTO> => {
-    await assertDraftsInWriteScope(body.drafts.map((draft) => draft.slug), actor);
     const request = poActionRequestKey({ action: "merge", actorId: actor.id, idempotencyKey: body.idempotency_key, request: body });
     const outcome = await runPoAction(prisma, {
         request,
+        before: () => assertDraftsInWriteScope(body.drafts.map((draft) => draft.slug), actor),
         parse: (stored) => StoredMergeSchema.parse(stored),
         run: (tx) => runMergeAction(tx, body, actor, actorEmail),
     });

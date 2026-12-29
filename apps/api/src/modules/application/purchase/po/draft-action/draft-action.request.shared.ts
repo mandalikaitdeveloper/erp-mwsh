@@ -111,12 +111,15 @@ export const runPoAction = async <T extends Prisma.InputJsonValue>(
         /** Reads a stored response back into the response type (a replay returns it). */
         parse: (stored: unknown) => T;
         run: (tx: Prisma.TransactionClient) => Promise<T>;
+        /** A check that runs after the stored lookup and before the transaction, for example a scope check (BR18: a replay skips it). */
+        before?: () => Promise<void>;
         transaction?: { maxWait?: number; timeout?: number };
     },
 ): Promise<PoActionOutcome<T>> => {
     const { request, parse, run } = options;
     const stored = await poActionRequests.find(db, request, parse);
     if (stored) return { result: stored.result, replayed: true };
+    await options.before?.();
     try {
         return await db.$transaction(async (tx): Promise<PoActionOutcome<T>> => {
             await poActionRequests.insert(tx, request);

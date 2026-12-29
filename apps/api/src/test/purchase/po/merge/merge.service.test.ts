@@ -670,6 +670,25 @@ describe("AB4, S05: a draft outside the write categories of the actor answers 40
         expect(await stateOf([main, other])).toEqual(before);
     });
 
+    test("BR18, S11: a replay after the actor lost the category scope returns the stored result; a new key still answers 404", async () => {
+        const BOTH: RequestUser = { id: "both-buyer", role: "staff", perms: ["purchase:po:local:write", "purchase:po:import:write"], email: ACTOR, is_system: false };
+        const imported = await newSupplier();
+        await prisma.supplier.update({ where: { id: imported.id }, data: { source: "IMPORT" } });
+        const tag = nextTag();
+        const main = await seedDraft({ slug: `mgs-rp1-${tag}`, supplierId: imported.id, lines: [{ item: await newItem("a"), name: "A", qty: 10, price: 100 }] });
+        const other = await seedDraft({ slug: `mgs-rp2-${tag}`, supplierId: imported.id, lines: [{ item: await newItem("b"), name: "B", qty: 4, price: 25 }] });
+        const body = request([main, other], main);
+        const first = await mergeDrafts(body, BOTH, ACTOR);
+        const LOCAL_LOST: RequestUser = { ...BOTH, perms: ["purchase:po:local:write"] };
+
+        const replay = await mergeDrafts(body, LOCAL_LOST, ACTOR);
+        const fresh = await mergeDrafts({ ...request([main], main), idempotency_key: crypto.randomUUID() }, LOCAL_LOST, ACTOR).then(() => null, (thrown: unknown) => thrown);
+
+        expect(first.replayed).toBe(false);
+        expect(replay).toEqual({ ...first, replayed: true });
+        expect(fresh).toMatchObject({ statusCode: 404 });
+    });
+
     test("the preview answers the same NotFoundError", async () => {
         const { main, other } = await seedOneLocalOneImport();
         const { drafts, main_slug } = request([main, other], main);
