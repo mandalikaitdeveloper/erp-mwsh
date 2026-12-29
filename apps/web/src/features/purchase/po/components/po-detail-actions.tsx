@@ -22,7 +22,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { PO_BLOCKER_CAUSE_TEXT } from "../po-blocker-text";
+import { PO_BLOCKER_CAUSE_TEXT, submitBlockerCount } from "../po-blocker-text";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PoTrackingLink } from "./po-tracking-link";
 import { PoDeleteDraftDialog } from "./po-delete-draft-dialog";
@@ -111,7 +111,7 @@ export function PurchaseOrderDetailActions({
     // BR11: an edit is closed while the PO waits for approval. The strip of the page names the cause.
     const showPendingEdit = isPendingApproval && canEdit;
     // BR10: a draft with a submit cause cannot go forward; the count shows beside the action (AC12). IN_APPROVAL is no submit cause.
-    const submitBlockerCount = isDraft ? (po.blockers ?? []).filter((blocker) => blocker.cause !== "IN_APPROVAL").length : 0;
+    const blockerCount = isDraft ? submitBlockerCount(po.blockers) : 0;
     const showApprove = isPendingApproval && showApprovalControls && (attemptKind === null || attemptKind === "approve");
     const showRequestCorrection = isPendingApproval && showApprovalControls;
     const showAmend = isOrderedOrPartiallyReceived && canAmend && (attemptKind === null || attemptKind === "amend");
@@ -135,13 +135,13 @@ export function PurchaseOrderDetailActions({
     return (
         <div className="flex flex-wrap items-center gap-2 md:justify-end">
             {showDraftOrder && (
-                <Button size="sm" disabled={!settingsReady || submitBlockerCount > 0} onClick={onOrder}>
+                <Button size="sm" disabled={!settingsReady || blockerCount > 0} onClick={onOrder}>
                     <Send className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                     {publishing ? "Terbitkan PO" : "Ajukan Persetujuan"}
                 </Button>
             )}
-            {showDraftOrder && submitBlockerCount > 0 && (
-                <p className="text-xs text-muted-foreground">{submitBlockerCount} persyaratan belum terpenuhi</p>
+            {showDraftOrder && blockerCount > 0 && (
+                <p className="text-xs text-muted-foreground">{blockerCount} persyaratan belum terpenuhi</p>
             )}
             {showPublishNote && <p className="text-xs text-muted-foreground">Anda tidak punya akses menerbitkan PO</p>}
             {showDraftOrder && settingsError && !settingsReady && (
