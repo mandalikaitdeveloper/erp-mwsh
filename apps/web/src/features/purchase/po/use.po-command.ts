@@ -3,7 +3,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import type { RequestPurchaseOrderApproveDTO, RequestPurchaseOrderSubmitDTO } from "@erp/shared/purchase/approval/approval.schema";
-import type { RequestPurchaseOrderDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { RequestPurchaseOrderCancelDTO, ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
+import type { PurchaseOrderRevisionOutcomeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
 import { useCommandOutcome } from "@/hooks/use-command-outcome";
 import type { CommandAttemptSlot, CommandSlotAttempt } from "@/hooks/use-command-attempt-slot";
 import { ApiClientError } from "@/lib/api";
@@ -14,12 +15,23 @@ import { candidatesKeys } from "./candidates/candidates.queries";
 import { poQueries, purchasePoKeys } from "./po.queries";
 import * as poService from "./po.service";
 
+/**
+ * The PO detail of a command. An amend or a cancel also holds the revision that it wrote: APPLIED with the number, or PENDING
+ * (BR19, BR23). The other commands hold none.
+ */
+export type PurchaseOrderCommandResponse = ResponsePurchaseOrderDTO & { revision_outcome?: PurchaseOrderRevisionOutcomeDTO | null };
+
+// The key of every command comes from the hook, one per attempt. A file has its own identity in the key (`use-command-key`): the
+// same file keeps the key through a resend, and another file after a refusal gets a new one (U16).
 export type PurchaseOrderCommand =
     | { kind: "amend"; body: Omit<RequestPurchaseOrderAmendDTO, "idempotency_key"> }
-    | { kind: "approve"; body: Omit<RequestPurchaseOrderApproveDTO, "idempotency_key"> }
-    | { kind: "submit"; body: Omit<RequestPurchaseOrderSubmitDTO, "idempotency_key"> }
-    // A30: the cancel has no idempotency key; the version guard (BR11) makes a resend safe.
-    | { kind: "cancel"; body: Required<Pick<RequestPurchaseOrderDTO, "expected_version" | "reason" | "cancellations">> };
+    // BR2: the approve holds the signed document; the dialog keeps its button off until a file is set. The type keeps `document`
+    // optional until T48 moves the dialog to the file: the server refuses an approve without it (422).
+    | { kind: "approve"; body: Pick<RequestPurchaseOrderApproveDTO, "expected_version"> & { document?: File } }
+    // BR6: with the approval setting off the submit holds the document; with it on, no file is sent.
+    | { kind: "submit"; body: Omit<RequestPurchaseOrderSubmitDTO, "idempotency_key"> & { document?: File } }
+    // BR23: the cancel of the open quantity is a revision, so it carries the key of one attempt.
+    | { kind: "cancel"; body: Omit<RequestPurchaseOrderCancelDTO, "idempotency_key"> };
 export type PurchaseOrderCommandTarget = { slug: string; kind: PurchaseOrderCommand["kind"] };
 export type PurchaseOrderCommandAttempt = CommandSlotAttempt<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>;
 export type PurchaseOrderCommandSlot = CommandAttemptSlot<PurchaseOrderCommand, string, PurchaseOrderCommandTarget>;
@@ -78,13 +90,13 @@ export function useActionPurchaseOrderCommand(options: {
         conflictRefresh.current = null;
         return pending;
     }, []);
-    const outcome = useCommandOutcome<PurchaseOrderCommand, ResponsePurchaseOrderDTO, string, PurchaseOrderCommandTarget>({
+    const outcome = useCommandOutcome<PurchaseOrderCommand, PurchaseOrderCommandResponse, string, PurchaseOrderCommandTarget>({
         execute: (command, key, isCurrent) => {
             switch (command.kind) {
                 case "amend": return poService.amendPurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
                 case "approve": return poService.approvePurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
                 case "submit": return poService.submitPurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent);
-                case "cancel": return poService.cancelPurchaseOrder(options.slug, command.body, isCurrent).catch((error: unknown) => {
+                case "cancel": return poService.cancelPurchaseOrder(options.slug, { ...command.body, idempotency_key: key }, isCurrent).catch((error: unknown) => {
                     if (error instanceof ApiClientError && error.status === 409) {
                         // The stale code proves that the PO changed: the other reads of it are stale at once, whatever the GET gives
                         // (FD05, F2-R1-F3, F2-R2-F2).
