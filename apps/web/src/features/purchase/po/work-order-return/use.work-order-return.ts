@@ -1,5 +1,5 @@
 import { useCallback, useRef } from "react";
-import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useIsFetching, useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useStore } from "jotai";
 import type {
     RequestPurchaseOrderWorkOrderReturnPreviewDTO,
@@ -20,11 +20,15 @@ import * as workOrderReturnService from "./work-order-return.service";
 
 /** The preview of the checked WOs; waits for them (`null`). The shared preview settles the input for 300 ms and keeps the last answer only. */
 export function useWorkOrderReturnPreview(slug: string, input: RequestPurchaseOrderWorkOrderReturnPreviewDTO | null) {
-    return useDraftActionPreview({
+    const preview = useDraftActionPreview({
         input,
         queryKey: (body: RequestPurchaseOrderWorkOrderReturnPreviewDTO) => workOrderReturnKeys.preview(slug, body),
         fetchPreview: (body: RequestPurchaseOrderWorkOrderReturnPreviewDTO) => workOrderReturnService.previewWorkOrderReturn(slug, body),
     });
+    // The shared preview is loading only without data. A set that was read before has cached data while its refetch runs, so the
+    // answer on screen can be old: the preview of the active input is loading until that refetch ends (DS-M07).
+    const refetching = useIsFetching({ queryKey: input === null ? ["purchase.po.work-order-return", "idle"] : workOrderReturnKeys.preview(slug, input), exact: true }) > 0;
+    return { ...preview, isLoading: preview.isLoading || refetching };
 }
 
 /* ─── ACTION: the return (S11, FS12, ui.md U16) ─────────────────────────── */

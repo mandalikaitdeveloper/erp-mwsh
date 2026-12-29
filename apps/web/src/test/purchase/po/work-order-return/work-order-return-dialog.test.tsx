@@ -148,6 +148,29 @@ describe("the impact (BR10, AC16)", () => {
         expect((submitButton() as HTMLButtonElement).disabled).toBe(true);
     });
 
+    test("DS-M07, FQ07: a set that was previewed before keeps Kembalikan disabled until its refetch resolves", async () => {
+        let resolveRefetch: (value: ResponsePurchaseOrderWorkOrderReturnPreviewDTO) => void = () => undefined;
+        previewMock
+            .mockResolvedValueOnce(previewOne)
+            .mockResolvedValueOnce(previewAll)
+            .mockImplementationOnce(() => new Promise((done) => { resolveRefetch = done; }));
+        renderDialog();
+        fireEvent.click(box(/WO #1/));
+        await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+        // Set B: WO #2 only.
+        fireEvent.click(box(/WO #1/));
+        fireEvent.click(box(/WO #2/));
+        await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(2));
+        await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+        // Back to set A: its answer is cached, its refetch is pending.
+        fireEvent.click(box(/WO #2/));
+        fireEvent.click(box(/WO #1/));
+        await waitFor(() => expect(previewMock).toHaveBeenCalledTimes(3));
+        expect((submitButton() as HTMLButtonElement).disabled).toBe(true);
+        await act(async () => { resolveRefetch(previewOne); });
+        await waitFor(() => expect((submitButton() as HTMLButtonElement).disabled).toBe(false));
+    });
+
     test("a preview error shows an Alert with Coba Lagi, and Coba Lagi reads again", async () => {
         previewMock.mockRejectedValueOnce(rejection(500, "INTERNAL")).mockResolvedValueOnce(previewOne);
         renderDialog();
