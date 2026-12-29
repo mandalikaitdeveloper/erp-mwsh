@@ -163,7 +163,7 @@ There is no write, so DS-M07 does not apply.
 | Part | Content |
 |---|---|
 | Page | A4 landscape, grayscale (DS-P01), 24 px margin, repeating table header |
-| Header | Title "Estimasi Pembelian", the unit label and the month ("FFO · Januari 2027"), the stage, "Alur lama" when it applies, the print time, and the account that prints |
+| Header | Title "Estimasi Pembelian", the unit label with its month, once (`label` of the read, "FFO Januari 2027"), the stage, "Alur lama" when it applies, the print time, and the account that prints |
 | Table | The visible columns of U8 in the same order, one row per WO, numbering column "#" first |
 | Footer row | The total block of U7: title, counts, one line per currency, Setara IDR or the missing-rate text, the rate lines, the estimate note (U13) |
 | Signatures | Three boxes in one row. New flow: `printSignatureBoxes(signerBox(maker view), approver)` (`print-signature.ts:87-111`): "Dibuat Oleh" = level 1, "Diketahui Oleh" = level 2, "Disetujui Oleh" = "( Direktur / CSCO )". Finished legacy unit (BR7): "Dibuat Oleh" empty with "( PPIC )", "Diketahui Oleh" empty with "( Manager SC )", "Disetujui Oleh" = "( Direktur / CSCO )" |
