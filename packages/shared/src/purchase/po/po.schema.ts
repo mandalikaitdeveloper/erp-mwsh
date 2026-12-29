@@ -806,6 +806,9 @@ export const ResponsePurchaseOrderSchema = z.object({
     note: z.string(),
     moved_from: z.string().nullable(),
     moved_to: z.string().nullable(),
+    // The currency of the prices before and after the change; a supplier change can change the draft currency (BR21, AC31).
+    currency_before: z.enum(SupplierCurrency),
+    currency_after: z.enum(SupplierCurrency),
     lines: z.array(z.object({
       line_slug: z.string(),
       item_name: z.string(),

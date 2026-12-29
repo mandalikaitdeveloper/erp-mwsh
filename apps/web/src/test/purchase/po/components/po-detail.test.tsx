@@ -1118,6 +1118,8 @@ describe("PurchaseOrderDetail draft-flexibility (PU2 T52)", () => {
         note: "Harga lebih murah",
         moved_from: null,
         moved_to: null,
+        currency_before: "IDR" as const,
+        currency_after: "IDR" as const,
         lines: [{ line_slug: "item-1", item_name: "Botol 30 ml", unit_price_before: 1500, unit_price_after: 1400 }],
     };
 

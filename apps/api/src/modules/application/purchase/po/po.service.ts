@@ -9,7 +9,7 @@ import { loadProdevProjectionLabels } from "../internal/prodev-projection.shared
 import { recommendationUnitLabel } from "./recommendation-approval/recommendation-approval.label.shared.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
 import type { CompletenessInput } from "./approval/completeness.utils.js";
-import { PurchaseOrderStatus } from "@erp/shared/enums";
+import { PurchaseOrderStatus, SupplierCurrency } from "@erp/shared/enums";
 import { RequestPurchaseOrderSchema, ResponsePurchaseOrderSchema, type RequestPurchaseOrderFinancialsSchema } from "@erp/shared/purchase/po/po.schema";
 import { z } from "zod";
 import { UNIT_PRICE_DECIMALS } from "@erp/shared/lib/unit-price";
@@ -192,7 +192,8 @@ const SupplierRefSchema = z.object({ slug: z.string(), name: z.string() });
 // A stored price is a nonnegative decimal string; any other value makes the row fail to parse, so the read skips it.
 const StoredPriceSchema = z.string().regex(/^\d+(\.\d+)?$/);
 const SupplierChangeSideSchema = z.object({
-    header: z.object({ supplier: SupplierRefSchema }),
+    // The history row stores the currency only when the change moved it (draft-action history writer).
+    header: z.object({ supplier: SupplierRefSchema, currency: z.enum(SupplierCurrency).optional() }),
     lines: z.record(z.string(), z.object({ unit_price: StoredPriceSchema }).nullable()).optional(),
     moved_lines: z.array(z.object({ line_slug: z.string(), item_name: z.string() })).optional(),
     moved_to: z.string().optional(),
@@ -207,6 +208,7 @@ async function readSupplierChanges(
     db: Prisma.TransactionClient,
     changes: ReadonlyArray<{ type: string; before: unknown; after: unknown; reason: string | null; created_by: string; created_at: Date }>,
     itemNameBySlug: ReadonlyMap<string, string>,
+    poCurrency: Currency,
 ): Promise<NonNullable<ResponsePurchaseOrderDTO["supplier_changes"]>> {
     const rows = changes.filter((row) => row.type === "SUPPLIER_CHANGED");
     if (rows.length === 0) return [];
@@ -216,10 +218,16 @@ async function readSupplierChanges(
     });
     const nameByEmail = new Map(accounts.map((account) => [account.email, account.user ? `${account.user.first_name} ${account.user.last_name ?? ""}`.trim() : null] as const));
     const result: NonNullable<ResponsePurchaseOrderDTO["supplier_changes"]> = [];
-    for (const row of rows) {
+    // The history row stores the currency only when the change moved it. Walk newest to oldest from the current PO currency, so each
+    // row gets the currency of its time (BR21, AC31); `unshift` keeps the oldest-first order of the answer.
+    let running = poCurrency;
+    for (const row of [...rows].reverse()) {
         const before = SupplierChangeSideSchema.safeParse(row.before);
         const after = SupplierChangeSideSchema.safeParse(row.after);
         if (!before.success || !after.success || row.reason === null) continue;
+        const currencyAfter = after.data.header.currency ?? running;
+        const currencyBefore = before.data.header.currency ?? currencyAfter;
+        running = currencyBefore;
         const movedNames = new Map((after.data.moved_lines ?? []).map((line) => [line.line_slug, line.item_name] as const));
         const priceBefore = before.data.lines ?? {};
         const priceAfter = after.data.lines ?? {};
@@ -235,7 +243,7 @@ async function readSupplierChanges(
                 unit_price_after: now ? Number(now.unit_price) : null,
             }];
         });
-        result.push({
+        result.unshift({
             created_at: row.created_at,
             actor: row.created_by,
             actor_name: nameByEmail.get(row.created_by) ?? null,
@@ -244,6 +252,8 @@ async function readSupplierChanges(
             note: row.reason,
             moved_from: after.data.moved_from ?? null,
             moved_to: after.data.moved_to ?? null,
+            currency_before: currencyBefore,
+            currency_after: currencyAfter,
             lines,
         });
     }
@@ -524,7 +534,7 @@ export async function resolveDetail(
         line_details: lineDetails,
         amend_choice_changes: mapAmendChoiceChanges(po.changes),
         recommendation_lines: await recommendationLinesOf(db, po.items),
-        supplier_changes: await readSupplierChanges(db, po.changes, new Map(detailItems.map((line) => [line.slug, line.item.name] as const))),
+        supplier_changes: await readSupplierChanges(db, po.changes, new Map(detailItems.map((line) => [line.slug, line.item.name] as const)), po.currency),
         number_change_block: numberChangeBlock,
         po_date_rule: purchaseOrderDateRule(po.items.flatMap((item) => item.allocations.map((allocation) => workOrderMonthKey(allocation.work_order.month, allocation.work_order.year)))),
         retired_po_numbers: retiredNumbers.map((row) => row.po_number),

@@ -4,7 +4,7 @@ import { formatWib } from "@/lib/utils";
 import { formatUnitPrice } from "@/lib/utils/currency";
 
 type Change = NonNullable<ResponsePurchaseOrderDTO["supplier_changes"]>[number];
-type Currency = ResponsePurchaseOrderDTO["currency"];
+type Currency = Change["currency_before"];
 
 const priceText = (amount: number | null, currency: Currency): string => (amount === null ? "Belum ada harga" : formatUnitPrice(amount, currency));
 
@@ -21,7 +21,7 @@ function movedText(change: Change): string | null {
  * while the PO has such a row. The approver reads the suppliers, the line prices before and after, the note, the actor, and the time.
  * Nothing without a change, or when an old server does not send the key.
  */
-export function PoSupplierChangesSection({ changes, currency }: { changes: ResponsePurchaseOrderDTO["supplier_changes"]; currency: Currency }) {
+export function PoSupplierChangesSection({ changes }: { changes: ResponsePurchaseOrderDTO["supplier_changes"] }) {
     if (changes === undefined || changes.length === 0) return null;
     return (
         <Card className="rounded-md border-warning/25 shadow-none">
@@ -38,7 +38,7 @@ export function PoSupplierChangesSection({ changes, currency }: { changes: Respo
                                 {moved !== null && <p className="text-xs text-muted-foreground">{moved}</p>}
                                 <ul className="flex flex-col gap-0.5 text-xs">
                                     {change.lines.map((line) => (
-                                        <li key={line.line_slug}>{`${line.item_name} ${priceText(line.unit_price_before, currency)} → ${priceText(line.unit_price_after, currency)}`}</li>
+                                        <li key={line.line_slug}>{`${line.item_name} ${priceText(line.unit_price_before, change.currency_before)} → ${priceText(line.unit_price_after, change.currency_after)}`}</li>
                                     ))}
                                 </ul>
                                 <p className="text-xs text-foreground">{change.note}</p>

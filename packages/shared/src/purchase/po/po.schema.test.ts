@@ -1732,9 +1732,13 @@ describe("PU1 contract lock (draft-po-management api.md)", () => {
       from_supplier: { slug: "pt-a", name: "PT A" }, to_supplier: { slug: "pt-b", name: "PT B" },
       note: "Harga lebih baik", moved_from: null, moved_to: "dpo-9",
       lines: [{ line_slug: "l-1", item_name: "Botol 30 ml", unit_price_before: 1500, unit_price_after: null }],
+      currency_before: "IDR", currency_after: "USD",
     };
     expect(shape.supplier_changes.safeParse([row]).success).toBe(true);
     expect(shape.supplier_changes.safeParse([{ ...row, note: undefined }]).success).toBe(false);
+    // BR21, AC31: each row names the currency of both prices (a supplier change can change the draft currency).
+    expect(shape.supplier_changes.safeParse([{ ...row, currency_before: undefined }]).success).toBe(false);
+    expect(shape.supplier_changes.safeParse([{ ...row, currency_after: "XXX" }]).success).toBe(false);
   });
 
   test("the response keys are additive and optional (H06)", () => {

@@ -105,7 +105,7 @@ describe("detail supplier_changes (BR21, AC31 read)", () => {
         expect(response.supplier_changes).toEqual([{
             created_at: at(5), actor: NAMED, actor_name: "Budi Santoso",
             from_supplier: { slug: "heliconia", name: "HELICONIA" }, to_supplier: { slug: "sinar", name: "SINAR" },
-            note: "Harga lebih murah", moved_from: null, moved_to: null,
+            note: "Harga lebih murah", moved_from: null, moved_to: null, currency_before: "IDR", currency_after: "IDR",
             lines: [{ line_slug: lineSlug, item_name: "Botol 0", unit_price_before: 1500, unit_price_after: 1400 }],
         }]);
     });
@@ -129,6 +129,39 @@ describe("detail supplier_changes (BR21, AC31 read)", () => {
             moved_to: "dpo-new", moved_from: null,
             lines: [{ line_slug: "gone-line", item_name: "Tutup", unit_price_before: 900, unit_price_after: null }],
         });
+    });
+
+    test("AC31: a whole-draft change IDR to USD shows currency_before IDR and currency_after USD", async () => {
+        const po = await seedPo("DRAFT", [{ month: 12, year: 2026 }]);
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { currency: "USD" } });
+        await addChange(po.id, "SUPPLIER_CHANGED",
+            { version: 1, header: { supplier: supplierSide("a", "A"), currency: "IDR" } },
+            { version: 2, header: { supplier: supplierSide("b", "B"), currency: "USD" } },
+            { reason: "Ganti mata uang", at: at(1) });
+
+        const changes = (await detail(po.slug, system)).supplier_changes ?? [];
+
+        expect(changes[0]).toMatchObject({ currency_before: "IDR", currency_after: "USD" });
+    });
+
+    test("AC31: a row without a currency change shows the currency of its time; only the older of two rows changed it", async () => {
+        const po = await seedPo("DRAFT", [{ month: 12, year: 2026 }]);
+        await prisma.purchaseOrder.update({ where: { id: po.id }, data: { currency: "USD" } });
+        await addChange(po.id, "SUPPLIER_CHANGED",
+            { version: 1, header: { supplier: supplierSide("a", "A"), currency: "IDR" } },
+            { version: 2, header: { supplier: supplierSide("b", "B"), currency: "USD" } },
+            { reason: "Lama", at: at(1) });
+        await addChange(po.id, "SUPPLIER_CHANGED",
+            { version: 2, header: { supplier: supplierSide("b", "B") } },
+            { version: 3, header: { supplier: supplierSide("c", "C") } },
+            { reason: "Baru", at: at(2) });
+
+        const changes = (await detail(po.slug, system)).supplier_changes ?? [];
+
+        expect(changes.map((change) => [change.note, change.currency_before, change.currency_after])).toEqual([
+            ["Lama", "IDR", "USD"],
+            ["Baru", "USD", "USD"],
+        ]);
     });
 
     test("a broken SUPPLIER_CHANGED row is skipped and the detail still answers", async () => {
