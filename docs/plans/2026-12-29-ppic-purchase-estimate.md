@@ -383,9 +383,9 @@ fe-integration T42), `scripts/parity/allowlist.ts` (fe-legacy T30), `docs/prd/RE
 - Team mode: team
 - Positions: `SA=Mikael; ARC=Mikael; BE=Mikael; FE=Mikael; QA=Mikael`
 - QA report: `docs/qa/2026-12-29-ppic-purchase-estimate.md` (README: "report needed: black box AC1–AC22, white box BR1–BR17")
-- Contract SHA: `PENDING` (T7)
+- Contract SHA: `4fd23bfb7f` (T6 commit, T7)
 - Fork SHA: `PENDING` (T23)
-- Base commit: `PENDING` (`feature-execute` fills it)
+- Base commit: `abb5cda1d3` (`origin/staging`; plan approved `70a9fa0254`)
 - Environment per track: `PENDING` (`feature-execute` fills it in O3). Proposal: one slot per owner; dev `REDIS_DB` 15 and
   test `REDIS_DB` 14 on each own Redis port; never index 2 (a foreign app). The orchestrator proposal names three slots
   (ctr, be, int); two parallel backend tracks need two slots (flow §6.4, one runner per pair), so this plan adds `bel`.
@@ -426,3 +426,7 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | self-review ARC | T4 | claude:opus-5-5 (orchestrator session, ARC holder) | `f3865983cd` | plan checklist; `references/plan-checks.md` greps (N8); Coverage matrix scan | 0 | AC1–AC22, BR1–BR17, AB1–AB6, R1–R7, E1–E7 each map to a task (script scan, 0 missing); every endpoint of api.md has its consumer task (T26, T27); N8 greps hold: base `abb5cda1d3` unchanged and only docs changed since `f05ba1d63e`; task cells match the module docs at DESIGN `APPROVED` `a18d558690` plus the gap delta `ddc06d8e7d` (p1-s0 APPROVED) |
 | self-review SA | T1 | claude:opus-5-5 (orchestrator session, SA holder) | `cec33d871f` | `feature-design` step 6 part A | 0 | every user answer in README Clarifications; no invented rule (ASSUMPTION-A1..A3); each AC testable; ui.md has Screen design decisions, Screen flow, Elements per screen, Permission matrix without an empty cell |
 | start bundle | T5 | user (order "lanjutkan sampai PR push", 2026-12-29) | `f3865983cd` → this commit | `bun scripts/base-branch.ts --fetch --require`; `gh.ts` milestone and issues | 0 | mode 1 (Full execution), executors claude:sonnet-5-5; base `origin/staging` = `abb5cda1d3` (not moved); milestone #100, issues #1218–#1231 |
+| contract phase A | T6 | claude:sonnet-5-5 (orca `ctx_140dab63e9a7`, run `run_cbf3f34abbc1`) | `70a9fa0254` → uncommitted | spec `/tmp/ppic-purchase-totals/specs/t6-phase-a.md` | 0 | checkpoint: schema and `@erp/shared` edits; shared tests RED 5 fail → GREEN 284/284; shared gate green; exact lists `recommendation.schema.test.ts:64,73`, `sign-off.schema.test.ts:38`. Deviation: phase A appended code with a heredoc, not Edit (spec rule); the diff was reviewed by the orchestrator |
+| contract SQL | T6 | claude:opus-5-5 (orchestrator) | uncommitted | `env DATABASE_URL=<ctr dev> bunx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --script` | 0 | M1 (two `ADD VALUE`) and M2 (column, three partial uniques) written; five drift `DROP INDEX` lines removed (L014) |
+| contract phase B | T6 | claude:sonnet-5-5 (orca `ctx_9a3e43e5cc20`) | uncommitted → `4fd23bfb7f` | spec `/tmp/ppic-purchase-totals/specs/t6-phase-b.md` | 0 | R4 CHECK, M3, M4 written; migrate deploy dev and test green, status up to date; `test:migration` 1719 pass; shared tests 284 pass (orchestrator rerun 284/0); shared gate green; `check:parity` 0 error; typecheck errors only in N4 caller `apps/web/.../recommendation-history-text.ts(6,14)` TS2741 (T21). `permission-scopes.test.ts` is green 48/48, not red as T6 expected (the scope test does not enumerate keys); T21 still adds the scope entry. Orchestrator: checksums of the four folders equal `shasum -a 256` on `flamboyan_ppe_ctr` and `_test` |
+| contract lock | T7 | claude:opus-5-5 (orchestrator, ARC holder) | `4fd23bfb7f` → this commit | PRD row `contract-locked`, Next BE, FE | 0 | Contract SHA `4fd23bfb7f`. N4 caller list: web `recommendation-history-text.ts:6` (T21); api none |
