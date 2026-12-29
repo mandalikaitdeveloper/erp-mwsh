@@ -316,25 +316,8 @@ const termsOf = (terms: ReadonlyArray<{ percent_of_total: Prisma.Decimal; due_da
     terms.map((term) => ({ percent_of_total: term.percent_of_total.toFixed(2), due_date: isoDay(term.due_date), amount: term.amount.toFixed(2) }));
 const chargesOf = (charges: ReadonlyArray<{ label: string; amount: Prisma.Decimal }>) => charges.map((charge) => ({ label: charge.label, amount: charge.amount.toFixed(2) }));
 
-/**
- * BR17: a draft that exists when the action starts and is gone when its lock comes was removed by a parallel action (a merge or a
- * delete). The user saw an old state, so the answer is the 409 of a stale version, not a 404. A slug that never existed stays a 404.
- */
-const lockDraftsOrStale = async (tx: Prisma.TransactionClient, body: MergeRequest, actor: RequestUser): Promise<Awaited<ReturnType<typeof lockDraftActionResources>>> => {
-    const slugs = body.drafts.map((draft) => draft.slug);
-    const existing = new Set((await tx.purchaseOrder.findMany({ where: { slug: { in: slugs } }, select: { slug: true } })).map((row) => row.slug));
-    if (slugs.some((slug) => !existing.has(slug))) throw new NotFoundError("Purchase Order tidak ditemukan");
-    try {
-        return await lockDraftActionResources(tx, { actor, drafts: body.drafts.map((draft) => ({ slug: draft.slug, expectedVersion: draft.expected_version })) });
-    } catch (error) {
-        if (!(error instanceof NotFoundError)) throw error;
-        const remaining = new Set((await tx.purchaseOrder.findMany({ where: { slug: { in: slugs } }, select: { slug: true } })).map((row) => row.slug));
-        throw new ConflictError("Versi Purchase Order sudah berubah; muat ulang data", "STALE_PURCHASE_ORDER_VERSION", { slugs: slugs.filter((slug) => !remaining.has(slug)).sort() });
-    }
-};
-
 const runMergeAction = async (tx: Prisma.TransactionClient, body: MergeRequest, actor: RequestUser, actorEmail: string): Promise<MergeResult> => {
-    const locked = await lockDraftsOrStale(tx, body, actor);
+    const locked = await lockDraftActionResources(tx, { actor, drafts: body.drafts.map((draft) => ({ slug: draft.slug, expectedVersion: draft.expected_version })) });
     const drafts = await loadDrafts(tx, body.drafts.map((draft) => draft.slug));
     const evaluation = evaluate(drafts, body.main_slug);
     assertNoRefusingBlockers(evaluation.blockers);

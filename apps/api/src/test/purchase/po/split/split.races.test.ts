@@ -98,8 +98,8 @@ describe("the origin draft is merged away while the split waits (BR17; be-merge 
         expect(settled).toBe("pending");
         await merge.release();
 
-        // The helper `lockPurchaseOrder` of the basis answers 404 for a row that is gone, not 409 STALE_PURCHASE_ORDER_VERSION.
-        expect(await outcome).toMatchObject({ statusCode: 404 });
+        // BR17: the draft existed when the split started and is gone when its lock comes: the stale answer of the basis lock helper.
+        expect(await outcome).toMatchObject({ statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION", details: { slugs: [seeded.slug] } });
         expect(await prisma.purchaseOrder.count({ where: { supplier_id: seeded.supplierId } })).toBe(0);
         expect(await prisma.purchaseOrderActionRequest.count({ where: { idempotency_key: request.idempotency_key } })).toBe(0);
     });

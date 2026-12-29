@@ -95,6 +95,27 @@ describe("supplier row lock (L354, L381)", () => {
     });
 });
 
+describe("the draft is removed while the change waits (BR17)", () => {
+    test("the change waits on the PO row lock, then answers 409 STALE_PURCHASE_ORDER_VERSION with the slug and changes nothing", async () => {
+        const scene = await seedScene();
+        const body = bodyOf(scene);
+        // A parallel action removes the draft: the PO row is held until the commit.
+        const remover = await holdLock(async (tx) => {
+            await tx.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: scene.poId } } });
+            await tx.purchaseOrderItem.deleteMany({ where: { po_id: scene.poId } });
+            await tx.purchaseOrder.delete({ where: { id: scene.poId } });
+        });
+
+        const pending = settle(change(scene, body));
+        await waitForLockWaiters(1);
+        await remover.release();
+        const outcome = await pending;
+
+        expect(outcome.error).toMatchObject({ statusCode: 409, code: "STALE_PURCHASE_ORDER_VERSION", details: { slugs: [scene.slug] } });
+        expect(await prisma.purchaseOrderActionRequest.count({ where: { idempotency_scope: { startsWith: "po-supplier-change:scr-" } } })).toBe(0);
+    });
+});
+
 describe("parallel requests (BR17, BR18)", () => {
     test("two parallel requests with the same key and body run once; the second returns the stored first result", async () => {
         const scene = await seedScene();
