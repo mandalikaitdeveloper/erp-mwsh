@@ -26916,11 +26916,6 @@
                         "key": "Authorization",
                         "value": "Bearer {{access_token}}",
                         "type": "text"
-                      },
-                      {
-                        "key": "Content-Type",
-                        "value": "multipart/form-data",
-                        "type": "text"
                       }
                     ],
                     "url": {
@@ -27270,11 +27265,6 @@
                   {
                     "key": "Authorization",
                     "value": "Bearer {{access_token}}",
-                    "type": "text"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "multipart/form-data",
                     "type": "text"
                   }
                 ],
