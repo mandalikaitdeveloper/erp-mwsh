@@ -38,6 +38,36 @@ describe("mapPurchaseOrderTimeline: PU3 types", () => {
         expect(hasSkippedPurchaseOrderTimeline(rows)).toBe(false);
     });
 
+    // QA BB25 (AC37, ui.md → Riwayat): the timeline names the revision of an applied AMEND or cancel and the signed document of the approve.
+    test("an AMENDED and a REMAINDER_CANCELLED row of an applied revision keep revision_no; a row without a revision has none", () => {
+        const amendSide = (version: number, price: number, extra: Record<string, unknown>) => ({ version, expected_delivery_date: null, items: [{ item_slug: "poi-1", sku: "S1", item_name: "Item", unit_name: "PCS", unit_price: price }], ...extra });
+        const timeline = mapPurchaseOrderTimeline([
+            row("AMENDED", "Harga turun", amendSide(4, 10_000, {}), amendSide(5, 9500, { revision_no: 2, revision_slug: "rev-2" })),
+            row("AMENDED", "Ubah ETA", amendSide(5, 9500, {}), amendSide(6, 9500, {})),
+            row("REMAINDER_CANCELLED", "Sisa batal", { version: 6, status: "ORDERED" }, { version: 7, status: "ORDERED", revision_no: 3, revision_slug: "rev-3" }),
+        ]) ?? [];
+
+        for (const entry of timeline) expect(PurchaseOrderTimelineEntrySchema.safeParse(entry).success).toBe(true);
+        expect(timeline[0]).toMatchObject({ type: "AMENDED", after: { revision_no: 2 } });
+        expect(timeline[1]!.after).not.toHaveProperty("revision_no");
+        expect(timeline[2]).toMatchObject({ type: "REMAINDER_CANCELLED", after: { revision_no: 3 } });
+    });
+
+    test("an APPROVED row names the signed document by its original name; no document, no name", () => {
+        const approved = (after: Record<string, unknown>) => row("APPROVED", null, { status: "PENDING_APPROVAL", version: 2 }, { status: "ORDERED", version: 3, po_number: "POL-1", ...after });
+
+        const timeline = mapPurchaseOrderTimeline(
+            [approved({ signed_document_slug: "posd-1" }), approved({ signed_document_slug: null }), approved({})],
+            new Map(),
+            new Map([["posd-1", "po-signed-rev0.pdf"]]),
+        ) ?? [];
+
+        for (const entry of timeline) expect(PurchaseOrderTimelineEntrySchema.safeParse(entry).success).toBe(true);
+        expect(timeline[0]).toMatchObject({ type: "APPROVED", after: { signed_document_name: "po-signed-rev0.pdf" } });
+        expect(timeline[1]!.after).not.toHaveProperty("signed_document_name");
+        expect(timeline[2]!.after).not.toHaveProperty("signed_document_name");
+    });
+
     test("the five mapped types are not counted as skipped legacy rows", () => {
         const rows = [row("REVISION_REQUESTED", "x", { version: 1 }, { revision_slug: "r", type: "AMEND", fields: [] })];
 

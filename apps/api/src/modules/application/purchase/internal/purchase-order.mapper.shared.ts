@@ -573,7 +573,7 @@ const paymentSummary = (payload: PurchaseOrderDetailPayload): { total_amount: nu
     return { total_amount: toMoneyNumber(total), paid_amount: toMoneyNumber(paid), remaining_amount: toMoneyNumber(total.sub(paid)) };
 };
 
-const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string().min(1) });
+const OrderedAfterSchema = z.object({ status: z.literal("ORDERED"), version: z.number(), po_number: z.string().min(1), signed_document_slug: z.string().nullish() });
 const SubmittedAfterSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const ApprovedBeforeSchema = z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number() });
 const CorrectionAfterSchema = z.object({ status: z.literal("DRAFT"), version: z.number() });
@@ -612,7 +612,7 @@ const upgradeOldAmendItems = (side: unknown, lines: AmendAuditLineSnapshots): un
     });
     return { ...side, items };
 };
-const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus) });
+const CancelledBodySchema = z.object({ version: z.number(), status: z.enum(PurchaseOrderStatus), revision_no: z.number().int().positive().optional() });
 // PU3 (api.md → History rows): the timeline rows of a revision and a split keep the changed values in open JSON objects.
 const TimelineVersion = { version: z.number().int().min(0).optional() };
 const TimelineValuesSchema = z.object(TimelineVersion).catchall(z.json());
@@ -664,6 +664,8 @@ export const hasSkippedPurchaseOrderTimeline = (rows: TimelinePayload): boolean 
 export function mapPurchaseOrderTimeline(
     rows: TimelinePayload,
     lines: AmendAuditLineSnapshots = new Map(),
+    /** The original name of each signed document of the PO, by slug: the APPROVED row names its document (QA BB25). */
+    documentNames: ReadonlyMap<string, string> = new Map(),
 ): ResponsePurchaseOrderDTO["timeline"] {
     return rows.map((row): PurchaseOrderTimelineEntry | null => {
         switch (row.type) {
@@ -674,7 +676,9 @@ export function mapPurchaseOrderTimeline(
             }
             case "APPROVED": {
                 const before = ApprovedBeforeSchema.parse(row.before);
-                const after = OrderedAfterSchema.parse(row.after);
+                const { signed_document_slug: documentSlug, ...ordered } = OrderedAfterSchema.parse(row.after);
+                const documentName = documentSlug ? documentNames.get(documentSlug) : undefined;
+                const after = documentName === undefined ? ordered : { ...ordered, signed_document_name: documentName };
                 return { type: "APPROVED", reason: null, actor: row.created_by, created_at: row.created_at, before, after };
             }
             case "CORRECTION_REQUESTED": {
@@ -755,7 +759,7 @@ export function mapPurchaseOrderTimeline(
                 const before = CancelledBodySchema.parse(row.before);
                 const after = CancelledBodySchema.parse(row.after);
                 if (!row.reason?.trim()) throw new ValidationError("Timeline REMAINDER_CANCELLED wajib memiliki catatan");
-                return { type: "REMAINDER_CANCELLED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before: { version: before.version, status: before.status }, after: { version: after.version, status: after.status } };
+                return { type: "REMAINDER_CANCELLED", reason: row.reason, actor: row.created_by, created_at: row.created_at, before: { version: before.version, status: before.status }, after: { version: after.version, status: after.status, ...(after.revision_no === undefined ? {} : { revision_no: after.revision_no }) } };
             }
             default: {
                 const exhaustive: never = row.type;
