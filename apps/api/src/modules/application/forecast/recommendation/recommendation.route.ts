@@ -8,6 +8,7 @@ import { recommendationBodyLimit } from "./recommendation.limits.shared.js";
 import {
     QueryRecommendationDraftPosSchema,
     QueryRecommendationHistorySchema,
+    QueryRecommendationPurchaseEstimateSchema,
     QueryRecommendationPurchaseTotalsSchema,
     QueryRecommendationUnitSchema,
     QueryRecommendationUnitsSchema,
@@ -18,7 +19,7 @@ import {
     RequestRecommendationWorkOrderPrioritySchema,
 } from "./recommendation.schema.js";
 import {
-    confirmEmptyHandler, draftPosHandler, historyHandler, priorityHandler, purchaseTotalsHandler, rejectHandler, requireReleased, reviseHandler, submitHandler, unitHandler, unitsHandler,
+    confirmEmptyHandler, draftPosHandler, historyHandler, priorityHandler, purchaseEstimateHandler, purchaseTotalsHandler, rejectHandler, requireReleased, reviseHandler, submitHandler, unitHandler, unitsHandler,
 } from "./recommendation.controller.js";
 
 // Mounted at /recommendation in forecast.route.ts, before /:item_id. Each route runs the key, then the 503 guard (N9), then
@@ -49,6 +50,15 @@ recommendationRoute.get(
     requireReleased,
     validate("query", QueryRecommendationPurchaseTotalsSchema, 400),
     purchaseTotalsHandler,
+);
+// The priced estimate (README BR1, BR10): only the key `forecast:rm:purchase-estimate:read` opens it, for every unit (AB4). No other
+// forecast read returns a price (AB1). Order of api.md: the key, then the 503 guard, then the validation.
+recommendationRoute.get(
+    "/unit/purchase-estimate",
+    requirePerm(PERMISSIONS.forecastRm.purchaseEstimateRead),
+    requireReleased,
+    validate("query", QueryRecommendationPurchaseEstimateSchema, 400),
+    purchaseEstimateHandler,
 );
 recommendationRoute.get(
     "/unit/history",
