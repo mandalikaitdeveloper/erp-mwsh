@@ -159,3 +159,27 @@ export const buildAmendRequest = (input: AmendRequestInput): { after: JsonObject
     }
     return { after, before };
 };
+
+// ---------------------------------------------------------------------------------------------------------------------------
+// The split branch (T33; BR24, BR28; data.md → Request shape, `SPLIT`)
+// ---------------------------------------------------------------------------------------------------------------------------
+
+export type SplitRequestInput = {
+    /** The moved quantity per PO line: `line_slug` is the PO line slug, `quantity` a decimal string with the line scale. */
+    lines: ReadonlyArray<{ line_slug: string; quantity: string }>;
+    /** Every FIXED charge of PO A with its mode, `KEEP_ON_A` when the request left it out. */
+    charges: ReadonlyArray<{ charge_id: string; mode: "KEEP_ON_A" | "MOVE_TO_B" | "DIVIDE" }>;
+    termsB: { mode: "COPY_PATTERN" } | { mode: "MANUAL"; payment_terms: ReadonlyArray<{ amount: number; due_date: string }> };
+};
+
+/**
+ * The canonical `request` of a `SPLIT` row (data.md → Request shape). It holds the resolved ids only: the request slugs of a line
+ * and a charge are resolved under the PO lock, so a rename or a replaced row cannot change what the approve applies (S10).
+ */
+export const buildSplitRequest = (input: SplitRequestInput): JsonObject => ({
+    lines: input.lines.map((line) => ({ line_slug: line.line_slug, quantity: line.quantity })),
+    charges: input.charges.map((charge) => ({ charge_id: charge.charge_id, mode: charge.mode })),
+    terms_b: input.termsB.mode === "COPY_PATTERN"
+        ? { mode: "COPY_PATTERN" }
+        : { mode: "MANUAL", payment_terms: input.termsB.payment_terms.map((term) => ({ amount: term.amount, due_date: term.due_date })) },
+});

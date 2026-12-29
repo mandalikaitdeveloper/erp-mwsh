@@ -20,9 +20,10 @@ import { allocatePurchaseOrderNumber, automaticNumberTakenError, purchaseOrderNu
 import { amendRequestKey, storeDecisionRequest, type DecisionRequestKey } from "../../internal/purchase-request-replay.shared.js";
 import { assertSameRequest } from "../../../../../lib/idempotency.js";
 import { PurchaseOrderRevisionOutcomeSchema, type PurchaseOrderRevisionOutcomeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
-import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
+import { PURCHASE_ORDER_ERROR_CODE, ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { lockOrderedPurchaseOrders, writePendingRevision } from "../../internal/purchase-order-revision.shared.js";
 import { buildAmendRequest, classifyAmend, type StoredAmendLine } from "../revision/revision.classify.shared.js";
+import { planSplitRequest } from "../revision/split-ab.request.shared.js";
 import { assertRevisionCapacity, readPurchaseOrderSnapshot, type PurchaseOrderSnapshot } from "../revision/revision.snapshot.shared.js";
 import { assertNoActivePoLineForItem, lockItemRowsInOrder } from "../po.service.js";
 import { itemUnitQuantity } from "../../../../../lib/item-unit-quantity.js";
@@ -71,6 +72,12 @@ const requestDay = (field: "po_date" | "expected_delivery_date", value: Date | s
 const itemIdOf = (line: { item_id: string | null; slug: string }): string => {
     if (line.item_id === null) throw new Error(`PO line ${line.slug} has no item`);
     return line.item_id;
+};
+/** README Defaults, flow.md → Split numbering: a PO of a split family keeps its number (422 `PO_SPLIT_NUMBER_LOCKED`). */
+const assertSplitNumberUnlocked = async (tx: Prisma.TransactionClient, poId: string): Promise<void> => {
+    const own = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: poId }, select: { split_base_number: true } });
+    if (own.split_base_number === null) return;
+    throw new ValidationError("Nomor PO hasil split tidak dapat diubah", [{ path: ["po_number_change"], message: "Nomor PO hasil split tidak dapat diubah" }], 422, PURCHASE_ORDER_ERROR_CODE.PO_SPLIT_NUMBER_LOCKED);
 };
 const numberChangeError = (message: string): ValidationError => new ValidationError(message, [{ path: ["po_number_change"], message }]);
 
@@ -239,6 +246,15 @@ export const amendPurchaseOrder = async (
     return prisma.$transaction(async (tx): Promise<AmendPurchaseOrderResult> => {
         const { po, key, replay } = await lockAmendTarget(tx, slug, body, actor);
         if (replay) return { data: replay, activity: "", replayed: true, auditLogged: false };
+        if (body.split_lines !== undefined) {
+            // T33 (BR24, BR28): a split is a request that always waits for approval; the amend core is not run.
+            const plan = await planSplitRequest(tx, { po, body });
+            const revision = await writePendingRevision(tx, { type: "SPLIT", po, actor, reason: body.reason, request: plan.request });
+            await logActivityForTransaction(tx, auditIdentityOf(actor), "UPDATE", plan.activity);
+            const data = { ...(await resolveDetail(po.slug, actor, false, tx)), revision_outcome: { revision_slug: revision.slug, type: "SPLIT" as const, status: "PENDING" as const, revision_no: null } };
+            await storeDecisionRequest(tx, key, po.id, data);
+            return { data, activity: plan.activity, replayed: false, auditLogged: true };
+        }
         const revisionNo = (await tx.purchaseOrder.findUniqueOrThrow({ where: { id: po.id }, select: { revision_no: true } })).revision_no;
         const next: AmendRevisionRef = { slug: makeSlug("rev"), no: revisionNo + 1, signedDocumentSlug: null };
         const run = await runAmend(tx, { po, body, actor, actorEmail, apply: null }, next);
@@ -300,6 +316,8 @@ const writeAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, n
         const nextPoDate = poDateChanged && requestedPoDate !== null ? requestedPoDate : po.po_date;
         let movesToAnotherMonth = false;
         if (poDateChanged || numberChange !== undefined) {
+            // BR26: a PO of a split family refuses a number change before any other number rule answers.
+            if (numberChange !== undefined) await assertSplitNumberUnlocked(tx, po.id);
             // BR15: only an ORDERED PO without a receipt or a QC incoming may change them.
             const block = await findNumberChangeBlock(tx, po);
             if (block !== null) {
@@ -643,6 +661,8 @@ const writeAmend = async (tx: Prisma.TransactionClient, input: AmendCoreInput, n
         const nextNumber = await resolveAmendNumber(tx, po, nextPoDate, poDateChanged, numberChange);
         const nextPoNumber = nextNumber.poNumber;
         const poNumberChanged = nextPoNumber !== po.po_number;
+        // BR26: a date change that would renumber a PO of a split family breaks the base number of the family.
+        if (poNumberChanged) await assertSplitNumberUnlocked(tx, po.id);
         const poDateOrNumberChanged = poDateChanged || poNumberChanged;
         if (!etaChanged && !rateChanged && pricedLines.length === 0 && qtyLines.length === 0 && unitLines.length === 0 && !chargesChanged && !termsChanged
             && choiceChanges.length === 0 && !poDateOrNumberChanged) {

@@ -39,6 +39,7 @@ import { linePriority, prioritySummary } from "../internal/purchase-order-priori
 import { decimalString, diffDraftSnapshots, type DraftSnapshot } from "../internal/purchase-order-history.shared.js";
 import { PURCHASE_ORDER_DRAFT_ERROR_CODE } from "@erp/shared/purchase/po/po-draft.schema";
 import { loadRejectFollowups } from "../internal/reject-followup.shared.js";
+import { withSplittableQty } from "./revision/split-ab.movable.shared.js";
 
 type PurchaseOrderStatus = (typeof PurchaseOrderStatus)[number];
 type Currency = "IDR" | "USD" | "CNY" | "EUR" | "JPY";
@@ -545,7 +546,7 @@ export async function resolveDetail(
         // po-number-format (flow.md → Detail read): from the supplier already loaded, no extra query (D09).
         number_series: purchaseOrderNumberSeries(po.supplier),
     };
-    return { ...mapPurchaseOrderDetail(payload), viewer_can_decide: viewerCanDecide(po, actor) };
+    return withSplittableQty(db, po, po.items, coverageRows, { ...mapPurchaseOrderDetail(payload), viewer_can_decide: viewerCanDecide(po, actor) });
 }
 // F1 (BR11) display flag only, from unlocked reads; the decision endpoints stay the authority.
 function viewerCanDecide(
