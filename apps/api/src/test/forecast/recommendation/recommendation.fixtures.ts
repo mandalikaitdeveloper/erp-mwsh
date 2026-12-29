@@ -5,7 +5,7 @@ import { encryptAccess } from "../../../lib/paseto.js";
 import { TEST_STAFF_ID } from "../../setup.js";
 import { fingerprintOf, workOrderTuple, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { cleanupRecommendationFlow } from "../sign-off/recommendation-flow.fixtures.js";
-import { SUPPLIER_PREFIX } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX } from "../../fixtures/legacy-move.fixture.js";
 
 // Shared helpers of the T27 tests (be-core, recommendation approval): tokens, URLs, and the cleanup of the rows that the
 // unit reads need on top of `cleanupRecommendationFlow`. Every unit of these files sits in a year of its own, far from

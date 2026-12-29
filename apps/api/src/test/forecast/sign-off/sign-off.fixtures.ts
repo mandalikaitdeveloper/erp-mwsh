@@ -1,10 +1,11 @@
 import { Prisma } from "@prisma/client";
 import prisma from "../../../config/prisma.js";
-import { loadUnitContent } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { loadUnitContent, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
+import { findActiveSignature, resolveAccountName, viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
 import { unitsOfWorkOrders } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { itemPlanningFixture } from "../rm/fixtures/item-planning.fixture.js";
 import { cleanupLegacyRows } from "../../fixtures/legacy-rows.js";
-import { cleanupLegacyUnits, deleteSignOffRows, markLegacyUnits } from "../../fixtures/recommendation-units.js";
+import { cleanupLegacyUnits, deleteSignOffRows, markLegacyUnits, unitShape } from "../../fixtures/recommendation-units.js";
 
 // Fixtures of the WO signature tests. Every row carries the "WOSG-" barcode prefix or the "@wosg.test" email
 // suffix, so cleanup stays scoped. The period is far from the periods of other test files, because a
@@ -207,6 +208,51 @@ export async function markLegacyUnitsOf(workOrderIds: number[]): Promise<void> {
 
 export const submitUnitsOf = (workOrderIds: number[]) => setUnitStage(workOrderIds, "DIAJUKAN");
 export const releaseUnitsOf = (workOrderIds: number[]) => setUnitStage(workOrderIds, "DIRILIS");
+
+/**
+ * Writes the MAKER row that the removed old maker sign wrote (purchase-estimate BR14): the signer name and the active signature
+ * come from the account, as before. The sign had no gate here, so a test of a kept reader or gate uses it as setup. It marks
+ * nothing legacy and checks nothing. Returns the view of the unit.
+ */
+export async function signMaker(unit: SignOffUnit, fingerprint: string, actor: { id: string; email: string }) {
+  const signature = await findActiveSignature(prisma, actor.id);
+  await prisma.recommendationSignOff.create({
+    data: {
+      ...unitShape(unit),
+      fingerprint,
+      role: "MAKER",
+      signer_account_id: actor.id,
+      signer_email: actor.email,
+      signer_name: await resolveAccountName(prisma, actor.id, actor.email),
+      user_signature_id: signature?.id ?? null,
+    },
+  });
+  return viewSignOff(prisma, unit);
+}
+
+/** Writes the APPROVER row that the removed old approver sign wrote: same fingerprint as the maker row. No gate, no check. */
+export async function signApprover(unit: SignOffUnit, fingerprint: string, actor: { id: string; email: string }) {
+  const signature = await findActiveSignature(prisma, actor.id);
+  await prisma.recommendationSignOff.create({
+    data: {
+      ...unitShape(unit),
+      fingerprint,
+      role: "APPROVER",
+      signer_account_id: actor.id,
+      signer_email: actor.email,
+      signer_name: await resolveAccountName(prisma, actor.id, actor.email),
+      user_signature_id: signature?.id ?? null,
+    },
+  });
+}
+
+/** Ends the active MAKER row of the unit as the removed old maker revoke did (end reason REVOKED). */
+export async function revokeMaker(unit: SignOffUnit, actor: { email: string }): Promise<void> {
+  await prisma.recommendationSignOff.updateMany({
+    where: { ...unitShape(unit), role: "MAKER", ended_at: null },
+    data: { ended_at: new Date(), ended_by: actor.email, end_reason: "REVOKED" },
+  });
+}
 
 /** Ends the active rows of the units of these WOs (back to DRAFT), as a maker revoke after an approver revoke. */
 export async function withdrawUnitsOf(workOrderIds: number[]): Promise<void> {

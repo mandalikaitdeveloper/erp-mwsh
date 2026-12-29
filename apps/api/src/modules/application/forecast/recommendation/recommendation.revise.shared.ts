@@ -63,21 +63,26 @@ export const countReviseImpact = async (tx: Prisma.TransactionClient, workOrderI
 
 type LockedOrderRow = { id: number; item_id: string; item_type: ItemType; month: number; year: number; quantity: Prisma.Decimal; status: "DRAFT" | "APPROVED"; version: number };
 
+/** A unit with the ids of its WOs, the input of the reset of many units. */
+export type UnitWorkOrders = { unit: SignOffUnit; workOrderIds: readonly number[] };
+
 /**
- * Sets the APPROVED WOs of the unit back to DRAFT and writes one `RESET` change row for each WO it changed (BR16, R37). A DRAFT WO
- * gets no row. The approval columns and the rate snapshot go to null, as the quantity demotion does (PN4). The allocations stay.
- * The caller holds the WO rows (7). Returns the count of the WOs it changed.
+ * Sets the APPROVED WOs of the units back to DRAFT and writes one `RESET` change row for each WO it changed (BR11, BR16, R37). A
+ * DRAFT WO gets no row. Each row carries the identity of the unit of its own WO. The approval columns and the rate snapshot go to
+ * null, as the quantity demotion does (PN4). The allocations stay. The caller holds the WO rows (7). The statement count is fixed
+ * (one read, one update, one insert), whatever the number of units (D09). Returns the count of the WOs it changed.
  */
-export const resetApprovedWorkOrders = async (
+export const resetApprovedWorkOrdersOfUnits = async (
     tx: Prisma.TransactionClient,
-    unit: SignOffUnit,
-    workOrderIds: readonly number[],
+    units: readonly UnitWorkOrders[],
     actorEmail: string,
 ): Promise<number> => {
-    if (workOrderIds.length === 0) return 0;
+    const unitByWorkOrder = new Map<number, SignOffUnit>();
+    for (const { unit, workOrderIds } of units) for (const id of workOrderIds) unitByWorkOrder.set(id, unit);
+    if (unitByWorkOrder.size === 0) return 0;
     const approved = (await tx.$queryRaw<LockedOrderRow[]>(Prisma.sql`
         SELECT id, item_id, item_type, month, year, quantity, status, version FROM "rm_work_orders"
-        WHERE id = ANY(${[...workOrderIds]}::int[]) AND status = 'APPROVED' ORDER BY id`));
+        WHERE id = ANY(${[...unitByWorkOrder.keys()]}::int[]) AND status = 'APPROVED' ORDER BY id`));
     if (approved.length === 0) return 0;
     const updated = await tx.rMWorkOrder.updateManyAndReturn({
         where: { id: { in: approved.map((order) => order.id) }, status: "APPROVED" },
@@ -88,10 +93,10 @@ export const resetApprovedWorkOrders = async (
         select: { id: true, version: true },
     });
     const versionById = new Map(updated.map((order) => [order.id, order.version]));
-    const identity = changeRowUnitIdentityOf(unit);
     await tx.rMWorkOrderChange.createMany({
         data: approved.map((order) => ({
-            item_id: order.item_id, item_type: order.item_type, month: order.month, year: order.year, work_order_id: order.id, ...identity,
+            item_id: order.item_id, item_type: order.item_type, month: order.month, year: order.year, work_order_id: order.id,
+            ...changeRowUnitIdentityOf(unitByWorkOrder.get(order.id) ?? null),
             type: "RESET" as const,
             before: { quantity: order.quantity.toNumber(), status: order.status, version: order.version },
             after: { quantity: order.quantity.toNumber(), status: "DRAFT", version: versionById.get(order.id) as number },
@@ -100,3 +105,11 @@ export const resetApprovedWorkOrders = async (
     });
     return updated.length;
 };
+
+/** The one-unit form of `resetApprovedWorkOrdersOfUnits` (N7): the revise of one unit calls it. */
+export const resetApprovedWorkOrders = (
+    tx: Prisma.TransactionClient,
+    unit: SignOffUnit,
+    workOrderIds: readonly number[],
+    actorEmail: string,
+): Promise<number> => resetApprovedWorkOrdersOfUnits(tx, [{ unit, workOrderIds }], actorEmail);

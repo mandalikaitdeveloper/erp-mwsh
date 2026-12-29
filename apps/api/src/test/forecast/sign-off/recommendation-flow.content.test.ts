@@ -1,23 +1,19 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { Prisma } from "@prisma/client";
-import { PERMISSIONS } from "@erp/shared/rbac/permissions";
 import prisma from "../../../config/prisma.js";
 import {
   correctionTuple, fingerprintOf, loadUnitContent, type SignOffUnit,
 } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { assertUnitStage, computeUnitStage, lockUnits, lockUnitsByMode } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { APPROVE_GATE, WRITER_GATE } from "../../../modules/application/forecast/internal/sign-off/recommendation-gate.shared.js";
-import { approverSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.approver.shared.js";
 import { countingTx } from "../../fixtures/counting-tx.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
-import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
-import { createCandidateItem, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
 import { LAUNCH, createProdevWorkOrder, createRmItem, seedProjection } from "../../prodev/prodev.seed.js";
-import { ACTOR, PERIOD, createItemRm, createSigner, createWorkOrder } from "./sign-off.fixtures.js";
+import { ACTOR, PERIOD, createItemRm, createWorkOrder } from "./sign-off.fixtures.js";
 import {
-  cleanupRecommendationFlow, createFlowWorkOrder, discontinueUnit, openAllocation, periodOf, restoreItem, revisionRequiredUnit, signLegacyUnit, trashItem,
+  cleanupRecommendationFlow, discontinueUnit, periodOf, restoreItem, revisionRequiredUnit, signLegacyUnit, trashItem,
 } from "./recommendation-flow.fixtures.js";
 
 // T11 (be-basis): the content read and the gates choose their rules by the flow of the unit (data.md → Fingerprint,
@@ -158,40 +154,7 @@ describe("legacy content read stays as the base read (PY1, N18)", () => {
     expect(state.workOrderIds).toEqual([woTrashed.id, woLive.id].sort((a, b) => a - b));
   });
 
-  describe("APPROVER sign on a second legacy Discontinue unit (PZ2)", () => {
-    // The approver sign is a write: it needs the release (L1-R2-F1, BR20, N19).
-    useApprovalRelease();
-    const unit = discontinueUnit(5, YEAR);
-
-    /** A valid MAKER sign-off over a WO of an item in Trash and a WO of a live item, an open allocation, and no APPROVER row. */
-    async function legacyUnitForApprover(liveStatus: "APPROVED" | "DRAFT") {
-      const supplier = await createSupplier("t11apr", "LOCAL");
-      const trashed = await createCandidateItem("T11APT", supplier.id);
-      const live = await createCandidateItem("T11APL", supplier.id);
-      const woTrashed = await createFlowWorkOrder({ itemId: trashed.id, quantity: 15, ...unit, status: "APPROVED" });
-      const woLive = await createFlowWorkOrder({ itemId: live.id, quantity: 25, ...unit, status: liveStatus });
-      await openAllocation("t11apr", live.id, supplier.id, woLive.id);
-      await trashItem(trashed.id);
-      const base = legacyFingerprint([woTrashed.id, trashed.id, 15], [woLive.id, live.id, 25]);
-      await signLegacyUnit(unit, base, "DIAJUKAN");
-      const signer = await createSigner("ApproverT11");
-      return { base, actor: { id: signer.accountId, email: signer.email, perms: [PERMISSIONS.purchase.localCandidateApprove], is_system: false } };
-    }
-
-    test("Given every WO of the legacy content APPROVED, then the APPROVER sign works and the unit reads DIRILIS", async () => {
-      const { base, actor } = await legacyUnitForApprover("APPROVED");
-
-      await approverSignOff(prisma, unit, base, actor);
-
-      expect((await computeUnitStage(prisma, unit)).stage).toBe("DIRILIS");
-    });
-
-    test("Given one WO of the legacy content left DRAFT, then the APPROVER sign answers 422 RECOMMENDATION_NOT_ALL_APPROVED", async () => {
-      const { base, actor } = await legacyUnitForApprover("DRAFT");
-
-      await expect(approverSignOff(prisma, unit, base, actor)).rejects.toMatchObject({ statusCode: 422, code: "RECOMMENDATION_NOT_ALL_APPROVED" });
-    });
-  });
+  // The APPROVER sign of a legacy unit (PZ2) was removed with the old approver routes (purchase-estimate BR14, L234).
 });
 
 describe("gates by flow (api.md → Changed behavior, BR3, BR21)", () => {

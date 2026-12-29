@@ -25,7 +25,6 @@ import {
 import receiptRoute from "./receipt/receipt.route.js";
 import amendRoute from "./amend/amend.route.js";
 import termDocumentRoute from "./term-document/term-document.route.js";
-import candidatesRoute from "./candidates/candidates.route.js";
 import recommendationApprovalRoute from "./recommendation-approval/recommendation-approval.route.js";
 import prodevSourceRoute from "./prodev-source/prodev-source.route.js";
 import approvalRoute from "./approval/approval.route.js";
@@ -82,7 +81,6 @@ poRoute.route("/", mergeRoute);
 poRoute.route("/", receiptRoute);
 poRoute.route("/", amendRoute);
 poRoute.route("/", termDocumentRoute);
-poRoute.route("/candidates", candidatesRoute);
 poRoute.route("/recommendation-approval", recommendationApprovalRoute);
 poRoute.route("/", prodevSourceRoute);
 poRoute.get("/lines", requireAnyPerm(...readPermissions), validate("query", QueryPurchaseOrderLineSchema, 400), listLinesHandler);

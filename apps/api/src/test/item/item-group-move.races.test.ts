@@ -16,7 +16,7 @@ import { setRecommendationStage } from "../fixtures/recommendation-units.js";
 import { itemPlanningFixture } from "../forecast/rm/fixtures/item-planning.fixture.js";
 import { cleanupRecommendationFlow } from "../forecast/sign-off/recommendation-flow.fixtures.js";
 import { PERIOD, createItemRm, createWorkOrder, setPreferred } from "../forecast/sign-off/sign-off.fixtures.js";
-import { SUPPLIER_PREFIX } from "../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX } from "../fixtures/legacy-move.fixture.js";
 import { after, before, inInterleavedTransaction, interleaveRaw } from "./tx-interleave.js";
 
 // CODE review r1 of the be-core track (T34), class C1: a Trash, a restore, a supplier change, or an import reads the state of an

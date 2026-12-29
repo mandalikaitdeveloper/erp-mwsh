@@ -8,7 +8,7 @@ import { traceStatements } from "../../../fixtures/statements.js";
 import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { dataOf, postJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { createItemRm, createSigner } from "../../../forecast/sign-off/sign-off.fixtures.js";
-import { createSupplier } from "../candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { cleanupApproveFlow, emptyEntry, holdUnit, refOf, waitUntilBlocked } from "./recommendation-approval.fixtures.js";
 
 // T37 (be-approve): the 2000-WO bound of a request of several units (S15, S22, R18, R31) and the chunk size of the batch

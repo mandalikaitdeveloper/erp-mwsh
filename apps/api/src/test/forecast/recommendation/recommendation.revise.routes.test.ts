@@ -6,7 +6,7 @@ import { ResponseRecommendationReviseSchema, type ResponseRecommendationReviseDT
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
-import { SUPPLIER_PREFIX } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX } from "../../fixtures/legacy-move.fixture.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { actAsTokenFor, cleanupActAsPair, createActAsPair, endActAs } from "../sign-off/sign-off.route-helpers.js";

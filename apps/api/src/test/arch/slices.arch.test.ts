@@ -23,8 +23,8 @@ test("S1: modules do not import across top-level features", async () => {
 // The edge list has a base (E1–E6 of ADR 0030, with the covered-import count measured after recommendation approval
 // T10–T14) and one segment per backend track (recommendation approval N16). A track that adds an edge, or adds or removes
 // a covered import through any edge, changes only its own segment file in the same commit.
-test("S1 base list holds the six edges of ADR 0030", () => {
-    expect(S1_BASE_EDGES.map(edgeId)).toEqual(["E1", "E2", "E3", "E4", "E5", "E6"]);
+test("S1 base list holds the five edges of ADR 0030 that remain (E3 left with the candidates take-down)", () => {
+    expect(S1_BASE_EDGES.map(edgeId)).toEqual(["E1", "E2", "E4", "E5", "E6"]);
 });
 
 // B3-R1-F5: the ids alone do not show a widened edge (E2 from `purchase/po/` to `purchase/` keeps the same covered count),
@@ -34,7 +34,6 @@ test("S1 base list keeps the from and to pair of each edge E1 to E6", () => {
     expect(S1_BASE_EDGES.map((edge) => [edgeId(edge), edge.from, edge.to])).toEqual([
         ["E1", `${A}/prodev/`, `${A}/forecast/internal/sign-off/`],
         ["E2", `${A}/purchase/po/`, `${A}/forecast/internal/sign-off/`],
-        ["E3", `${A}/purchase/po/candidates/`, `${A}/forecast/rm/internal/rm-work-order.shared.js`],
         ["E4", `${A}/purchase/tracking/`, `${A}/qc/incoming/internal/`],
         ["E5", `${A}/qc/incoming/`, `${A}/purchase/internal/reject-followup.shared.js`],
         ["E6", `${A}/prodev/`, `${A}/item/item-create.shared.js`],

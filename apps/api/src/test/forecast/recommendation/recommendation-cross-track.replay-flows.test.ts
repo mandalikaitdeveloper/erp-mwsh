@@ -10,7 +10,7 @@ import { updateItem } from "../../../modules/application/item/item.service.js";
 import * as PoService from "../../../modules/application/purchase/po/po.service.js";
 import { unitShape } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
-import { createCandidateItem, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createCandidateItem, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { cleanupDeleteFlow, deleteDraftRequest } from "../../purchase/po/recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { addItem, createSnapshot, groupUnitOf, refOf, waitingUnit } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
 import { ACTOR as PRODEV_ACTOR, createGroup } from "../../prodev/prodev.fixtures.js";

@@ -25,7 +25,7 @@ import { RETURN_ACTOR, cleanupReturnFixtures, seedReturnDraft } from "./work-ord
 import { cleanupItemQcPos, seedItemOrderedPo, type ItemQcPo } from "./po-item-qc.fixture.js";
 import { cleanupApproveFlow } from "./recommendation-approval/recommendation-approval.fixtures.js";
 import { poItemFixture } from "./po-item.fixture.js";
-import { createSupplier } from "./candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { cleanupRecipientAccounts, seedRecipientAccount } from "./payment/payment.fixture.js";
 import { addItem, signedEntry } from "./recommendation-approval/recommendation-approval.fixtures.js";
 import { createSigner } from "../../forecast/sign-off/sign-off.fixtures.js";

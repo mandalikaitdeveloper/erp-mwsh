@@ -6,7 +6,7 @@ import { cleanupRecommendationStages, deleteSignOffRows } from "../../../fixture
 import { cleanupRecommendationFlow, createFlowWorkOrder, discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { itemPlanningFixture } from "../../../forecast/rm/fixtures/item-planning.fixture.js";
 import { WOSG } from "../../../forecast/sign-off/sign-off.fixtures.js";
-import { cleanupPurchaseProdev, createPoLine, createSupplier } from "../candidates/prodev-source.fixture.js";
+import { cleanupPurchaseProdev, createPoLine, createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { cleanupDecidedPos, markPoLinked, refOf, signedEntry } from "./recommendation-approval.fixtures.js";
 
 // Discontinue units of 2098, far from the other files.

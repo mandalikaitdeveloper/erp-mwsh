@@ -7,7 +7,7 @@ import { createSigner, type SignerFixture } from "../../forecast/sign-off/sign-o
 import { discontinueUnit } from "../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { postJson, tokenFor } from "../../forecast/sign-off/sign-off.route-helpers.js";
 import { approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate, submitWithFixtureDocument as submitPurchaseOrder } from "./po-gate.fixture.js";
-import { createSupplier } from "./candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { APPROVE_URL, cleanupDeleteFlow } from "./recommendation-approval/recommendation-approval.delete.fixtures.js";
 import { only, waitingUnit } from "./recommendation-approval/recommendation-approval.fixtures.js";
 

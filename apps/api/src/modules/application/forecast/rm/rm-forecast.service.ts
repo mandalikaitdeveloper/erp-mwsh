@@ -57,37 +57,15 @@ import {
     findFloorAllocationQuantities,
     mapWorkOrder,
 } from "./internal/rm-work-order.shared.js";
-import { lockWritableItem, type WritableItem } from "./internal/rm-write-eligibility.shared.js";
+import { lockWritableItem } from "./internal/rm-write-eligibility.shared.js";
 import { endStaleEmptyConfirmations, unitKeyOf } from "../internal/sign-off/recommendation-stage.shared.js";
 import { changeRowUnitIdentityOf } from "../internal/sign-off/recommendation-unit-identity.shared.js";
 import { findLegacyUnitKeys } from "../internal/sign-off/sign-off-content.shared.js";
 import {
     WRITER_GATE,
-    assertApprovalReleased,
-    assertLegacyUnitsOpenAfterLock,
     assertWorkOrderUnits,
     lockUnitsOfItemPeriod,
-    lockUnitsOfWorkOrderId,
 } from "../internal/sign-off/recommendation-gate.shared.js";
-import {
-    approveWorkOrderWithClient,
-    deleteCorrectionWithClient,
-    saveCorrectionWithClient,
-} from "./internal/rm-work-order.shared.js";
-import { resolveFallbackPlanningGroup, resolvePlanningGroup } from "./internal/rm-planning.utils.js";
-import { PERMISSIONS } from "@erp/shared/rbac/permissions";
-import type { RmPlanningGroupDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
-import { ResponsePurchaseRmCandidateWorkOrderSchema } from "@erp/shared/purchase/po/candidates/candidates.schema";
-import type {
-    RequestPurchaseRmCandidateApproveDTO,
-    RequestPurchaseRmCandidateCorrectionDTO,
-    RequestPurchaseRmCandidateCorrectionDeleteDTO,
-    ResponsePurchaseRmCandidateCorrectionDTO,
-    ResponsePurchaseRmCandidateCorrectionDeleteDTO,
-    ResponsePurchaseRmCandidateWorkOrderDTO,
-} from "@erp/shared/purchase/po/candidates/candidates.schema";
-import { ForbiddenError } from "../../../../lib/errors.js";
-import type { RequestUser } from "../../../../types/index.js";
 import { GENERAL_WORK_ORDER_WHERE, generalWorkOrderSql } from "./internal/rm-work-order-source.shared.js";
 import type { RmPlanningColumnDTO } from "@erp/shared/forecast/rm/rm-planning.schema";
 import {
@@ -424,108 +402,6 @@ export const resetWorkOrder = async (
         await tx.rMWorkOrder.delete({ where: { id: row.id } });
         return mapWorkOrder(row);
     });
-};
-
-type ItemPurchaseBucket = "FRAGRANCE" | "LOCAL" | "IMPORT";
-type CandidateAction = "candidate-approve" | "candidate-correction";
-
-const BUCKET_BY_GROUP: Partial<Record<RmPlanningGroupDTO, ItemPurchaseBucket>> = {
-    FFO: "FRAGRANCE", FP_IMPORT: "IMPORT", FP_LOCAL: "LOCAL",
-};
-
-const CANDIDATE_KEYS = {
-    FRAGRANCE: { "candidate-approve": PERMISSIONS.purchase.fragranceCandidateApprove, "candidate-correction": PERMISSIONS.purchase.fragranceCandidateCorrection },
-    LOCAL: { "candidate-approve": PERMISSIONS.purchase.localCandidateApprove, "candidate-correction": PERMISSIONS.purchase.localCandidateCorrection },
-    IMPORT: { "candidate-approve": PERMISSIONS.purchase.importCandidateApprove, "candidate-correction": PERMISSIONS.purchase.importCandidateCorrection },
-} as const;
-
-/**
- * Purchase bucket of an item (BR10, BR13): its preferred `item_suppliers` bucket, before the TESTER override, so a Kertas
- * Tester item still approves with its supplier bucket key. Without a valid preferred supplier the category default
- * decides, as the planning group does. Read in the write transaction, after the item row lock.
- */
-const purchaseBucketOf = async (tx: Prisma.TransactionClient, item: WritableItem): Promise<ItemPurchaseBucket> => {
-    const [preferred, row] = await Promise.all([
-        tx.itemSupplier.findMany({
-            where: { item_id: item.id, is_preferred: true, supplier: { deleted_at: null } },
-            select: { supplier: { select: { is_fragrance: true, source: true } } },
-            orderBy: { id: "asc" },
-        }),
-        tx.item.findUnique({ where: { id: item.id }, select: { category: { select: { slug: true } } } }),
-    ]);
-    const group = resolvePlanningGroup(preferred.map((entry) => entry.supplier)) ?? resolveFallbackPlanningGroup(row?.category.slug);
-    return BUCKET_BY_GROUP[group] ?? "IMPORT";
-};
-
-/** The actor needs the candidate key of the item's bucket (AC17b). A system token passes. */
-const assertBucketPermission = (actor: RequestUser, bucket: ItemPurchaseBucket, action: CandidateAction): void => {
-    const permission = CANDIDATE_KEYS[bucket][action];
-    if (actor.is_system || actor.perms.includes(permission)) return;
-    throw new ForbiddenError(`Permission required: ${permission}`);
-};
-
-/**
- * Approves the GENERAL Work Order of an item from the Recommendation (BR13, wo-signature BR12, BR25). The rules are the
- * ones of the Purchase candidate approve: `approveWorkOrderWithClient` runs on the item owner. The unit lock comes before
- * the item row lock; the bucket key is checked after the lock, in the same transaction. A PRODEV or DISCONTINUE item Work
- * Order of the same item answers 404 (S9a N10): the Purchase candidate approves those, never this Recommendation action.
- */
-export const approveItemWorkOrder = async (
-    itemId: string,
-    body: RequestPurchaseRmCandidateApproveDTO,
-    actor: RequestUser,
-    actorEmail: string,
-): Promise<ResponsePurchaseRmCandidateWorkOrderDTO> =>
-    prisma.$transaction(async (tx) => {
-        const locked = await lockUnitsOfWorkOrderId(tx, body.work_order_id);
-        const item = await lockWritableItem(tx, itemId);
-        // S05: the month and the year join the match, as in `approveWorkOrderWithClient`, so a WO of another period answers the
-        // same 404 as an id that does not exist, before any unit answer.
-        const general = await tx.rMWorkOrder.findFirst({
-            where: { id: body.work_order_id, item_id: item.id, month: body.month, year: body.year, ...GENERAL_WORK_ORDER_WHERE },
-            select: { id: true },
-        });
-        if (!general) throw new NotFoundError("Workorder tidak ditemukan");
-        assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-approve");
-        // L1-R1-F2, N9: after the permission check and before the unit classification.
-        await assertApprovalReleased(tx);
-        await assertLegacyUnitsOpenAfterLock(tx, locked, { workOrderExists: true });
-        return ResponsePurchaseRmCandidateWorkOrderSchema.parse(
-            await approveWorkOrderWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked),
-        );
-    });
-
-/** Saves the recommendation correction of an item (wo-signature BR29). Same rules as the Purchase candidate correction. */
-export const saveItemCorrection = async (
-    itemId: string,
-    body: RequestPurchaseRmCandidateCorrectionDTO,
-    actor: RequestUser,
-    actorEmail: string,
-): Promise<ResponsePurchaseRmCandidateCorrectionDTO> =>
-    prisma.$transaction(async (tx) => {
-        const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
-        const item = await lockWritableItem(tx, itemId);
-        assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-correction");
-        await assertApprovalReleased(tx);
-        await assertLegacyUnitsOpenAfterLock(tx, locked);
-        return saveCorrectionWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked);
-    });
-
-export const deleteItemCorrection = async (
-    itemId: string,
-    body: RequestPurchaseRmCandidateCorrectionDeleteDTO,
-    actor: RequestUser,
-    actorEmail: string,
-): Promise<ResponsePurchaseRmCandidateCorrectionDeleteDTO> => {
-    await prisma.$transaction(async (tx) => {
-        const locked = await lockUnitsOfItemPeriod(tx, itemId, body.month, body.year);
-        const item = await lockWritableItem(tx, itemId);
-        assertBucketPermission(actor, await purchaseBucketOf(tx, item), "candidate-correction");
-        await assertApprovalReleased(tx);
-        await assertLegacyUnitsOpenAfterLock(tx, locked);
-        await deleteCorrectionWithClient(tx, { id: item.id, itemType: item.type }, body, actorEmail, locked);
-    });
-    return { message: "Usulan koreksi dihapus" };
 };
 
 type WorkOrderCoverageRow = {

@@ -159,18 +159,12 @@ const ROUTES: Array<[string, string, Exclude<Key, "none">]> = [
   ["DELETE", `/projections/${ID}/work-orders`, "manage"],
   ["POST", `/projections/${ID}/finish`, "finish"],
   ["GET", `/projections/${ID}/sign-off`, "read"],
-  ["POST", `/projections/${ID}/sign-off`, "manage"],
-  ["POST", `/projections/${ID}/sign-off/revoke`, "manage"],
   ["GET", "/fg-options", "manage"],
   ["GET", "/adoptable-groups", "manage"],
   ["GET", "/reference-groups", "manage"],
   ["GET", `/reference-groups/${ID}/members`, "manage"],
   ["GET", `/reference-items/${UNKNOWN_ID}/recipe`, "manage"],
   ["GET", "/component-options", "manage"],
-];
-const APPROVER_ROUTES: Array<[string, string]> = [
-  ["POST", `/projections/${ID}/sign-off/approver`],
-  ["POST", `/projections/${ID}/sign-off/approver/revoke`],
 ];
 const pathOf = (path: string) => path.replace(ID, UNKNOWN_ID);
 
@@ -187,13 +181,7 @@ describe("AC27: authentication and permissions", () => {
       expect(res.status).toBe(403);
     }
   });
-
-  test.each(APPROVER_ROUTES)("the approver route answers 401 without a token and 403 for every prodev key: %s %s", async (method, path) => {
-    expect((await call(method, pathOf(path), { body: {} })).status).toBe(401);
-    for (const key of Object.keys(tokens) as Key[]) {
-      expect((await call(method, pathOf(path), { token: tokens[key], body: {} })).status).toBe(403);
-    }
-  });
+  // The sign-off and approver POST routes were removed (purchase-estimate BR14, L234); `forecast/sign-off/legacy-endpoints-removed.routes.test.ts` proves their 404.
 });
 
 // ── Reads ────────────────────────────────────────────────────────────────────

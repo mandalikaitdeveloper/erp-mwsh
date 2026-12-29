@@ -9,7 +9,7 @@ import { cleanupRecommendationStages, deleteSignOffRows } from "../../../fixture
 import { cleanupRecommendationFlow, discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { itemPlanningFixture } from "../../../forecast/rm/fixtures/item-planning.fixture.js";
 import { WOSG } from "../../../forecast/sign-off/sign-off.fixtures.js";
-import { cleanupPurchaseProdev, createSupplier } from "../candidates/prodev-source.fixture.js";
+import { cleanupPurchaseProdev, createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { tokenWith } from "../../../forecast/recommendation/recommendation.fixtures.js";
 import { addItem, cleanupDecidedPos, coveredUnit, only, signedEntry } from "./recommendation-approval.fixtures.js";
 

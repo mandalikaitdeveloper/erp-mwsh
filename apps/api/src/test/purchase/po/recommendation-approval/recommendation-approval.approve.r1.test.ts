@@ -11,7 +11,7 @@ import { cleanupRecommendationStages, deleteSignOffRows } from "../../../fixture
 import { cleanupRecommendationFlow, discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import {
     cleanupPurchaseProdev, createCandidateItem, createOpenProjection, createPoLine, createProdevWo, createSupplier,
-} from "../candidates/prodev-source.fixture.js";
+} from "../../../fixtures/legacy-move.fixture.js";
 import { LAUNCH } from "../../../prodev/prodev.seed.js";
 import {
     addItem, cleanupDecidedPos, coveredUnit, createSnapshot, draftPosOf, holdRows, markPoLinked, only, signedEntry, sleep, valueOf, waitingUnit, whileHeld,

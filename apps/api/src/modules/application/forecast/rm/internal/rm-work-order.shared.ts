@@ -213,7 +213,7 @@ export const workOrderPeriodKey = (rmId: string, month: number, year: number): s
 /**
  * Item form of `lockFinalizedWorkOrderPeriods` (N1, S9b): locks the forecast period rows of the items `FOR SHARE` in
  * `item_id` order and returns the finalized ones, keyed like `workOrderPeriodKey(itemId, month, year)`. The Discontinue
- * save uses it. The copy in `purchase/po/candidates/candidates.bulk-approve.shared.ts` stays until S9a T15 switches that caller.
+ * save uses it. The Purchase copy was removed with the Kandidat WO endpoints (purchase-estimate BR14).
  */
 export const lockFinalizedItemPeriods = async (
     tx: Prisma.TransactionClient,

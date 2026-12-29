@@ -13,7 +13,7 @@ import {
 import { TEST_STAFF_ID } from "../../setup.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { cleanupRecommendationFlow, insertSignOffRow } from "../sign-off/recommendation-flow.fixtures.js";
 import { PERIOD, createItemRm, createWorkOrder, setPreferred } from "../sign-off/sign-off.fixtures.js";
 
