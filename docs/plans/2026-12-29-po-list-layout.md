@@ -41,9 +41,25 @@ Modules: [Purchase](../modules/purchase/README.md)
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
+| implementation | T1 | codex:gpt-6 | 80febae0fb → 3e6fc26f4f | bun run --cwd apps/web test:ui po-list-page po-infinite-lists --maxWorkers=2 | 0 | Two count assertions failed before implementation. All 90 tests passed after the update. |
+| implementation | T2 | codex:gpt-6 | 3e6fc26f4f → a92fd5fdc9 | bun run --cwd apps/web test:ui po-list po-infinite-lists po-card-selection --maxWorkers=2 | 0 | The initial draft column test failed. All 131 tests passed after the changes. |
+| visual | T2 | codex:gpt-6 | a92fd5fdc9 → 8840d4b739 | Chromium with local fixtures | 0 | Reduced the gap after the first 1280 px capture. All seven drafts now fit without horizontal scrolling at 1280 and 1440 px. |
+| self-review FE | T1–T2 | codex:gpt-6 | 8840d4b739 | bun run --cwd apps/web check | 0 | TypeScript and all 13 architecture tests passed. Seven unrelated warnings. All 131 focused tests passed again. |
 
 ## Record
 
 QA report: n/a — Fast frontend change.
 
-Lessons: none — pending verification.
+Lessons: none — no new project rule.
+
+The full UI suite passed all 8,177 tests across 548 files with two workers.
+The web gate passed with 8,453 logic tests. Six existing conditional amendment tests did not apply to approval or submission.
+After the final CSS change, the web check and 131 focused UI tests passed again. The generated route tree did not change.
+The frontend grep checks passed. The security scan passed against staging. The additional main comparison reports two existing evidence omissions on staging.
+
+Browser evidence: paired staging and local captures at 320, 390, 639, 640, 768, 1023, 1024, 1280 and 1440 px.
+The harness renders the actual components with a local query fixture. Desktop captures reserve 256 px for the sidebar.
+Checked keyboard detail navigation, Back, touch selection, stage scrolling, server count, empty state, column persistence and infinite loading.
+Resizing kept the filtered selection. The fixed columns stayed visible on a narrow desktop.
+Both staging and the new version log a virtual row measurement warning on resize. No task failed from that warning.
+No live API calls, write requests or physical device tests. Captures stay outside the repository.
