@@ -3,7 +3,7 @@
 Date: 2026-12-30 · Branch: `feature/ppic-purchase-totals-report` · Plan: [2026-12-29-ppic-purchase-estimate](../plans/2026-12-29-ppic-purchase-estimate.md)
 Modules: [forecast/purchase-estimate](../modules/forecast/purchase-estimate/README.md)
 Head commit: `1dd3ac538a` · Team mode: team · QA holder: Mikael
-Result: PASS (every BB and WB row is PASS; no high or medium finding is open; Q4 is fixed; Q5 is closed by an existing guard) · Sign-off: pending
+Result: PASS (every BB and WB row is PASS; no high or medium finding is open; Q4 is fixed; Q5 is closed by an existing guard) · Sign-off: Mikael, 2026-12-30
 
 <!-- Head commit: the last code commit that QA tested. The report commit is always a later commit (L384). -->
 
@@ -229,4 +229,4 @@ Notes for the user (not findings):
 - [x] No high or medium finding is open.
 - [x] No password, token, cookie, or reset link appears in the evidence.
 
-QA sign-off: pending (T51, after the QA final review).
+QA sign-off: Mikael, 2026-12-30 (end stop answer in the session: "Ya, sign-off"; QA final review r2 APPROVED). BR9 wording for CONFIRMED_EMPTY kept as approved (user, 2026-12-30).
