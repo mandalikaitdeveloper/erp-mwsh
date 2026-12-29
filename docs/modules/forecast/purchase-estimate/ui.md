@@ -1,6 +1,6 @@
 # Estimasi Pembelian — UI
 
-Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/purchase-estimate/` (new). Route:
+Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/forecast/recommendation/purchase-estimate/` (new). Route:
 `apps/web/src/app/(application)/forecast/purchase-estimate.tsx` (new). QA report (black box per AC):
 `docs/qa/<YYYY-MM-DD>-ppic-purchase-estimate.md`.
 

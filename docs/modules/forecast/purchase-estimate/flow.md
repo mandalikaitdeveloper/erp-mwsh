@@ -182,7 +182,7 @@ These follow from the existing rules. None changes a rule of this README.
 
 | ID | Effect | Evidence | Handling |
 |---|---|---|---|
-| E1 | The first approve of a moved unit adjusts every Draft PO allocation of its WOs, also an allocation from the old "Tambah ke PO": a higher target raises the oldest draft line, a lower target cuts it. A WO with a draft allocation gets no new line. So README BR16 ("Draft POs … stay unchanged") holds at the release (AC22), but not after the approve | `readDraftAllocations` has no sign-off filter (`recommendation-approval.draft-adjust.shared.ts:55-60`); `planWorkOrderAdjustment` (`:166-189`); the classify step (`recommendation-approval.classify.shared.ts:312-345`) | Open question Q1 in the README |
+| E1 | The first approve of a moved unit adjusts every Draft PO allocation of its WOs, also an allocation from the old "Tambah ke PO": a higher target raises the oldest draft line, a lower target cuts it. A WO with a draft allocation gets no new line. So README BR16 ("Draft POs … stay unchanged") holds at the release (AC22), but not after the approve | `readDraftAllocations` has no sign-off filter (`recommendation-approval.draft-adjust.shared.ts:55-60`); `planWorkOrderAdjustment` (`:166-189`); the classify step (`recommendation-approval.classify.shared.ts:312-345`) | README Clarifications Q1 (decided: accepted) |
 | E2 | A legacy Draft PO is not blocked by "Menunggu revisi PPIC" while its WOs sit in a moved DRAFT unit | the blocker reads only allocations with `recommendation_sign_off_id` (`po.service.ts:1906-1914`); the old "Tambah ke PO" never sets it (`purchase-order-lines.shared.ts:114-115`) | none |
 | E3 | A moved unit in a finalized RM period cannot be approved, and its WO quantity cannot change, until Admin Forecast unfinalizes the period. The move itself writes, as the revise does | approve skip `RM_PERIOD_FINALIZED` (`recommendation-approval.classify.shared.ts:292`), blocker (`recommendation.blockers.shared.ts:71`), WO write guard (`assertWorkOrderPeriodOpen`, `rm-work-order.shared.ts:173-177`) | the report counts these units; release step 11 (README Clarifications Q2) |
 | E4 | The fingerprint of a moved unit gains the Priority field; every WO starts as `NON_PRIORITY` | `sign-off-content.shared.ts:18-30`; `schema.prisma:1174` | PPIC sets the Priority before the submit (recommendation BR3) |
@@ -238,8 +238,8 @@ assumes the importer list below; the plan confirms it with `codegraph explore` b
 | `approverSignKeys` and `isLegacyApprovalOpen` (`components/signature/unit-stage.ts:38-39,72-83`); the sign, revoke, and approver controls of `rm-sign-off.tsx`, `material-sign-off.tsx`, `prodev/components/recommendation/recommendation-sign-off.tsx` | remove the actions; keep the read-only view | the panel renders them only for `flow = LEGACY` (`recommendation-unit-panel.tsx:265-278`) |
 | `po-permissions.ts:5,21-22,36-37,51-52` candidate keys | remove | registry removal |
 | Sidebar "Kandidat WO Lama" and `LEGACY_CANDIDATE_KEYS` (`sidebar.config.ts:49,375-381`) | remove | README BR14 |
-| `recommendation.errors.ts:108` ("Selesaikan di halaman Kandidat WO") | change the text | the page goes; the text names the finished legacy state instead |
-| `features/forecast/purchase-estimate/`, route `forecast/purchase-estimate.tsx`, sidebar item, scope entry, history label `LEGACY_MOVED` | add | [ui.md](ui.md) |
+| `recommendation.errors.ts:108` ("Selesaikan di halaman Kandidat WO") | change the text to "Unit ini memakai alur lama dan sudah selesai. Unit hanya dapat dibaca." | the page goes; the text names the finished legacy state instead (BR12) |
+| `features/forecast/recommendation/purchase-estimate/`, route `forecast/purchase-estimate.tsx`, sidebar item, scope entry, history label `LEGACY_MOVED` | add | [ui.md](ui.md) |
 | Tab "Total Pembelian" (`recommendation-purchase-totals-tab.tsx`) | keep unchanged | README non-goal |
 
 ### Other records

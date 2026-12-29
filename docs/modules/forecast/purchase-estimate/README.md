@@ -139,7 +139,7 @@ Out of scope:
 | BR8 | The table toolbar has CSV and Print of the visible columns (`docs/modules/table-reports.md`). The CSV is formula-safe (ADR 0024). | user 2026-12-29 (R2 Q4) | UI | planned |
 | BR9 | A unit that is not APPROVED (DRAFT, WAITING_APPROVAL, REVISION_REQUIRED, CONFIRMED_EMPTY) has no rows. The page shows the stage and the reason "Unit belum disetujui Manager SC"; CSV and Print are disabled with that reason. | derived from BR3 (approved WOs only) and BR24 of recommendation-approval (a disabled button shows its reason) | UI | planned |
 | BR10 | The new key reads every unit and every price on this page. A migration grants it to each role that holds `forecast:rm:submit` or `forecast:rm:approve`, once and idempotent. The release runbook grants it together with those two keys in the RBAC editor. | user 2026-12-29 (R1 Q3); `20261231050200_purchase_payment_read_key`; recommendation-approval `api.md:52-58` | migration + runbook | planned |
-| BR11 | At the release, every unfinished legacy unit (recommendation BR27) becomes a unit of the new flow at stage DRAFT: its active old sign-offs end (history kept), each APPROVED WO returns to DRAFT with a `RESET` change row, and allocations stay. PPIC may lower a WO quantity down to its floor (recommendation BR16 as changed by PU3), submit, and Manager SC approves. The approve creates Draft PO lines only above the allocated quantity. | user 2026-12-29 (R1 Q1, R2 Q1); recommendation BR16 | release step + service | planned |
+| BR11 | At the release, every unfinished legacy unit (recommendation BR27) becomes a unit of the new flow at stage DRAFT: its active old sign-offs end (history kept), each APPROVED WO returns to DRAFT with a `RESET` change row, and allocations stay. PPIC then changes WO quantities by the rules of a revision: a WO with an open allocation on a PO in `PENDING_APPROVAL`, `ORDERED`, or `PARTIALLY_RECEIVED` stays locked (409 `WORK_ORDER_LINKED_TO_PO`, PU3 BR13) until the Approver PO returns that PO to Revisi or cancels its open quantity (PU3 BR23); every other WO may go down to its floor (recommendation BR16 as changed by PU3), for example to 0 for a stale need. PPIC submits, and Manager SC approves. The approve creates Draft PO lines only above the allocated quantity. | user 2026-12-29 (R1 Q1, R2 Q1); recommendation BR16 | release step + service | planned |
 | BR12 | A finished legacy unit stays unchanged as read-only history. It needs no submit, and the Recommendation screen shows it with the label "Alur lama" and no action. | user 2026-12-29 (R3 Q1) | service + UI | planned |
 | BR13 | The move of BR11 runs once and is idempotent: a second run changes no row. It never deletes a WO, an allocation, a PO, or a sign-off. It works both when the PU1 cutover already ran (staging server) and when it did not (production). It is rehearsed on a production clone before the release. | production DB never reset (project memory); recommendation BR20 (R17) | release step | planned |
 | BR14 | The page "Kandidat WO Lama", its redirect routes, and its sidebar item are removed; `/purchase/candidates` shows the not-found page. Every old endpoint of recommendation BR27 and the read `GET candidates/<category>` are removed. | user 2026-12-29 (R1 Q1 of round 0, R1 Q1); draft-po-management BR16, BR17 | route + API | planned |
@@ -174,7 +174,7 @@ Out of scope:
 | AC12 | BR9 | Given unit FP Import January 2027 at WAITING_APPROVAL, when PPIC opens it, then no rows show, the text "Unit belum disetujui Manager SC" shows, and CSV and Print are disabled with that reason. | `/forecast/purchase-estimate` | UI test |
 | AC13 | BR10 | Given role PPIC with `forecast:rm:submit`, role Manager SC with `forecast:rm:approve`, and role Gudang with neither, when the migration runs twice, then PPIC and Manager SC hold the new key once and Gudang is unchanged. | - | migration test |
 | AC14 | BR11 | Given an unfinished legacy unit FP Local November 2026 with WO A 1,000 APPROVED and 400 allocated on an ORDERED PO, when the release step runs, then the unit is DRAFT, WO A is DRAFT with a `RESET` row, and the allocation of 400 stays. | - | script test |
-| AC15 | BR11 | Given AC14 after the move, when PPIC sets WO A to 300, then the change is refused with the floor of 400; when PPIC sets 400, it saves. | `/forecast/rm` unit panel | service test |
+| AC15 | BR11 | Given AC14 after the move, with the 400 on the ORDERED PO still open and WO B of 500 PCS in the same unit without allocation, when PPIC sets WO A to 400, then 409 `WORK_ORDER_LINKED_TO_PO` names the PO number; when PPIC sets WO B to 0, then it saves. | `/forecast/rm` unit panel | service test |
 | AC16 | BR11 | Given AC14 after the move with WO A at 1,000, when PPIC submits and Manager SC approves, then one Draft PO line of 600 is created for WO A. | `/forecast/rm` unit panel | service test |
 | AC17 | BR11, BR17 | Given a legacy unit with an active old maker sign-off, when the release step runs, then the sign-off ends, stays in history, and the unit history shows "Dipindahkan dari alur lama". | `/forecast/rm` unit panel, tab Riwayat | script test |
 | AC18 | BR13 | Given the release step already ran, when it runs again, then no row changes; the counts of WOs, allocations, POs, and sign-offs are equal before and after the first run. | - | script test + rehearsal |
@@ -203,7 +203,7 @@ Screen choices U1–U16 are in [ui.md](ui.md#screen-design-decisions). Status of
 
 | ID | Choice | Options considered | Decision | Reason | Rule IDs |
 |---|---|---|---|---|---|
-| D1 | Page place | a tab in the unit panel; a child of "Forecast RM"; an own page | own route `/forecast/purchase-estimate`, sidebar group PPIC after "Discontinue", feature folder `apps/web/src/features/forecast/purchase-estimate/` | user R1 Q1, BR1; one answer sets module, route, menu, and key | L237, FA01 |
+| D1 | Page place | a tab in the unit panel; a child of "Forecast RM"; an own page | own route `/forecast/purchase-estimate`, sidebar group PPIC after "Discontinue", feature folder `apps/web/src/features/forecast/recommendation/purchase-estimate/` | user R1 Q1, BR1; one answer sets module, route, menu, and key | L237, FA01 |
 | D2 | Read owner and path | a new folder `forecast/purchase-estimate/`; the Purchase module; the Recommendation folder | `GET /api/app/forecast/recommendation/unit/purchase-estimate` in `forecast/recommendation/`, new file `recommendation.purchase-estimate.shared.ts` | the folder owns the unit state, the unit read, and the snapshot wrapper; a new folder would import them across features; `forecast/` owns the units | A01, A02 |
 | D3 | Unit options | a second read; `GET units` (needs `forecast:rm:approve`); options in the same read | the read returns `unit_options` of the month | one read per filter change; PPIC needs no Prodev key; the key reads every unit | AB4, S05, D09 |
 | D4 | Key | reuse `forecast:rm:submit`/`:approve` as `unit/purchase-totals` does; `forecast:rm:purchase-estimate` | `forecast:rm:purchase-estimate:read`, level `view`, depends on `forecast:rm:read`, own scope entry; grant migration M3 and the runbook line | user R1 Q3 (a new key); the last segment `read` gives the level `view` by default | BR10, S01, L339 |
@@ -293,6 +293,15 @@ records the reason (project rule: autonomous after the order).
   finalize rules. (orchestrator decision under the user order)
 - Q3 (E6): Moved Prodev units of a Projection that is not `OPEN` → A: the rehearsal lists them; the release note names each
   one for a decision per Projection. No build change. (orchestrator decision under the user order)
+
+- Q (design gap G2, found by the plan author): the floor rule of BR11 meets PU3 BR13 — a WO with an open allocation on a
+  non-draft PO cannot change at all (`rm-forecast.service.ts:315-318`). → A: BR11 and AC15 follow the code: such a WO stays
+  locked until the Approver PO returns the PO to Revisi or cancels its open quantity (PU3 BR23); other WOs go down to their
+  floor. The user's option text ("WO basi bisa diturunkan ke qty yang sudah dialokasikan") therefore holds for WOs without
+  an open non-draft allocation; the release note says so. (orchestrator decision under the user order)
+- Q (design gap G1): the web feature folder → `apps/web/src/features/forecast/recommendation/purchase-estimate/`, because
+  `check-parity --strict` maps each web feature folder to a backend module folder, and the read lives in
+  `forecast/recommendation`. (orchestrator decision)
 
 ## Ready
 
