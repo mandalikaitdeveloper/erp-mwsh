@@ -121,6 +121,8 @@ export const collectDeletedDraftSnapshot = async (
 };
 const MERGE_REASON_PREFIX = "Digabung ke ";
 const RETURN_REASON_PREFIX = "Dikembalikan ke PPIC: ";
+/** The audit reason and the `DRAFT_PO_DELETED` note of a draft that a revision approve left with no line (mode `ADJUST`, data.md → Unit event rows). */
+export const ADJUST_REASON = "Disesuaikan oleh revisi Rekomendasi";
 /** `purchase_order_deletion_audits.reason` is VarChar(500). */
 const MERGE_REASON_MAX = 500;
 const DELETE_REASON_REQUIRED ="Catatan penghapusan wajib diisi untuk draft dari Rekomendasi RM";
@@ -193,10 +195,14 @@ export type RemoveDraftInput = {
  * RETURN (transaction-control BR9, T40): the removal of a draft whose last WO went back to PPIC. `input.reason` is the return reason
  * and is required. The audit reason and the `DRAFT_PO_DELETED` note are "Dikembalikan ke PPIC: <reason>", cut to 500. The caller keeps
  * the allocations on the draft until this call, so the units of the events are read here. The delete key of the category applies.
+ * ADJUST (transaction-control BR16, T45): the removal of a draft that the approve of a revised unit left with no line. The reason is
+ * `ADJUST_REASON`, whatever `input.reason` holds. No category permission applies: the approve key is the authority, and the approve already
+ * holds the locks. The caller re-pointed the allocations to the new APPROVER row, so the units of the events are the units of that row.
  */
 export type RemoveDraftOptions =
     | { mode: "DELETE" }
     | { mode: "RETURN" }
+    | { mode: "ADJUST" }
     | { mode: "MERGE"; main: { po_id: string; slug: string; label: string }; snapshot?: DeletedDraftSnapshot };
 
 export type RemoveDraftResult = { units: DeletedDraftUnit[]; reason: string | null };
@@ -214,12 +220,15 @@ export const removeDraftInTransaction = async (
 ): Promise<RemoveDraftResult> => {
     const { slug, actor, actorEmail } = input;
     const merging = options.mode === "MERGE";
+    // ADJUST (T45): the Manager SC approve removes an emptied draft. The approver holds no purchase key, and the approve already holds the
+    // locks of the global order, so the category permission checks do not apply; the approve key is the authority (route `requirePerm`).
+    const adjusting = options.mode === "ADJUST";
     // First statement (BR18, PV4): the supplier category reads of the unit lock set stay stable, as in the draft create.
     await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
     // S05: the category permission comes before the allocation read and any unit lock (A3-R1-F4); it is checked again after the PO lock.
     // A merge needs the write key of the category, like the other two PU2 actions (BR6); the delete key stays for the delete.
     const permission = merging ? "write" : "delete";
-    await assertCategoryPermissionBeforeLocks(tx, slug, actor, permission);
+    if (!adjusting) await assertCategoryPermissionBeforeLocks(tx, slug, actor, permission);
     // The first read has no lock. The unit locks come before the PO row lock (the order of `createDraft`).
     const firstWorkOrderIds = (await tx.pOWorkOrderAllocation.findMany({ where: { po_item: { po: { slug } } }, select: { work_order_id: true } }))
         .map((row) => row.work_order_id);
@@ -229,7 +238,7 @@ export const removeDraftInTransaction = async (
     // findUnique + delete, so a concurrent mutation on the same PO can't
     // race between the version check and the delete.
     const po = await lockPurchaseOrder(tx, slug);
-    assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), permission);
+    if (!adjusting) assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), permission);
     if (po.status !== "DRAFT")
         throw new ValidationError("Hanya draft yang dapat dihapus");
     await assertDraftPaymentTermsMutable(tx, po.id);
@@ -257,7 +266,8 @@ export const removeDraftInTransaction = async (
     if (options.mode === "RETURN" && input.reason === null) throw new Error("A draft removal in mode RETURN needs the return reason");
     const reason = merging
         ? `${MERGE_REASON_PREFIX}${options.main.label}`.slice(0, MERGE_REASON_MAX)
-        : options.mode === "RETURN" ? `${RETURN_REASON_PREFIX}${input.reason}`.slice(0, MERGE_REASON_MAX) : input.reason;
+        : options.mode === "RETURN" ? `${RETURN_REASON_PREFIX}${input.reason}`.slice(0, MERGE_REASON_MAX)
+            : adjusting ? ADJUST_REASON : input.reason;
     const snapshot = merging ? { ...collected, merged_into: { po_id: options.main.po_id, slug: options.main.slug } } : collected;
     if (!merging && deletedUnits.length > 0) await writeDeletedEvents(tx, { po, units: deletedUnits, actorEmail, supplierName: collected.supplier_name, note: reason });
     await writeDeletionAudit(tx, { po, actor, actorEmail, reason, snapshot });

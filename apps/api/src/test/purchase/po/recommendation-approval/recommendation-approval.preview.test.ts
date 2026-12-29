@@ -10,6 +10,7 @@ import { statementsOf } from "../../../fixtures/statements.js";
 import { createItemRm, createWorkOrder } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupRecommendationFlow, discontinueUnit, periodOf } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { cleanupPurchaseProdev, createPoLine, createSupplier } from "../candidates/prodev-source.fixture.js";
+import { markPoLinked } from "./recommendation-approval.fixtures.js";
 
 // T35 (be-approve): the preview of the approve (api.md → `POST preview`, flow.md → Approve algorithm steps 2 to 5). It
 // classifies each entry set-based, builds the grouping plan, and writes nothing. Every unit is a Discontinue unit of
@@ -302,7 +303,8 @@ describe("preview plan (AC10, AC10b, AC14, step 4 and 5)", () => {
         const a = await createSupplier("a", "LOCAL");
         const unit = discontinueUnit(6, YEAR + 2);
         const { items, entry } = await waitingUnit(unit, [{ suffix: "R1", quantity: 100, supplierId: a.id, minBuy: 50 }]);
-        await createPoLine({ key: "rem1", supplierId: a.id, currency: "IDR", itemId: items[0]!.item.id, allocations: [{ workOrderId: items[0]!.workOrder.id, qty: 60 }] });
+        const { po: remPo } = await createPoLine({ key: "rem1", supplierId: a.id, currency: "IDR", itemId: items[0]!.item.id, allocations: [{ workOrderId: items[0]!.workOrder.id, qty: 60 }] });
+        await markPoLinked(remPo.id);
 
         const result = await preview(entry);
 

@@ -7,7 +7,7 @@ import { cleanupRecommendationFlow, createFlowWorkOrder, discontinueUnit } from 
 import { itemPlanningFixture } from "../../../forecast/rm/fixtures/item-planning.fixture.js";
 import { WOSG } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupPurchaseProdev, createPoLine, createSupplier } from "../candidates/prodev-source.fixture.js";
-import { cleanupDecidedPos, refOf, signedEntry } from "./recommendation-approval.fixtures.js";
+import { cleanupDecidedPos, markPoLinked, refOf, signedEntry } from "./recommendation-approval.fixtures.js";
 
 // Discontinue units of 2098, far from the other files.
 const YEAR = 2098;
@@ -67,7 +67,9 @@ describe("BE-R2-F3: the approve skips a unit whose line would pass the PO line b
         const item = await fixture.createFg({ sku: `${WOSG}BND4`, planPurchase: true });
         await prisma.itemSupplier.create({ data: { item_id: item.id, supplier_id: supplier.id, unit_price: 1, currency: "IDR", is_preferred: true } });
         const wo = await createFlowWorkOrder({ itemId: item.id, quantity: 1_000_000_001, month: 6, year: YEAR, source: "DISCONTINUE", itemType: "FG" });
-        await createPoLine({ key: "bndedge", supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: wo.id, qty: 1 }] });
+        const { po } = await createPoLine({ key: "bndedge", supplierId: supplier.id, currency: "IDR", itemId: item.id, allocations: [{ workOrderId: wo.id, qty: 1 }] });
+        // A linked allocation (BR13) keeps its quantity and the approve makes a line for the remainder; a draft allocation would be adjusted (BR16).
+        await markPoLinked(po.id);
         const { entry } = await signedEntry(discontinueUnit(6, YEAR));
 
         const outcome = await approve([entry]);
