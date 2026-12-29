@@ -1683,7 +1683,7 @@ describe("PurchaseOrderEditor", () => {
         };
         const fresh: ResponsePurchaseOrderDTO = { ...initial, version: 4, notes: "Diperbarui pengguna lain" };
 
-        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
         detailMock.mockResolvedValue(fresh);
 
         render(<PurchaseOrderEditor initial={initial} />, { wrapper });
@@ -1767,7 +1767,7 @@ describe("PurchaseOrderEditor", () => {
         };
         const latest = deferred<ResponsePurchaseOrderDTO>();
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
-        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
         detailMock.mockReturnValue(latest.promise);
         const { unmount } = render(<PurchaseOrderEditor initial={initial} />, { wrapper });
 
@@ -2108,7 +2108,7 @@ describe("PurchaseOrderEditor", () => {
         const idr = buildPurchaseOrder({ currency: "IDR", itemLines: [RM_A_LINE_SEED] });
         const initial: ResponsePurchaseOrderDTO = { ...idr, slug: "po-reload", version: 2, destination_warehouse: { slug: "warehouse-rm", name: "Gudang RM" } };
         const fresh: ResponsePurchaseOrderDTO = { ...initial, version: 3, currency: "USD", exchange_rate: 15800, exchange_rate_date: new Date("2026-08-10T00:00:00.000Z") };
-        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah"));
+        replaceDraftMock.mockRejectedValueOnce(new ApiClientError(409, "Versi PO sudah berubah", { code: "STALE_PURCHASE_ORDER_VERSION" }));
         detailMock.mockResolvedValue(fresh);
         render(<PurchaseOrderEditor initial={initial} />, { wrapper });
         await waitFor(() => expect(getRatesMock).toHaveBeenCalled());
