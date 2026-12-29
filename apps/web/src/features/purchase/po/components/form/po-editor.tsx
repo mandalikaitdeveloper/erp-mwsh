@@ -58,7 +58,7 @@ import { PoFormSection } from "./po-form-section";
 import { PoFormFooter } from "./po-form-footer";
 import { PoFormSummary } from "./po-form-summary";
 import { PoBlockerStrip } from "../po-blocker-strip";
-import { submitBlockerCount } from "../../po-blocker-text";
+import { submitBlockerCount } from "@/features/purchase/po/po-blocker-text";
 import type { PoPreviewContext } from "../po-print";
 import { poPermission, type PurchaseOrderCategory } from "@/features/purchase/po/po-permissions";
 
