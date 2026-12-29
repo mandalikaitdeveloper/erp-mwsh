@@ -490,6 +490,16 @@ describe("NotificationBell rows of a Recommendation revision (transaction-contro
         expect(button.textContent).toContain("DPO-260110 · RM Lokal Jan 2027");
     });
 
+    // BB66: a draft without a number leaves no "-" placeholder before the unit label.
+    it.each(["RECOMMENDATION_WO_RETURNED", "DRAFT_PO_ADJUSTED"] as const)("BB66: %s of a draft without a number renders only the present parts", (type) => {
+        state.list = listOf([{ ...unitRow(type, "Pesan"), po: { slug: "dpo-1", po_number: null } }]);
+        openBell();
+        const detail = screen.getByRole("button", { name: /Pesan/ }).textContent ?? "";
+        expect(detail).toContain("RM Lokal Jan 2027 · ");
+        expect(detail).not.toContain("- ·");
+        expect(detail).not.toContain("-  ·");
+    });
+
     const returnedRow = (recommendationUnit: ResponseNotificationDTO["recommendation_unit"], po: ResponseNotificationDTO["po"] = { slug: "dpo-1", po_number: "DPO-260110" }): ResponseNotificationDTO => ({
         ...unitRow("RECOMMENDATION_WO_RETURNED", "WO dikembalikan Purchase"),
         po,
