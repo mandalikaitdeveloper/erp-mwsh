@@ -41,12 +41,28 @@ const CRLF = "\r\n";
 /** One RFC 4180 cell: quote a value with a comma, a quote, or a line break; double the quotes. */
 const quoteCell = (text: string): string => (/[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text);
 
+const textCell = (value: string | null): string => (value === null ? "" : quoteCell(escapeSpreadsheetFormula(value)));
+
 const cellOf = (row: ResponseRecommendationPurchaseEstimateRowDTO, key: PurchaseEstimateColumnKey): string => {
     const value = row[key];
     if (value === null) return "";
     // A number is written raw: no thousands separator, no currency symbol.
     if (typeof value === "number") return String(value);
-    return quoteCell(escapeSpreadsheetFormula(value));
+    return textCell(value);
+};
+
+interface CsvColumn {
+    label: string;
+    cell: (row: ResponseRecommendationPurchaseEstimateRowDTO) => string;
+}
+
+// A raw number loses the unit and the currency that the table cell shows, so the CSV adds "Satuan" after Qty WO and
+// "Mata Uang" after Harga/Unit, only when that column is visible (ui.md U11).
+const csvColumnsOf = (column: PurchaseEstimateColumn): CsvColumn[] => {
+    const main: CsvColumn = { label: column.label, cell: (row) => cellOf(row, column.key) };
+    if (column.key === "quantity") return [main, { label: "Satuan", cell: (row) => textCell(row.unit_name) }];
+    if (column.key === "unit_price") return [main, { label: "Mata Uang", cell: (row) => textCell(row.currency) }];
+    return [main];
 };
 
 /** The CSV text of the visible columns in the given order (default: all). UTF-8 BOM, CRLF, header and rows only. */
@@ -54,9 +70,9 @@ export function buildPurchaseEstimateCsv(
     data: Pick<ResponseRecommendationPurchaseEstimateDTO, "rows">,
     visibleKeys: readonly PurchaseEstimateColumnKey[] = ALL_PURCHASE_ESTIMATE_COLUMN_KEYS,
 ): string {
-    const columns = visibleKeys.flatMap((key) => PURCHASE_ESTIMATE_COLUMNS.find((column) => column.key === key) ?? []);
+    const columns = visibleKeys.flatMap((key) => PURCHASE_ESTIMATE_COLUMNS.find((column) => column.key === key) ?? []).flatMap(csvColumnsOf);
     const header = columns.map((column) => quoteCell(column.label)).join(",");
-    const lines = data.rows.map((row) => columns.map((column) => cellOf(row, column.key)).join(","));
+    const lines = data.rows.map((row) => columns.map((column) => column.cell(row)).join(","));
     return CSV_BOM + [header, ...lines].join(CRLF) + CRLF;
 }
 

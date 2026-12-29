@@ -40,8 +40,14 @@ describe("buildPurchaseEstimateCsv", () => {
         const lines = csv.slice(1).split("\r\n");
         expect(lines).toHaveLength(3);
         expect(lines[2]).toBe("");
-        expect(lines[0]).toBe("SKU,Nama Item,Supplier Utama,Qty WO,Teralokasi,Sisa,Min. Order,Harga/Unit,Estimasi,Setara IDR");
-        expect(lines[1]).toBe("RM-001,Alkohol,PT Kimia,1200.5,200,1000.5,100,12.5,15006.25,31000000");
+        expect(lines[0]).toBe("SKU,Nama Item,Supplier Utama,Qty WO,Satuan,Teralokasi,Sisa,Min. Order,Harga/Unit,Mata Uang,Estimasi,Setara IDR");
+        expect(lines[1]).toBe("RM-001,Alkohol,PT Kimia,1200.5,ML,200,1000.5,100,12.5,CNY,15006.25,31000000");
+    });
+
+    it("adds Satuan only with Qty WO and Mata Uang only with Harga/Unit (U11)", () => {
+        expect(buildPurchaseEstimateCsv(withRows([row({})]), ["sku", "estimate"]).slice(1)).toBe("SKU,Estimasi\r\nRM-001,15006.25\r\n");
+        expect(buildPurchaseEstimateCsv(withRows([row({})]), ["quantity"]).slice(1)).toBe("Qty WO,Satuan\r\n1200.5,ML\r\n");
+        expect(buildPurchaseEstimateCsv(withRows([row({})]), ["unit_price", "estimate"]).slice(1)).toBe("Harga/Unit,Mata Uang,Estimasi\r\n12.5,CNY,15006.25\r\n");
     });
 
     it("writes raw numbers without a thousands separator or a currency symbol", () => {
@@ -55,7 +61,7 @@ describe("buildPurchaseEstimateCsv", () => {
     it("leaves a price cell empty for a row without a price", () => {
         const csv = buildPurchaseEstimateCsv(withRows([row({ supplier_name: null, unit_price: null, currency: null, min_buy: null, estimate: null, idr_value: null })]));
 
-        expect(csv.slice(1).split("\r\n")[1]).toBe("RM-001,Alkohol,,1200.5,200,1000.5,,,,");
+        expect(csv.slice(1).split("\r\n")[1]).toBe("RM-001,Alkohol,,1200.5,ML,200,1000.5,,,,,");
     });
 
     it("holds only the visible columns in display order (AC11)", () => {
