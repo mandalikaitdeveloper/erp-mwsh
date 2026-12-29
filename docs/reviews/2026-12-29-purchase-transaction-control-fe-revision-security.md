@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po, apps/web/src/test/purchase/po, range 9
 Skill: frontend-security-review
 Findings: 1 (nit, FD05: two `fetchQuery` calls in `revision.queries.test.ts`)
 Remediation: fixed in `bcb199ba2d` (`queryClient.query`); `verify-greps.ts` has no hit after the fix
-Re-review: the FD05 fix is in `bcb199ba2d`; the CODE review r1 fix `43016ab4f3` adds one UI test and no product code; the scan output is in "Scan output" below (security-quality: PASS (45 changed files, 1 security scope(s)))
+Re-review: the FD05 fix is in `bcb199ba2d`; the CODE review r1 fix `43016ab4f3` adds one UI test and no product code; the CODE review r1 fix 2 `3f2d7000ad` refuses a repeated item in the Split A/B form lines (form check only, the contract already refuses it); the scan output is in "Scan output" below (security-quality: PASS (45 changed files, 1 security scope(s)))
 Status: PASS
 
 ## Entry points reviewed: 6
