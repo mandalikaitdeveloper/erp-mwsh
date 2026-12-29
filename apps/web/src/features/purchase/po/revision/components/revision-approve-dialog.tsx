@@ -35,7 +35,7 @@ function summaryText(po: ResponsePurchaseOrderDTO, revision: Revision): string {
     if (total !== undefined) {
         parts.push(`Total ${formatCompareValue(total, total.before, po.currency)} → ${formatCompareValue(total, total.after, po.currency)}`);
     }
-    return parts.join(" · ");
+    return `Ringkasan perubahan: ${parts.join(" · ")}`;
 }
 
 function DocumentField({ label, children }: { label: string; children: ReactNode }) {

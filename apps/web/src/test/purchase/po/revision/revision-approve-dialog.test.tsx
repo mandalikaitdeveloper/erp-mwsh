@@ -46,7 +46,7 @@ describe("RevisionApproveDialog", () => {
         expect(screen.getByText("Dokumen PO TTD CSCO")).toBeDefined();
         expect(document.querySelectorAll("[data-slot='revision-document-field']").length).toBe(1);
         const text = document.body.textContent ?? "";
-        expect(text).toContain("3 field berubah");
+        expect(text).toContain("Ringkasan perubahan: 3 field berubah");
         expect(text).toMatch(/Rp\s?100\.000\.000/);
         expect(text).toMatch(/Rp\s?95\.000\.000/);
     });
