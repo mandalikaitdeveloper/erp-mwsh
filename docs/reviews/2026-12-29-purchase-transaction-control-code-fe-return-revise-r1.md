@@ -51,3 +51,17 @@ Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Route backend tid
 - c2-s1-F1 (medium): accepted. The button reads `isLoading`, which stays false during a refetch with cached data. Fix dispatched to the track owner.
 - c2-s1-F2 (low): accepted, fixed with F1 (test of the refetch of an earlier input).
 - c2-s2-F1 (medium): rejected. Both RM WO edit paths have an AC20 test of the 409 text in the slice diff: `apps/web/src/test/forecast/rm/components/recommendation-work-order-panel.test.tsx:56` (panel correction form) and `apps/web/src/test/forecast/rm/components/work-order-dialog.test.tsx:239` (WorkOrderDialog, toast text and the dialog stays open).
+
+
+## Tail (log audit)
+
+The c2-s2 reader stopped at diff line 620 of 788. Slice c2-s2t read lines 621-788 at `7f41993a72` (the files of this slice are unchanged since `c18a6a8c72`): APPROVED, no finding.
+
+Verdict: APPROVED  
+Summary: **[Certain]** Tidak ada temuan high atau medium pada perubahan slice ini. Bell membuka tujuan yang sesuai untuk kedua tipe notifikasi, dan pesan konflik WO memakai `po_numbers` dengan fallback saat detail tidak tersedia.
+
+Findings:
+- Tidak ada.
+
+Coverage: Membaca diff **621–700** dan **701–788**; baris plan **T62** dan **T63**; `AGENTS.md` dan `.agents/prompt-review.md`; aturan frontend serta checklist frontend code-review dan security-review. Memeriksa bagian terkait di `docs/modules/purchase/transaction-control/{README.md,ui.md,api.md,data.md,flow.md}`, `docs/DESIGN.md`, shared notification schema dan enum, serta implementasi dan tes dalam diff untuk revise, Status PO, hasil approval, pesan 409 WO, navigasi bell, dan permission `forecast:rm:submit`.  
+Limitations: Tidak menjalankan tes atau gate sesuai instruksi. Pemeriksaan backend route dan otorisasi server tidak dapat dilakukan karena rute BE tidak tersedia pada branch ini.
