@@ -607,6 +607,8 @@ export const PurchaseOrderAmendAuditSchema = z.object({
   total_amount_idr: z.number().nonnegative().optional(),
   supplier_payable_amount: z.number().nonnegative().optional(),
   supplier_payable_amount_idr: z.number().nonnegative().optional(),
+  // QA BB25 (transaction-control AC37): the `after` side of an applied revision names it, so the timeline shows "Rev <n>". Absent on an immediate change.
+  revision_no: z.number().int().positive().optional(),
 }).strict();
 export type PurchaseOrderAmendAuditDTO = z.infer<typeof PurchaseOrderAmendAuditSchema>;
 
@@ -623,7 +625,8 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("APPROVED"), reason: z.null(), actor: z.string(), created_at: zDate,
     before: z.object({ status: z.literal("PENDING_APPROVAL"), version: z.number().int().positive() }),
-    after: z.object({ status: z.literal("ORDERED"), version: z.number().int().positive(), po_number: z.string().min(1) }),
+    // QA BB25 (AC37): the original name of the signed document of the approve; absent when the row has no document.
+    after: z.object({ status: z.literal("ORDERED"), version: z.number().int().positive(), po_number: z.string().min(1), signed_document_name: z.string().optional() }),
   }),
   z.object({
     type: z.literal("CORRECTION_REQUESTED"), reason: z.string().min(1), actor: z.string(), created_at: zDate,
@@ -650,6 +653,8 @@ export const PurchaseOrderTimelineEntrySchema = z.discriminatedUnion("type", [
     after: z.object({
       version: z.number().int().positive(),
       status: z.enum(PurchaseOrderStatus),
+      // QA BB25 (AC37): the applied revision of the cancel; absent on an immediate cancel.
+      revision_no: z.number().int().positive().optional(),
     }),
   }),
   z.object({

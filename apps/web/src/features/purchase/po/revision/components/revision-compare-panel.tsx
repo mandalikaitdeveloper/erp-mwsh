@@ -15,7 +15,7 @@ import { formatQuantity, formatWib } from "@/lib/utils";
 import { formatCurrencyAmount } from "@/lib/utils/currency";
 import { printFailureMessage } from "@/lib/utils/print-host";
 import { printProposedPurchaseOrder } from "@/features/purchase/po/components/po-print";
-import { formatCompareDate, formatCompareValue, formatPercentText } from "../revision-compare-format";
+import { formatCompareDate, formatCompareLabel, formatCompareValue, formatPercentText } from "../revision-compare-format";
 import { PURCHASE_ORDER_REVISION_STATUS_LABELS, PURCHASE_ORDER_REVISION_STATUS_STYLES, PURCHASE_ORDER_REVISION_TYPE_LABELS } from "../revision.labels";
 
 type Revision = ResponsePurchaseOrderRevisionDetailDTO;
@@ -72,7 +72,7 @@ function ChangeTable({ changes, currency }: { changes: PurchaseOrderRevisionChan
                     return (
                         <TableRow key={`${change.key}-${change.line_slug ?? "po"}-${index}`}>
                             <TableCell className="whitespace-normal">
-                                <span>{change.label}</span>
+                                <span>{formatCompareLabel(change)}</span>
                                 {/* One text for a screen reader: "before → after" (AC27, AC28). */}
                                 <span className="sr-only">{`${before} → ${after}`}</span>
                             </TableCell>
