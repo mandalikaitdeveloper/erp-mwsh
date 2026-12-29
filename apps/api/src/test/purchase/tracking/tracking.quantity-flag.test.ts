@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
-import { cancelPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import {
     ResponsePurchaseTrackingDeliveryListSchema,
     ResponsePurchaseTrackingDetailSchema,
@@ -135,7 +135,7 @@ describe("Shortage (BR30)", () => {
         const po = await seedShortage();
         const { version } = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: po.po_id }, select: { version: true } });
 
-        await cancelPurchaseOrder(po.po_slug, {
+        await cancelRemainderForTest(po.po_slug, {
             expected_version: version, reason: "Kekurangan tidak dikirim ulang",
             cancellations: [{ item_slug: po.po_item_slugs[0]!, cancel_qty: 40, allocation_cancellations: [], manual_cancel_qty: 40 }],
         }, SYSTEM_ACTOR, SYSTEM_ACTOR.email);

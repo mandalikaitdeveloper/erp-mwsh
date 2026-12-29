@@ -186,6 +186,7 @@ export const cleanupCancelDialogCases = async (): Promise<void> => {
         const inPos = { in: poIds };
         const itemIds = (await prisma.purchaseOrderItem.findMany({ where: { po_id: inPos, item_id: { not: null } }, select: { item_id: true } })).flatMap(({ item_id }) => (item_id === null ? [] : [item_id]));
         await prisma.loggingActivity.deleteMany({ where: { OR: pos.map(({ slug }) => ({ description: { contains: slug } })) } });
+        await prisma.purchaseOrderRevision.deleteMany({ where: { po_id: inPos } });
         await prisma.purchaseTrackingChange.deleteMany({ where: { po_id: inPos } });
         await prisma.purchaseTrackingShipmentItem.deleteMany({ where: { po_id: inPos } });
         await prisma.purchaseTrackingShipment.deleteMany({ where: { po_id: inPos } });

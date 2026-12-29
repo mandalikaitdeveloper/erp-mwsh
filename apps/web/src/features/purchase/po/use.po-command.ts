@@ -25,9 +25,8 @@ export type PurchaseOrderCommandResponse = ResponsePurchaseOrderDTO & { revision
 // same file keeps the key through a resend, and another file after a refusal gets a new one (U16).
 export type PurchaseOrderCommand =
     | { kind: "amend"; body: Omit<RequestPurchaseOrderAmendDTO, "idempotency_key"> }
-    // BR2: the approve holds the signed document; the dialog keeps its button off until a file is set. The type keeps `document`
-    // optional until T48 moves the dialog to the file: the server refuses an approve without it (422).
-    | { kind: "approve"; body: Pick<RequestPurchaseOrderApproveDTO, "expected_version"> & { document?: File } }
+    // BR2: the approve always holds the signed document; the dialog keeps its button off until a file is set.
+    | { kind: "approve"; body: Pick<RequestPurchaseOrderApproveDTO, "expected_version"> & { document: File } }
     // BR6: with the approval setting off the submit holds the document; with it on, no file is sent.
     | { kind: "submit"; body: Omit<RequestPurchaseOrderSubmitDTO, "idempotency_key"> & { document?: File } }
     // BR23: the cancel of the open quantity is a revision, so it carries the key of one attempt.
@@ -38,12 +37,14 @@ export type PurchaseOrderCommandSlot = CommandAttemptSlot<PurchaseOrderCommand, 
 
 const NUMBER_CODES = ["PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"] as const;
 const PUBLISH_CODES = ["PURCHASE_ORDER_INVALID_STATUS", "PO_INCOMPLETE", "WORK_ORDER_ALLOCATION_OVERFLOW", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", ...NUMBER_CODES] as const;
+// PU3 (BR21, AC29): a resend after a first attempt that wrote a waiting revision, or the 100th revision, answers these codes.
+const REVISION_CODES = ["PO_REVISION_PENDING", "PO_REVISION_LIMIT"] as const;
 export const PO_COMMAND_POST_REPLAY_CODES: Record<PurchaseOrderCommand["kind"], readonly string[]> = {
-    amend: ["STALE_PURCHASE_ORDER_VERSION", ...NUMBER_CODES, "AMEND_CURRENCY_PAID_TERM_EXISTS", "AMEND_CURRENCY_REQUIRES_ALL_PRICES", "AMEND_CURRENCY_REQUIRES_CHARGES", "AMEND_PAYMENT_TERMS_REQUIRED", "AMEND_RATE_PAID_TERM_EXISTS", "AMEND_TOTAL_BELOW_PAID", "PURCHASE_EXCHANGE_RATE_CHANGED", "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PO_CHARGE_CHOICE_CONFLICT", "PAID_PAYMENT_TERM_LOCKED", "PAID_PAYMENT_TERM_AMOUNT_LOCKED", "PAYMENT_TERMS_TOTAL_MISMATCH", "PAYMENT_TERMS_EXCEED_TOTAL", "PAYMENT_TERM_HAS_DOCUMENTS"],
+    amend: ["STALE_PURCHASE_ORDER_VERSION", ...NUMBER_CODES, "AMEND_CURRENCY_PAID_TERM_EXISTS", "AMEND_CURRENCY_REQUIRES_ALL_PRICES", "AMEND_CURRENCY_REQUIRES_CHARGES", "AMEND_PAYMENT_TERMS_REQUIRED", "AMEND_RATE_PAID_TERM_EXISTS", "AMEND_TOTAL_BELOW_PAID", "PURCHASE_EXCHANGE_RATE_CHANGED", "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PO_CHARGE_CHOICE_CONFLICT", "PAID_PAYMENT_TERM_LOCKED", "PAID_PAYMENT_TERM_AMOUNT_LOCKED", "PAYMENT_TERMS_TOTAL_MISMATCH", "PAYMENT_TERMS_EXCEED_TOTAL", "PAYMENT_TERM_HAS_DOCUMENTS", ...REVISION_CODES, "PO_SPLIT_QTY_EXCEEDED"],
     approve: ["STALE_PURCHASE_ORDER_VERSION", ...PUBLISH_CODES],
     submit: ["STALE_PURCHASE_ORDER_VERSION", "STALE_PURCHASE_APPROVAL_POLICY_REVISION", ...PUBLISH_CODES],
     // BR11: the version check runs before the status check, so a resend after a commit answers 409.
-    cancel: ["STALE_PURCHASE_ORDER_VERSION"],
+    cancel: ["STALE_PURCHASE_ORDER_VERSION", ...REVISION_CODES],
 };
 
 export const purchaseOrderCommandIdentity = (scope: string, slug: string): string => JSON.stringify([scope, slug]);

@@ -10,6 +10,7 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { PurchaseOrderDetailPage } from "@/features/purchase/po/components/po-detail-page";
 import { buildPurchaseOrder } from "../fixtures";
+import { attachSignedPdf, stubObjectUrls } from "./signed-document-file";
 
 const detail = vi.fn();
 const amend = vi.fn();
@@ -39,7 +40,7 @@ globalThis.ResizeObserver = ResizeObserverMock;
 
 const po = { ...buildPurchaseOrder({ status: "ORDERED", items: [{ rmSlug: "rm-a", qty: 10, price: 5 }] }), category: "LOCAL" as const };
 
-beforeEach(() => { detail.mockReset().mockResolvedValue(po); amend.mockReset(); approve.mockReset(); submit.mockReset(); cancel.mockReset(); });
+beforeEach(() => { detail.mockReset().mockResolvedValue(po); amend.mockReset(); approve.mockReset(); submit.mockReset(); cancel.mockReset(); stubObjectUrls(); });
 afterEach(() => onlineManager.setOnline(true));
 
 const ALL_PERMISSIONS = ["purchase:po:local:read", "purchase:po:local:amend", "purchase:po:local:approve", "purchase:po:local:order", "purchase:po:local:publish"];
@@ -327,6 +328,7 @@ test.each(["approve", "submit"] as const)("the real page replays an uncertain %s
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: kind === "approve" ? "Setujui PO" : "Terbitkan PO" }));
     const confirm = await screen.findByRole("button", { name: kind === "approve" ? "Setujui" : "Terbitkan PO" });
+    attachSignedPdf();
     await waitFor(() => expect(confirm).toHaveProperty("disabled", false));
     fireEvent.click(confirm);
     expect(await screen.findByText("Status penyimpanan belum pasti")).toBeDefined();

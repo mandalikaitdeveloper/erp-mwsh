@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import prisma from "../../../config/prisma.js";
 import { previewPurchaseOrderApproval } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { approveAndClearChoices as approvePurchaseOrder, submitCompleteDraft as submitPurchaseOrder } from "./po-gate.fixture.js";
-import { cancelPurchaseOrder, createDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { createDraft } from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import { payTermFixture } from "./payment/payment.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -26,6 +27,7 @@ async function cleanup() {
         await prisma.purchaseTrackingPoEta.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrder.deleteMany({ where: { supplier_id: supplierId } });
@@ -93,7 +95,7 @@ describe("supplier payable across the PO lifecycle", () => {
 
     test("cancel remainder recomputes with charges: PPN follows the new subtotal, fixed charge stays", async () => {
         const po = await orderedPo();
-        const cancelled = await cancelPurchaseOrder(po.slug, {
+        const cancelled = await cancelRemainderForTest(po.slug, {
             expected_version: po.version, reason: "Kurangi",
             cancellations: [{ item_slug: po.item.slug, cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 }],
         }, system, ACTOR);
@@ -108,7 +110,7 @@ describe("supplier payable across the PO lifecycle", () => {
 
     test("cancelling the whole remainder (CANCELLED) keeps terms and leaves the mismatch stored", async () => {
         const po = await orderedPo();
-        const cancelled = await cancelPurchaseOrder(po.slug, {
+        const cancelled = await cancelRemainderForTest(po.slug, {
             expected_version: po.version, reason: "Batal semua",
             cancellations: [{ item_slug: po.item.slug, cancel_qty: 10, allocation_cancellations: [], manual_cancel_qty: 10 }],
         }, system, ACTOR);
@@ -121,7 +123,7 @@ describe("supplier payable across the PO lifecycle", () => {
     test("cancel after a PAID term keeps the paid term and payment status untouched", async () => {
         const po = await orderedPo();
         const paid = await payTermFixture(po.slug, po.term.slug, ACTOR);
-        const cancelled = await cancelPurchaseOrder(po.slug, {
+        const cancelled = await cancelRemainderForTest(po.slug, {
             expected_version: paid.version, reason: "Kurangi setelah bayar",
             cancellations: [{ item_slug: po.item.slug, cancel_qty: 5, allocation_cancellations: [], manual_cancel_qty: 5 }],
         }, system, ACTOR);

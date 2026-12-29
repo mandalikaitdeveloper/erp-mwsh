@@ -638,11 +638,10 @@ describe("transaction control service calls (PU3 T19)", () => {
         const guard = () => true;
         const document = file();
         await poService.approvePurchaseOrder("po/a", { expected_version: 4, idempotency_key: KEY, document }, guard);
-        expect(apiFetchMock.mock.calls).toHaveLength(1);
-        const [path, options] = apiFetchMock.mock.calls[0]!;
-        expect(path).toBe("/purchase/po/po%2Fa/approve");
-        expect(options).toEqual({ method: "POST", formData: expect.any(FormData), isCurrent: guard, throwOnUnknownOutcome: true });
-        expect(options).not.toHaveProperty("json");
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po%2Fa/approve", { method: "POST", formData: expect.any(FormData), isCurrent: guard, throwOnUnknownOutcome: true }],
+        ]);
+        expect(apiFetchMock.mock.calls[0]![1]).not.toHaveProperty("json");
         expect([...sentForm().keys()].sort()).toEqual(["document", "expected_version", "idempotency_key"]);
         expect(sentForm().get("document")).toBe(document);
         expect(sentForm().get("expected_version")).toBe("4");
@@ -662,19 +661,28 @@ describe("transaction control service calls (PU3 T19)", () => {
         apiFetchMock.mockResolvedValue(po() as never);
         const document = file();
         await poService.submitPurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY, expected_policy_revision: "persisted:3", document });
-        const [path, options] = apiFetchMock.mock.calls[0]!;
-        expect(path).toBe("/purchase/po/po-a/submit");
-        expect(options).not.toHaveProperty("json");
-        expect(options).toMatchObject({ method: "POST", throwOnUnknownOutcome: true });
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po-a/submit", { method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true }],
+        ]);
+        expect(apiFetchMock.mock.calls[0]![1]).not.toHaveProperty("json");
         expect([...sentForm().keys()].sort()).toEqual(["document", "expected_policy_revision", "expected_version", "idempotency_key"]);
         expect(sentForm().get("document")).toBe(document);
+        expect(sentForm().get("expected_version")).toBe("2");
         expect(sentForm().get("expected_policy_revision")).toBe("persisted:3");
+        expect(sentForm().get("idempotency_key")).toBe(KEY);
     });
 
     test("submitPurchaseOrder() with a file and no policy revision sends no empty text part", async () => {
         apiFetchMock.mockResolvedValue(po() as never);
-        await poService.submitPurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY, document: file() });
+        const document = file();
+        await poService.submitPurchaseOrder("po-a", { expected_version: 2, idempotency_key: KEY, document });
+        expect(apiFetchMock.mock.calls).toEqual([
+            ["/purchase/po/po-a/submit", { method: "POST", formData: expect.any(FormData), throwOnUnknownOutcome: true }],
+        ]);
         expect([...sentForm().keys()].sort()).toEqual(["document", "expected_version", "idempotency_key"]);
+        expect(sentForm().get("document")).toBe(document);
+        expect(sentForm().get("expected_version")).toBe("2");
+        expect(sentForm().get("idempotency_key")).toBe(KEY);
     });
 
     const TOO_LARGE = "File terlalu besar untuk diunggah ke server. Coba file yang lebih kecil.";

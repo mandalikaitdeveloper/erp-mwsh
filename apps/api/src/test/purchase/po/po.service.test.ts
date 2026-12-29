@@ -5,16 +5,17 @@ import { ZodError } from "zod";
 import { currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { Client } from "pg";
 import prisma from "../../../config/prisma.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import { cancelPurchaseOrder as cancelPurchaseOrderService, createDraft as createDraftService, detail as detailService, list as listService, replaceDraft as replaceDraftService, updateDraftFinancials as updateDraftFinancialsService } from "../../../modules/application/purchase/po/po.service.js";
 import { deleteDraft as deleteDraftService } from "../../../modules/application/purchase/po/deleted-draft/deleted-draft.service.js";
-import { submitPurchaseOrder as submitPurchaseOrderService, approvePurchaseOrder as approvePurchaseOrderService } from "../../../modules/application/purchase/po/approval/approval.service.js";
+import { submitPurchaseOrder as submitPurchaseOrderService } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { markTermsPaidFixture, payTermFixture } from "./payment/payment.fixture.js";
 import { assertPurchaseOrderPermission, assertCancellationDistribution, derivePurchaseOrderSource, derivePurchaseOrderCategory, derivePurchaseOrderStatus } from "../../../modules/application/purchase/internal/purchase-order.shared.js";
 import { mapPurchaseOrderTimeline, hasSkippedPurchaseOrderTimeline } from "../../../modules/application/purchase/internal/purchase-order.mapper.shared.js";
 import { amendPurchaseOrder as amendPurchaseOrderService } from "../../../modules/application/purchase/po/amend/amend.service.js";
 import * as receiptServiceModule from "../../../modules/application/purchase/po/receipt/receipt.service.js";
 import { seedLegacyReceipt } from "../receipt/receipt.fixtures.js";
-import { clearChargeChoices, completeDraftForGate, requestCorrectionData, withDecisionKey } from "./po-gate.fixture.js";
+import { approveWithFixtureDocument as approvePurchaseOrderService, clearChargeChoices, completeDraftForGate, requestCorrectionData, withDecisionKey } from "./po-gate.fixture.js";
 import { supplierCategoryWaiters, waitUntil } from "../../suppliers/supplier-category-lock.fixture.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -280,7 +281,7 @@ const submitPurchaseOrder = async (slug: string, data: DecisionBody<typeof submi
 const approvePurchaseOrder = async (slug: string, data: DecisionBody<typeof approvePurchaseOrderService>, email: string, actor: RequestUser = systemActor) => (await approvePurchaseOrderService(slug, withDecisionKey(data), actor, email)).data;
 const requestPurchaseOrderCorrection = (slug: string, data: Parameters<typeof requestCorrectionData>[1], email: string, actor: RequestUser = systemActor) => requestCorrectionData(slug, data, actor, email);
 const amendPurchaseOrder = async (slug: string, data: DecisionBody<typeof amendPurchaseOrderService>, email: string, actor: RequestUser = systemActor) => (await amendPurchaseOrderService(slug, { idempotency_key: crypto.randomUUID(), ...data }, actor, email)).data;
-const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelPurchaseOrderService>[1], email: string, actor: RequestUser = systemActor) => cancelPurchaseOrderService(slug, data, actor, email);
+const cancelPurchaseOrder = (slug: string, data: Parameters<typeof cancelRemainderForTest>[1], email: string, actor: RequestUser = systemActor) => cancelRemainderForTest(slug, data, actor, email);
 const replaceDraft = (slug: string, data: Parameters<typeof replaceDraftService>[1], email: string, actor: RequestUser = systemActor) => replaceDraftService(slug, data, actor, undefined, email);
 const deleteDraft = (slug: string, data: Parameters<typeof deleteDraftService>[1], email: string, actor: RequestUser = systemActor) => deleteDraftService(slug, data, actor, email);
 const updateDraftFinancials = (slug: string, data: Parameters<typeof updateDraftFinancialsService>[1], email: string, actor: RequestUser = systemActor) => updateDraftFinancialsService(slug, data, actor, email);
@@ -416,6 +417,7 @@ async function cleanupPurchaseFixtures() {
         await prisma.purchaseReceiptItem.deleteMany({ where: { po_item: { po: { supplier_id: supplierId } } } });
         await prisma.purchaseReceipt.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order: { supplier_id: supplierId } } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order: { supplier_id: supplierId } } });
         await prisma.notification.deleteMany({ where: { po: { supplier_id: supplierId } } });
         await prisma.purchaseOrderPayment.deleteMany({ where: { po: { supplier_id: supplierId } } });
@@ -2006,7 +2008,8 @@ describe("Purchase Order draft lifecycle", () => {
                 expected_version: created.version,
                 reason,
                 cancellations: [],
-            }, actorWith("purchase:po:local:order"), ACTOR)).rejects.toMatchObject({ message: "Catatan pembatalan wajib diisi" });
+                idempotency_key: crypto.randomUUID(),
+            }, actorWith("purchase:po:local:order"))).rejects.toMatchObject({ message: "Catatan pembatalan wajib diisi" });
         }
         // AC2: the PO stays unchanged.
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { status: true, version: true } }))
@@ -2024,7 +2027,8 @@ describe("Purchase Order draft lifecycle", () => {
             expected_version: created.version,
             reason: "Tidak jadi",
             cancellations: [],
-        }, actorWith("purchase:po:local:order"), ACTOR)).rejects.toMatchObject({ statusCode: 422 });
+            idempotency_key: crypto.randomUUID(),
+        }, actorWith("purchase:po:local:order"))).rejects.toMatchObject({ statusCode: 422 });
         expect(await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: created.slug }, select: { status: true, version: true } }))
             .toEqual({ status: "PENDING_APPROVAL", version: created.version });
     });

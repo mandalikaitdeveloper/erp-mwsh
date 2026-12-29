@@ -49,9 +49,9 @@ const commands: Array<{ command: PurchaseOrderCommand; mock: typeof amend }> = [
 const lost = () => new ApiOutcomeUnknownError("network", new TypeError("offline"));
 const rejection = (status: number, code: string) => new ApiClientError(status, code, { code });
 const expectedCodes = {
-    amend: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET", "AMEND_CURRENCY_PAID_TERM_EXISTS", "AMEND_CURRENCY_REQUIRES_ALL_PRICES", "AMEND_CURRENCY_REQUIRES_CHARGES", "AMEND_PAYMENT_TERMS_REQUIRED", "AMEND_RATE_PAID_TERM_EXISTS", "AMEND_TOTAL_BELOW_PAID", "PURCHASE_EXCHANGE_RATE_CHANGED", "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PO_CHARGE_CHOICE_CONFLICT", "PAID_PAYMENT_TERM_LOCKED", "PAID_PAYMENT_TERM_AMOUNT_LOCKED", "PAYMENT_TERMS_TOTAL_MISMATCH", "PAYMENT_TERMS_EXCEED_TOTAL", "PAYMENT_TERM_HAS_DOCUMENTS"],
+    amend: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET", "AMEND_CURRENCY_PAID_TERM_EXISTS", "AMEND_CURRENCY_REQUIRES_ALL_PRICES", "AMEND_CURRENCY_REQUIRES_CHARGES", "AMEND_PAYMENT_TERMS_REQUIRED", "AMEND_RATE_PAID_TERM_EXISTS", "AMEND_TOTAL_BELOW_PAID", "PURCHASE_EXCHANGE_RATE_CHANGED", "PURCHASE_EXCHANGE_RATE_UNAVAILABLE", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PO_CHARGE_CHOICE_CONFLICT", "PAID_PAYMENT_TERM_LOCKED", "PAID_PAYMENT_TERM_AMOUNT_LOCKED", "PAYMENT_TERMS_TOTAL_MISMATCH", "PAYMENT_TERMS_EXCEED_TOTAL", "PAYMENT_TERM_HAS_DOCUMENTS", "PO_REVISION_PENDING", "PO_REVISION_LIMIT", "PO_SPLIT_QTY_EXCEEDED"],
     approve: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS", "PO_INCOMPLETE", "WORK_ORDER_ALLOCATION_OVERFLOW", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"],
-    cancel: ["STALE_PURCHASE_ORDER_VERSION"],
+    cancel: ["STALE_PURCHASE_ORDER_VERSION", "PO_REVISION_PENDING", "PO_REVISION_LIMIT"],
     submit: ["STALE_PURCHASE_ORDER_VERSION", "PURCHASE_ORDER_INVALID_STATUS", "STALE_PURCHASE_APPROVAL_POLICY_REVISION", "PO_INCOMPLETE", "WORK_ORDER_ALLOCATION_OVERFLOW", "PO_DISCOUNT_EXCEEDS_SUBTOTAL", "PURCHASE_ORDER_NUMBER_TAKEN", "PURCHASE_ORDER_NUMBER_EXHAUSTED", "PURCHASE_FRAGRANCE_PREFIX_NOT_SET"],
 };
 
@@ -188,6 +188,20 @@ describe.each(commands)("$command.kind command outcome", ({ command, mock }) => 
         act(() => { expect(result.current.outcome.acknowledge(result.current.outcome.postReplayRejection!.key)).toBe(true); });
         expect(result.current.slot.attempt).toBeNull();
     });
+
+    // PU3: the amend answers PO_REVISION_PENDING and PO_SPLIT_QTY_EXCEEDED after a first attempt that wrote a pending revision.
+    test.skipIf(kind !== "amend").each([[409, "PO_REVISION_PENDING"], [422, "PO_SPLIT_QTY_EXCEEDED"], [422, "PO_REVISION_LIMIT"]])(
+        "a lost answer, then a resend answered with %s %s, ends as a post-replay answer",
+        async (status, code) => {
+            const refusal = rejection(status, code);
+            mock.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal);
+            const { result } = setup();
+            await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+            await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+            expect(result.current.outcome.postReplayRejection?.error).toBe(refusal);
+            expect(result.current.outcome.canResend).toBe(false);
+        },
+    );
 
     test("identity change blocks resend", async () => {
         mock.mockRejectedValueOnce(lost());
@@ -409,11 +423,24 @@ describe("cancel command outcome", () => {
         expect(result.current.outcome.status).toBe("uncertain");
     });
 
-    test("the slot stores only the stale-version code as a post-replay code", async () => {
+    test("the slot stores the stale-version code and the PU3 revision codes as post-replay codes", async () => {
         cancel.mockRejectedValueOnce(lost());
         const { result } = setup();
         await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
-        expect(result.current.slot.attempt?.postReplayCodes).toEqual(["STALE_PURCHASE_ORDER_VERSION"]);
+        expect(result.current.slot.attempt?.postReplayCodes).toEqual(["STALE_PURCHASE_ORDER_VERSION", "PO_REVISION_PENDING", "PO_REVISION_LIMIT"]);
+    });
+
+    // BR21, AC29: a resend after a first attempt that wrote a pending revision answers 409 PO_REVISION_PENDING; the detail is read again.
+    test.each([[409, "PO_REVISION_PENDING"], [422, "PO_REVISION_LIMIT"]])("a lost answer, then a resend answered with %s %s, ends as a post-replay answer and reads the detail again", async (status, code) => {
+        detail.mockResolvedValue({ slug: "po-a", version: 4 });
+        const refusal = rejection(status, code);
+        cancel.mockRejectedValueOnce(lost()).mockRejectedValueOnce(refusal);
+        const { result } = setup();
+        await act(async () => { await result.current.outcome.submit(command).catch(() => undefined); });
+        await act(async () => { await result.current.outcome.resend().catch(() => undefined); });
+        expect(result.current.outcome.postReplayRejection?.error).toBe(refusal);
+        expect(result.current.outcome.canResend).toBe(false);
+        if (status === 409) await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
     });
 
     test("a first refusal (422) leaves the attempt editable", async () => {

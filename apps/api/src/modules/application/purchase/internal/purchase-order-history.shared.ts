@@ -124,11 +124,78 @@ function readSide(raw: unknown): { header: Values; lines: Record<string, Values 
     return { header, lines: lines as Record<string, Values | null> };
 }
 
+// PU3 (data.md → History row shape): the keys that each new type, and each old type that gained keys, puts in `changes[]`.
+const REVISION_KEYS = ["revision_no", "revision_slug", "signed_document_slug", "signed_document_slug_b"] as const;
+const REVISION_CLOSE_KEYS = ["revision_slug", "type"] as const;
+const PU3_TOP_KEYS: Partial<Record<PurchaseOrderChangeType, readonly string[]>> = {
+    REVISION_REQUESTED: ["revision_slug", "type", "fields"],
+    REVISION_RETURNED: REVISION_CLOSE_KEYS,
+    REVISION_WITHDRAWN: REVISION_CLOSE_KEYS,
+    SPLIT_APPLIED: ["po_number", "split_to", "revision_no", "signed_document_slug", "signed_document_slug_b", "terms"],
+    SPLIT_CREATED: ["split_from", "signed_document_slug", "terms_b_mode", "terms"],
+    WORK_ORDERS_RETURNED: ["work_orders", "removed_lines"],
+    DRAFT_ADJUSTED: ["removed_lines", "source"],
+    AMENDED: REVISION_KEYS,
+    REMAINDER_CANCELLED: ["revision_no", "revision_slug"],
+    APPROVED: ["signed_document_slug"],
+};
+/** The types that also carry per-line and per-charge values. The three old types add top-level keys only. */
+const PU3_ROW_TYPES: ReadonlySet<PurchaseOrderChangeType> = new Set(["SPLIT_APPLIED", "SPLIT_CREATED", "WORK_ORDERS_RETURNED", "DRAFT_ADJUSTED"]);
+const PU3_LINE_KEYS = ["ordered_qty", "work_order_priority"] as const;
+const PU3_CHARGE_KEYS = [["amount", "charge_amount"], ["split_mode", "split_mode"]] as const;
+
+/** An optional map of id to values (or null) in a stored side. `undefined` when it is absent, `null` when its shape is broken. */
+type RecordMap = Record<string, Values | null>;
+function readRecordMap(side: Values, key: string): RecordMap | null | undefined {
+    const raw = side[key];
+    if (raw === undefined || raw === null) return undefined;
+    if (!isValues(raw) || !Object.values(raw).every((value) => value === null || isValues(value))) return null;
+    return raw as RecordMap;
+}
+
+/** The `changes[]` of a PU3 row, or `[]` when a side is not an object or a map is broken (BR27). */
+function parsePu3Changes(type: PurchaseOrderChangeType, before: unknown, after: unknown): Change[] {
+    const topKeys = PU3_TOP_KEYS[type];
+    if (!topKeys || !isValues(before) || !isValues(after)) return [];
+    const changes: Change[] = [];
+    for (const key of topKeys) {
+        if (!(key in before) && !(key in after)) continue;
+        changes.push({ field: key, line_slug: null, before: wireValue(before[key]), after: wireValue(after[key]) });
+    }
+    if (!PU3_ROW_TYPES.has(type)) return changes;
+    const lineBefore = readRecordMap(before, "lines");
+    const lineAfter = readRecordMap(after, "lines");
+    const chargeBefore = readRecordMap(before, "charges");
+    const chargeAfter = readRecordMap(after, "charges");
+    if (lineBefore === null || lineAfter === null || chargeBefore === null || chargeAfter === null) return [];
+    const eachId = (left: RecordMap | undefined, right: RecordMap | undefined): string[] => [...new Set([...Object.keys(left ?? {}), ...Object.keys(right ?? {})])];
+    // Own keys only: an id such as `constructor` never reads an inherited value (F1).
+    const ownValues = (map: RecordMap | undefined, id: string): Values => (map && Object.hasOwn(map, id) ? map[id] : null) ?? {};
+    for (const id of eachId(lineBefore, lineAfter)) {
+        const was = ownValues(lineBefore, id);
+        const now = ownValues(lineAfter, id);
+        for (const key of PU3_LINE_KEYS) {
+            if (!(key in was) && !(key in now)) continue;
+            changes.push({ field: key, line_slug: id, before: wireValue(was[key]), after: wireValue(now[key]) });
+        }
+    }
+    for (const id of eachId(chargeBefore, chargeAfter)) {
+        const was = ownValues(chargeBefore, id);
+        const now = ownValues(chargeAfter, id);
+        for (const [key, field] of PU3_CHARGE_KEYS) {
+            if (!(key in was) && !(key in now)) continue;
+            changes.push({ field, line_slug: id, before: wireValue(was[key]), after: wireValue(now[key]) });
+        }
+    }
+    return changes;
+}
+
 /**
  * The `changes[]` of a stored history row (api.md → History read). A row of an old type, or a row that does not parse,
  * gives `[]`: the read never fails on old data. Values of one row come in the order of the closed lists.
  */
 export function parseHistoryChanges(type: PurchaseOrderChangeType, before: unknown, after: unknown): Change[] {
+    if (type in PU3_TOP_KEYS) return parsePu3Changes(type, before, after);
     const isAction = ACTION_TYPES.has(type);
     if (!DRAFT_TYPES.has(type) && !isAction) return [];
     const beforeSide = readSide(before);

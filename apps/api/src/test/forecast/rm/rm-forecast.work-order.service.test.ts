@@ -11,7 +11,7 @@ import {
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { approveWorkOrderWithClient } from "../../../modules/application/forecast/rm/internal/rm-work-order.shared.js";
 import { loadItemBomNeeds } from "../../../modules/application/forecast/recipe/recipe-bom.item.shared.js";
-import { cancelPurchaseOrder } from "../../../modules/application/purchase/po/po.service.js";
+import { cancelRemainderForTest } from "../../fixtures/cancel-remainder.js";
 import type { RequestUser } from "../../../types/index.js";
 
 const PREFIX = "RMWO-";
@@ -354,7 +354,7 @@ describe("Work Order Purchase coverage and reset guard", () => {
         // ORDER-B: 3 ROLL at 100 PCS per ROLL, an allocation of 200 PCS (2 ROLL), a manual part of 1 ROLL. The cancel runs through the service.
         const rollUnit = await usePcsItemWithRollLineUnit();
         const b = await allocateOnItemLine("B", "PO-202708-0002", workOrderId, rollUnit, { ordered: 3, manual: 1, ratio: [100, 1] }, { allocated: 200 });
-        await cancelPurchaseOrder(b.po.slug, {
+        await cancelRemainderForTest(b.po.slug, {
             expected_version: 1, reason: "Supplier tidak bisa kirim sisa",
             cancellations: [{ item_slug: b.itemSlug, cancel_qty: 1, manual_cancel_qty: 0, allocation_cancellations: [{ work_order_id: workOrderId, cancel_qty: 1 }], cancel_unit: "LINE" }],
         }, system, WO_ACTOR);

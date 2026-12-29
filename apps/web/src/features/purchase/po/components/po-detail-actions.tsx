@@ -23,6 +23,8 @@ import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema
 import { PoTrackingLink } from "./po-tracking-link";
 import { PoDeleteDraftDialog } from "./po-delete-draft-dialog";
 
+const REVISION_WAITING_TEXT = "Revisi lain masih menunggu persetujuan";
+
 export interface PurchaseOrderDetailActionsProps {
     po: ResponsePurchaseOrderDTO;
     canEdit: boolean;
@@ -100,6 +102,7 @@ export function PurchaseOrderDetailActions({
     const showMorePrint = !showPrimaryPrint;
     const showMoreCancel = !isDraft && canOrder && (po.items ?? []).some((item) => item.open_qty > 0) && (attemptKind === null || attemptKind === "cancel");
     const showMoreDelete = isDraft && canDelete;
+    const cancelBlockedByRevision = po.pending_revision != null;
 
     // PU2 (ui.md → PO detail): the draft actions open their own pages. A draft in approval shows only the refused supplier change (AC8).
     const showMoreSupplier = (isDraft || isPendingApproval) && canEdit;
@@ -181,9 +184,13 @@ export function PurchaseOrderDetailActions({
                             </DropdownMenuItem>
                         )}
                         {showMoreCancel && (
-                            <DropdownMenuItem onSelect={onCancel}>
+                            // BR21, AC29: a cancel would be a second waiting revision, so it stays closed while one waits.
+                            <DropdownMenuItem disabled={cancelBlockedByRevision} onSelect={onCancel}>
                                 <Ban className="mr-2 size-4" />
-                                Batalkan Sisa
+                                <span className="flex flex-col">
+                                    <span>Batalkan Sisa</span>
+                                    {cancelBlockedByRevision && <span className="text-xs text-muted-foreground">{REVISION_WAITING_TEXT}</span>}
+                                </span>
                             </DropdownMenuItem>
                         )}
                         {showMoreSupplier && isDraft && (

@@ -16,6 +16,7 @@ export async function cleanupPurchaseProdev(): Promise<void> {
   // T20: every draft write stores a history row; it restricts its PO (BR13).
   await prisma.purchaseOrderChange.deleteMany({ where: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } });
   await prisma.purchaseOrderItem.deleteMany({ where: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } });
+  await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } } });
   await prisma.purchaseOrder.deleteMany({ where: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } });
   await prisma.rMRecommendationCorrection.deleteMany({ where: { item: { sku: { contains: "PRDV" } } } });
   await prisma.itemSupplier.deleteMany({ where: { supplier: { slug: { startsWith: SUPPLIER_PREFIX } } } });

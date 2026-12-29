@@ -7,12 +7,11 @@ import prisma from "../../../config/prisma.js";
 import { env } from "../../../config/env.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { createDraft, list } from "../../../modules/application/purchase/po/po.service.js";
-import { approvePurchaseOrder, submitPurchaseOrder } from "../../../modules/application/purchase/po/approval/approval.service.js";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import type { RequestUser } from "../../../types/index.js";
 import { ResponsePurchaseOrderSchema, type QueryPurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { TEST_STAFF_ID } from "../../setup.js";
-import { completeDraftForGate } from "./po-gate.fixture.js";
+import { approveForm, approveWithFixtureDocument as approvePurchaseOrder, completeDraftForGate, submitRequestInit, submitWithFixtureDocument as submitPurchaseOrder } from "./po-gate.fixture.js";
 
 // po-number-format T7 (BR1–BR8, BR16): the automatic number of approve and of submit with the PO
 // approval off. Service tests: AC1–AC13, AC16, AC38, AC49, AC70, AC71 (order), AC74, AB1, AB2.
@@ -63,6 +62,7 @@ async function cleanupPurchaseOrders(): Promise<void> {
     const poIds = (await prisma.purchaseOrder.findMany({ where: { supplier: { code: { startsWith: CODE } } }, select: { id: true } })).map((po) => po.id);
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -457,11 +457,10 @@ const envelope = z.object({ status: z.literal("success"), data: ResponsePurchase
 const errorBody = z.object({ code: z.string(), message: z.string() }).passthrough();
 const token = (perms: string[], email: string) => encryptAccess({ sub: TEST_STAFF_ID, role: "staff", perms, is_system: false, email });
 const post = async (accessToken: string, slug: string, action: "submit" | "approve", body: Record<string, unknown>) =>
-    app.request(`/api/app/purchase/po/${slug}/${action}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", Authorization: `Bearer ${accessToken}` },
-        body: JSON.stringify(body),
-    });
+    // PU3 BR2, BR6: the approve is multipart with the fixture document; the submit is JSON, or multipart with the document when the setting is off.
+    app.request(`/api/app/purchase/po/${slug}/${action}`, action === "approve"
+        ? { method: "POST", headers: { Authorization: `Bearer ${accessToken}` }, body: approveForm(body) }
+        : await submitRequestInit(accessToken, body));
 const activityCount = (email: string) => prisma.loggingActivity.count({ where: { email } });
 const registryCount = (slug: string) => prisma.purchaseOrderNumber.count({ where: { po: { slug } } });
 const changeCount = (slug: string, type: "SUBMITTED" | "APPROVED") => prisma.purchaseOrderChange.count({ where: { po: { slug }, type } });

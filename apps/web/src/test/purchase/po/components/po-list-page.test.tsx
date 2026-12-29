@@ -31,6 +31,8 @@ vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <d
 
 let mockHasNextPage = false;
 let mockEmpty = false;
+// PU3 T51: `true` serves the saved approval setting as off (BR6); the default is an unloaded policy.
+let policyOff = false;
 // PU2 T17: a test sets the rows of the document feed; `null` keeps the one default row.
 let mockRows: ReturnType<typeof row>[] | null = null;
 let lineRows: ResponsePurchaseOrderLineDTO[] = [];
@@ -48,6 +50,7 @@ vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
                 fetchNextPage: fetchNextPageMock, refetch: vi.fn(),
             };
         },
+        usePurchaseApprovalPolicy: () => ({ policy: policyOff ? { po_approval_enabled: false, revision: "persisted:1" } : undefined, isReady: policyOff, isLoading: false, isError: false, isFetching: false, refetch: vi.fn() }),
         usePurchaseOrderProdevSources: () => new Map(),
         usePurchaseOrderLinesInfinite: (query: unknown) => {
             linesFeedMock(query);
@@ -89,6 +92,7 @@ beforeEach(() => {
     for (const mock of [feedMock, linesFeedMock, patchSearchMock, navigateMock, fetchNextPageMock]) mock.mockReset();
     mockHasNextPage = false;
     mockEmpty = false;
+    policyOff = false;
     mockRows = null;
     lineRows = [];
     heldPermissions.clear();
@@ -495,6 +499,33 @@ describe("draft search state (AC29)", () => {
     test("the input shows its own value from the URL", () => {
         renderList({ tab: "draft", search: "draf-a" });
         expect((screen.getByLabelText("Cari Draf PO") as HTMLInputElement).value).toBe("draf-a");
+    });
+});
+
+// PU3 T51 (BR6, ui.md U17): with the approval setting off, the toolbar of selected drafts shows the single-publish hint.
+describe("bulk toolbar hint with the approval setting off (BR6)", () => {
+    const HINT = "Terbitkan satu per satu dengan Dokumen PO TTD CSCO";
+    const selectAll = () => {
+        for (const box of within(document.querySelector<HTMLElement>(".grid.gap-3")!).getAllByRole("checkbox").slice(0, 2)) fireEvent.click(box);
+    };
+    const setup = () => {
+        heldPermissions.add("purchase:po:local:order");
+        mockRows = [row("d1", "DRAFT"), row("d2", "DRAFT")];
+        renderList({ tab: "draft" });
+        selectAll();
+    };
+
+    test("shows the hint beside 'Ajukan Persetujuan (n)' when the setting is off", () => {
+        policyOff = true;
+        setup();
+        expect(screen.getAllByRole("button", { name: "Ajukan Persetujuan (2)" }).length).toBeGreaterThan(0);
+        expect(screen.getAllByText(HINT).length).toBeGreaterThan(0);
+    });
+
+    test("shows no hint while the setting is on or not loaded", () => {
+        setup();
+        expect(screen.getAllByRole("button", { name: "Ajukan Persetujuan (2)" }).length).toBeGreaterThan(0);
+        expect(screen.queryByText(HINT)).toBeNull();
     });
 });
 

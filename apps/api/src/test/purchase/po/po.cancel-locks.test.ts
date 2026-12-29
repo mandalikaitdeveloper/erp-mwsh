@@ -7,6 +7,8 @@ import { getAllPermissions } from "../../../lib/permissions.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
 import { waitUntil } from "../../fixtures/race.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
+import type { RequestUser } from "../../../types/index.js";
 import { cleanupCoverage } from "../../qc/incoming/incoming.coverage.fixture.js";
 import { poItemFixture } from "./po-item.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, type ItemQcPo } from "./po-item-qc.fixture.js";
@@ -58,18 +60,17 @@ async function storedState(line: SeededLine): Promise<unknown> {
 
 const headers = () => ({ Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" });
 /** A partial cancel of `qty` on the allocation (the body of the new dialog, marked `cancel_unit: "LINE"`). */
-const cancelRequest = async (line: SeededLine, expectedVersion: number, qty: number): Promise<Response> => app.request(`/api/app/purchase/po/${line.po.po_slug}/cancel`, {
-    method: "PATCH", headers: headers(),
-    body: JSON.stringify({
-        expected_version: expectedVersion, reason: "Supplier kurang stok",
-        cancellations: [{ item_slug: line.itemSlug, cancel_qty: qty, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: line.woId, cancel_qty: qty }] }],
-    }),
-});
+// T14 (BR23): the cancel endpoint stores a request, so the race of the cancel effect runs the core of the approve (N6 lock order).
+const SYSTEM_ACTOR: RequestUser = { id: TEST_SUPERADMIN_ID, role: "superadmin", perms: [], email: ACTOR, is_system: true };
+const cancelRequest = async (line: SeededLine, expectedVersion: number, qty: number): Promise<Response> => cancelRemainderResponseForTest(line.po.po_slug, {
+    expected_version: expectedVersion, reason: "Supplier kurang stok",
+    cancellations: [{ item_slug: line.itemSlug, cancel_qty: qty, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: line.woId, cancel_qty: qty }] }],
+}, SYSTEM_ACTOR);
 /** A close of the whole line: `cancel_qty` equals the open quantity and the split is empty (RA3). */
-const closeRequest = async (line: SeededLine, expectedVersion: number, qty: number): Promise<Response> => app.request(`/api/app/purchase/po/${line.po.po_slug}/cancel`, {
-    method: "PATCH", headers: headers(),
-    body: JSON.stringify({ expected_version: expectedVersion, reason: "Supplier tidak bisa kirim sisa", cancellations: [{ item_slug: line.itemSlug, cancel_qty: qty, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [] }] }),
-});
+const closeRequest = async (line: SeededLine, expectedVersion: number, qty: number): Promise<Response> => cancelRemainderResponseForTest(line.po.po_slug, {
+    expected_version: expectedVersion, reason: "Supplier tidak bisa kirim sisa",
+    cancellations: [{ item_slug: line.itemSlug, cancel_qty: qty, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [] }],
+}, SYSTEM_ACTOR);
 const amendRequest = async (line: SeededLine, expectedVersion: number, orderedQty: number): Promise<Response> => app.request(`/api/app/purchase/po/${line.po.po_slug}/amend`, {
     method: "PATCH", headers: headers(),
     body: JSON.stringify({ idempotency_key: crypto.randomUUID(), expected_version: expectedVersion, reason: "Kurangi qty", items: [{ item_slug: line.itemSlug, ordered_qty: orderedQty }] }),

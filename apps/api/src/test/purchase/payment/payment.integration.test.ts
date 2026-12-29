@@ -96,10 +96,11 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-    putSpy.mockClear();
-    deleteSpy.mockClear();
     await removeRows();
     po = await seedPaymentPo(PREFIX, { dueDates: [TERM_1_DUE, FAR_DUE, FAR_DUE] });
+    // The seed approve puts the signed document (PU3 BR2); the test counts only its own puts.
+    putSpy.mockClear();
+    deleteSpy.mockClear();
 });
 
 afterAll(async () => {

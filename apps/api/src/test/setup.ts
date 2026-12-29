@@ -102,6 +102,9 @@ export async function resetDatabase(): Promise<void> {
   await prisma.recommendationSignOff.deleteMany();
   await prisma.recommendationActionRequest.deleteMany();
   await prisma.purchaseOrderItem.deleteMany();
+  // PU3 signed documents restrict their PO and their revision; revisions restrict their PO (BR4, BR19): documents, revisions, then the PO rows.
+  await prisma.purchaseOrderSignedDocument.deleteMany();
+  await prisma.purchaseOrderRevision.deleteMany();
   // The number registry rows go with their PO (ON DELETE CASCADE); the delete guard refuses a direct
   // delete while the PO exists (po-number-format N1).
   await prisma.purchaseOrder.deleteMany();

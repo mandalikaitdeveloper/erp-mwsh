@@ -44,6 +44,7 @@ const cleanupFixtures = async (): Promise<void> => {
         .map((po) => po.po_date.toISOString().slice(0, 10).replaceAll("-", "")))];
     if (poIds.length > 0) {
         await prisma.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: { in: poIds } } } });
+        await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
         await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
         await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
         // PU4 T12: the PO ETA row restricts its PO.

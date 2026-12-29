@@ -8,7 +8,7 @@ import { createDraft } from "../../../modules/application/purchase/po/po.service
 import type { RequestUser } from "../../../types/index.js";
 import { addPeriodMonths, currentPeriodMonth } from "@erp/shared/lib/period-month";
 import { TEST_STAFF_ID, TEST_SUPERADMIN_ID } from "../../setup.js";
-import { completeDraftForGate } from "./po-gate.fixture.js";
+import { approveForm, completeDraftForGate, submitRequestInit } from "./po-gate.fixture.js";
 import { ResponsePurchaseOrderSchema } from "@erp/shared/purchase/po/po.schema";
 import { poItemFixture, type PoItemRef } from "./po-item.fixture.js";
 import { cleanupUnitFixtures } from "../../forecast/sign-off/sign-off.fixtures.js";
@@ -46,6 +46,7 @@ async function cleanup(): Promise<void> {
     const pos = await prisma.purchaseOrder.findMany({ where: { supplier: { code: CODE } }, select: { id: true } });
     const poIds = pos.map((po) => po.id);
     await prisma.purchaseOrderDecisionRequest.deleteMany({ where: { po_id: { in: poIds } } });
+    await prisma.purchaseOrderSignedDocument.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseApproval.deleteMany({ where: { purchase_order_id: { in: poIds } } });
     await prisma.purchaseTrackingPoEta.deleteMany({ where: { po_id: { in: poIds } } });
     await prisma.purchaseOrderChange.deleteMany({ where: { po_id: { in: poIds } } });
@@ -97,12 +98,11 @@ async function draft(complete = true): Promise<string> {
     if (complete) await completeDraftForGate(created.slug);
     return created.slug;
 }
-const post = (token: string | null, slug: string, action: "submit" | "approve", body: Record<string, unknown>) =>
-    app.request(`/api/app/purchase/po/${slug}/${action}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-        body: JSON.stringify(body),
-    });
+// PU3 BR2, BR6: the approve is multipart with the fixture document; the submit is JSON, or multipart with the document when the setting is off.
+const post = async (token: string | null, slug: string, action: "submit" | "approve", body: Record<string, unknown>) =>
+    app.request(`/api/app/purchase/po/${slug}/${action}`, action === "approve"
+        ? { method: "POST", headers: token ? { Authorization: `Bearer ${token}` } : {}, body: approveForm(body) }
+        : await submitRequestInit(token, body));
 const keyed = (version: number) => ({ expected_version: version, idempotency_key: crypto.randomUUID() });
 const activityCount = (email: string) => prisma.loggingActivity.count({ where: { email } });
 // po-number-format BR6: the 409 of a POL series with no free value from the last automatic value plus 1 to 999.
@@ -499,7 +499,8 @@ describe("POST /:slug/submit with a policy revision", () => {
         await persistPolicy(false, 1);
         const before = await activityCount(ACTOR);
 
-        const replay = await post(orderToken, slug, "submit", body);
+        // The replay is the first request again: JSON, with no document, though the setting is off now.
+        const replay = await app.request(`/api/app/purchase/po/${slug}/submit`, await submitRequestInit(orderToken, body, "json"));
 
         expect(replay.status).toBe(200);
         expect(envelope.parse(await replay.json()).data.status).toBe("PENDING_APPROVAL");

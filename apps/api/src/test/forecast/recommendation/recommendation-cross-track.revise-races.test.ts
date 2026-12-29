@@ -21,6 +21,7 @@ import { discontinueUnit } from "../sign-off/recommendation-flow.fixtures.js";
 import { stageNow } from "./recommendation.action.fixtures.js";
 import { withSupplierShareHeld } from "./recommendation.po-lock-probe.js";
 import { approvedUnit, approvedUnitOnLine, postRevise, reviseBody } from "./recommendation.revise.fixtures.js";
+import { cancelRemainderResponseForTest } from "../../fixtures/cancel-remainder.js";
 
 // T75 (integration, BE): the revise races of N17 on the merged branch, through the real endpoints and services (plan T75, SD5). Every race is
 // deterministic: a held lock decides the order, and `pg_locks` shows each wait before the test lets it go. No sleep decides an order (L036, L042,
@@ -246,9 +247,8 @@ describe("the revise against a draft delete and a draft replace (M75-3, M75-4; B
 // M75-1 and M75-2: the revise against the PO cancel through the production lockPurchaseOrder (T32; PM1, flow.md:392-398)
 // =====================================================================================================================
 
-const cancelRequest = async (poSlug: string, body: Record<string, unknown>): Promise<Response> => app.request(`/api/app/purchase/po/${poSlug}/cancel`, {
-    method: "PATCH", headers: { Authorization: `Bearer ${superToken}`, "Content-Type": "application/json" }, body: JSON.stringify(body),
-});
+// T14 (BR23): the cancel endpoint stores a request; the race runs the effect through the core of the approve (N6 lock order).
+const cancelRequest = async (poSlug: string, body: Parameters<typeof cancelRemainderResponseForTest>[1]): Promise<Response> => cancelRemainderResponseForTest(poSlug, body);
 
 describe("the revise against the PO cancel (M75-1, M75-2; PM1)", () => {
     test("M75-1, case A: Given an APPROVED unit whose WO is allocated on line L1 of an ORDERED PO (10 ROLL, none received), a held connection keeps the PO row, the cancel of 4 ROLL on L1 takes the supplier row and waits on the PO row, then the revise waits behind the cancel, after the release the cancel commits (open_qty 6) and the revise reads after it: 409 with blocking_pos[0].open_qty 6, not 10, and it writes nothing", async () => {
@@ -264,19 +264,19 @@ describe("the revise against the PO cancel (M75-1, M75-2; PM1)", () => {
 
         const cancelling = cancelRequest(po.po_slug, {
             expected_version: po.version, reason: "Supplier kurang stok",
-            cancellations: [{ item_slug: po.po_item_slugs[0], cancel_qty: 4, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: wo.order.id, cancel_qty: 4 }] }],
+            cancellations: [{ item_slug: po.po_item_slugs[0]!, cancel_qty: 4, manual_cancel_qty: 0, cancel_unit: "LINE", allocation_cancellations: [{ work_order_id: wo.order.id, cancel_qty: 4 }] }],
         });
         const afterCancel = await waitForWaiters(1, [unit]);
         const revising = revise(unit, approver.id);
         const afterRevise = await waitForWaiters(2, [unit]);
 
-        // The cancel holds the supplier row and waits on the PO row of the held connection. The revise holds the unit lock and waits on the supplier row
-        // behind the cancel: it has read no open quantity yet, so the read comes after both locks.
+        // The cancel holds the unit lock (N6 step 2, T14: the cancel core takes the PU3 lock order) and waits on the PO row of the held connection.
+        // The revise waits on the unit lock behind the cancel: it has read no open quantity yet, so the read comes after both locks.
         const cancelWaiter = afterCancel[0]!;
         expect(cancelWaiter.kind).toBe("ROW");
         expect(cancelWaiter.blockedBy).toEqual([holder.pid]);
         const reviseWaiter = afterRevise.find((waiter) => waiter.pid !== cancelWaiter.pid)!;
-        expect(reviseWaiter.kind).toBe("ROW");
+        expect(reviseWaiter.kind).toBe("UNIT");
         expect(reviseWaiter.blockedBy).toContain(cancelWaiter.pid);
         expect(reviseWaiter.blockedBy).not.toContain(holder.pid);
         holder.release();
@@ -317,7 +317,7 @@ describe("the revise against the PO cancel (M75-1, M75-2; PM1)", () => {
             { supplierId, poId: po.po_id },
             () => cancelRequest(po.po_slug, {
                 expected_version: receipt.po_version, reason: "Supplier kurang stok",
-                cancellations: [{ item_slug: po.po_item_slugs[1], cancel_qty: 5, manual_cancel_qty: 5, cancel_unit: "LINE", allocation_cancellations: [] }],
+                cancellations: [{ item_slug: po.po_item_slugs[1]!, cancel_qty: 5, manual_cancel_qty: 5, cancel_unit: "LINE", allocation_cancellations: [] }],
             }),
             async () => {
                 // The cancel waits on the supplier row, as `pg_locks` shows (the holder keeps no other lock); the PO row probe ran after this wait.
