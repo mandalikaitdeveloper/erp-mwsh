@@ -819,3 +819,11 @@ Format and writer: `docs/ai-development-flow.md` §7. Each track adds its own le
 | 2026-12-29 | orchestrator | review | CODE review r6 (delta e6a2363f56..6c46be63f8, 494 lines) codex gpt-6-luna high: APPROVED, audit unread=0 | APPROVED | review/r6-s1 |
 | 2026-12-29 | orchestrator | qa | Print BB20 live after BB15: "POL20261210019", three sign boxes | PASS | qa/results-R2-print.md |
 | 2026-12-29 | Haiku QA R3 | qa | Re-checks BB74, BB35, BB15 + section 2.10 (BB78–BB82) launched | running | qa/results-R3.md |
+| 2026-12-29 | Haiku QA R3 | qa | R3: BB35 PASS, BB15 PASS (refetch without reload), BB82 PASS (setting ON); BB74 FAIL = stale API process (pid from 19:44 still on :3000; the worker restart did not replace it, its probe ran in-process); BB78–BB81 BLOCKED by PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED=false (503) | partial | qa/results-R3.md |
+| 2026-12-29 | orchestrator | qa | API + worker restarted 20:31 at c0f41e0588 with PURCHASE_PO_APPROVAL_POLICY_WRITES_ENABLED=true (QA env only); R4 launched (BB74 + section 2.10) | running | qa/results-R4.md |
+| 2026-12-29 | Haiku QA R4 | qa | R4 on the restarted API: BB74 + BB78–BB82 6 PASS; PO approval setting ends ON | PASS | qa/results-R4.md |
+| 2026-12-29 | orchestrator | qa | QA report T83–T85 dispatched to codex gpt-6-luna high (workspace-write, docs/qa only) | running | specs/qa-report.md |
+| 2026-12-29 | orchestrator | verify | Full verify at c0f41e0588: check:bun, api gate, shared gate, parity --strict, web gate, api test, web test:ui, web build, test:migration all exit 0; check:security PASS (451 files) vs cb69d27293; commit-msg ok (warnings only); check:workflow 0 | 0 | verify/exits.txt |
+| 2026-12-29 | docs worker | records | Lessons L688 (prove a QA server restart by port owner), L689 (QA scenarios name env flags) | succeeded | 2197cb7a73, merge 65079a5f6b |
+| 2026-12-29 | QA (codex gpt-6-luna high) | T83–T85 | QA report: first draft PENDING (WB generic); WB rows by 3 read-only codex slices + 5 rows completed by the orchestrator with exact test titles; 86 BB, 29 WB, all PASS; Result PASS | PASS | docs/qa/2026-12-29-purchase-transaction-control.md |
+| 2026-12-29 | orchestrator | github | Follow-up issue #1214 (English 403 guard text, pre-existing) | done | #1214 |
