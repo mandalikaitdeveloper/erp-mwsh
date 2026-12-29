@@ -247,7 +247,7 @@ read rule.
 
 | Write | Identity of the first attempt | Resend |
 |---|---|---|
-| `POST /:slug/approve` | `purchase_order_decision_requests` (existing), scope `po:<po id>:approve:<actor id>`, `request_hash` = hash of `{ expected_version, document_sha256 }`, `response` = PO detail | same key and same file → the stored detail; another file or version → 409 `IDEMPOTENCY_CONFLICT`. The lookup runs before every state check, outside and again inside the lock (L232) |
+| `POST /:slug/approve` | `purchase_order_decision_requests` (existing), scope `po:<po id>:approve:<actor id>`, `request_hash` = hash of `{ expected_version, expected_policy_revision (existing, optional), document_sha256 }`, `response` = PO detail | same key and same file → the stored detail; another file or version → 409 `IDEMPOTENCY_CONFLICT`. The lookup runs before every state check, outside and again inside the lock (L232) |
 | `POST /:slug/submit` (multipart) | same table, scope `po:<po id>:submit:<actor id>`; the hash adds `document_sha256` when a file is sent | as above |
 | `PATCH /:slug/amend` (revision, split) | same table, scope `po:<po id>:amend:<actor id>` (existing); the hash covers the canonical body with `split_lines`, `split_charges` (sorted by slug), and `terms_b` | as above; a replay after the revision was decided still returns the first detail |
 | `PATCH /:slug/cancel` | same table, scope `po:<po id>:cancel:<actor id>` (new action name), hash of the canonical body without the key (L452) | as above |

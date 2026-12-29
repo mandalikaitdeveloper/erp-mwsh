@@ -80,6 +80,8 @@ sequenceDiagram
     A->>D: read the PO without a lock: 404, category key 403, replay lookup
     alt replay with the same hash
         A-->>W: 200 stored detail
+    else same key, other hash (other file or version)
+        A-->>W: 409 IDEMPOTENCY_CONFLICT
     else no replay
         A->>S: putObject(purchase-signed-documents/<po id>/<uuid>.<ext>)
         A->>D: $transaction: lock PO, replay lookup again (L232), permission, status, version, SoD
@@ -89,6 +91,13 @@ sequenceDiagram
     end
     Note over A,S: replay inside the lock, refusal, or error after the put: deleteObject, logger.warn on a failed delete
 ```
+
+Replay key of the approve (S11, L232; api.md → Idempotency): scope `po:<po id>:approve:<actor id>` in
+`purchase_order_decision_requests`; `request_hash` = the existing `decisionRequestKey` inputs (`expected_version`, optional
+`expected_policy_revision`) plus `document_sha256`; the stored first result is the PO detail. The same key with another hash
+answers 409 `IDEMPOTENCY_CONFLICT`, at the lookup before the lock and again inside the lock. The setting-off submit and the
+revision approve use the same rule with their own scopes.
+
 
 - The pre-checks outside the lock only save an S3 put. Every check runs again under the PO row lock (L233).
 - The replay lookup runs before every state check, outside and inside the lock (L232). A replay that the lock finds deletes the
