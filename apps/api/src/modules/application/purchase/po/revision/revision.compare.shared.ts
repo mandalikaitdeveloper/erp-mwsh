@@ -29,14 +29,14 @@ export type ViewHeader = {
     supplier_payable_amount: number;
 };
 export type ViewLine = { id: string; slug: string | null; item_name: string; unit: string; ordered_qty: number; cancelled_qty: number; unit_price: number };
-/** A charge keeps the category snapshot when the view comes from a stored row: the totals of an in-memory change need the treatment. */
+/** A charge keeps its category snapshot (a stored row, a snapshot, or a request): the totals of an in-memory change need the treatment. */
 export type ViewCharge = {
     id: string;
     label: string;
     charge_type: "PERCENT" | "FIXED";
     percent_value: number | null;
     amount: number;
-    category?: { id: number; treatment: "LANDED_COST" | "INPUT_VAT" | "PREPAID_TAX" | "PERIOD_EXPENSE" | "DISCOUNT"; billed_by: "SUPPLIER" | "THIRD_PARTY" };
+    category: { id: number; treatment: "LANDED_COST" | "INPUT_VAT" | "PREPAID_TAX" | "PERIOD_EXPENSE" | "DISCOUNT"; billed_by: "SUPPLIER" | "THIRD_PARTY" };
 };
 export type ViewTerm = { id: string; percent_of_total: number; due_date: string; amount: number };
 
@@ -47,6 +47,22 @@ const asString = (value: unknown): string | null => (typeof value === "string" ?
 const asNumber = (value: unknown): number => (typeof value === "string" || typeof value === "number" ? Number(value) : 0);
 const asRecord = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
 const asRows = (value: unknown): Array<Record<string, unknown>> => (Array.isArray(value) ? value.map(asRecord) : []);
+
+const TREATMENTS = ["LANDED_COST", "INPUT_VAT", "PREPAID_TAX", "PERIOD_EXPENSE", "DISCOUNT"] as const;
+const BILLED_BY = ["SUPPLIER", "THIRD_PARTY"] as const;
+
+/**
+ * The category of a snapshot charge (D07). The totals of a state computed from a snapshot need the treatment, so a charge without
+ * its category fails closed: a default would count a DISCOUNT or an INPUT_VAT charge as a landed cost.
+ */
+const categoryOfSnapshotCharge = (charge: Record<string, unknown>): NonNullable<ViewCharge["category"]> => {
+    const treatment = TREATMENTS.find((value) => value === charge.treatment);
+    const billedBy = BILLED_BY.find((value) => value === charge.billed_by);
+    if (typeof charge.category_id !== "number" || treatment === undefined || billedBy === undefined) {
+        throw new Error(`The snapshot charge ${asString(charge.id) ?? "?"} has no category (category_id, treatment, billed_by)`);
+    }
+    return { id: charge.category_id, treatment, billed_by: billedBy };
+};
 
 /** The view of a stored snapshot (data.md → Snapshot shape). A snapshot line holds the line id; `slugById` names it. */
 export const viewOfSnapshot = (snapshot: PurchaseOrderSnapshot, slugById: ReadonlyMap<string, string>): PurchaseOrderView => {
@@ -80,6 +96,7 @@ export const viewOfSnapshot = (snapshot: PurchaseOrderSnapshot, slugById: Readon
             charge_type: charge.charge_type === "PERCENT" ? "PERCENT" : "FIXED",
             percent_value: charge.percent_value === null || charge.percent_value === undefined ? null : asNumber(charge.percent_value),
             amount: asNumber(charge.amount),
+            category: categoryOfSnapshotCharge(charge),
         })),
         terms: asRows(snapshot.payment_terms).map((term) => ({
             id: asString(term.id) ?? "",

@@ -320,6 +320,38 @@ describe("AC34 read, BR25, BR28: a split row", () => {
         expect(detail.changes).toContainEqual({ group: "LINE", key: "ordered_qty", label: expect.any(String), line_slug: po.po_item_slugs[0]!, before: 10_000, after: 5000 });
         expect(detail.changes).toContainEqual({ group: "HEADER", key: "po_number", label: expect.any(String), line_slug: null, before: BASE, after: `${BASE}-A` });
     });
+
+    // T35 review r1-s8-F1 (D07): the snapshot keeps the charge category, so the read of an applied split counts a DISCOUNT or an
+    // INPUT_VAT charge as the writer did, not as a landed cost.
+    test("an applied split of a PO with a DISCOUNT and an INPUT_VAT charge reads proposed_b equal to the real PO B, and the snapshot holds the category", async () => {
+        const po = await seed();
+        const category = (slug: string, treatment: "DISCOUNT" | "INPUT_VAT") => prisma.purchaseChargeCategory.upsert({
+            where: { slug }, update: {}, create: { slug, name: `${slug} name`, treatment, billed_by: "SUPPLIER" },
+        });
+        const discount = await category("revread-discount", "DISCOUNT");
+        const vat = await category("revread-vat", "INPUT_VAT");
+        const make = (label: string, percent: number, order: number, found: Pick<typeof discount, "id" | "treatment">) => prisma.purchaseOrderCharge.create({ data: {
+            slug: `revread-charge-${order}-${crypto.randomUUID().slice(0, 6)}`, po_id: po.po_id, label, charge_type: "PERCENT", percent_value: percent, amount: 1_000_000,
+            amount_idr: 1_000_000, sort_order: order, category_id: found.id, treatment: found.treatment, billed_by: "SUPPLIER",
+        } });
+        await make("Diskon", 10, 0, discount);
+        await make("PPN masukan", 11, 1, vat);
+        const split = await requestSplit(po, 5000);
+        await approvePurchaseOrderRevision(po.po_slug, split.slug, { document: await pdf(), document_b: await otherPdf(), idempotency_key: key() }, approver, APPROVER);
+
+        const detail = await read(po, split.slug);
+
+        const child = await prisma.purchaseOrder.findFirstOrThrow({ where: { split_from_po_id: po.po_id }, select: { total_amount: true, supplier_payable_amount: true, subtotal_amount: true } });
+        expect(detail.split!.proposed_b.header).toMatchObject({
+            subtotal_amount: child.subtotal_amount.toNumber(), total_amount: child.total_amount.toNumber(), supplier_payable_amount: child.supplier_payable_amount.toNumber(),
+        });
+        const row = await prisma.purchaseOrderRevision.findUniqueOrThrow({ where: { slug: split.slug }, select: { before_snapshot: true, after_snapshot: true } });
+        for (const snapshot of [row.before_snapshot, row.after_snapshot] as Array<{ charges: Array<Record<string, unknown>> }>) {
+            expect(snapshot.charges.map((charge) => [charge.category_id, charge.treatment, charge.billed_by])).toEqual([
+                [discount.id, "DISCOUNT", "SUPPLIER"], [vat.id, "INPUT_VAT", "SUPPLIER"],
+            ]);
+        }
+    });
 });
 
 describe("D09: one query set per read", () => {

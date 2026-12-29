@@ -63,6 +63,10 @@ export const readPurchaseOrderSnapshot = async (tx: Prisma.TransactionClient, po
             id: charge.id,
             label: charge.label,
             charge_type: charge.charge_type,
+            // The category snapshot of the row: the totals of a state computed from this snapshot read the treatment (D07).
+            category_id: charge.category_id,
+            treatment: charge.treatment,
+            billed_by: charge.billed_by,
             percent_value: charge.percent_value?.toFixed(2) ?? null,
             amount: charge.amount.toFixed(2),
             amount_idr: charge.amount_idr.toFixed(2),

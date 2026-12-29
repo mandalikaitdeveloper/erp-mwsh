@@ -15,7 +15,6 @@ import { planSplitCharges } from "./split-ab.charges.shared.js";
 // real writers (`runAmend`, `applySplit`) stay the authority; this file only shows what they would store.
 
 type ChargeCategory = NonNullable<ViewCharge["category"]>;
-const DEFAULT_CATEGORY: ChargeCategory = { id: 0, treatment: "LANDED_COST", billed_by: "SUPPLIER" };
 const ZERO = new Prisma.Decimal(0);
 
 /** The lookups of a request: unit names by id, and charge categories by slug (wire rows) and by id (stored `before` rows). */
@@ -36,7 +35,7 @@ const inputOf = (charge: ViewCharge): ChargeInput => ({
     charge_type: charge.charge_type,
     ...(charge.percent_value === null ? {} : { percent_value: charge.percent_value }),
     ...(charge.charge_type === "FIXED" ? { fixed_amount: charge.amount } : {}),
-    category: charge.category ?? DEFAULT_CATEGORY,
+    category: charge.category,
 });
 
 /** The lines of a view as the totals function reads them: the open quantity (ordered − cancelled) at the unit price. */
@@ -99,13 +98,15 @@ export const applyAmendFields = (base: PurchaseOrderView, fields: Rec, lookups: 
         view = { ...view, charges: asRows(fields.charges).map((row, index): ViewCharge => {
             const category = typeof row.category_slug === "string" ? lookups.categoriesBySlug.get(row.category_slug) : typeof row.category_id === "number" ? lookups.categoriesById.get(row.category_id) : undefined;
             const percent = row.percent_value === null || row.percent_value === undefined ? null : Number(row.percent_value);
+            // D07: a stored request names a category that exists (the FK restricts a delete); a default would change the totals.
+            if (category === undefined) throw new Error(`The stored request names a charge category that the lookups do not hold (charge ${index})`);
             return {
                 id: base.charges[index]?.id ?? `new-${index}`,
                 label: typeof row.label === "string" ? row.label : "",
                 charge_type: row.charge_type === "PERCENT" ? "PERCENT" : "FIXED",
                 percent_value: row.charge_type === "PERCENT" ? percent : null,
                 amount: Number(row.fixed_amount ?? row.amount ?? 0),
-                category: category ?? DEFAULT_CATEGORY,
+                category,
             };
         }) };
         inputs = view.charges.map(inputOf);
@@ -185,7 +186,7 @@ export const planSplitProposal = (
     const inputsA: ChargeInput[] = [];
     const inputsB: ChargeInput[] = [];
     const charges = base.charges.map((charge): PurchaseOrderSplitCharge => {
-        const category = charge.category ?? DEFAULT_CATEGORY;
+        const { category } = charge;
         const plan = planSplitCharges([{
             id: charge.id, label: charge.label, charge_type: charge.charge_type, percent_value: charge.percent_value === null ? null : new Prisma.Decimal(charge.percent_value),
             amount: new Prisma.Decimal(charge.amount), category_id: category.id, treatment: category.treatment, billed_by: category.billed_by,
