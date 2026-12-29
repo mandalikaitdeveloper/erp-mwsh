@@ -229,7 +229,7 @@ Hint: Split diajukan terpisah dari perubahan lain @muted
 Biaya Tetap: Ongkos kirim Rp500.000 | [Dibagi v] | PO A Rp300.000 · PO B Rp200.000 @table
 Biaya persentase berlaku untuk tiap PO @muted
 Termin PO B: (o) Salin pola PO A  ( ) Atur termin PO B
-Hasil: PO A 5.000 pcs · PO B 5.000 pcs · Termin PO B mengikuti pola PO A (30% DP, 70% 30 hari) @muted
+Hasil: PO A 5.000 pcs · PO B 5.000 pcs · Termin PO B mengikuti pola PO A (30%, 70%) @muted
 Perubahan ini menunggu persetujuan Approver PO @warning
 Batal | Simpan @success
 ```
@@ -240,7 +240,7 @@ Batal | Simpan @success
 | Split hint and read-only fields | any "Qty ke PO B" above 0 sets the other fields read-only and shows the hint (U8) | – | `:amend` | AC33 |
 | Biaya Tetap (split only, new) | one row per FIXED charge of the detail `charges[]` (`slug`, `label`, `amount`); select `mode`: "Tetap di PO A" (`KEEP_ON_A`, default), "Pindah ke PO B" (`MOVE_TO_B`), "Dibagi" (`DIVIDE`); the A and B amounts are a client hint by goods value, rounded to the currency decimals, rest on A | – | `:amend` | AC38 |
 | Biaya persentase (split only) | read-only line; each PO applies the percent to its own value | – | – | AC38 |
-| Termin PO B (split only, new) | radio `terms_b.mode`: "Salin pola PO A" (`COPY_PATTERN`, default) or "Atur termin PO B" (`MANUAL`); `MANUAL` shows the existing amend payment-terms editor for PO B: rows of `amount` and `due_date`; the sum must equal the PO B payable ("Total termin harus sama dengan nilai PO B") | – | `:amend` | AC34, AC39 |
+| Termin PO B (split only, new) | radio `terms_b.mode`: "Salin pola PO A" (`COPY_PATTERN`, default) or "Atur termin PO B" (`MANUAL`); `MANUAL` shows the existing amend payment-terms editor for PO B: rows of `amount` and `due_date`; the last unpaid term is an automatic remainder ("SISA OTOMATIS"), so the sum always equals the PO B payable. An amount above the PO B payable leaves the remainder at 0 or less; the editor shows "Termin terakhir yang belum dibayar harus lebih dari 0." and blocks the save. The server still answers 422 `PAYMENT_TERMS_TOTAL_MISMATCH` for a `MANUAL` body whose sum differs. The "Hasil" line of `COPY_PATTERN` lists the PO A percentages, for example "Termin PO B mengikuti pola PO A (30%, 70%)" | – | `:amend` | AC34, AC39 |
 | Hasil (split only) | computed on the client from the line values, the charge choices, and the terms: quantity and payable per PO, the terms of PO B | – | – | AC34, AC38, AC39 |
 | Waiting-revision mode (new) | while `pending_revision` is set: every field except ETA, notes, and payment terms is read-only, "Qty ke PO B" is hidden, and the hint "Revisi lain masih menunggu persetujuan. Hanya ETA, catatan, dan termin tanpa perubahan nilai yang dapat diubah" shows | – | `:amend` | AC29, AC40 |
 | Outcome hint (new, U9) | "Perubahan ini langsung berlaku sebagai Rev <revision_no + 1>" or "Perubahan ini menunggu persetujuan Approver PO" from the changed fields | – | – | AC27, AC28 |
