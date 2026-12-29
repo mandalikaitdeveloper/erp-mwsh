@@ -105,6 +105,23 @@ describe("RevisionApproveDialog", () => {
         await waitFor(() => expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ title: "PO dipisah menjadi POL20270110001-A dan POL20270110001-B" })));
     });
 
+    test("BB56: a second split of a split PO toasts PO A and the new child -C", async () => {
+        approveMock.mockResolvedValue({
+            ...po,
+            po_number: "POL20270110001-A",
+            split: { base_number: "POL20270110001", suffix: "A", family: [
+                { slug: "po-a", po_number: "POL20270110001-A", status: "ORDERED" },
+                { slug: "po-b", po_number: "POL20270110001-B", status: "ORDERED" },
+                { slug: "po-c", po_number: "POL20270110001-C", status: "ORDERED" },
+            ] },
+        });
+        setup(buildRevisionDetail({ type: "SPLIT" }));
+        attach("Dokumen PO TTD CSCO PO A", pdf("a.pdf"));
+        attach("Dokumen PO TTD CSCO PO B", pdf("b.pdf"));
+        fireEvent.click(screen.getByRole("button", { name: "Setujui" }));
+        await waitFor(() => expect(notifyMock).toHaveBeenCalledWith(expect.objectContaining({ title: "PO dipisah menjadi POL20270110001-A dan POL20270110001-C" })));
+    });
+
     test("AC31: a 409 guard failure shows details.message and that the revision keeps waiting", async () => {
         approveMock.mockRejectedValue(refusal(409, "PO_REVISION_GUARD_FAILED", "Guard gagal", { code: "QTY_BELOW_RECEIVED", message: "Qty baris Botol 30 ml di bawah qty diterima" }));
         const onOpenChange = vi.fn();
