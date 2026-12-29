@@ -152,6 +152,8 @@ describe("a split by lines and quantity (BR10, BR11; AC16)", () => {
         const created = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: result.created[0]!.slug }, include: { items: true, payment_terms: { orderBy: { sort_order: "asc" } } } });
         expect(originRow.items.map((line) => line.ordered_qty.toString())).toEqual(["6000", "6000", "6000"]);
         expect(created.items.map((line) => line.ordered_qty.toString())).toEqual(["4000", "4000", "4000"]);
+        // A new draft keeps version 1 from its creation; the origin bumps once.
+        expect([originRow.version, created.version]).toEqual([2, 1]);
         const totals = new Map<string, Prisma.Decimal>();
         for (const line of [...originRow.items, ...created.items]) totals.set(line.item_id!, (totals.get(line.item_id!) ?? new Prisma.Decimal(0)).plus(line.ordered_qty));
         expect([...totals.values()].map((total) => total.toString())).toEqual(["10000", "10000", "10000"]);

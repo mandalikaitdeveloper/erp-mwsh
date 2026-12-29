@@ -340,8 +340,7 @@ const runSplit = async (tx: Prisma.TransactionClient, slug: string, body: SplitB
     const originState = await recomputeDraft(tx, { poId: origin.id, actorEmail });
     const states = [{ id: origin.id, slug: origin.slug, source: originState.source }];
     for (const draft of drafts) {
-        const state = await recomputeDraft(tx, { poId: draft.id, actorEmail });
-        await tx.purchaseOrder.update({ where: { id: draft.id }, data: { version: 1 } });
+        const state = await recomputeDraft(tx, { poId: draft.id, actorEmail, bumpVersion: false });
         states.push({ id: draft.id, slug: draft.slug, source: state.source });
     }
     await assertSaveRules(tx, states);

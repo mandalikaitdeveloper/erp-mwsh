@@ -716,11 +716,8 @@ const applyLineMove = async (
     // The lines move with their allocations; a line with a twin joins it, and the line of the target survives (BR24).
     await moveAndJoinLines(tx, moved, target, targetId, actorEmail);
     const originAfter = await recomputeDraft(tx, { poId: po.id, actorEmail });
-    const recomputedTarget = await recomputeDraft(tx, { poId: targetId, actorEmail, linePrices: plan.prices });
-    // A new draft starts at version 1 (PU1). The column refuses 0 (`purchase_orders_version_check`) and `recomputeDraft` (basis)
-    // always bumps once, so the new row goes back to 1 in the same transaction.
-    const targetAfter = target ? recomputedTarget : { ...recomputedTarget, version: 1 };
-    if (!target) await tx.purchaseOrder.update({ where: { id: targetId }, data: { version: 1 } });
+    // A new draft starts at version 1 (PU1) and keeps it: one write per row.
+    const targetAfter = await recomputeDraft(tx, { poId: targetId, actorEmail, linePrices: plan.prices, bumpVersion: target !== null });
 
     // BR19: the PO date rule of the origin and of the target, before the other save rules (as in `po.service.ts`).
     await assertResultPoDates(tx, [

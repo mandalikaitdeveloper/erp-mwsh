@@ -338,12 +338,13 @@ export type RecomputedDraft = { version: number; source: "MANUAL" | "FORECAST_WO
 
 /**
  * Recomputes the line snapshots, the charge amounts, the totals, the supplier payable, the term amounts (the kept percents and
- * due dates), and the source of one draft, then bumps its version once (D12). The calculators are the ones of the draft save.
+ * due dates), and the source of one draft, then bumps its version once (D12), unless `bumpVersion` is false. The calculators are the
+ * ones of the draft save.
  * `linePrices` (by line slug) sets new unit prices first, for a supplier change. The caller holds the PO row lock.
  */
 export const recomputeDraft = async (
     tx: Prisma.TransactionClient,
-    input: { poId: string; actorEmail: string; linePrices?: ReadonlyMap<string, Prisma.Decimal> },
+    input: { poId: string; actorEmail: string; linePrices?: ReadonlyMap<string, Prisma.Decimal>; bumpVersion?: boolean },
 ): Promise<RecomputedDraft> => {
     const po = await tx.purchaseOrder.findUniqueOrThrow({ where: { id: input.poId }, select: { id: true, version: true, exchange_rate: true } });
     // One transaction holds one connection: the reads run in sequence (pg warns, and pg 9 fails, on parallel queries on one client).
@@ -392,7 +393,8 @@ export const recomputeDraft = async (
         ordered: (line.item_unit_ratio_n === null || line.item_unit_ratio_d === null ? line.ordered_qty : line.ordered_qty.mul(line.item_unit_ratio_n).div(line.item_unit_ratio_d)).toDecimalPlaces(2).toFixed(),
         allocated: line.allocations.reduce((sum, allocation) => sum.plus(allocation.allocated_qty), ZERO).toFixed(),
     })));
-    const version = po.version + 1;
+    // A draft created in the same transaction starts at version 1 (PU1) and passes `bumpVersion: false`: no second write of the version.
+    const version = input.bumpVersion === false ? po.version : po.version + 1;
     await tx.purchaseOrder.update({
         where: { id: po.id },
         data: {

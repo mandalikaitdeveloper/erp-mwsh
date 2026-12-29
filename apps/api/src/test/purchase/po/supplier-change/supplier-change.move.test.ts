@@ -216,6 +216,11 @@ describe("AC4: a part of the lines goes to a new draft (BR2, BR3, BR12, BR16)", 
         expect(result.replayed).toBe(false);
         expect(result.origin).toMatchObject({ slug: scene.slug, version: 2, line_count: 2 });
         expect(result.target).toMatchObject({ version: 1, created: true });
+        // The new draft keeps version 1 from its creation, and its history row says before 0, after 1.
+        const createdDraft = await prisma.purchaseOrder.findUniqueOrThrow({ where: { slug: result.target!.slug } });
+        expect(createdDraft.version).toBe(1);
+        const createdHistory = await prisma.purchaseOrderChange.findMany({ where: { po_id: createdDraft.id } });
+        expect(createdHistory.map((row) => (row.after as { version?: number } | null)?.version)).toContain(1);
         const origin = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: scene.poId }, include: { items: true, payment_terms: true } });
         expect(origin).toMatchObject({ supplier_id: scene.heliconia.id, version: 2, updated_by: ACTOR });
         expect(origin.items.map((line) => line.slug).sort()).toEqual([scene.lines.botol.slug, scene.lines.tutup.slug].sort());

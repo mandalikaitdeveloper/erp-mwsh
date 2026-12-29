@@ -558,6 +558,19 @@ describe("recomputeDraft (totals, supplier payable, term amounts)", () => {
         expect(po.updated_by).toBe(ACTOR);
     });
 
+    test("a draft created in the same transaction keeps version 1 with bumpVersion false, and the totals still follow the lines", async () => {
+        const { supplier, itemId, unitId } = await setup();
+        const draft = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 5, manual: 5, price: 100 }], { terms: [[100, "2031-01-10"]] });
+
+        const result = await inTransaction((tx) => recomputeDraft(tx, { poId: draft.poId, actorEmail: ACTOR, bumpVersion: false }));
+
+        const po = await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: draft.poId }, include: { payment_terms: true } });
+        expect(result.version).toBe(1);
+        expect(po.version).toBe(1);
+        expect(po.total_amount.toFixed(2)).toBe("500.00");
+        expect(po.payment_terms[0]!.amount.toFixed(2)).toBe("500.00");
+    });
+
     test("a line price override is applied before the totals", async () => {
         const { supplier, itemId, unitId } = await setup();
         const draft = await seedDraft(supplier.id, [{ itemId, unitId, ordered: 5, manual: 5, price: 100 }], { terms: [[100, "2031-01-10"]] });
