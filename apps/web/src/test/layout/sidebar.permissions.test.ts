@@ -778,10 +778,11 @@ describe("sidebar permission filtering", () => {
     });
 
     it("shows no Kandidat WO Lama item for any key set, also with a candidate key (BR14, AC20)", () => {
+        // Removed key (T37); a session from before the release can still hold it.
         const candidateKeys = [
-            PERMISSIONS.purchase.fragranceCandidateApprove, PERMISSIONS.purchase.fragranceCandidateCorrection,
-            PERMISSIONS.purchase.importCandidateApprove, PERMISSIONS.purchase.importCandidateCorrection,
-            PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.purchase.localCandidateCorrection,
+            "purchase:po:fragrance:candidate-approve", "purchase:po:fragrance:candidate-correction",
+            "purchase:po:import:candidate-approve", "purchase:po:import:candidate-correction",
+            "purchase:po:local:candidate-approve", "purchase:po:local:candidate-correction",
         ];
         const keySets = [
             candidateKeys,

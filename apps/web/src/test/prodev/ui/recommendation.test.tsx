@@ -695,7 +695,8 @@ describe("prodev Rekomendasi RM, signatures and print (AC4, AC6, AC34)", () => {
     });
 });
 
-const APPROVER = [PERMISSIONS.prodev.read, PERMISSIONS.purchase.localCandidateApprove];
+// Removed key (T37); a session from before the release can still hold it.
+const APPROVER = [PERMISSIONS.prodev.read, "purchase:po:local:candidate-approve"];
 const submitted = (patch: Record<string, unknown> = {}) => ({
     status: "VALID", fingerprint: "7".repeat(64), signer_name: "Mika", signer_email: "a@b.com", signature_url: null,
     signed_at: new Date("2026-11-23T03:15:00.000Z"), approvers: [], ...WORKFLOW_FIELDS, stage: "DIAJUKAN", ...patch,

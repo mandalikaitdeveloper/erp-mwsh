@@ -134,8 +134,9 @@ describe("purchase PO route guards", () => {
         );
 
         it("a token with a candidate key and no read key is refused with 403", () => {
-            expectPermissionDenied(() => beforeLoad([PERMISSIONS.purchase.localCandidateApprove], {}));
-            expectPermissionDenied(() => beforeLoad([PERMISSIONS.purchase.localCandidateApprove], { category: "LOCAL" }));
+            // Removed key (T37); a session from before the release can still hold it.
+            expectPermissionDenied(() => beforeLoad(["purchase:po:local:candidate-approve"], {}));
+            expectPermissionDenied(() => beforeLoad(["purchase:po:local:candidate-approve"], { category: "LOCAL" }));
         });
 
         it("a token with a read key opens the Draft tab with no tab in the URL, with no redirect to a tab", () => {

@@ -108,7 +108,8 @@ describe("five tabs and no Kebutuhan WO (BR1, BR2, AC1)", () => {
     });
 
     test("AC1: there is no tab Kebutuhan WO and no old tab, whatever the keys are", () => {
-        hold(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, PERMISSIONS.purchase.localCandidateApprove, PERMISSIONS.forecastRm.submit,
+        // Removed key (T37); a session from before the release can still hold it.
+        hold(PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localWrite, "purchase:po:local:candidate-approve", PERMISSIONS.forecastRm.submit,
             PERMISSIONS.supplier.read, PERMISSIONS.master.chargeCategoryRead);
         renderList({});
         const names = tabNames();
@@ -359,8 +360,9 @@ describe("Buat PO opens the manual PO only (BR1, AC1)", () => {
         expect(screen.getByRole("button", { name: "Buat PO" })).toBeDefined();
     });
 
-    test("AC1: a buyer with write, read, and candidate-approve sees no menu: Buat PO opens /purchase/po/new", async () => {
-        heldPermissions.add(PERMISSIONS.purchase.localCandidateApprove);
+    test("AC1: a buyer with write, read, and a removed candidate key sees no menu: Buat PO opens /purchase/po/new", async () => {
+        // Removed key (T37); a session from before the release can still hold it.
+        heldPermissions.add("purchase:po:local:candidate-approve");
         renderList({});
         fireEvent.click(screen.getByRole("button", { name: "Buat PO" }));
         expect(screen.queryByRole("menuitem")).toBeNull();
