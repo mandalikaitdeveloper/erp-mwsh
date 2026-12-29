@@ -161,7 +161,7 @@ Riwayat | waktu, pengguna, perubahan, alasan @table
 | Element | Data shown or sent (names) | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | Head | Output and quantity, cartons, time and name of the finish. After the receipt also the count, the time, and the name of the receiver | `GET` result (ARC) | `…:read` | AC19, AC20, AC26 |
-| Table | Per item: Standar, Rusak vendor, Rusak produksi, Terpakai, Selisih, note, and the reason of a changed Terpakai. A Bahan pengganti has a line of its own | – | `…:read`, with access to GP | AC9, AC10, AC43 |
+| Table | Per item: Standar, Rusak vendor, Rusak produksi, Terpakai, Selisih, note, the lines per Bagian and kind, and the reason of a changed Terpakai. A Bahan pengganti has a line of its own | – | `…:read`, with access to GP | AC9, AC10, AC43, AC69 |
 | Text below an oil with a Selisih | "Racikan juga bisa dipakai untuk Sisa racik, jadi selisih bibit bukan selalu kesalahan." | – | `…:read` | AC43 |
 | Block "Racikan" of a Produksi biasa | "Sisa Racikan", "Tumpah", and the rest, each in ml or "–". The Racikan lama: source, ml, and "Kadar beda" | open → the source | `…:read`, with access to GP | AC55, AC56 |
 | Table "Dipakai dan Dibuang" | For each use: number and FG of the other request, ml, and time. For each thrown-away part: ml, reason, user, and time. Hidden when empty | open → the other request | `…:read`, with access to GP | AC43, AC65 |
@@ -213,6 +213,7 @@ Sisa Racikan (ml) | Tumpah (ml) | Pakai Racikan Lama: Pilih asal | Racikan Terpa
 Bahan Lain
 Barang | Rusak Vendor | Rusak Produksi | Terpakai | Catatan @table
 SPRY-G120 | 0 | 20 | 393 pcs, Ubah | nozzle lepas
+  Rusak Produksi 20: Press 12 (Patah leher 7, Tidak dirinci 5) · Botol 8 @muted | Rinci
 MBC-120DB | 2 | 0 | 375 pcs, Ubah |
 Ganti Bahan @muted | Simpan @muted | Selesai Produksi @primary
 ```
@@ -244,6 +245,7 @@ Racikan Terpakai: 260 ml, Ubah
 | Mark "Kadar beda" | "Kadar beda: asal 50%, produk ini 30%." Shows when the ratio of the source is higher | – | `…:write` | AC60 |
 | Warning for a use above the rest | "Melebihi sisa tercatat 1.000 ml." Shows only for a source with a recorded leftover | – | `…:write` | AC62 |
 | "Rusak Vendor", "Rusak Produksi" | Number per line. Empty counts as 0 | type → calculate the Terpakai | `…:write` | AC1, AC9 |
+| "Rinci" at a Rusak number | A small table below the item. Rusak Produksi: Bagian (required), Jenis (optional), Jumlah. Rusak Vendor: Jenis, Jumlah. It shows "Terbagi 19 dari 20" until the lines are complete, and opens by itself for a new Rusak Produksi. The first line has the whole number | pick, type → part of the save | `…:write` | AC69 to AC71 |
 | "Terpakai" | The calculated number with its unit | – | `…:write` | AC9, AC37 |
 | "Ubah" at Terpakai | A field and "Alasan" (required). "Pakai Hitungan Sistem" goes back to the calculated number | type | `…:write` | AC10 |
 | "Terpakai" in a Rework | The calculated number. "Ubah" opens a field without a reason. "Pakai Hitungan Sistem" goes back | type | `…:write` | AC31 |
@@ -433,6 +435,8 @@ The leftover tab uses the keys of the P1 list: `view` = `leftover_mix`, `search`
 | Racikan Terpakai | at the field | "Isi angka lebih dari 0.", and with the output 0 "Isi 0 atau lebih." |
 | Jumlah Dibuang | at the field | "Isi lebih dari 0 sampai 500 ml.", "Alasan wajib diisi." |
 | Terpakai in a Rework | at the field | "Isi jumlah terpakai. Isi 0 jika tidak dipakai." |
+| Rusak Produksi not split | at the item | "Bagi 20 pcs rusak produksi ke bagiannya. Baru terbagi 19 pcs." |
+| Lines of Rusak Vendor too high | at the item | "Rincian rusak vendor paling banyak 2 pcs." |
 | Changed Terpakai | at the field | "Minimal 20 pcs, sesuai jumlah rusak.", "Alasan wajib diisi." |
 | Pieces of a Bahan pengganti | at the field | "Isi jumlah pcs. Isi 0 jika tidak dipakai.", "Isi 0 sampai 109 pcs." |
 | Short stock at the finish | at the line, and `Alert` above the form | At the line: "Terpakai 423, stok yang bisa dipakai 420, kurang 3 pcs." Above: "Stok Gudang Produksi kurang. Minta Tambahan di Permintaan Bahan, atau perbaiki stok lewat berita acara." |

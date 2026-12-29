@@ -131,6 +131,7 @@ For the leftover mix, two optional ml fields and a source are enough. The oil al
 | Hasil | The number of good pieces that the request made. In this file: output |
 | Rusak vendor | The pieces of a material that came damaged from the vendor |
 | Rusak produksi | The pieces of a material that the production damaged, preparation included |
+| Bagian, Jenis Kerusakan | A part of production, for example Press, and a kind of damage, for example "Patah leher". Both come from the lists of the report file (`docs/modules/production/report/README.md`, on `feature/production-reports`). "Report BRn" points to it |
 | Terpakai | The quantity of a material that leaves GP: in the output plus rejected |
 | Standar | The recipe quantity for the output that was made. Half-made pieces count for a line that they already have |
 | Selisih | Terpakai minus Standar |
@@ -181,7 +182,8 @@ Out of scope:
 - The rework of returned and half-made goods: the source pieces, the test, and the failed pieces (the rework file).
 - A stock of rejected materials, a claim to a vendor, and lots (P10, P11).
 - QC of the output. The user chose a count by Gudang FG instead (Q2). A Rework can need a test before its start (Rework BR14).
-- Production cost, and reports over many requests.
+- Production cost.
+- Reports over many requests. They stand in the report file (`docs/modules/production/report/README.md`, on `feature/production-reports`).
 
 ## Business rules
 
@@ -195,7 +197,7 @@ Out of scope:
 | BR6 | In the status "Sedang Diproduksi", the recorder can undo the start with a reason. The request gets the status "Diterima" again, and the entries are cleared. The history keeps them. P1 BR30 applies to it again. The page names the stock that it loses before the confirmation | user 2026-12-24 (Q14) | service | planned |
 | BR7 | The recorder can save an incomplete result as often as needed. A save moves no stock. An empty field is not 0. Only an empty Rusak field (BR9), "Gagal", and "Setengah jadi" count as 0 (Rework BR18, BR26). In each number field, a point separates thousands and a comma separates decimals: `1.000` is 1,000 | user 2026-12-24 (Q1) | service, form | planned |
 | BR8 | The output is a whole number from 0 to the quantity of the request. More pieces need their own request of the Jenis Sisa racik. Output plus half-made pieces is at most the quantity too (Rework BR26) | workbook (0 of 47 above the plan); P1 BR3; user 2026-12-24 (Q15) | service, form | planned |
-| BR9 | Each packaging line has a Rusak vendor and a Rusak produksi. Each is 0 or more, and an empty one counts as 0. A line can have a note | user 2026-12-24 (Q3); workbook (notes) | service, form | planned |
+| BR9 | Each packaging line has a Rusak vendor and a Rusak produksi. Each is 0 or more, and an empty one counts as 0. A line can have a note. BR60 splits both by Bagian and kind | user 2026-12-24 (Q3); workbook (notes) | service, form | planned |
 | BR10 | The system calculates the Terpakai of a packaging line: pieces that got the material × the recipe quantity per piece + Rusak vendor + Rusak produksi. Half-made pieces got each material that the recorder ticks for them (Rework BR26). It uses the lines that P1 BR27 copied, and it rounds by P1 BR11 | user 2026-12-24 (Q3); workbook (182 of 186) | service | planned |
 | BR11 | The recorder can change a calculated Terpakai with a reason. It is never below the two rejects together | user 2026-12-24 (Q3); workbook ("50 pcs tanpa vial") | service, form | planned |
 | BR12 | Rejected pieces leave the stock of GP as a part of the Terpakai. They get no stock of their own. The result keeps the quantity per cause | item-stock (RM has no REJECT stock at GP); roadmap P10 | service | planned |
@@ -205,7 +207,7 @@ Out of scope:
 | BR16 | The form shows the Sisa bibit of the production day for each oil: received, returned, used in other results, used here, and the rest. For a return to GM (P2 BR27), a saved use counts before the finish too. So GP cannot return oil that a saved result has used. The rest can be below 0, and the form then marks it | derived from BR14; P2 BR26 to BR28 | service, form | planned |
 | BR17 | An item with "Tidak dilacak stok" has no entry and moves no stock | P1 BR17 | service | planned |
 | BR18 | The recorder enters the number of cartons, a whole number of 0 or more. The stock of the carton item at GP falls by it. The carton item is a setting, first `BUK-P` | user 2026-12-24 (Q9); workbook ("TOTAL DUS"); user 2026-12-24 (Q16) | service, form | planned |
-| BR19 | "Selesai Produksi" needs the output, the cartons, and in a Produksi biasa the use of each oil. In a Sisa racik, it needs the source and its ml (BR50, BR54). It also needs the pieces of each approved Bahan pengganti, and in a Rework the Terpakai of each line, which the system fills in (BR30). 0 is allowed there. It is refused while a BA Ganti Bahan of the request waits | derived from BR7, BR33 | service, form | planned |
+| BR19 | "Selesai Produksi" needs the output, the cartons, and in a Produksi biasa the use of each oil. In a Sisa racik, it needs the source and its ml (BR50, BR54). It also needs the pieces of each approved Bahan pengganti, and in a Rework the Terpakai of each line, which the system fills in (BR30). 0 is allowed there. The lines of BR60 are complete for each Rusak produksi. It is refused while a BA Ganti Bahan of the request waits | derived from BR7, BR33 | service, form | planned |
 | BR20 | "Selesai Produksi" takes the Terpakai of all items and the cartons out of GP in one step, or nothing. The movements have the time of the finish. The result keeps the production date of the request. The same step moves the source pieces and the failed pieces of a Rework, and half-made pieces (Rework BR20, BR27) | user 2026-12-24 (Q1); ADR 0023 | service | planned |
 | BR21 | "Selesai Produksi" is refused when GP has less of an item than its Terpakai, or fewer cartons than the entered number. In a Rework, too few source pieces refuse it too (Rework BR20). A request can always use its own reservation. Above it, stock that a transfer or a BA has reserved does not count. For an oil, the usable stock is received minus returned minus the use of the finished results of that production day. An unfinished result never blocks another finish. The message names each item, its Terpakai, the usable stock, and the missing quantity. The entries stay | user 2026-12-24 (Q4); P1 BR42, BR43, BR54; P2 BR25; user 2026-12-28 (Opname Return Q9) | service, page | planned |
 | BR22 | A Terpakai above the own reservation takes the free stock first, then the reservations of requests without a start, and then those of started requests. In each group, the last in the Urutan stok loses first. The page names each request that loses stock before the user confirms | user 2026-12-24 (Q18); P1 BR53; user 2026-12-24 (A10) | service, page | planned |
@@ -246,6 +248,7 @@ Out of scope:
 | BR57 | The request list has the tab "Sisa Racikan" with each finished Produksi biasa that has a rest above 0. It has 25 per page, the oldest Racikan first, and a search on number, FG, and oil | user 2026-12-24 (Q25) | service, page | planned |
 | BR58 | In this tab, the recorder throws away a leftover: ml above 0 and at most the rest, with a reason. It is a record of its own, so BR29 does not stop it. It is final, and it also passes during an opname | user 2026-12-24 (Q25); user 2026-12-24 (A17) | service, form | planned |
 | BR59 | The start of a source cannot be undone (BR6) while a started or finished request names it. The message names that request. It also cannot be undone after a part of its leftover was thrown away. A reopening of the source passes. Until its next finish, its leftover is not in the tab | derived from BR50; user 2026-12-24 (A18) | service, page | planned |
+| BR60 | The recorder splits each Rusak produksi into lines: a Bagian, an optional Jenis Kerusakan, and a quantity above 0 with the decimals of the Rusak field. A chosen kind proposes its Bagian, and the recorder can change it. At "Selesai Produksi", the lines add up to exactly the Rusak produksi. A save passes without this. The recorder can also split a Rusak vendor by kind. These lines have no Bagian and are together at most the Rusak vendor. The form offers only active entries, and only kinds of the same cause (Report BR25, BR26, BR29) | user 2026-12-29 (reports, Q3 and Q14); workbook (13 of 44 damage notes of 21 and 22 December name a kind) | service, form | planned |
 
 ## States
 
@@ -293,6 +296,8 @@ Request PA: `PP120E-NO1`, Produksi biasa, 400 pieces, 22 December, accepted. Req
 | `MB120V1-DB` | 0 | 7 | 380 |
 | `PHB120E-NO1` | 7 | 2 | 382 |
 | `SP120E-NO1` | 1 | 4 | 378 |
+
+In each example, the recorder has given each Rusak produksi to the Bagian Press, so its lines are complete (BR60). AC69 to AC71 show the other cases.
 
 Each AC starts from these tables unless it says otherwise.
 
@@ -379,8 +384,11 @@ The examples of P4 use these requests at GP, all with the oil `FO-ONL`. The numb
 | AC66 | BR59 | Given MA is not finished yet and MB names it, when R1 undoes the start of MA, then it is refused. The message names MB. After MB names another source, it passes. Given MA is finished, when R1 opens it again, then it passes, MB keeps its source, and the tab has no MA. Given 100 ml of MA were thrown away before that, then the undo is refused, also without MB | result form, request (P1) | service test |
 | AC67 | BR48, BR52, BR55 | Given GP received 30,000 ml `FO-ONL` for 18 December and 7,500 for 19 December. The first run of 103 `PP120E-ONL-D` uses 30,000 and has the leftover 87,434. When the run of 19 December uses 7,500 and 87,434 ml of the first run, then both finish, and the rest is 0 | result form | service test |
 | AC68 | BR21 | Given an opname left 410 `SPRY-G120` at GP, with 400 reserved by PA and 20 by a transfer, not PB. When R1 finishes PA with the entries of PA, then it passes, because 393 is inside its own reservation. GP has 17 left, and the transfer keeps 20 with Kurang 3 | result form | service test |
+| AC69 | BR60 | Given the entries of PA, with 20 Rusak produksi of `SPRY-G120`, when R1 splits them into Press 12 and Botol 8, then the finish passes. When R1 chooses the kind "Patah leher" for 7 of them, then this line gets Press by itself. When R1 chooses "Penyok" for a box, and it proposes Press, then R1 can change this line to Box | result form | service test + QA black box |
+| AC70 | BR19, BR60 | Given the same 20. When the lines add up to 19 or 21, then a save passes, and "Selesai Produksi" is refused at this item. The message names both numbers | result form | service test + QA black box |
+| AC71 | BR60 | Given 2 Rusak vendor of `MBC-120DB`. When R1 types 1 "Tulisan hilang", then the finish passes, and 1 stays "Tidak dirinci". With 3, the finish is refused. An inactive kind and a kind for Produksi only are not offered | result form | service test |
 
-QA scope: report needed: black box AC1–AC68, white box BR1–BR59.
+QA scope: report needed: black box AC1–AC71, white box BR1–BR60.
 
 ## Abuse cases
 
@@ -406,7 +414,7 @@ QA scope: report needed: black box AC1–AC68, white box BR1–BR59.
 | C1 | Problem and outcome | Clear | Problem and impact; workbook 2026-12-24 |
 | C2 | Actors, permissions, scope | Clear | user Q2, Q6; access-scope. The key names are for `ARC` |
 | C3 | Scope and non-goals | Clear | user Q2, Q9, Q10, Q19 |
-| C4 | Rules and examples | Clear | BR1–BR59, AC1–AC68 |
+| C4 | Rules and examples | Clear | BR1–BR60, AC1–AC71 |
 | C5 | Data, lifecycle, delete strategy | Clear | BR6, BR28, BR29: a posted result is reversed, never deleted |
 | C6 | States and transitions | Clear | States; BR10 uses the copied recipe lines, so a recipe change has no effect |
 | C7 | UX flow and list mode | Clear | user Q12, Q25 (paged, 25 per page) |
@@ -415,7 +423,7 @@ QA scope: report needed: black box AC1–AC68, white box BR1–BR59.
 | C10 | Non-functional, privacy, compliance | Clear | At most 18 requests a day in the workbook; S02 on each write. No personal data |
 | C11 | Impact on modules and the contract | Clear | Changes to other slices; For `ARC` |
 | C12 | Terminology | Clear | Terms. `docs/product-context.md` needs an update before the code (For `ARC`) |
-| C13 | Completion signal | Clear | AC1–AC68; the rehearsal and the daily count |
+| C13 | Completion signal | Clear | AC1–AC71; the rehearsal and the daily count |
 
 ## Clarifications
 
@@ -450,6 +458,7 @@ P4, the leftover mix:
 - Q24: Can a mix with a high ratio fill a product with a low ratio? → A: yes, with a mark. The other way is refused (user) → BR53
 - Q25: Where is the list of leftovers? → A: in a tab of Permintaan Produksi, 25 per page. The staff also throw a leftover away there (user) → BR57, BR58
 - Q26: Where do these rules stand? → A: in this file, so the result form is built once, and it goes live with P3 (user) → Status
+- Q27 (2026-12-29, in the discovery of the reports): Does the result record the kind of damage and the Bagian? → A: the Bagian is mandatory for Rusak produksi, as data for the KPI. The kind is optional, from a list (user) → BR60
 
 The user confirmed one assumption at the Ready of P3:
 
@@ -545,6 +554,10 @@ Change after the Ready (2026-12-28, approved by the user with the Ready of the o
 
 Change after the Ready (2026-12-29, approved by the user with the Ready of the go-live plan): a rehearsal and a daily count take the place of the parallel run, because the spreadsheet closes at once.
 - Changed: the success signal and C13. No rule or example changed.
+
+Change after the Ready (2026-12-29, approved by the user with the Ready of the reports): the damage of production gets a Bagian and a kind.
+- New: BR60, AC69 to AC71, and Q27. Changed: BR9, BR19, one term, and "Out of scope". The note below the entries of PA covers the older examples.
+- In `ui.md`: the entry "Rinci" at both Rusak fields, and two messages.
 
 SA hand-off of P3 (2026-12-24, holder Epheyy, SA executor Claude Code in this session):
 - **Self-review SA:** pass. 47 rules, 54 examples, and 10 abuse cases. Each user answer (Q1–Q18, A10) is in the docs. Each AC with a screen stands in `ui.md`. The permission matrix has no empty cell. The repo check scripts did not run, because Bun is not installed here.
