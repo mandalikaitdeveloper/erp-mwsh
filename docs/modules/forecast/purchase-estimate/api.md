@@ -97,7 +97,7 @@ Coding guideline 3), and `purchase-order.shared.ts` re-exports it so its importe
 | 401 | `UNAUTHORIZED` | No or expired token |
 | 403 | `FORBIDDEN` | The token lacks `forecast:rm:purchase-estimate:read`, also with `forecast:rm:read` (AC2, AB1) |
 | 404 | `NOT_FOUND` | `kind` = `PRODEV` and the Projection does not exist (read inside the snapshot, as `assertProjectionExists`, `recommendation.service.ts:139-144`) |
-| 422 | `PURCHASE_ESTIMATE_TOO_LARGE` | The unit holds more than `PURCHASE_ESTIMATE_MAX_ROWS` (2,000) APPROVED WOs (Limits; S22, D10). The page shows its load-failed state with the server message "Unit ini punya lebih dari 2.000 WO. Hubungi admin." |
+| 422 | `PURCHASE_ESTIMATE_TOO_LARGE` | The unit holds more than `PURCHASE_ESTIMATE_MAX_ROWS` (2,000) APPROVED WOs (Limits; S22, D10). Message "Unit ini punya lebih dari 2.000 WO yang disetujui; estimasi tidak dapat dimuat." The page shows its load-failed state (ui.md) |
 | 503 | `RECOMMENDATION_NOT_RELEASED` | `approval_released_at` is null (`requireReleased`, recommendation BR20) |
 
 A unit that is not APPROVED is not an error: 200 with `rows_state` = `NOT_APPROVED` (README BR9).
