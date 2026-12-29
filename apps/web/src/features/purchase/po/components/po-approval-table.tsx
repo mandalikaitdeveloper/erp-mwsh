@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Link } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
@@ -16,6 +16,8 @@ import { formatPoNumberLabel } from "../po-number-label";
 type Row = ResponsePurchaseOrderDTO;
 
 export function PurchaseOrderApprovalTable({
+    filtered,
+    renderToolbar,
     data,
     total,
     page,
@@ -26,6 +28,8 @@ export function PurchaseOrderApprovalTable({
     onPageChange,
     onPageSizeChange,
 }: {
+    filtered?: boolean;
+    renderToolbar?: (settings: ReactNode) => ReactNode;
     data: Row[];
     total: number;
     page: number;
@@ -114,11 +118,26 @@ export function PurchaseOrderApprovalTable({
         },
     ], [has]);
 
-    if (isError) return <TableLoadError object="persetujuan PO" onRetry={onRetry} />;
-    if (isLoading && data.length === 0) return <TableSkeleton />;
+    let listState: ReactNode;
+    if (isError) {
+        listState = <TableLoadError object="persetujuan PO" onRetry={onRetry} />;
+    } else if (isLoading && data.length === 0) {
+        listState = <TableSkeleton />;
+    } else if (data.length === 0) {
+        listState = (
+            <p role="status" className="rounded border bg-card p-8 text-center text-sm text-muted-foreground">
+                {filtered ? "Tidak ada PO yang cocok dengan pencarian atau filter ini." : "Tidak ada PO yang menunggu keputusan Anda."}
+            </p>
+        );
+    }
 
     return (
         <DataTable
+            renderToolbar={renderToolbar}
+            alternateBody={listState}
+            showPagination={!isError && total > 0}
+            pageSizeLabel="Baris per halaman"
+            fitContent
             tableId="purchase-po-approval"
             columns={columns}
             data={data}

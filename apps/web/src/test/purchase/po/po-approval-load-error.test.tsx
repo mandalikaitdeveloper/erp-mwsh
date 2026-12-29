@@ -33,7 +33,7 @@ type ApprovalPage = PaginatedResponse<ResponsePurchaseOrderDTO, QueryPurchaseOrd
 
 const TITLE = "Persetujuan PO";
 const ERROR_TEXT = "Gagal memuat data persetujuan PO. Silakan coba lagi.";
-const SEARCH_PLACEHOLDER = "Cari nomor PO, nama supplier...";
+const SEARCH_PLACEHOLDER = "Cari nomor PO atau nama supplier";
 
 function pageOf(page: number, supplierName: string): ApprovalPage {
     const base = buildPurchaseOrder();
@@ -57,6 +57,28 @@ beforeEach(() => {
     listApprovals.mockReset();
 });
 afterEach(cleanup);
+
+describe("PO approval inbox", () => {
+    it("shows the filtered total and keeps a single search field when results arrive", async () => {
+        listApprovals.mockResolvedValue(pageOf(1, "Supplier Lokal"));
+        renderPage({ page: 1, take: 25, category: "LOCAL" });
+        const search = screen.getByRole("textbox", { name: SEARCH_PLACEHOLDER });
+        expect(await screen.findByRole("heading", { name: "Menunggu keputusan Anda (50)" })).toBeTruthy();
+        expect(screen.getByRole("textbox")).toBe(search);
+        expect(screen.getByRole("combobox", { name: "Kategori PO" }).textContent).toContain("Lokal");
+        expect(screen.getByRole("button", { name: "Kolom" })).toBeTruthy();
+    });
+
+    it.each([
+        [{}, "Tidak ada PO yang menunggu keputusan Anda."],
+        [{ search: "abc" }, "Tidak ada PO yang cocok dengan pencarian atau filter ini."],
+    ] as const)("explains an empty response for %j", async (query, message) => {
+        listApprovals.mockResolvedValue({ ...pageOf(1, ""), total: 0, items: [] });
+        renderPage({ page: 1, take: 25, ...query });
+        expect(await screen.findByText(message)).toBeTruthy();
+        expect(screen.getByRole("textbox")).toBeTruthy();
+    });
+});
 
 describe("PO approvals list error state (BR3, D3 row 26)", () => {
     it("shows the exact text and Coba Lagi in the table area, and keeps the title and the search field", async () => {

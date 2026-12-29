@@ -1,4 +1,5 @@
 import { useCallback } from "react";
+import { usePageTitle } from "@/components/providers/page-title";
 import { parseListSearch } from "@/lib/list-search";
 import { PurchaseOrderApprovalTable } from "./po-approval-table";
 import { usePurchaseOrderApprovalQuery } from "../use.po";
@@ -14,8 +15,9 @@ export function validatePurchaseOrderApprovalSearch(search: Record<string, unkno
 }
 
 export function PurchaseOrderApprovalPage({ search }: { search: QueryPurchaseOrderApprovalDTO }) {
+    usePageTitle("Persetujuan PO");
     const { batchSet } = useQueryParams();
-    
+
     const commitSearch = useCallback(
         (value: string) => {
             batchSet({ search: value || undefined, page: "1" });
@@ -38,31 +40,27 @@ export function PurchaseOrderApprovalPage({ search }: { search: QueryPurchaseOrd
     const query = usePurchaseOrderApprovalQuery(search);
 
     return (
-        <div className="flex w-full flex-col gap-5">
-            <div className="flex flex-col gap-1 md:flex-row md:items-center md:justify-between">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight bg-linear-to-r from-primary to-primary/60 bg-clip-text text-transparent uppercase">
-                        Persetujuan PO
-                    </h1>
-                    <p className="text-sm text-muted-foreground font-medium">
-                        Daftar PO yang menunggu keputusan Anda
-                    </p>
-                </div>
-            </div>
-            <div className="flex flex-col gap-4">
-                <PurchaseApprovalFilterBar state={state} />
-                <PurchaseOrderApprovalTable 
-                    data={query.data} 
-                    isLoading={query.isLoading}
-                    isError={query.isError}
-                    onRetry={() => void query.refetch()}
-                    total={query.meta?.total ?? 0}
-                    page={state.page}
-                    pageSize={state.take}
-                    onPageChange={state.setPage}
-                    onPageSizeChange={state.setTake}
-                />
-            </div>
+        <div className="flex w-full min-w-0 flex-col gap-5">
+            <h1 className="text-2xl font-bold tracking-tight text-primary">Persetujuan PO</h1>
+            <PurchaseOrderApprovalTable
+                data={query.data}
+                isLoading={query.isLoading}
+                isError={query.isError}
+                onRetry={() => void query.refetch()}
+                total={query.meta?.total ?? 0}
+                page={state.page}
+                pageSize={state.take}
+                onPageChange={state.setPage}
+                onPageSizeChange={state.setTake}
+                filtered={Boolean(search.search || search.category)}
+                renderToolbar={(settings) => (
+                    <PurchaseApprovalFilterBar
+                        state={state}
+                        total={query.isError ? undefined : query.meta?.total}
+                        columnSettings={settings}
+                    />
+                )}
+            />
         </div>
     );
 }
