@@ -197,6 +197,15 @@ describe("tab Riwayat (AC17, AC32, AC41, AC47, AC48, AC48b)", () => {
         expect(row?.textContent).not.toContain("Nama Akun");
     });
 
+    test("AC17 and BR17: a LEGACY_MOVED row shows Dipindahkan dari alur lama with the time and the actor name", async () => {
+        history = historyPage([{ event: "LEGACY_MOVED", actor_name: "Rina PPIC", actor_email: "rina@example.com", occurred_at: "2026-12-23T03:15:00.000Z" }]);
+        await openHistory();
+        const row = (await screen.findByText("Dipindahkan dari alur lama")).closest("tr") as HTMLElement;
+        expect(row.textContent).toContain("Rina PPIC");
+        expect(row.textContent).toContain("10.15 WIB");
+        expect(row.textContent).toContain("2026");
+    });
+
     test("an actor with no name shows the email", async () => {
         history = historyPage([{ actor_name: null, actor_email: "ppic@example.com" }]);
         await openHistory();

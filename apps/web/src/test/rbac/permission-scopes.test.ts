@@ -58,6 +58,12 @@ describe("permission scope hierarchy", () => {
         expect(classifyPermission(permission("forecast:rm:read")).id).toBe("forecast-operational");
     });
 
+    test("places the Purchase Estimate read key in its own scope, not the catch-all (BR10)", () => {
+        const estimate = classifyPermission(permission("forecast:rm:purchase-estimate:read"));
+        expect(estimate).toMatchObject({ id: "forecast-rm-purchase-estimate", module: "forecast", family: "rm", label: "Forecast — Estimasi Pembelian", breadcrumb: ["Forecast", "Estimasi Pembelian"] });
+        expect(estimate.id).not.toBe("forecast-operational");
+    });
+
     test("classifies the ten item issuance keys into the FG and RM issuance scopes (BR14)", () => {
         const actions = ["read", "write", "lock", "export", "import"];
         for (const action of actions) {
