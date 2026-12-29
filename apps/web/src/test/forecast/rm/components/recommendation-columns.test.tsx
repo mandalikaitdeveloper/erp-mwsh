@@ -64,7 +64,7 @@ type TableProps = {
     columnVisibility?: Record<string, boolean>;
     withSelect?: boolean;
     group?: string;
-    openPo?: { gaps?: ResponseForecastRmDTO["work_order_po_gaps"]; onOpenPoCell?: () => void };
+    openPo?: { gaps?: ResponseForecastRmDTO["work_order_po_gaps"]; unbought?: ResponseForecastRmDTO["work_order_unbought"]; onOpenPoCell?: () => void };
 };
 function Table({ group, modelSource, locked = false, readOnly = false, correction = null, workOrder = null, purchaseCategory = "LOCAL", columnOrder, columnVisibility, withSelect = false, openPo }: TableProps) {
     const row: ResponseForecastRmDTO = {
@@ -77,6 +77,7 @@ function Table({ group, modelSource, locked = false, readOnly = false, correctio
         }] : rowData.monthly_data,
         open_po_monthly: openPo ? [{ month: 1, year: 2026, quantity: 40 }, { month: 2, year: 2026, quantity: 5 }] : [],
         work_order_po_gaps: openPo?.gaps,
+        work_order_unbought: openPo?.unbought,
         work_order_status: workOrder?.status ?? null,
         work_order_quantity: workOrder?.quantity ?? null,
         work_order_id: workOrder ? 7 : null,
@@ -309,6 +310,65 @@ describe("Open PO cell, Work Order PO gap marker", () => {
     test("no gaps field means no marker", () => {
         render(<Table openPo={{ onOpenPoCell: vi.fn() }} />);
         expect(within(screen.getByTestId("open_po_monthly")).queryByText("≠ WO")).toBeNull();
+    });
+});
+
+describe("Open PO cell, WO belum dibelikan chip (PU2 BR25, BR26)", () => {
+    const unbought = [{ month: 12, year: 2026, work_order_quantity: 10000, po_quantity: 0 }];
+
+    test("AC39: the chip sits before the month entries and its aria-label holds the tooltip text", () => {
+        render(<Table openPo={{ unbought, onOpenPoCell: vi.fn() }} />);
+        const cell = screen.getByTestId("open_po_monthly");
+        const chip = within(cell).getByText("WO belum dibelikan");
+        const text = "Desember 2026 · WO 10.000 · PO 0 · Selisih 10.000";
+        expect(chip.closest("[aria-label]")?.getAttribute("aria-label")).toContain(text);
+        const firstMonth = within(cell).getByRole("button", { name: /Open PO Kain Katun Jan 2026/ });
+        expect(chip.compareDocumentPosition(firstMonth) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(within(cell).getAllByText("WO belum dibelikan")).toHaveLength(1);
+    });
+
+    test("AC39: the tooltip reads the month, WO, PO, and Selisih", async () => {
+        render(<Table openPo={{ unbought, onOpenPoCell: vi.fn() }} />);
+        const chip = within(screen.getByTestId("open_po_monthly")).getByText("WO belum dibelikan");
+        await act(async () => { fireEvent.focus(chip.closest("[tabindex]") ?? chip); });
+        expect((await screen.findAllByText("Desember 2026 · WO 10.000 · PO 0 · Selisih 10.000")).length).toBeGreaterThan(0);
+    });
+
+    test("AC42: the tooltip shows the ordered quantity and the remaining difference", () => {
+        render(<Table openPo={{ unbought: [{ month: 12, year: 2026, work_order_quantity: 3000, po_quantity: 500 }], onOpenPoCell: vi.fn() }} />);
+        const chip = within(screen.getByTestId("open_po_monthly")).getByText("WO belum dibelikan");
+        expect(chip.closest("[aria-label]")?.getAttribute("aria-label")).toContain("Desember 2026 · WO 3.000 · PO 500 · Selisih 2.500");
+    });
+
+    test("several entries list oldest first in the aria-label", () => {
+        render(<Table openPo={{
+            unbought: [
+                { month: 1, year: 2027, work_order_quantity: 20, po_quantity: 5 },
+                { month: 11, year: 2026, work_order_quantity: 10, po_quantity: 0 },
+            ],
+            onOpenPoCell: vi.fn(),
+        }} />);
+        const label = within(screen.getByTestId("open_po_monthly")).getByText("WO belum dibelikan").closest("[aria-label]")?.getAttribute("aria-label") ?? "";
+        expect(label.indexOf("November 2026")).toBeGreaterThanOrEqual(0);
+        expect(label.indexOf("November 2026")).toBeLessThan(label.indexOf("Januari 2027"));
+    });
+
+    test("no chip with a missing or empty work_order_unbought", () => {
+        const view = render(<Table openPo={{ onOpenPoCell: vi.fn() }} />);
+        expect(screen.queryByText("WO belum dibelikan")).toBeNull();
+        view.unmount();
+        render(<Table openPo={{ unbought: [], onOpenPoCell: vi.fn() }} />);
+        expect(screen.queryByText("WO belum dibelikan")).toBeNull();
+    });
+
+    test("AC43: the ≠ WO mark of a month entry stays and works beside the chip", () => {
+        const onOpenPoCell = vi.fn();
+        render(<Table openPo={{ gaps: [{ month: 1, year: 2026, work_order_quantity: 100, po_quantity: 40 }], unbought, onOpenPoCell }} />);
+        const cell = within(screen.getByTestId("open_po_monthly"));
+        expect(cell.getAllByText("≠ WO")).toHaveLength(1);
+        expect(cell.getByText("WO belum dibelikan")).toBeTruthy();
+        fireEvent.click(cell.getByRole("button", { name: /Open PO Kain Katun Jan 2026/ }));
+        expect(onOpenPoCell).toHaveBeenCalledTimes(1);
     });
 });
 
