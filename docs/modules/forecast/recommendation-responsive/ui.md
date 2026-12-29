@@ -16,7 +16,7 @@ flowchart LR
   list -->|Count| picks["RM terpilih"]
   picks -->|Buka halaman| list
   list -->|Priority| priority["Choose value and save"]
-  list -->|Unit panel| unit["Alokasi WO / Draft PO / Riwayat"]
+  list -->|Unit panel| unit["Pembelian per WO / Rincian PO / Riwayat Perubahan"]
   unit -->|Authorized action| sign["Existing signed dialog"]
   manager["Manager SC"] -->|Persetujuan| sheet["Monthly worklist"]
   sheet -->|Open unit| list
@@ -118,14 +118,24 @@ FP Local · November 2026 | Draf                 Ajukan @primary
 Belum diajukan PPIC
 8 WO | Prioritas 3 | Nonprioritas 5
 Dibuat | Diketahui | Disetujui
-Draft PO per WO | Riwayat | Alokasi WO
+Pembelian per WO | Rincian PO | Riwayat Perubahan
 ```
 
 | Element | Data and behavior | Action → endpoint | Permission | AC |
 |---|---|---|---|---|
 | E14 · Unit | Server stage, WO totals, signature roles and real signers. Selection never narrows submission. Use the same card for both flows. Keep legacy signing and revocation controls. | GET A/unit. Use existing signed dialogs and commands for the current flow. | Existing read and action guards | 4, 14–17 |
-| E15 · Disclosure | Expand Draft PO per WO, Riwayat or Alokasi WO inline. Keep separate pages and error states. | GET A/unit/draft-pos, GET A/unit/history, GET A/unit/purchase-totals | Existing section guards. Totals require submit or approve. | 19, 21–22 |
+| E15 · Disclosure | Expand Pembelian per WO, Rincian PO or Riwayat Perubahan inline. Keep separate pages and error states. | GET A/unit/draft-pos, GET A/unit/history, GET A/unit/purchase-totals | Existing section guards. Totals require submit or approve. | 19, 21–22 |
 | E16 · Persetujuan | Beside the period at every width. Preserve month selection, filters, multi-unit actions, navigation and blockers. | GET A/units. Retain signed commands and purchase preview in the source map. | Approve | 15, 17, 26 |
+
+### Unit section order
+
+1. Pembelian per WO compares Kebutuhan, Masuk PO and Sisa. The quantity in POs excludes cancellations. It does not indicate delivery.
+2. Rincian PO shows drafts and numbered POs by WO, with supplier, quantities and PO status. Keep the category read check for links.
+3. Riwayat Perubahan lists five events per page, newest first. Keep the actor, time, reference, changes and legacy unit warning.
+   Show unchanged quantities once. Use Lihat Alasan for the reason recorded on a rejection or deletion.
+
+Open one section at a time. Place the content below the selected button on phones and below the button row on desktop.
+Keep the other consumers on their existing tabs and page sizes.
 
 ### V3 wording and action scope
 

@@ -16,3 +16,10 @@ Status: PASS
 - **Session.** No change to tokens, credentials, browser storage, API clients, dependencies, uploads, downloads or environment secrets.
 - **Evidence.** The affected tests check permission denial, the selected unit scope and pin controls.
   Isolated Chrome blocked business writes. Only the test login used authentication writes.
+
+### Unit sections (E15)
+
+- The responsive RM panel checks the existing grants before it mounts the purchase summary.
+- Rincian PO keeps the category check on PO links. No new navigation or mutation was added.
+- History uses the existing unit query key and includes its page size. React escapes the actor, supplier, reference and reason.
+- Affected suites passed with the permission and lazy read cases. No new security findings.

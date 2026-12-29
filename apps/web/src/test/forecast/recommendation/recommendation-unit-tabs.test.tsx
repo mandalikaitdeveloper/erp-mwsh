@@ -283,13 +283,46 @@ test("RM disclosures start closed and read only an authorized open section", asy
     const client = new QueryClient({defaultOptions:{queries:{retry:false}}});
     render(<QueryClientProvider client={client}><RecommendationUnitTabs unit={RM_UNIT} responsive/></QueryClientProvider>);
     expect(api.apiFetch).not.toHaveBeenCalled();
-    expect(screen.queryByText("Total Pembelian")).toBeNull();
-    const draft = screen.getByRole("button",{name:"Draft PO per WO"});
+    expect(screen.queryByText("Pembelian per WO")).toBeNull();
+    const draft = screen.getByRole("button",{name:"Rincian PO"});
     fireEvent.click(draft);
-    await screen.findByText("Belum ada Draft PO");
+    await screen.findByText("Belum ada PO");
     expect(callsTo("draft-pos")).toHaveLength(1);
     expect(callsTo("history")).toHaveLength(0);
-    fireEvent.click(screen.getByRole("button",{name:"Riwayat"}));
+    fireEvent.click(screen.getByRole("button",{name:"Riwayat Perubahan"}));
     expect(draft.getAttribute("aria-expanded")).toBe("false");
     await waitFor(() => expect(callsTo("history")).toHaveLength(1));
+});
+
+test("RM shows the summary before PO details and preserves history details across pages", async () => {
+    permission.keys.add("forecast:rm:submit");
+    history = { ...historyPage([
+        { event: "WO_QUANTITY_UPDATED", work_order_id: 7, unit_known: false, item: { item_id: ITEM_A, sku: "RM-001", name: "Bibit Melati" }, before: { quantity: 10 }, after: { quantity: 12 } },
+        { event: "REJECTED", note: "Periksa jumlah yang diminta" },
+        { event: "MAKER_REVOKED", actor_email: "maker@example.com" },
+        { event: "WO_PRIORITY_UPDATED", before: { priority: "NON_PRIORITY" }, after: { priority: "PRIORITY" } },
+        { event: "DRAFT_PO_CREATED", po_slug: "dpo-002", supplier_name: "PT Wangi" },
+    ], 6), take: 5 };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><RecommendationUnitTabs unit={RM_UNIT} responsive /></QueryClientProvider>);
+    expect(screen.getAllByRole("button").map(button => button.textContent)).toEqual(["Pembelian per WO", "Rincian PO", "Riwayat Perubahan"]);
+    fireEvent.click(screen.getByRole("button", { name: "Riwayat Perubahan" }));
+    expect(await screen.findByText("Jumlah WO diubah")).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+    expect(screen.getByText(/WO 7.*RM-001.*Bibit Melati/)).toBeTruthy();
+    expect(screen.getByText(/10 → 12/)).toBeTruthy();
+    expect(screen.getByText(/Dicatat sebelum pembaruan/)).toBeTruthy();
+    expect(screen.getByText("maker@example.com")).toBeTruthy();
+    expect(screen.getByText(/Nonprioritas → Prioritas/)).toBeTruthy();
+    expect(screen.getByText(/dpo-002.*PT Wangi/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Lihat Alasan" }));
+    expect(screen.getByText("Periksa jumlah yang diminta")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Tutup Alasan" }));
+    expect(screen.queryByText("Periksa jumlah yang diminta")).toBeNull();
+    history = { ...historyPage([{ event: "WO_APPROVED", before: { quantity: 45 }, after: { quantity: 45 } }], 6), take: 5, page: 2 };
+    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }));
+    expect(await screen.findByText("Jumlah 45")).toBeTruthy();
+    expect(callsTo("history").at(-1)?.[1]).toEqual({ searchParams: { ...RM_UNIT, page: 2, take: 5 } });
+    expect(callsTo("purchase-totals")).toHaveLength(0);
+    expect(callsTo("draft-pos")).toHaveLength(0);
 });

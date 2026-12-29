@@ -168,3 +168,10 @@ Keep the approved responsive RM scope, inline FE execution and stop before push.
 | # | Track | Owner | Layer | Files | REQUIRED SKILL | Verification | Depends |
 |---|---|---|---|---|---|---|---|
 | T2a | fe | FE | ui | Recommendation unit tabs, purchase totals, draft PO, history, related tests and E15 | frontend-design, frontend-ui, frontend-testing, frontend-security-review, frontend-verify | Check section order, grants, lazy reads, five recent events per page, notes and paging. Preserve other hosts. Inspect the local panel. | T2 |
+
+T2a verification on 2026-12-29. Nine UI tests initially failed on the former labels and order.
+A separate case failed on repeated amounts. All 612 scoped UI tests and 237 logic tests then passed.
+TypeScript passed. Conventions reported seven warnings in unchanged files. The FE security check found no new issue.
+Chrome showed the new button order on the local page. Component tests covered paging and the reason disclosure.
+The local November history service returned 109 FP Import events and 54 FFO events. Both returned five rows on pages one and two.
+A full mobile visual check remains pending. Keep the full suite for the push gate.

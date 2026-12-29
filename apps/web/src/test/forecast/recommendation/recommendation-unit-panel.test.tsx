@@ -352,7 +352,7 @@ describe("responsive RM unit cards", () => {
         expect(panel.getByText("Prioritas 3")).toBeTruthy();
         expect(panel.getByText("Nonprioritas 5")).toBeTruthy();
         expect(panel.getByText("Kontrol tanda tangan")).toBeTruthy();
-        for (const name of ["Draft PO per WO", "Riwayat", "Alokasi WO"]) {
+        for (const name of ["Pembelian per WO", "Rincian PO", "Riwayat Perubahan"]) {
             expect(panel.getByRole("button", { name }).getAttribute("aria-expanded")).toBe("false");
         }
         expect(button("Ajukan")).toBeNull();
@@ -367,19 +367,19 @@ describe("the legacy flow keeps the old panel (BR20, ui.md:37)", () => {
         wrap(<RecommendationUnitPanel responsive unit={RM_UNIT} renderLegacy={() => <p>Tanda tangan</p>} />);
         await screen.findByText("Tanda tangan");
         expect(api.apiFetch).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole("button", { name: "Draft PO per WO" }).getAttribute("aria-expanded")).toBe("false");
-        expect(button("Alokasi WO")).toBeNull();
-        const toggle = screen.getByRole("button", { name: "Riwayat" });
+        expect(screen.getByRole("button", { name: "Rincian PO" }).getAttribute("aria-expanded")).toBe("false");
+        expect(button("Pembelian per WO")).toBeNull();
+        const toggle = screen.getByRole("button", { name: "Riwayat Perubahan" });
         api.apiFetch.mockResolvedValueOnce(historyPage([{ event: "SUBMITTED" }]));
         fireEvent.click(toggle);
-        const history = screen.getByRole("region", { name: "Riwayat" });
+        const history = screen.getByRole("region", { name: "Riwayat Perubahan" });
         expect(await within(history).findByText("Rina PPIC")).toBeTruthy();
-        expect(within(history).getByText("Diajukan")).toBeTruthy();
+        expect(within(history).getByText("Rekomendasi diajukan")).toBeTruthy();
         expect(api.apiFetch).toHaveBeenLastCalledWith("/forecast/recommendation/unit/history", {
-            searchParams: { ...RM_UNIT, page: 1, take: 20 },
+            searchParams: { ...RM_UNIT, page: 1, take: 5 },
         });
         fireEvent.click(toggle);
-        expect(screen.queryByRole("region", { name: "Riwayat" })).toBeNull();
+        expect(screen.queryByRole("region", { name: "Riwayat Perubahan" })).toBeNull();
     });
 
     test("a legacy unit renders the old panel and no new action", async () => {
