@@ -312,7 +312,7 @@ describe("AC22: the revise before and after the draft delete (BR15, BR17)", () =
         const draft = await makeRecommendationDraft({ year: YEAR, months: [1], approveToken });
         const approver = await approverOf(unit);
 
-        // BR12: the open draft no longer blocks the revise (it was 409 RECOMMENDATION_HAS_OPEN_PO before PU3).
+        // BR12: the open draft no longer blocks the revise (before PU3 an open draft refused the revise with 409).
         const revised = await postRevise(reviseBody(unit, approver.id), ppicToken);
         expect(revised.status).toBe(200);
         expect(await dataOf(revised)).toMatchObject({ stage: "REVISION_REQUIRED", linked_work_order_count: 0, draft_adjust_work_order_count: 1 });

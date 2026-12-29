@@ -24,7 +24,7 @@ export type RequestPurchaseOrderSubmitDTO = z.input<typeof RequestPurchaseOrderS
 
 // PU3 (transaction-control api.md → Approve with document): the approve and the setting-off submit send multipart/form-data.
 // These schemas parse the text parts only. The controller reads the `document` file part itself, so a text part named
-// `document` is a 400 here (strict). A form sends "" for an empty field: it counts as absent. The JSON schemas stay until T79 (rule 12).
+// `document` is a 400 here (strict). A form sends "" for an empty field: it counts as absent. The JSON approve schema is removed (T79); the JSON submit schema stays for the setting-on submit.
 const FormVersionSchema = zQueryNumber.pipe(z.number().int().positive());
 const emptyAsAbsent = (value: string): string | undefined => (value === "" ? undefined : value);
 
@@ -41,14 +41,14 @@ export const RequestPurchaseOrderSubmitFormSchema = z.object({
 }).strict();
 export type RequestPurchaseOrderSubmitFormDTO = z.input<typeof RequestPurchaseOrderSubmitFormSchema>;
 
-export const RequestPurchaseOrderApproveSchema = z.object({
-  expected_version: z.number().int().positive(),
-  idempotency_key: DecisionIdempotencyKeySchema,
-  // Ignored since approve locks the draft rate (2026-10-23); kept optional so an open tab of the
-  // previous web build, which still sends it, is not rejected by .strict().
-  expected_exchange_rate_history_id: z.string().min(1).nullable().optional(),
-}).strict();
-export type RequestPurchaseOrderApproveDTO = z.input<typeof RequestPurchaseOrderApproveSchema>;
+/**
+ * The approve request after the form parse (T79: the old JSON approve schema is gone). The web builds it; the service takes it.
+ * `expected_exchange_rate_history_id` is not on the wire (the form is strict) and the service ignores it. Only service-level
+ * test calls still pass it, so the type keeps it optional until those calls change.
+ */
+export type RequestPurchaseOrderApproveDTO = z.output<typeof RequestPurchaseOrderApproveFormSchema> & {
+  expected_exchange_rate_history_id?: string | null;
+};
 
 // Precision rules mirror po.schema.ts (cannot import it: po.schema imports this file).
 const CorrectionQuantity = z.number().finite().min(0.01).max(1_000_000_000).refine(hasMaxDecimals(2), "Maksimal 2 angka desimal");

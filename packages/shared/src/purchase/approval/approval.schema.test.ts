@@ -7,7 +7,6 @@ import {
   RequestPurchaseOrderSubmitFormSchema,
   ResponsePurchaseOrderApprovalProgressSchema,
   RequestPurchaseOrderSubmitSchema,
-  RequestPurchaseOrderApproveSchema,
   RequestPurchaseOrderCorrectionSchema,
   ResponsePurchaseApprovalCorrectionSchema,
   ResponsePurchaseApprovalSchema,
@@ -41,8 +40,8 @@ describe("Purchase approval shared contract", () => {
   test("uses optimistic locking for approval", () => {
     // T18: the decision key is required (BR13), so every approve request carries one.
     const idempotency_key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 0, expected_exchange_rate_history_id: null, idempotency_key }).success).toBe(false);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "2", idempotency_key }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "0", idempotency_key }).success).toBe(false);
   });
 
   test("parses an immutable approval attempt with correction history", () => {
@@ -159,13 +158,12 @@ describe("RequestPurchaseOrderCorrectionSchema", () => {
 });
 
 describe("approve + preview + correction response", () => {
-  test("approve no longer needs the previewed snapshot id but still accepts it from an old build", () => {
-    // T18: the decision key is required (BR13); this test is about the snapshot id only.
+  test("the approve form needs no previewed snapshot id and refuses it and any other field (strict)", () => {
+    // T18: the decision key is required (BR13); this test is about the extra fields only.
     const idempotency_key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, idempotency_key }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: null, idempotency_key }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, expected_exchange_rate_history_id: "abc", idempotency_key }).success).toBe(true);
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 2, exchange_rate: 1, idempotency_key }).success).toBe(false);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "2", idempotency_key }).success).toBe(true);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "2", expected_exchange_rate_history_id: "abc", idempotency_key }).success).toBe(false);
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "2", exchange_rate: "1", idempotency_key }).success).toBe(false);
   });
 
   test("preview carries the PO version it was computed for", () => {
@@ -228,12 +226,12 @@ describe("wo-single-approval: submit and approve idempotency (BR13, T18 required
   const key = "7b0c3f5e-2a1d-4c8b-9e6f-1a2b3c4d5e6f";
 
   test.each([
-    ["submit", RequestPurchaseOrderSubmitSchema],
-    ["approve", RequestPurchaseOrderApproveSchema],
-  ] as const)("%s requires a UUID idempotency_key", (_name, schema) => {
-    expect(schema.parse({ expected_version: 2, idempotency_key: key }).idempotency_key).toBe(key);
-    expect(schema.safeParse({ expected_version: 2 }).success).toBe(false);
-    expect(schema.safeParse({ expected_version: 2, idempotency_key: "not-a-uuid" }).success).toBe(false);
+    ["submit", RequestPurchaseOrderSubmitSchema, 2],
+    ["approve", RequestPurchaseOrderApproveFormSchema, "2"],
+  ] as const)("%s requires a UUID idempotency_key", (_name, schema, version) => {
+    expect(schema.parse({ expected_version: version, idempotency_key: key }).idempotency_key).toBe(key);
+    expect(schema.safeParse({ expected_version: version }).success).toBe(false);
+    expect(schema.safeParse({ expected_version: version, idempotency_key: "not-a-uuid" }).success).toBe(false);
   });
 });
 
@@ -337,8 +335,8 @@ describe("PU3: approve and submit form text schemas", () => {
     expect(RequestPurchaseOrderSubmitFormSchema.safeParse({ expected_version: "2" }).success).toBe(false);
   });
 
-  test("the old JSON approve and submit schemas stay until T79 (rule 12)", () => {
-    expect(RequestPurchaseOrderApproveSchema.safeParse({ expected_version: 3, idempotency_key: KEY }).success).toBe(true);
+  test("the JSON submit schema stays for the setting-on submit; the approve takes the form only (T79)", () => {
+    expect(RequestPurchaseOrderApproveFormSchema.safeParse({ expected_version: "3", idempotency_key: KEY }).success).toBe(true);
     expect(RequestPurchaseOrderSubmitSchema.safeParse({ expected_version: 3, idempotency_key: KEY }).success).toBe(true);
   });
 });
