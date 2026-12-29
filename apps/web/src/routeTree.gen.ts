@@ -17,6 +17,7 @@ import { Route as applicationActivityLogIndexRouteImport } from './app/(applicat
 import { Route as applicationForecastIndexRouteImport } from './app/(application)/forecast/index'
 import { Route as applicationForecastDiscontinueRouteImport } from './app/(application)/forecast/discontinue'
 import { Route as applicationForecastOthersRouteImport } from './app/(application)/forecast/others'
+import { Route as applicationForecastPurchaseEstimateRouteImport } from './app/(application)/forecast/purchase-estimate'
 import { Route as applicationForecastRmRouteImport } from './app/(application)/forecast/rm'
 import { Route as applicationForecastRmTmpRouteImport } from './app/(application)/forecast/rm-tmp'
 import { Route as applicationForecastSalesAnalyticsRouteImport } from './app/(application)/forecast/sales-analytics'
@@ -50,7 +51,6 @@ import { Route as applicationOutletStockIndexRouteImport } from './app/(applicat
 import { Route as applicationOutletStockItemIdRouteImport } from './app/(application)/outlet/stock/$itemId'
 import { Route as applicationProductionRecipeIndexRouteImport } from './app/(application)/production/recipe/index'
 import { Route as applicationProductionRecipeImportRouteImport } from './app/(application)/production/recipe/import'
-import { Route as applicationPurchaseCandidatesIndexRouteImport } from './app/(application)/purchase/candidates/index'
 import { Route as applicationPurchaseDeliveryIndexRouteImport } from './app/(application)/purchase/delivery/index'
 import { Route as applicationPurchaseDraftIndexRouteImport } from './app/(application)/purchase/draft/index'
 import { Route as applicationPurchasePaymentIndexRouteImport } from './app/(application)/purchase/payment/index'
@@ -81,9 +81,6 @@ import { Route as applicationOutletStockSalesImportSlugRouteImport } from './app
 import { Route as applicationOutletStockSalesImportNewRouteImport } from './app/(application)/outlet/stock/sales-import/new'
 import { Route as applicationOutletStockTransferNewRouteImport } from './app/(application)/outlet/stock/transfer/new'
 import { Route as applicationProductionRecipeMaterialsItem_idRouteImport } from './app/(application)/production/recipe/materials/$item_id'
-import { Route as applicationPurchaseCandidatesFragranceIndexRouteImport } from './app/(application)/purchase/candidates/fragrance/index'
-import { Route as applicationPurchaseCandidatesGeneralImportIndexRouteImport } from './app/(application)/purchase/candidates/general-import/index'
-import { Route as applicationPurchaseCandidatesGeneralLocalIndexRouteImport } from './app/(application)/purchase/candidates/general-local/index'
 import { Route as applicationPurchaseDeliveryPoSlugIndexRouteImport } from './app/(application)/purchase/delivery/$poSlug/index'
 import { Route as applicationPurchaseDraftFragranceIndexRouteImport } from './app/(application)/purchase/draft/fragrance/index'
 import { Route as applicationPurchaseDraftImportIndexRouteImport } from './app/(application)/purchase/draft/import/index'
@@ -177,6 +174,12 @@ const applicationForecastOthersRoute =
   applicationForecastOthersRouteImport.update({
     id: '/forecast/others',
     path: '/forecast/others',
+    getParentRoute: () => applicationRouteRoute,
+  } as any)
+const applicationForecastPurchaseEstimateRoute =
+  applicationForecastPurchaseEstimateRouteImport.update({
+    id: '/forecast/purchase-estimate',
+    path: '/forecast/purchase-estimate',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationForecastRmRoute = applicationForecastRmRouteImport.update({
@@ -368,12 +371,6 @@ const applicationProductionRecipeImportRoute =
     path: '/production/recipe/import',
     getParentRoute: () => applicationRouteRoute,
   } as any)
-const applicationPurchaseCandidatesIndexRoute =
-  applicationPurchaseCandidatesIndexRouteImport.update({
-    id: '/purchase/candidates/',
-    path: '/purchase/candidates/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
 const applicationPurchaseDeliveryIndexRoute =
   applicationPurchaseDeliveryIndexRouteImport.update({
     id: '/purchase/delivery/',
@@ -551,24 +548,6 @@ const applicationProductionRecipeMaterialsItem_idRoute =
   applicationProductionRecipeMaterialsItem_idRouteImport.update({
     id: '/production/recipe/materials/$item_id',
     path: '/production/recipe/materials/$item_id',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationPurchaseCandidatesFragranceIndexRoute =
-  applicationPurchaseCandidatesFragranceIndexRouteImport.update({
-    id: '/purchase/candidates/fragrance/',
-    path: '/purchase/candidates/fragrance/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationPurchaseCandidatesGeneralImportIndexRoute =
-  applicationPurchaseCandidatesGeneralImportIndexRouteImport.update({
-    id: '/purchase/candidates/general-import/',
-    path: '/purchase/candidates/general-import/',
-    getParentRoute: () => applicationRouteRoute,
-  } as any)
-const applicationPurchaseCandidatesGeneralLocalIndexRoute =
-  applicationPurchaseCandidatesGeneralLocalIndexRouteImport.update({
-    id: '/purchase/candidates/general-local/',
-    path: '/purchase/candidates/general-local/',
     getParentRoute: () => applicationRouteRoute,
   } as any)
 const applicationPurchaseDeliveryPoSlugIndexRoute =
@@ -879,6 +858,7 @@ export interface FileRoutesByFullPath {
   '/purchase/tracking': typeof applicationPurchaseTrackingRouteRouteWithChildren
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/forecast/others': typeof applicationForecastOthersRoute
+  '/forecast/purchase-estimate': typeof applicationForecastPurchaseEstimateRoute
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/rm-tmp': typeof applicationForecastRmTmpRoute
   '/forecast/sales-analytics': typeof applicationForecastSalesAnalyticsRoute
@@ -914,7 +894,6 @@ export interface FileRoutesByFullPath {
   '/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/production/recipe/': typeof applicationProductionRecipeIndexRoute
-  '/purchase/candidates/': typeof applicationPurchaseCandidatesIndexRoute
   '/purchase/delivery/': typeof applicationPurchaseDeliveryIndexRoute
   '/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/purchase/payment/': typeof applicationPurchasePaymentIndexRoute
@@ -953,9 +932,6 @@ export interface FileRoutesByFullPath {
   '/item/issuance/fg/': typeof applicationItemIssuanceFgIndexRoute
   '/item/issuance/rm/': typeof applicationItemIssuanceRmIndexRoute
   '/item/rm/import/': typeof applicationItemRmImportIndexRoute
-  '/purchase/candidates/fragrance/': typeof applicationPurchaseCandidatesFragranceIndexRoute
-  '/purchase/candidates/general-import/': typeof applicationPurchaseCandidatesGeneralImportIndexRoute
-  '/purchase/candidates/general-local/': typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
   '/purchase/delivery/$poSlug/': typeof applicationPurchaseDeliveryPoSlugIndexRoute
   '/purchase/draft/fragrance/': typeof applicationPurchaseDraftFragranceIndexRoute
   '/purchase/draft/import/': typeof applicationPurchaseDraftImportIndexRoute
@@ -1004,6 +980,7 @@ export interface FileRoutesByTo {
   '/': typeof applicationIndexRoute
   '/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/forecast/others': typeof applicationForecastOthersRoute
+  '/forecast/purchase-estimate': typeof applicationForecastPurchaseEstimateRoute
   '/forecast/rm': typeof applicationForecastRmRoute
   '/forecast/rm-tmp': typeof applicationForecastRmTmpRoute
   '/forecast/sales-analytics': typeof applicationForecastSalesAnalyticsRoute
@@ -1039,7 +1016,6 @@ export interface FileRoutesByTo {
   '/outlet/sales': typeof applicationOutletSalesIndexRoute
   '/outlet/stock': typeof applicationOutletStockIndexRoute
   '/production/recipe': typeof applicationProductionRecipeIndexRoute
-  '/purchase/candidates': typeof applicationPurchaseCandidatesIndexRoute
   '/purchase/delivery': typeof applicationPurchaseDeliveryIndexRoute
   '/purchase/draft': typeof applicationPurchaseDraftIndexRoute
   '/purchase/payment': typeof applicationPurchasePaymentIndexRoute
@@ -1078,9 +1054,6 @@ export interface FileRoutesByTo {
   '/item/issuance/fg': typeof applicationItemIssuanceFgIndexRoute
   '/item/issuance/rm': typeof applicationItemIssuanceRmIndexRoute
   '/item/rm/import': typeof applicationItemRmImportIndexRoute
-  '/purchase/candidates/fragrance': typeof applicationPurchaseCandidatesFragranceIndexRoute
-  '/purchase/candidates/general-import': typeof applicationPurchaseCandidatesGeneralImportIndexRoute
-  '/purchase/candidates/general-local': typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
   '/purchase/delivery/$poSlug': typeof applicationPurchaseDeliveryPoSlugIndexRoute
   '/purchase/draft/fragrance': typeof applicationPurchaseDraftFragranceIndexRoute
   '/purchase/draft/import': typeof applicationPurchaseDraftImportIndexRoute
@@ -1132,6 +1105,7 @@ export interface FileRoutesById {
   '/(application)/purchase/tracking': typeof applicationPurchaseTrackingRouteRouteWithChildren
   '/(application)/forecast/discontinue': typeof applicationForecastDiscontinueRoute
   '/(application)/forecast/others': typeof applicationForecastOthersRoute
+  '/(application)/forecast/purchase-estimate': typeof applicationForecastPurchaseEstimateRoute
   '/(application)/forecast/rm': typeof applicationForecastRmRoute
   '/(application)/forecast/rm-tmp': typeof applicationForecastRmTmpRoute
   '/(application)/forecast/sales-analytics': typeof applicationForecastSalesAnalyticsRoute
@@ -1167,7 +1141,6 @@ export interface FileRoutesById {
   '/(application)/outlet/sales/': typeof applicationOutletSalesIndexRoute
   '/(application)/outlet/stock/': typeof applicationOutletStockIndexRoute
   '/(application)/production/recipe/': typeof applicationProductionRecipeIndexRoute
-  '/(application)/purchase/candidates/': typeof applicationPurchaseCandidatesIndexRoute
   '/(application)/purchase/delivery/': typeof applicationPurchaseDeliveryIndexRoute
   '/(application)/purchase/draft/': typeof applicationPurchaseDraftIndexRoute
   '/(application)/purchase/payment/': typeof applicationPurchasePaymentIndexRoute
@@ -1206,9 +1179,6 @@ export interface FileRoutesById {
   '/(application)/item/issuance/fg/': typeof applicationItemIssuanceFgIndexRoute
   '/(application)/item/issuance/rm/': typeof applicationItemIssuanceRmIndexRoute
   '/(application)/item/rm/import/': typeof applicationItemRmImportIndexRoute
-  '/(application)/purchase/candidates/fragrance/': typeof applicationPurchaseCandidatesFragranceIndexRoute
-  '/(application)/purchase/candidates/general-import/': typeof applicationPurchaseCandidatesGeneralImportIndexRoute
-  '/(application)/purchase/candidates/general-local/': typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
   '/(application)/purchase/delivery/$poSlug/': typeof applicationPurchaseDeliveryPoSlugIndexRoute
   '/(application)/purchase/draft/fragrance/': typeof applicationPurchaseDraftFragranceIndexRoute
   '/(application)/purchase/draft/import/': typeof applicationPurchaseDraftImportIndexRoute
@@ -1260,6 +1230,7 @@ export interface FileRouteTypes {
     | '/purchase/tracking'
     | '/forecast/discontinue'
     | '/forecast/others'
+    | '/forecast/purchase-estimate'
     | '/forecast/rm'
     | '/forecast/rm-tmp'
     | '/forecast/sales-analytics'
@@ -1295,7 +1266,6 @@ export interface FileRouteTypes {
     | '/outlet/sales/'
     | '/outlet/stock/'
     | '/production/recipe/'
-    | '/purchase/candidates/'
     | '/purchase/delivery/'
     | '/purchase/draft/'
     | '/purchase/payment/'
@@ -1334,9 +1304,6 @@ export interface FileRouteTypes {
     | '/item/issuance/fg/'
     | '/item/issuance/rm/'
     | '/item/rm/import/'
-    | '/purchase/candidates/fragrance/'
-    | '/purchase/candidates/general-import/'
-    | '/purchase/candidates/general-local/'
     | '/purchase/delivery/$poSlug/'
     | '/purchase/draft/fragrance/'
     | '/purchase/draft/import/'
@@ -1385,6 +1352,7 @@ export interface FileRouteTypes {
     | '/'
     | '/forecast/discontinue'
     | '/forecast/others'
+    | '/forecast/purchase-estimate'
     | '/forecast/rm'
     | '/forecast/rm-tmp'
     | '/forecast/sales-analytics'
@@ -1420,7 +1388,6 @@ export interface FileRouteTypes {
     | '/outlet/sales'
     | '/outlet/stock'
     | '/production/recipe'
-    | '/purchase/candidates'
     | '/purchase/delivery'
     | '/purchase/draft'
     | '/purchase/payment'
@@ -1459,9 +1426,6 @@ export interface FileRouteTypes {
     | '/item/issuance/fg'
     | '/item/issuance/rm'
     | '/item/rm/import'
-    | '/purchase/candidates/fragrance'
-    | '/purchase/candidates/general-import'
-    | '/purchase/candidates/general-local'
     | '/purchase/delivery/$poSlug'
     | '/purchase/draft/fragrance'
     | '/purchase/draft/import'
@@ -1512,6 +1476,7 @@ export interface FileRouteTypes {
     | '/(application)/purchase/tracking'
     | '/(application)/forecast/discontinue'
     | '/(application)/forecast/others'
+    | '/(application)/forecast/purchase-estimate'
     | '/(application)/forecast/rm'
     | '/(application)/forecast/rm-tmp'
     | '/(application)/forecast/sales-analytics'
@@ -1547,7 +1512,6 @@ export interface FileRouteTypes {
     | '/(application)/outlet/sales/'
     | '/(application)/outlet/stock/'
     | '/(application)/production/recipe/'
-    | '/(application)/purchase/candidates/'
     | '/(application)/purchase/delivery/'
     | '/(application)/purchase/draft/'
     | '/(application)/purchase/payment/'
@@ -1586,9 +1550,6 @@ export interface FileRouteTypes {
     | '/(application)/item/issuance/fg/'
     | '/(application)/item/issuance/rm/'
     | '/(application)/item/rm/import/'
-    | '/(application)/purchase/candidates/fragrance/'
-    | '/(application)/purchase/candidates/general-import/'
-    | '/(application)/purchase/candidates/general-local/'
     | '/(application)/purchase/delivery/$poSlug/'
     | '/(application)/purchase/draft/fragrance/'
     | '/(application)/purchase/draft/import/'
@@ -1693,6 +1654,13 @@ declare module '@tanstack/react-router' {
       path: '/forecast/others'
       fullPath: '/forecast/others'
       preLoaderRoute: typeof applicationForecastOthersRouteImport
+      parentRoute: typeof applicationRouteRoute
+    }
+    '/(application)/forecast/purchase-estimate': {
+      id: '/(application)/forecast/purchase-estimate'
+      path: '/forecast/purchase-estimate'
+      fullPath: '/forecast/purchase-estimate'
+      preLoaderRoute: typeof applicationForecastPurchaseEstimateRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/forecast/rm': {
@@ -1926,13 +1894,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof applicationProductionRecipeImportRouteImport
       parentRoute: typeof applicationRouteRoute
     }
-    '/(application)/purchase/candidates/': {
-      id: '/(application)/purchase/candidates/'
-      path: '/purchase/candidates'
-      fullPath: '/purchase/candidates/'
-      preLoaderRoute: typeof applicationPurchaseCandidatesIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
     '/(application)/purchase/delivery/': {
       id: '/(application)/purchase/delivery/'
       path: '/purchase/delivery'
@@ -2141,27 +2102,6 @@ declare module '@tanstack/react-router' {
       path: '/production/recipe/materials/$item_id'
       fullPath: '/production/recipe/materials/$item_id'
       preLoaderRoute: typeof applicationProductionRecipeMaterialsItem_idRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/purchase/candidates/fragrance/': {
-      id: '/(application)/purchase/candidates/fragrance/'
-      path: '/purchase/candidates/fragrance'
-      fullPath: '/purchase/candidates/fragrance/'
-      preLoaderRoute: typeof applicationPurchaseCandidatesFragranceIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/purchase/candidates/general-import/': {
-      id: '/(application)/purchase/candidates/general-import/'
-      path: '/purchase/candidates/general-import'
-      fullPath: '/purchase/candidates/general-import/'
-      preLoaderRoute: typeof applicationPurchaseCandidatesGeneralImportIndexRouteImport
-      parentRoute: typeof applicationRouteRoute
-    }
-    '/(application)/purchase/candidates/general-local/': {
-      id: '/(application)/purchase/candidates/general-local/'
-      path: '/purchase/candidates/general-local'
-      fullPath: '/purchase/candidates/general-local/'
-      preLoaderRoute: typeof applicationPurchaseCandidatesGeneralLocalIndexRouteImport
       parentRoute: typeof applicationRouteRoute
     }
     '/(application)/purchase/delivery/$poSlug/': {
@@ -2541,6 +2481,7 @@ interface applicationRouteRouteChildren {
   applicationPurchaseTrackingRouteRoute: typeof applicationPurchaseTrackingRouteRouteWithChildren
   applicationForecastDiscontinueRoute: typeof applicationForecastDiscontinueRoute
   applicationForecastOthersRoute: typeof applicationForecastOthersRoute
+  applicationForecastPurchaseEstimateRoute: typeof applicationForecastPurchaseEstimateRoute
   applicationForecastRmRoute: typeof applicationForecastRmRoute
   applicationForecastRmTmpRoute: typeof applicationForecastRmTmpRoute
   applicationForecastSalesAnalyticsRoute: typeof applicationForecastSalesAnalyticsRoute
@@ -2576,7 +2517,6 @@ interface applicationRouteRouteChildren {
   applicationOutletSalesIndexRoute: typeof applicationOutletSalesIndexRoute
   applicationOutletStockIndexRoute: typeof applicationOutletStockIndexRoute
   applicationProductionRecipeIndexRoute: typeof applicationProductionRecipeIndexRoute
-  applicationPurchaseCandidatesIndexRoute: typeof applicationPurchaseCandidatesIndexRoute
   applicationPurchaseDeliveryIndexRoute: typeof applicationPurchaseDeliveryIndexRoute
   applicationPurchaseDraftIndexRoute: typeof applicationPurchaseDraftIndexRoute
   applicationPurchasePaymentIndexRoute: typeof applicationPurchasePaymentIndexRoute
@@ -2614,9 +2554,6 @@ interface applicationRouteRouteChildren {
   applicationItemIssuanceFgIndexRoute: typeof applicationItemIssuanceFgIndexRoute
   applicationItemIssuanceRmIndexRoute: typeof applicationItemIssuanceRmIndexRoute
   applicationItemRmImportIndexRoute: typeof applicationItemRmImportIndexRoute
-  applicationPurchaseCandidatesFragranceIndexRoute: typeof applicationPurchaseCandidatesFragranceIndexRoute
-  applicationPurchaseCandidatesGeneralImportIndexRoute: typeof applicationPurchaseCandidatesGeneralImportIndexRoute
-  applicationPurchaseCandidatesGeneralLocalIndexRoute: typeof applicationPurchaseCandidatesGeneralLocalIndexRoute
   applicationPurchaseDeliveryPoSlugIndexRoute: typeof applicationPurchaseDeliveryPoSlugIndexRoute
   applicationPurchaseDraftFragranceIndexRoute: typeof applicationPurchaseDraftFragranceIndexRoute
   applicationPurchaseDraftImportIndexRoute: typeof applicationPurchaseDraftImportIndexRoute
@@ -2666,6 +2603,8 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
     applicationPurchaseTrackingRouteRouteWithChildren,
   applicationForecastDiscontinueRoute: applicationForecastDiscontinueRoute,
   applicationForecastOthersRoute: applicationForecastOthersRoute,
+  applicationForecastPurchaseEstimateRoute:
+    applicationForecastPurchaseEstimateRoute,
   applicationForecastRmRoute: applicationForecastRmRoute,
   applicationForecastRmTmpRoute: applicationForecastRmTmpRoute,
   applicationForecastSalesAnalyticsRoute:
@@ -2707,8 +2646,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationOutletSalesIndexRoute: applicationOutletSalesIndexRoute,
   applicationOutletStockIndexRoute: applicationOutletStockIndexRoute,
   applicationProductionRecipeIndexRoute: applicationProductionRecipeIndexRoute,
-  applicationPurchaseCandidatesIndexRoute:
-    applicationPurchaseCandidatesIndexRoute,
   applicationPurchaseDeliveryIndexRoute: applicationPurchaseDeliveryIndexRoute,
   applicationPurchaseDraftIndexRoute: applicationPurchaseDraftIndexRoute,
   applicationPurchasePaymentIndexRoute: applicationPurchasePaymentIndexRoute,
@@ -2763,12 +2700,6 @@ const applicationRouteRouteChildren: applicationRouteRouteChildren = {
   applicationItemIssuanceFgIndexRoute: applicationItemIssuanceFgIndexRoute,
   applicationItemIssuanceRmIndexRoute: applicationItemIssuanceRmIndexRoute,
   applicationItemRmImportIndexRoute: applicationItemRmImportIndexRoute,
-  applicationPurchaseCandidatesFragranceIndexRoute:
-    applicationPurchaseCandidatesFragranceIndexRoute,
-  applicationPurchaseCandidatesGeneralImportIndexRoute:
-    applicationPurchaseCandidatesGeneralImportIndexRoute,
-  applicationPurchaseCandidatesGeneralLocalIndexRoute:
-    applicationPurchaseCandidatesGeneralLocalIndexRoute,
   applicationPurchaseDeliveryPoSlugIndexRoute:
     applicationPurchaseDeliveryPoSlugIndexRoute,
   applicationPurchaseDraftFragranceIndexRoute:

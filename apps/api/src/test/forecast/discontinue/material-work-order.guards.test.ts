@@ -10,7 +10,7 @@ import { saveWorkOrders } from "../../../modules/application/forecast/discontinu
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
 import { markLegacyUnits, setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { cleanupRecommendationFlow, restoreItem, trashItem } from "../sign-off/recommendation-flow.fixtures.js";
-import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { PERIOD, cleanupDiscontinue, createItemDiscontinueOrder, createItemFg, createItemRm, setItemAnchor, setItemRecipe } from "./discontinue.fixtures.js";
 
 // WO writer guards of the Discontinue monthly save (recommendation approval T24: BR3, BR14b, BR16, BR22, A29, PX2, PY2):

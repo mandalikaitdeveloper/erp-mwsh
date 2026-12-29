@@ -9,7 +9,7 @@ import { markLegacyUnits, setRecommendationStage } from "../../../fixtures/recom
 import { statementsOf } from "../../../fixtures/statements.js";
 import { createItemRm, createWorkOrder } from "../../../forecast/sign-off/sign-off.fixtures.js";
 import { cleanupRecommendationFlow, discontinueUnit, periodOf } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
-import { cleanupPurchaseProdev, createPoLine, createSupplier } from "../candidates/prodev-source.fixture.js";
+import { cleanupPurchaseProdev, createPoLine, createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { markPoLinked } from "./recommendation-approval.fixtures.js";
 
 // T35 (be-approve): the preview of the approve (api.md → `POST preview`, flow.md → Approve algorithm steps 2 to 5). It

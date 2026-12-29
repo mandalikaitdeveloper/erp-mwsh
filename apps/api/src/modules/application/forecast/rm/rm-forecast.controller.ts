@@ -15,11 +15,6 @@ import type {
     RequestRmPlanningDTO,
     ParamRmPlanningDTO,
 } from "./rm-forecast.schema.js";
-import type {
-    RequestPurchaseRmCandidateApproveDTO,
-    RequestPurchaseRmCandidateCorrectionDeleteDTO,
-    RequestPurchaseRmCandidateCorrectionDTO,
-} from "@erp/shared/purchase/po/candidates/candidates.schema";
 import type { RequestUser } from "../../../../types/index.js";
 
 /**
@@ -195,33 +190,6 @@ export const resetWorkOrderHandler = async (c: Context) => {
     const actorEmail = (c.get("user") as RequestUser).email;
     const result = await rmForecastService.resetWorkOrder(item_id, month, year, work_order_id, expected_version, actorEmail);
     await logActivity(c, "DELETE", `Forecast RM Workorder Reset: SKU ${await skuLabel([item_id])} ${month}/${year}`);
-    return sendSuccess(c, result, 200);
-};
-
-export const approveWorkOrderHandler = async (c: Context) => {
-    const { item_id } = getValidated<ParamForecastRmDTO>(c, "param");
-    const body = getValidated<RequestPurchaseRmCandidateApproveDTO>(c, "json");
-    const actor = c.get("user") as RequestUser;
-    const result = await rmForecastService.approveItemWorkOrder(item_id, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Forecast RM Workorder Approve: SKU ${await skuLabel([item_id])} ${body.month}/${body.year}`);
-    return sendSuccess(c, result, 200);
-};
-
-export const saveCorrectionHandler = async (c: Context) => {
-    const { item_id } = getValidated<ParamForecastRmDTO>(c, "param");
-    const body = getValidated<RequestPurchaseRmCandidateCorrectionDTO>(c, "json");
-    const actor = c.get("user") as RequestUser;
-    const result = await rmForecastService.saveItemCorrection(item_id, body, actor, actor.email);
-    await logActivity(c, "UPDATE", `Forecast RM Koreksi Rekomendasi: SKU ${await skuLabel([item_id])} ${body.month}/${body.year}`);
-    return sendSuccess(c, result, 200);
-};
-
-export const deleteCorrectionHandler = async (c: Context) => {
-    const { item_id } = getValidated<ParamForecastRmDTO>(c, "param");
-    const body = getValidated<RequestPurchaseRmCandidateCorrectionDeleteDTO>(c, "json");
-    const actor = c.get("user") as RequestUser;
-    const result = await rmForecastService.deleteItemCorrection(item_id, body, actor, actor.email);
-    await logActivity(c, "DELETE", `Forecast RM Koreksi Rekomendasi Hapus: SKU ${await skuLabel([item_id])} ${body.month}/${body.year}`);
     return sendSuccess(c, result, 200);
 };
 

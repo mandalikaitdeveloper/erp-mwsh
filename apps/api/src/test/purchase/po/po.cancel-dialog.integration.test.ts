@@ -8,7 +8,6 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import { getAllPermissions } from "../../../lib/permissions.js";
-import { listCandidates } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { fetchReservedByWorkOrder } from "../../../modules/application/purchase/po/po.service.js";
 import { listWorkOrders } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import type { RequestUser } from "../../../types/index.js";
@@ -292,19 +291,15 @@ const reservationOf = async (workOrderIds: number[]): Promise<number[]> => {
     const reserved = await fetchReservedByWorkOrder(prisma, workOrderIds);
     return workOrderIds.map((id) => reserved.get(id)?.toNumber() ?? 0);
 };
-/** The Kandidat WO `remaining_qty` and the WO list `ordered_covered_qty` of each work order of the case. */
-const workOrderReadersOf = async (seeded: SeededCase): Promise<{ remaining: number[]; covered: number[] }> => {
-    const remaining: number[] = [];
+/** The WO list `ordered_covered_qty` of each work order of the case. The Kandidat WO reader is removed (BR14). */
+const workOrderReadersOf = async (seeded: SeededCase): Promise<{ covered: number[] }> => {
     const covered: number[] = [];
     for (const [index, workOrderId] of seeded.work_order_ids.entries()) {
         const month = index + 1;
-        const buckets = await listCandidates("LOCAL", { month, year: 2026 }, system);
-        // A work order with nothing left is not a candidate: its remainder is 0.
-        remaining.push(buckets.find((bucket) => bucket.work_order_id === workOrderId)?.remaining_qty ?? 0);
         const list = await listWorkOrders({ item_id: seeded.item_ids[0]!, month, year: 2026 } as never);
         covered.push(list.items.find((row) => row.work_order_id === workOrderId)?.ordered_covered_qty ?? 0);
     }
-    return { remaining, covered };
+    return { covered };
 };
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
@@ -316,7 +311,6 @@ type RecordedStep = StepSpec & {
     /** The raw GET of the PO right after a 200 step: T22 serves it to the page, apart from the PATCH answer (X1-R1-F3). */
     detail_after?: unknown;
     error_body?: unknown;
-    kandidat_remaining: number[];
     ordered_covered: number[];
 };
 type FixtureFile = { description: string; cases: Record<string, { ac: string; seed: unknown; steps: RecordedStep[] }> };
@@ -409,7 +403,7 @@ describe("the cases of N17 on the real routes (AC1–AC36)", () => {
                 const sentVersion = (shown.version as number);
                 const response = await patchCancel(seeded.po_slug, { expected_version: sentVersion, reason: REASON, cancellations: step.body, idempotency_key: crypto.randomUUID() });
                 expect(response.status).toBe(step.status);
-                const recordedStep: RecordedStep = { ...step, expected_version: sentVersion, before: normalize(shown), kandidat_remaining: [], ordered_covered: [] };
+                const recordedStep: RecordedStep = { ...step, expected_version: sentVersion, before: normalize(shown), ordered_covered: [] };
                 if (step.status === 200) {
                     const data = dataOf(response);
                     assertRawDetailShape(data);
@@ -446,11 +440,9 @@ describe("the cases of N17 on the real routes (AC1–AC36)", () => {
                 // The reservation: the reader of every cap, and the plain column arithmetic of the README (allocated − cancelled).
                 expect(await reservationOf(seeded.work_order_ids)).toEqual(step.reservation);
                 expect(stored.allocations.map((row) => row.allocated_qty.minus(row.cancelled_qty).toNumber())).toEqual(step.reservation);
-                // The Kandidat WO remainder and the WO list coverage follow the same reservation.
+                // The WO list coverage follows the same reservation.
                 const readers = await workOrderReadersOf(seeded);
-                expect(readers.remaining).toEqual(step.reservation.map((reserved) => 1000 - reserved));
                 expect(readers.covered).toEqual(step.reservation);
-                recordedStep.kandidat_remaining = readers.remaining;
                 recordedStep.ordered_covered = readers.covered;
                 steps.push(recordedStep);
             }

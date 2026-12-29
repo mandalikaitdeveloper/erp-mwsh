@@ -35,7 +35,6 @@ import * as poService from "./po.service";
 import type { PaginatedResponse } from "@erp/shared";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
-import { candidatesKeys } from "./candidates/candidates.queries";
 import { useDebounce } from "@/shared/hooks";
 import { currentUserAtom } from "@/features/auth/auth.store";
 import { readPurchaseOrderViewMode, writePurchaseOrderViewMode, type PurchaseOrderViewMode } from "./po-view-mode";
@@ -52,7 +51,6 @@ export const invalidatePurchaseAndForecast = async (queryClient: ReturnType<type
             type: "all",
             ...(keptDetailKey === null ? {} : { predicate: (query: { queryKey: readonly unknown[] }) => !keptDetailKey.every((part, index) => query.queryKey[index] === part) }),
         }),
-        queryClient.invalidateQueries({ queryKey: candidatesKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: forecastRmKeys.all, type: "all" }),
         queryClient.invalidateQueries({ queryKey: [...forecastRmKeys.all, "workorders"], type: "all" }),
         // A PO write changes a blocker, the totals, or the history of a Recommendation unit (BR16, BR22).
@@ -630,7 +628,7 @@ export function useFormPurchaseOrderPayment(slug: string, onRefreshResult?: (fre
     const slot = useCommandAttemptSlot<PurchaseOrderPaymentCommand, string, PurchaseOrderPaymentTarget>();
     const readIdentity = useCallback(() => purchaseOrderCommandIdentity(authScopeFromStore(store), slug), [store, slug]);
     const markOtherReadsStale = useCallback(() => {
-        for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]) {
+        for (const queryKey of [purchasePoKeys.all, forecastRmKeys.all]) {
             void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
         }
     }, [queryClient]);
@@ -677,7 +675,7 @@ export function useFormPurchaseOrderPaymentCancel(slug: string, paymentSlug: str
     const slot = useCommandAttemptSlot<PurchaseOrderPaymentCancelCommand, string, PurchaseOrderPaymentCancelTarget>();
     const readIdentity = useCallback(() => purchaseOrderCommandIdentity(authScopeFromStore(store), slug), [store, slug]);
     const markOtherReadsStale = useCallback(() => {
-        for (const queryKey of [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all]) {
+        for (const queryKey of [purchasePoKeys.all, forecastRmKeys.all]) {
             void queryClient.invalidateQueries({ queryKey, type: "all", refetchType: "none" });
         }
     }, [queryClient]);

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { seedLegacyWorkOrder } from "../../fixtures/legacy-rows.js";
 import {
   ACTOR, LAUNCH, cleanupPurchaseProdev, createCandidateItem, createGeneralWorkOrder, createOpenProjection, createPoLine, createProdevWo, createSupplier,
-} from "./candidates/prodev-source.fixture.js";
+} from "../../fixtures/legacy-move.fixture.js";
 
 // T15 and S9a T14: GET /api/app/purchase/po/prodev-sources (BR11, BR12, S01, S22). The lines and Work Orders are item rows;
 // an old `rm_id` Prodev Work Order is never named (BR1, AC26).

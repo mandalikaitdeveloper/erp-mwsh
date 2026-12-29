@@ -22,7 +22,6 @@ vi.mock("@/lib/utils/table-report", () => ({ downloadTableReportCsv: vi.fn() }))
 
 import * as discontinueService from "@/features/forecast/discontinue/discontinue.service";
 import { DISCONTINUE_KEY } from "@/features/forecast/discontinue/discontinue.queries";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { downloadTableReportCsv } from "@/lib/utils/table-report";
 import {
     buildDiscontinueMaterialReportRequest,
@@ -190,7 +189,6 @@ describe("useActionDiscontinueWorkOrderSave effects", () => {
 
         expect(answer).toMatchObject({ sent: true, response: { created: 2, updated: 1, deleted: 3 } });
         expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: [DISCONTINUE_KEY], type: "all" });
-        expect(qc.invalidateQueries).toHaveBeenCalledWith({ queryKey: candidatesKeys.all, type: "all" });
     });
 
     it("describes the counts and tells the user that a replay returned the first result", () => {

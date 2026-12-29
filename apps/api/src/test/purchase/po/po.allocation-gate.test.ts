@@ -4,10 +4,8 @@ import app from "../../../app.js";
 import prisma from "../../../config/prisma.js";
 import { encryptAccess } from "../../../lib/paseto.js";
 import * as s3Lib from "../../../lib/s3.js";
-import { approverRevoke } from "../../../modules/application/forecast/internal/sign-off/sign-off.approver.shared.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { lockUnits } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
-import { addToDraft } from "../../../modules/application/purchase/po/candidates/candidates.service.js";
 import { createDraft, replaceDraft } from "../../../modules/application/purchase/po/po.service.js";
 import type { RequestUser } from "../../../types/index.js";
 import { holdLock, waitForLockWaiters } from "../../fixtures/race.js";
@@ -26,7 +24,7 @@ spyOn(s3Lib, "presignUrl").mockImplementation((key: string) => `https://cdn.test
 // One serial process shares s3Lib across files: restore every spy of this file when it ends (L617).
 afterAll(() => mock.restore());
 
-// BR28, BR30, AB7, AB11: every PO allocation writer (draft create, draft replace, candidates add-to-draft) needs a DIRILIS
+// BR28, BR30, AB7, AB11: every PO allocation writer (draft create, draft replace) needs a DIRILIS
 // unit or a legacy WO; else 422 RECOMMENDATION_NOT_RELEASED and no allocation row. These cases hold legacy units
 // (recommendation approval BR20): a unit without a legacy row is a new-flow unit (T14 block below).
 const EMAIL = "wosg.alloc@wosg.test";
@@ -49,10 +47,6 @@ async function approvedWorkOrder(suffix: string, period: { month: number; year: 
   return { rm, wo, supplierSlug: link.supplier.slug };
 }
 
-const addBody = (wo: { id: number; version: number }, supplierSlug: string) => ({
-  supplier_slug: supplierSlug, qty: 40, unit_price: 1000, currency: "IDR" as const, work_order_id: wo.id,
-  expected_work_order_version: wo.version, ...PERIOD, idempotency_key: randomUUID(),
-});
 const allocations = (woId: number) => prisma.pOWorkOrderAllocation.count({ where: { work_order_id: woId } });
 
 // BR2 (T7): a Work Order-backed PO keeps the WO month, and these fixtures work in PERIOD.
@@ -64,12 +58,17 @@ const draftBody = (supplierSlug: string, rm: { id: string }, unitId: number, woI
   items: [{ item_id: rm.id, unit_id: unitId, ordered_qty: 30, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: woId, allocated_qty: 30 }] }],
 });
 
-describe("add to draft (AC46)", () => {
+// The Draft PO create is the allocation writer that the removed "Tambah ke PO" route used (BR14); these cases keep its gate proofs.
+describe("draft create through the allocation gate (AC46)", () => {
+  /** A create of 30 allocated to the WO, as the removed add-to-draft path wrote it. */
+  const allocate = async (rm: { id: string }, wo: { id: number }, supplierSlug: string) =>
+    createDraft(draftBody(supplierSlug, rm, await unitOf(rm.id), wo.id), system, undefined, EMAIL);
+
   test("a DRAFT unit gives 422 RECOMMENDATION_NOT_RELEASED and writes no allocation", async () => {
     const { rm, wo, supplierSlug } = await approvedWorkOrder("AL1");
     await markLegacyUnitsOf([wo.id]);
 
-    await expect(addToDraft("LOCAL", rm.id, addBody(wo, supplierSlug), system, EMAIL)).rejects.toMatchObject({ statusCode: 422, code: "RECOMMENDATION_NOT_RELEASED" });
+    await expect(allocate(rm, wo, supplierSlug)).rejects.toMatchObject({ statusCode: 422, code: "RECOMMENDATION_NOT_RELEASED" });
 
     expect(await allocations(wo.id)).toBe(0);
   });
@@ -77,21 +76,22 @@ describe("add to draft (AC46)", () => {
   test("a DIAJUKAN unit gives 422; a DIRILIS unit allocates", async () => {
     const { rm, wo, supplierSlug } = await approvedWorkOrder("AL2");
     await submitUnitsOf([wo.id]);
-    await expect(addToDraft("LOCAL", rm.id, addBody(wo, supplierSlug), system, EMAIL)).rejects.toMatchObject({ code: "RECOMMENDATION_NOT_RELEASED" });
+    await expect(allocate(rm, wo, supplierSlug)).rejects.toMatchObject({ code: "RECOMMENDATION_NOT_RELEASED" });
 
     await releaseUnitsOf([wo.id]);
-    const { data } = await addToDraft("LOCAL", rm.id, addBody(wo, supplierSlug), system, EMAIL);
+    const data = await allocate(rm, wo, supplierSlug);
 
     expect(data.slug).toBeTruthy();
     expect(await allocations(wo.id)).toBe(1);
   });
 
-  test("AB7 by route: add-to-draft of a non-released WO returns 422 and no allocation row is written", async () => {
+  test("AB7 by route: a draft create of a non-released WO returns 422 and no allocation row is written", async () => {
     const { rm, wo, supplierSlug } = await approvedWorkOrder("AL3");
     await markLegacyUnitsOf([wo.id]);
 
-    const res = await app.request(`/api/app/purchase/po/candidates/general/local/${rm.id}/add-to-draft`, {
-      method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${writeToken}` }, body: JSON.stringify(addBody(wo, supplierSlug)),
+    const res = await app.request("/api/app/purchase/po", {
+      method: "POST", headers: { "content-type": "application/json", Authorization: `Bearer ${writeToken}` },
+      body: JSON.stringify({ ...draftBody(supplierSlug, rm, await unitOf(rm.id), wo.id), idempotency_key: randomUUID() }),
     });
 
     expect(res.status).toBe(422);
@@ -106,9 +106,33 @@ describe("add to draft (AC46)", () => {
     const released = (await prisma.recommendationReleaseSetting.findUniqueOrThrow({ where: { id: 1 } })).released_at;
     await prisma.rMWorkOrder.update({ where: { id: wo.id }, data: { approved_at: new Date(released.getTime() - 86_400_000) } });
 
-    await addToDraft("LOCAL", rm.id, addBody(wo, supplierSlug), system, EMAIL);
+    await allocate(rm, wo, supplierSlug);
 
     expect(await allocations(wo.id)).toBe(1);
+  });
+
+  // Moved from candidates.allocation-gate.test.ts (P4-R4-F1): the replace is the merge of the removed add-to-draft.
+  test("P4-R4-F1: a draft that holds the allocation of a finished legacy WO A takes the allocation of an unfinished legacy WO B", async () => {
+    const approver = await createSigner("AllocGateA", { signature: true });
+    const rm = await createItemRm("AL9", "FP_LOCAL");
+    const supplierSlug = (await prisma.itemSupplier.findFirstOrThrow({ where: { item_id: rm.id, is_preferred: true }, select: { supplier: { select: { slug: true } } } })).supplier.slug;
+    const unitId = await unitOf(rm.id);
+    // A: a Discontinue WO of 30 (its own legacy unit). B: a General WO of 100 of the same item (the FP_LOCAL legacy unit).
+    const a = await approve((await createWorkOrder(rm.id, 30, { source: "DISCONTINUE" })).id, approver);
+    const b = await approve((await createWorkOrder(rm.id, 100)).id, approver);
+    await releaseUnitsOf([a.id, b.id]);
+    // The draft allocates the whole of A: the Discontinue legacy unit is finished (BR27).
+    const first = await createDraft(draftBody(supplierSlug, rm, unitId, a.id), system, undefined, EMAIL);
+    const body = {
+      supplier_slug: supplierSlug, po_date: periodDate(15), expected_version: first.version,
+      items: [{ item_id: rm.id, unit_id: unitId, ordered_qty: 70, manual_qty: 0, unit_price: 1000, allocations: [{ work_order_id: a.id, allocated_qty: 30 }, { work_order_id: b.id, allocated_qty: 40 }] }],
+    };
+
+    const second = await replaceDraft(first.slug, body, system, undefined, EMAIL);
+
+    expect(second.slug).toBe(first.slug);
+    expect((await prisma.pOWorkOrderAllocation.findMany({ where: { work_order_id: a.id } })).map((row) => Number(row.allocated_qty))).toEqual([30]);
+    expect((await prisma.pOWorkOrderAllocation.findMany({ where: { work_order_id: b.id } })).map((row) => Number(row.allocated_qty))).toEqual([40]);
   });
 });
 
@@ -161,20 +185,7 @@ describe("AB11: allocation against approver revoke", () => {
     expect(await outcome).toBe("RECOMMENDATION_NOT_RELEASED");
     expect(await allocations(wo.id)).toBe(0);
   });
-
-  test("a revoke waits for a running allocation (SHARED unit lock) and then ends the approver row", async () => {
-    const { wo } = await approvedWorkOrder("AL8");
-    await releaseUnitsOf([wo.id]);
-    const hold = await holdLock((tx) => lockUnits(tx, [LOCAL], "SHARED"));
-    const revoker = { id: TEST_STAFF_ID, email: EMAIL, perms: ["purchase:po:local:candidate-approve"], is_system: false };
-    const outcome = approverRevoke(prisma, LOCAL, revoker).then(() => "ok", (error: { code?: string }) => error.code ?? "error");
-    await waitForLockWaiters(1);
-
-    await hold.release();
-
-    expect(await outcome).toBe("ok");
-    await withdrawUnitsOf([wo.id]);
-  });
+  // The approver revoke waited for a running allocation on the SHARED unit lock; the function was removed (purchase-estimate BR14, L234).
 });
 
 // T14 (recommendation approval be-basis): the allocation gate seam (README BR20, BR27, BR28, AC45; api.md → Changed

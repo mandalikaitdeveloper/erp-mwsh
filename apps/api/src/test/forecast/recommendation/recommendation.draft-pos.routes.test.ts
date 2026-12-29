@@ -8,7 +8,7 @@ import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { traceStatements } from "../../fixtures/statements.js";
 import { UNKNOWN_ID, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
 import { createRmItem } from "../../prodev/prodev.fixtures.js";
-import { createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { createItemRm, createWorkOrder } from "../sign-off/sign-off.fixtures.js";
 import { discontinueUnit, signLegacyUnit } from "../sign-off/recommendation-flow.fixtures.js";
 import {

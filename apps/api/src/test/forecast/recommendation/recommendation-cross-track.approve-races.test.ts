@@ -11,7 +11,7 @@ import { saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forec
 import { updateItem } from "../../../modules/application/item/item.service.js";
 import * as SupplierService from "../../../modules/application/suppliers/supplier.service.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
-import { createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import {
     cleanupApproveFlow, draftPosOf, holdRows, only, refOf, waitingUnit,
 } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";

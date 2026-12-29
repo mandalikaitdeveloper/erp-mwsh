@@ -1,5 +1,7 @@
 # Purchase — "Catatan" replaces "Alasan"
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: implemented (`docs/plans/2026-11-23-purchase-catatan-term.md`) · UI delta: [ui.md](ui.md)
 Owner modules: backend `apps/api/src/modules/application/purchase/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/`
 Base path: `/api/app/purchase`

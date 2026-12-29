@@ -91,6 +91,8 @@ const CATALOG = {
     // recommendation-approval (api.md → Keys): level 1 and level 2 of the Recommendation approval, every unit scope.
     submit: { key: "forecast:rm:submit", description: "Ajukan dan revisi Rekomendasi RM, atur Priority WO" },
     approve: { key: "forecast:rm:approve", description: "Setujui, tolak, dan konfirmasi kosong Rekomendasi RM" },
+    // purchase-estimate (api.md → Keys): reads every unit and every supplier price of the Estimasi Pembelian page.
+    purchaseEstimateRead: { key: "forecast:rm:purchase-estimate:read", description: "Lihat Estimasi Pembelian per unit Rekomendasi (harga supplier dan total)" },
   },
   production: {
     recipeRead: { key: "production:recipe:read", description: "Lihat resep (BOM) produksi dan detail bahan" },
@@ -161,8 +163,6 @@ const CATALOG = {
     fragranceReceive: { key: "purchase:po:fragrance:receive", description: "Catat penerimaan Purchase Order fragrance", group: "Purchase Order — Fragrance" },
     fragranceReverse: { key: "purchase:po:fragrance:reverse", description: "Reverse penerimaan Purchase Order fragrance", group: "Purchase Order — Fragrance" },
     fragrancePay: { key: "purchase:po:fragrance:pay", description: "Bayar termin Purchase Order fragrance", group: "Purchase Order — Fragrance" },
-    fragranceCandidateApprove: { key: "purchase:po:fragrance:candidate-approve", description: "Approve Work Order kandidat RM fragrance", group: "Purchase Order — Fragrance" },
-    fragranceCandidateCorrection: { key: "purchase:po:fragrance:candidate-correction", description: "Isi dan edit usulan koreksi kandidat RM fragrance", group: "Purchase Order — Fragrance" },
     importRead: { key: "purchase:po:import:read", description: "Lihat Purchase Order import", group: "Purchase Order — Import" },
     importWrite: { key: "purchase:po:import:write", description: "Buat dan edit draft Purchase Order import", group: "Purchase Order — Import" },
     importDelete: { key: "purchase:po:import:delete", description: "Hapus draft Purchase Order import", group: "Purchase Order — Import" },
@@ -173,8 +173,6 @@ const CATALOG = {
     importReceive: { key: "purchase:po:import:receive", description: "Catat penerimaan Purchase Order import", group: "Purchase Order — Import" },
     importReverse: { key: "purchase:po:import:reverse", description: "Reverse penerimaan Purchase Order import", group: "Purchase Order — Import" },
     importPay: { key: "purchase:po:import:pay", description: "Bayar termin Purchase Order import", group: "Purchase Order — Import" },
-    importCandidateApprove: { key: "purchase:po:import:candidate-approve", description: "Approve Work Order kandidat RM import", group: "Purchase Order — Import" },
-    importCandidateCorrection: { key: "purchase:po:import:candidate-correction", description: "Isi dan edit usulan koreksi kandidat RM import", group: "Purchase Order — Import" },
     localRead: { key: "purchase:po:local:read", description: "Lihat Purchase Order local", group: "Purchase Order — Local" },
     localWrite: { key: "purchase:po:local:write", description: "Buat dan edit draft Purchase Order local", group: "Purchase Order — Local" },
     localDelete: { key: "purchase:po:local:delete", description: "Hapus draft Purchase Order local", group: "Purchase Order — Local" },
@@ -188,8 +186,6 @@ const CATALOG = {
     fragranceDocument: { key: "purchase:po:fragrance:document", description: "Unggah dan hapus dokumen termin Purchase Order fragrance", group: "Purchase Order — Fragrance" },
     importDocument: { key: "purchase:po:import:document", description: "Unggah dan hapus dokumen termin Purchase Order import", group: "Purchase Order — Import" },
     localDocument: { key: "purchase:po:local:document", description: "Unggah dan hapus dokumen termin Purchase Order local", group: "Purchase Order — Local" },
-    localCandidateApprove: { key: "purchase:po:local:candidate-approve", description: "Approve Work Order kandidat RM local", group: "Purchase Order — Local" },
-    localCandidateCorrection: { key: "purchase:po:local:candidate-correction", description: "Isi dan edit usulan koreksi kandidat RM local", group: "Purchase Order — Local" },
     // Tracking needs one of these keys plus at least one PO category read key; the category key sets the scope.
     trackingRead: { key: "purchase:tracking:read", description: "Lihat PO Tracking Purchase Order", group: "Purchase Order — PO Tracking" },
     trackingWrite: { key: "purchase:tracking:write", description: "Catat produksi dan pengiriman PO Tracking Purchase Order", group: "Purchase Order — PO Tracking" },

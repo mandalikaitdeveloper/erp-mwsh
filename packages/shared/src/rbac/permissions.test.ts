@@ -70,9 +70,7 @@ test("registry has only category-scoped PO lifecycle permissions", () => {
   expect(PERMISSIONS.purchase.importApprove).toBe("purchase:po:import:approve");
   expect(PERMISSIONS.purchase.localReverse).toBe("purchase:po:local:reverse");
   expect(PERMISSIONS.purchase.localApprove).toBe("purchase:po:local:approve");
-  expect(PERMISSIONS.purchase.fragranceCandidateApprove).toBe("purchase:po:fragrance:candidate-approve");
-  expect(PERMISSIONS.purchase.localCandidateCorrection).toBe("purchase:po:local:candidate-correction");
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(39);
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(33);
 
   for (const legacy of [
     "purchase:po:read",
@@ -200,6 +198,15 @@ test("registers the Recommendation approval keys with the read dependency and th
   }
   expect(permissionLevel("forecast:rm:submit")).toBe("manage");
   expect(permissionLevel("forecast:rm:approve")).toBe("full");
+});
+
+test("registers the Estimasi Pembelian read key with the read dependency and the view level (purchase-estimate api.md → Keys)", () => {
+  expect(PERMISSIONS.forecastRm.purchaseEstimateRead).toBe("forecast:rm:purchase-estimate:read");
+  expect(isValidPermissionKey("forecast:rm:purchase-estimate:read")).toBe(true);
+  expect(permissionPrerequisites("forecast:rm:purchase-estimate:read")).toEqual(["forecast:rm:read"]);
+  expect(permissionLevel("forecast:rm:purchase-estimate:read")).toBe("view");
+  const entry = getAllPermissions().find((permission) => permission.key === "forecast:rm:purchase-estimate:read");
+  expect(entry?.description).toBe("Lihat Estimasi Pembelian per unit Rekomendasi (harga supplier dan total)");
 });
 
 test("registers the Forecast FG horizon permission with its read dependency", () => {
@@ -506,7 +513,7 @@ test("registers the Penyerahan keys: submit, receive, and reverse need read", ()
 
 test("QC permissions do not replace the Purchase category boundary", () => {
   // Receive and reverse still need purchase:po:<category>:receive/reverse. Only the three QC category scope keys (plan d) name a category.
-  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(39);
+  expect(getAllPermissionKeys().filter((key) => key.startsWith("purchase:po:"))).toHaveLength(33);
   expect(getAllPermissionKeys().filter((key) => key.startsWith("qc:") && /fragrance|import|local/.test(key)).sort()).toEqual([
     "qc:category:fragrance:read", "qc:category:import:read", "qc:category:local:read",
   ]);

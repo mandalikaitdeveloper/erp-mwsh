@@ -6,7 +6,7 @@ import { APPROVAL_RELEASED_AT, useApprovalRelease } from "../../fixtures/recomme
 import {
   cleanupLegacyUnits, cleanupRecommendationStages, markLegacyUnits, setRecommendationStage, unitShape,
 } from "../../fixtures/recommendation-units.js";
-import { cleanupPurchaseProdev, createCandidateItem, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { cleanupPurchaseProdev, createCandidateItem, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { PERIOD, cleanupSignOff, cleanupUnitFixtures, createItemRm, createWorkOrder, markLegacyUnitsOf, submitUnitsOf } from "./sign-off.fixtures.js";
 import { REVISION_ALLOCATION_QTY, cancelPoOfLine, discontinueUnit, openQtyOfPoLine, poStatusOfLine, revisionRequiredUnit } from "./recommendation-flow.fixtures.js";
 

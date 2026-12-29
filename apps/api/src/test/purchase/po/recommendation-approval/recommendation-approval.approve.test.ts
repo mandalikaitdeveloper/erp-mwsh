@@ -18,7 +18,7 @@ import {
 } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import {
     cleanupPurchaseProdev, createCandidateItem, createOpenProjection, createPoLine, createProdevWo, createSupplier,
-} from "../candidates/prodev-source.fixture.js";
+} from "../../../fixtures/legacy-move.fixture.js";
 import { approvePurchaseOrderData, submitCompleteDraft } from "../po-gate.fixture.js";
 import type { RequestUser } from "../../../../types/index.js";
 import { LAUNCH } from "../../../prodev/prodev.seed.js";

@@ -181,7 +181,7 @@ export function RecommendationTab({ id, canEdit }: Props) {
                 </TabState>
                 <RecommendationUnitPanel
                     unit={unit}
-                    renderLegacy={(legacyFinished) => <RecommendationSignOff id={id} period={period} legacyFinished={legacyFinished} />}
+                    renderLegacy={() => <RecommendationSignOff id={id} period={period} />}
                     renderDialog={(context) => <RecommendationSignedDialogs {...context} />}
                 />
             </div>

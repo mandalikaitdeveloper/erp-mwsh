@@ -8,8 +8,8 @@ import { LAUNCH, seedProjection } from "../prodev.seed.js";
 
 // AC16 and AB4 (BR11, S14): Prodev creates, Purchasing decides. The creator and the last updater of a Prodev item Work Order never
 // approve it; another actor does. The test calls the shared approval writer that the PO Candidate uses for one Work Order
-// (`approveWorkOrderWithClient`, item owner), so the item key path of S9a is proved here. The candidate route and the bulk
-// approval of Prodev item rows are the subject of T14 (`purchase/po/candidates`).
+// (`approveWorkOrderWithClient`, item owner), so the item key path of S9a is proved here. The old candidate route and its
+// bulk approval were removed with the Kandidat WO endpoints (purchase-estimate BR14).
 const CREATOR = "prodev.creator@test.local";
 const EDITOR = "prodev.editor@test.local";
 const APPROVER = "purchase.approver@test.local";

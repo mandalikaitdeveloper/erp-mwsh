@@ -2,13 +2,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { randomUUID } from "node:crypto";
 import prisma from "../../../config/prisma.js";
 import {
-  approveItemWorkOrder,
   listWorkOrders,
   resetByRm,
   resetWorkOrder,
   saveWorkOrder,
 } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
-import type { RequestUser } from "../../../types/index.js";
 import { getForecastRm, getForecastRmDetail } from "../../../modules/application/forecast/rm/internal/rm-forecast.read.shared.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import {
@@ -303,8 +301,6 @@ describe("BR10, BR21: approve by id and item", () => {
 // S9a BR11 and S9b BR10 (the S9 migration dropped rm_work_orders_item_source_check): one item holds a General, a Prodev, and a
 // Discontinue Work Order of one month. Every General reader and writer filters on `source` (D1).
 describe("S9: General, Prodev, and Discontinue item Work Orders of one item and month", () => {
-  const SYSTEM_USER: RequestUser = { id: "wos-s9", role: "system", perms: [], email: "wos-s9@test.local", is_system: true };
-
   /** Item R1 with a General (7, DRAFT), a Prodev (100, APPROVED), and a Discontinue (50, APPROVED) Work Order of PERIOD. */
   async function seedItemSources() {
     await fixture.pinSetting();
@@ -348,26 +344,6 @@ describe("S9: General, Prodev, and Discontinue item Work Orders of one item and 
     expect(await prisma.rMWorkOrder.count({ where: { item_id: r1.id } })).toBe(2);
     expect(await fresh(prodev.id)).toMatchObject({ version: prodev.version, status: "APPROVED" });
     expect(await fresh(discontinue.id)).toMatchObject({ version: discontinue.version, status: "APPROVED" });
-  });
-
-  test("approveItemWorkOrder refuses a PRODEV or DISCONTINUE item Work Order with 404 and changes nothing", async () => {
-    const { r1, prodev, discontinue, general } = await seedItemSources();
-    await prisma.rMWorkOrder.updateMany({ where: { id: { in: [prodev.id, discontinue.id] } }, data: { status: "DRAFT" } });
-    const draftProdev = await fresh(prodev.id);
-    const draftDiscontinue = await fresh(discontinue.id);
-
-    await expect(approveItemWorkOrder(r1.id, { ...PERIOD, work_order_id: draftProdev.id, expected_version: draftProdev.version }, SYSTEM_USER, APPROVER))
-      .rejects.toMatchObject({ statusCode: 404 });
-    await expect(approveItemWorkOrder(r1.id, { ...PERIOD, work_order_id: draftDiscontinue.id, expected_version: draftDiscontinue.version }, SYSTEM_USER, APPROVER))
-      .rejects.toMatchObject({ statusCode: 404 });
-
-    expect(await fresh(prodev.id)).toMatchObject({ status: "DRAFT", version: draftProdev.version, approved_by: null });
-    expect(await fresh(discontinue.id)).toMatchObject({ status: "DRAFT", version: draftDiscontinue.version, approved_by: null });
-    expect(await prisma.rMWorkOrderChange.count({ where: { work_order_id: { in: [prodev.id, discontinue.id] }, type: "APPROVED" } })).toBe(0);
-    // Positive control: the General row of the same item passes the source check (it may stop at a later gate, never at 404).
-    const outcome = await approveItemWorkOrder(r1.id, { ...PERIOD, work_order_id: general.id!, expected_version: general.version! }, SYSTEM_USER, APPROVER)
-      .then(() => 200, (error: { statusCode?: number }) => error.statusCode);
-    expect(outcome).not.toBe(404);
   });
 });
 

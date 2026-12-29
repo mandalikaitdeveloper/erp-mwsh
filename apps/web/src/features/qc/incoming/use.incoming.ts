@@ -10,7 +10,6 @@ import { qcSessionAtom, useQCSession, type QCSession } from "../use.qc-session";
 import { QCReceiveConfirmationDetailsSchema, type QCReceiveConfirmationDetailsDTO, type QueryQCIncomingDTO, type ResponseQCIncomingDTO } from "@erp/shared/qc/incoming/incoming.schema";
 import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
-import { candidatesKeys } from "@/features/purchase/po/candidates/candidates.queries";
 import { forecastRmKeys } from "@/features/forecast/rm/rm.queries";
 import { invalidateRecommendationReads } from "@/features/forecast/recommendation/recommendation.queries";
 import { invalidateItemStockCaches } from "@/features/warehouse/stock/stock/stock.queries";
@@ -33,7 +32,7 @@ type Vars<T> = Omit<T, "idempotency_key">;
 // Allocation, receipt, and count change the PO: detail, list, open lines, RM planning (contract §13), and the shipments of
 // PO Tracking with their count result (lot-inspection BR32). A write that moves the open PO quantity (a receipt, a count, a
 // decision, or their correction) also calls invalidateRecommendationReads (BR16, BR22).
-export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, candidatesKeys.all, forecastRmKeys.all, purchaseTrackingKeys.all];
+export const INCOMING_PURCHASE_KEYS = [purchasePoKeys.all, forecastRmKeys.all, purchaseTrackingKeys.all];
 export const incomingOwnKeys = (slug: string) => [qcIncomingKeys.lists(), qcIncomingKeys.detail(slug)];
 
 // enabled false (a closed picker dialog) sends no request.

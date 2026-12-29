@@ -7,7 +7,7 @@ import { setRecommendationStage } from "../../../fixtures/recommendation-units.j
 import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { codeOf, dataOf, postJson, tokenFor } from "../../../forecast/sign-off/sign-off.route-helpers.js";
 import { createSigner, type SignerFixture } from "../../../forecast/sign-off/sign-off.fixtures.js";
-import { createSupplier } from "../candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { addItem, cleanupApproveFlow, emptyEntry, waitingUnit } from "./recommendation-approval.fixtures.js";
 
 // CODE review r1 of be-approve (T42), route level: A2-R1-F1 (the log of an ended empty confirmation) and A2-R1-F5 (a Projection that

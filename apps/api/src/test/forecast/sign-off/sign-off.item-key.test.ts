@@ -4,12 +4,11 @@ import prisma from "../../../config/prisma.js";
 import * as s3Lib from "../../../lib/s3.js";
 import { computeUnitStage } from "../../../modules/application/forecast/internal/sign-off/recommendation-stage.shared.js";
 import { correctionTuple, fingerprintOf, loadUnitContent, workOrderTuple, type SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
-import { signOff, viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
+import { viewSignOff } from "../../../modules/application/forecast/internal/sign-off/sign-off.shared.js";
 import { cleanupProdev, createRmItem } from "../../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../../prodev/prodev.seed.js";
-import { PERIOD, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity } from "./sign-off.fixtures.js";
+import { PERIOD, cleanupSignOff, createItemRm, createSigner, createWorkOrder, setQuantity, signMaker } from "./sign-off.fixtures.js";
 import { markLegacyUnits } from "../../fixtures/recommendation-units.js";
-import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 
 // The four-field tuples below are the tuples of a legacy unit (recommendation approval BR20, T11): those tests mark their unit legacy.
 // S3b-1 (BR3, BR14): the fingerprint of an RM_GROUP unit hashes item Work Orders only. Old RM Work Orders, and the sign-offs
@@ -26,8 +25,6 @@ async function cleanup() {
 }
 beforeEach(cleanup);
 afterAll(cleanup);
-// The sign is a write: it needs the release (L1-R2-F1, BR20, N19).
-useApprovalRelease();
 
 describe("AC5: the sign of the unit covers the item Work Order only", () => {
   test("the maker sign stores the fingerprint of R1's Work Order and the sign-off stays VALID", async () => {
@@ -36,7 +33,7 @@ describe("AC5: the sign of the unit covers the item Work Order only", () => {
     const itemWo = await createWorkOrder(item.id, 10);
     await markLegacyUnits([LOCAL]);
 
-    const view = await signOff(prisma, LOCAL, (await loadUnitContent(prisma, LOCAL)).fingerprint, maker.actor);
+    const view = await signMaker(LOCAL, (await loadUnitContent(prisma, LOCAL)).fingerprint, maker.actor);
 
     expect(view.fingerprint).toBe(fingerprintOf([workOrderTuple(itemWo.id, item.id, 10)]));
     expect(await viewSignOff(prisma, LOCAL)).toMatchObject({ status: "VALID", signer_email: maker.email });
@@ -48,7 +45,7 @@ describe("AC5: the sign of the unit covers the item Work Order only", () => {
     const item = await createItemRm("IK2", "FP_LOCAL");
     const itemWo = await createWorkOrder(item.id, 10);
     await markLegacyUnits([LOCAL]);
-    await signOff(prisma, LOCAL, (await loadUnitContent(prisma, LOCAL)).fingerprint, maker.actor);
+    await signMaker(LOCAL, (await loadUnitContent(prisma, LOCAL)).fingerprint, maker.actor);
 
     await setQuantity(itemWo.id, 11);
 
@@ -89,7 +86,7 @@ describe("AC24: a Prodev sign-off hashes item Work Orders (BR18)", () => {
     const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
     await markLegacyUnits([unit]);
-    await signOff(prisma, unit, (await loadUnitContent(prisma, unit)).fingerprint, maker.actor);
+    await signMaker(unit, (await loadUnitContent(prisma, unit)).fingerprint, maker.actor);
 
     await createWorkOrder((await createItemRm("IK4", "FP_LOCAL")).id, 5, { period: { month: LAUNCH.month, year: LAUNCH.year } });
 
@@ -105,7 +102,7 @@ describe("AC24: a Prodev sign-off hashes item Work Orders (BR18)", () => {
     const wo = await createProdevWorkOrder({ itemId: component.id, projectionId: projection.id, quantity: 100 });
     const unit: SignOffUnit = { scope: "PRODEV", projectionId: projection.id, month: LAUNCH.month, year: LAUNCH.year };
     await markLegacyUnits([unit]);
-    await signOff(prisma, unit, (await loadUnitContent(prisma, unit)).fingerprint, maker.actor);
+    await signMaker(unit, (await loadUnitContent(prisma, unit)).fingerprint, maker.actor);
 
     await setQuantity(wo.id, 110);
 

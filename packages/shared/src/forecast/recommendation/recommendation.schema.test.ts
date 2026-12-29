@@ -3,7 +3,9 @@ import { RECOMMENDATION_UNIT_EVENT_TYPE, RM_WORK_ORDER_PRIORITY } from "../../en
 import {
   QueryRecommendationDraftPosSchema,
   QueryRecommendationHistorySchema,
+  QueryRecommendationPurchaseEstimateSchema,
   QueryRecommendationPurchaseTotalsSchema,
+  ResponseRecommendationPurchaseEstimateSchema,
   ResponseRecommendationPurchaseTotalsSchema,
   QueryRecommendationUnitSchema,
   QueryRecommendationUnitsSchema,
@@ -58,8 +60,8 @@ describe("enums and codes (data.md → Enums, api.md → Request and response sh
       "WO_CREATED", "WO_QUANTITY_UPDATED", "WO_PRIORITY_UPDATED", "WO_APPROVED", "WO_RESET",
       "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
       "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
-      // PU3 (T6, L148): the WO return and the draft adjustment.
-      "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED",
+      // PU3 (T6, L148): the WO return and the draft adjustment. Estimasi Pembelian (BR17): the legacy move.
+      "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED", "LEGACY_MOVED",
     ]);
   });
 
@@ -68,7 +70,7 @@ describe("enums and codes (data.md → Enums, api.md → Request and response sh
     expect([...RECOMMENDATION_UNIT_EVENT_TYPE]).toEqual([
       "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
       "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
-      "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED",
+      "DRAFT_PO_WO_RETURNED", "DRAFT_PO_ADJUSTED", "LEGACY_MOVED",
     ]);
   });
 
@@ -402,5 +404,79 @@ describe("PU3 transaction control (api.md → Response fields, Error cases)", ()
     expect(RecommendationWorkOrderLinkedDetailsSchema.parse({ po_numbers: ["PO-1", "PO-2"] }).po_numbers).toHaveLength(2);
     expect(ok(RecommendationWorkOrderLinkedDetailsSchema, { po_numbers: [] })).toBe(false);
     expect(ok(RecommendationWorkOrderLinkedDetailsSchema, {})).toBe(false);
+  });
+});
+
+describe("purchase estimate (purchase-estimate api.md → Query, Response)", () => {
+  test("the query takes the four unit fields, no paging, and is strict (AB2)", () => {
+    expect(QueryRecommendationPurchaseEstimateSchema.parse({ kind: "RM_GROUP", key: "FFO", month: "1", year: "2027" }))
+      .toEqual({ kind: "RM_GROUP", key: "FFO", month: 1, year: 2027 });
+    expect(ok(QueryRecommendationPurchaseEstimateSchema, { kind: "DISCONTINUE", key: "DISCONTINUE", month: "12", year: "2026" })).toBe(true);
+    expect(ok(QueryRecommendationPurchaseEstimateSchema, { ...ffo, key: "NOT A GROUP" })).toBe(false);
+    expect(ok(QueryRecommendationPurchaseEstimateSchema, { ...ffo, kind: "OTHER" })).toBe(false);
+    expect(ok(QueryRecommendationPurchaseEstimateSchema, { ...ffo, month: 13 })).toBe(false);
+    expect(ok(QueryRecommendationPurchaseEstimateSchema, { ...ffo, page: 1 })).toBe(false);
+    expect(ok(QueryRecommendationPurchaseEstimateSchema, { ...ffo, take: 20 })).toBe(false);
+    expect(ok(QueryRecommendationPurchaseEstimateSchema, { ...ffo, extra: "x" })).toBe(false);
+  });
+
+  const rate = { value: 105.5, source: "SNAPSHOT", fetched_at: "2026-12-20T00:00:00.000Z", stale: false };
+  const priced = {
+    work_order_id: 412, item_id: ITEM, sku: "RM0001", name: "Bahan A", quantity: 100, unit_name: "KG",
+    allocated_qty: 60, remaining_qty: 40,
+    supplier_name: "Supplier A", unit_price: 12.5, currency: "JPY", min_buy: 10, estimate: 1250, rate, idr_value: 131875,
+  };
+  const unpriced = {
+    ...priced, work_order_id: 413, supplier_name: null, unit_price: null, currency: null, min_buy: null,
+    estimate: null, rate: null, idr_value: null,
+  };
+  const response = {
+    unit: ffo, label: "FFO",
+    unit_options: [{ unit: ffo, label: "FFO", kind_group: "RM_GROUP" }, { unit: { kind: "DISCONTINUE", key: "DISCONTINUE", month: 1, year: 2027 }, label: "Discontinue", kind_group: "DISCONTINUE" }],
+    flow: "RECOMMENDATION", stage: "APPROVED", legacy_finished: null, rows_state: "AVAILABLE",
+    maker: null, approver: null, maker_stale: false,
+    rows: [priced, unpriced],
+    totals: {
+      by_currency: [{ currency: "JPY", amount: 1250 }], idr_total: 131875, missing_rate_currencies: [],
+      rate_sources: [{ currency: "JPY", ...rate }], row_count: 2, priced_count: 1, unpriced_count: 1,
+    },
+  };
+
+  test("the response holds identity, state, rows with nullable price forms, and totals", () => {
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, response)).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, flow: "LEGACY", stage: null, legacy_finished: true })).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, rows_state: "NOT_APPROVED", rows: [] })).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, rows_state: "LEGACY_OPEN", rows: [] })).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, rows_state: "OTHER" })).toBe(false);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, flow: "OTHER" })).toBe(false);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, unit_options: [{ ...response.unit_options[0], kind_group: "X" }] })).toBe(false);
+  });
+
+  test("unit_price allows 4 decimals; every other amount keeps 2", () => {
+    const withRow = (patch: object) => ({ ...response, rows: [{ ...priced, ...patch }] });
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, withRow({ unit_price: 0.0035 }))).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, withRow({ unit_price: 0.00351 }))).toBe(false);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, withRow({ estimate: 0.005 }))).toBe(false);
+  });
+
+  test("totals: idr_total is null when a rate is missing; a zero-row total has an empty by_currency", () => {
+    const totals = { ...response.totals, by_currency: [], idr_total: 0, rate_sources: [], row_count: 0, priced_count: 0, unpriced_count: 0 };
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, rows: [], totals })).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, totals: { ...response.totals, idr_total: null, missing_rate_currencies: ["USD"] } })).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, totals: { ...response.totals, row_count: -1 } })).toBe(false);
+  });
+
+  test("wire numbers have at most 2 decimals and rows reject a negative quantity", () => {
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, rows: [{ ...priced, estimate: 1250.126 }] })).toBe(false);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, rows: [{ ...priced, idr_value: 10.005 }] })).toBe(false);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, rows: [{ ...priced, remaining_qty: -1 }] })).toBe(false);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, rows: [{ ...priced, rate: { ...rate, source: "OTHER" } }] })).toBe(false);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, totals: { ...response.totals, idr_total: 1.234 } })).toBe(false);
+  });
+
+  test("the history row takes LEGACY_MOVED (BR17)", () => {
+    expect([...RECOMMENDATION_HISTORY_EVENT]).toContain("LEGACY_MOVED");
+    expect(RECOMMENDATION_HISTORY_EVENT.at(-1)).toBe("LEGACY_MOVED");
+    expect([...RECOMMENDATION_UNIT_EVENT_TYPE].at(-1)).toBe("LEGACY_MOVED");
   });
 });

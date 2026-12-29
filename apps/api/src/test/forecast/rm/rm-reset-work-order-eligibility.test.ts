@@ -6,18 +6,10 @@ import {
     deleteForecastRmByPeriod,
     resetForecastRmByRm,
 } from "../../../modules/application/forecast/rm/internal/rm-forecast.reset.shared.js";
-import {
-    approveItemWorkOrder,
-    deleteItemCorrection,
-    resetWorkOrder,
-    saveItemCorrection,
-    saveWorkOrder,
-} from "../../../modules/application/forecast/rm/rm-forecast.service.js";
-import type { RequestUser } from "../../../types/index.js";
+import { resetWorkOrder, saveWorkOrder } from "../../../modules/application/forecast/rm/rm-forecast.service.js";
 import { itemPlanningFixture } from "./fixtures/item-planning.fixture.js";
 import { cleanupLegacyRows, createLegacyRm } from "../../fixtures/legacy-rows.js";
-import { cleanupUnitFixtures, markLegacyUnitsOf } from "../sign-off/sign-off.fixtures.js";
-import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
+import { cleanupUnitFixtures } from "../sign-off/sign-off.fixtures.js";
 import { restoreForecastSetting, snapshotForecastSetting, type ForecastSettingSnapshot } from "./forecast-setting.snapshot.js";
 
 // BE-SEC-04, BR11: while FG Forecast is active, an Others RM outside every BOM-eligible recipe is not in Forecast RM.
@@ -30,8 +22,6 @@ const PREFIX = "RMRWE-";
 const PERIOD = { month: 11, year: 2037 };
 const ITEM_NOT_ELIGIBLE = "Item tidak ditemukan / tidak eligible forecast";
 const fixture = itemPlanningFixture("RMRWEI-");
-// A system token passes every candidate key; the gate (DRAFT unit) then answers 422 for approve and correction.
-const SYSTEM_USER: RequestUser = { id: "rm-reset-wo", role: "system", perms: [], email: "rm-reset-wo-eligibility@test.local", is_system: true };
 
 async function cleanup(): Promise<void> {
     await cleanupUnitFixtures();
@@ -237,43 +227,10 @@ const WORK_ORDER_WRITES: WorkOrderWrite[] = [
         snapshot: workOrderSnapshot,
         inactiveOutcome: "changes",
     },
-    {
-        name: "approveItemWorkOrder",
-        // A legacy unit (recommendation approval BR20): the old stage gate answers it, so a DRAFT unit is 422 as before.
-        // A unit without the legacy row is a new-flow unit, and approve per row answers 409 RECOMMENDATION_FLOW_UNIT.
-        seed: async (id) => { await markLegacyUnitsOf([(await seedWorkOrder(id)).id]); },
-        run: async (id) => {
-            const order = await prisma.rMWorkOrder.findFirstOrThrow({ where: { item_id: id } });
-            return approveItemWorkOrder(id, { ...PERIOD, work_order_id: order.id, expected_version: order.version }, SYSTEM_USER, ACTOR_EMAIL);
-        },
-        snapshot: workOrderSnapshot,
-        inactiveOutcome: "reaches the stage gate",
-    },
-    {
-        name: "saveItemCorrection",
-        // A legacy unit with one open DRAFT WO: a unit without the legacy row is a new-flow unit (409 RECOMMENDATION_FLOW_UNIT, BR21).
-        seed: async (id) => { await markLegacyUnitsOf([(await seedWorkOrder(id)).id]); },
-        run: (id) => saveItemCorrection(id, { ...PERIOD, quantity: 12, reason: null, expected_version: 0 }, SYSTEM_USER, ACTOR_EMAIL),
-        snapshot: workOrderSnapshot,
-        inactiveOutcome: "reaches the stage gate",
-    },
-    {
-        name: "deleteItemCorrection",
-        seed: async (id) => {
-            await markLegacyUnitsOf([(await seedWorkOrder(id)).id]);
-            await prisma.rMRecommendationCorrection.create({
-                data: { item_id: id, item_type: "RM", ...PERIOD, quantity: 12, version: 1, created_by: ACTOR_EMAIL, updated_by: ACTOR_EMAIL },
-            });
-        },
-        run: (id) => deleteItemCorrection(id, { ...PERIOD, expected_version: 1 }, SYSTEM_USER, ACTOR_EMAIL),
-        snapshot: workOrderSnapshot,
-        inactiveOutcome: "reaches the stage gate",
-    },
 ];
 
+// approveItemWorkOrder, saveItemCorrection, and deleteItemCorrection were removed with the Kandidat WO endpoints (BR14, L234).
 describe("item Work Order writes reject an Others RM item outside every recipe while FG Forecast is active (BE-SEC-04)", () => {
-  // T47 (N9): the old approve and correction answer 503 before the release; the unchanged-while-inactive cases need the released state.
-  useApprovalRelease();
     for (const write of WORK_ORDER_WRITES) {
         test(`${write.name}: an excluded Others item answers 404 and changes no row while active`, async () => {
             await setFgForecastActive(true);

@@ -1,5 +1,7 @@
 # Purchase — One approval at the Work Order, PO completeness gate
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: implemented ([plan](../../../plans/2026-10-28-wo-single-approval.md)); bulk WO approval from the selection toolbar and the Purchase print host: implemented ([plan](../../../plans/2026-11-13-wo-bulk-approve-selection.md))
 Owner modules: backend `apps/api/src/modules/application/purchase/` and `apps/api/src/modules/application/forecast/rm/`, contract `packages/shared/src/purchase/`, frontend `apps/web/src/features/purchase/` and `apps/web/src/features/forecast/rm/`
 Base path: `/api/app/purchase`

@@ -11,7 +11,7 @@ import { ApiClientError, ApiOutcomeUnknownError } from "@/lib/api";
 import { purchasePoKeys } from "@/features/purchase/po/po.queries";
 import { revisionKeys } from "@/features/purchase/po/revision/revision.queries";
 import {
-    expectRecommendationReadsFetchedAgainCandidatesStale,
+    expectRecommendationReadsFetchedAgain,
     expectRecommendationReadsNotFetchedAgain,
     observeRecommendationReads,
 } from "@/test/forecast/recommendation/recommendation-reads";
@@ -178,7 +178,7 @@ describe.each([
         expectRecommendationReadsNotFetchedAgain(reads);
         act(() => { result.current.outcome.acknowledge(result.current.outcome.firstSendFailure!.key); });
         await act(async () => { await result.current.outcome.submit(command()); });
-        await expectRecommendationReadsFetchedAgainCandidatesStale(reads);
+        await expectRecommendationReadsFetchedAgain(reads);
         reads.stop();
     });
 

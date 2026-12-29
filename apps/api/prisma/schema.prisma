@@ -1262,6 +1262,8 @@ model RecommendationLegacyUnit {
   month                Int                        @db.SmallInt
   year                 Int                        @db.SmallInt
   created_at           DateTime                   @default(now())
+  // purchase-estimate BR11, BR13: set once when the release move takes the unit to the new flow; null until then. Never filled by default.
+  moved_at             DateTime?
 
   prodev_projection ProdevProjection? @relation(fields: [prodev_projection_id], references: [id], onDelete: Restrict)
 
@@ -1313,6 +1315,11 @@ model RecommendationUnitEvent {
   sign_off RecommendationSignOff? @relation(fields: [sign_off_id], references: [id], onDelete: Restrict)
   notifications Notification[]
 
+  // One LEGACY_MOVED event per unit (BR13, N2). CHECK recommendation_unit_events_legacy_move_event_check (R4) is hand-written SQL:
+  // a LEGACY_MOVED row holds no sign_off_id, po_slug, po_number, supplier_name, work_order_id, or note.
+  @@unique([planning_group, year, month], where: raw("event_type = 'LEGACY_MOVED' AND scope = 'RM_GROUP'"), map: "recommendation_unit_events_legacy_move_rm_group_key")
+  @@unique([prodev_projection_id, year, month], where: raw("event_type = 'LEGACY_MOVED' AND scope = 'PRODEV'"), map: "recommendation_unit_events_legacy_move_prodev_key")
+  @@unique([year, month], where: raw("event_type = 'LEGACY_MOVED' AND scope = 'DISCONTINUE'"), map: "recommendation_unit_events_legacy_move_discontinue_key")
   @@index([scope, year, month])
   @@index([prodev_projection_id])
   @@index([sign_off_id])
@@ -3499,6 +3506,8 @@ enum RecommendationSignOffEndReason {
   REJECTED
   REVISED
   EMPTY_ENDED
+  // purchase-estimate BR11: the release move ends the active sign-offs of an unfinished legacy unit.
+  LEGACY_MOVED
 }
 
 // Lifecycle events of a Recommendation unit that no other row holds with a unit identity (BR22, A25).
@@ -3515,6 +3524,8 @@ enum RecommendationUnitEventType {
   // Transaction control (PU3): the po_event_check CHECK names these in the migration SQL.
   DRAFT_PO_WO_RETURNED
   DRAFT_PO_ADJUSTED
+  // purchase-estimate (BR17): one event per unit moved from the legacy flow. The legacy_move_event_check CHECK names it in the migration SQL.
+  LEGACY_MOVED
 }
 
 enum RmAnchorRole {

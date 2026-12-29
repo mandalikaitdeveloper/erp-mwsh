@@ -1,5 +1,7 @@
 # Purchase — Draft PO management — UI
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this file about them is history.
+
 Design rules: `docs/DESIGN.md`. Feature code: `apps/web/src/features/purchase/po/` (list, form, detail, legacy page) and
 `apps/web/src/features/forecast/recommendation/` (unit panel tab). Routes: `apps/web/src/app/(application)/purchase/po/`,
 `apps/web/src/app/(application)/purchase/candidates/`. QA report (black box per AC): `docs/qa/<YYYY-MM-DD>-purchase-draft-po-core.md`.

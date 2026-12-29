@@ -32,21 +32,10 @@ describe("forecast RM sign-off service transport", () => {
             ["/forecast/rm/sign-off", { searchParams: { group: "FFO", month: 11, year: 2026 } }],
         ]);
     });
-    it("signs the RM unit with the fingerprint in the body", async () => {
-        apiFetchMock.mockResolvedValueOnce(WIRE_VIEW);
-        const body = { group: "FFO" as const, month: 11, year: 2026, fingerprint: FINGERPRINT };
-
-        await signOffService.signRm(body);
-
-        expect(apiFetchMock.mock.calls).toEqual([["/forecast/rm/sign-off", { method: "POST", json: body }]]);
-    });
-    it("revokes the RM unit without a fingerprint", async () => {
-        apiFetchMock.mockResolvedValueOnce(WIRE_VIEW);
-        const body = { group: "FFO" as const, month: 11, year: 2026 };
-
-        await signOffService.revokeRm(body);
-
-        expect(apiFetchMock.mock.calls).toEqual([["/forecast/rm/sign-off/revoke", { method: "POST", json: body }]]);
+    // D13, BR14: the maker sign and revoke endpoints answer 404, so the service has no call for them.
+    it("exports no maker sign or revoke call", () => {
+        expect(Object.keys(signOffService)).not.toContain("signRm");
+        expect(Object.keys(signOffService)).not.toContain("revokeRm");
     });
 });
 

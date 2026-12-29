@@ -13,7 +13,7 @@ import type { SupplierImportJobPayload, SupplierImportPreviewRow } from "../../.
 import { processSupplierImportJob } from "../../../modules/application/suppliers/import/queue/supplier-import.worker.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
-import { SUPPLIER_PREFIX } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX } from "../../fixtures/legacy-move.fixture.js";
 import { OTHER_MONTH, PERIOD, createItemRm, createWorkOrder } from "../sign-off/sign-off.fixtures.js";
 import { cleanupRecommendationFlow } from "../sign-off/recommendation-flow.fixtures.js";
 import { BASE, KEY, dataOf, get, tokenWith, unitUrl } from "./recommendation.fixtures.js";

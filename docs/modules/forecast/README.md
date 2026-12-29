@@ -32,6 +32,7 @@ write one subfolder here (`module-documentation` → split rule).
 | PERCENTAGE settings per scope: Top 6 and Lainnya each get % Safety Gudang, a sales window, and application months of Toko and Gudang; regrouped settings card | implemented ([plan](../../plans/2026-12-05-forecast-percentage-settings.md)) | [`percentage-settings/`](percentage-settings/README.md) |
 | Item slice S8: Forecast FG on FG items in place (`item_id` on the forecast tables, old FG rows kept), Forecast step on the FG item, integration `forecast-groups` from items, old recipe screens removed | implemented on the feature branch ([plan](../../plans/2026-12-08-item-s8-forecast-fg.md)) | [`fg-items/`](fg-items/README.md); ADR 0029 |
 | Item slice S3b: RM Recommendation on items in place (`item_id` on the RM planning tables, old RM rows kept), BOM projection on the item recipe with unit conversion, live item stock, Kertas Tester by SKU prefix, anchor group removed; S3b-1 FG mode, S3b-2 RM_ENGINE mode | S3b-1 implemented on the feature branch ([plan](../../plans/2026-12-09-item-s3b1-rm-recommendation.md)); S3b-2 planned | [`rm-items/`](rm-items/README.md); ADR 0029 |
+| Estimasi Pembelian: estimated purchase value per RM Recommendation unit at the main supplier price, new read key, move of open legacy units to the new flow at release, take-down of the old candidates page and its six keys | implemented on the feature branch ([plan](../../plans/2026-12-29-ppic-purchase-estimate.md)) | [`purchase-estimate/`](purchase-estimate/README.md) |
 
 ## Decisions
 

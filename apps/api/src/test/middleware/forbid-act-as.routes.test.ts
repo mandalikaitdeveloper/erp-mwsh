@@ -24,27 +24,7 @@ const BR7_ROUTES = [
     "POST /api/app/purchase/po/:slug/revisions/:revision_slug/return",
     // Receipt flow BE security F1 (S14): the REJECT follow-up decision is a business decision with a separation-of-duties check.
     "POST /api/app/purchase/po/:slug/reject-followups/:followupSlug",
-    "POST /api/app/purchase/po/candidates/fragrance/work-order/approve-bulk",
-    "POST /api/app/purchase/po/candidates/general/local/work-order/approve-bulk",
-    "POST /api/app/purchase/po/candidates/general/import/work-order/approve-bulk",
-    "POST /api/app/purchase/po/candidates/fragrance/:item_id/work-order/approve",
-    "POST /api/app/purchase/po/candidates/general/local/:item_id/work-order/approve",
-    "POST /api/app/purchase/po/candidates/general/import/:item_id/work-order/approve",
-    // S3b-1 (AC17b): approve of an item Work Order from the Recommendation, the same rule as the Purchase candidate approve.
-    "POST /api/app/forecast/rm/workorder/:item_id/approve",
-    // WO signatures: the signer and its stored signature image come from the token account, never from act-as.
-    "POST /api/app/forecast/rm/sign-off",
-    "POST /api/app/forecast/rm/sign-off/revoke",
-    "POST /api/app/forecast/rm/sign-off/approver",
-    "POST /api/app/forecast/rm/sign-off/approver/revoke",
-    "POST /api/app/forecast/discontinue/sign-off",
-    "POST /api/app/forecast/discontinue/sign-off/revoke",
-    "POST /api/app/forecast/discontinue/sign-off/approver",
-    "POST /api/app/forecast/discontinue/sign-off/approver/revoke",
-    "POST /api/app/prodev/projections/:id/sign-off",
-    "POST /api/app/prodev/projections/:id/sign-off/revoke",
-    "POST /api/app/prodev/projections/:id/sign-off/approver",
-    "POST /api/app/prodev/projections/:id/sign-off/approver/revoke",
+    // The Forecast RM approve and the WO sign-off routes were removed (purchase-estimate BR14), with the Purchase candidate approve routes.
     // S7e disposal approval (security review be F1).
     "POST /api/app/warehouse/stock/fg/disposal/:slug/approve",
     "POST /api/app/warehouse/stock/rm/disposal/:slug/approve",

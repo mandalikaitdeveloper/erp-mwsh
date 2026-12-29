@@ -8,7 +8,7 @@ import { loadUnitContent } from "../../../modules/application/forecast/internal/
 import { setRecommendationStage } from "../../fixtures/recommendation-units.js";
 import { useApprovalRelease } from "../../fixtures/recommendation-release.js";
 import { TEST_SUPERADMIN_ID } from "../../setup.js";
-import { SUPPLIER_PREFIX, cleanupPurchaseProdev, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX, cleanupPurchaseProdev, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { cleanupItemQcPos, seedItemOrderedPo, seedItemReceipt } from "../../purchase/po/po-item-qc.fixture.js";
 import { cleanupDecidedPos, refOf } from "../../purchase/po/recommendation-approval/recommendation-approval.fixtures.js";
 import { cleanupCoverage } from "../../qc/incoming/incoming.coverage.fixture.js";

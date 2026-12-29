@@ -2,6 +2,8 @@
 
 # PO and QC on items (item slice S4)
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: S4-1 implemented (plan [2026-12-11-item-s4-1-po](../../../plans/2026-12-11-item-s4-1-po.md)); S4-2a implemented, S4-2b implemented, S4-2c implemented (S4-2 complete; S4-2b and S4-2c superseded by #995 on items, 2026-12-21, see the back-merge note) (plans [S4-2a](../../../plans/2026-12-15-item-s4-2a-warehouse-main.md), [S4-2b](../../../plans/2026-12-15-item-s4-2b-qc-warehouse.md), [S4-2c](../../../plans/2026-12-15-item-s4-2c-qc-warehouse-reject.md))
 Back-merge note (2026-12-21, [plan](../../../plans/2026-12-21-back-merge-qc-final-decision.md), back-merge BR5, BR9, BR13): S4-2b and S4-2c are superseded by the QC final decision (#995, [module](../../qc/final-decision/README.md)) on items. The item ledger, the item unit, and the frozen factor of the PO line of this file stay. What changes:
 

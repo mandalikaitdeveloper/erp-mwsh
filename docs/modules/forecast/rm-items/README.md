@@ -2,6 +2,8 @@
 
 # RM Recommendation on items (item slice S3b)
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../purchase-estimate/README.md)). Text in this module folder about them is history.
+
 Status: S3b-1 (FG mode, BR1–BR21) implemented on `feature/item-s3b-rm-recommendation` (PR #856); S3b-2 (BR22–BR27) implemented on `feature/item-s3b2-rm-engine` ([plan S3b-2](../../../plans/2026-12-10-item-s3b2-rm-engine.md)). Module docs: [data](data.md) · [flow](flow.md) · [api](api.md) · [ui](ui.md))
 Owner modules: backend `apps/api/src/modules/application/forecast/rm/`, `apps/api/src/modules/application/forecast/recipe/recipe-bom.shared.ts`, `apps/api/src/lib/planning/recipe-bom.utils.ts`, `apps/api/src/modules/application/forecast/internal/sign-off/`; contract `packages/shared/src/forecast/rm/`; frontend `apps/web/src/features/forecast/rm/`, `apps/web/src/features/forecast/settings/` (anchor group section removed)
 Base path: `/api/app/forecast/rm`

@@ -51,6 +51,8 @@ const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
     { id: "forecast-rm-buffer", module: "forecast", family: "rm", label: "Forecast — Buffer RM", breadcrumb: ["Forecast", "Buffer RM"], prefixes: ["forecast:rm:buffer"], exact: ["forecast:rm:buffer"] },
     // recommendation-approval (api.md → Keys): level 1 and level 2 of the Recommendation approval, before the Forecast catch-all.
     { id: "forecast-rm-recommendation-approval", module: "forecast", family: "rm", label: "Forecast — Persetujuan Rekomendasi RM", breadcrumb: ["Forecast", "Persetujuan Rekomendasi RM"], exact: ["forecast:rm:submit", "forecast:rm:approve"] },
+    // purchase-estimate (api.md → Keys): the read key of the Estimasi Pembelian page, before the Forecast catch-all.
+    { id: "forecast-rm-purchase-estimate", module: "forecast", family: "rm", label: "Forecast — Estimasi Pembelian", breadcrumb: ["Forecast", "Estimasi Pembelian"], exact: ["forecast:rm:purchase-estimate:read"] },
     { id: "forecast-configuration", module: "forecast", family: "configuration", label: "Forecast — Configuration", breadcrumb: ["Forecast", "Configuration"], exact: ["forecast:settings", "forecast:horizon-settings", "forecast:acuan-manage", "forecast:edar-manage", "forecast:history-clear"] },
     { id: "production-recipe", module: "production", family: "recipe", label: "Produksi — Resep (BOM)", breadcrumb: ["Produksi", "Resep (BOM)"], prefixes: ["production:recipe:"] },
     { id: "forecast-operational", module: "forecast", family: "operational", label: "Forecast — Operational", breadcrumb: ["Forecast", "Operational"], prefixes: ["forecast:"] },

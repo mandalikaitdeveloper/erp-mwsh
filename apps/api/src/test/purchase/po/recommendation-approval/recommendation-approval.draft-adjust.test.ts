@@ -8,7 +8,7 @@ import {
 import { deleteSignOffRows } from "../../../fixtures/recommendation-units.js";
 import { discontinueUnit } from "../../../forecast/sign-off/recommendation-flow.fixtures.js";
 import { cleanupRecipientAccounts, seedRecipientAccount } from "../payment/payment.fixture.js";
-import { createSupplier } from "../candidates/prodev-source.fixture.js";
+import { createSupplier } from "../../../fixtures/legacy-move.fixture.js";
 import { cleanupApproveFlow, waitingUnit } from "./recommendation-approval.fixtures.js";
 import { activeApproverOf, allocationsOf, seedRevisedUnit } from "./recommendation-approval.draft-adjust.fixtures.js";
 

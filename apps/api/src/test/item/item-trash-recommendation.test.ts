@@ -15,7 +15,7 @@ import { cleanupRecommendationFlow, createFlowWorkOrder, discontinueUnit, revisi
 import { OTHER_MONTH, PERIOD, createItemRm, createWorkOrder, releaseUnitsOf, submitUnitsOf } from "../forecast/sign-off/sign-off.fixtures.js";
 import { createRmItem } from "../prodev/prodev.fixtures.js";
 import { LAUNCH, createProdevWorkOrder, seedProjection } from "../prodev/prodev.seed.js";
-import { SUPPLIER_PREFIX } from "../purchase/po/candidates/prodev-source.fixture.js";
+import { SUPPLIER_PREFIX } from "../fixtures/legacy-move.fixture.js";
 import { TEST_STAFF_ID } from "../setup.js";
 
 // Item Trash and restore against the unit stage (recommendation approval T25: BR3, BR14b, A14, AC40g, PX1, PY2, PI2, P2-R5-F1):

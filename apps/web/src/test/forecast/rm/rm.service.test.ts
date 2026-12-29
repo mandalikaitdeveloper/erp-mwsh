@@ -26,29 +26,9 @@ describe("forecastRmService", () => {
         await expect(forecastRmService.unfinalize({ month: 9, year: 2026 })).rejects.toThrow();
     });
 
-    test("approveItemWorkOrder posts the item endpoint with the parsed body", async () => {
-        const result = { id: 7, version: 4, status: "APPROVED", quantity: 120, approved_by: "a@b.c", approved_at: null };
-        apiFetchMock.mockResolvedValueOnce(result);
-        await forecastRmService.approveItemWorkOrder(ITEM, { work_order_id: 7, expected_version: 3, month: 8, year: 2026 });
-        expect(apiFetchMock.mock.calls).toEqual([
-            [`/forecast/rm/workorder/${ITEM}/approve`, { method: "POST", json: { work_order_id: 7, expected_version: 3, month: 8, year: 2026 } }],
-        ]);
-    });
-
-    test("approveItemWorkOrder refuses an invalid body before any request", async () => {
-        await expect(async () => forecastRmService.approveItemWorkOrder(ITEM, { work_order_id: 0, expected_version: 3, month: 8, year: 2026 })).rejects.toThrow();
-        expect(apiFetchMock).not.toHaveBeenCalled();
-    });
-
-    test("saveItemCorrection puts and deleteItemCorrection deletes on the item correction path", async () => {
-        apiFetchMock.mockResolvedValueOnce({ quantity: 90, reason: null, version: 3, updated_by: null, updated_at: null });
-        await forecastRmService.saveItemCorrection(ITEM, { month: 8, year: 2026, quantity: 90, reason: null, expected_version: 2 });
-        apiFetchMock.mockResolvedValueOnce({ message: "ok" });
-        await forecastRmService.deleteItemCorrection(ITEM, { month: 8, year: 2026, expected_version: 3 });
-        expect(apiFetchMock.mock.calls).toEqual([
-            [`/forecast/rm/workorder/${ITEM}/correction`, { method: "PUT", json: { month: 8, year: 2026, quantity: 90, reason: null, expected_version: 2 } }],
-            [`/forecast/rm/workorder/${ITEM}/correction`, { method: "DELETE", json: { month: 8, year: 2026, expected_version: 3 } }],
-        ]);
+    // D13, BR14: the single WO approve and the correction endpoints answer 404, so the service has no call for them.
+    test("exports no single WO approve or correction call", () => {
+        for (const name of ["approveItemWorkOrder", "saveItemCorrection", "deleteItemCorrection"]) expect(Object.keys(forecastRmService)).not.toContain(name);
     });
 
     test("report adds model_used after name for the master print only, and keeps sku and name for the group print", async () => {

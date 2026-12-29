@@ -148,7 +148,6 @@ async function main() {
         PERMISSIONS.purchase.fragranceAmend, PERMISSIONS.purchase.fragrancePublish,
         PERMISSIONS.purchase.importAmend, PERMISSIONS.purchase.importPublish,
         PERMISSIONS.purchase.localAmend, PERMISSIONS.purchase.localPublish,
-        PERMISSIONS.purchase.fragranceCandidateCorrection, PERMISSIONS.purchase.importCandidateCorrection, PERMISSIONS.purchase.localCandidateCorrection,
         // Draft editor lookups hit the master endpoints, which require these keys.
         PERMISSIONS.supplier.read, PERMISSIONS.supplier.fragranceRead, PERMISSIONS.warehouse.read, PERMISSIONS.item.rmRead,
         // Charge category picker in the draft editor and amend drawer.
@@ -158,7 +157,6 @@ async function main() {
         PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.fragranceApprove,
         PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.importApprove,
         PERMISSIONS.purchase.localRead, PERMISSIONS.purchase.localApprove,
-        PERMISSIONS.purchase.fragranceCandidateApprove, PERMISSIONS.purchase.importCandidateApprove, PERMISSIONS.purchase.localCandidateApprove,
     ];
     // Purchasing · Staff and Purchasing · Manager keep the legacy slugs: the
     // charge-category seed and existing dev sessions use them.

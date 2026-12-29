@@ -1,5 +1,7 @@
 # Purchase — Draft PO management — API
 
+> **Since the Estimasi Pembelian job** (`docs/plans/2026-12-29-ppic-purchase-estimate.md`): the Kandidat WO page, its endpoints, the six candidate keys, and the old sign routes are removed. The unfinished legacy units move to the new flow at the release ([purchase-estimate README BR11–BR15](../../forecast/purchase-estimate/README.md)). Text in this file about them is history.
+
 After the contract lock, the source of truth is `@erp/shared` (`packages/shared/src/purchase/po/`,
 `packages/shared/src/forecast/recommendation/`) and the route files in `apps/api/src/modules/application/purchase/po/` and
 `apps/api/src/modules/application/forecast/recommendation/`. This file lists endpoints, permissions, and error cases. It does
@@ -25,8 +27,8 @@ the supplier (`purchase-order.shared.ts:135-147`).
 | POST | `/api/app/purchase/po/:slug/approve` | Approve one PO. Runs the same gate (README D5) | `requireAnyPerm(purchase:po:<category>:approve …)`, `forbidActAs` | 200 | 400, 401, 403, 404, 409, 422 | implemented |
 | POST | `/api/app/purchase/po/bulk-submit` | Submit 1–100 drafts, one result per draft ([Bulk submit](#bulk-submit)) | `requireAnyPerm(purchase:po:<category>:order …)`, `forbidActAs`; the service checks the key of each draft | 200 | 400, 401, 403, 409 | implemented |
 | DELETE | `/api/app/purchase/po/:slug` | Delete a draft (existing; copies the change rows to the deletion audit) | `requireAnyPerm(purchase:po:<category>:delete …)` | 200 | 400, 401, 403, 404, 409 | implemented |
-| GET | `/api/app/purchase/po/candidates/<fragrance\|general/local\|general/import>` | Kandidat WO Lama rows (existing, unchanged) | existing (`candidates.route.ts:57,64,71`) | 200 | 400, 401, 403 | implemented |
-| POST, PUT, DELETE | `/api/app/purchase/po/candidates/<category>/…` (approve, approve-bulk, correction, add-to-draft) | Legacy actions (existing). `add-to-draft` writes a `DRAFT_CREATED` or `DRAFT_UPDATED` history row (BR13) | existing | existing | existing | implemented |
+| GET | `/api/app/purchase/po/candidates/<fragrance\|general/local\|general/import>` | Kandidat WO Lama rows. **Removed** by the Estimasi Pembelian job (answers 404; [purchase-estimate api.md → Removed endpoints](../../forecast/purchase-estimate/api.md#removed-endpoints)) | removed | – | 404 | removed |
+| POST, PUT, DELETE | `/api/app/purchase/po/candidates/<category>/…` (approve, approve-bulk, correction, add-to-draft) | Legacy actions. `add-to-draft` wrote a `DRAFT_CREATED` or `DRAFT_UPDATED` history row (BR13). **Removed** by the Estimasi Pembelian job (answer 404) | removed | – | 404 | removed |
 | GET | `/api/app/forecast/recommendation/unit/purchase-totals?kind&key&month&year&page&take` | Purchase totals per WO of one unit ([Purchase totals](#purchase-totals)) | `requireAnyPerm(forecast:rm:submit, forecast:rm:approve)`; the service checks the unit scope as `GET unit` | 200 | 400, 401, 403, 404 | implemented (recommendation module) |
 
 Route order: `POST /bulk-submit` and `GET /:slug/history` mount in the PO route group before the `/:slug` handlers, as the
@@ -197,7 +199,7 @@ paged envelope. A legacy unit answers the same rows (the totals do not depend on
 | `POST /:slug/submit` | form page, detail submit dialog |
 | `POST /bulk-submit` | Ajukan dialog of the list |
 | `GET purchase-totals` | Recommendation unit panel tab "Total Pembelian" |
-| `GET candidates/<category>` | Kandidat WO Lama page. The forecast-key branch (R36) has no web consumer after PU1; the Q38 chore removes it with the candidate keys (BR16) |
+| `GET candidates/<category>` | Removed by the Estimasi Pembelian job (BR16). The page "Kandidat WO Lama" no longer exists; the priced estimate is read from `GET unit/purchase-estimate` ([purchase-estimate](../../forecast/purchase-estimate/api.md)) |
 
 ## Contract compatibility
 

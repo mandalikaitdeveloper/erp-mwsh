@@ -3,12 +3,12 @@ import prisma from "../../../config/prisma.js";
 import { loadSupplierCoverageForItems } from "../../../lib/purchase-coverage/coverage.js";
 import type { SignOffUnit } from "../../../modules/application/forecast/internal/sign-off/sign-off-content.shared.js";
 import { cleanupRecommendationStages, markLegacyUnits, setRecommendationStage, unitShape } from "../../fixtures/recommendation-units.js";
-import { cleanupPurchaseProdev, createCandidateItem, createPoLine, createSupplier } from "../../purchase/po/candidates/prodev-source.fixture.js";
+import { cleanupPurchaseProdev, createCandidateItem, createPoLine, createSupplier } from "../../fixtures/legacy-move.fixture.js";
 import { ACTOR, cleanupSignOff, cleanupUnitFixtures } from "./sign-off.fixtures.js";
 
 // Fixtures of the T11 tests (recommendation approval, be-basis): new-flow stages, the flow of the content read, and
 // legacy sign-offs written with a fingerprint that the test computes by hand. Sign-off rows carry "@wosg.test", so
-// `cleanupSignOff` removes them; PO rows carry the supplier prefix of `prodev-source.fixture.ts`.
+// `cleanupSignOff` removes them; PO rows carry the supplier prefix of `legacy-move.fixture.ts`.
 export type DiscontinueUnit = Extract<SignOffUnit, { scope: "DISCONTINUE" }>;
 export const discontinueUnit = (month: number, year: number): DiscontinueUnit => ({ scope: "DISCONTINUE", month, year });
 /** The period of a unit, for `createWorkOrder` of `sign-off.fixtures.ts` (it spreads the period into the row). */
