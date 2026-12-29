@@ -39,16 +39,29 @@ Modules: [Purchase](../modules/purchase/README.md)
 - Review cap: 0
 - Finish: stop before push
 - Team mode: team
-- Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=PENDING (team hand-off)
+- Positions: SA=n/a; ARC=Kujangga; BE=n/a; FE=Kujangga; QA=n/a (Fast tier)
 
 ## Ledger
 
 | Stage | Task | Agent:model | Commit in → out | Command | Exit | Evidence |
 |---|---|---|---|---|---|---|
 | implementation | T1 | codex:gpt-6 | 64e8a7e8cf → 389e3b890f | bun run --cwd apps/web test:ui po-approval --maxWorkers=2 | 0 | Six expected failures before the edit. All 14 tests passed after the edit. L682. |
+| implementation | T2 | codex:gpt-6 | 389e3b890f → 730007a1a4 | bun run --cwd apps/web test:ui po-approval --maxWorkers=2 | 0 | The detail link test failed first. All 17 passed after the change. L018. |
+| browser | T1–T2 | codex:gpt-6 | 730007a1a4 | Chromium with local fixtures | 0 | Six widths. Wait for the visible grid before testing Enter. Keep fixture selection independent of the URL hash. L015. |
+| security | T1–T2 | codex:gpt-6 | 730007a1a4 → e6b10c5a66 | bun run check:security | 0 | [Fast security review](../reviews/2026-12-29-po-approval-table-fe-security.md). No findings. |
+| self-review FE | T1–T2 | codex:gpt-6 | 730007a1a4 | frontend-verify | 0 | Desktop and card rendering, permissions, retry, empty states, paging and responsive checks passed. L534. |
 
 ## Record
 
-Browser checks approved with local fixtures. QA sign-off pending hand-off.
-
-Lessons: L018, L030, L682.
+- Baseline: 11 scoped tests passed. One RBAC initialization timed out under load. All 54 tests in that file passed alone.
+- Final source: `730007a1a4`. Bun 1.4.5 matched the pin. The API declaration build supplied web types.
+- `CI=true NODE_OPTIONS=--max-old-space-size=8192 bun run --cwd apps/web gate` passed. Type checks, 13 architecture tests and 8,209 logic tests passed.
+- Conventions reported zero errors and seven existing warnings outside this change.
+- `bun run --cwd apps/web test:ui --maxWorkers=2` passed 7,914 tests across 530 files. Starting load averages were 7.47, 8.57 and 8.12.
+- Canonical greps, parity and security passed. No route file, dependency or configuration changed.
+- Chromium used the real approval page, local responses and a detail route stub. It did not test the live session or approval decisions.
+- The viewport widths were 320, 390, 768, 1023, 1024 and 1440 px. No horizontal page overflow occurred.
+- Search, category, Enter, Back, columns, empty results, restricted access, supplier warnings, long names and page two passed.
+- Local comparison: `~/.local/share/erp-previews/po-approval-730007a1a4/index.html`. The desktop and card layouts retain the shared ERP pager.
+- QA report: n/a — Fast tier, per `docs/qa/README.md`.
+- Lessons: L015, L018, L534 and L682. No new lesson. The existing guidance covers the retries.

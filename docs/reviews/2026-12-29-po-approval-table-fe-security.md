@@ -4,7 +4,7 @@ Scope: apps/web/src/features/purchase/po/components, apps/web/src/app/(applicati
 Skill: frontend-security-review
 Findings: none
 Remediation: none needed
-Re-review: Checked the desktop and card paths at 730007a1a4 with and without category read access.
+Re-review: Checked the desktop and card paths at 730007a1a4 with and without category read access. security-quality: PASS (6 changed files, 1 security scope(s))
 Status: PASS
 
 The inbox uses `usePurchaseOrderApprovalQuery` and `listApprovals` for one paged GET.
