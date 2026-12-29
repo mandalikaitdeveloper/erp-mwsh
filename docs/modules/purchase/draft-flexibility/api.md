@@ -144,8 +144,8 @@ first message: the cause alone is the dedupe key, because each message names ano
 
 The PO date rule (BR19, `po-date-rule.ts`) is not a blocker row. It stays the existing 422 `VALIDATION_ERROR` with a field
 error on `po_date`; the supplier change adds the draft label in front of the message ("<draft>: Tanggal PO harus di bulan WO …").
-The split and the supplier change run it on every result draft. The merge does not run it today (known gap, T70 report): a
-manual main draft dated in another month can receive WO lines of one month.
+The split, the merge, and the supplier change run it on every result draft. The merge runs it on the main draft inside the
+transaction, before the one-active-PO rule; a refusal changes nothing.
 
 ### Blocker `details` keys
 
@@ -164,7 +164,7 @@ falls back to the base text when a key is missing. A cause that is not listed ha
 | `SAME_ITEM_OTHER_WO` | item | `item_name` (string), `work_order_ids` (array of numbers, ascending) |
 | `UNALLOCATED_QUANTITY` | item | `item_name` (string), `quantity` (number, the rest), `unit` (string) |
 | `QUANTITY_MISMATCH` | item | `item_name` (string), `quantity` (number), `original_quantity` (number), `unit` (string). The WO sum guard after the writes (a defect guard, data.md → Allocation invariants) sends one row per WO with `work_order_id` (number), `before`, `after` (decimal strings) |
-| `ONE_ACTIVE_PO_PER_MONTH` | – (one row) | `message` (string, the S4-1 BR11 text, which names the item and the PO); no `item_name`, because the S4-1 helper reports the first conflict only. Merge and split send `{ message }`; the supplier change line move sends `details` `null` and the same text in the error message (known gap, T70 report), so the web shows the base text |
+| `ONE_ACTIVE_PO_PER_MONTH` | – (one row) | `message` (string, the S4-1 BR11 text, which names the item and the PO); no `item_name`, because the S4-1 helper reports the first conflict only. Merge, split, and the supplier change line move all send `{ message }`, and the same text is the error message |
 
 ### Merge `differences[].field` keys
 

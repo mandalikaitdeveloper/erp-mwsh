@@ -81,6 +81,7 @@ type DraftSpec = {
     currency?: SupplierCurrency;
     version?: number;
     eta?: string;
+    poDate?: Date;
     lines: LineSpec[];
     charges?: ChargeSpec[];
     terms?: TermSpec[];
@@ -113,10 +114,15 @@ async function seedDraft(spec: DraftSpec): Promise<Seeded> {
         await legacyRm.create({ data: { id, slug: id.toLowerCase(), barcode: id, name: "Old RM", is_others: false, updated_by: ACTOR } });
         legacyRmIds[index] = id;
     }
+    // BR19: the merge runs the PO date rule, so a draft with one WO month gets a PO date in that month (day 1); otherwise today.
+    const woIds = spec.lines.flatMap((line) => (line.allocations ?? []).map((allocation) => allocation.woId));
+    const woMonths = new Set((await prisma.rMWorkOrder.findMany({ where: { id: { in: woIds } }, select: { month: true, year: true } })).map((wo) => `${wo.year}-${wo.month}`));
+    const [woYear, woMonth] = woMonths.size === 1 ? [...woMonths][0]!.split("-").map(Number) : [];
+    const defaultPoDate = woYear !== undefined && woMonth !== undefined ? new Date(Date.UTC(woYear, woMonth - 1, 1)) : new Date();
     const po = await prisma.purchaseOrder.create({
         data: {
             slug: spec.slug, supplier_id: spec.supplierId, source: "MANUAL", status: "DRAFT", currency: spec.currency ?? "IDR", exchange_rate: rate, version: spec.version ?? 1,
-            po_date: new Date(), expected_delivery_date: spec.eta ? new Date(spec.eta) : null,
+            po_date: spec.poDate ?? defaultPoDate, expected_delivery_date: spec.eta ? new Date(spec.eta) : null,
             subtotal_amount: subtotal, subtotal_amount_idr: subtotal * rate, total_amount: payable, total_amount_idr: payable * rate,
             supplier_payable_amount: payable, supplier_payable_amount_idr: payable * rate, created_by: ACTOR, updated_by: ACTOR,
             items: { create: spec.lines.map((line, index) => ({
@@ -360,7 +366,7 @@ describe("BR19: the result passes the S4-1 rule of one active PO per item and mo
         // An ordered PO of another supplier holds a line of item A in the same month (source not MANUAL).
         await prisma.purchaseOrder.create({
             data: {
-                slug: `mgs-19c-${tag}`, supplier_id: otherSupplier.id, source: "FORECAST_WORK_ORDER", status: "ORDERED", currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date(),
+                slug: `mgs-19c-${tag}`, supplier_id: otherSupplier.id, source: "FORECAST_WORK_ORDER", status: "ORDERED", currency: "IDR", exchange_rate: 1, version: 1, po_date: new Date(Date.UTC(YEAR, 0, 1)),
                 total_amount: 1000, total_amount_idr: 1000, supplier_payable_amount: 1000, supplier_payable_amount_idr: 1000, created_by: ACTOR, updated_by: ACTOR, ordered_by: ACTOR, ordered_at: new Date(),
                 items: { create: [{
                     slug: `mgs-19c-${tag}-l1`, item_id: one.id, item_type: "RM", unit_id: one.unitId, item_unit_ratio_n: 1, item_unit_ratio_d: 1, rm_code_snapshot: one.sku,
@@ -376,6 +382,37 @@ describe("BR19: the result passes the S4-1 rule of one active PO per item and mo
         expect(blockers[0]).toMatchObject({ item_slugs: [], details: { message: expect.stringContaining("Item A") } });
         expect(Object.keys(blockers[0]!.details ?? {})).toEqual(["message"]);
         expect(await stateOf([main, other])).toEqual(before);
+    });
+});
+
+describe("BR19: the result passes the PO date rule", () => {
+    const seedPair = async (mainPoDate: Date) => {
+        const supplier = await newSupplier();
+        const [one, two] = [await newItem("a"), await newItem("b")];
+        const [woOne, woTwo] = [await createWorkOrder(one.id, 1, YEAR), await createWorkOrder(two.id, 1, YEAR)];
+        const tag = nextTag();
+        const main = await seedDraft({ slug: `mgs-d1-${tag}`, supplierId: supplier.id, poDate: mainPoDate, lines: [{ item: one, name: "Item A", qty: 10, price: 100, allocations: [{ woId: woOne.id, qty: 10 }] }] });
+        const other = await seedDraft({ slug: `mgs-d2-${tag}`, supplierId: supplier.id, poDate: mainPoDate, lines: [{ item: two, name: "Item B", qty: 5, price: 100, allocations: [{ woId: woTwo.id, qty: 5 }] }] });
+        return { main, other };
+    };
+
+    test("a main draft whose po_date is outside the WO month of the merged lines is refused with a po_date field error and nothing changes", async () => {
+        const { main, other } = await seedPair(new Date(Date.UTC(YEAR, 1, 10)));
+        const before = await stateOf([main, other]);
+
+        const error = await runMerge([main, other], main).then(() => null, (thrown: unknown) => thrown as { statusCode: number; message: string; details: Array<{ path: string[] }> });
+
+        expect(error).toMatchObject({ statusCode: 422, message: expect.stringContaining("Tanggal PO harus di bulan WO") });
+        expect(error!.details.map((row) => row.path)).toEqual([["po_date"]]);
+        expect(await stateOf([main, other])).toEqual(before);
+    });
+
+    test("a main draft whose po_date is in the WO month of the merged lines merges", async () => {
+        const { main, other } = await seedPair(new Date(Date.UTC(YEAR, 0, 15)));
+
+        const result = await runMerge([main, other], main);
+
+        expect(result.main).toMatchObject({ slug: main.slug, line_count: 2 });
     });
 });
 
@@ -467,8 +504,8 @@ describe("AC34: drafts of two Recommendation periods merge (BR23)", () => {
         const [botol, label] = [await newItem("botol30"), await newItem("label")];
         const [december, january] = [await createWorkOrder(botol.id, 12, YEAR), await createWorkOrder(label.id, 1, NEXT_YEAR)];
         const tag = nextTag();
-        const main = await seedDraft({ slug: `mgs-060-${tag}`, supplierId: supplier.id, lines: [{ item: botol, name: "Botol 30 ml", qty: 100, price: 10, allocations: [{ woId: december.id, qty: 100, recommendation: "NON_PRIORITY" }] }] });
-        const second = await seedDraft({ slug: `mgs-061-${tag}`, supplierId: supplier.id, lines: [{ item: label, name: "Label", qty: 50, price: 4, allocations: [{ woId: january.id, qty: 50, recommendation: "NON_PRIORITY" }] }] });
+        const main = await seedDraft({ slug: `mgs-060-${tag}`, supplierId: supplier.id, poDate: new Date(), lines: [{ item: botol, name: "Botol 30 ml", qty: 100, price: 10, allocations: [{ woId: december.id, qty: 100, recommendation: "NON_PRIORITY" }] }] });
+        const second = await seedDraft({ slug: `mgs-061-${tag}`, supplierId: supplier.id, poDate: new Date(), lines: [{ item: label, name: "Label", qty: 50, price: 4, allocations: [{ woId: january.id, qty: 50, recommendation: "NON_PRIORITY" }] }] });
 
         const preview = await runPreview([main, second], main);
         await runMerge([main, second], main);

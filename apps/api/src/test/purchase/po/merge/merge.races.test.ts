@@ -48,7 +48,7 @@ async function seedDraft(input: { slug: string; supplierId: number; item: PoItem
     const lineSlug = `${input.slug}-l1`;
     const po = await prisma.purchaseOrder.create({
         data: {
-            slug: input.slug, supplier_id: input.supplierId, source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1, version: input.version, po_date: new Date(),
+            slug: input.slug, supplier_id: input.supplierId, source: "MANUAL", status: "DRAFT", currency: "IDR", exchange_rate: 1, version: input.version, po_date: new Date(Date.UTC(YEAR, 0, 1)),
             subtotal_amount: total, subtotal_amount_idr: total, total_amount: total, total_amount_idr: total, supplier_payable_amount: total, supplier_payable_amount_idr: total,
             created_by: ACTOR, updated_by: ACTOR,
             items: { create: [{
