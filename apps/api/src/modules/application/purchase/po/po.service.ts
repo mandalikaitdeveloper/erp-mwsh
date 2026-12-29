@@ -2,13 +2,14 @@ import { advisoryLockPrisma, prisma } from "../../../../config/prisma.js";
 import { env } from "../../../../config/env.js";
 import { assertSameRequest, hashRequest } from "../../../../lib/idempotency.js";
 import { PurchaseOrderRevisionOutcomeSchema, type PurchaseOrderRevisionOutcomeDTO } from "@erp/shared/purchase/po/revision/revision.schema";
-import { lockOrderedPurchaseOrders, readSplitFamily, revisionViewerFlags, writePendingRevision } from "../internal/purchase-order-revision.shared.js";
+import type { PurchaseOrderApprovalKindDTO } from "@erp/shared/purchase/po/revision/revision.schema";
+import { lockOrderedPurchaseOrders, type PendingRevisionRow, readPendingRevisions, readSplitFamily, revisionViewerFlags, writePendingRevision } from "../internal/purchase-order-revision.shared.js";
 import { PURCHASE_SIGNED_DOCUMENT_MIME_TYPES } from "@erp/shared/purchase/po/signed-document/signed-document.schema";
 import { storeDecisionRequest, type DecisionRequestKey } from "../internal/purchase-request-replay.shared.js";
 import { itemUnitQuantity } from "../../../../lib/item-unit-quantity.js";
 import type { RatioText } from "@erp/shared/lib/unit-ratio";
 import { findDraftRequest, lockDraftRequestKey, mapDraftLockTimeout, storeDraftRequest, type DraftRequestKey } from "../internal/draft-request.shared.js";
-import { Prisma, type POWorkOrderAllocation, type RecommendationSignOffScope, type RmPlanningGroup, type RMWorkOrderPriority } from "@prisma/client";
+import { Prisma, type PurchaseOrderRevisionType, type POWorkOrderAllocation, type RecommendationSignOffScope, type RmPlanningGroup, type RMWorkOrderPriority } from "@prisma/client";
 import { loadProdevProjectionLabels } from "../internal/prodev-projection.shared.js";
 import { recommendationUnitLabel } from "./recommendation-approval/recommendation-approval.label.shared.js";
 import { SUPPLIER_CATEGORY, takeSharedDomainLock } from "../../../../lib/locks.js";
@@ -553,6 +554,20 @@ export async function resolveDetail(
 const accountName = (user: { first_name: string; last_name: string | null } | null): string | null =>
     user === null ? null : `${user.first_name} ${user.last_name ?? ""}`.trim();
 
+/** The `pending_revision` object of the detail and of an approval row (api.md → Response fields). */
+const pendingRevisionSummary = (
+    pending: Pick<PendingRevisionRow, "slug" | "type" | "reason" | "requested_by" | "requested_at" | "viewer_can_decide" | "viewer_can_withdraw">,
+    nameByEmail: ReadonlyMap<string, string | null>,
+) => ({
+    slug: pending.slug,
+    type: pending.type,
+    reason: pending.reason,
+    requested_by: pending.requested_by,
+    requested_by_name: nameByEmail.get(pending.requested_by) ?? null,
+    requested_at: pending.requested_at,
+    viewer_can_decide: pending.viewer_can_decide,
+    viewer_can_withdraw: pending.viewer_can_withdraw,
+});
 /**
  * transaction-control BR4, BR19, BR21, BR26 (api.md → Response fields): the revision number, the active signed document, the
  * waiting revision with its viewer flags, and the split family. A fixed number of reads, whatever the row counts (D09):
@@ -604,16 +619,7 @@ async function readTransactionControl(
             uploaded_by_name: nameByEmail.get(documentRow.uploaded_by) ?? null,
             uploaded_at: documentRow.uploaded_at,
         },
-        pending_revision: pending === null ? null : {
-            slug: pending.slug,
-            type: pending.type,
-            reason: pending.reason,
-            requested_by: pending.requested_by,
-            requested_by_name: nameByEmail.get(pending.requested_by) ?? null,
-            requested_at: pending.requested_at,
-            viewer_can_decide: pending.viewer_can_decide,
-            viewer_can_withdraw: pending.viewer_can_withdraw,
-        },
+        pending_revision: pending === null ? null : pendingRevisionSummary(pending, nameByEmail),
         split: family === null ? null : { base_number: family.base_number, suffix: family.suffix, family: family.family.flatMap((member) => {
             const status = PurchaseOrderStatus.find((known) => known === member.status);
             return status === undefined ? [] : [{ slug: member.slug, po_number: member.po_number, status }];
@@ -1152,10 +1158,20 @@ export const listLines = async (
 
     return { items, total, page, take: limit, query };
 };
+const REVISION_KIND_BY_TYPE: Record<PurchaseOrderRevisionType, PurchaseOrderApprovalKindDTO> = {
+    AMEND: "REVISION",
+    SPLIT: "SPLIT",
+    CANCEL_REMAINDER: "CANCEL_REMAINDER",
+};
+const REVISION_TYPE_BY_KIND: Record<Exclude<PurchaseOrderApprovalKindDTO, "NEW_PO">, PurchaseOrderRevisionType> = {
+    REVISION: "AMEND",
+    SPLIT: "SPLIT",
+    CANCEL_REMAINDER: "CANCEL_REMAINDER",
+};
 /**
- * Lists the approval inbox using the actor's approve categories. `submitted_at`
- * intentionally maps to PurchaseOrder.updated_at because Prisma cannot order
- * by a field on a to-many relation without a separate query.
+ * Lists the approval inbox using the actor's approve categories (BR21, BR23, BR25): new POs that wait for approval, and
+ * Ordered or partly received POs with a waiting revision. `submitted_at` is the waiting-since time: the update time of a
+ * new PO, the request time of a revision.
  */
 export const listApprovals = async (
     query: QueryPurchaseOrderApprovalDTO,
@@ -1180,11 +1196,9 @@ export const listApprovals = async (
     const search = query.search?.trim();
     const categoryWhere = supplierCategoryWhere(categories);
     const actorEmail = actor.email;
-    // F1 (BR11): every pending PO of the approvable categories, except the viewer's own (SoD).
-    const where: Prisma.PurchaseOrderWhereInput = {
+    // F1 (BR11): a new PO of the approvable categories, except the viewer's own (SoD).
+    const newPoWhere: Prisma.PurchaseOrderWhereInput = {
         status: "PENDING_APPROVAL",
-        supplier: { is: categoryWhere },
-        ...noOldLines,
         NOT: [
             { created_by: { equals: actorEmail, mode: "insensitive" } },
             {
@@ -1196,55 +1210,84 @@ export const listApprovals = async (
                 },
             },
         ],
-        ...(search
-            ? {
-                  OR: [
-                      { slug: { contains: search, mode: "insensitive" } },
-                      { po_number: { contains: search, mode: "insensitive" } },
-                      {
-                          items: {
-                              some: {
-                                  OR: [
-                                      { rm_code_snapshot: { contains: search, mode: "insensitive" } },
-                                      { rm_name_snapshot: { contains: search, mode: "insensitive" } },
-                                  ],
+    };
+    // BR21, BR23, BR25: an Ordered or partly received PO with a waiting revision. A SoD row stays; its flag is false.
+    const revisionType = query.kind === undefined || query.kind === "NEW_PO" ? undefined : REVISION_TYPE_BY_KIND[query.kind];
+    const revisionWhere: Prisma.PurchaseOrderWhereInput = {
+        status: { in: ["ORDERED", "PARTIALLY_RECEIVED"] },
+        revisions: { some: { status: "PENDING", ...(revisionType === undefined ? {} : { type: revisionType }) } },
+    };
+    const kindBranches = query.kind === undefined ? [newPoWhere, revisionWhere] : query.kind === "NEW_PO" ? [newPoWhere] : [revisionWhere];
+    const where: Prisma.PurchaseOrderWhereInput = {
+        supplier: { is: categoryWhere },
+        ...noOldLines,
+        AND: [
+            { OR: kindBranches },
+            ...(search
+                ? [{
+                      OR: [
+                          { slug: { contains: search, mode: "insensitive" as const } },
+                          { po_number: { contains: search, mode: "insensitive" as const } },
+                          {
+                              items: {
+                                  some: {
+                                      OR: [
+                                          { rm_code_snapshot: { contains: search, mode: "insensitive" as const } },
+                                          { rm_name_snapshot: { contains: search, mode: "insensitive" as const } },
+                                      ],
+                                  },
                               },
                           },
-                      },
-                  ],
-              }
-            : {}),
+                      ],
+                  }]
+                : []),
+        ],
     };
     const sortBy = query.sort_by ?? "submitted_at";
-    const sortOrder = query.sort_order ?? "desc";
-    const orderBy: Prisma.PurchaseOrderOrderByWithRelationInput[] = [
-        sortBy === "po_date"
-            ? { po_date: sortOrder }
-            : sortBy === "total_amount"
-              ? { total_amount: sortOrder }
-              : { updated_at: sortOrder },
-        { id: "asc" },
-    ];
-
-    const [rows, total] = await Promise.all([
-        prisma.purchaseOrder.findMany({
-            where,
-            skip,
-            take: limit,
-            orderBy,
-            include: {
-                supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
-                items: { select: { id: true } },
-                approvals: {
-                    where: { decision: "PENDING" },
-                    orderBy: { submission_no: "desc" },
-                    take: 1,
-                    select: { submitted_by: true, submitted_at: true, submission_no: true },
-                },
+    const sign = (query.sort_order ?? "desc") === "asc" ? 1 : -1;
+    // D10: the sort key lives on two tables (a new PO waits since its update, a revision since its request), so the page is
+    // cut from the light id rows of the matching set; the full rows load for the page only.
+    const candidates = await prisma.purchaseOrder.findMany({
+        where,
+        select: {
+            id: true,
+            updated_at: true,
+            po_date: true,
+            total_amount: true,
+            revisions: { where: { status: "PENDING" }, take: 1, select: { requested_at: true } },
+        },
+    });
+    const sortKey = (row: (typeof candidates)[number]): number | Prisma.Decimal =>
+        sortBy === "po_date" ? row.po_date.getTime() : sortBy === "total_amount" ? row.total_amount : (row.revisions[0]?.requested_at ?? row.updated_at).getTime();
+    const compareKeys = (left: number | Prisma.Decimal, right: number | Prisma.Decimal): number =>
+        typeof left === "number" && typeof right === "number" ? left - right : new Prisma.Decimal(left).cmp(right);
+    const pageIds = candidates
+        .sort((left, right) => sign * compareKeys(sortKey(left), sortKey(right)) || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0))
+        .slice(skip, skip + limit)
+        .map((row) => row.id);
+    const total = candidates.length;
+    const loaded = await prisma.purchaseOrder.findMany({
+        where: { id: { in: pageIds } },
+        include: {
+            supplier: { select: { slug: true, code: true, name: true, source: true, is_fragrance: true } },
+            items: { select: { id: true } },
+            approvals: {
+                where: { decision: "PENDING" },
+                orderBy: { submission_no: "desc" },
+                take: 1,
+                select: { submitted_by: true, submitted_at: true, submission_no: true },
             },
-        }),
-        prisma.purchaseOrder.count({ where }),
-    ]);
+        },
+    });
+    const loadedById = new Map(loaded.map((row) => [row.id, row]));
+    const rows = pageIds.flatMap((id) => loadedById.get(id) ?? []);
+    // BR21: one query for the waiting rows of the page, one account read for the requester names (D09).
+    const pendingByPo = await readPendingRevisions(prisma, pageIds, actor);
+    const requesterEmails = [...new Set([...pendingByPo.values()].map((pending) => pending.requested_by))];
+    const requesters = requesterEmails.length === 0
+        ? []
+        : await prisma.account.findMany({ where: { email: { in: requesterEmails } }, select: { email: true, user: { select: { first_name: true, last_name: true } } } });
+    const nameByEmail = new Map(requesters.map((account) => [account.email, accountName(account.user)] as const));
 
     const coverageRows = await loadSupplierCoverage(prisma, rows.map((row) => row.id));
     // BR21: one query for the page (D09). `groupBy` returns one row per PO, so the read is bounded by the page size (S22).
@@ -1302,8 +1345,12 @@ export const listApprovals = async (
             published_without_approval: false,
         });
         const pending = row.approvals[0];
+        const waiting = pendingByPo.get(row.id);
         return ResponsePurchaseOrderSchema.parse({
             ...base,
+            revision_no: row.revision_no,
+            approval_kind: waiting === undefined ? "NEW_PO" : REVISION_KIND_BY_TYPE[waiting.type],
+            pending_revision: waiting === undefined ? null : pendingRevisionSummary(waiting, nameByEmail),
             supplier_changed: changedPoIds.has(row.id),
             pending_submission: pending
                 ? {
