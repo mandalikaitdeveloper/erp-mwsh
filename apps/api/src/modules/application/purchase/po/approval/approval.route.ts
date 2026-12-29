@@ -10,12 +10,13 @@ import type { RequestUser } from "../../../../../types/index.js";
 import { ParamPurchaseOrderSchema } from "../po.schema.js";
 import signedDocumentRoute from "../signed-document/signed-document.route.js";
 import { RequestPurchaseOrderBulkSubmitSchema, RequestPurchaseOrderCorrectionSchema, RequestPurchaseOrderSubmitSchema } from "./approval.schema.js";
-import { approvalPreviewHandler, approveHandler, bulkSubmitHandler, requestCorrectionHandler, submitHandler } from "./approval.controller.js";
+import { approvalPreviewHandler, approvalProgressHandler, approveHandler, bulkSubmitHandler, requestCorrectionHandler, submitHandler } from "./approval.controller.js";
 
 const approvalRoute = new Hono<{ Variables: { user: RequestUser } }>();
 const orderPermissions = [PERMISSIONS.purchase.fragranceOrder, PERMISSIONS.purchase.importOrder, PERMISSIONS.purchase.localOrder] as const;
 const approvePermissions = [PERMISSIONS.purchase.fragranceApprove, PERMISSIONS.purchase.importApprove, PERMISSIONS.purchase.localApprove] as const;
-const slugSchema = ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true });
+const readPermissions = [PERMISSIONS.purchase.fragranceRead, PERMISSIONS.purchase.importRead, PERMISSIONS.purchase.localRead] as const;
+const slugSchema =ParamPurchaseOrderSchema.pick({ slug: true }).required({ slug: true });
 // BR13: the route requires the key; the shared schema keeps it optional until T18 (plan N7).
 const submitSchema = RequestPurchaseOrderSubmitSchema.required({ idempotency_key: true });
 
@@ -45,6 +46,8 @@ approvalRoute.post(
     approveHandler,
 );
 approvalRoute.post("/:slug/request-correction", requireAnyPerm(...approvePermissions), forbidActAs, validate("param", slugSchema, 400), validate("json", RequestPurchaseOrderCorrectionSchema, 400), requestCorrectionHandler);
+// BR7: the progress read takes any read key; the shared read checks the key of the PO category (S05, AB4).
+approvalRoute.get("/:slug/approval-progress", requireAnyPerm(...readPermissions), validate("param", slugSchema, 400), approvalProgressHandler);
 // N8: the document reads mount here, after the existing handlers and before the `/:slug` handlers of po.route.ts.
 approvalRoute.route("/", signedDocumentRoute);
 
