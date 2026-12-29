@@ -109,7 +109,7 @@ ALTER TABLE "purchase_order_revisions" ADD CONSTRAINT "purchase_order_revisions_
 ALTER TABLE "purchase_orders" ADD CONSTRAINT "purchase_orders_revision_no_check" CHECK ("revision_no" >= 0);
 ALTER TABLE "purchase_orders" ADD CONSTRAINT "purchase_orders_split_pair_check" CHECK (
   ("split_base_number" IS NULL AND "split_suffix" IS NULL)
-  OR ("split_suffix" ~ '^[A-Z]$' AND "split_base_number" IS NOT NULL AND btrim("split_base_number") <> '')
+  OR ("split_suffix" IS NOT NULL AND "split_suffix" ~ '^[A-Z]$' AND "split_base_number" IS NOT NULL AND btrim("split_base_number") <> '')
 );
 
 -- AddCheck (hand-written, D13): purchase_order_signed_documents (BR2, BR4). The table is new, so it holds no row.
