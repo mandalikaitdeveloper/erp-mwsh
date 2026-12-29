@@ -1,4 +1,4 @@
-# L677 — Keep notices within the card below header actions
+# L683 — Keep notices within the card below header actions
 
 Date: 2026-12-28 · Area: frontend · Source: user · Status: active
 Keywords: card, alert, overflow, button, grid, spacing

@@ -18,7 +18,9 @@ vi.mock("@/features/purchase/po/use.po-supplier-options", () => ({
     usePurchaseOrderSupplierOptions: () => ({ options: [], isLoading: false, isError: false, refetch: vi.fn() }),
 }));
 vi.mock("@tanstack/react-router", () => ({
-    Link: (props: { children?: ReactNode; href?: string; to?: string }) => <a href={props.href ?? `/${props.to ?? ""}`}>{props.children}</a>,
+    Link: (props: { children?: ReactNode; href?: string; to?: string; search?: Record<string, unknown> } & Record<string, unknown>) => (
+        <a href={props.href ?? `/${props.to ?? ""}`} data-to={props.to} data-search={JSON.stringify(props.search ?? {})} role={props.role as string | undefined}>{props.children}</a>
+    ),
     useNavigate: () => navigateMock,
 }));
 vi.mock("@/features/auth/use.permissions", () => ({ usePermissions: () => ({
@@ -29,6 +31,8 @@ vi.mock("@/components/ui/usage/table.skeleton", () => ({ TableSkeleton: () => <d
 
 let mockHasNextPage = false;
 let mockEmpty = false;
+// PU2 T17: a test sets the rows of the document feed; `null` keeps the one default row.
+let mockRows: ReturnType<typeof row>[] | null = null;
 let lineRows: ResponsePurchaseOrderLineDTO[] = [];
 const fetchNextPageMock = vi.fn();
 
@@ -39,7 +43,7 @@ vi.mock("@/features/purchase/po/use.po", async (importOriginal) => {
         usePurchaseOrderInfinite: (query: Parameters<typeof actual.usePurchaseOrderInfinite>[0]) => {
             feedMock(query);
             return {
-                data: { pages: [{ items: mockEmpty ? [] : [row("a", query?.status ?? "DRAFT")], total: mockEmpty ? 0 : 10, page: 1, take: 25 }] },
+                data: { pages: [{ items: mockEmpty ? [] : (mockRows ?? [row("a", query?.status ?? "DRAFT")]), total: mockEmpty ? 0 : 10, page: 1, take: 25 }] },
                 isLoading: false, isError: false, hasNextPage: mockHasNextPage, isFetchingNextPage: false,
                 fetchNextPage: fetchNextPageMock, refetch: vi.fn(),
             };
@@ -85,6 +89,7 @@ beforeEach(() => {
     for (const mock of [feedMock, linesFeedMock, patchSearchMock, navigateMock, fetchNextPageMock]) mock.mockReset();
     mockHasNextPage = false;
     mockEmpty = false;
+    mockRows = null;
     lineRows = [];
     heldPermissions.clear();
     for (const permission of ["purchase:po:local:read", "purchase:po:local:write", "supplier:read", PERMISSIONS.master.chargeCategoryRead]) heldPermissions.add(permission);
@@ -490,5 +495,67 @@ describe("draft search state (AC29)", () => {
     test("the input shows its own value from the URL", () => {
         renderList({ tab: "draft", search: "draf-a" });
         expect((screen.getByLabelText("Cari Draf PO") as HTMLInputElement).value).toBe("draf-a");
+    });
+});
+
+// PU2 T17 (draft-flexibility ui.md → PO list): "Gabungkan (n)" for the selected rows of the tabs Draft and Revision.
+describe("Gabungkan (n) toolbar action (AC10, AC12)", () => {
+    const draftRow = (slug: string, supplierSlug = "sup-a") => ({ ...row(slug, "DRAFT"), supplier: { slug: supplierSlug, code: supplierSlug.toUpperCase(), name: `Supplier ${supplierSlug}` } });
+    const rowsOf = (count: number, supplierOf: (index: number) => string = () => "sup-a") =>
+        Array.from({ length: count }, (_, index) => draftRow(`dpo-${index + 1}`, supplierOf(index)));
+    // The cards share the selection with the table, so one set of checkboxes is enough.
+    const select = (count: number) => {
+        const boxes = within(document.querySelector<HTMLElement>(".grid.gap-3")!).getAllByRole("checkbox");
+        for (const box of boxes.slice(0, count)) fireEvent.click(box);
+    };
+    const mergeButtons = () => screen.queryAllByRole("button", { name: /^Gabungkan \(\d+\)$/ }).concat(screen.queryAllByRole("link", { name: /^Gabungkan \(\d+\)$/ }));
+
+    test("AC10: three drafts of one supplier give 'Gabungkan (3)' that opens the merge page with the slugs", () => {
+        mockRows = rowsOf(3);
+        renderList({ tab: "draft" });
+        select(3);
+        const link = screen.getAllByRole("link", { name: "Gabungkan (3)" })[0]!;
+        expect(link.getAttribute("data-to")).toBe("/purchase/po/merge");
+        expect(JSON.parse(link.getAttribute("data-search")!)).toEqual({ drafts: "dpo-1,dpo-2,dpo-3" });
+    });
+
+    test("the action also shows on the tab Revision", () => {
+        mockRows = rowsOf(2);
+        renderList({ tab: "revision" });
+        select(2);
+        expect(screen.getAllByRole("link", { name: "Gabungkan (2)" }).length).toBeGreaterThan(0);
+    });
+
+    test("one selected row has no merge action", () => {
+        mockRows = rowsOf(3);
+        renderList({ tab: "draft" });
+        select(1);
+        expect(mergeButtons()).toHaveLength(0);
+    });
+
+    test("AC12: rows of two suppliers disable the action with 'Pilih draft dari satu supplier'", () => {
+        mockRows = rowsOf(2, (index) => (index === 0 ? "sup-a" : "sup-b"));
+        renderList({ tab: "draft" });
+        select(2);
+        const button = screen.getAllByRole("button", { name: "Gabungkan (2)" })[0]!;
+        expect(button.hasAttribute("disabled")).toBe(true);
+        expect(screen.getAllByText("Pilih draft dari satu supplier").length).toBeGreaterThan(0);
+        expect(screen.queryByRole("link", { name: "Gabungkan (2)" })).toBeNull();
+    });
+
+    test("more than 10 rows disable the action with 'Pilih maksimal 10 draft'", () => {
+        mockRows = rowsOf(11);
+        renderList({ tab: "draft" });
+        select(11);
+        expect(screen.getAllByRole("button", { name: "Gabungkan (11)" })[0]!.hasAttribute("disabled")).toBe(true);
+        expect(screen.getAllByText("Pilih maksimal 10 draft").length).toBeGreaterThan(0);
+    });
+
+    test("without the write key of the category the action is absent", () => {
+        heldPermissions.delete("purchase:po:local:write");
+        mockRows = rowsOf(3);
+        renderList({ tab: "draft" });
+        select(3);
+        expect(mergeButtons()).toHaveLength(0);
     });
 });

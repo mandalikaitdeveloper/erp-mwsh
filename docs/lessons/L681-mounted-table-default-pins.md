@@ -1,4 +1,4 @@
-# L675 — Load new default pins before saving a mounted table
+# L681 — Load new default pins before saving a mounted table
 
 Date: 2026-12-28 · Area: frontend · Source: user · Status: active
 Keywords: pinning, defaults, preferences, hydration

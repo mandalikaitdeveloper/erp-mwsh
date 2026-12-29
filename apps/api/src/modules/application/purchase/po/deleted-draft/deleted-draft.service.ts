@@ -66,7 +66,7 @@ export const deletedDraftDetail = async (id: string, actor: RequestUser): Promis
     if (!row) throw new NotFoundError("Riwayat draft PO tidak ditemukan");
     return mapDeletionAudit(row, true);
 };
-type DeletedDraftSnapshot = {
+export type DeletedDraftSnapshot = {
     category: PurchaseOrderCategoryDTO;
     supplier_name: string;
     po: Prisma.InputJsonValue;
@@ -94,7 +94,8 @@ const serializeAuditRoot = (value: unknown): Prisma.InputJsonValue => {
     const serialized = serializeAuditValue(value);
     return serialized ?? { value: null };
 };
-const collectDeletedDraftSnapshot = async (
+/** The audit snapshot of a draft: header, lines with allocations, charges, terms, change rows, and approvals. */
+export const collectDeletedDraftSnapshot = async (
     tx: Prisma.TransactionClient,
     poId: string,
 ): Promise<DeletedDraftSnapshot> => {
@@ -118,7 +119,10 @@ const collectDeletedDraftSnapshot = async (
         approvals: serializeAuditRoot(approvals),
     };
 };
-const DELETE_REASON_REQUIRED = "Catatan penghapusan wajib diisi untuk draft dari Rekomendasi RM";
+const MERGE_REASON_PREFIX = "Digabung ke ";
+/** `purchase_order_deletion_audits.reason` is VarChar(500). */
+const MERGE_REASON_MAX = 500;
+const DELETE_REASON_REQUIRED ="Catatan penghapusan wajib diisi untuk draft dari Rekomendasi RM";
 
 /** The unit of a Recommendation allocation: the unit of the APPROVER row that the allocation carries (BR22, A25). */
 type DeletedDraftUnitRow = Prisma.RecommendationSignOffGetPayload<{
@@ -171,11 +175,140 @@ const deletedDraftUnits = async (
         .map(([, signOff]) => ({ signOff, label: unitLabelOf(signOff, prodevNames) }));
 };
 
+export type RemoveDraftInput = {
+    slug: string;
+    expectedVersion: number;
+    /** The delete reason as stored (control characters stripped, null when none). The merge option ignores it. */
+    reason: string | null;
+    actor: RequestUser;
+    actorEmail: string;
+};
+
 /**
- * Deletes a Draft PO. Lock order (recommendation-approval flow.md → Lock order, Draft PO delete; PV4, PD2, S2-F16):
- * the SUPPLIER_CATEGORY shared domain lock first, then the WO ids of the allocations without a lock, the unit locks (SHARED), the
- * supplier and PO rows, and the allocations again. A WO outside the locked units rolls back with 409. A draft that holds a
- * Recommendation line needs a reason (BR17) and writes one `DRAFT_PO_DELETED` row per unit (BR22).
+ * DELETE: the draft delete, with the Recommendation reason rule (BR17) and one `DRAFT_PO_DELETED` row per unit (BR22).
+ * MERGE (README BR8, D7): the removal of a draft after a merge. The audit reason is "Digabung ke <main label>" and the snapshot
+ * holds `merged_into`. It writes no event and needs no reason, because the merge releases no reservation. The caller owns the events
+ * of the merge. `snapshot` is a snapshot that the caller collected before it moved the lines of the draft to the main draft.
+ */
+export type RemoveDraftOptions =
+    | { mode: "DELETE" }
+    | { mode: "MERGE"; main: { po_id: string; slug: string; label: string }; snapshot?: DeletedDraftSnapshot };
+
+export type RemoveDraftResult = { units: DeletedDraftUnit[]; reason: string | null };
+
+/**
+ * The body of the draft delete, inside the caller's transaction (N7). Lock order (recommendation-approval flow.md → Lock order, Draft PO
+ * delete; PV4, PD2, S2-F16): the SUPPLIER_CATEGORY shared domain lock first, then the WO ids of the allocations without a lock, the
+ * unit locks (SHARED), the supplier and PO rows, and the allocations again. A WO outside the locked units rolls back with 409. The merge
+ * caller already holds these locks (`lockDraftActionResources`), so each lock here returns at once.
+ */
+export const removeDraftInTransaction = async (
+    tx: Prisma.TransactionClient,
+    input: RemoveDraftInput,
+    options: RemoveDraftOptions,
+): Promise<RemoveDraftResult> => {
+    const { slug, actor, actorEmail } = input;
+    const merging = options.mode === "MERGE";
+    // First statement (BR18, PV4): the supplier category reads of the unit lock set stay stable, as in the draft create.
+    await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
+    // S05: the category permission comes before the allocation read and any unit lock (A3-R1-F4); it is checked again after the PO lock.
+    // A merge needs the write key of the category, like the other two PU2 actions (BR6); the delete key stays for the delete.
+    const permission = merging ? "write" : "delete";
+    await assertCategoryPermissionBeforeLocks(tx, slug, actor, permission);
+    // The first read has no lock. The unit locks come before the PO row lock (the order of `createDraft`).
+    const firstWorkOrderIds = (await tx.pOWorkOrderAllocation.findMany({ where: { po_item: { po: { slug } } }, select: { work_order_id: true } }))
+        .map((row) => row.work_order_id);
+    const lockedUnits = await lockUnitsOfWorkOrderIds(tx, firstWorkOrderIds);
+    // Route through the shared row-level lock helper like every other
+    // lifecycle mutation (order/amend/cancel) instead of an unguarded
+    // findUnique + delete, so a concurrent mutation on the same PO can't
+    // race between the version check and the delete.
+    const po = await lockPurchaseOrder(tx, slug);
+    assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), permission);
+    if (po.status !== "DRAFT")
+        throw new ValidationError("Hanya draft yang dapat dihapus");
+    await assertDraftPaymentTermsMutable(tx, po.id);
+    if (po.version !== input.expectedVersion) {
+        stalePurchaseOrder();
+    }
+    // The second read, under the unit locks. An allocation of a WO outside the locked units came in after the first read.
+    const allocations = await tx.pOWorkOrderAllocation.findMany({
+        where: { po_item: { po_id: po.id } },
+        select: { work_order_id: true, recommendation_sign_off_id: true },
+    });
+    const lockedWorkOrderIds = new Set((lockedUnits?.refs ?? []).flatMap((ref) => (ref.id === undefined ? [] : [ref.id])));
+    if (allocations.some((allocation) => !lockedWorkOrderIds.has(allocation.work_order_id))) stalePurchaseOrder();
+    const deletedUnits = await deletedDraftUnits(tx, allocations);
+    // BR17: a draft that holds a Recommendation line is deleted with a reason. Other drafts keep the optional reason. A merge needs none (D7).
+    if (!merging && deletedUnits.length > 0 && input.reason === null) {
+        throw new ValidationError(DELETE_REASON_REQUIRED, [{ path: ["reason"], message: DELETE_REASON_REQUIRED }], 400);
+    }
+    // BR12: the delete releases reservations, so it holds the WO rows (PO → WO, D14).
+    const lockedWorkOrders = await lockAllocatedWorkOrders(tx, po.id);
+    // A WO that moved to another unit after the unit read leaves the lock set stale (409 STALE_RM_WORK_ORDER, the client retries).
+    if (lockedUnits) await assertLockedWorkOrderUnits(tx, lockedUnits.refs, lockedUnits.units, lockedWorkOrders.map((row) => row.id));
+    const collected = merging && options.snapshot ? options.snapshot : await collectDeletedDraftSnapshot(tx, po.id);
+    const reason = merging ? `${MERGE_REASON_PREFIX}${options.main.label}`.slice(0, MERGE_REASON_MAX) : input.reason;
+    const snapshot = merging ? { ...collected, merged_into: { po_id: options.main.po_id, slug: options.main.slug } } : collected;
+    if (!merging && deletedUnits.length > 0) await writeDeletedEvents(tx, { po, units: deletedUnits, actorEmail, supplierName: collected.supplier_name, note: reason });
+    await writeDeletionAudit(tx, { po, actor, actorEmail, reason, snapshot });
+    await deleteDraftRows(tx, po.id);
+    return { units: deletedUnits, reason };
+};
+
+/** One `DRAFT_PO_DELETED` row per unit of the deleted draft (BR22). */
+const writeDeletedEvents = async (
+    tx: Prisma.TransactionClient,
+    input: { po: { slug: string; po_number: string | null }; units: readonly DeletedDraftUnit[]; actorEmail: string; supplierName: string; note: string | null },
+): Promise<void> => {
+    await tx.recommendationUnitEvent.createMany({
+        data: input.units.map(({ signOff }) => ({
+            scope: signOff.scope, planning_group: signOff.planning_group, prodev_projection_id: signOff.prodev_projection_id,
+            month: signOff.month, year: signOff.year, event_type: "DRAFT_PO_DELETED" as const, actor_email: input.actorEmail,
+            sign_off_id: signOff.id, po_slug: input.po.slug, po_number: input.po.po_number, supplier_name: input.supplierName.slice(0, 100),
+            note: input.note,
+        })),
+    });
+};
+
+const writeDeletionAudit = async (
+    tx: Prisma.TransactionClient,
+    input: {
+        po: { id: string; slug: string; po_number: string | null; supplier_id: number; version: number };
+        actor: RequestUser;
+        actorEmail: string;
+        reason: string | null;
+        snapshot: Prisma.InputJsonValue;
+    },
+): Promise<void> => {
+    await tx.purchaseOrderDeletionAudit.create({
+        data: {
+            purchase_order_id: input.po.id,
+            po_slug: input.po.slug,
+            po_number: input.po.po_number,
+            supplier_id: input.po.supplier_id,
+            po_version: input.po.version,
+            actor_id: input.actor.id,
+            actor_email: input.actorEmail,
+            reason: input.reason,
+            snapshot: input.snapshot,
+        },
+    });
+};
+
+/** The draft and its dependent rows, children first, so P2025/P2003 are not reachable under the PO lock. */
+const deleteDraftRows = async (tx: Prisma.TransactionClient, poId: string): Promise<void> => {
+    await tx.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: poId } } });
+    await tx.purchaseApproval.deleteMany({ where: { purchase_order_id: poId } });
+    await tx.purchaseOrderChange.deleteMany({ where: { po_id: poId } });
+    await tx.pOWorkOrderAllocation.deleteMany({ where: { po_item: { po_id: poId } } });
+    await tx.purchaseOrderItem.deleteMany({ where: { po_id: poId } });
+    await tx.purchaseOrder.delete({ where: { id: poId } });
+};
+
+/**
+ * Deletes a Draft PO (the DELETE option of `removeDraftInTransaction`). A draft that holds a Recommendation line needs a reason
+ * (BR17) and writes one `DRAFT_PO_DELETED` row per unit (BR22).
  */
 export const deleteDraftWithUnits = async (
     slug: string,
@@ -185,79 +318,9 @@ export const deleteDraftWithUnits = async (
 ): Promise<DeleteDraftResult> => {
     // BR17, AB6: the reason without its control characters, then checked. A reason of control characters only is no reason.
     const reason = withoutControlText(body.reason ?? "").trim() || null;
-    const units = await prisma.$transaction(async (tx) => {
-        // First statement (BR18, PV4): the supplier category reads of the unit lock set stay stable, as in the draft create.
-        await takeSharedDomainLock(tx, SUPPLIER_CATEGORY);
-        // S05: the category permission comes before the allocation read and any unit lock (A3-R1-F4); it is checked again after the PO lock.
-        await assertCategoryPermissionBeforeLocks(tx, slug, actor, "delete");
-        // The first read has no lock. The unit locks come before the PO row lock (the order of `createDraft`).
-        const firstWorkOrderIds = (await tx.pOWorkOrderAllocation.findMany({ where: { po_item: { po: { slug } } }, select: { work_order_id: true } }))
-            .map((row) => row.work_order_id);
-        const lockedUnits = await lockUnitsOfWorkOrderIds(tx, firstWorkOrderIds);
-        // Route through the shared row-level lock helper like every other
-        // lifecycle mutation (order/amend/cancel) instead of an unguarded
-        // findUnique + delete, so a concurrent mutation on the same PO can't
-        // race between the version check and the delete.
-        const po = await lockPurchaseOrder(tx, slug);
-        assertPurchaseOrderPermission(actor, supplierFromLockedPo(po), "delete");
-        if (po.status !== "DRAFT")
-            throw new ValidationError("Hanya draft yang dapat dihapus");
-        await assertDraftPaymentTermsMutable(tx, po.id);
-        if (po.version !== body.expected_version) {
-            stalePurchaseOrder();
-        }
-        // The second read, under the unit locks. An allocation of a WO outside the locked units came in after the first read.
-        const allocations = await tx.pOWorkOrderAllocation.findMany({
-            where: { po_item: { po_id: po.id } },
-            select: { work_order_id: true, recommendation_sign_off_id: true },
-        });
-        const lockedWorkOrderIds = new Set((lockedUnits?.refs ?? []).flatMap((ref) => (ref.id === undefined ? [] : [ref.id])));
-        if (allocations.some((allocation) => !lockedWorkOrderIds.has(allocation.work_order_id))) stalePurchaseOrder();
-        const deletedUnits = await deletedDraftUnits(tx, allocations);
-        // BR17: a draft that holds a Recommendation line is deleted with a reason. Other drafts keep the optional reason.
-        if (deletedUnits.length > 0 && reason === null) {
-            throw new ValidationError(DELETE_REASON_REQUIRED, [{ path: ["reason"], message: DELETE_REASON_REQUIRED }], 400);
-        }
-        // BR12: the delete releases reservations, so it holds the WO rows (PO → WO, D14).
-        const lockedWorkOrders = await lockAllocatedWorkOrders(tx, po.id);
-        // A WO that moved to another unit after the unit read leaves the lock set stale (409 STALE_RM_WORK_ORDER, the client retries).
-        if (lockedUnits) await assertLockedWorkOrderUnits(tx, lockedUnits.refs, lockedUnits.units, lockedWorkOrders.map((row) => row.id));
-        const snapshot = await collectDeletedDraftSnapshot(tx, po.id);
-        if (deletedUnits.length > 0) {
-            await tx.recommendationUnitEvent.createMany({
-                data: deletedUnits.map(({ signOff }) => ({
-                    scope: signOff.scope, planning_group: signOff.planning_group, prodev_projection_id: signOff.prodev_projection_id,
-                    month: signOff.month, year: signOff.year, event_type: "DRAFT_PO_DELETED" as const, actor_email: actorEmail,
-                    sign_off_id: signOff.id, po_slug: po.slug, po_number: po.po_number, supplier_name: snapshot.supplier_name.slice(0, 100),
-                    note: reason,
-                })),
-            });
-        }
-        await tx.purchaseOrderDeletionAudit.create({
-            data: {
-                purchase_order_id: po.id,
-                po_slug: po.slug,
-                po_number: po.po_number,
-                supplier_id: po.supplier_id,
-                po_version: po.version,
-                actor_id: actor.id,
-                actor_email: actorEmail,
-                reason,
-                snapshot,
-            },
-        });
-        await tx.purchaseApprovalCorrection.deleteMany({ where: { approval: { purchase_order_id: po.id } } });
-        await tx.purchaseApproval.deleteMany({ where: { purchase_order_id: po.id } });
-        await tx.purchaseOrderChange.deleteMany({ where: { po_id: po.id } });
-        await tx.pOWorkOrderAllocation.deleteMany({
-            where: { po_item: { po_id: po.id } },
-        });
-        await tx.purchaseOrderItem.deleteMany({ where: { po_id: po.id } });
-        // The locked PO exists for the duration of this transaction; its
-        // dependent rows are removed first, so P2025/P2003 are not reachable.
-        await tx.purchaseOrder.delete({ where: { id: po.id } });
-        return deletedUnits;
-    });
+    const { units } = await prisma.$transaction(
+        (tx) => removeDraftInTransaction(tx, { slug, expectedVersion: body.expected_version, reason, actor, actorEmail }, { mode: "DELETE" }),
+    );
     return {
         data: { deleted_slug: slug, matched_version: Number(body.expected_version) },
         units,

@@ -31,6 +31,10 @@ export const PO_HISTORY_TYPE_LABELS: Record<string, string> = {
     DRAFT_CREATED: "Draft dibuat",
     DRAFT_UPDATED: "Draft diubah",
     DRAFT_GENERATED: "Dibuat otomatis dari Rekomendasi",
+    // draft-flexibility (BR15): the detail timeline leaves these types out, so only the history read meets them.
+    SUPPLIER_CHANGED: "Supplier diganti",
+    DRAFT_MERGED: "Draft digabung",
+    DRAFT_SPLIT: "Draft dipisah",
     CORRECTION_REQUESTED: "Koreksi diminta",
 };
 

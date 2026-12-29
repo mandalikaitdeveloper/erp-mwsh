@@ -52,6 +52,14 @@ vi.mock("jotai", async () => {
     return { ...actual, useSetAtom: () => setAtomMock };
 });
 
+// The menu items navigate: the file has no router, so a stand-in `useNavigate` records the target.
+const navigateMock = vi.fn();
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("@tanstack/react-router")>()),
+    useNavigate: () => navigateMock,
+}));
+
+import { PurchaseOrderDetailActions } from "@/features/purchase/po/components/po-detail-actions";
 import { SubmitDialog } from "@/features/purchase/po/components/actions/submit-dialog";
 import type { RequestPurchaseOrderAmendDTO } from "@erp/shared/purchase/po/amend/amend.schema";
 import { AmendDrawer } from "@/features/purchase/po/components/actions/amend-drawer";
@@ -505,4 +513,105 @@ describe("PO lifecycle dialogs", () => {
         expect(await screen.findByText("Identitas termin pembayaran tidak boleh duplikat")).toBeDefined();
     });
 
+});
+
+// PU2 T17 (draft-flexibility ui.md → PO detail): the menu "Lainnya" of a draft lists the three action pages.
+describe("PurchaseOrderDetailActions menu Lainnya (PU2)", () => {
+    const draftPo = (over: Partial<ResponsePurchaseOrderDTO> = {}): ResponsePurchaseOrderDTO => ({ ...po, status: "DRAFT", po_number: null, priority_summary: "NON_PRIORITY", ...over });
+    const renderActions = (target: ResponsePurchaseOrderDTO, canEdit = true) => render(
+        <PurchaseOrderDetailActions
+            po={target} canEdit={canEdit} canDelete canOrder={false} canPublish={false} approvalEnabled settingsReady settingsError={false}
+            onRetrySettings={vi.fn()} canAmend={false} canApprove={false} showApprovalControls={false} onPrint={vi.fn()} onOpenEditor={vi.fn()}
+            onOrder={vi.fn()} onApprove={vi.fn()} onRequestCorrection={vi.fn()} onAmend={vi.fn()} onCancel={vi.fn()} onDeleted={vi.fn()}
+        />,
+        { wrapper },
+    );
+    const openMenu = async () => {
+        fireEvent.keyDown(screen.getByRole("button", { name: /aksi lainnya/i }), { key: "Enter" });
+        await screen.findAllByRole("menuitem");
+    };
+    const itemNames = () => screen.getAllByRole("menuitem").map((item) => item.textContent?.trim());
+    // Selecting an item sends one navigate call; the call is the whole target.
+    const targetOf = (name: string) => {
+        navigateMock.mockClear();
+        fireEvent.click(screen.getByRole("menuitem", { name }));
+        expect(navigateMock).toHaveBeenCalledTimes(1);
+        return navigateMock.mock.calls[0]![0] as unknown;
+    };
+
+    test("a DRAFT lists Ganti Supplier, Gabung Draft, Pisah Draft, and Hapus Draf last", async () => {
+        renderActions(draftPo());
+        await openMenu();
+        const names = itemNames();
+        expect(names).toEqual(expect.arrayContaining(["Ganti Supplier", "Gabung Draft", "Pisah Draft"]));
+        expect(names.at(-1)).toBe("Hapus Draf");
+        expect(names.indexOf("Ganti Supplier")).toBeLessThan(names.indexOf("Gabung Draft"));
+        expect(names.indexOf("Gabung Draft")).toBeLessThan(names.indexOf("Pisah Draft"));
+    });
+
+    test("the items go to the three pages (AC10 main draft first, AC16)", async () => {
+        renderActions(draftPo({ slug: "dpo-7" }));
+        await openMenu();
+        expect(targetOf("Ganti Supplier")).toEqual({ to: "/purchase/po/$slug/supplier", params: { slug: "dpo-7" } });
+        await openMenu();
+        expect(targetOf("Gabung Draft")).toEqual({ to: "/purchase/po/merge", search: { drafts: "dpo-7" } });
+        await openMenu();
+        expect(targetOf("Pisah Draft")).toEqual({ to: "/purchase/po/$slug/split", params: { slug: "dpo-7" }, search: { kind: "lines" } });
+    });
+
+    test("AC21: Pisah Priority shows only on a MIXED draft", async () => {
+        const { unmount } = renderActions(draftPo());
+        await openMenu();
+        expect(screen.queryByRole("menuitem", { name: "Pisah Priority" })).toBeNull();
+        unmount();
+        renderActions(draftPo({ slug: "dpo-8", priority_summary: "MIXED" }));
+        await openMenu();
+        expect(targetOf("Pisah Priority")).toEqual({ to: "/purchase/po/$slug/split", params: { slug: "dpo-8" }, search: { kind: "priority" } });
+    });
+
+    test("Pisah Draft hides on a draft with 0 lines", async () => {
+        renderActions(draftPo({ items: [], item_count: 0 }));
+        await openMenu();
+        expect(screen.queryByRole("menuitem", { name: "Pisah Draft" })).toBeNull();
+        expect(screen.getByRole("menuitem", { name: "Gabung Draft" })).toBeDefined();
+    });
+
+    test("AC8: on PENDING_APPROVAL Ganti Supplier is disabled with its reason, and the other actions are absent", async () => {
+        renderActions(draftPo({ status: "PENDING_APPROVAL" }));
+        await openMenu();
+        const item = screen.getByRole("menuitem", { name: /Ganti Supplier/ });
+        expect(item.getAttribute("aria-disabled")).toBe("true");
+        navigateMock.mockClear();
+        fireEvent.click(item);
+        expect(navigateMock).not.toHaveBeenCalled();
+        expect(screen.getByText("PO sedang dalam proses Approval")).toBeDefined();
+        expect(screen.queryByRole("menuitem", { name: "Gabung Draft" })).toBeNull();
+        expect(screen.queryByRole("menuitem", { name: "Pisah Draft" })).toBeNull();
+    });
+
+    test("without the write key the PU2 items are absent", async () => {
+        renderActions(draftPo(), false);
+        await openMenu();
+        for (const name of ["Ganti Supplier", "Gabung Draft", "Pisah Draft", "Pisah Priority"]) expect(screen.queryByRole("menuitem", { name })).toBeNull();
+    });
+
+    test("a PO that is not a DRAFT has none of the items", async () => {
+        renderActions({ ...po });
+        await openMenu();
+        for (const name of ["Ganti Supplier", "Gabung Draft", "Pisah Draft", "Pisah Priority"]) expect(screen.queryByRole("menuitem", { name })).toBeNull();
+    });
+
+    test("AC21: a DRAFT whose only applicable items are the draft actions still shows the menu with them", async () => {
+        render(
+            <PurchaseOrderDetailActions
+                po={draftPo({ priority_summary: "MIXED" })} canEdit canDelete={false} canOrder={false} canPublish={false} approvalEnabled settingsReady settingsError={false}
+                onRetrySettings={vi.fn()} canAmend={false} canApprove={false} showApprovalControls={false} onPrint={vi.fn()} onOpenEditor={vi.fn()}
+                onOrder={vi.fn()} onApprove={vi.fn()} onRequestCorrection={vi.fn()} onAmend={vi.fn()} onCancel={vi.fn()} onDeleted={vi.fn()}
+            />,
+            { wrapper },
+        );
+        await openMenu();
+        expect(itemNames()).toEqual(expect.arrayContaining(["Gabung Draft", "Pisah Draft", "Pisah Priority"]));
+        expect(screen.queryByRole("menuitem", { name: "Hapus Draf" })).toBeNull();
+    });
 });

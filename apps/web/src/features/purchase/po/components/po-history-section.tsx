@@ -106,9 +106,50 @@ function changeText(change: Change, currency: Currency, lineLabels: Record<strin
     return `${prefix}${label}: ${formatValue(change.field, change.before, currency)} → ${formatValue(change.field, change.after, currency)}`;
 }
 
+// The draft-flexibility fields (api.md → History rows). They carry JSON text or a draft slug and show as one readable sentence each (BR15).
+const ACTION_FIELDS = new Set(["supplier", "moved_lines", "moved_to", "moved_from", "merged_from", "split_to", "split_from", "origin_slug"]);
+
+const textOf = (value: unknown): string | null => (typeof value === "string" && value !== "" ? value : null);
+const recordsOf = (value: Value): Record<string, unknown>[] => {
+    const parsed = readJson(value);
+    return Array.isArray(parsed) ? parsed.filter(isRecord) : [];
+};
+/** The label of a draft entry of the wire: its `po_label`, else its slug. */
+const draftLabel = (entry: Record<string, unknown>): string => textOf(entry.po_label) ?? textOf(entry.slug) ?? "—";
+
+/** One sentence for each draft-flexibility change. Null when the change has no such field or nothing to show. */
+function actionText(change: Change, row: ResponsePurchaseOrderHistoryRowDTO, lineLabels: Record<string, string> | undefined): string | null {
+    const { field, line_slug: lineSlug } = change;
+    if (field === "supplier" && lineSlug === null) {
+        const name = (value: Value): string => { const parsed = readJson(value); return isRecord(parsed) ? textOf(parsed.name) ?? "—" : "—"; };
+        return `Supplier: ${name(change.before)} → ${name(change.after)}`;
+    }
+    if (field === "moved_lines") return `Baris dipindah: ${recordsOf(change.after).map((line) => textOf(line.item_name) ?? textOf(line.line_slug) ?? "—").join(", ")}`;
+    if (field === "moved_to" || field === "moved_from") return textOf(change.after) === null ? null : `Dipindah ${field === "moved_to" ? "ke" : "dari"} ${String(change.after)}`;
+    if (field === "merged_from") return `Digabung dari: ${recordsOf(change.after).map(draftLabel).join(", ")}`;
+    if (field === "split_to") return `Draft baru: ${recordsOf(change.after).map(draftLabel).join(", ")}`;
+    if (field === "split_from") {
+        const parsed = readJson(change.after);
+        return isRecord(parsed) ? `Dipisah dari ${draftLabel(parsed)}` : null;
+    }
+    if (field === "origin_slug" && lineSlug !== null) {
+        const origin = textOf(change.after);
+        if (origin === null) return null;
+        // The merge row names its source drafts: the slug of a line origin turns into the draft label.
+        const merged = row.changes.filter((other) => other.field === "merged_from").flatMap((other) => recordsOf(other.after));
+        const label = merged.find((entry) => entry.slug === origin);
+        return `${lineLabels?.[lineSlug] ?? lineSlug} dari ${label === undefined ? origin : draftLabel(label)}`;
+    }
+    return null;
+}
+
 function HistoryRow({ row, currency, lineLabels }: { row: ResponsePurchaseOrderHistoryRowDTO; currency: Currency; lineLabels: Record<string, string> | undefined }) {
     // A change with no value on either side is no change to show (also for an old row that stored empty values).
-    const shown = row.changes.filter((change) => !(isEmptyValue(change.before) && isEmptyValue(change.after)));
+    const nonEmpty = row.changes.filter((change) => !(isEmptyValue(change.before) && isEmptyValue(change.after)));
+    // A `supplier` change stays a plain value when it holds a slug (a draft saved before PU2 stores the slug as text).
+    const isAction = (change: Change): boolean => ACTION_FIELDS.has(change.field) && (change.field !== "supplier" || isRecord(readJson(change.before)) || isRecord(readJson(change.after)));
+    const shown = nonEmpty.filter((change) => !isAction(change));
+    const actions = nonEmpty.filter(isAction).map((change) => actionText(change, row, lineLabels)).filter((text): text is string => text !== null);
     return (
         <li className="rounded-md border border-border p-3">
             <div className="flex items-center justify-between gap-2">
@@ -121,12 +162,14 @@ function HistoryRow({ row, currency, lineLabels }: { row: ResponsePurchaseOrderH
                     {[row.approver_name ? `Disetujui oleh ${row.approver_name}` : null, row.unit_label ? `Unit ${row.unit_label}` : null].filter(Boolean).join(" · ")}
                 </p>
             )}
-            {shown.length > 0 && (
+            {(actions.length > 0 || shown.length > 0) && (
                 <div className="mt-1 flex flex-col gap-0.5 text-xs text-muted-foreground">
+                    {actions.map((text, index) => <p key={`action-${index}`}>{text}</p>)}
                     {shown.map((change, index) => <p key={`${change.line_slug ?? "po"}-${change.field}-${index}`}>{changeText(change, currency, lineLabels)}</p>)}
                 </div>
             )}
-            {row.reason ? <p className="mt-1 text-xs text-muted-foreground">{`Alasan: ${row.reason}`}</p> : null}
+            {/* A supplier change holds a required note (BR21); the other types hold an optional reason. */}
+            {row.reason ? <p className="mt-1 text-xs text-muted-foreground">{`${row.type === "SUPPLIER_CHANGED" ? "Catatan" : "Alasan"}: ${row.reason}`}</p> : null}
         </li>
     );
 }

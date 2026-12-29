@@ -148,3 +148,13 @@ describe("PO timeline leaves out the draft history types (BR13, H06)", () => {
         expect(hasSkippedPurchaseOrderTimeline([{ ...draftRow("DRAFT_UPDATED"), type: "ORDERED" }])).toBe(true);
     });
 });
+
+describe("PO timeline leaves out the draft flexibility types (PU2 BR15, H06)", () => {
+    for (const type of ["SUPPLIER_CHANGED", "DRAFT_MERGED", "DRAFT_SPLIT"] as const) {
+        test(`${type} is not in the timeline and does not set timeline_legacy_skipped`, () => {
+            const rows = [{ ...draftRow("DRAFT_UPDATED"), type, reason: "Ganti pemasok" }];
+            expect(mapPurchaseOrderTimeline(rows)).toEqual([]);
+            expect(hasSkippedPurchaseOrderTimeline(rows)).toBe(false);
+        });
+    }
+});

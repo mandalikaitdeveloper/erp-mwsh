@@ -13,6 +13,7 @@ import { PurchaseOrderReceiptHistory, type PurchaseOrderReceiptDTO, type Purchas
 import { PurchaseOrderDetailSummary } from "./po-detail-summary";
 import { PurchaseOrderTimeline } from "./po-timeline";
 import { PoHistorySection } from "./po-history-section";
+import { PoSupplierChangesSection } from "./po-supplier-changes-section";
 import { lineItemName, lineSku } from "../po-item-display";
 import { PurchaseOrderApprovalHistory } from "./po-approval-history";
 import { PurchaseOrderCorrectionsTable } from "./po-corrections-table";
@@ -93,6 +94,7 @@ function PurchaseOrderCancelledSummary({ po }: { po: ResponsePurchaseOrderDTO })
           ))}
         </CardContent>
       </Card>
+      <PoSupplierChangesSection changes={po.supplier_changes} />
       <PurchaseOrderCancelledSources po={po} />
       {printError && (
         <p role="alert" className="rounded-md border border-destructive/25 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -208,6 +210,9 @@ function PurchaseOrderActiveDetail({ po, slot, editor, onEditorChange, onRefresh
           {printError}
         </p>
       )}
+
+      {/* BR21, AC31: the supplier changes sit above the lines in every status while the PO has such a row. */}
+      <PoSupplierChangesSection changes={po.supplier_changes} />
 
       <PoDetailSection id="po-lines" label="Baris PO">
       <PurchaseOrderCorrectionsTable po={po} />

@@ -166,6 +166,8 @@ export const ResponseForecastRmSchema = z.object({
   open_po_monthly: z.array(forecastRmOpenPoMonthSchema).max(36),
   // Additive, sparse: only months where the approved Work Order quantity differs from the PO quantity.
   work_order_po_gaps: z.array(forecastRmWorkOrderPoGapSchema).max(36).optional(),
+  // Additive (draft-flexibility BR25, H06): months where a Work Order quantity has no PO yet, oldest first. Missing or [] when none.
+  work_order_unbought: z.array(forecastRmWorkOrderPoGapSchema).max(24).optional(),
   available_stock: z.number(),
   recommendation_quantity: z.number().nonnegative(),
   total_need_horizon: z.number().int().min(1).max(12).nullable(),

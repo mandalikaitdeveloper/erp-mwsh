@@ -17,6 +17,7 @@ import { ForecastModelSummary } from "@/features/forecast/components/forecast-mo
 import { FormulaHint, ItemNameCell } from "./column-cells";
 import { SortableHeader } from "@/components/ui/table/sortable";
 import { findWorkOrderPoGap, workOrderPoGapLabel } from "./work-order-po-gap";
+import { workOrderUnboughtMark } from "./work-order-unbought";
 import { RM_SAFETY_HINT_DESCRIPTION } from "./rm-safety-hint";
 import { DirectPriority, PriorityCell, PriorityMenu, ReasonMenuItem, workOrderWriteReason, type PriorityMenuContext } from "./priority-controls";
 
@@ -29,6 +30,16 @@ const RECOMMENDATION_DESCRIPTION = "Setara dengan maks(0, Total Need − (Net St
 
 function FormulaHeader({ title, formula, description }: { title: string; formula: string; description: string }) {
     return <span className="flex items-center text-[9px] uppercase">{title}<FormulaHint title={title} formula={formula} description={description} /></span>;
+}
+
+/** BR26: the mark of a Work Order month that is not bought yet. It belongs to no month entry; the tooltip lists each such month. */
+function WorkOrderUnboughtChip({ row }: { row: Pick<ResponseForecastRmDTO, "work_order_unbought"> }) {
+    const mark = workOrderUnboughtMark(row);
+    if (!mark) return null;
+    return <Tooltip>
+        <TooltipTrigger asChild><span tabIndex={0} role="group" aria-label={mark.text} className="whitespace-nowrap rounded-full border border-warning/25 bg-warning/10 px-2 py-0.5 text-[9px] font-black uppercase tracking-widest text-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{mark.label}</span></TooltipTrigger>
+        <TooltipContent variant="light" sideOffset={6} className="whitespace-normal px-3 py-2 text-xs tabular-nums">{mark.lines.map(line => <div key={line}>{line}</div>)}</TooltipContent>
+    </Tooltip>;
 }
 
 function MonthLabels({ periods }: { periods: readonly { month: number; year: number }[] }) {
@@ -248,7 +259,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
             const quantity = row.original.planning.recommendation_quantity;
             return <div className="flex flex-wrap items-center gap-2"><Quantity value={quantity} /><span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest", quantity > 0 ? "border-warning/25 bg-warning/10 text-warning" : "border-success/25 bg-success/10 text-success")}>{quantity > 0 ? "Perlu beli" : "Cukup"}</span></div>;
         } },
-        { id: "open_po_monthly", meta: { label: "Open PO" }, header: () => <div><span>Open PO</span><MonthLabels periods={options.openPoPeriods ?? []} /></div>, cell: ({ row }) => <div className="flex gap-2">{(options.openPoPeriods ?? []).map(period => {
+        { id: "open_po_monthly", meta: { label: "Open PO" }, header: () => <div><span>Open PO</span><MonthLabels periods={options.openPoPeriods ?? []} /></div>, cell: ({ row }) => <div className="flex flex-col items-start gap-1"><WorkOrderUnboughtChip row={row.original} /><div className="flex gap-2">{(options.openPoPeriods ?? []).map(period => {
             const quantity = row.original.open_po_monthly.find(item => item.month === period.month && item.year === period.year)?.quantity ?? 0;
             const gap = findWorkOrderPoGap(row.original, period);
             const baseLabel = `Open PO ${row.original.name} ${formatForecastPeriod(period.month, period.year)}: ${formatRmQuantity(quantity)}`;
@@ -258,7 +269,7 @@ export function getRmRecommendationColumns(options: Parameters<typeof getForecas
                 <TooltipTrigger asChild><span className="inline-flex">{button}</span></TooltipTrigger>
                 <TooltipContent variant="light" sideOffset={6} className="whitespace-normal px-3 py-2 text-xs tabular-nums">{workOrderPoGapLabel(gap)}</TooltipContent>
             </Tooltip>;
-        })}</div> },
+        })}</div></div> },
         { id: "total_po", header: "Total Open PO", cell: ({ row }) => <Quantity value={row.original.open_po_quantity} /> },
         // rm-notes: the note of the read month (periods[0], plan N8).
         { id: "note", meta: { label: "Catatan" }, header: "Catatan", cell: ({ row }) => <RmNoteCell onOpenNote={options.onNote ? history => options.onNote?.({row:row.original,history}) : undefined} itemId={row.original.item_id} sku={row.original.sku} name={row.original.name} period={options.periods[0]} note={row.original.note} readOnly={options.readOnly} /> },

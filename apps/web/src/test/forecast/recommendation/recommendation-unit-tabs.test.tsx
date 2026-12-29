@@ -223,6 +223,44 @@ describe("tab Riwayat (AC17, AC32, AC41, AC47, AC48, AC48b)", () => {
         expect(screen.getByText("WO pindah masuk")).toBeTruthy();
     });
 
+    // draft-flexibility BR16, AC25 (text): the three events of a draft action read with the draft they name (ui.md → Recommendation unit panel).
+    test("AC25: a split shows 'Draft PO <po> dipisah' with its note, and the earlier created row stays unchanged", async () => {
+        history = historyPage([
+            { event: "DRAFT_PO_SPLIT", occurred_at: "2026-12-29T02:00:00.000Z", po_slug: "dpo-020", po_number: null, note: "Dipisah ke 2 draft" },
+            { event: "DRAFT_PO_CREATED", occurred_at: "2026-12-23T03:15:00.000Z", po_slug: "dpo-020", po_number: null, supplier_name: "PT Wangi" },
+        ]);
+        await openHistory();
+        const split = (await screen.findByText("Draft PO dpo-020 dipisah")).closest("tr") as HTMLElement;
+        expect(split.textContent).toContain("Dipisah ke 2 draft");
+        expect((screen.getByText("Draft PO dibuat").closest("tr") as HTMLElement).textContent).toContain("PT Wangi");
+    });
+
+    test("BR16: a supplier change shows the draft, the new supplier, and the note", async () => {
+        history = historyPage([{ event: "DRAFT_PO_SUPPLIER_CHANGED", po_slug: "dpo-001", po_number: "PO/FP/2026/12/001", supplier_name: "PT Sinar", note: "Dari PT Heliconia" }]);
+        await openHistory();
+        const row = (await screen.findByText("Supplier Draft PO PO/FP/2026/12/001 diganti ke PT Sinar")).closest("tr") as HTMLElement;
+        expect(row.textContent).toContain("Dari PT Heliconia");
+    });
+
+    test("BR16: a merge shows the removed draft and the main draft", async () => {
+        history = historyPage([{ event: "DRAFT_PO_MERGED", po_slug: "dpo-005", po_number: null, note: "Digabung ke dpo-001" }]);
+        await openHistory();
+        expect(await screen.findByText("Draft PO dpo-005 digabung ke dpo-001")).toBeTruthy();
+    });
+
+    test("BR16: a merge row names the main draft once and does not repeat its note", async () => {
+        history = historyPage([{ event: "DRAFT_PO_MERGED", po_slug: "dpo-005", po_number: null, note: "Digabung ke dpo-001" }]);
+        await openHistory();
+        const row = (await screen.findByText("Draft PO dpo-005 digabung ke dpo-001")).closest("tr") as HTMLElement;
+        expect(row.textContent).not.toContain("Digabung ke");
+    });
+
+    test("BR16: a merge row without the main draft in its note still names the removed draft", async () => {
+        history = historyPage([{ event: "DRAFT_PO_MERGED", po_slug: "dpo-005", po_number: null, note: null }]);
+        await openHistory();
+        expect(await screen.findByText("Draft PO dpo-005 digabung")).toBeTruthy();
+    });
+
     test("AC48b (A29): a WO change from before the deploy shows the note under the unit that holds the WO now", async () => {
         history = historyPage([
             { event: "WO_QUANTITY_UPDATED", work_order_id: 7, unit_known: false, item: { item_id: ITEM_A, sku: "RM-001", name: "Bibit Melati" }, before: { quantity: 10 }, after: { quantity: 12 } },
@@ -325,4 +363,22 @@ test("RM shows the summary before PO details and preserves history details acros
     expect(callsTo("history").at(-1)?.[1]).toEqual({ searchParams: { ...RM_UNIT, page: 2, take: 5 } });
     expect(callsTo("purchase-totals")).toHaveLength(0);
     expect(callsTo("draft-pos")).toHaveLength(0);
+});
+
+test("responsive RM history names the merged draft once and keeps split and supplier notes visible", async () => {
+    history = { ...historyPage([
+        { event: "DRAFT_PO_MERGED", po_slug: "dpo-005", note: "Digabung ke dpo-001" },
+        { event: "DRAFT_PO_SPLIT", po_slug: "dpo-020", note: "Dipisah ke 2 draft" },
+        { event: "DRAFT_PO_SUPPLIER_CHANGED", po_slug: "dpo-002", supplier_name: "PT Sinar", note: "Dari PT Wangi" },
+    ]), take: 5 };
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><RecommendationUnitTabs unit={RM_UNIT} responsive /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Riwayat Perubahan" }));
+    expect(await screen.findByText("Draft PO dpo-005 digabung ke dpo-001")).toBeTruthy();
+    expect(screen.queryByText("Digabung ke dpo-001")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Lihat Alasan" })).toBeNull();
+    expect(screen.getByText("Draft PO dpo-020 dipisah")).toBeTruthy();
+    expect(screen.getByText("Dipisah ke 2 draft")).toBeTruthy();
+    expect(screen.getByText("Supplier Draft PO dpo-002 diganti ke PT Sinar")).toBeTruthy();
+    expect(screen.getByText("Dari PT Wangi")).toBeTruthy();
 });

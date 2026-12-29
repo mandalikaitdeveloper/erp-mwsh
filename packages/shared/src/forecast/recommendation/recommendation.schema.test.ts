@@ -54,12 +54,16 @@ describe("enums and codes (data.md → Enums, api.md → Request and response sh
       "MAKER_REVOKED", "APPROVER_REVOKED",
       "WO_CREATED", "WO_QUANTITY_UPDATED", "WO_PRIORITY_UPDATED", "WO_APPROVED", "WO_RESET",
       "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
+      "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
     ]);
   });
 
   test("the Prisma enum lists of the module", () => {
     expect([...RM_WORK_ORDER_PRIORITY]).toEqual(["PRIORITY", "NON_PRIORITY"]);
-    expect([...RECOMMENDATION_UNIT_EVENT_TYPE]).toEqual(["DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN"]);
+    expect([...RECOMMENDATION_UNIT_EVENT_TYPE]).toEqual([
+      "DRAFT_PO_CREATED", "PO_ALLOCATED", "DRAFT_PO_DELETED", "WO_MOVED_OUT", "WO_MOVED_IN",
+      "DRAFT_PO_SUPPLIER_CHANGED", "DRAFT_PO_MERGED", "DRAFT_PO_SPLIT",
+    ]);
   });
 
   test("the new error codes of api.md → Error cases", () => {

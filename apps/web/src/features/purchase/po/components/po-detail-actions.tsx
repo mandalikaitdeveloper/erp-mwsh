@@ -1,9 +1,13 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import {
+    ArrowLeftRight,
     Ban,
+    Merge,
     MoreHorizontal,
     Printer,
     Send,
+    Split,
     Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,8 +15,10 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { PO_BLOCKER_CAUSE_TEXT } from "../po-blocker-text";
 import type { ResponsePurchaseOrderDTO } from "@erp/shared/purchase/po/po.schema";
 import { PoTrackingLink } from "./po-tracking-link";
 import { PoDeleteDraftDialog } from "./po-delete-draft-dialog";
@@ -70,6 +76,7 @@ export function PurchaseOrderDetailActions({
     attemptKind = null,
 }: PurchaseOrderDetailActionsProps) {
     const [deleteOpen, setDeleteOpen] = useState(false);
+    const navigate = useNavigate();
 
     const isDraft = po.status === "DRAFT";
     const isPendingApproval = po.status === "PENDING_APPROVAL";
@@ -94,7 +101,13 @@ export function PurchaseOrderDetailActions({
     const showMoreCancel = !isDraft && canOrder && (po.items ?? []).some((item) => item.open_qty > 0) && (attemptKind === null || attemptKind === "cancel");
     const showMoreDelete = isDraft && canDelete;
 
-    const hasMore = showMorePrint || showMoreCancel || showMoreDelete;
+    // PU2 (ui.md → PO detail): the draft actions open their own pages. A draft in approval shows only the refused supplier change (AC8).
+    const showMoreSupplier = (isDraft || isPendingApproval) && canEdit;
+    const showMoreMerge = isDraft && canEdit;
+    const showMoreSplit = isDraft && canEdit && (po.items ?? []).length > 0;
+    const showMorePriority = isDraft && canEdit && po.priority_summary === "MIXED";
+
+    const hasMore = showMorePrint || showMoreCancel || showMoreDelete || showMoreSupplier || showMoreMerge || showMoreSplit || showMorePriority;
 
     return (
         <div className="flex flex-wrap items-center gap-2 md:justify-end">
@@ -173,6 +186,40 @@ export function PurchaseOrderDetailActions({
                                 Batalkan Sisa
                             </DropdownMenuItem>
                         )}
+                        {showMoreSupplier && isDraft && (
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/$slug/supplier", params: { slug: po.slug } })}>
+                                <ArrowLeftRight className="mr-2 size-4" aria-hidden />
+                                Ganti Supplier
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreSupplier && isPendingApproval && (
+                            <DropdownMenuItem disabled>
+                                <ArrowLeftRight className="mr-2 size-4" aria-hidden />
+                                <span className="flex flex-col">
+                                    <span>Ganti Supplier</span>
+                                    <span className="text-xs text-muted-foreground">{PO_BLOCKER_CAUSE_TEXT.IN_APPROVAL}</span>
+                                </span>
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreMerge && (
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/merge", search: { drafts: po.slug } })}>
+                                <Merge className="mr-2 size-4" aria-hidden />
+                                Gabung Draft
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreSplit && (
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/$slug/split", params: { slug: po.slug }, search: { kind: "lines" } })}>
+                                <Split className="mr-2 size-4" aria-hidden />
+                                Pisah Draft
+                            </DropdownMenuItem>
+                        )}
+                        {showMorePriority && (
+                            <DropdownMenuItem onSelect={() => void navigate({ to: "/purchase/po/$slug/split", params: { slug: po.slug }, search: { kind: "priority" } })}>
+                                <Split className="mr-2 size-4" aria-hidden />
+                                Pisah Priority
+                            </DropdownMenuItem>
+                        )}
+                        {showMoreDelete && (showMoreSupplier || showMorePrint || showMoreCancel) && <DropdownMenuSeparator />}
                         {showMoreDelete && (
                             <DropdownMenuItem
                                 className="text-destructive focus:text-destructive"

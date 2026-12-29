@@ -1,4 +1,4 @@
-# L676 — Align sticky toolbars with the scroll container edge
+# L682 — Align sticky toolbars with the scroll container edge
 
 Date: 2026-12-28 · Area: frontend · Source: user · Status: active
 Keywords: sticky, toolbar, padding, scroll, search

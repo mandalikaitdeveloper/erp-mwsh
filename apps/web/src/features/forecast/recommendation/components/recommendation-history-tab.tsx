@@ -8,12 +8,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatWib } from "@/lib/utils";
 import { useRecommendationHistory } from "../use.recommendation";
-import { HISTORY_EVENT_LABELS, HISTORY_UNKNOWN_UNIT_NOTE, RM_HISTORY_EVENT_LABELS, historyActor, historyChangeLines, historyReference } from "./recommendation-history-text";
+import { HISTORY_EVENT_LABELS, HISTORY_UNKNOWN_UNIT_NOTE, RM_HISTORY_EVENT_LABELS, historyActor, historyChangeLines, historyNote, historyReference } from "./recommendation-history-text";
 import { RecommendationPager, useLastValidPage } from "./recommendation-pager";
 
 function HistoryEntry({ row }: { row: ResponseRecommendationHistoryRowDTO }) {
     const [showReason, setShowReason] = useState(false);
     const reference = historyReference(row);
+    const note = historyNote(row);
+    const draftAction = row.event === "DRAFT_PO_MERGED" || row.event === "DRAFT_PO_SPLIT" || row.event === "DRAFT_PO_SUPPLIER_CHANGED";
     const changes = historyChangeLines(row.before, row.after, true);
     return (
         <li className="relative min-w-0 space-y-1 py-3 pl-5 text-xs [overflow-wrap:anywhere]">
@@ -32,7 +34,9 @@ function HistoryEntry({ row }: { row: ResponseRecommendationHistoryRowDTO }) {
                 </div>
             )}
             {!row.unit_known && <p className="italic text-muted-foreground">{HISTORY_UNKNOWN_UNIT_NOTE}</p>}
-            {row.note && (
+            {note && (draftAction ? (
+                <p className="whitespace-pre-wrap text-muted-foreground">{note}</p>
+            ) : (
                 <Collapsible open={showReason} onOpenChange={setShowReason}>
                     <CollapsibleTrigger asChild>
                         <Button type="button" variant="ghost" size="sm" className="group max-sm:h-11 px-0 text-xs text-primary">
@@ -40,9 +44,9 @@ function HistoryEntry({ row }: { row: ResponseRecommendationHistoryRowDTO }) {
                             <ChevronDown className="group-data-[state=open]:rotate-180" />
                         </Button>
                     </CollapsibleTrigger>
-                    <CollapsibleContent className="rounded-md bg-muted p-3 whitespace-pre-wrap">{row.note}</CollapsibleContent>
+                    <CollapsibleContent className="rounded-md bg-muted p-3 whitespace-pre-wrap">{note}</CollapsibleContent>
                 </Collapsible>
-            )}
+            ))}
         </li>
     );
 }
@@ -103,6 +107,7 @@ export function RecommendationHistoryTab({ unit, responsive }: { unit: QueryReco
                 <TableBody>
                     {query.data.items.map((row) => {
                         const reference = historyReference(row);
+                        const note = historyNote(row);
                         return (
                             <TableRow key={row.id}>
                                 <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{formatWib(row.occurred_at)}</TableCell>
@@ -112,7 +117,7 @@ export function RecommendationHistoryTab({ unit, responsive }: { unit: QueryReco
                                     <div className="flex flex-col gap-0.5 text-sm">
                                         {reference ? <span>{reference}</span> : null}
                                         {historyChangeLines(row.before, row.after).map((line) => <span key={line}>{line}</span>)}
-                                        {row.note ? <span className="text-muted-foreground">{row.note}</span> : null}
+                                        {note ? <span className="text-muted-foreground">{note}</span> : null}
                                         {row.unit_known ? null : <span className="text-xs italic text-muted-foreground">{HISTORY_UNKNOWN_UNIT_NOTE}</span>}
                                     </div>
                                 </TableCell>

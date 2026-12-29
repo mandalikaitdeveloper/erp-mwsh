@@ -63,6 +63,7 @@ export function buildForecastRmResponse(
     correction: ResponseForecastRmDTO["recommendation_correction"] = null,
     bufferContext: RmForecastBufferContext = NO_RM_FORECAST_BUFFER,
     workOrderPoGaps: NonNullable<ResponseForecastRmDTO["work_order_po_gaps"]> = [],
+    workOrderUnbought: NonNullable<ResponseForecastRmDTO["work_order_unbought"]> = [],
 ): ResponseForecastRmDTO {
     const effectiveHorizon = Math.min(
         item.forecast_param?.total_need_horizon ?? monthsWindow.length,
@@ -184,6 +185,7 @@ export function buildForecastRmResponse(
         open_po_quantity: openPoQuantity,
         open_po_monthly: openPoMonthly,
         work_order_po_gaps: workOrderPoGaps,
+        work_order_unbought: workOrderUnbought,
         available_stock: availableStock,
         recommendation_quantity: Math.max(0, totalNeed - availableStock),
         total_need_horizon: item.forecast_param?.total_need_horizon ?? null,
