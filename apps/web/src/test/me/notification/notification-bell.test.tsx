@@ -118,6 +118,13 @@ describe("NotificationBell button", () => {
         expect(screen.queryByRole("button", { name: /Notifikasi/ })).toBeNull();
     });
 
+    // BB76 (AC26, BR18): the creator of a draft holds the order key of the category and receives "Draft PO disesuaikan".
+    it.each(["purchase:po:fragrance:order", "purchase:po:import:order", "purchase:po:local:order"])("BB76, AC26: renders the bell for %s alone", (key) => {
+        state.keys = new Set([key]);
+        renderBell();
+        expect(screen.getByRole("button", { name: "Notifikasi" })).toBeTruthy();
+    });
+
     it("BR9, AC21: renders the bell for purchase:tracking:read without purchase:tracking:write", () => {
         state.keys = new Set(["purchase:tracking:read"]);
         renderBell();

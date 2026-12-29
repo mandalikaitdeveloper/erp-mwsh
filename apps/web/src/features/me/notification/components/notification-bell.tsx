@@ -15,14 +15,18 @@ import { NotificationList } from "./notification-list";
 
 const BADGE_MAX = 99;
 
+// The creator of a draft holds the order key of its category and receives "Draft PO disesuaikan" (transaction-control BR18).
+const PO_ORDER_KEYS = [PERMISSIONS.purchase.fragranceOrder, PERMISSIONS.purchase.importOrder, PERMISSIONS.purchase.localOrder];
+
 /**
  * Topbar bell for holders of `purchase:tracking:read` (receive-quantity-difference BR9) or `purchase:payment:read`
- * (purchase-payment BR15), and for holders of `forecast:rm:submit` (transaction-control BR11). UX only, the API is the authority and lists only the rows of the token (BR32).
+ * (purchase-payment BR15), and for holders of `forecast:rm:submit` (transaction-control BR11), and for holders of any `purchase:po:<category>:order` key (BR18). UX only, the API is the authority and lists only the rows of the token (BR32).
  */
 export function NotificationBell() {
     const { has } = usePermissions();
     // The PPIC holder of `forecast:rm:submit` receives "WO dikembalikan Purchase" (transaction-control BR11, ui.md → Permission matrix).
-    if (!has(PERMISSIONS.purchase.trackingRead) && !has(PERMISSIONS.purchase.paymentRead) && !has(PERMISSIONS.forecastRm.submit)) return null;
+    const holdsOrderKey = PO_ORDER_KEYS.some((key) => has(key));
+    if (!has(PERMISSIONS.purchase.trackingRead) && !has(PERMISSIONS.purchase.paymentRead) && !has(PERMISSIONS.forecastRm.submit) && !holdsOrderKey) return null;
     return <NotificationBellButton />;
 }
 
