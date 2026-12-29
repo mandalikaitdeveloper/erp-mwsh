@@ -11,6 +11,7 @@ import { ApiClientError, apiErrorCode } from "@/lib/api";
 import { AccessRefusedError, poOutcomeDescription, poFailureMessage } from "@/features/purchase/po/po-command-outcome";
 import { SIGNED_DOCUMENT_REQUIRED_HINT, SignedDocumentField, isSignedDocumentRefusal } from "./signed-document-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { incompleteKeyMessage, parseIncompleteKeys } from "@/features/purchase/po/po-incomplete";
 import { getPreviousOutcomes } from "@/features/purchase/po/po-corrections";
 import { PoCorrectionOutcomes } from "../po-correction-outcomes";
 import { PoConflictNotice } from "../form/po-conflict-notice";
@@ -51,6 +52,8 @@ export function ApproveDialog({
     const { refreshAfterConflict } = useActionPurchaseOrder();
     const { currentVersion, isStale, isReloading, markStale, reload } = useConflictReload({ open, slug: po.slug, version: po.version, refreshAfterConflict });
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
+    // BB13: the keys of a 422 PO_INCOMPLETE (`details.missing[]`); the Alert lists them under the message.
+    const [missingKeys, setMissingKeys] = useState<string[]>([]);
     // The signed document is part of the approve (BR2): it lives with the dialog open, never on the PO before the approve (BR3).
     const [file, setFile] = useState<File | null>(null);
     const [fileError, setFileError] = useState<string | null>(null);
@@ -73,7 +76,7 @@ export function ApproveDialog({
         : undefined;
     
     useEffect(() => {
-        if (open) setErrorMessage(null);
+        if (open) { setErrorMessage(null); setMissingKeys([]); }
     }, [open, po.slug, po.version]);
     useEffect(() => {
         setFile(null);
@@ -86,7 +89,10 @@ export function ApproveDialog({
         const error = rejection.error;
         if (isSignedDocumentRefusal(error)) setFileError(error.message);
         else if (error instanceof ApiClientError && error.status === 403 && !(error instanceof AccessRefusedError)) setErrorMessage(FORBIDDEN_MESSAGE);
-        else setErrorMessage(error.message);
+        else {
+            setErrorMessage(error.message);
+            setMissingKeys(parseIncompleteKeys(error) ?? []);
+        }
         if (apiErrorCode(error) === "STALE_PURCHASE_ORDER_VERSION") markStale();
         approve.acknowledge(rejection.key);
     }, [rejection?.key]);
@@ -101,6 +107,7 @@ export function ApproveDialog({
     const submit = async () => {
         if (file === null) return;
         setErrorMessage(null);
+        setMissingKeys([]);
         try { const result = await approve.submit({ kind: "approve", body: { expected_version: currentVersion, document: file } }); if (result.sent) finish(result.response); } catch { /* The slot holds the outcome. */ }
     };
     const resend = async () => {
@@ -195,7 +202,16 @@ export function ApproveDialog({
                 {!uncertain && <PoCorrectionOutcomes outcomes={getPreviousOutcomes(po)} currency={po.currency} />}
 
                 {!uncertain && <SignedDocumentField file={file} onFileChange={changeFile} error={fileError ?? undefined} disabled={approve.isSaving} />}
-                {!uncertain && (errorMessage || failureMessage) && <Alert variant="destructive"><AlertDescription>{errorMessage ?? failureMessage}</AlertDescription></Alert>}
+                {!uncertain && (errorMessage || failureMessage) && <Alert variant="destructive">
+                    <AlertDescription>
+                        {errorMessage ?? failureMessage}
+                        {missingKeys.length > 0 && (
+                            <ul className="mt-1 list-disc pl-4">
+                                {[...new Set(missingKeys.map((key) => incompleteKeyMessage(key)))].map((message) => <li key={message}>{message}</li>)}
+                            </ul>
+                        )}
+                    </AlertDescription>
+                </Alert>}
                 <div className="flex items-center justify-end gap-2">
                     {!uncertain && file === null && <p className="mr-auto text-[11px] text-muted-foreground">{SIGNED_DOCUMENT_REQUIRED_HINT}</p>}
                     <Button variant="outline" size="sm" disabled={approve.isSaving} onClick={() => requestClose(false)}>
