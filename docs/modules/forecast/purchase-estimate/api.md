@@ -84,7 +84,7 @@ The server computes every amount (S10, D07). The browser formats only (FD09).
 | Live rate | Else the latest master row by the rule of `getLatest` (`jpy_sell` not null, newest `fetched_at`, `apps/api/src/lib/exchange-rate.ts:49-58`) when its rate for the currency is positive. `stale` = older than `RATE_STALE_MS` (`exchange-rate.ts:16`). No master row is no error here: every foreign row has no rate | `candidates.totals.ts:74-86` |
 | Row IDR value | IDR row: the estimate. Foreign row: estimate × rate, rounded half up to 2 decimals | D07 |
 | Totals | `by_currency`: the sum of the row estimates per currency, IDR first, then by currency code. `idr_total`: the sum of the row IDR values; `null` when a priced foreign row has no rate | `candidates.totals.ts:119-159` |
-| Wire | JSON numbers with at most 2 decimals (the module precedent, `recommendation.purchase-totals.shared.ts:125-127`). The service checks each `Decimal` against the safe-integer bound before `toNumber()` (L373, D07) | – |
+| Wire | JSON numbers with at most 2 decimals (the module precedent, `recommendation.purchase-totals.shared.ts:125-127`). Exception: `unit_price` keeps the 4 decimals of `item_suppliers.unit_price` (`Decimal(20, 4)`, `schema.prisma:2124`); it is a stored price, not a computed amount (T8 finding). The service checks each `Decimal` against the safe-integer bound before `toNumber()` (L373, D07) | – |
 
 `round2` lives in `purchase/internal/purchase-order.shared.ts:295-296`. The plan moves it to `apps/api/src/lib/` (A08,
 Coding guideline 3), and `purchase-order.shared.ts` re-exports it so its importers do not change.

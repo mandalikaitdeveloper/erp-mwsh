@@ -452,6 +452,13 @@ describe("purchase estimate (purchase-estimate api.md → Query, Response)", () 
     expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, unit_options: [{ ...response.unit_options[0], kind_group: "X" }] })).toBe(false);
   });
 
+  test("unit_price allows 4 decimals; every other amount keeps 2", () => {
+    const withRow = (patch: object) => ({ ...response, rows: [{ ...priced, ...patch }] });
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, withRow({ unit_price: 0.0035 }))).toBe(true);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, withRow({ unit_price: 0.00351 }))).toBe(false);
+    expect(ok(ResponseRecommendationPurchaseEstimateSchema, withRow({ estimate: 0.005 }))).toBe(false);
+  });
+
   test("totals: idr_total is null when a rate is missing; a zero-row total has an empty by_currency", () => {
     const totals = { ...response.totals, by_currency: [], idr_total: 0, rate_sources: [], row_count: 0, priced_count: 0, unpriced_count: 0 };
     expect(ok(ResponseRecommendationPurchaseEstimateSchema, { ...response, rows: [], totals })).toBe(true);

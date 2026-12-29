@@ -584,6 +584,8 @@ export type QueryRecommendationPurchaseEstimateDTO = z.infer<typeof QueryRecomme
 
 // Wire numbers carry at most 2 decimals (api.md → Money rules, Wire); the server rounds before it sends.
 const wireAmount = z.number().finite().refine((value) => Math.round(value * 100) / 100 === value, "Angka maksimal 2 desimal");
+// item_suppliers.unit_price is Decimal(20, 4): the estimate unit price keeps 4 decimals.
+const wirePrice = z.number().finite().refine((value) => Math.round(value * 10000) / 10000 === value, "Angka maksimal 4 desimal");
 const wireQuantity = wireAmount.nonnegative();
 
 export const RECOMMENDATION_ESTIMATE_ROWS_STATE = ["AVAILABLE", "NOT_APPROVED", "LEGACY_OPEN"] as const;
@@ -607,7 +609,7 @@ export const ResponseRecommendationPurchaseEstimateRowSchema = z.object({
   allocated_qty: wireQuantity,
   remaining_qty: wireQuantity,
   supplier_name: z.string().nullable(),
-  unit_price: wireAmount.nonnegative().nullable(),
+  unit_price: wirePrice.nonnegative().nullable(),
   currency: z.string().nullable(),
   min_buy: wireQuantity.nullable(),
   estimate: wireAmount.nonnegative().nullable(),
